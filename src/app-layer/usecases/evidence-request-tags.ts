@@ -11,6 +11,8 @@
  *     request's status (130). A completed or cancelled audit's requests stay
  *     as they are, as they do for everything else.
  *   - Copied forward with the request (131), always.
+ *   - Audit edition only (168): refused `NOT_IN_EDITION` elsewhere, where a
+ *     tag already stored stays, hidden.
  *
  * A tag is one per request by key (the label in lower case). A new tag whose
  * key the workspace already uses takes the label it already has, so one tag
@@ -18,10 +20,12 @@
  */
 import { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
-import { evidenceRequestLabel, maySeeEvidenceRequest } from '@/lib/audit-evidence-requests/rules';
+import { evidenceRequestLabel, maySeeEvidenceRequest, NEVER_SENT_WHERE } from '@/lib/audit-evidence-requests/rules';
 import {
     REQUEST_TAG_CAP,
     REQUEST_TAG_MAX_CHARS,
@@ -51,6 +55,13 @@ export function cleanTag(raw: string): { label: string; key: string } {
         throw badRequest(`A tag is at most ${REQUEST_TAG_MAX_CHARS} characters.`, { reason: 'TAG_TOO_LONG' });
     }
     return { label, key: tagKeyOf(label) };
+}
+
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
 }
 
 /** The request, in this tenant and in an audit that still exists. */
@@ -138,6 +149,7 @@ export async function addTagsInTx(
 /** Put a typed tag on a request. Putting on one it carries returns that one. */
 export async function addRequestTag(ctx: RequestContext, requestId: string, raw: string): Promise<RequestTagView> {
     await assertCanTagEvidenceRequests(ctx, requestId);
+    await assertInEdition(ctx);
     const { key } = cleanTag(raw);
     return runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
@@ -164,6 +176,7 @@ export async function addRequestTag(ctx: RequestContext, requestId: string, raw:
 /** Take a tag off a request. */
 export async function removeRequestTag(ctx: RequestContext, requestId: string, tagId: string): Promise<void> {
     await assertCanTagEvidenceRequests(ctx, requestId);
+    await assertInEdition(ctx);
     await runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
         assertWritable(request.audit.status);
@@ -184,21 +197,23 @@ export async function removeRequestTag(ctx: RequestContext, requestId: string, t
 /**
  * The tags this workspace's requests carry, most used first, each with the
  * label it reads as and how many requests carry it: what the tag field offers
- * and the list filters by. A draft's tags count only for someone who sees
- * drafts, so the list never names a tag only a hidden request carries.
+ * and the list filters by. The tags of a request never sent (a draft, or a
+ * draft that was cancelled) count only for someone who sees drafts, so the
+ * list never names a tag only a hidden request carries.
  */
 export async function listWorkspaceRequestTags(ctx: RequestContext): Promise<{ tags: WorkspaceTag[] }> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     const seeDrafts = maySeeEvidenceRequest(
         { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions },
-        'DRAFT',
+        { status: 'DRAFT', openedAt: null },
     );
     return runInTenantContext(ctx, async (db) => {
         const groups = await db.auditEvidenceRequestTag.groupBy({
             by: ['tagKey'],
             where: {
                 tenantId: ctx.tenantId,
-                request: { audit: { deletedAt: null }, ...(!seeDrafts ? { NOT: { status: 'DRAFT' } } : {}) },
+                request: { audit: { deletedAt: null }, ...(!seeDrafts ? { NOT: NEVER_SENT_WHERE } : {}) },
             },
             _count: { _all: true },
             orderBy: [{ _count: { tagKey: 'desc' } }, { tagKey: 'asc' }],

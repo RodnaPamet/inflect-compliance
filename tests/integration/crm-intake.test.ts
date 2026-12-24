@@ -8,7 +8,7 @@
  * submission under an old key, a shared mailbox, Cyrillic names, an assignee
  * who can no longer work leads, a paused or archived form, a workspace that
  * does not hold CRM, two workspaces, and consent that only the prospect's own
- * new submission can grant again after a withdrawal.
+ * new submission is recorded but does not end a withdrawal.
  *
  * Staff contexts come from the same reader the request builders use
  * (`resolveTenantContext`); the public side has no context at all.
@@ -478,7 +478,7 @@ describe('who may run forms', () => {
 });
 
 describe('consent', () => {
-    it('is granted only by the prospect, with the words agreed to, and a withdrawal holds until a new consent', async () => {
+    it('is granted only by the prospect, with the words agreed to, and a withdrawal stands over every form submission', async () => {
         const form = await publishedForm(T1, user.owner);
         const seller = await ctxOf(T1, user.seller1);
         const email = `consent-${SUITE}@example.test`;
@@ -510,9 +510,14 @@ describe('consent', () => {
         await submitCrmIntake(form.publicId, submission(`consent-1-${SUITE}`, { personName: 'Consent Person', email }, { newsletter: true }));
         expect(await readCrmConsentEligibility(seller, { ...point, purposeKey: 'newsletter' })).toMatchObject({ eligible: false });
 
-        // The prospect's own new submission is valid new consent.
+        // A new submission is kept with its evidence, but a form does not show
+        // that its sender holds the address, so the withdrawal stands.
         await submitCrmIntake(form.publicId, submission(`consent-2-${SUITE}`, { personName: 'Consent Person', email }, { newsletter: true }));
-        expect(await readCrmConsentEligibility(seller, { ...point, purposeKey: 'newsletter' })).toMatchObject({ eligible: true });
+        expect(await prisma.crmConsentEvent.count({ where: { tenantId: T1, contactHash: crmEmailHash(email)!, kind: 'GRANTED' } })).toBe(2);
+        expect(await readCrmConsentEligibility(seller, { ...point, purposeKey: 'newsletter' })).toMatchObject({
+            eligible: false,
+            reason: 'WITHDRAWN_FROM_EVERY_PURPOSE',
+        });
     });
 
     it('cannot be granted by an import or a seller, and a fact is never changed', async () => {

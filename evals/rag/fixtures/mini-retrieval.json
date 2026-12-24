@@ -24,6 +24,9 @@
         "tableChunks": 20047,
         "tenants": 6
     },
+    "corpusSources": [
+        "PolicyVersion"
+    ],
     "annPlans": {
         "hnsw": 4,
         "other": 0

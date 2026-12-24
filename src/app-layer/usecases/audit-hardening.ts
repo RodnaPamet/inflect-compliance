@@ -28,9 +28,28 @@ export async function verifyFileIntegrity(
     ctx: RequestContext,
     fileName: string,
     expectedHash?: string,
-): Promise<{ fileName: string; computedHash: string; matches: boolean | null; fileSize: number }> {
+): Promise<StoredFileIntegrity> {
     assertCanViewPack(ctx);
+    return readStoredFileIntegrity(ctx, fileName, expectedHash);
+}
 
+export interface StoredFileIntegrity {
+    fileName: string;
+    computedHash: string;
+    matches: boolean | null;
+    fileSize: number;
+}
+
+/**
+ * The hashing itself, with no permission check: a caller asserts the key of the
+ * record the file belongs to first (`verifyFileIntegrity` an audit pack's,
+ * `verifyRunEvidence` a test run's).
+ */
+export async function readStoredFileIntegrity(
+    ctx: RequestContext,
+    fileName: string,
+    expectedHash?: string,
+): Promise<StoredFileIntegrity> {
     // SECURITY (cross-tenant file oracle): `fileName` is caller-supplied and
     // names a stored object. It MUST be resolved through a tenant-scoped
     // FileRecord lookup before ANY storage read — otherwise a member of any

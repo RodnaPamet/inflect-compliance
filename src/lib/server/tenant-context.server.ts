@@ -16,12 +16,17 @@
 import prisma from '@/lib/prisma';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { readHeldModuleFlags } from '@/lib/server/module-grants.server';
+import type { HeldModuleFlags } from '@/lib/modules/gate';
+import { offeredPagesOf } from '@/lib/server/module-policy-surface.server';
+import { readHeldModuleFlags, readTenantModulePolicy } from '@/lib/server/module-grants.server';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
 import { assertSsoEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
+import type { SessionMfaClaims } from '@/lib/auth/session-mfa';
+import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import { isOwnMfaPage } from '@/lib/server/external-auditor-frame.server';
 import type { Role } from '@prisma/client';
 import type { Permissions } from '@/lib/tenant-context';
 import type { PermissionSet } from '@/lib/permissions';
@@ -74,21 +79,25 @@ export interface TenantServerContext {
     modules: TenantModules;
     /** The workspace's product edition, read from its organization (Infleqt Audit 0b). */
     edition: ProductEdition;
+    /**
+     * The pages the screens offer in an EXPLICIT module workspace (Inflect
+     * Business P02.1b); `undefined`, which offers every page, in any other.
+     */
+    offeredPages: string[] | undefined;
 }
 
-/** @see TenantServerContext.modules */
-export interface TenantModules {
+/**
+ * The granted modules (Inflect Business P01.2, P02.1), one flag per root of the
+ * registry, as `readHeldModuleFlags` answers them (release flag, organization
+ * grant, no workspace opt-out): the shell's switcher and rail read these.
+ * Navigation only; the module gate refuses the paths on the server either way.
+ *
+ * @see TenantServerContext.modules
+ */
+export type TenantModules = {
     /** The process canvas surface. Defaults OFF — see `process-canvas-module`. */
     processCanvas: boolean;
-    /**
-     * The granted modules (Inflect Business P01.2, P02.1), as
-     * `readHeldModuleFlags` answers them (release flag, organization grant, no
-     * workspace opt-out): the shell's switcher and rail read these. Navigation
-     * only; the module gate refuses the paths on the server either way.
-     */
-    crm: boolean;
-    erp: boolean;
-}
+} & HeldModuleFlags;
 
 // ─── Resolvers ───
 
@@ -115,6 +124,33 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
 }
 
 /**
+ * The layout's half of the workspace-MFA hold `getTenantCtx` applies, by the
+ * same rule. It throws the edge's own refusal; the layout sends the person to
+ * the challenge.
+ */
+async function assertMfaSatisfied(
+    params: { tenantSlug: string; userId: string; mfa: SessionMfaClaims; pathname: string | null | undefined },
+    tenantId: string,
+): Promise<void> {
+    if (isOwnMfaPage(params.pathname, params.tenantSlug)) return;
+    const primaryPending = params.mfa.mfaPending === true;
+    // A session with no membership claim is only ever a test double's.
+    if (!params.mfa.memberships && !primaryPending) return;
+    const asks = await workspaceStillAsksThisSession({
+        userId: params.userId,
+        tenantId,
+        primaryPending,
+        claimedTenantIds: (params.mfa.memberships ?? []).map((m) => m.tenantId),
+        pendingTenantIds: params.mfa.mfaPendingTenantIds ?? [],
+        sessionId: async () => {
+            const { currentSessionIdFromCookies } = await import('@/lib/security/session-tracker');
+            return currentSessionIdFromCookies();
+        },
+    });
+    if (asks) throw forbidden(WORKSPACE_MFA_REQUIRED);
+}
+
+/**
  * Resolves full server-side tenant context for an authenticated user.
  *
  * This is the primary resolver for RSC pages and layouts. It:
@@ -126,8 +162,9 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
  *
  * Throws:
  * - AppError NOT_FOUND if the tenant doesn't exist
- * - AppError FORBIDDEN if the user has no active membership, or the session
- *   was opened by another tenant's single sign-on
+ * - AppError FORBIDDEN if the user has no active membership, the session was
+ *   opened by another tenant's single sign-on, or it still owes an MFA code
+ *   (`isWorkspaceMfaRefusal` tells that one apart)
  *
  * @example
  * ```ts
@@ -139,6 +176,8 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
  *   ssoTenantId: session.user.ssoTenantId,
  *   signInMethod: session.user.signInMethod,
  *   entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds,
+ *   mfa: session.user,
+ *   pathname: (await headers()).get(PATHNAME_HEADER),
  * });
  * // ctx.tenant.id, ctx.role, ctx.permissions, ctx.appPermissions
  * ```
@@ -160,6 +199,14 @@ export async function getTenantServerContext(params: {
      * as `ssoTenantId`.
      */
     entraGateDeniedTenantIds: readonly string[] | null | undefined;
+    /** The session's MFA claims (`session.user`). Required for the same reason. */
+    mfa: SessionMfaClaims;
+    /**
+     * The path asked for, as the edge stamped it (`PATHNAME_HEADER`): this
+     * workspace's challenge and enrolment pages stay reachable while a code is
+     * owed. With no path to judge, the page is refused.
+     */
+    pathname: string | null | undefined;
 }): Promise<TenantServerContext> {
     // Delegate to the authoritative resolver which handles:
     // - Tenant lookup
@@ -177,6 +224,7 @@ export async function getTenantServerContext(params: {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
     await assertSsoEnforcementAdmits(params, ctx.tenant.id, ctx.membership.role);
+    await assertMfaSatisfied(params, ctx.tenant.id);
 
     // One extra indexed read on a table already keyed by tenantId. It happens
     // here rather than in the consuming layout so there is a single place that
@@ -208,11 +256,10 @@ export async function getTenantServerContext(params: {
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
-        modules: {
-            processCanvas: settings?.processCanvasEnabled === true,
-            crm: held.crm === true,
-            erp: held.erp === true,
-        },
+        // Every root of the registry, none named here: while this named CRM and
+        // ERP, a workspace holding PM got no switcher and no rail.
+        modules: { ...held, processCanvas: settings?.processCanvasEnabled === true },
         edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
+        offeredPages: offeredPagesOf(await readTenantModulePolicy({ organizationId: ctx.tenant.organizationId })),
     };
 }

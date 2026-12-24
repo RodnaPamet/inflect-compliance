@@ -4,8 +4,11 @@ import { listRisks } from '@/app-layer/usecases/risk';
 import type { RiskFilters } from '@/app-layer/repositories/RiskRepository';
 import { getRiskMatrixConfig } from '@/app-layer/usecases/risk-matrix-config';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanReadRisk } from '@/app-layer/policies/risk.policies';
 import { RisksClient } from './RisksClient';
 import { riskBulkPermissions, riskCanCreate } from './_shared/bulk-permissions';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +41,9 @@ export default async function RisksPage({
         getTranslations('riskManager'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.risks.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams. We maintain two views:
     //   - `clientFilters` mirrors the UI shape (`score=min|max` token) and
@@ -99,7 +105,14 @@ export default async function RisksPage({
     const { risks, matrixConfig } =
         Object.keys(apiFilters).length > 0
             ? await fetchRiskPayload()
-            : await cachedSsrPayload({ tenantId: ctx.tenantId, route: 'risks', ttlSeconds: 30, compute: fetchRiskPayload });
+            : await cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'risks',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanReadRisk(ctx),
+                ttlSeconds: 30,
+                compute: fetchRiskPayload,
+            });
 
     return (
         <RisksClient

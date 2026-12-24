@@ -10,6 +10,7 @@
  */
 import { RequestContext } from '../../types';
 import { assertCanReadControls } from '../../policies/control.policies';
+import { canViewDomain } from '../../policies/discovery.policies';
 import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import { TERMINAL_TASK_STATUSES } from '../../domain/task-status';
 import type { TaskStatus } from '@prisma/client';
@@ -193,6 +194,7 @@ export async function runConsistencyCheck(ctx: RequestContext) {
     if (ctx.role !== 'OWNER' && ctx.role !== 'ADMIN') {
         throw (await import('@/lib/errors/types')).forbidden('Only admins can run consistency checks');
     }
+    assertCanReadControls(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         // Three independent checks run in parallel — they don't share
@@ -277,7 +279,8 @@ export async function runConsistencyCheck(ctx: RequestContext) {
             issues: {
                 missingCode: missingCode.map((c) => ({ id: c.id, name: c.name })),
                 duplicateCodes,
-                overdueTasks,
+                // Counted for everybody; named only for a reader of tasks.
+                overdueTasks: canViewDomain(ctx, 'tasks') ? overdueTasks : [],
             },
             summary: {
                 missingCodeCount: missingCode.length,

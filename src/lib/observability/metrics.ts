@@ -96,6 +96,7 @@
 
 import { metrics } from '@opentelemetry/api';
 import { bindObservable } from './observable-registry';
+import { maskCapabilitySegments } from './vital-route';
 
 const METER_NAME = 'inflect-compliance';
 
@@ -116,8 +117,10 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /**
  * CUID / nanoid / opaque-id pattern — matches 20+ char alphanumeric segments.
  * Guards against non-UUID ID formats that would still cause cardinality explosion.
+ * WHOLE segments only: with a bare `\b` a segment holding a `-` was replaced up
+ * to the hyphen and the rest of it stayed in the label.
  */
-const OPAQUE_ID_RE = /\/[a-z0-9]{20,}\b/gi;
+const OPAQUE_ID_RE = /\/[a-z0-9]{20,}(?=\/|$)/gi;
 
 /**
  * Normalize a raw request pathname to a route template safe for metric labels.
@@ -126,6 +129,7 @@ const OPAQUE_ID_RE = /\/[a-z0-9]{20,}\b/gi;
  *   - UUIDs → :id
  *   - Tenant slugs in /t/[slug]/ → :tenantSlug
  *   - Long opaque IDs → :id
+ *   - Link credentials → [token]
  *
  * Examples:
  *   /api/t/acme-corp/controls/550e8400-e29b-41d4-a716-446655440000
@@ -149,6 +153,10 @@ export function normalizeRoute(pathname: string): string {
 
     // 3. Replace remaining long opaque IDs
     route = route.replace(OPAQUE_ID_RE, '/:id');
+
+    // 4. A link credential, whatever its shape, is `[token]`: one label per
+    //    route, and never the value.
+    route = maskCapabilitySegments(route);
 
     return route;
 }

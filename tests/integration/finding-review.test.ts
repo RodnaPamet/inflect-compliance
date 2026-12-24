@@ -19,6 +19,9 @@ import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
 const T = 'finding-review-t1';
+/** Every person the suite makes. The e-mail column is encrypted, so the cleanup finds them by its lookup hash. */
+const PEOPLE = ['auditor-a', 'auditor-b', 'editor-e', 'reader-r'] as const;
+const emailOf = (name: (typeof PEOPLE)[number]) => `${name}@finding-review.test`;
 
 let auditorA: RequestContext;
 let auditorB: RequestContext;
@@ -33,11 +36,11 @@ async function clear() {
     await prisma.tenantMembership.deleteMany({ where: { tenantId: T } });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.tenant.deleteMany({ where: { id: T } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: '@finding-review.test' } } });
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((name) => hashForLookup(emailOf(name))) } } });
 }
 
-async function member(role: Role, name: string): Promise<RequestContext> {
-    const email = `${name}@finding-review.test`;
+async function member(role: Role, name: (typeof PEOPLE)[number]): Promise<RequestContext> {
+    const email = emailOf(name);
     const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name } });
     await prisma.tenantMembership.create({ data: { tenantId: T, userId: user.id, role } });
     return makeRequestContext(role, { tenantId: T, tenantSlug: T, userId: user.id });

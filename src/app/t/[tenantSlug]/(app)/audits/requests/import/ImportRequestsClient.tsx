@@ -13,6 +13,7 @@
  */
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { BackAffordance } from '@/components/nav/BackAffordance';
@@ -24,6 +25,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { DataTable, createColumns } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 import type { CappedList } from '@/lib/list-backfill-cap';
@@ -33,7 +35,7 @@ import { CACHE_KEYS } from '@/lib/swr-keys';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EmailChoiceModal } from '../_components/EmailChoiceModal';
-import { EVIDENCE_REQUESTS_ENDPOINT, refusalMessage } from '../_components/request-types';
+import { EVIDENCE_REQUESTS_ENDPOINT, WHOLE_CHOICE, refusalMessage } from '../_components/request-types';
 import { IMPORT_MAX_ROWS, importTemplateCsv, parseRequestCsv, type ParsedRequestFile, type ParsedRequestRow } from './import-csv';
 
 interface AuditChoice {
@@ -83,6 +85,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
     );
     const auditOptions = useMemo<ComboboxOption[]>(() => audits.map((a) => ({ value: a.id, label: a.title })), [audits]);
 
+    const router = useRouter();
     const [auditId, setAuditId] = useState(initialAuditId ?? '');
     const [fileName, setFileName] = useState('');
     const [parsed, setParsed] = useState<ParsedRequestFile | null>(null);
@@ -147,6 +150,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
             }
             const outcome = (await res.json()) as ImportOutcome;
             setResult({ kind: 'done', outcome, opened: mode === 'OPEN' });
+            router.refresh();
         } catch {
             setResult({ kind: 'failed', message: '' });
         } finally {
@@ -172,7 +176,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
                 {
                     accessorKey: 'title',
                     header: t('evidenceRequests.colTitle'),
-                    cell: ({ getValue }) => <span className="text-sm">{getValue() as string}</span>,
+                    cell: ({ getValue }) => <span className="text-sm wrap-anywhere">{getValue() as string}</span>,
                 },
                 {
                     id: 'due',
@@ -224,15 +228,19 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
                         code: (chunks) => <code className="font-mono">{chunks}</code>,
                     })}
                 </p>
-                <pre className="overflow-x-auto rounded bg-bg-page/50 p-2 text-xs text-content-subtle">{importTemplateCsv()}</pre>
-                <a
+                <pre className="overflow-x-auto rounded bg-bg-page/50 p-2 text-xs text-content-subtle">
+                    <code>{importTemplateCsv()}</code>
+                </pre>
+                <TextLink
+                    external
+                    tone="underline"
                     href={templateHref}
                     download="evidence-requests-template.csv"
-                    className="text-xs text-content-info underline"
+                    className="text-xs text-content-info"
                     id="evidence-request-import-template"
                 >
                     {t('evidenceRequests.import.template')}
-                </a>
+                </TextLink>
             </div>
 
             {!result && (
@@ -246,7 +254,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
                             placeholder={t('evidenceRequests.import.chooseAudit')}
                             matchTriggerWidth
                             forceDropdown
-                            buttonProps={{ className: 'w-full' }}
+                            {...WHOLE_CHOICE}
                             caret
                         />
                     </FormField>
@@ -381,7 +389,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
                             <p className="text-sm text-content-muted">
                                 {t('evidenceRequests.import.skipped', { count: result.outcome.skipped.length })}
                             </p>
-                            <ul className="list-disc pl-5 text-xs text-content-muted">
+                            <ul className="list-disc pl-5 text-xs text-content-muted wrap-anywhere">
                                 {result.outcome.skipped.map((s) => (
                                     <li key={`s-${s.row}`}>{t('evidenceRequests.import.rowLine', { row: s.row, title: s.title })}</li>
                                 ))}
@@ -393,7 +401,7 @@ export function ImportRequestsClient({ tenantSlug, initialAuditId }: { tenantSlu
                             <p className="text-sm font-medium text-content-error">
                                 {t('evidenceRequests.import.refused', { count: result.outcome.errors.length })}
                             </p>
-                            <ul className="list-disc pl-5 text-xs text-content-error">
+                            <ul className="list-disc pl-5 text-xs text-content-error wrap-anywhere">
                                 {result.outcome.errors.map((e) => (
                                     <li key={`e-${e.row}`}>
                                         {t('evidenceRequests.import.rowRefused', {

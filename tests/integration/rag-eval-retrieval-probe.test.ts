@@ -38,7 +38,7 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { prepareRagEvalCorpus, type CorpusManifest } from '../../scripts/rag-eval/corpus';
-import { measureRetrieval, ProbeRefusal, runRetrievalProbe } from '../../scripts/rag-eval/probe';
+import { corpusSourcesOf, measureRetrieval, ProbeRefusal, runRetrievalProbe } from '../../scripts/rag-eval/probe';
 import { embedderDeps } from '../../scripts/rag-eval/shared';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
@@ -104,6 +104,8 @@ describeFn('the Ragas retrieval stage against pgvector under RLS', () => {
         expect(measured.probeCorpus.tenantChunks).toBe(probeChunks);
         expect(measured.probeCorpus.tableChunks).toBeGreaterThanOrEqual(2 * probeChunks);
         expect(measured.probeCorpus.tenants).toBeGreaterThanOrEqual(3);
+        // Only policies were built, so only policies were measured.
+        expect(corpusSourcesOf(manifest)).toEqual(['PolicyVersion']);
     });
 
     it('every hit is the probe tenant’s own, at depth 10', () => {

@@ -47,6 +47,7 @@ import {
     Triangle,
     type LucideIcon,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -58,6 +59,7 @@ import {
 
 import { useCommandPalette } from './command-palette-provider';
 import {
+    __SEARCH_TUNING__,
     tenantSlugFromPathname,
     useEntitySearch,
     type EntityKind,
@@ -79,6 +81,7 @@ import {
     filterHitsByKind,
     toggleKind,
 } from '@/lib/palette/filter';
+import { MODULE_SEARCH_PROVIDERS } from '@/lib/search/module-search';
 import { SEARCH_TYPE_DEFAULTS, type SearchHitType } from '@/lib/search/types';
 import {
     filterPaletteCommands,
@@ -145,6 +148,10 @@ function renderShortcut(raw: string): ReactNode {
 }
 
 // ─── Component ─────────────────────────────────────────────────────────
+
+/** The held modules' results (Islestone module A11c): loaded on the first search in a workspace that has one. */
+const ModuleSearchResults = dynamic(() => import('./ModuleSearchResults'), { ssr: false });
+const NO_MODULE_SEARCH = { loading: false, failed: false };
 
 /**
  * Renders nothing until the provider says `isOpen`. Mounting as a
@@ -309,6 +316,9 @@ export function CommandPalette() {
         () => (scopeHere ? recentsVisibleFor(loadRecents(recentsBlob), scopeHere.heldModules) : []),
         [recentsBlob, scopeHere],
     );
+    const [moduleSearch, setModuleSearch] = useState(NO_MODULE_SEARCH);
+    const searchedModules = (scopeHere?.heldModules ?? []).filter((m) => MODULE_SEARCH_PROVIDERS[m] !== undefined);
+    const asksModules = searchedModules.length > 0 && query.trim().length >= __SEARCH_TUNING__.MIN_QUERY_LENGTH && activeKinds.size === 0;
     const showRecents = query.trim().length === 0 && scopeHere !== null && recents.length > 0;
     const recordVisit = useCallback(
         (item: Omit<RecentItem, 'lastVisitedAt'>) => {
@@ -554,11 +564,11 @@ export function CommandPalette() {
                                     'py-10 text-center text-sm text-content-muted',
                                 )}
                             >
-                                {loading
+                                {loading || moduleSearch.loading
                                     ? t('searching')
                                     : searchDisabled
                                       ? t('searchSignedOut')
-                                      : searchFailed
+                                      : searchFailed || moduleSearch.failed
                                         ? t('searchFailed')
                                         : activeKinds.size > 0 && results.length > 0
                                           ? t('noMatchesInCategories')
@@ -633,6 +643,16 @@ export function CommandPalette() {
                                         />
                                     );
                                 })}
+
+                            {asksModules && tenantSlug !== null && (
+                                <ModuleSearchResults
+                                    tenantSlug={tenantSlug}
+                                    query={query.trim()}
+                                    modules={searchedModules}
+                                    onSelect={handleSelect}
+                                    onStatus={setModuleSearch}
+                                />
+                            )}
 
                             {/*
                              * Keyboard-shortcut discoverability: show

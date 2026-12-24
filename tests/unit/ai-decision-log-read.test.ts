@@ -21,6 +21,11 @@ import { listAiDecisions, readAiDecisionPage, AI_DECISION_PAGE_SIZE } from '@/ap
 const findMany = jest.fn();
 const agentFindMany = jest.fn();
 const connectionFindMany = jest.fn();
+// Who may read a run's summary has its own suite (`personal-run-text-readers`);
+// here every run read the workspace's records only.
+const runFindMany = jest.fn(async (args: { where: { id: { in: string[] } } }) =>
+    args.where.id.in.map((id) => ({ id, readPersonalData: false, startedAt: new Date(), startedByUserId: 'u2', triggeredViaKeyId: null })),
+);
 jest.mock('@/lib/db/rls-middleware', () => ({
     runInTenantContext: jest.fn(
         async (_ctx: unknown, fn: (db: unknown) => unknown) =>
@@ -28,6 +33,7 @@ jest.mock('@/lib/db/rls-middleware', () => ({
                 aiDecisionLog: { findMany },
                 registeredAgent: { findMany: agentFindMany },
                 integrationConnection: { findMany: connectionFindMany },
+                workflowRun: { findMany: runFindMany },
             }),
     ),
 }));

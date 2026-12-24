@@ -96,9 +96,9 @@ describe('Static Analysis: No process.env fallbacks', () => {
             // suites and the Epic B end-to-end). Reading through the
             // cached env.ts snapshot would freeze the value at import
             // time and break those flows.
-            if (file.endsWith('rate-limit-middleware.ts')) continue;
+            if (file.endsWith('rate-limit-key.ts')) continue;
             // GAP-17 read-tier rate limiter follows the same convention
-            // as rate-limit-middleware.ts above — NEXT_TEST_MODE must be
+            // as rate-limit-key.ts above — NEXT_TEST_MODE must be
             // read at request time so the Playwright suite can flip the
             // bypass per-test without re-importing the module.
             if (file.endsWith('apiReadRateLimit.ts')) continue;
@@ -202,6 +202,14 @@ describe('Static Analysis: No process.env fallbacks', () => {
             // draws: a build-mode constant, not configuration, which is what
             // this guard exists to police.
             if (file.endsWith('integrations/collector-child-env.ts')) continue;
+            // The sign-in host swap (Infleqt Audit 5a). NextAuth v4 reads
+            // `process.env.NEXTAUTH_URL` itself, in the synchronous prefix of
+            // its handler, to build every callback and redirect, and takes no
+            // origin as an argument. So the one way to end a sign-in on the
+            // host it started on is to set the variable around that call and
+            // restore it in `finally`. It is a WRITE of NextAuth's input, not a
+            // configuration read: the configured value comes from `env.ts`.
+            if (file.endsWith('lib/auth/next-auth-host-route.ts')) continue;
 
             const content = fs.readFileSync(file, 'utf8');
 

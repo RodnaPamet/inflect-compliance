@@ -9,7 +9,10 @@
  * not see reads as missing (404).
  *
  *   • The list is one table of every request the Client sees, filtered by
- *     status, audit and "asked of me", sorted by due date (decision 65).
+ *     status, audit and "asked of me" (decision 65), newest audit first and
+ *     then by number, so a list past its cap loses the oldest audit and not
+ *     this year's. Narrowed to some audits or statuses, the database applies
+ *     them before the cap (4UH).
  *   • An item is an upload or a web link, held on the request alone
  *     (decisions 61, 62). An upload is scanned and stored as a file record of
  *     its own (`storeScannedUploadAlone`), never one reused by SHA-256 dedup.
@@ -23,6 +26,9 @@
  *     only adds, and each person added is told.
  *   • The firm's own register is never shown: the page lists the items the
  *     company provided, not the evidence the auditors linked.
+ *   • Every write decides under a lock on the request's row
+ *     (`lockVisibleRequest`), so nothing is added to a request somebody
+ *     submitted, accepted or restricted a moment before.
  *
  * With `audit-evidence-requests.ts` (which promotes items on acceptance) this
  * file is a writer of the request tables
@@ -59,7 +65,9 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
+import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
 import {
     CLIENT_ITEM_CAP,
@@ -86,10 +94,13 @@ import { notifyEvidenceRequestStep } from './audit-evidence-requests';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { requestHistory, type RequestHistoryEntry } from '@/lib/audit-evidence-requests/history';
+import type { ListNarrowing } from '@/lib/audit-evidence-requests/list-filter';
 import { restrictionsOf, type RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 
 /** At most this many requests in one list; one more says it was cut. */
 export const CLIENT_REQUEST_READ_CAP = 500;
+/** The audits a list past its cap offers in its filter, newest first. */
+export const CLIENT_AUDIT_OPTION_CAP = 500;
 export const CLIENT_ITEM_TITLE_MAX = 200;
 /** What the client says an item is (4Um, decision 152). */
 export const CLIENT_ITEM_DESCRIPTION_MAX = 500;
@@ -268,23 +279,62 @@ async function loadVisibleRequest(db: PrismaTx, ctx: RequestContext, requestId: 
     return row;
 }
 
+/**
+ * The request for a write, its row locked until the transaction ends. The
+ * status, the people and the restrictions the write is judged on are read
+ * under the lock: a submission, an acceptance or a restriction that committed
+ * first is seen, and one that comes later waits for this write.
+ */
+async function lockVisibleRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    await db.$queryRaw`
+        SELECT "id" FROM "AuditEvidenceRequest"
+        WHERE "id" = ${requestId} AND "tenantId" = ${ctx.tenantId}
+        FOR UPDATE`;
+    return loadVisibleRequest(db, ctx, requestId);
+}
+
 // ─── Reading ────────────────────────────────────────────────────────
 
-export interface ClientRequestListFilters {
+export interface ClientRequestListFilters extends ListNarrowing {
     status?: EvidenceRequestStatus;
     auditId?: string;
     /** Only the requests asked of me. */
     mine?: boolean;
 }
 
-/**
- * Every request this Client sees, in one table, soonest due first (a request
- * with no due date last). The audits it can filter by are those of the rows.
- */
+export interface ClientRequestListPage {
+    requests: ClientRequestListRow[];
+    /** More requests match than one read holds. */
+    truncated: boolean;
+    /**
+     * Only when `truncated`: every audit with a request this Client sees,
+     * newest first. The rows no longer name them all, so the audit filter,
+     * which brings the missing rows back, takes its options from here.
+     */
+    audits?: Array<{ id: string; title: string }>;
+}
+
+/** Newest audit first, then by number: what a cut read loses is the oldest audit. */
+const CLIENT_LIST_ORDER = [
+    { audit: { createdAt: 'desc' } },
+    { auditId: 'desc' },
+    { number: 'asc' },
+] satisfies Prisma.AuditEvidenceRequestOrderByWithRelationInput[];
+
+/** The audits and statuses a list names, for the database. A status no Client sees matches nothing. */
+function narrowingWhere(n: ListNarrowing): Prisma.AuditEvidenceRequestWhereInput[] {
+    const { auditIds, statuses } = n;
+    return [
+        auditIds ? { auditId: { in: auditIds } } : {},
+        statuses ? { status: { in: CLIENT_VISIBLE_STATUSES.filter((s) => statuses.includes(s)) } } : {},
+    ];
+}
+
+/** Every request this Client sees, in one table, newest audit first and then by number. */
 export async function listClientEvidenceRequests(
     ctx: RequestContext,
     filters: ClientRequestListFilters,
-): Promise<{ requests: ClientRequestListRow[]; truncated: boolean }> {
+): Promise<ClientRequestListPage> {
     // No Client authority reads nothing; the where-builder would match nothing too.
     if (!ctx.client) throw notFound('Evidence requests not found');
     const scope = clientEvidenceRequestWhere(ctx);
@@ -299,16 +349,25 @@ export async function listClientEvidenceRequests(
                     scope,
                     filters.status ? { status: filters.status } : {},
                     filters.auditId ? { auditId: filters.auditId } : {},
+                    ...narrowingWhere(filters),
                     filters.mine ? { requestees: { some: { userId: ctx.userId } } } : {},
                 ],
             },
             select: requestSelect,
-            orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { auditId: 'asc' }, { number: 'asc' }],
+            orderBy: CLIENT_LIST_ORDER,
             take: CLIENT_REQUEST_READ_CAP + 1,
         });
         const truncated = rows.length > CLIENT_REQUEST_READ_CAP;
         const firmDefs = await readFirmRequestFields(ctx.tenantId);
-        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now, firmDefs)), truncated };
+        const requests = rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now, firmDefs));
+        if (!truncated) return { requests, truncated };
+        const audits = await db.audit.findMany({
+            where: { tenantId: ctx.tenantId, evidenceRequests: { some: scope } },
+            select: { id: true, title: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: CLIENT_AUDIT_OPTION_CAP,
+        });
+        return { requests, truncated, audits };
     });
 }
 
@@ -450,12 +509,15 @@ export interface ClientExportRequest extends ClientRequestListRow {
  * request page shows them. The scope is `clientEvidenceRequestWhere`, as the
  * list's, so a request hidden from them (a contributor's colleague's, one the
  * firm keeps to the people asked) is never read. A list or a document set too
- * long for one read refuses rather than exporting part of it. A colleague's
- * file kept from them (decision 149) is still named with its description,
- * as the page names it (decision 155).
+ * long for one read refuses rather than exporting part of it, and `within`,
+ * the audits and statuses the same list names, narrows the read before that is
+ * judged: twenty requests of one audit export from a workspace that holds
+ * thousands (4UH). A colleague's file kept from them (decision 149) is still
+ * named with its description, as the page names it (decision 155).
  */
 export async function readClientRequestsForExport(
     ctx: RequestContext,
+    within: ListNarrowing,
     narrow: (rows: ClientRequestListRow[]) => ClientRequestListRow[],
 ): Promise<ClientExportRequest[]> {
     if (!ctx.client) throw notFound('Evidence requests not found');
@@ -463,7 +525,7 @@ export async function readClientRequestsForExport(
     const now = new Date();
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.auditEvidenceRequest.findMany({
-            where: scope,
+            where: { AND: [scope, ...narrowingWhere(within)] },
             select: {
                 ...requestSelect,
                 requesters: {
@@ -636,8 +698,9 @@ async function logItem(
 
 /**
  * Upload one file to a request. The act is asked before the bytes are
- * scanned and stored, and again in the transaction that records the item, so
- * a request that moved during the upload refuses and the bytes are dropped.
+ * scanned and stored, and again under the request's lock in the transaction
+ * that records the item, so a request that moved during the upload refuses and
+ * the bytes are dropped. Nothing is locked while the file is scanned.
  */
 export async function uploadClientRequestFile(
     ctx: RequestContext,
@@ -653,32 +716,26 @@ export async function uploadClientRequestFile(
     });
     const title = cleanItemTitle(input.title, file.name || 'File');
     const stored = await storeScannedUploadAlone(ctx, file);
-    let itemId: string;
-    try {
-        itemId = await runInTenantContext(ctx, async (db) => {
-            const row = await loadVisibleRequest(db, ctx, requestId);
-            await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-            assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-            const record = await stored.create(db);
-            const item = await db.auditEvidenceRequestClientItem.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    requestId,
-                    kind: 'FILE',
-                    fileRecordId: record.fileRecordId,
-                    title,
-                    itemDescription: description,
-                    addedByUserId: ctx.userId,
-                },
-                select: { id: true },
-            });
-            await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
-            return item.id;
+    const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
+        const row = await lockVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+        const record = await stored.create(db);
+        const item = await db.auditEvidenceRequestClientItem.create({
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                kind: 'FILE',
+                fileRecordId: record.fileRecordId,
+                title,
+                itemDescription: description,
+                addedByUserId: ctx.userId,
+            },
+            select: { id: true },
         });
-    } catch (err) {
-        await discardScannedWrite(stored.write);
-        throw err;
-    }
+        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+        return item.id;
+    });
     return itemOf(ctx, requestId, itemId);
 }
 
@@ -692,7 +749,7 @@ export async function addClientRequestLink(
     const description = cleanClientItemDescription(input.description);
     const title = cleanItemTitle(input.title, new URL(url).hostname);
     const itemId = await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
         assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
         const item = await db.auditEvidenceRequestClientItem.create({
@@ -734,7 +791,7 @@ export async function describeClientRequestItem(
 ): Promise<ClientRequestItemView> {
     const description = cleanClientItemDescription(input.description);
     await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         const facts = factsOf(row);
         await assertClientMay(ctx, requestId, facts, 'READ');
         const item = await db.auditEvidenceRequestClientItem.findFirst({
@@ -783,12 +840,12 @@ export async function describeClientRequestItem(
 /**
  * Remove an item the caller added, while the request is Open or Returned and
  * the item is not in the register. A removed upload's file record is marked
- * DELETED and its bytes dropped after the commit, unless another record came
- * to hold it (an identical upload elsewhere reuses a STORED record).
+ * DELETED and its bytes dropped after the commit, unless something else holds
+ * it (an identical upload elsewhere reuses a STORED record).
  */
 export async function removeClientRequestItem(ctx: RequestContext, requestId: string, itemId: string): Promise<void> {
     const dropped = await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         const facts = factsOf(row);
         await assertClientMay(ctx, requestId, facts, 'READ');
         const item = await db.auditEvidenceRequestClientItem.findFirst({
@@ -809,33 +866,16 @@ export async function removeClientRequestItem(ctx: RequestContext, requestId: st
             });
         }
         await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED', item.id, item.kind);
-        if (!item.fileRecordId) return null;
-        const fileRecordId = item.fileRecordId;
-        const [evidence, items, templates, nis2Files, nis2Archives, reviews] = await Promise.all([
-            db.evidence.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.auditEvidenceRequestTemplate.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.nis2ExternalAssessmentFile.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.nis2ExternalAssessmentArchive.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
-        ]);
-        if (evidence + items + templates + nis2Files + nis2Archives + reviews > 0) return null;
-        const record = await db.fileRecord.findFirst({
-            where: { id: fileRecordId, tenantId: ctx.tenantId, uploadedByUserId: ctx.userId, status: 'STORED' },
-            select: { id: true, pathKey: true, storageProvider: true },
+        return claimUnheldFiles(db, {
+            tenantId: ctx.tenantId,
+            fileRecordIds: [item.fileRecordId],
+            removing: { AuditEvidenceRequestClientItem: [item.id] },
+            storedOnly: true,
+            uploadedByUserId: ctx.userId,
+            deletedByUserId: ctx.userId,
         });
-        if (!record) return null;
-        await db.fileRecord.updateMany({
-            where: { id: record.id, tenantId: ctx.tenantId },
-            data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
-        });
-        return record;
     });
-    if (dropped) {
-        const { getProviderByName } = await import('@/lib/storage/index');
-        const provider = getProviderByName((dropped.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
-        await discardScannedWrite({ pathKey: dropped.pathKey, storage: provider });
-    }
+    await releaseClaimedFiles(dropped);
 }
 
 // ─── Submitting and recalling ───────────────────────────────────────
@@ -848,7 +888,7 @@ export async function submitClientEvidenceRequest(
 ): Promise<ClientRequestView> {
     const note = sanitizePlainText(input.responseNote ?? '').trim().slice(0, EVIDENCE_REQUEST_TEXT_MAX) || null;
     await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'SUBMIT');
         const items = await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } });
         if (items === 0 && !note) {
@@ -872,7 +912,7 @@ export async function submitClientEvidenceRequest(
 export async function recallClientEvidenceRequest(ctx: RequestContext, requestId: string): Promise<ClientRequestView> {
     const at = new Date();
     await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'RECALL');
         const changed = await db.auditEvidenceRequest.updateMany({
             where: { id: requestId, tenantId: ctx.tenantId, status: { in: [...CLIENT_RECALL.from] } },
@@ -938,7 +978,7 @@ export async function addClientRequestColleagues(
 ): Promise<ClientRequestView> {
     const at = new Date();
     const added = await runInTenantContext(ctx, async (db) => {
-        const row = await loadVisibleRequest(db, ctx, requestId);
+        const row = await lockVisibleRequest(db, ctx, requestId);
         const wanted = [...new Set(input.userIds)];
         const members = wanted.length
             ? await db.tenantMembership.findMany({
@@ -960,6 +1000,12 @@ export async function addClientRequestColleagues(
         const now = await db.auditEvidenceRequestRequestee.count({ where: { tenantId: ctx.tenantId, requestId } });
         if (now > MAX_PEOPLE_PER_SIDE) throwChanged();
         if (inserted.count !== toAdd.length) throwChanged();
+        // The people are rows of their own, so say on the request itself that it
+        // changed: an auditor's edit form still open refuses to save over them.
+        await db.auditEvidenceRequest.updateMany({
+            where: { id: requestId, tenantId: ctx.tenantId },
+            data: { updatedAt: new Date() },
+        });
         await logEvent(db, ctx, {
             action: 'EVIDENCE_REQUEST_CLIENT_COLLEAGUES_ADDED',
             entityType: 'AuditEvidenceRequest',

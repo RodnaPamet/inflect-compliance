@@ -24,6 +24,14 @@
  * Submission goes through the existing submit route; approval stays on the
  * Behaviour tab and stays a different person.
  *
+ * ═══ AN OLDER VERSION IS READ, NEVER EDITED ═══
+ *
+ * The history panel opens any version of the profile at `?version=<id>`. Only
+ * the NEWEST version is edited, because a save writes the version after it, so
+ * any other one is drawn read-only (`viewing`): no palette, no inspector, no
+ * Save, no layout save. The draft stays the newest version's while an older one
+ * is on screen, so reading the history never loses unsaved changes.
+ *
  * ═══ THE PREVIEW IS THE ENGINE'S ═══
  *
  * The Compiled panel shows the server's `previewProfileRunMessage` (the run
@@ -33,11 +41,12 @@
  * message would be.
  */
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -63,13 +72,15 @@ import {
     type FlowLayout,
     type FlowVersionBase,
 } from '@/lib/processes/agent-flow/agent-flow-document';
+import { agentFlowHref } from '@/lib/processes/agent-view/agent-canvas-link';
 
 import type { AgentFlowCanvasEdge, AgentFlowCanvasNode } from './AgentFlowCanvas';
+import { AgentFlowHistory, useVersionStatus, type AgentFlowHistoryEntry } from './AgentFlowHistory';
 
 /** tldraw needs `window`; the editor loads in the browser only, inside this segment. */
 const AgentFlowCanvas = dynamic(() => import('./AgentFlowCanvas').then((m) => m.AgentFlowCanvas), { ssr: false });
 
-/** The version the editor opened: the newest one. */
+/** The version on screen: the newest one, which is edited, or an older one, which is read. */
 export interface OpenedFlowVersion extends FlowVersionBase {
     version: number;
     status: string;
@@ -103,6 +114,10 @@ export interface AgentFlowEditorProps {
     preview: FlowRunPreview;
     /** `offerToolSet`'s verdict on each of the opened version's tools, or null when not shown. */
     toolStates: AgentCanvasProfileToolState[] | null;
+    /** The profile's versions, newest first (`getAgentProfile`'s, at most 50 and the one in force). */
+    history: AgentFlowHistoryEntry[];
+    /** The version asked for in the URL is not one of them: the newest was opened instead. */
+    askedVersionMissing: boolean;
     /** Where the profile's boxes were left (`getAgentFlowLayout`); `{}` when never arranged. */
     savedLayout: FlowLayout;
 }
@@ -110,34 +125,49 @@ export interface AgentFlowEditorProps {
 /** How long after the last move the layout is saved. */
 export const LAYOUT_SAVE_DELAY_MS = 800;
 
-type Mode = 'edit' | 'diff';
+/** The opened version's own flow (edited, or read when it is not the newest), or its changes from the one in force. */
+type Mode = 'flow' | 'diff';
 
 export function AgentFlowEditor(props: AgentFlowEditorProps) {
-    const { tenantSlug, agentId, opened, inForce, grants, preview, toolStates, savedLayout } = props;
+    const { tenantSlug, agentId, opened, inForce, grants, preview, toolStates, savedLayout, history, askedVersionMissing } =
+        props;
     // A subagent step names one of the OPENED version's own sub-agents (Phase
     // 5.6), which are written on the Behaviour tab and carried through a save.
-    const subagents = opened.subagents;
+    // Its waits and its memory are settings of that tab too, and are carried the same way.
+    const { subagents, deferredToolNames, memory } = opened;
     const t = useTranslations('agentFlow');
+    // The heading of a comparison is worded once, on the agent view, for both.
+    const tCanvas = useTranslations('agentCanvas');
     const router = useRouter();
+    const statusOf = useVersionStatus();
+    const newestVersion = history[0]?.version ?? opened.version;
+    const viewing = opened.version !== newestVersion;
     const [draft, setDraft] = useState<FlowDraft>(() => draftFromFlow(opened.flow));
     // Seeded from the saved layout: a box stays where it was left.
     const [held, setHeld] = useState<FlowLayout>(() => savedLayout);
     const [layoutError, setLayoutError] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
-    // The draft is SEEDED from the opened version, and re-seeded whenever a
-    // different version opens — which is what a save does: the server writes
-    // the next version (with each label sanitised and trimmed), the refresh
-    // opens it, and the draft becomes that version's flow. Without this the
-    // draft kept the text as typed, so a label the server normalised left the
-    // draft different from the stored flow for good: Save stayed on, Submit
-    // stayed hidden, and every click wrote another identical DRAFT.
-    const [seededFrom, setSeededFrom] = useState(opened.version);
-    if (seededFrom !== opened.version) {
-        setSeededFrom(opened.version);
+    // The draft is SEEDED from the newest version, and re-seeded whenever a
+    // newer one opens — which is what a save does: the server writes the next
+    // version (with each label sanitised and trimmed), the refresh opens it,
+    // and the draft becomes that version's flow. Without this the draft kept
+    // the text as typed, so a label the server normalised left the draft
+    // different from the stored flow for good: Save stayed on, Submit stayed
+    // hidden, and every click wrote another identical DRAFT.
+    // Reading an older version (`viewing`) re-seeds nothing, so the draft is
+    // still there on the way back. A version is immutable, so the seed's flow
+    // is the newest version's for as long as its number is.
+    const [seed, setSeed] = useState({ version: opened.version, flow: opened.flow });
+    if (!viewing && seed.version !== opened.version) {
+        setSeed({ version: opened.version, flow: opened.flow });
         setDraft(draftFromFlow(opened.flow));
         setSelected(null);
     }
-    const [mode, setMode] = useState<Mode>('edit');
+    // What a person picked, for the version they picked it on. An older version
+    // opens on its changes from the one in force, which is what it is read for.
+    const [picked, setPicked] = useState<{ version: number; mode: Mode } | null>(null);
+    const mode: Mode = inForce === null ? 'flow' : picked?.version === opened.version ? picked.mode : viewing ? 'diff' : 'flow';
+    const editing = !viewing && mode === 'flow';
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -148,11 +178,13 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 grants,
                 subagents,
                 outputKind,
+                deferredToolNames,
+                memory,
             }),
-        [draft, grants, subagents, outputKind],
+        [draft, grants, subagents, outputKind, deferredToolNames, memory],
     );
-    const changed = draftChangesFlow(opened.flow, draft);
-    const canSave = changed && diagnostics.length === 0 && !busy;
+    const changed = draftChangesFlow(seed.flow, draft);
+    const canSave = !viewing && changed && diagnostics.length === 0 && !busy;
     const layout = useMemo(() => layoutForDraft(draft, held), [draft, held]);
     const diff = useMemo(() => diffFlows(inForce?.flow ?? null, opened.flow), [inForce, opened.flow]);
 
@@ -207,19 +239,20 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 layout: layoutForDraft(union, held),
             };
         }
+        const shown = viewing ? draftFromFlow(opened.flow) : draft;
         return {
-            nodes: draft.nodes.map((n) => ({
+            nodes: shown.nodes.map((n) => ({
                 key: n.key,
                 kind: n.kind,
                 label: n.label || t(`kind.${n.kind}`),
                 detail: detailOf(n),
-                problems: problemsOf(n.key),
+                problems: viewing ? [] : problemsOf(n.key),
                 change: '',
             })),
-            edges: draft.edges.map((e) => ({ ...e, change: '' })),
-            layout,
+            edges: shown.edges.map((e) => ({ ...e, change: '' })),
+            layout: viewing ? layoutForDraft(shown, held) : layout,
         };
-    }, [mode, inForce, opened.flow, diff, draft, held, layout, detailOf, problemsOf, t]);
+    }, [mode, viewing, inForce, opened.flow, diff, draft, held, layout, detailOf, problemsOf, t]);
 
     // ─── The layout (not the version) ───────────────────────────────
     // A move schedules ONE save of the whole displayed layout, LAYOUT_SAVE_DELAY_MS
@@ -242,8 +275,8 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
         },
         [layoutUrl],
     );
-    const moveBox = (key: string, at: { x: number; y: number }) => {
-        const nextHeld = { ...held, [key]: at };
+    const moveBoxes = (moved: FlowLayout) => {
+        const nextHeld = { ...held, ...moved };
         setHeld(nextHeld);
         const body = JSON.stringify({ layout: layoutForDraft(draft, nextHeld) });
         if (pending.current) clearTimeout(pending.current.timer);
@@ -322,37 +355,65 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
         }
     };
 
+    const openedStatus = statusOf(opened.status);
     const step = draft.nodes.find((n) => n.key === selected) ?? null;
     const globalProblems = diagnostics.filter((d) => d.nodeKey === undefined);
 
     return (
         <div className="space-y-section" data-testid="agent-flow-editor">
+            {askedVersionMissing && (
+                <InlineNotice variant="warning" data-testid="agent-flow-version-missing">
+                    {t('history.missing', { version: opened.version })}
+                </InlineNotice>
+            )}
             <div className="flex flex-wrap items-center gap-default">
-                <StatusBadge variant="neutral" data-testid="agent-flow-opened-version">
-                    {t('openedVersion', { version: opened.version, status: opened.status })}
+                <StatusBadge variant={openedStatus.variant} data-testid="agent-flow-opened-version">
+                    {t('openedVersion', { version: opened.version, status: openedStatus.label })}
                 </StatusBadge>
                 {inForce && (
                     <Button
                         variant="secondary"
                         size="sm"
                         data-testid="agent-flow-toggle-diff"
-                        onClick={() => setMode((m) => (m === 'edit' ? 'diff' : 'edit'))}
+                        onClick={() => setPicked({ version: opened.version, mode: mode === 'flow' ? 'diff' : 'flow' })}
                     >
-                        {mode === 'edit' ? t('showDiff', { version: inForce.version }) : t('backToEdit')}
+                        {mode === 'flow'
+                            ? t('showDiff', { version: inForce.version })
+                            : viewing
+                              ? t('history.showAlone', { version: opened.version })
+                              : t('backToEdit')}
                     </Button>
                 )}
-                <span className="ml-auto flex gap-tight">
-                    <Button variant="primary" disabled={!canSave} onClick={save} data-testid="agent-flow-save">
-                        {t('save')}
-                    </Button>
-                    {opened.status === 'DRAFT' && !changed && (
-                        <Button variant="secondary" disabled={busy} onClick={submit} data-testid="agent-flow-submit">
-                            {t('submit')}
+                {viewing ? (
+                    <Link
+                        href={agentFlowHref(tenantSlug, agentId)}
+                        id="agent-flow-open-newest"
+                        className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                    >
+                        {t('history.openNewest', { version: newestVersion })}
+                    </Link>
+                ) : (
+                    <span className="ml-auto flex gap-tight">
+                        <Button variant="primary" disabled={!canSave} onClick={save} data-testid="agent-flow-save">
+                            {t('save')}
                         </Button>
-                    )}
-                </span>
+                        {opened.status === 'DRAFT' && !changed && (
+                            <Button variant="secondary" disabled={busy} onClick={submit} data-testid="agent-flow-submit">
+                                {t('submit')}
+                            </Button>
+                        )}
+                    </span>
+                )}
             </div>
-            <p className="text-sm text-content-muted">{changed ? t('unsaved') : t('noChangesBody')}</p>
+            {viewing ? (
+                <InlineNotice variant="info" data-testid="agent-flow-viewing">
+                    {t('history.viewing', { version: opened.version })}
+                    {opened.flow === null ? ` ${t('history.withoutFlow')}` : ''}
+                    {changed ? ` ${t('history.draftKept', { version: newestVersion })}` : ''}
+                </InlineNotice>
+            ) : (
+                <p className="text-sm text-content-muted">{changed ? t('unsaved') : t('noChangesBody')}</p>
+            )}
             {error && (
                 <InlineNotice variant="error" data-testid="agent-flow-error">
                     {error}
@@ -364,7 +425,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 </InlineNotice>
             )}
 
-            {mode === 'edit' && (
+            {editing && (
                 <div className="flex flex-wrap gap-tight" data-testid="agent-flow-palette" role="toolbar" aria-label={t('palette')}>
                     {AGENT_FLOW_PALETTE.map((kind) => (
                         <Button
@@ -380,23 +441,28 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 </div>
             )}
 
-            {mode === 'diff' && (
-                <ul className="space-y-tight text-sm" data-testid="agent-flow-diff-list">
-                    {diff.same && <li>{t('diffSame')}</li>}
-                    {Object.entries(diff.nodes)
-                        .filter(([, c]) => c !== 'unchanged')
-                        .map(([key, c]) => (
-                            <li key={key} data-testid={`agent-flow-diff-${key}`}>
-                                {t(`change.${c}`)}: {key}
-                            </li>
+            {mode === 'diff' && inForce && (
+                <section className="space-y-tight" data-testid="agent-flow-diff">
+                    <Heading level={2}>
+                        {tCanvas('diff.heading', { from: inForce.version, to: opened.version })}
+                    </Heading>
+                    <ul className="space-y-tight text-sm" data-testid="agent-flow-diff-list">
+                        {diff.same && <li>{t('diffSame')}</li>}
+                        {Object.entries(diff.nodes)
+                            .filter(([, c]) => c !== 'unchanged')
+                            .map(([key, c]) => (
+                                <li key={key} data-testid={`agent-flow-diff-${key}`}>
+                                    {t(`change.${c}`)}: {key}
+                                </li>
+                            ))}
+                        {diff.edgesAdded.map((e) => (
+                            <li key={`+${e}`}>{t('change.edgeAdded')}: {e}</li>
                         ))}
-                    {diff.edgesAdded.map((e) => (
-                        <li key={`+${e}`}>{t('change.edgeAdded')}: {e}</li>
-                    ))}
-                    {diff.edgesRemoved.map((e) => (
-                        <li key={`-${e}`}>{t('change.edgeRemoved')}: {e}</li>
-                    ))}
-                </ul>
+                        {diff.edgesRemoved.map((e) => (
+                            <li key={`-${e}`}>{t('change.edgeRemoved')}: {e}</li>
+                        ))}
+                    </ul>
+                </section>
             )}
 
             <div className="grid gap-default lg:grid-cols-[1fr_320px]">
@@ -408,40 +474,50 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                         nodes={canvas.nodes}
                         edges={canvas.edges}
                         layout={canvas.layout}
-                        readOnly={mode === 'diff'}
-                        onMove={moveBox}
+                        readOnly={!editing}
+                        onMove={moveBoxes}
                         onSelect={setSelected}
+                        selected={selected}
                     />
                 </div>
 
-                {mode === 'edit' && (
-                    <aside className="space-y-default" data-testid="agent-flow-inspector">
-                        {globalProblems.map((d) => (
-                            <InlineNotice key={`${d.code}:${d.subagent ?? ''}`} variant="warning" data-testid={`agent-flow-diagnostic-${d.code}`}>
-                                {describe(d)}
-                            </InlineNotice>
-                        ))}
-                        {step === null ? (
-                            <p className="text-sm text-content-muted">{t('selectStep')}</p>
-                        ) : (
-                            <StepInspector
-                                step={step}
-                                draft={draft}
-                                grants={grants}
-                                subagents={subagents}
-                                problems={diagnostics.filter((d) => d.nodeKey === step.key)}
-                                describe={describe}
-                                onChange={(patch) => updateStep(step.key, patch)}
-                                onNextSteps={(next) => setNextSteps(step.key, next)}
-                                onRemove={() => removeStep(step.key)}
-                            />
-                        )}
-                        <p className="text-xs text-content-subtle">{t('advisoryOrder')}</p>
-                    </aside>
-                )}
+                <aside className="space-y-section">
+                    {editing && (
+                        <div className="space-y-default" data-testid="agent-flow-inspector">
+                            {globalProblems.map((d) => (
+                                <InlineNotice key={`${d.code}:${d.subagent ?? ''}`} variant="warning" data-testid={`agent-flow-diagnostic-${d.code}`}>
+                                    {describe(d)}
+                                </InlineNotice>
+                            ))}
+                            {step === null ? (
+                                <p className="text-sm text-content-muted">{t('selectStep')}</p>
+                            ) : (
+                                <StepInspector
+                                    step={step}
+                                    draft={draft}
+                                    grants={grants}
+                                    subagents={subagents}
+                                    problems={diagnostics.filter((d) => d.nodeKey === step.key)}
+                                    describe={describe}
+                                    onChange={(patch) => updateStep(step.key, patch)}
+                                    onNextSteps={(next) => setNextSteps(step.key, next)}
+                                    onRemove={() => removeStep(step.key)}
+                                />
+                            )}
+                            <p className="text-xs text-content-subtle">{t('advisoryOrder')}</p>
+                        </div>
+                    )}
+                    <AgentFlowHistory
+                        tenantSlug={tenantSlug}
+                        agentId={agentId}
+                        versions={history}
+                        openedVersion={opened.version}
+                        olderNotListed={history.length < newestVersion}
+                    />
+                </aside>
             </div>
 
-            <CompiledPanel preview={preview} toolStates={toolStates} stale={changed} />
+            <CompiledPanel preview={preview} toolStates={toolStates} stale={!viewing && changed} status={opened.status} />
         </div>
     );
 }
@@ -543,14 +619,17 @@ function CompiledPanel({
     preview,
     toolStates,
     stale,
+    status,
 }: {
     preview: FlowRunPreview;
     toolStates: AgentCanvasProfileToolState[] | null;
     stale: boolean;
+    /** The opened version's status: a rejected or retired one is not waiting for a run. */
+    status: string;
 }) {
     const tPanel = useTranslations('agentFlow');
     // The omission reasons are worded once, on the agent view, for both.
-    const tCanvas = useTranslations('agentCanvas');
+    const tReason = useTranslations('agentCanvas');
     return (
         <section className="space-y-default" data-testid="agent-flow-compiled">
             <Heading level={2}>{tPanel('compiled.title')}</Heading>
@@ -573,7 +652,9 @@ function CompiledPanel({
                         </InlineNotice>
                     ) : (
                         <p className="text-sm text-content-muted" data-testid="agent-flow-compiled-run-as">
-                            {tPanel(`compiled.runAs.${preview.runAs ?? 'NONE'}`, { version: preview.version })}
+                            {tPanel(`compiled.runAs.${preview.runAs ?? (status === 'REJECTED' || status === 'RETIRED' ? status : 'NONE')}`, {
+                                version: preview.version,
+                            })}
                             {preview.readOnly ? ` ${tPanel('compiled.readOnly')}` : ''}
                         </p>
                     )}
@@ -601,7 +682,7 @@ function CompiledPanel({
                     {toolStates.map((s) => (
                         <li key={s.name} data-testid={`agent-flow-compiled-tool-${s.name}`}>
                             <span className="font-medium">{s.name}</span>{' '}
-                            {s.offered ? tPanel('compiled.offered') : tCanvas(`reason.${s.reason}`)}
+                            {s.offered ? tPanel('compiled.offered') : tReason(`reason.${s.reason}`)}
                         </li>
                     ))}
                 </ul>

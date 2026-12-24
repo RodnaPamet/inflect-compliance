@@ -17,6 +17,7 @@ export const CHANGE_PASSWORD_REFUSALS = [
     'PASSWORD_BREACHED',
     'NO_PASSWORD',
     'CURRENT_PASSWORD_INCORRECT',
+    'MFA_REQUIRED',
 ] as const;
 
 export type ChangePasswordRefusal = (typeof CHANGE_PASSWORD_REFUSALS)[number];

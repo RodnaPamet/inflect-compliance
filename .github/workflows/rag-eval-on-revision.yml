@@ -1,0 +1,135 @@
+name: RAG eval on a new revision
+
+# Says that a Ragas measurement is DUE when a push to main leaves no committed
+# record about what the tree now holds (Ragas 3.2, docs/ai-architecture/ragas.md).
+# It starts no run and spends nothing: a run outside Sunday costs money, so a
+# person starts each one. It holds no model key and may not dispatch a workflow.
+#
+#   - WHAT IS COMPARED. scripts/rag-eval/rerun.ts hashes the retriever revision
+#     (the one the search_knowledge mount gate looks records up by), the
+#     evaluation set and the seed corpus's text into one evaluation key, for
+#     this tree and for every record under evals/rag/records/.
+#   - WHEN IT SAYS SO. Only when no COMPLETE record carries the key (STALE), no
+#     run ever measured it or was started for it (ALREADY_RUN), it is not Sunday
+#     and no Ragas run was started today (DAY_SPENT: at most one share a day,
+#     and Sunday is the weekly run's). An unreadable record, set or list of runs
+#     fails the job.
+#   - WHAT IT WRITES. One issue a key, open or closed, with the command that
+#     starts the run. Closing it without a run is the answer "no": the next
+#     weekly run measures the key anyway.
+#   - THE PATHS are the files the key is computed from;
+#     tests/unit/rag-eval-rerun.test.ts holds them to the script's own imports.
+#     A push that touches none of them cannot move the key.
+#   - Unreachable from a pull request by design; registered in
+#     tests/guardrails/ci-checks-unreachable-before-merge.json.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/rag-eval.yml
+      - .github/workflows/rag-eval-on-revision.yml
+      - evals/rag/sets/**
+      - prisma/fixtures/policy-templates-imported.json
+      - scripts/rag-eval/rerun.ts
+      - src/app-layer/repositories/vector-search-params.ts
+      - src/app-layer/services/knowledge-search-revision.ts
+      - src/lib/ai/embeddings/**
+      - src/lib/ai/parsing/**
+      - src/lib/knowledge/**
+
+# Read only. The job that installs packages and runs them writes nothing; the
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
+permissions:
+  contents: read
+  # To list rag-eval.yml's past runs. Read only, so it can start none.
+  actions: read
+
+# One decision at a time, so two pushes cannot both see "never run".
+concurrency:
+  group: rag-eval-on-revision
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Decide whether the revision needs a run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      decision: ${{ steps.decide.outputs.decision }}
+      key: ${{ steps.decide.outputs.key }}
+    env:
+      SKIP_ENV_VALIDATION: '1'
+      # The configuration rag-eval.yml measures, because it is part of the
+      # revision (the same test holds each value to that file's). Nothing here
+      # is contacted.
+      AI_EMBED_LOCAL_BASE_URL: http://127.0.0.1:8080
+      AI_EMBED_LOCAL_MODEL: intfloat/multilingual-e5-small
+      AI_EMBED_LOCAL_DIMENSIONS: '384'
+      AI_EMBED_LOCAL_QUERY_PREFIX: 'query: '
+      AI_EMBED_LOCAL_PASSAGE_PREFIX: 'passage: '
+      AI_RERANK_LOCAL_BASE_URL: http://127.0.0.1:8081
+      AI_RERANK_LOCAL_MODEL: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+      DOC_PARSER_BASE_URL: http://127.0.0.1:5001
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - name: Compare this tree with the committed records and the past runs
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx tsx scripts/rag-eval/rerun.ts --key > "$RUNNER_TEMP/key"
+          key="$(cat "$RUNNER_TEMP/key")"
+          # A run started for a key has it in its title; the weekly run, which
+          # nobody started for one, has it in the name of its outputs.
+          gh run list --workflow rag-eval.yml --limit 200 --json displayTitle,createdAt > "$RUNNER_TEMP/titled.json"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100&name=rag-eval-nightly-${key}" \
+            --jq '[.artifacts[] | {displayTitle: (.name | ltrimstr("rag-eval-nightly-")), createdAt: .created_at}]' > "$RUNNER_TEMP/weekly.json"
+          jq -s add "$RUNNER_TEMP/titled.json" "$RUNNER_TEMP/weekly.json" > "$RUNNER_TEMP/runs.json"
+          npx tsx scripts/rag-eval/rerun.ts --runs "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # A job of its own because it holds `issues: write`: it receives the decision
+  # and the key, checks nothing out and runs no package.
+  issue:
+    name: Say that a measurement is due
+    needs: decide
+    if: needs.decide.outputs.decision == 'STALE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue for this key
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          KEY: ${{ needs.decide.outputs.key }}
+        run: |
+          set -euo pipefail
+          title="Ragas measurement due: ${KEY}"
+          # Closed ones too: a person who closed it said no, and is not asked again.
+          existing="$(gh issue list --state all --search "\"${title}\" in:title" --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n 1)"
+          if [ -n "$existing" ]; then
+            echo "Issue #${existing} already says that a measurement of ${KEY} is due." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          body="$(cat <<EOF
+          The retriever revision, the evaluation set or the seed policies changed on \`main\` (${GITHUB_SHA}), and no committed record under \`evals/rag/records/\` is about what they are now.
+
+          Nothing was started and nothing was spent. The weekly run on Sunday measures it without anybody doing anything. To measure it sooner, start one run by hand, on Actions → "RAG eval (Ragas, weekly)" → Run workflow, or:
+
+          \`\`\`
+          gh workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}
+          \`\`\`
+
+          A run costs about USD 4.70 and never more than its USD 10.00 share (\`evals/cost-meter/shares.json\`). It measures \`main\` as it is when the run starts. Close this issue to leave it to the weekly run.
+          EOF
+          )"
+          gh issue create --title "$title" --body "$body" | tee -a "$GITHUB_STEP_SUMMARY"

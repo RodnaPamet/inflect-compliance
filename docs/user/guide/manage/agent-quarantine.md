@@ -53,6 +53,7 @@ The newest 100 refused proposals, newest first, with how many are listed beside 
 | {{ui:agents.quarantine.ruleFamily.answerSteering}} | Text telling the model what its answer must be |
 | {{ui:agents.quarantine.ruleFamily.toolPoisoning}} | Text trying to make the model call a tool, or change what it sends a tool |
 | {{ui:agents.quarantine.ruleFamily.exfil}} | Text trying to send data somewhere outside |
+| {{ui:agents.quarantine.ruleFamily.hiddenText}} | Characters a reader cannot see that spell out text for the model |
 | {{ui:agents.quarantine.ruleFamily.apiKey}}, {{ui:agents.quarantine.ruleFamily.bearerOrJwt}}, {{ui:agents.quarantine.ruleFamily.privateKey}}, {{ui:agents.quarantine.ruleFamily.seedPhrase}} or {{ui:agents.quarantine.ruleFamily.highEntropySecret}} | A secret in the content, which must not be written into a record |
 | {{ui:agents.quarantine.ruleFamilyOther}} | A rule this page has no description for; its ID is shown |
 

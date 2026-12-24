@@ -2,7 +2,10 @@ import { RequestContext } from '../types';
 import { AssetRepository, AssetListParams, AssetFilters } from '../repositories/AssetRepository';
 import { TaskRepository } from '../repositories/TaskRepository';
 import type { TaskLinkEntityType, AssetType, AssetStatus, Prisma } from '@prisma/client';
-import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
+import { assertCanReadAssets, assertCanCreateAsset, assertCanEditAsset } from '../policies/asset.policies';
+import { assertCanAdmin } from '../policies/common';
+import { canReadControls } from '../policies/control.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import { ASSET_NAME_TAKEN } from '@/lib/asset-name-taken';
@@ -97,7 +100,7 @@ export async function listAssets(
     filters?: AssetFilters,
     options: { take?: number } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
         const rows = await AssetRepository.list(db, ctx, filters, options);
         return enrichAssetRows(db, ctx, rows);
@@ -111,12 +114,12 @@ export async function listAssets(
  * excludes the dimension its click replaces.
  */
 export async function listAssetKpiCounts(ctx: RequestContext, filters?: AssetFilters) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, (db) => AssetRepository.kpiCounts(db, ctx, filters));
 }
 
 export async function listAssetsPaginated(ctx: RequestContext, params: AssetListParams) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, (db) =>
         AssetRepository.listPaginated(db, ctx, params)
     );
@@ -177,12 +180,13 @@ async function computeAssetRollups(
 }
 
 export async function getAsset(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
         const asset = await AssetRepository.getById(db, ctx, id);
         if (!asset) throw notFound('Asset not found');
         const rollups = await computeAssetRollups(db, ctx, id);
-        return { ...asset, rollups };
+        // The linked controls are control rows, so they answer to controls.view.
+        return { ...asset, controls: canReadControls(ctx) ? asset.controls : [], rollups };
     });
 }
 
@@ -194,7 +198,7 @@ export async function getAsset(ctx: RequestContext, id: string) {
  * `entity: 'Asset'`, so this feed reflects them without extra wiring.
  */
 export async function getAssetActivity(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
         const asset = await AssetRepository.getById(db, ctx, assetId);
         if (!asset) throw notFound('Asset not found');
@@ -277,7 +281,7 @@ async function assertAssetNameFree(db: PrismaTx, ctx: RequestContext, name: stri
 }
 
 export async function createAsset(ctx: RequestContext, data: CreateAssetInput) {
-    assertCanWrite(ctx);
+    assertCanCreateAsset(ctx);
 
     // Derive-on-write — the stored `Asset.criticality` enum is the single
     // source of truth read by the KPI, the filter, and the detail chip. Any
@@ -359,7 +363,7 @@ function emptyToNull(value: string | null | undefined): string | null | undefine
 }
 
 export async function updateAsset(ctx: RequestContext, id: string, data: UpdateAssetInput) {
-    assertCanWrite(ctx);
+    assertCanEditAsset(ctx);
 
     const { asset: updated, previousOwnerId } = await runInTenantContext(ctx, async (db) => {
         // Capture the prior assignee so the notification only fires on
@@ -527,7 +531,7 @@ export async function bulkImportAssets(
     ctx: RequestContext,
     rows: CreateAssetInput[],
 ): Promise<AssetImportResult> {
-    assertCanWrite(ctx);
+    assertCanCreateAsset(ctx);
 
     // One up-front read pass: the existing-name set (dedupe) + the member
     // roster (owner resolution). Everything else is in-memory.
@@ -712,7 +716,7 @@ export async function bulkSetAssetStatus(
     assetIds: string[],
     status: 'ACTIVE' | 'RETIRED',
 ) {
-    assertCanWrite(ctx);
+    assertCanEditAsset(ctx);
     const updated = await runInTenantContext(ctx, async (db) => {
         const rows = await AssetRepository.listByIds(db, ctx, assetIds);
         if (rows.length === 0) return 0;
@@ -747,7 +751,7 @@ export async function bulkAssignAsset(
     assetIds: string[],
     ownerUserId: string | null,
 ) {
-    assertCanWrite(ctx);
+    assertCanEditAsset(ctx);
     const updated = await runInTenantContext(ctx, async (db) => {
         const rows = await AssetRepository.listByIds(db, ctx, assetIds);
         if (rows.length === 0) return 0;
@@ -788,6 +792,7 @@ export async function bulkAssignAsset(
 /** Bulk soft-delete assets selected in the table action bar. */
 export async function bulkDeleteAsset(ctx: RequestContext, assetIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanEditAsset(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const rows = await AssetRepository.listByIds(db, ctx, assetIds);
         if (rows.length === 0) return { deleted: 0 };
@@ -809,6 +814,7 @@ export async function bulkDeleteAsset(ctx: RequestContext, assetIds: string[]) {
 
 export async function deleteAsset(ctx: RequestContext, id: string) {
     assertCanAdmin(ctx);
+    assertCanEditAsset(ctx);
 
     const result = await runInTenantContext(ctx, async (db) => {
         const deleted = await AssetRepository.delete(db, ctx, id);
@@ -838,12 +844,14 @@ export async function deleteAsset(ctx: RequestContext, id: string) {
 import { restoreEntity, purgeEntity } from './soft-delete-operations';
 
 export async function restoreAsset(ctx: RequestContext, id: string) {
+    assertCanEditAsset(ctx);
     const result = await restoreEntity(ctx, 'Asset', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     return result;
 }
 
 export async function purgeAsset(ctx: RequestContext, id: string) {
+    assertCanEditAsset(ctx);
     const result = await purgeEntity(ctx, 'Asset', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     return result;
@@ -855,6 +863,7 @@ export async function listAssetsWithDeleted(
     options: { take?: number } = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
         // ONLY soft-deleted rows (the repository adds `deletedAt: { not: null }`),
         // honouring the same type/status/criticality/q filters as the live list.
@@ -876,7 +885,8 @@ export async function listAssetsWithDeleted(
 
 /** Asset attached-evidence payload — `{ links, evidence }` for the shared sub-table. */
 export async function getAssetEvidenceTab(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const asset = await db.asset.findFirst({
             where: { id: assetId, tenantId: ctx.tenantId },
@@ -903,7 +913,7 @@ export async function linkAssetEvidence(
     assetId: string,
     data: { url: string; note?: string | null },
 ) {
-    assertCanWrite(ctx);
+    assertCanEditAsset(ctx);
     // The URL becomes the row's `content` and, with no note, its title. It is
     // percent-encoded rather than run through `sanitizePlainText`, which would
     // decode `&region=` into `®ion=` (see `sanitizeUrlText`). A note that is
@@ -956,7 +966,7 @@ export async function unlinkAssetEvidence(
     assetId: string,
     evidenceId: string,
 ) {
-    assertCanWrite(ctx);
+    assertCanEditAsset(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const link = await db.evidenceAssetLink.findFirst({
             where: { evidenceId, assetId, tenantId: ctx.tenantId },

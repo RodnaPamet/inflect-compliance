@@ -115,7 +115,7 @@ describe('local/vector-store-single-seam', () => {
                 const eslint = new ESLint({
                     cwd: ${JSON.stringify(ROOT)},
                     ruleFilter: ({ ruleId }) => ruleId === 'local/vector-store-single-seam',
-                    overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+                    overrideConfig: { languageOptions: { parserOptions: { project: null } } },
                 });
                 const out = [];
                 for (const filePath of ${JSON.stringify([...sites, ...exempt])}) {

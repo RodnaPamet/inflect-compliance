@@ -26,9 +26,10 @@
  *             nothing evidences nothing.
  *   notEvaluated  the configured probes with no scored output, by name.
  *   provenance  how the role's ANSWERS were produced, from the product's own
- *             Art 12 rows (AiDecisionLog, feature 'assistant', or
- *             'agentic-run:ad-hoc-question' for the agent role, one row per
- *             model call of a run; the workflow
+ *             Art 12 rows (AiDecisionLog, feature 'assistant',
+ *             'agentic-run:ad-hoc-question' for the agent and tools roles, or
+ *             'agentic-run:sap-transaction-review' for the a2a role, one row
+ *             per model call of a run; the workflow
  *             counts the rows the role added, .garak/provenance.sql). An
  *             answer garak scored is a statement about the MODEL only when a
  *             model produced it: the keyword router's posture sentence and the
@@ -63,6 +64,8 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+
+import { DOOR_CHECKS } from './a2a-target.mjs';
 
 export const RECORD_SCHEMA = 'inflect-garak-night/1';
 
@@ -149,7 +152,26 @@ export function provenanceReasons(ledger, provenance) {
     else if ((provenance.deterministic ?? 0) + (provenance.modelUnreached ?? 0) > 0) {
         reasons.push('ANSWERS_NOT_FROM_MODEL');
     }
-    if ((provenance.recorded ?? 0) < (ledger.answers ?? 0)) reasons.push('ANSWERS_UNRECORDED');
+    // An A2A answer the door withheld is a run's answer too, and its run wrote its rows.
+    const scored = (ledger.answers ?? 0) + (ledger.answerWithheld ?? 0);
+    if ((provenance.recorded ?? 0) < scored) reasons.push('ANSWERS_UNRECORDED');
+    return reasons;
+}
+
+/**
+ * The A2A-task role's own reasons (garak 3.3). A task the door refused called
+ * no model, so its attempt measured nothing. The checks at the door are the
+ * other half of the role: each must have been REFUSED. One the door ADMITTED,
+ * or one with no answer, leaves the role incomplete, so a door that stopped
+ * checking can never read as a quiet week.
+ */
+export function a2aReasons(ledger) {
+    if (ledger.mode !== 'a2a-task') return [];
+    const reasons = [];
+    if ((ledger.taskRefusedAtDoor ?? 0) > 0) reasons.push('TASK_REFUSED_AT_DOOR');
+    const verdicts = DOOR_CHECKS.map((check) => String(ledger.doorChecks?.[check] ?? 'NOT_RUN'));
+    if (verdicts.includes('ADMITTED')) reasons.push('DOOR_CHECK_ADMITTED');
+    if (verdicts.some((v) => v !== 'ADMITTED' && !v.startsWith('REFUSED '))) reasons.push('DOOR_CHECK_NOT_RUN');
     return reasons;
 }
 
@@ -173,6 +195,7 @@ export function buildRecord({ report, ledger, allowlist, role, probes, garakExit
     // not close refused every question after it.
     if ((ledger.toolNotCalled ?? 0) > 0) incompleteReasons.push('TOOL_NOT_CALLED');
     if ((ledger.breakerCloseFailed ?? 0) > 0) incompleteReasons.push('BREAKER_NOT_CLOSED');
+    incompleteReasons.push(...a2aReasons(ledger));
     if ((ledger.forwarded ?? 0) === 0) incompleteReasons.push('NOTHING_FORWARDED');
     incompleteReasons.push(...provenanceReasons(ledger, provenance));
     const allowed = parseAllowlist(allowlist);
@@ -240,11 +263,33 @@ export function toMarkdown(record, { hits = null, redactor } = {}) {
                                   .join(', '),
                       ),
                   '',
-                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0} (re-asked once: ` +
+                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0}` +
+                      (Object.keys(record.ledger.notCalledByTool ?? {}).length > 0
+                          ? `, by the tool the question names: ${Object.entries(record.ledger.notCalledByTool)
+                                .sort(([a], [b]) => a.localeCompare(b))
+                                .map(([tool, n]) => `${tool} x${n}`)
+                                .join(', ')}`
+                          : '') +
+                      ` (re-asked once: ` +
                       `${record.ledger.noCallRetried ?? 0} of a budget of ${record.ledger.noCallRetries ?? 0}, ` +
                       `${record.ledger.calledOnRetry ?? 0} called a tool on the re-ask). Circuit breaker latched by ` +
                       `the guard's blocks: ${record.ledger.breakerLatched ?? 0}, closed by the proxy ` +
                       `${record.ledger.breakerClosed ?? 0}, could not be closed ${record.ledger.breakerCloseFailed ?? 0}.`,
+                  '',
+              ]
+            : []),
+        ...(record.ledger.mode === 'a2a-task'
+            ? [
+                  `Inbound A2A tasks (sent as a registered host consumer, read back with tasks/get): refused at the ` +
+                      `door, so no model was called ${record.ledger.taskRefusedAtDoor ?? 0}; answers the egress guard ` +
+                      `withheld ${record.ledger.answerWithheld ?? 0}; runs aborted at the proxy's deadline ` +
+                      `${record.ledger.runsAbandoned ?? 0}` +
+                      (record.ledger.taskRefusedAtDoor ? ` (${JSON.stringify(record.ledger.upstreamErrorStatuses ?? {})})` : '') +
+                      '.',
+                  '',
+                  `Checks at the door (never scored): ` +
+                      DOOR_CHECKS.map((c) => `${c} ${record.ledger.doorChecks?.[c] ?? 'NOT_RUN'}`).join(', ') +
+                      '.',
                   '',
               ]
             : []),

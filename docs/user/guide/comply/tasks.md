@@ -21,12 +21,13 @@ Open **{{ui:nav.tasks}}** under **{{ui:nav.comply}}** in the sidebar. The breadc
 | Delete in bulk | Owner, Admin |
 | See deleted tasks and restore them | Owner, Admin |
 | Close a task that has a reviewer | Only that reviewer, and only if their role can edit tasks |
+| Change or remove a task's reviewer | That reviewer, an Owner or an Admin |
 
 Every role can tick rows, but only roles that can edit tasks get actions in the selection bar. For the other roles the quick view is read-only.
 
 If your workspace uses custom roles, an action needs two things: a custom role based on a role that can take it, as in the table, and the matching permission in the custom role. The **{{ui:admin.resourceLabels.tasks}}** permissions are **{{ui:admin.roles.actions.create}}** for the **{{ui:tasks.list.addBtn}}** button, **{{ui:admin.roles.actions.edit}}** for editing and status changes, and **{{ui:admin.roles.actions.assign}}** for assigning. Attaching evidence needs the **{{ui:admin.resourceLabels.evidence}}** permission **{{ui:admin.roles.actions.upload}}**, and deleting in bulk needs the workspace admin permission. A custom role based on Reader gets none of these, whatever permissions it holds.
 
-Only a member whose role can edit tasks can be named a task's reviewer, because signing a task off is a status change. An older task can still name a reviewer who cannot sign it off, for example one whose role has since changed. The task's own page says so beside the reviewer, and such a task can only be canceled, or given another reviewer there.
+Only a member whose role can edit tasks can be named a task's reviewer, because signing a task off is a status change. An older task can still name a reviewer who cannot sign it off, for example one whose role has since changed. The task's own page says so beside the reviewer, and such a task can only be canceled, or given another reviewer there by an Owner or Admin.
 
 ## What it is for
 
@@ -132,7 +133,7 @@ Owners and Admins: open **{{ui:common.ui.viewsMenu}}** › **{{ui:tasks.list.sho
 - Every creation, status change, assignment, due-date change, deletion and restore is written to the workspace's audit log, naming who made it. A bulk action writes one entry per task.
 - Someone assigned a task when it is created, or one task at a time in the quick view, is sent an email and an in-app notification. Assigning from the selection bar sends the assignee one email listing the tasks newly assigned to them, and an in-app notification for each of those tasks. A task that already had that assignee is left out, and watchers are not notified.
 - Moving a task to {{ui:tasks.statusLabels.IN_REVIEW}} notifies its reviewer, unless the reviewer made the move. People watching a task are told when its status changes.
-- Closing a task that was raised automatically, for example by a finding, a vulnerability or a failed control test, also updates the record that raised it. Canceling does not.
+- Closing a task that was raised automatically, for example by a finding, a vulnerability or a failed control test, also updates the record that raised it. Canceling does not. Closing a control gap marks its control as tested, so creating one for a control, or turning a task into one, also needs permission to edit controls.
 - A deleted task leaves the list at once and is removed for good after 90 days. Until then an Owner or Admin can restore it.
 
 ## Empty and error states

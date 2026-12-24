@@ -6,20 +6,27 @@
 
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
+import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
+import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
+import { addPasskey, browserHasPasskeys } from '@/lib/auth/passkey-client';
+import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { Card, cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
-import { ShieldCheck, QrCode, Copy, CheckCircle, XCircle, Trash2, AlertTriangle, X } from 'lucide-react';
+import { ShieldCheck, Fingerprint, QrCode, Copy, CheckCircle, XCircle, Trash2, AlertTriangle, X } from 'lucide-react';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useCopyToClipboard } from '@/components/ui/hooks';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Heading } from '@/components/ui/typography';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { PasskeyList, type PasskeyRow } from './PasskeyList';
 import { TotpQrCode } from './TotpQrCode';
 
 /** `MfaPolicy`, each labelled under `admin.security.policy.<value>.label`. */
@@ -32,6 +39,8 @@ interface MfaStatus {
     verifiedAt: string | null;
     tenantMfaPolicy: string;
     mfaRequired: boolean;
+    passkeys: PasskeyRow[];
+    passkeysAvailable: boolean;
 }
 
 interface EnrollmentResult {
@@ -51,15 +60,23 @@ export default function UserMfaPage() {
             ? tPolicy(`${policy as (typeof POLICY_VALUES)[number]}.label`)
             : policy;
     const apiUrl = useTenantApiUrl();
+    const tenantHref = useTenantHref();
+    // Set by the sign-in challenge, which sends somebody not yet enrolled here:
+    // the page they were on their way to.
+    const next = useSearchParams()?.get('next') ?? null;
     const [status, setStatus] = useState<MfaStatus | null>(null);
     const [step, setStep] = useState<Step>('status');
     const [enrollment, setEnrollment] = useState<EnrollmentResult | null>(null);
     const [code, setCode] = useState('');
     const [error, setError] = useState<string | null>(null);
+    // The last refusal is one the workspace's MFA challenge lifts.
+    const [codeFirst, setCodeFirst] = useState(false);
     const [success, setSuccess] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+    const [passkeyBusy, setPasskeyBusy] = useState(false);
+    const [passkeyToRemove, setPasskeyToRemove] = useState<string | null>(null);
     const { copy, copied } = useCopyToClipboard({ timeout: 2500 });
     const toast = useToast();
 
@@ -87,21 +104,80 @@ export default function UserMfaPage() {
     const startEnroll = async () => {
         setSubmitting(true);
         setError(null);
+        setCodeFirst(false);
         try {
             const res = await fetch(apiUrl('/security/mfa/enroll/start'), { method: 'POST' });
             if (!res.ok) {
-                // `error` is the envelope's OBJECT, `{ code, message }`, so
-                // `new Error(data.error)` rendered "[object Object]".
-                const data = await res.json().catch(() => null);
-                throw new Error(apiErrorMessage(data, t('startFailed')));
+                showRefusal(await res.json().catch(() => null), t('startFailed'));
+                return;
             }
             const data = await res.json();
             setEnrollment(data);
             setStep('enrolling');
-        } catch (err) {
-            setError(err instanceof Error ? err.message : t('enrollFailed'));
+        } catch {
+            setError(t('enrollFailed'));
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    // The server counted the factor just proved as this session's MFA pass. The
+    // edge reads the pass from the cookie, so rewrite it before anything else,
+    // then carry on with the sign-in it held up. True when leaving the page.
+    const carryOnSigningIn = async () => {
+        await refreshSessionCookie();
+        if (!next) return false;
+        window.location.href = sanitizeRedirectPath(next);
+        return true;
+    };
+
+    // A refusal the workspace's MFA challenge lifts offers the way there.
+    const showRefusal = (body: unknown, fallback: string) => {
+        setError(apiErrorMessage(body, fallback));
+        const details = (body as { error?: { details?: { reason?: unknown } } } | null)?.error?.details;
+        setCodeFirst(details?.reason === MFA_CHALLENGE_REQUIRED);
+    };
+
+    const addAPasskey = async () => {
+        setPasskeyBusy(true);
+        setError(null);
+        setCodeFirst(false);
+        setSuccess(null);
+        try {
+            const outcome = await addPasskey(apiUrl);
+            if (outcome.ok) {
+                if (await carryOnSigningIn()) return;
+                setSuccess(t('passkeyAdded'));
+                await fetchStatus();
+            } else if (outcome.why === 'refused') {
+                showRefusal(outcome.body, t('passkeyFailed'));
+            } else {
+                setError(t(outcome.why === 'alreadyAdded' ? 'passkeyAlreadyAdded' : 'passkeyCancelled'));
+            }
+        } catch {
+            setError(t('passkeyFailed'));
+        } finally {
+            setPasskeyBusy(false);
+        }
+    };
+
+    const removeAPasskey = async (id: string) => {
+        setPasskeyBusy(true);
+        setError(null);
+        setCodeFirst(false);
+        setSuccess(null);
+        try {
+            const res = await fetch(apiUrl(`/security/mfa/enroll/passkeys/${id}`), { method: 'DELETE' });
+            if (res.ok) {
+                setSuccess(t('passkeyRemoved'));
+                await fetchStatus();
+            } else {
+                showRefusal(await res.json().catch(() => null), t('passkeyRemoveFailed'));
+            }
+        } catch {
+            setError(t('passkeyRemoveFailed'));
+        } finally {
+            setPasskeyBusy(false);
         }
     };
 
@@ -120,6 +196,7 @@ export default function UserMfaPage() {
             });
             const data = await res.json();
             if (data.success) {
+                if (await carryOnSigningIn()) return;
                 setSuccess(t('enrolledSuccess'));
                 setStep('status');
                 setEnrollment(null);
@@ -140,6 +217,7 @@ export default function UserMfaPage() {
     const performRemoveMfa = async () => {
         setSubmitting(true);
         setError(null);
+        setCodeFirst(false);
         try {
             const res = await fetch(apiUrl('/security/mfa/enroll'), { method: 'DELETE' });
             if (res.ok) {
@@ -149,8 +227,7 @@ export default function UserMfaPage() {
             } else {
                 // A refused removal (the workspace requires MFA, say) used to
                 // do nothing at all: no message, and the factor still on.
-                const data = await res.json().catch(() => null);
-                setError(apiErrorMessage(data, t('removeFailed')));
+                showRefusal(await res.json().catch(() => null), t('removeFailed'));
             }
         } catch {
             setError(t('removeFailed'));
@@ -186,6 +263,14 @@ export default function UserMfaPage() {
         );
     }
 
+    const passkeys = status?.passkeys ?? [];
+    const enrolled = !!status && (status.isVerified || passkeys.length > 0);
+    // A workspace that requires MFA keeps the last factor: without one, the
+    // next sign-in stops here until another is set up.
+    const factorCount = (status?.isVerified ? 1 : 0) + passkeys.length;
+    const mayRemove = !!status && (status.tenantMfaPolicy !== 'REQUIRED' || factorCount > 1);
+    const offersPasskey = !!status?.passkeysAvailable && browserHasPasskeys();
+
     return (
         <div className="space-y-section animate-fadeIn max-w-2xl">
             <BackAffordance />
@@ -197,7 +282,20 @@ export default function UserMfaPage() {
             {error && (
                 <div className={cn(cardVariants({ density: 'compact' }), 'border border-border-error bg-bg-error flex items-center gap-tight')}>
                     <XCircle className="w-4 h-4 text-content-error shrink-0" />
-                    <span className="text-sm text-content-error">{error}</span>
+                    <span className="text-sm text-content-error">
+                        {error}
+                        {codeFirst && (
+                            <>
+                                {' '}
+                                <Link
+                                    href={`${tenantHref('/auth/mfa')}?next=${encodeURIComponent(tenantHref('/security/mfa'))}`}
+                                    className="font-medium underline"
+                                >
+                                    {t('enterCodeFirst')}
+                                </Link>
+                            </>
+                        )}
+                    </span>
                     <button onClick={() => setError(null)} className="ml-auto text-xs text-content-muted hover:text-content-emphasis">
                         <X className="w-4 h-4" />
                     </button>
@@ -229,7 +327,7 @@ export default function UserMfaPage() {
                                 doesn't own iconography; future PR
                                 may extend StatusBadge to take an
                                 `icon` slot. */}
-                            {status.isVerified ? (
+                            {enrolled ? (
                                 <StatusBadge variant="success">
                                     <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                     {t('enrolled')}
@@ -248,7 +346,7 @@ export default function UserMfaPage() {
                         </p>
                     )}
 
-                    {status.mfaRequired && !status.isVerified && (
+                    {status.mfaRequired && !enrolled && (
                         <div className="p-3 rounded-lg border border-border-warning bg-bg-warning flex items-start gap-tight">
                             <AlertTriangle className="w-4 h-4 text-content-warning mt-0.5 shrink-0" />
                             <p className="text-sm text-content-warning">
@@ -257,19 +355,34 @@ export default function UserMfaPage() {
                         </div>
                     )}
 
-                    <div className="flex gap-tight pt-2">
+                    {offersPasskey && (
+                        <p className="text-sm text-content-muted">{t('passkeyHint')}</p>
+                    )}
+
+                    <div className="flex flex-wrap gap-tight pt-2">
                         {!status.isVerified && (
                             <Button
-                                variant="primary"
+                                variant={enrolled ? 'secondary' : 'primary'}
                                 onClick={startEnroll}
-                                disabled={submitting}
+                                disabled={submitting || passkeyBusy}
                                 id="mfa-enroll-btn"
                                 icon={<QrCode className="w-4 h-4" />}
                             >
-                                {submitting ? t('starting') : t('setUpMfa')}
+                                {submitting ? t('starting') : t('setUpApp')}
                             </Button>
                         )}
-                        {status.isVerified && status.tenantMfaPolicy !== 'REQUIRED' && (
+                        {offersPasskey && (
+                            <Button
+                                variant="secondary"
+                                onClick={addAPasskey}
+                                disabled={submitting || passkeyBusy}
+                                id="mfa-add-passkey-btn"
+                                icon={<Fingerprint className="w-4 h-4" />}
+                            >
+                                {passkeyBusy ? t('addingPasskey') : t('addPasskey')}
+                            </Button>
+                        )}
+                        {status.isVerified && mayRemove && (
                             <Button
                                 variant="destructive"
                                 onClick={removeMfa}
@@ -277,11 +390,19 @@ export default function UserMfaPage() {
                                 id="mfa-remove-btn"
                                 icon={<Trash2 className="w-4 h-4" />}
                             >
-                                {t('removeMfa')}
+                                {t('removeApp')}
                             </Button>
                         )}
                     </div>
                 </div>
+            )}
+
+            {step === 'status' && passkeys.length > 0 && (
+                <PasskeyList
+                    passkeys={passkeys}
+                    onRemove={mayRemove ? setPasskeyToRemove : null}
+                    busy={submitting || passkeyBusy}
+                />
             )}
 
             {/* Enrollment Step: Show Secret + QR */}
@@ -368,10 +489,21 @@ export default function UserMfaPage() {
                 showModal={showRemoveConfirm}
                 setShowModal={setShowRemoveConfirm}
                 tone="danger"
-                title={t('removeConfirmTitle')}
-                description={t('removeConfirmDesc')}
-                confirmLabel={t('removeMfa')}
+                title={t('removeAppConfirmTitle')}
+                description={t('removeAppConfirmDesc')}
+                confirmLabel={t('removeApp')}
                 onConfirm={performRemoveMfa}
+            />
+            <ConfirmDialog
+                showModal={passkeyToRemove !== null}
+                setShowModal={() => setPasskeyToRemove(null)}
+                tone="danger"
+                title={t('removePasskeyConfirmTitle')}
+                description={t('removePasskeyConfirmDesc')}
+                confirmLabel={t('removePasskey')}
+                onConfirm={async () => {
+                    if (passkeyToRemove) await removeAPasskey(passkeyToRemove);
+                }}
             />
         </div>
     );

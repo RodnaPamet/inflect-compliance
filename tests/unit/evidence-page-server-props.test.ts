@@ -37,6 +37,7 @@ jest.mock('@/app/t/[tenantSlug]/(app)/evidence/EvidenceClient', () => ({
 }));
 
 import EvidencePage from '@/app/t/[tenantSlug]/(app)/evidence/page';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { makeRequestContext } from '../helpers/make-context';
 
 type ClientProps = {
@@ -46,6 +47,7 @@ type ClientProps = {
     grants: {
         evidenceEdit: boolean;
         evidenceUpload: boolean;
+        evidenceDownload: boolean;
         adminManage: boolean;
         controlsEdit: boolean;
         // #4415 — the detail sheet's linked-tasks panel asks these separately.
@@ -65,6 +67,19 @@ beforeEach(() => {
     jest.clearAllMocks();
     listEvidenceMock.mockResolvedValue([]);
     listControlsMock.mockResolvedValue(controls(3));
+});
+
+describe('a role that may not view evidence', () => {
+    it('is shown the refusal, and nothing of the register is read for it', async () => {
+        const ctx = makeRequestContext('EDITOR');
+        ctx.appPermissions = { ...ctx.appPermissions, evidence: { ...ctx.appPermissions.evidence, view: false } };
+        getTenantCtxMock.mockResolvedValue(ctx);
+
+        const el = (await EvidencePage({ params: Promise.resolve({ tenantSlug: 'acme' }) })) as React.ReactElement;
+        expect(el.type).toBe(ForbiddenPage);
+        expect(listEvidenceMock).not.toHaveBeenCalled();
+        expect(listControlsMock).not.toHaveBeenCalled();
+    });
 });
 
 describe('a role that may view evidence but not controls', () => {
@@ -123,7 +138,7 @@ describe('the evidence grants reach the client', () => {
 
         const props = await render();
         expect(props.grants).toEqual({
-            evidenceEdit: false, evidenceUpload: true, adminManage: false, controlsEdit: true,
+            evidenceEdit: false, evidenceUpload: true, evidenceDownload: true, adminManage: false, controlsEdit: true,
             tasksCreate: true, tasksEdit: true,
         });
     });
@@ -132,7 +147,7 @@ describe('the evidence grants reach the client', () => {
         getTenantCtxMock.mockResolvedValue(makeRequestContext('ADMIN'));
         const props = await render();
         expect(props.grants).toEqual({
-            evidenceEdit: true, evidenceUpload: true, adminManage: true, controlsEdit: true,
+            evidenceEdit: true, evidenceUpload: true, evidenceDownload: true, adminManage: true, controlsEdit: true,
             tasksCreate: true, tasksEdit: true,
         });
     });

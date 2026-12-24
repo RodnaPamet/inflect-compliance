@@ -77,7 +77,7 @@ const RUN: RunRow = {
 
 function renderRuns(runs: RunRow[]) {
     return render(
-        <AgentRunsClient tenantSlug="acme" runs={runs} workflows={[]} canOperate={false} />,
+        <AgentRunsClient canReadMemories={false} tenantSlug="acme" runs={runs} workflows={[]} canOperate={false} />,
     );
 }
 

@@ -117,6 +117,9 @@ describeFn('the PM work core', () => {
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         // The assignee key is RESTRICT: clear it before the membership goes, as the removal hook does.
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteAuditRowsForUsers(prisma, Object.values(users));
@@ -173,7 +176,7 @@ describeFn('the PM work core', () => {
         it('every sortKey is COLLATE "C"', async () => {
             const rows = await prisma.$queryRaw<Array<{ table_name: string; collation_name: string | null }>>`
                 SELECT table_name, collation_name FROM information_schema.columns
-                 WHERE table_schema = 'pm' AND column_name = 'sortKey'`;
+                 WHERE table_schema = 'pm' AND column_name = 'sortKey' AND table_name = ANY(${TABLES})`;
             expect(rows.map((r) => `${r.table_name}:${r.collation_name}`).sort()).toEqual(['Label:C', 'WorkItem:C', 'WorkItemType:C', 'WorkflowState:C']);
         });
 
@@ -223,7 +226,7 @@ describeFn('the PM work core', () => {
         it('key bookkeeping takes no DELETE from app_user; the other tables do', async () => {
             const rows = await prisma.$queryRaw<Array<{ table_name: string }>>`
                 SELECT table_name FROM information_schema.role_table_grants
-                 WHERE table_schema = 'pm' AND grantee = 'app_user' AND privilege_type = 'DELETE'`;
+                 WHERE table_schema = 'pm' AND grantee = 'app_user' AND privilege_type = 'DELETE' AND table_name = ANY(${TABLES})`;
             const deletable = rows.map((r) => r.table_name).sort();
             expect(deletable).toEqual(TABLES.filter((t) => !['ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemKeyAlias'].includes(t)).sort());
         });

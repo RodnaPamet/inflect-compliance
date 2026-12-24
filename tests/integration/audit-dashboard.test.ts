@@ -6,8 +6,9 @@
  *   - the default audit is the newest planned or in-progress one, not the
  *     newest audit overall; the URL may name any audit of the workspace, and
  *     an audit of another workspace is not found;
- *   - requests by status count only the chosen audit's, with drafts only for
- *     somebody doing fieldwork, as the request list shows them;
+ *   - requests by status count only the chosen audit's, with the ones never
+ *     sent (a draft, or a draft that was cancelled) only for somebody doing
+ *     fieldwork, as the request list shows them;
  *   - overdue is open or returned and due before today; a submitted request
  *     past its date waits for the auditor and is not overdue;
  *   - "due soon" is open or returned, due today to 30 days ahead, soonest
@@ -72,7 +73,7 @@ async function audit(key: string, tenantId: string, status: AuditStatus, created
     ).id;
 }
 
-async function request(auditKey: string, status: AuditEvidenceRequestStatus, due: string | null, tenantId = A) {
+async function request(auditKey: string, status: AuditEvidenceRequestStatus, due: string | null, tenantId = A, wasSent = false) {
     number += 1;
     const by = people[tenantId === A ? 'auditor' : 'other'];
     const at = new Date('2026-05-01T00:00:00Z');
@@ -86,7 +87,7 @@ async function request(auditKey: string, status: AuditEvidenceRequestStatus, due
             status,
             dueDate: due ? new Date(`${due}T00:00:00Z`) : null,
             createdByUserId: by,
-            ...(status !== 'DRAFT' && status !== 'CANCELLED' ? { openedAt: at, openedByUserId: by } : {}),
+            ...(wasSent || (status !== 'DRAFT' && status !== 'CANCELLED') ? { openedAt: at, openedByUserId: by } : {}),
             ...(status === 'SUBMITTED' || status === 'ACCEPTED' ? { submittedAt: at, submittedByUserId: people.client } : {}),
             ...(status === 'RETURNED' ? { returnReason: 'More, please.' } : {}),
             ...(status === 'ACCEPTED' ? { decidedAt: at, decidedByUserId: by } : {}),
@@ -136,7 +137,8 @@ beforeAll(async () => {
     await request('fy25', 'SUBMITTED', '2026-06-01'); // past due, waits for the auditor
     await request('fy25', 'SUBMITTED', null);
     await request('fy25', 'ACCEPTED', '2026-06-01');
-    await request('fy25', 'CANCELLED', '2026-06-20');
+    await request('fy25', 'CANCELLED', '2026-06-20'); // cancelled while a draft: never sent
+    await request('fy25', 'CANCELLED', '2026-06-20', A, true); // sent, then cancelled
     // Another audit, and another workspace: counted by neither.
     await request('fy26', 'OPEN', '2026-06-01');
     await request('foreign', 'OPEN', '2026-06-01', B);
@@ -178,8 +180,8 @@ describe('the audit shown', () => {
 describe('the figures, for somebody doing fieldwork', () => {
     it('counts the audit’s requests by status, drafts included', async () => {
         const r = (await getAuditDashboard(ctx.auditor, { now: NOW })).requests!;
-        expect(r.byStatus).toEqual({ DRAFT: 1, OPEN: 5, SUBMITTED: 2, RETURNED: 1, ACCEPTED: 1, CANCELLED: 1 });
-        expect(r.total).toBe(11);
+        expect(r.byStatus).toEqual({ DRAFT: 1, OPEN: 5, SUBMITTED: 2, RETURNED: 1, ACCEPTED: 1, CANCELLED: 2 });
+        expect(r.total).toBe(12);
     });
 
     it('calls open and returned requests past their date overdue, and a submitted one waiting for review', async () => {
@@ -211,9 +213,10 @@ describe('the figures, for somebody doing fieldwork', () => {
 });
 
 describe('the figures, for an audit reader who does no fieldwork', () => {
-    it('leave drafts out, as the request list does', async () => {
+    it('leave out what was never sent, drafts and cancelled drafts, as the request list does', async () => {
         const r = (await getAuditDashboard(ctx.reader, { now: NOW })).requests!;
         expect(r.byStatus.DRAFT).toBeNull();
+        expect(r.byStatus.CANCELLED).toBe(1);
         expect(r.total).toBe(10);
     });
 });

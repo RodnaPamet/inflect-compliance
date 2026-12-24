@@ -13,9 +13,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { resolveKnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
+import { measuredSources, resolveKnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
 import { knowledgeRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
-import { ragSetHash, RagEvaluationSetSchema, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { ragSetHash, RagEvaluationSetSchema, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
 import { P95_SEARCH_LATENCY_MS_CEILING, RECALL_AT_10_VS_EXACT_FLOOR } from '@/lib/ai/evals/rag-retrieval-floors';
 
 const REPO = path.resolve(__dirname, '../..');
@@ -115,6 +115,34 @@ describe('search_knowledge is offered only with a passing record for the current
         const m = resolve({ 'whatever-name.json': record() });
         expect(m.state).toBe('MOUNTED');
         expect(m.state === 'MOUNTED' && m.figures).toMatchObject({ recallAt10VsExact: 1, p95LatencyMs: 40 });
+    });
+
+    it('a record written before sources were stated opens policies and evidence files, and nothing newer', () => {
+        const m = resolve({ 'r.json': record() });
+        expect(m.state === 'MOUNTED' && m.sources).toEqual(['PolicyVersion', 'FileRecord']);
+    });
+
+    it('a stated source opens only when the set asks about it, so a corpus that merely held controls measured none', () => {
+        const m = resolve({ 'r.json': { ...record(), corpusSources: ['PolicyVersion', 'Control'] } });
+        expect(m.state === 'MOUNTED' && m.sources).toEqual(['PolicyVersion']);
+    });
+
+    it('measuredSources: held by the corpus AND asked about by the set, in index order', () => {
+        const asking = (...models: RagGroundTruthModel[]) => ({
+            cases: [{ ...SET.cases[0], groundTruth: { ...SET.cases[0].groundTruth, refs: models.map((sourceModel) => ({ sourceModel, sourceKey: 'k', passage: 'p' })) } }],
+        });
+        const every = ['QuestionnaireAnswerLibrary', 'Control', 'FileRecord', 'PolicyVersion'];
+        expect(measuredSources({ corpusSources: every }, asking('Control', 'QuestionnaireAnswerLibrary', 'Policy'))).toEqual([
+            'PolicyVersion',
+            'FileRecord',
+            'Control',
+            'QuestionnaireAnswerLibrary',
+        ]);
+        expect(measuredSources({ corpusSources: every }, asking('Control'))).toEqual(['Control']);
+        // Asked about, but not in the corpus: the run cannot have found it.
+        expect(measuredSources({ corpusSources: ['PolicyVersion'] }, asking('Control'))).toEqual([]);
+        // A source this build does not index opens nothing.
+        expect(measuredSources({ corpusSources: ['Asset'] }, asking('Policy'))).toEqual([]);
     });
 
     it('refuses once a document parser is configured, until a record measured under that parser lands (Phase 2.3)', () => {

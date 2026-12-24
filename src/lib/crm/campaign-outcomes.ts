@@ -34,9 +34,9 @@ export type CrmMarketingEventKindValue = (typeof CRM_MARKETING_EVENT_KINDS)[numb
  * delivery or a delay is RECORDED; a hard bounce or a complaint STOPPED the
  * address, found it ALREADY_STOPPED, or found it LIFTED_SINCE (a person
  * lifted a stop after the event happened); an unsubscribe WITHDREW consent
- * for the message's purpose, found it ALREADY_WITHDRAWN, or found it
- * GRANTED_SINCE (the person agreed again after); an event about a test send
- * changes nothing.
+ * for the message's purpose, or found it ALREADY_WITHDRAWN (GRANTED_SINCE is
+ * read from older rows only: a later grant no longer outranks an
+ * unsubscribe); an event about a test send changes nothing.
  */
 export const CRM_DELIVERY_EVENT_EFFECTS = [
     'RECORDED',

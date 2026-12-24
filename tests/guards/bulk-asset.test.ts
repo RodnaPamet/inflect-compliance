@@ -12,7 +12,7 @@ import * as path from 'node:path';
 // String literals are KEPT — masking them would silently empty assertions that
 // harvest codes or ids from source. Every path this file reads is a
 // TypeScript-alike, re-derived per file rather than assumed from the directory.
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p: string) => codeOf(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -27,7 +27,8 @@ describe('Asset bulk — backend', () => {
         const uc = read('src/app-layer/usecases/asset.ts');
         expect(uc).toMatch(/export async function bulkSetAssetStatus/);
         expect(uc).toMatch(/export async function bulkAssignAsset/);
-        expect(uc).toMatch(/assertCanWrite\(ctx\)/);
+        expect(functionBodyOf(uc, 'bulkSetAssetStatus')).toMatch(/assertCanEditAsset\(ctx\)/);
+        expect(functionBodyOf(uc, 'bulkAssignAsset')).toMatch(/assertCanEditAsset\(ctx\)/);
         expect(uc).toMatch(/AssetRepository\.bulkUpdate/);
         const repo = read('src/app-layer/repositories/AssetRepository.ts');
         expect(repo).toMatch(/static async bulkUpdate/);

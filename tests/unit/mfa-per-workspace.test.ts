@@ -55,6 +55,7 @@ jest.mock('@/lib/prisma', () => {
             findUnique: jest.fn(async () => null),
             findMany: jest.fn(async () => []),
         },
+        userPasskey: { findMany: jest.fn(async () => []) },
         tenantMembership: {
             // The membership's role: a Client always owes a code (2d).
             findMany: jest.fn(async ({ where }: any) =>
@@ -110,7 +111,16 @@ const MEMBERSHIPS = [
     { slug: 'beta', role: 'EDITOR', tenantId: 't-beta' },
 ];
 
+// The rules below are each workspace's own policy, so the floor under them
+// (`second-factor-floor.ts`) is off here and on in its own section.
+const savedFloor = process.env.MFA_REQUIRED_FOR_EVERYONE;
+afterAll(() => {
+    if (savedFloor === undefined) delete process.env.MFA_REQUIRED_FOR_EVERYONE;
+    else process.env.MFA_REQUIRED_FOR_EVERYONE = savedFloor;
+});
+
 beforeEach(() => {
+    process.env.MFA_REQUIRED_FOR_EVERYONE = '0';
     db.policies = {};
     db.sessionPasses = { 'sess-this': [], 'sess-other': [] };
     db.memberships = BOTH_WORKSPACES;
@@ -166,6 +176,21 @@ describe('sign-in asks every workspace, not only the oldest', () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'OPTIONAL' };
         const token = await signIn();
         expect(token.mfaPendingTenantIds).toEqual([]);
+    });
+});
+
+describe('the session says when its membership claim was cut short', () => {
+    // A server act on the whole account asks the database for the workspaces past the claim.
+    it.each([
+        [true, true],
+        [false, false],
+        [undefined, false],
+    ])('a claim marked %s reads %s', async (membershipsTruncated, expected) => {
+        const session = (await authOptions.callbacks!.session!({
+            session: { user: {}, expires: '' },
+            token: { userId: 'user-1', memberships: MEMBERSHIPS, membershipsTruncated },
+        } as any)) as { user: { membershipsTruncated?: boolean } };
+        expect(session.user.membershipsTruncated).toBe(expected);
     });
 });
 
@@ -337,5 +362,85 @@ describe('a read failure while checking a KNOWN pending challenge (#5306)', () =
         expect(after.mfaPending).toBe(true);
         // #5587 (on main): the error is set for every tenant, not only fail-closed ones.
         expect(after.error).toBe('MfaDependencyFailure');
+    });
+});
+
+describe('every sign-in owes a code, whatever the policies say (owner decision, 2026-12-22)', () => {
+    const refresh = (token: Record<string, unknown>): Promise<any> =>
+        jwtCallback({ token: token as any, trigger: 'update' } as any) as Promise<any>;
+
+    beforeEach(() => {
+        process.env.MFA_REQUIRED_FOR_EVERYONE = '1';
+    });
+
+    it('holds a sign-in whose workspaces all have MFA disabled, at the primary challenge only', async () => {
+        const token: any = await signIn();
+        expect(token.mfaPending).toBe(true);
+        // One code per sign-in: the other workspaces go on asking by policy.
+        expect(token.mfaPendingTenantIds).toEqual([]);
+        const cookie = await cookieFor(token);
+        expect((await edge(cookie, '/t/beta/dashboard')).location).toBe('/t/alpha/auth/mfa?next=%2Ft%2Fbeta%2Fdashboard');
+        expect((await edge(cookie, '/api/t/alpha/controls')).status).toBe(403);
+        expect((await edge(cookie, '/t/alpha/security/mfa')).location).toBeNull();
+    });
+
+    it.each(['google', 'azure-ad', 'credentials', 'sso-handoff'])('holds a %s sign-in the same', async (provider) => {
+        const token: any = await jwtCallback({
+            token: { sub: 'user-1', email: 'member@example.com' } as any,
+            user: { id: 'user-1', email: 'member@example.com', ssoTenantId: 't-alpha' } as any,
+            account: { provider, type: 'credentials', providerAccountId: 'user-1' } as any,
+        } as any);
+        expect(token.mfaPending).toBe(true);
+    });
+
+    it('is on when nothing is set, and holds even when the policy cannot be read', async () => {
+        delete process.env.MFA_REQUIRED_FOR_EVERYONE;
+        const prisma = jest.requireMock('@/lib/prisma').prisma;
+        prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // flag read
+        prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // policy read
+        expect((await signIn()).mfaPending).toBe(true);
+    });
+
+    it("is lifted by this session's own pass, and not asked again", async () => {
+        const signedIn: any = await signIn();
+        db.sessionPasses['sess-this'] = ['t-alpha'];
+        const after: any = await jwtCallback({ token: { ...signedIn, userSessionId: 'sess-this' } as any } as any);
+        expect(after.mfaPending).toBe(false);
+
+        // Losing the primary later does not ask a session that gave its code.
+        db.memberships = [BOTH_WORKSPACES[1]];
+        const moved = await refresh(after);
+        expect(moved.tenantId).toBe('t-beta');
+        expect(moved.mfaPending).toBe(false);
+    });
+
+    it('is not shed by losing the workspace whose code was owed', async () => {
+        const signedIn: any = await signIn();
+        db.memberships = [BOTH_WORKSPACES[1]];
+        const after = await refresh({ ...signedIn, userSessionId: 'sess-this' });
+        expect(after.tenantId).toBe('t-beta');
+        expect(after.mfaPending).toBe(true);
+    });
+
+    it('asks a session that signed in with no workspace once it has one, a failed read included', async () => {
+        db.memberships = [];
+        const signedIn: any = await signIn();
+        expect(signedIn.mfaPending).toBe(false);
+
+        db.memberships = [BOTH_WORKSPACES[1]];
+        const session = { ...signedIn, userSessionId: 'sess-this' };
+        expect(await refresh(session)).toMatchObject({ tenantId: 't-beta', mfaPending: true });
+
+        const prisma = jest.requireMock('@/lib/prisma').default;
+        prisma.userSession.findUnique.mockRejectedValue(new Error('pool exhausted'));
+        try {
+            expect(await refresh(session)).toMatchObject({ tenantId: 't-beta', mfaPending: true });
+        } finally {
+            prisma.userSession.findUnique.mockImplementation(async ({ where }: any) =>
+                db.sessionPasses[where.sessionId]
+                    ? { userId: 'user-1', mfaPassedTenantIds: db.sessionPasses[where.sessionId] }
+                    : null,
+            );
+        }
     });
 });

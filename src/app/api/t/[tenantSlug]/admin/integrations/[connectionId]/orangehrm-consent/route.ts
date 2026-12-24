@@ -1,10 +1,11 @@
 /**
  * Start the OAuth2 consent flow for an OrangeHRM connection (#3594).
  *
- * POST returns the authorize URL and sets a short-lived HttpOnly
- * `ohrm_oauth_state` cookie carrying `<state>.<tenantSlug>.<connectionId>`. The
- * browser navigates there; the instance redirects back to the tenant-agnostic
- * callback, which verifies the state and attaches the token pair.
+ * POST returns the authorize URL and sets a sealed, short-lived HttpOnly cookie
+ * naming the workspace, this connection and the administrator
+ * (`connection-consent-flows.ts`). The browser navigates there; the instance
+ * redirects back to the tenant-agnostic callback, which reads the cookie, asks
+ * for this route's permission again and attaches the token pair.
  *
  * The connection must already exist and carry its instance URL, client id and
  * client secret — the usecase refuses otherwise, BEFORE the admin is sent
@@ -18,11 +19,10 @@
  * browser redirect carrying this deployment's callback address.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { randomUUID } from 'crypto';
 
-import { env } from '@/env';
 import { buildOrangeHrmAuthorizeUrl } from '@/app-layer/integrations/providers/orangehrm/token';
 import { orangeHrmConsentTarget } from '@/app-layer/usecases/orangehrm-connection-consent';
+import { orangeHrmConsentFlow } from '@/app-layer/integrations/connection-consent-flows';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { requirePermission } from '@/lib/security/permission-middleware';
@@ -35,29 +35,22 @@ export const POST = withApiErrorHandling(
         async (req: NextRequest, { params }, ctx) => {
             const { host, clientId } = await orangeHrmConsentTarget(ctx, params.connectionId);
 
-            const state = randomUUID();
+            const flow = orangeHrmConsentFlow.prepare({
+                tenantSlug: params.tenantSlug,
+                userId: ctx.userId,
+                connectionId: params.connectionId,
+            });
             const origin = resolvePublicOrigin(req);
             const redirectUri = `${origin}/api/integrations/orangehrm/callback`;
 
             const authorizeUrl = buildOrangeHrmAuthorizeUrl({
                 client: { host, clientId },
                 redirectUri,
-                state,
+                state: flow.state,
             });
 
             const res = NextResponse.json({ authorizeUrl });
-            // `<state>.<tenantSlug>.<connectionId>` — the state is a UUID and
-            // the other two are slugs/cuids, none of which contain a dot, so
-            // three parts split unambiguously. HttpOnly + SameSite=Lax survives
-            // the top-level OAuth redirect; ten minutes is long enough to
-            // consent and short enough not to linger.
-            res.cookies.set('ohrm_oauth_state', `${state}.${params.tenantSlug}.${params.connectionId}`, {
-                httpOnly: true,
-                sameSite: 'lax',
-                secure: env.NODE_ENV === 'production',
-                path: '/',
-                maxAge: 600,
-            });
+            flow.bind(res);
             return res;
         },
     ),

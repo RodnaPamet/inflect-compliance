@@ -290,9 +290,16 @@ describe('justifications', () => {
         renderPage({
             scope: 'CONNECTED_APP',
             decisions: [],
-            connectedDecisions: [connected, { ...connected, id: 'cdec_2', decision: 'REVOKE', notes: 'Contractor left' }],
+            connectedDecisions: [
+                connected,
+                { ...connected, id: 'cdec_2', decision: 'REVOKE', notes: 'Contractor left' },
+                { ...connected, id: 'cdec_3', isViewersOwn: true },
+            ],
         });
         expect(screen.getByTestId('decision-notes-cdec_2').textContent).toBe('Contractor left');
+        // The viewer's own account is somebody else's to decide.
+        expect(screen.getByTestId('own-row-cannot-decide-cdec_3')).toBeInTheDocument();
+        expect(screen.queryByTestId('connected-decision-select-cdec_3')).toBeNull();
 
         fireEvent.change(screen.getByTestId('connected-decision-select-cdec_1'), { target: { value: 'REVOKE' } });
         // A connected account has no tenant role: no role picker.

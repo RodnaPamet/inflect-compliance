@@ -14,13 +14,18 @@
  *
  * "Export to Excel" saves the requests on screen with their details (4Un);
  * the CSV export takes one audit: choose it in the audit filter.
+ *
+ * My Day, tags, primary people, release dates, the notes count and the Excel
+ * export are the audit edition's only (decision 168); Inflect Compliance
+ * shows the same list without them (`useAuditRequestFeatures`).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import {
     RequestGroups,
     RequestListSwitchControls,
@@ -37,6 +42,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns, type DataTableProps } from '@/components/ui/table';
 import { FileContent, Plus } from '@inflect/ui/components/ui/icons/glyphs';
+import { Download, Upload } from 'lucide-react';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -46,6 +52,7 @@ import { useCurrentUserId, useTenantApiUrl } from '@/lib/tenant-context-provider
 
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
+    REQUEST_LIST_READ,
     STATUS_VARIANT,
     refusalMessage,
     personName,
@@ -53,14 +60,28 @@ import {
     type EvidenceRequestListPayload,
     type EvidenceRequestRow,
 } from './_components/request-types';
-import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter, type PrimaryPeopleFilter } from './filter-defs';
+import {
+    REQUEST_FILTER_KEYS,
+    SHARED_REQUEST_FILTER_KEYS,
+    buildRequestFilters,
+    type FirmFieldFilter,
+    type PrimaryPeopleFilter,
+} from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
 import { ReleaseModal } from './_components/ReleaseFields';
 import { useToast } from '@/components/ui/hooks';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
 import { ExportExcelButton } from '@/components/evidence-requests/ExportExcelButton';
-import { filterRequests, listExportQuery, primaryOf } from '@/lib/audit-evidence-requests/list-filter';
+import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
+import {
+    FINISHED_STATUSES,
+    filterRequests,
+    listExportQuery,
+    listNarrowing,
+    listNarrowingQuery,
+    primaryOf,
+} from '@/lib/audit-evidence-requests/list-filter';
 
 /**
  * The list's narrowing (filters, search, My/Team, "Show accepted and
@@ -112,6 +133,12 @@ export function rowTags(rows: readonly EvidenceRequestRow[]): Array<{ key: strin
     return [...seen].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** A read's rows as this edition's list shows them. */
+function rowsFor(auditFeatures: boolean, page: EvidenceRequestListPayload | undefined): EvidenceRequestRow[] {
+    const rows = page?.requests ?? [];
+    return auditFeatures ? rows : rows.map(sharedRequestRow);
+}
+
 export function RequestsClient({
     tenantSlug,
     startOnMine,
@@ -128,16 +155,25 @@ export function RequestsClient({
 }) {
     const tAudits = useTranslations('audits');
     const tGroup = useTranslations('common.filterGroups');
-    const query = useTenantSWR<EvidenceRequestListPayload>(EVIDENCE_REQUESTS_ENDPOINT);
-    const rows = useMemo(() => query.data?.requests ?? [], [query.data]);
+    const auditFeatures = useAuditRequestFeatures();
+    const query = useTenantSWR<EvidenceRequestListPayload>(EVIDENCE_REQUESTS_ENDPOINT, REQUEST_LIST_READ);
+    const rows = useMemo(() => rowsFor(auditFeatures, query.data), [auditFeatures, query.data]);
     const audits = useMemo(() => {
-        const seen = new Map<string, string>();
+        // A list cut at the read cap names its audits apart: the rows miss the oldest.
+        const seen = new Map<string, string>((query.data?.audits ?? []).map((a) => [a.id, a.title]));
         for (const r of rows) seen.set(r.auditId, r.auditTitle);
         return [...seen].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
-    }, [rows]);
-    const firmFields = useMemo(() => firmFieldFilters(rows), [rows]);
-    const tags = useMemo(() => rowTags(rows), [rows]);
-    const primaries = useMemo(() => rowPrimaries(rows, tAudits('evidenceRequests.detail.someone')), [rows, tAudits]);
+    }, [query.data, rows]);
+    // The people, tags and field values the filters offer: those of every row
+    // read, the rows a cut list read again for a filter included.
+    const [narrowedRows, setNarrowedRows] = useState<readonly EvidenceRequestRow[]>([]);
+    const offered = useMemo(() => (narrowedRows.length > 0 ? [...rows, ...narrowedRows] : rows), [rows, narrowedRows]);
+    const firmFields = useMemo(() => firmFieldFilters(offered), [offered]);
+    const tags = useMemo(() => rowTags(offered), [offered]);
+    const primaries = useMemo(
+        () => (auditFeatures ? rowPrimaries(offered, tAudits('evidenceRequests.detail.someone')) : undefined),
+        [auditFeatures, offered, tAudits],
+    );
     const filters = useMemo(
         () =>
             buildRequestFilters(
@@ -150,7 +186,8 @@ export function RequestsClient({
             ),
         [tAudits, tGroup, audits, firmFields, tags, primaries],
     );
-    const filterCtx = useFilterContext(filters, [...REQUEST_FILTER_KEYS]);
+    const filterKeys = auditFeatures ? REQUEST_FILTER_KEYS : SHARED_REQUEST_FILTER_KEYS;
+    const filterCtx = useFilterContext(filters, [...filterKeys]);
     // Read once: a filter moved later re-renders the server page, and the
     // default must not flip under the person while they work.
     const [defaultView] = useState<RequestListView>(startOnMine ? 'MINE' : 'TEAM');
@@ -160,10 +197,12 @@ export function RequestsClient({
                 tenantSlug={tenantSlug}
                 query={query}
                 rows={rows}
+                onNarrowedRows={setNarrowedRows}
                 filters={filters}
                 mayImport={mayImport}
                 defaultView={defaultView}
-                myDay={myDay}
+                auditFeatures={auditFeatures}
+                myDay={auditFeatures ? myDay : undefined}
             />
         </FilterProvider>
     );
@@ -172,18 +211,24 @@ export function RequestsClient({
 function RequestsInner({
     tenantSlug,
     query,
-    rows: allRows,
+    rows: readRows,
+    onNarrowedRows,
     filters,
     mayImport,
     defaultView,
+    auditFeatures,
     myDay,
 }: {
     tenantSlug: string;
     mayImport: boolean;
     defaultView: RequestListView;
+    /** The workspace is an audit firm's: the list offers what decision 168 keeps to it. */
+    auditFeatures: boolean;
     myDay?: MyDay;
     query: ReturnType<typeof useTenantSWR<EvidenceRequestListPayload>>;
     rows: EvidenceRequestRow[];
+    /** The rows a cut list read again for the filters chosen (4UH). */
+    onNarrowedRows: (rows: readonly EvidenceRequestRow[]) => void;
     filters: ReturnType<typeof buildRequestFilters>;
 }) {
     const t = useTranslations('audits');
@@ -199,6 +244,29 @@ function RequestsInner({
     const listHref = `/t/${tenantSlug}/audits/requests` + (listQuery ? '?' + listQuery : '');
     const showDetails = switches.showDetails;
     const toast = useToast();
+    const router = useRouter();
+
+    // Past the read cap (4UH) the browser holds only part of the requests, so
+    // the audits and statuses chosen are read again from the server: a filter
+    // then brings back rows the first read left out. Below it, one read does.
+    const cut = query.data?.truncated === true;
+    const narrowing = cut ? listNarrowingQuery(listNarrowing(state, switches.showFinished, FINISHED_STATUSES)) : '';
+    const narrowed = useTenantSWR<EvidenceRequestListPayload>(narrowing ? `${EVIDENCE_REQUESTS_ENDPOINT}?${narrowing}` : null, {
+        ...REQUEST_LIST_READ,
+        // Never the last filter's answer under this one: it would read as "no requests".
+        keepPreviousData: false,
+    });
+    const narrowedRows = useMemo(
+        () => (narrowing && narrowed.data ? rowsFor(auditFeatures, narrowed.data) : undefined),
+        [auditFeatures, narrowing, narrowed.data],
+    );
+    const allRows = narrowedRows ?? readRows;
+    const stillCut = cut && (narrowedRows ? narrowed.data?.truncated === true : true);
+    const loading = query.isLoading || (narrowing !== '' && narrowed.isLoading);
+    const failed = query.error ?? (narrowing ? narrowed.error : undefined);
+    useEffect(() => {
+        if (narrowedRows) onNarrowedRows(narrowedRows);
+    }, [narrowedRows, onNarrowedRows]);
 
     // A release date for drafts chosen in one audit's table (4Uj). Only drafts
     // the viewer may open now are sent; the server asks again, all or none.
@@ -207,7 +275,7 @@ function RequestsInner({
     const [releaseError, setReleaseError] = useState('');
     const batchActions = useMemo<DataTableProps<EvidenceRequestRow>['batchActions']>(
         () =>
-            mayImport
+            auditFeatures && mayImport
                 ? [
                       {
                           label: t('evidenceRequests.release.scheduleAction'),
@@ -223,7 +291,7 @@ function RequestsInner({
                       },
                   ]
                 : undefined,
-        [mayImport, t, toast],
+        [auditFeatures, mayImport, t, toast],
     );
     async function scheduleRelease(release: { on: string; notifyByEmail: boolean }) {
         if (!releaseIds) return;
@@ -242,6 +310,8 @@ function RequestsInner({
             toast.success(t('evidenceRequests.release.scheduled', { count: releaseIds.length }));
             setReleaseIds(null);
             void query.mutate();
+            if (narrowing) void narrowed.mutate();
+            router.refresh();
         } catch {
             setReleaseError(t('evidenceRequests.act.failed'));
         } finally {
@@ -263,6 +333,9 @@ function RequestsInner({
         [tenantSlug],
     );
     const exportAudit = state.audit?.length === 1 ? state.audit[0] : null;
+    const importHref = `/t/${tenantSlug}/audits/requests/import${exportAudit ? `?audit=${encodeURIComponent(exportAudit)}` : ''}`;
+    const csvLink = useRef<HTMLAnchorElement>(null);
+    const csvHref = apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/export?auditId=${encodeURIComponent(exportAudit ?? '')}`);
 
     // The firm's named fields, as every row carries them (4Ug).
     const fieldNames = useMemo(() => firmFieldFilters(allRows).map(({ slot, name }) => ({ slot, name })), [allRows]);
@@ -321,7 +394,7 @@ function RequestsInner({
                                   (row.original.tags?.length ?? 0) > 0 ? (
                                       <span className="flex flex-wrap gap-tight">
                                           {(row.original.tags ?? []).map((x) => (
-                                              <StatusBadge key={x.id} variant="info" tone="subtle">
+                                              <StatusBadge key={x.id} variant="info" tone="subtle" icon={null}>
                                                   {x.label}
                                               </StatusBadge>
                                           ))}
@@ -379,21 +452,27 @@ function RequestsInner({
                         ),
                 },
                 // The primary owner (4Ui): sorts and filters with the list.
-                {
-                    id: 'owner',
-                    minSize: 180,
-                    maxSize: 180,
-                    header: t('evidenceRequests.primary.ownerColumn'),
-                    accessorFn: (r) => primaryOf(r.requesters)?.name ?? '',
-                    cell: ({ row }) => {
-                        const owner = primaryOf(row.original.requesters);
-                        return (
-                            <span className="text-content-muted">
-                                {owner ? personName(owner, t('evidenceRequests.detail.someone')) : t('evidenceRequests.nobody')}
-                            </span>
-                        );
-                    },
-                },
+                ...(auditFeatures
+                    ? [
+                          {
+                              id: 'owner',
+                              minSize: 180,
+                              maxSize: 180,
+                              header: t('evidenceRequests.primary.ownerColumn'),
+                              accessorFn: (r: EvidenceRequestRow) => primaryOf(r.requesters)?.name ?? '',
+                              cell: ({ row }: { row: { original: EvidenceRequestRow } }) => {
+                                  const owner = primaryOf(row.original.requesters);
+                                  return (
+                                      <span className="text-content-muted">
+                                          {owner
+                                              ? personName(owner, t('evidenceRequests.detail.someone'))
+                                              : t('evidenceRequests.nobody')}
+                                      </span>
+                                  );
+                              },
+                          },
+                      ]
+                    : []),
                 {
                     id: 'requestees',
                     minSize: 220,
@@ -418,10 +497,10 @@ function RequestsInner({
                     cell: ({ row }) => <span className="text-content-muted">{row.original.evidence.length}</span>,
                 },
             ]),
-        [t, statusLabel, rowHref, showDetails, fieldNames, anyTags],
+        [t, statusLabel, rowHref, showDetails, fieldNames, anyTags, auditFeatures],
     );
 
-    const loadError = query.error ? extractMutationError(query.error, t('evidenceRequests.loadFailed')) : undefined;
+    const loadError = failed ? extractMutationError(failed, t('evidenceRequests.loadFailed')) : undefined;
 
     return (
         <EntityListPage<EvidenceRequestRow>
@@ -433,43 +512,65 @@ function RequestsInner({
                     { label: t('evidenceRequests.crumb') },
                 ],
                 title: t('evidenceRequests.title'),
-                count: t('evidenceRequests.count', { total: allRows.length }),
+                count: cut
+                    ? t('evidenceRequests.countCut', { shown: readRows.length })
+                    : t('evidenceRequests.count', { total: allRows.length }),
+                // Shown only when there is one: an empty slot would keep its height.
                 actions:
-                    exportAudit || mayImport || allRows.length > 0 ? (
-                        <div className="flex flex-wrap gap-tight">
+                    mayImport || exportAudit || (auditFeatures && allRows.length > 0) ? (
+                        <>
                             {/* Somebody doing fieldwork asks for evidence from here
-                                too, choosing the audit on the form's page (3d, 4Uc). */}
+                                too, choosing the audit on the form's page (3d, 4Uc).
+                                A phone keeps it in the row and the files in its menu. */}
                             {mayImport && (
-                                <Link
-                                    href={requestFormHref(tenantSlug, { back: listHref })}
-                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-tight')}
-                                    id="evidence-requests-new"
-                                >
-                                    <Plus aria-hidden className="size-4" />
-                                    {t('evidenceRequests.panel.new')}
-                                </Link>
+                                <PrimaryAction>
+                                    <Link
+                                        href={requestFormHref(tenantSlug, { back: listHref })}
+                                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-tight')}
+                                        id="evidence-requests-new"
+                                    >
+                                        <Plus aria-hidden className="size-4" />
+                                        {t('evidenceRequests.panel.new')}
+                                    </Link>
+                                </PrimaryAction>
                             )}
                             {mayImport && (
-                                <Link
-                                    href={`/t/${tenantSlug}/audits/requests/import${exportAudit ? `?audit=${encodeURIComponent(exportAudit)}` : ''}`}
-                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
-                                    id="evidence-requests-import"
+                                <OverflowAction
+                                    label={t('evidenceRequests.importCsv')}
+                                    href={importHref}
+                                    icon={Upload}
+                                    data-testid="evidence-requests-import-menu-item"
                                 >
-                                    {t('evidenceRequests.importCsv')}
-                                </Link>
+                                    <Link
+                                        href={importHref}
+                                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
+                                        id="evidence-requests-import"
+                                    >
+                                        {t('evidenceRequests.importCsv')}
+                                    </Link>
+                                </OverflowAction>
                             )}
                             {exportAudit && (
-                                <a
-                                    href={apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/export?auditId=${encodeURIComponent(exportAudit)}`)}
-                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
-                                    id="evidence-requests-export"
-                                    download
+                                <OverflowAction
+                                    label={t('evidenceRequests.exportCsv')}
+                                    // A file, not a page: the menu's own link would navigate to it.
+                                    onSelect={() => csvLink.current?.click()}
+                                    icon={Download}
+                                    data-testid="evidence-requests-export-menu-item"
                                 >
-                                    {t('evidenceRequests.exportCsv')}
-                                </a>
+                                    <a
+                                        ref={csvLink}
+                                        href={csvHref}
+                                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
+                                        id="evidence-requests-export"
+                                        download
+                                    >
+                                        {t('evidenceRequests.exportCsv')}
+                                    </a>
+                                </OverflowAction>
                             )}
                             {/* The requests on screen, with their details (4Un). */}
-                            {allRows.length > 0 && (
+                            {auditFeatures && allRows.length > 0 && (
                                 <ExportExcelButton
                                     id="evidence-requests-export-xlsx"
                                     disabled={rows.length === 0}
@@ -483,7 +584,7 @@ function RequestsInner({
                                     )}
                                 />
                             )}
-                        </div>
+                        </>
                     ) : undefined,
             }}
             kpis={
@@ -513,9 +614,15 @@ function RequestsInner({
                         {t('evidenceRequests.about')}
                         {!exportAudit && allRows.length > 0 && <> {t('evidenceRequests.exportHint')}</>}
                     </InlineNotice>
-                    {query.data?.truncated && (
+                    {stillCut && (
                         <InlineNotice variant="warning" data-testid="evidence-requests-truncated">
                             {t('evidenceRequests.truncated', { shown: allRows.length })}
+                        </InlineNotice>
+                    )}
+                    {/* The rows of the first read stay when the narrowed one fails, so the failure is said beside them. */}
+                    {!query.error && failed && rows.length > 0 && (
+                        <InlineNotice variant="error" data-testid="evidence-requests-narrow-failed">
+                            {loadError}
                         </InlineNotice>
                     )}
                 </div>
@@ -528,7 +635,7 @@ function RequestsInner({
                     rowHref={rowHref}
                     onNavigate={guardedPush}
                     batchActions={batchActions}
-                    loading={query.isLoading}
+                    loading={loading}
                     error={loadError}
                     resourceName={(plural) =>
                         plural ? t('evidenceRequests.resourcePlural') : t('evidenceRequests.resourceSingular')
@@ -543,16 +650,18 @@ function RequestsInner({
                 />
             }
         >
-            <ReleaseModal
-                // A fresh dialog each time it opens, so no earlier choice lingers.
-                key={releaseIds ? releaseIds.join(',') : 'closed'}
-                open={releaseIds !== null}
-                count={releaseIds?.length ?? 0}
-                busy={releaseBusy}
-                error={releaseError}
-                onSchedule={(release) => void scheduleRelease(release)}
-                onClose={() => setReleaseIds(null)}
-            />
+            {auditFeatures && (
+                <ReleaseModal
+                    // A fresh dialog each time it opens, so no earlier choice lingers.
+                    key={releaseIds ? releaseIds.join(',') : 'closed'}
+                    open={releaseIds !== null}
+                    count={releaseIds?.length ?? 0}
+                    busy={releaseBusy}
+                    error={releaseError}
+                    onSchedule={(release) => void scheduleRelease(release)}
+                    onClose={() => setReleaseIds(null)}
+                />
+            )}
         </EntityListPage>
     );
 }

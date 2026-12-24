@@ -633,7 +633,7 @@ describe('getSession', () => {
                 }),
                 's1',
             ),
-        ).rejects.toThrow(/Insufficient permissions/);
+        ).rejects.toThrow(/permission to view risks/);
         // Load-bearing: the throw alone does not say the read was skipped.
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
@@ -1108,6 +1108,24 @@ describe('generateRiskSuggestions — provider input assembly', () => {
             'AC-2',
             'Backup Policy',
         ]);
+    });
+
+    it('sends no asset and no control the caller may not view', async () => {
+        const { generateSuggestions } = armGenerate({
+            assets: [{ id: 'a1', name: 'Payroll DB', type: 'SYSTEM', criticality: 'HIGH' }],
+            controls: [{ code: 'AC-2', name: 'Account Management' }],
+            output: { provider: 'p', modelName: 'm', suggestions: [] },
+        });
+        const ctx = makeRequestContext('ADMIN');
+        ctx.appPermissions = {
+            ...ctx.appPermissions,
+            assets: { ...ctx.appPermissions.assets, view: false },
+            controls: { ...ctx.appPermissions.controls, view: false },
+        };
+
+        await generateRiskSuggestions(ctx, { assetIds: ['a1'], frameworks: ['ISO27001'] } as never);
+
+        expect(generateSuggestions.mock.calls[0][0]).toMatchObject({ assets: [], existingControls: [] });
     });
 });
 

@@ -1,7 +1,12 @@
 import { RequestContext } from '../types';
 import { FindingRepository } from '../repositories/FindingRepository';
-import { assertCanRead } from '../policies/common';
-import { assertCanCreateFinding, assertCanUpdateFinding, assertFieldworkFindingLeavesClientFields } from '../policies/finding.policies';
+import { canReadEvidence } from '../policies/evidence.policies';
+import {
+    assertCanCreateFinding,
+    assertCanUpdateFinding,
+    assertFieldworkFindingLeavesClientFields,
+    assertCanReadFindings,
+} from '../policies/finding.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import {
@@ -94,14 +99,14 @@ export async function listFindings(
     options: { take?: number } = {},
     filters: { status?: string } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadFindings(ctx);
     return runInTenantContext(ctx, (db) =>
         FindingRepository.list(db, ctx, { ...options, status: filters.status })
     );
 }
 
 export async function getFinding(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadFindings(ctx);
     return runInTenantContext(ctx, async (db) => {
         const finding = await FindingRepository.getById(db, ctx, id);
         if (!finding) throw notFound('Finding not found');
@@ -120,6 +125,7 @@ export async function getFinding(ctx: RequestContext, id: string) {
         const person = (userId: string | null) => people.find((p) => p.id === userId) ?? null;
         return {
             ...finding,
+            evidenceLinks: canReadEvidence(ctx) ? finding.evidenceLinks : [],
             reviewPeople: {
                 raisedBy: person(finding.raisedByUserId),
                 preparedBy: person(finding.preparedByUserId),

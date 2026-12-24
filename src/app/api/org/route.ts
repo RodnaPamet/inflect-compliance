@@ -13,15 +13,18 @@
  *
  * Self-service org creation is open to any authenticated user — the
  * creator just gets their own org with no privilege over anyone else's
- * tenants. A future iteration could platform-admin-gate this; the
+ * tenants. The exceptions are the sessions that reach no organization at all
+ * (`assertMayUseOrganizations`): one opened by a workspace's single sign-on,
+ * and one that still owes a workspace its MFA code. A future iteration could platform-admin-gate this; the
  * standard `API_MUTATION_LIMIT` from `withApiErrorHandling` already
  * caps spam.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 
 import prisma from '@/lib/prisma';
 import { getSessionOrThrow } from '@/lib/auth';
+import { assertMayUseOrganizations } from '@/lib/account/sso-scope';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { withValidatedBody } from '@/lib/validation/route';
 import { CreateOrganizationInput } from '@/app-layer/schemas/organization.schemas';
@@ -30,8 +33,9 @@ import { seedDefaultOrgDashboard } from '@/app-layer/usecases/org-dashboard-pres
 import { ConflictError } from '@/lib/errors/types';
 
 export const POST = withApiErrorHandling(
-    withValidatedBody(CreateOrganizationInput, async (_req, _ctx, body) => {
+    withValidatedBody(CreateOrganizationInput, async (req, _ctx, body) => {
         const session = await getSessionOrThrow();
+        await assertMayUseOrganizations(session, req);
         const slug = body.slug.trim().toLowerCase();
         const name = body.name.trim();
 
@@ -49,6 +53,7 @@ export const POST = withApiErrorHandling(
                         organizationId: org.id,
                         userId: session.userId,
                         role: 'ORG_OWNER',
+                        acceptedAt: new Date(),
                     },
                 });
                 // Epic 41 — seed the default dashboard preset inside
@@ -88,8 +93,9 @@ export const POST = withApiErrorHandling(
     }),
 );
 
-export const GET = withApiErrorHandling(async () => {
+export const GET = withApiErrorHandling(async (req: NextRequest) => {
     const session = await getSessionOrThrow();
+    await assertMayUseOrganizations(session, req);
 
     const memberships = await prisma.orgMembership.findMany({
         where: { userId: session.userId },

@@ -39,7 +39,9 @@ const validateConnection = jest.fn();
 beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    const { configSchema } = registry.getProvider('workday')!;
     jest.spyOn(registry, 'getProvider').mockReturnValue({
+        configSchema,
         validateConnection: (...a: unknown[]) => validateConnection(...a),
     } as never);
     validateConnection.mockImplementation(
@@ -67,14 +69,14 @@ it('testing a saved connection writes the rotated pair over the stored one, keep
 });
 
 it('a credential typed into the form is not saved by testing it', async () => {
-    await testConnectionCredentials(CTX, { connectionId: 'c-1', provider: 'workday', secrets: { refreshToken: 'typed' } });
+    await testConnectionCredentials(CTX, { connectionId: 'c-1', provider: 'workday', secrets: { clientSecret: 'typed' } });
     const opts = validateConnection.mock.calls[0][2] as { persistSecret?: unknown };
     expect(opts.persistSecret).toBeUndefined();
     expect(mockDb.integrationConnection.update).not.toHaveBeenCalled();
 });
 
 it('an unsaved connection has nothing to persist to', async () => {
-    await testConnectionCredentials(CTX, { provider: 'workday', configJson: { host: 'x' } });
+    await testConnectionCredentials(CTX, { provider: 'workday', configJson: { host: 'wd5-impl-services1.workday.com' } });
     const opts = validateConnection.mock.calls[0][2] as { persistSecret?: unknown };
     expect(opts.persistSecret).toBeUndefined();
 });

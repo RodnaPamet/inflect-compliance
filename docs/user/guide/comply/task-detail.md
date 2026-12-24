@@ -55,7 +55,7 @@ Choose a status from the picker in the header. An older task that was marked {{u
 
 ### Assign it, set a reviewer, watch it
 
-Pick a member and click **{{ui:tasks.detail.assign}}**, or **{{ui:tasks.detail.setReviewer}}** to name who signs the task off. A reviewer must be an active member whose role can sign tasks off. **{{ui:tasks.detail.watch}}** sends you its updates; **{{ui:tasks.detail.unwatch}}** stops them. **{{ui:tasks.detail.removeWatcher}}**, the cross beside a watcher's name, takes them off the list, with a few seconds to click **{{ui:tasks.detail.undo}}**. Anyone can remove themselves; removing someone else needs a role that can edit tasks.
+Pick a member and click **{{ui:tasks.detail.assign}}**, or **{{ui:tasks.detail.setReviewer}}** to name who signs the task off. A reviewer must be an active member whose role can sign tasks off. Once a task has a reviewer, only that reviewer, an Owner or an Admin can change or remove them. **{{ui:tasks.detail.watch}}** sends you its updates; **{{ui:tasks.detail.unwatch}}** stops them. **{{ui:tasks.detail.removeWatcher}}**, the cross beside a watcher's name, takes them off the list, with a few seconds to click **{{ui:tasks.detail.undo}}**. Anyone can remove themselves; removing someone else needs a role that can edit tasks.
 
 ### Edit the task
 
@@ -92,7 +92,7 @@ On **{{ui:tasks.detail.tabComments}}**, type in the box and click **{{ui:tasks.d
 | **{{ui:tasks.detail.commentsEmptyTitle}}** | Nobody has commented | Add a comment |
 | **{{ui:tasks.detail.linksEmptyTitle}}** | The task is not linked to anything | Link it |
 | **{{ui:tasks.detail.activityEmptyTitle}}** | Nothing has happened to the task yet | Nothing to do |
-| **{{ui:tasks.detail.reviewerCannotSignOff}}** | The member you chose cannot sign tasks off | Choose another reviewer |
+| **{{ui:tasks.detail.reviewerCannotSignOff}}** | The task's reviewer cannot sign tasks off | Ask an Owner or Admin to choose another reviewer |
 | **{{ui:tasks.detail.failedStatus}}**, **{{ui:tasks.detail.assignFailed}}**, **{{ui:tasks.detail.addLinkFailed}}** or **{{ui:tasks.detail.addCommentFailed}}**, or the reason it was refused | The change was not saved | Follow the reason given, then try again |
 | **{{ui:tasks.detail.evidenceLoadErrorTitle}}** | The evidence could not load | Reload the page |
 

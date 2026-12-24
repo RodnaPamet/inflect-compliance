@@ -29,8 +29,13 @@ on:
         description: 'One skill to record (blank: every skill that names an evaluation set)'
         required: false
         default: ''
+      personas:
+        description: 'Record the agent personas (evals/personas/) instead of the skills'
+        type: boolean
+        required: false
+        default: false
       model:
-        description: 'Model id (blank: the AGENT_FLUE_MODEL repository variable, else the agent runtime default)'
+        description: 'Model id (blank: the AGENT_FLUE_MODEL repository variable, else the agent runtime default; for personas, the model of each tier)'
         required: false
         default: ''
 
@@ -63,6 +68,9 @@ jobs:
           # leaves this unset. A workspace id is an identifier, not a secret.
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           SKILL: ${{ inputs.skill }}
+          PERSONAS: ${{ inputs.personas }}
+          # A persona uses the model of its own tier unless one is named here.
+          MODEL: ${{ inputs.model }}
         run: |
           set -euo pipefail
           if [ -z "${ANTHROPIC_API_KEY}" ]; then
@@ -73,7 +81,9 @@ jobs:
           # that did pass are still uploaded below, so one failing skill does
           # not cost the others their run.
           status=0
-          if [ -n "${SKILL}" ]; then
+          if [ "${PERSONAS}" = "true" ]; then
+            npm run --silent skills:evaluate -- --personas ${MODEL:+--model "${MODEL}"} || status=$?
+          elif [ -n "${SKILL}" ]; then
             npm run --silent skills:evaluate -- --skill "${SKILL}" || status=$?
           else
             npm run --silent skills:evaluate || status=$?
@@ -84,7 +94,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: skill-evaluation-records
-          path: src/lib/agentic/flue/skills/*/evaluation-record.json
+          path: |
+            src/lib/agentic/flue/skills/*/evaluation-record.json
+            evals/personas/records/*.json
           if-no-files-found: warn
           retention-days: 30
 

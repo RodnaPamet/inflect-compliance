@@ -67,7 +67,10 @@
  *
  * GUARANTEES: no tool call authorized after the kill row commits executes. The
  * check is step 0 of the gate and the gate runs before `tool.run` is entered, so
- * a refusal is a refusal BEFORE the side effect, not a report after it.
+ * a refusal is a refusal BEFORE the side effect, not a report after it. And a
+ * write an earlier call queued for a customer's system is asked about again when
+ * it is sent (`usecases/external-write-agent-stop.ts`), so one opened without a
+ * person's approval does not leave after the kill.
  *
  * DOES NOT: un-write anything already committed. A kill cannot roll back the
  * rows earlier steps wrote, cannot un-queue proposals already in the review

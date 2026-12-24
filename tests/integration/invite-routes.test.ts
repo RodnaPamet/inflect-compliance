@@ -11,6 +11,7 @@
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { inviteTokenOf } from '../helpers/invite-link';
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { PrismaClient } from '@prisma/client';
@@ -117,9 +118,9 @@ describeFn('invite routes — usecase-level HTTP contract', () => {
     it('GET preview as wrong session email → matchesSession false', async () => {
         const { ownerCtx } = await setupTenant('preview-mismatch');
         const targetEmail = emailFor('target-pm');
-        const { invite } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'AUDITOR' });
+        const { url } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'AUDITOR' });
 
-        const preview = await previewInviteByToken(invite.token, 'other@example.com');
+        const preview = await previewInviteByToken(inviteTokenOf(url), 'other@example.com');
         expect(preview).not.toBeNull();
         expect(preview!.matchesSession).toBe(false);
     });
@@ -130,11 +131,11 @@ describeFn('invite routes — usecase-level HTTP contract', () => {
         const { ownerCtx } = await setupTenant('redeem-wrong');
         const targetEmail = emailFor('target-rw');
         const wrongUser = await createUser(emailFor('wrong-rw'));
-        const { invite } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'READER' });
+        const { url } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'READER' });
 
         await expect(
             redeemInvite({
-                token: invite.token,
+                token: inviteTokenOf(url),
                 userId: wrongUser.id,
                 userEmail: wrongUser.email!,
             }),
@@ -147,10 +148,10 @@ describeFn('invite routes — usecase-level HTTP contract', () => {
         const { tenantId, slug, ownerCtx } = await setupTenant('redeem-right');
         const targetEmail = emailFor('target-rr');
         const user = await createUser(targetEmail);
-        const { invite } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'AUDITOR' });
+        const { url } = await createInviteToken(ownerCtx, { email: targetEmail, role: 'AUDITOR' });
 
         const result = await redeemInvite({
-            token: invite.token,
+            token: inviteTokenOf(url),
             userId: user.id,
             userEmail: targetEmail,
         });

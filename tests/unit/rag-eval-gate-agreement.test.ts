@@ -56,6 +56,7 @@ import { codeOf } from '../helpers/source-blocks';
 import { annQuery, productQuery, retrieverRevision, searchSettings } from '../../scripts/rag-eval/search-seam';
 import type { VectorRepository, VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { indexContext } from '@/app-layer/services/knowledge-index';
+import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
 import { searchKnowledge } from '@/app-layer/usecases/knowledge-search';
 import { StubEmbeddingProvider, STUB_EMBEDDING_MODEL } from '@/lib/ai/embeddings';
 import { makeRequestContext } from '../helpers/make-context';
@@ -233,7 +234,12 @@ describe('3. the probe issues the product’s own store call', () => {
     const route = { model: STUB_EMBEDDING_MODEL, dimensions: DIMS };
 
     /** The query `searchKnowledge` sends the store for a caller, captured at the store. */
-    async function productCall(ctx: ReturnType<typeof makeRequestContext>, k: number): Promise<VectorSearchQuery> {
+    /** The product's call under a record that measured `sources`; by default every one, which is what the probe searches. */
+    async function productCall(
+        ctx: ReturnType<typeof makeRequestContext>,
+        k: number,
+        sources: readonly KnowledgeSourceModel[] = KNOWLEDGE_SOURCE_MODELS,
+    ): Promise<VectorSearchQuery> {
         const seen: VectorSearchQuery[] = [];
         const vectors = { backend: 'pgvector', search: async (_c: unknown, q: VectorSearchQuery) => (seen.push(q), []) } as unknown as VectorRepository;
         const provider = new StubEmbeddingProvider(DIMS);
@@ -242,6 +248,7 @@ describe('3. the probe issues the product’s own store call', () => {
             revision: retrieverRevision(route, null),
             record: { file: 'r.json', ranAt: '2026-11-16T00:00:00.000Z' },
             figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 1, latencySamples: 1 },
+            sources,
         };
         const r = await searchKnowledge(ctx, { query: 'access reviews', k }, { mount, vectors, embedder: () => ({ ok: true as const, provider }) });
         expect(r.available).toBe(true);
@@ -265,6 +272,16 @@ describe('3. the probe issues the product’s own store call', () => {
         // every source a caller can be searched over.
         const call = await productCall(makeRequestContext('EDITOR'), 5);
         expect(productQuery(indexContext('probe-tenant'), call.embeddingRevision, call.embedding, null)).toEqual(call);
+    });
+
+    it('the probe searches every source, and the product only those its record measured', async () => {
+        const editor = makeRequestContext('EDITOR');
+        const call = await productCall(editor, 5, ['PolicyVersion', 'FileRecord']);
+        expect(call.sourceModels).toEqual(['PolicyVersion', 'FileRecord']);
+        const probe = productQuery(editor, call.embeddingRevision, call.embedding, null);
+        expect(probe.sourceModels).toEqual(KNOWLEDGE_SOURCE_MODELS);
+        // Everything else about the two calls is the same.
+        expect({ ...probe, sourceModels: call.sourceModels }).toEqual(call);
     });
 
     it('the plans are read at the depth the call is made at, under the settings the revision states', () => {

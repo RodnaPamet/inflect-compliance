@@ -41,6 +41,21 @@ describe('rememberConversationFromSession', () => {
         expect(read.finalText).toBe('Done.');
     });
 
+    it('leaves out what recall_memory returned, by the call it answers', () => {
+        const read = rememberConversationFromSession([
+            { type: 'user.message', content: text('Task.') },
+            { type: 'agent.custom_tool_use', id: 'c-recall', name: 'recall_memory' },
+            { type: 'agent.custom_tool_use', id: 'c-risks', name: 'list_risks' },
+            { type: 'user.custom_tool_result', custom_tool_use_id: 'c-recall', is_error: false, content: text('an old memory') },
+            { type: 'user.custom_tool_result', custom_tool_use_id: 'c-risks', is_error: false, content: text('two risks') },
+            { type: 'agent.message', content: text('Done.') },
+        ]);
+        const material = buildRememberMaterial(read);
+        expect(material.results).toBe(1);
+        expect(material.text).toContain('two risks');
+        expect(material.text).not.toContain('an old memory');
+    });
+
     it('a session whose last event is a tool result has no answer', () => {
         const read = rememberConversationFromSession([
             { type: 'user.message', content: text('Task.') },

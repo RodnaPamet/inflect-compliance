@@ -124,6 +124,14 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // /api/crm-booking/<token>, which works inside the link's
             // workspace as its system principal. Mirrors audit/shared.
             'crm-booking',
+            // Islestone module A9b2 — a public PM intake form
+            // (/pm-forms/<publicId>) and its requester's confirmation page
+            // (/pm-forms/confirm/<token>). The person has no session and no
+            // membership; the form page reads one form through
+            // `usecases/pm/intake-public.ts`, which answers null for every
+            // form that is not open to the public, and the confirmation page
+            // reads nothing (tests/guards/pm-public-intake-boundary.test.ts).
+            'pm-forms',
         ]);
 
         // Get immediate children of app/ that are page directories
@@ -279,6 +287,29 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // CRM's own system principal in that workspace
             // (`usecases/crm/booking-public.ts`). Mirrors `crm-quote-document`.
             'crm-booking',
+            // Islestone module A9b — `/api/pm-intake/forms/[publicId]` and
+            // `/api/pm-intake/confirm`, a PM public intake form's submit and
+            // its requester's address confirmation. The caller has no session;
+            // the workspace comes from the form row found by its unguessable
+            // `publicId` or the request row found by its token's SHA-256,
+            // never from the request; everything after that runs in that
+            // workspace as its system user (`usecases/pm/intake-public.ts`).
+            // Mirrors `crm-intake`.
+            'pm-intake',
+            // Islestone module A9c — `/api/pm-email/resend`, the inbound email
+            // provider's webhook. The caller is a machine with a signature
+            // over the body; the workspace comes from the project row found by
+            // the recipient address's unguessable token; everything after that
+            // runs in that workspace as its system user
+            // (`usecases/pm/intake-email.ts`).
+            'pm-email',
+            // Islestone module A18a — `/api/pm-calendar/callback`, where
+            // Google and Microsoft return after a member connects their
+            // calendar: each redirects to one fixed URI. The workspace comes
+            // from the state cookie this server sealed, whose person must be
+            // the session's, and `requirePermission` asks that workspace's
+            // key before anything is read or stored.
+            'pm-calendar',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

@@ -1207,6 +1207,7 @@ describe('CRM not held', () => {
             'crm-marketing-optout-push',
             'crm-marketing-sink-events',
             'crm-automation-sweep',
+            'crm-invoice-issued',
         ]);
         expect(await readModuleJobAdmission('CRM', { tenantId: LEGACY })).toEqual({ admitted: false, reason: 'MODULE_NOT_HELD' });
         for (const jobName of CRM_MANIFEST.jobs) {

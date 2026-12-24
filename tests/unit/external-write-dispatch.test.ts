@@ -31,7 +31,19 @@ jest.mock('@/lib/security/encryption', () => ({
     decryptField: (s: string) => s,
 }));
 
+const resolveKillStateMock = jest.fn();
+jest.mock('@/lib/agentic/kill-switch', () => ({
+    ...jest.requireActual('@/lib/agentic/kill-switch'),
+    resolveKillState: (...a: unknown[]) => resolveKillStateMock(...a),
+}));
+
+const readBreakerLatchMock = jest.fn();
+jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
+    readBreakerLatch: (...a: unknown[]) => readBreakerLatchMock(...a),
+}));
+
 const mockTx = {
+    registeredAgent: { findFirst: jest.fn() },
     // `updateMany` is the CLAIM (#5256), taken immediately before the send.
     // Defaulted to a won race in `beforeEach`; a test that wants the lost-race
     // path overrides it with `{ count: 0 }`.
@@ -59,6 +71,10 @@ const journalRow = (over: Record<string, unknown> = {}) => ({
     connectionId: CONN,
     toolName: WRITE,
     advertisedToolName: 'set_alert_owner',
+    agentId: 'agt_1',
+    // Opened when a person approved the proposal, unless a test says otherwise.
+    mode: 'PROPOSE_ONLY',
+    endpointUrl: 'https://mcp.example.test/endpoint',
     argumentsJson: JSON.stringify({ id: 'a-1', owner: 'bob' }),
     priorStateJson: JSON.stringify({ owner: 'alice', tier: 2 }),
     ...over,
@@ -91,6 +107,9 @@ const claimAttempted = () => mockTx.externalWriteJournal.updateMany.mock.calls.l
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resolveKillStateMock.mockResolvedValue(null);
+    readBreakerLatchMock.mockResolvedValue(null);
+    mockTx.registeredAgent.findFirst.mockResolvedValue({ status: 'ACTIVE' });
     mockTx.externalWriteJournal.updateMany.mockResolvedValue({ count: 1 });
     mockTx.externalWriteJournal.findMany.mockResolvedValue([journalRow()]);
     mockTx.integrationConnection.findMany.mockResolvedValue([connectionRow()]);
@@ -171,6 +190,29 @@ describe('what else refuses before sending', () => {
         await runExternalWriteDispatch({ tenantId: T });
         expect(writeWasSent()).toBe(false);
         expect(settled()!.detail).toMatch(/gone or disabled/);
+    });
+
+    it('a connection that now calls a different address, before anything is asked of it', async () => {
+        mockTx.externalWriteJournal.findMany.mockResolvedValue([
+            journalRow({ endpointUrl: 'https://mcp.old.example.test/endpoint' }),
+        ]);
+        await runExternalWriteDispatch({ tenantId: T });
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(claimAttempted()).toBe(false);
+        expect(settled()).toEqual({
+            outcome: 'FAILED',
+            detail: expect.stringMatching(/different address/),
+        });
+    });
+});
+
+describe('a stop that cannot be read', () => {
+    it('sends nothing, claims nothing and settles nothing', async () => {
+        resolveKillStateMock.mockRejectedValue(new Error('unreachable'));
+        await expect(runExternalWriteDispatch({ tenantId: T })).rejects.toThrow('unreachable');
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(claimAttempted()).toBe(false);
+        expect(settled()).toBeNull();
     });
 });
 

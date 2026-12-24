@@ -27,12 +27,15 @@ import {
     assertNotSelfDeactivation,
 } from '../policies/admin.policies';
 import { assertCanRead } from '../policies/common';
+import { assertMayGrantBuiltInRole } from '../policies/role-grant.policies';
 import { memberCanSignOffTasks, REVIEWER_ELIGIBILITY_SELECT } from './task-reviewer-eligibility';
 import { mayAnswerEvidenceRequest } from './evidence-requestee-eligibility';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
+import { getPermissionsForRole } from '@/lib/permissions';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import type { Role } from '@prisma/client';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -53,6 +56,13 @@ import {
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
 import { runMemberRemovalHooks } from './member-removal-hooks';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    readStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+} from './membership-standing';
 
 // Safety cap on the two whole-tenant membership scans below. Both feed
 // surfaces that legitimately want every member (the admin roster, and the
@@ -251,7 +261,7 @@ export async function updateTenantMemberRole(
 ) {
     assertRoleChangeRequested(ctx, input.role);
 
-    return runInTenantContext(ctx, async (db) => {
+    const changed = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
@@ -277,6 +287,8 @@ export async function updateTenantMemberRole(
         await logRoleChange(db, ctx, membership, input.role, updated.id);
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [changed.user.id]);
+    return changed;
 }
 
 /**
@@ -303,12 +315,12 @@ export async function updateTenantMemberRoleAndCustomRole(
     assertRoleChangeRequested(ctx, input.role);
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const changed = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
         await assertRoleChangeAllowedInTx(db, ctx, membership, input.role);
-        await assertCustomRoleAssignableInTx(db, ctx, input.role, input.customRoleId);
+        await assertCustomRoleAssignableInTx(db, ctx, input.role, input.customRoleId, membership.customRoleId);
         // The pair as saved, against the pair as read: demoting an ADMIN while
         // replacing their ADMIN-built custom role passes, as it would with the
         // custom role changed first and the role second.
@@ -335,6 +347,8 @@ export async function updateTenantMemberRoleAndCustomRole(
         });
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [changed.user.id]);
+    return changed;
 }
 
 /** The role change's checks that need no database: the caller and the role asked for. */
@@ -426,6 +440,12 @@ async function assertRoleChangeAllowedInTx(
     // Out of an OWNER-managed role (AI_ADMIN).
     if (isOwnerManagedRole(membership.role) && !ctx.appPermissions.admin.owner_management) {
         throw forbidden(ownerManagedRoleMessage(membership.role));
+    }
+    // Nor may the new role add a permission the caller does not hold. Judged
+    // on the built-in roles, whatever custom role sits over them now: the
+    // built-in role is what the member falls back to when it goes.
+    if (role !== membership.role) {
+        assertMayGrantBuiltInRole(ctx, role, getPermissionsForRole(membership.role));
     }
 
     // A role whose scope is always the built-in one (OWNER, AI_ADMIN) never
@@ -534,8 +554,10 @@ export async function deactivateTenantMember(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
-        // First, before the membership is read and the owners counted (#5388).
+    const deactivated = await runInTenantContext(ctx, async (db) => {
+        // First, before the owner lock: the member may own an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
 
@@ -572,6 +594,8 @@ export async function deactivateTenantMember(
             },
             include: { user: { select: { id: true, name: true, email: true } } },
         });
+        // What was given to this membership ends with it, and the row says so.
+        const cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
 
         await logEvent(db, ctx, {
             action: 'MEMBER_DEACTIVATED',
@@ -589,11 +613,15 @@ export async function deactivateTenantMember(
                 // (`readErasureWorkspaces`, TARGET_RECORD). `entityId` is the
                 // membership, which no longer names anybody once it is gone.
                 targetUserId: membership.userId,
+                ...standingClearedDetails(cleared[0]),
             },
         });
+        await reportAuditorsOfEndedMembersInTx(db, ctx, cleared);
 
         return deactivated;
     });
+    await announceAccessChange(ctx.tenantId, [deactivated.user.id]);
+    return deactivated;
 }
 
 /**
@@ -611,8 +639,10 @@ export async function removeTenantMember(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
-        // First, before the membership is read and the owners counted (#5388).
+    const removed = await runInTenantContext(ctx, async (db) => {
+        // First, before the owner lock: the member may own an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await db.tenantMembership.findFirst({
             where: {
@@ -664,6 +694,9 @@ export async function removeTenantMember(
             membershipId: membership.id,
         });
 
+        // Deleting the row takes what was given to it; the audit row says what.
+        const ended = await readStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
+
         await db.tenantMembership.delete({
             where: { id: input.membershipId },
         });
@@ -686,11 +719,15 @@ export async function removeTenantMember(
                 // The person, by id (#5940): the membership row this names is
                 // deleted, so without it nothing ties the removal to them.
                 targetUserId: membership.userId,
+                ...standingClearedDetails(ended[0]),
             },
         });
+        await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 
         return { id: membership.id, userId: membership.userId };
     });
+    await announceAccessChange(ctx.tenantId, [removed.userId]);
+    return removed;
 }
 
 // ─── Tenant Admin Settings ───

@@ -378,7 +378,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_inventory.manage',
         'erp_inventory.approve',
     ],
-    jobs: [],
+    jobs: ['erp-crm-request-answer'],
     search: [],
     taskPage: null,
 };

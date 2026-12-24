@@ -7,16 +7,17 @@
 # deploy/vm-check/vm.sh does: stages remote.sh in a private directory in the
 # operator's home, runs it as root, and removes the stage whatever happened.
 #
-#   vm.sh <preflight|drill>
+#   vm.sh <preflight|drill|continuous>
 #
 # The preflight is read-only. The drill runs the same preflight first, in the
-# same run, and starts only if it passed.
+# same run, and starts only if it passed. `continuous` restores from continuous
+# backup rather than from the nightly one, and makes its own checks first.
 #
 set -euo pipefail
 
 MODE="${1:?mode}"
 case "$MODE" in
-    preflight | drill) ;;
+    preflight | drill | continuous) ;;
     *) echo "unknown mode: $MODE" >&2; exit 2 ;;
 esac
 
@@ -71,7 +72,13 @@ report_disk_copies() {
 }
 
 ssh_vm 'rm -rf "$HOME/restore-drill-stage" && mkdir -m 700 "$HOME/restore-drill-stage"'
-iap_retry scp any - gcloud compute scp --zone "$VM_ZONE" --tunnel-through-iap --quiet "$HERE/remote.sh" "$VM_NAME:restore-drill-stage/remote.sh"
+iap_retry scp any - gcloud compute scp --zone "$VM_ZONE" --tunnel-through-iap --quiet "$HERE/remote.sh" "$HERE/../continuous-backup/restore-to-time.sh" "$VM_NAME:restore-drill-stage/"
+
+if [ "$MODE" = continuous ]; then
+    STARTED=1
+    iap_once vm 'sudo bash "$HOME/restore-drill-stage/remote.sh" continuous' </dev/null | tee "$REPORT"
+    exit 0
+fi
 
 {
     report_disk_copies

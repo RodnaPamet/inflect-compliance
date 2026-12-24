@@ -1,15 +1,23 @@
 /**
  * Request schemas for the PM module's work items (Islestone module A2;
  * Islestone's `src/lib/schemas/work-item.ts`, same licensor; custom fields,
- * cycles, milestones, goals, estimates, waiting on and templates arrive with
- * their areas). Every body is strict.
+ * cycles, milestones, waiting on, templates and estimates came with their
+ * areas; goals arrive with theirs). Every body is strict.
  */
 import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
+import { badRequest } from '@/lib/errors/types';
+import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
+import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
+import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
+import { isListOrder } from '@/lib/pm/work-items/list-sorts';
+import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
+import { CustomFieldValuesInputSchema } from './custom-field.schemas';
+import { DateOnly } from './date-only.schemas';
 import { PositionSchema } from './work-config.schemas';
 
-export { PositionSchema };
+export { DateOnly, PositionSchema };
 
 export const WORK_ITEM_PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
@@ -22,27 +30,59 @@ export function itemTextInputSchema(maxString: number) {
 }
 const Description = itemTextInputSchema(100_000);
 
-export const DateOnly = z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date in the form YYYY-MM-DD.')
-    .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), 'Not a real date.');
+/** Whole points, 0 to 100 (A19a; `ESTIMATE_LIMITS`). */
+export const EstimatePointsSchema = z.number().int().min(0).max(ESTIMATE_LIMITS.pointsMax);
+/** Whole minutes, 0 to 60,000 (A19a; `ESTIMATE_LIMITS`). */
+export const EstimateMinutesSchema = z.number().int().min(0).max(ESTIMATE_LIMITS.minutesMax);
+
+/**
+ * `PUT /pm/work-items/:id/estimate` (A19a; Islestone's decision 257): the
+ * value in the item's team's current unit (points, or minutes for hours),
+ * `null` to clear it. `unit` names the unit the value was typed in; another
+ * than the team's is 400 `ESTIMATE_UNIT`.
+ */
+export const SetWorkItemEstimateSchema = z
+    .object({ value: z.number().int().min(0).max(ESTIMATE_LIMITS.minutesMax).nullable(), unit: z.enum(ESTIMATE_UNITS).optional() })
+    .strict();
 
 export const CreateWorkItemSchema = z
     .object({
         projectId: Id,
-        typeId: Id,
-        title: Title,
+        /** Required unless `templateId` names a template that gives one (A7c1). */
+        typeId: Id.optional(),
+        /** Required unless `templateId` names a template (A7c1). */
+        title: Title.optional(),
         description: Description.nullish(),
         stateId: Id.optional(),
         priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
         assigneeId: Id.nullish(),
         parentId: Id.nullish(),
         labelIds: z.array(Id).max(50).optional(),
+        /** A cycle of the project's team that takes items (A6c). */
+        cycleId: Id.nullish(),
+        /** A milestone of the item's project (A7a). */
+        milestoneId: Id.nullish(),
+        /** A live, unarchived goal (A16b); naming one also asks `pm_goals.view`. */
+        goalId: Id.nullish(),
+        /** The active member the item waits on (A10a); refused into a closed state. */
+        waitingOnUserId: Id.nullish(),
+        /**
+         * The estimate (A19a) in the column of the project's team's unit: the
+         * other column is 400 `ESTIMATE_UNIT`, any value on a team that does
+         * not estimate 409 `ESTIMATES_OFF`.
+         */
+        estimatePoints: EstimatePointsSchema.nullish(),
+        estimateMinutes: EstimateMinutesSchema.nullish(),
         startDate: DateOnly.nullish(),
         dueDate: DateOnly.nullish(),
+        /** Values of the project's live fields, keyed by field id (A7c1). */
+        customFields: CustomFieldValuesInputSchema.optional(),
+        /** An item template of the project (A7c1): the request wins for every field it names. */
+        templateId: Id.optional(),
         position: PositionSchema.optional(),
     })
-    .strict();
+    .strict()
+    .refine((b) => b.templateId !== undefined || (b.typeId !== undefined && b.title !== undefined), 'Give a title and a type, or a template.');
 
 export const UpdateWorkItemSchema = z
     .object({
@@ -57,8 +97,12 @@ export const UpdateWorkItemSchema = z
 
 export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
+/** The person an open item waits on, or nobody (A10a). */
+export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
+/** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */
+export const MarkWorkItemAnswerSchema = z.object({ commentId: Id, stateId: Id.nullish() }).strict();
 
-/** The list's query: the 2.2 filters and the two cursor orders. */
+/** The list's query: the 2.2 filters and the sorts (A5b); `cf.<fieldId>` conditions are read apart (`splitListQuery`). */
 export const WorkItemQuerySchema = z
     .object({
         projectId: z.string().max(2000).optional(),
@@ -70,6 +114,18 @@ export const WorkItemQuerySchema = z
         labelId: z.string().max(2000).optional(),
         parentId: z.string().max(2000).optional(),
         assigneeId: z.string().max(2000).optional(),
+        /** Cycle ids, `none` and `current` (the cycles current today), comma-joined (A6c). */
+        cycleId: z.string().max(2000).optional(),
+        /** Milestone ids and `none`, comma-joined (A7a). */
+        milestoneId: z.string().max(2000).optional(),
+        /** Goal ids, comma-joined (A16b): items of the projects under those goals or their sub-goals, or naming one of them. Asks `pm_goals.view`. */
+        goalId: z.string().max(2000).optional(),
+        /** Initiative ids, comma-joined (A16b): items of their projects. Asks `pm_goals.view`. */
+        initiativeId: z.string().max(2000).optional(),
+        /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
+        waitingOnId: z.string().max(2000).optional(),
+        /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
+        reviewerId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),
@@ -78,12 +134,42 @@ export const WorkItemQuerySchema = z
         /** Item ids (comma-joined, at most 100): which of these the list holds. */
         ids: z.string().max(7000).optional(),
         includeArchived: z.enum(['true', 'false', '1', '0']).optional(),
-        order: z.enum(['manual', 'updated']).optional(),
+        /** A named sort or `cf:<fieldId>` (A5b; checked again by the usecase). */
+        order: z
+            .string()
+            .max(70)
+            .refine((o) => isListOrder(o), 'Unknown order.')
+            .optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
         cursor: z.string().max(1000).optional(),
     })
     .strict()
     .transform(({ includeArchived, ...q }) => ({ ...q, includeArchived: includeArchived === 'true' || includeArchived === '1' }));
+
+/**
+ * The list query's parts (A5b): its `cf.<fieldId>` parameters, keyed by
+ * field id (the value, `<op>[:<operand>]`, is parsed against the field's
+ * type by the usecase), and every other parameter for `WorkItemQuerySchema`,
+ * which stays strict.
+ */
+export function splitListQuery(params: URLSearchParams): { rest: Record<string, string>; customFields: Record<string, string> } {
+    const rest: Record<string, string> = {};
+    const customFields: Record<string, string> = {};
+    for (const [key, value] of params) {
+        if (!key.startsWith(CUSTOM_FIELD_FILTER_PREFIX)) {
+            rest[key] = value;
+            continue;
+        }
+        const fieldId = fieldIdOfFilterKey(key);
+        if (!fieldId || value.length > 2_000) throw badRequest(`Invalid field filter ${key}.`, { reason: 'FIELD_FILTER_INVALID' });
+        customFields[fieldId] = value;
+    }
+    return { rest, customFields };
+}
+
+/** The calendar view's window (A17): two dates, both inclusive; the usecase bounds its length. */
+export const CalendarWindowSchema = z.object({ from: DateOnly, to: DateOnly }).strict();
 
 export const PageQuerySchema = z
     .object({
@@ -133,12 +219,30 @@ export const BulkWorkItemStateSchema = z
     .refine((b) => !b.stateId !== !b.stateCategory, 'Give either stateId or stateCategory.');
 export const BulkWorkItemDueDateSchema = z.object({ workItemIds: BulkIds, dueDate: DateOnly.nullable() }).strict();
 
+/**
+ * One item's new dates in a change from the timeline (A15; Islestone's
+ * decision 194): the version the browser read (checked against the locked
+ * row) and both dates as they are to be stored.
+ */
+const RescheduleDates = z.object({ id: Id, version: z.number().int().min(1), startDate: DateOnly.nullable(), dueDate: DateOnly.nullable() }).strict();
+
+/**
+ * `POST /pm/work-items/bulk/dates`: the dragged item and the items it pushes
+ * later, at most 100 in all, all or nothing.
+ */
+export const RescheduleWorkItemsSchema = z
+    .object({ dragged: RescheduleDates, pushed: z.array(RescheduleDates).max(RESCHEDULE_MAX - 1) })
+    .strict()
+    .refine((b) => new Set([b.dragged.id, ...b.pushed.map((p) => p.id)]).size === b.pushed.length + 1, 'Each work item appears once.');
+
 // ── A2c: comments, watchers and links ──
 
-export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
+/** `uploadIds` (A31b): the files the author sent while writing, taken by the comment all or none. */
+export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000), uploadIds: z.array(Id).max(COMMENT_UPLOADS_MAX).optional() }).strict();
 export const EditCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
 
-export const WORK_ITEM_LINK_TYPE_VALUES = ['URL', 'PULL_REQUEST', 'COMMIT'] as const;
+/** `PAGE`: `location` is a page's id (A26a). */
+export const WORK_ITEM_LINK_TYPE_VALUES = ['URL', 'PULL_REQUEST', 'COMMIT', 'PAGE'] as const;
 export const AddWorkItemLinkSchema = z
     .object({
         type: z.enum(WORK_ITEM_LINK_TYPE_VALUES),

@@ -34,6 +34,7 @@ import {
     evidenceRequestLabel,
     MAX_PEOPLE_PER_SIDE,
     maySeeEvidenceRequest,
+    neverSent,
     type EvidenceRequestStatus,
 } from '@/lib/audit-evidence-requests/rules';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
@@ -79,6 +80,9 @@ const TARGET_ENTITY: Record<CommentTargetType, string> = {
     AUDIT_CHECKLIST_ITEM: 'AuditChecklistItem',
     EVIDENCE_REQUEST: 'AuditEvidenceRequest',
 };
+
+/** A request's page opens on its discussion from this: a bell about a comment leads to the comment. */
+const DISCUSSION_TAB = 'tab=discussion';
 
 interface LoadedTarget {
     /** The item as a notification names it, from plaintext columns only. */
@@ -158,24 +162,25 @@ async function loadTarget(db: PrismaTx, ctx: RequestContext, target: CommentTarg
                     id: true,
                     number: true,
                     status: true,
-                    auditId: true,
+                    openedAt: true,
                     audit: { select: { deletedAt: true } },
                     requesters: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
                     requestees: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
                 },
             });
-            // A draft is the auditor side's working copy: it reads as missing
-            // to anybody not doing fieldwork, and its requestees are not told.
-            if (!r || r.audit.deletedAt || !maySeeEvidenceRequest(ctx, r.status)) {
+            // A request never sent (a draft, or a draft that was cancelled) is
+            // the auditor side's working copy: it reads as missing to anybody
+            // not doing fieldwork, and its requestees are not told.
+            if (!r || r.audit.deletedAt || !maySeeEvidenceRequest(ctx, r)) {
                 throw notFound('Evidence request not found');
             }
             const ownerIds = [
                 ...r.requesters.map((p) => p.userId),
-                ...(r.status === 'DRAFT' ? [] : r.requestees.map((p) => p.userId)),
+                ...(neverSent(r) ? [] : r.requestees.map((p) => p.userId)),
             ];
             return {
                 label: evidenceRequestLabel(r.number),
-                path: `/audits?selected=${r.auditId}`,
+                path: `/audits/requests/${r.id}?${DISCUSSION_TAB}`,
                 ownerIds,
                 ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
             };
@@ -363,7 +368,6 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
             id: true,
             number: true,
             status: true,
-            auditId: true,
             audit: { select: { status: true } },
             restrictClientVisibility: true,
             restrictClientDownloads: true,
@@ -381,7 +385,7 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
     };
     const loaded: LoadedTarget = {
         label: evidenceRequestLabel(r.number),
-        path: `/audits?selected=${r.auditId}`,
+        path: `/audits/requests/${r.id}?${DISCUSSION_TAB}`,
         ownerIds: [...r.requesters.map((p) => p.userId), ...r.requestees.map((p) => p.userId)],
         ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
     };
@@ -563,18 +567,18 @@ export async function commentRecipients(
         for (const c of earlier) candidates.add(c.authorUserId);
     }
     // Infleqt Audit 4Uk: a person's own bell for an evidence request. OFF hears
-    // no comment on it; ON hears every one, once the request is out of draft (a
-    // draft is the auditor side's working copy, read only by fieldwork). A
-    // Client asked to answer holds no bell, so is always told.
+    // no comment on it; ON hears every one, once the request was sent (one
+    // never sent is the auditor side's working copy, read only by fieldwork).
+    // A Client asked to answer holds no bell, so is always told.
     if (target.type === 'EVIDENCE_REQUEST') {
         const choices = choicesOf(await readRequestBellChoices(db, ctx.tenantId, [target.id]), target.id);
         for (const id of choices.off) if (!clientsAsked.has(id)) candidates.delete(id);
         if (choices.on.size > 0) {
             const request = await db.auditEvidenceRequest.findFirst({
                 where: { tenantId: ctx.tenantId, id: target.id },
-                select: { status: true },
+                select: { status: true, openedAt: true },
             });
-            if (request && request.status !== 'DRAFT') for (const id of choices.on) candidates.add(id);
+            if (request && !neverSent(request)) for (const id of choices.on) candidates.add(id);
         }
     }
     candidates.delete(ctx.userId);
@@ -623,7 +627,7 @@ async function notifyCommentRecipients(
                 label: loaded.label,
                 linkUrl: `/t/${ctx.tenantSlug}${loaded.path}`,
                 ...(clientAskedIds.length > 0
-                    ? { clientLinkUrl: clientRequestPath(ctx.tenantSlug!, target.id), clientUserIds: clientAskedIds }
+                    ? { clientLinkUrl: `${clientRequestPath(ctx.tenantSlug!, target.id)}?${DISCUSSION_TAB}`, clientUserIds: clientAskedIds }
                     : {}),
             });
         });

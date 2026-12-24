@@ -8,6 +8,7 @@
  *     tool result go as placeholders, never reconstructed.
  *   - THE SCAN FIRST: a summary carrying a secret's shape goes as a
  *     placeholder naming its digest, and the secret is in no request.
+ *   - A PERSON'S OWN RECORDS STAY: a run that read them sends no text at all.
  *   - user.id: the starter's Entra object id when the directory sync matches
  *     them, the sponsor's otherwise, labelled as not a person.
  *   - A 200 IS NOT INGESTION: SENT only on a sink that sent; NOT_ROUTED and an
@@ -179,7 +180,7 @@ beforeEach(() => {
 });
 
 /** A finished run of the registered agent, with one model call and one tool call. */
-async function finishedRun(t: string, opts: { starter?: string | null; summary?: string } = {}): Promise<string> {
+async function finishedRun(t: string, opts: { starter?: string | null; summary?: string; readPersonalData?: boolean } = {}): Promise<string> {
     const run = await prisma.workflowRun.create({
         data: {
             tenantId: t,
@@ -189,6 +190,7 @@ async function finishedRun(t: string, opts: { starter?: string | null; summary?:
             startedByUserId: opts.starter === undefined ? seeded[t].ownerUserId : opts.starter,
             contextJson: JSON.stringify({ scope: 'all controls' }),
             summary: opts.summary ?? 'Two controls lack evidence.',
+            readPersonalData: opts.readPersonalData ?? false,
         },
     });
     await prisma.aiDecisionLog.create({
@@ -265,6 +267,26 @@ describe('a run reaches Microsoft', () => {
         expect((await exportOf(runId)).status).toBe('SENT');
         expect(posted[0].body).not.toContain(SECRET_SHAPE);
         expect(attr(spansIn(posted[0].body)[0], 'gen_ai.output.messages')).toMatch(/withheld by Inflect: it looked like a secret; sha256:[0-9a-f]{64}/);
+    });
+
+    it('sends none of the text of a run that read a person’s own records', async () => {
+        const runId = await finishedRun(T1, { readPersonalData: true });
+        await sweep(T1);
+        // The run is still reported: what ran, when and for whom.
+        expect(await exportOf(runId)).toMatchObject({ status: 'SENT', spanCount: 3 });
+        const [root, chat, tool] = spansIn(posted[0].body);
+        expect(attr(root, 'gen_ai.conversation.id')).toBe(runId);
+        for (const text of ['all controls', 'Two controls lack evidence.', 'I will list the controls.', '\\"limit\\"']) {
+            expect(posted[0].body).not.toContain(text);
+        }
+        for (const [span, key] of [
+            [root, 'gen_ai.input.messages'],
+            [root, 'gen_ai.output.messages'],
+            [chat, 'gen_ai.output.messages'],
+            [tool, 'gen_ai.tool.call.arguments'],
+        ] as const) {
+            expect(attr(span, key)).toContain('withheld by Inflect: it may repeat records that are a person’s own');
+        }
     });
 
     it('is sent once, however many sweeps run', async () => {

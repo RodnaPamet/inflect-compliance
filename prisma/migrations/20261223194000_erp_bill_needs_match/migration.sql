@@ -83,7 +83,8 @@ DECLARE
 BEGIN
     IF TG_OP = 'UPDATE' AND NEW."orderStatementNote" IS DISTINCT FROM OLD."orderStatementNote" THEN
         IF (to_jsonb(NEW) - 'orderStatementNote') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'orderStatementNote')
-           AND OLD."orderStatementNote" ~ '^v[12]:' AND NEW."orderStatementNote" ~ '^v2:' THEN
+           AND OLD."orderStatementNote" ~ '^v[12]:'
+           AND (NEW."orderStatementNote" ~ '^v2:' OR (OLD."orderStatementNote" ~ '^v1:' AND NEW."orderStatementNote" ~ '^v1:')) THEN
             RETURN NEW;
         END IF;
         RAISE EXCEPTION 'ERP_BILL_STATEMENT_FIXED: what a statement says never changes';

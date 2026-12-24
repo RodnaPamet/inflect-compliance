@@ -8,11 +8,12 @@ import { getTenantCtx } from '@/app-layer/context';
 import { createAutomatedTestRun } from '@/app-layer/usecases/control';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { httpUrl } from '@/lib/schemas/http-url';
 
 const EvidenceLinkSchema = z.object({
     kind: z.enum(['FILE', 'LINK', 'INTEGRATION_RESULT']),
     fileId: z.string().optional().nullable(),
-    url: z.string().url().max(2048).optional().nullable(),
+    url: httpUrl().max(2048).optional().nullable(),
     integrationResultId: z.string().optional().nullable(),
     note: z.string().max(2000).optional().nullable(),
 });

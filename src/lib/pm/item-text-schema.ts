@@ -56,8 +56,8 @@ export const PersonMention = Node.create({
     },
 });
 
-/** The hardened link mark: the module's schemes, no automatic opening, safe `rel`. */
-function itemTextLink() {
+/** The hardened link mark, item text's and a page's: the module's schemes, no automatic opening, safe `rel`. */
+export function hardenedLink() {
     return Link.configure({
         openOnClick: false,
         autolink: true,
@@ -71,18 +71,19 @@ function itemTextLink() {
 /**
  * The item-text set: the core blocks with headings 1 to 3 and the hardened
  * link, and person mentions. The editor binds history to Yjs on pages, so
- * Tiptap's own undo is off here too, as Islestone has it.
+ * Tiptap's own undo is off, as Islestone has it; the item-text editor, which
+ * holds its text itself, asks for it (`undo`).
  */
-export function itemTextSchemaExtensions(): Extensions {
+export function itemTextSchemaExtensions({ undo = false }: { undo?: boolean } = {}): Extensions {
     return [
         StarterKit.configure({
             heading: { levels: [1, 2, 3] },
             link: false,
             underline: false,
-            undoRedo: false,
+            ...(undo ? {} : { undoRedo: false }),
             trailingNode: false,
         }),
-        itemTextLink(),
+        hardenedLink(),
         PersonMention,
     ];
 }

@@ -10,6 +10,7 @@
  */
 import { withTenantDb } from '@/lib/db-context';
 import { getProviderByName } from '@/lib/storage';
+import { heldFileIds, lockFiles } from '../services/stored-file-release';
 
 /**
  * Find FILE evidence not linked to any control after N minutes.
@@ -60,6 +61,7 @@ export async function reconcileUnlinkedEvidence(
 
 /**
  * Cleanup old PENDING/FAILED FileRecords: delete temp files and mark FAILED.
+ * One a record still points at (a quarantined file an admin may clear) is left alone.
  */
 export async function cleanupFailedOrPendingUploads(
     tenantId: string,
@@ -76,8 +78,12 @@ export async function cleanupFailedOrPendingUploads(
             },
         });
 
+        await lockFiles(db, tenantId, pending.map((r) => r.id));
+        const held = await heldFileIds(pending, tenantId);
+
         let cleaned = 0;
         for (const record of pending) {
+            if (held.has(record.id)) continue;
             try {
                 const provider = getProviderByName((record.storageProvider || 'local') as 'local' | 's3');
                 await provider.delete(record.pathKey);

@@ -25,7 +25,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
@@ -175,7 +175,7 @@ function rethrowTrigger(err: unknown): never {
 }
 
 /** An audit row's structured details. */
-function auditDetails(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function auditDetails(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

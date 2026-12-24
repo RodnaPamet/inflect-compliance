@@ -20,7 +20,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { CRM_ACCOUNT_STATUSES, crmSend, type CrmAccountRow, type CrmAccountStatusValue, type CrmVisibilityValue } from '../_shared/crm-ui';
+import { CRM_ACCOUNT_STATUSES, crmSend, type CrmAccountRow, type CrmAccountStatusValue, type CrmVisibilityLockValue, type CrmVisibilityValue } from '../_shared/crm-ui';
 import { useCrmT } from '../_shared/use-crm-ui';
 
 type EditedAccount = Pick<CrmAccountRow, 'id' | 'name' | 'status' | 'visibility' | 'version'>;
@@ -41,12 +41,15 @@ export function accountChanges(
 
 export function AccountFormModal({
     account,
+    visibilityLock,
     open,
     onClose,
     onDone,
 }: {
     /** The account to change; absent to add one. */
     account?: EditedAccount;
+    /** Why who sees it cannot be changed here, as the server decides it. */
+    visibilityLock?: CrmVisibilityLockValue | null;
     open: boolean;
     onClose: () => void;
     /** Called with the account's id once it is saved. */
@@ -55,6 +58,7 @@ export function AccountFormModal({
     const t = useCrmT();
     const apiUrl = useTenantApiUrl();
     const editing = account !== undefined;
+    const lock = visibilityLock ?? null;
     const prefix = editing ? 'crm-account-edit' : 'crm-account-new';
     const [name, setName] = useState('');
     const [status, setStatus] = useState<CrmAccountStatusValue>('PROSPECT');
@@ -150,7 +154,7 @@ export function AccountFormModal({
                             caret
                         />
                     </FormField>
-                    <FormField label={t('crm.common.visibilityLabel')} description={t('crm.common.visibilityHint')}>
+                    <FormField label={t('crm.common.visibilityLabel')} description={lock ? t(`crm.common.visibilityLock.${lock}`) : t('crm.common.visibilityHint')}>
                         <Combobox
                             hideSearch
                             id={`${prefix}-visibility`}
@@ -158,7 +162,7 @@ export function AccountFormModal({
                             selected={visibilityOptions.find((o) => o.value === visibility) ?? null}
                             setSelected={(o) => o && setVisibility(o.value as CrmVisibilityValue)}
                             matchTriggerWidth
-                            buttonProps={{ className: 'w-full' }}
+                            buttonProps={{ className: 'w-full', disabled: lock !== null }}
                             caret
                         />
                     </FormField>

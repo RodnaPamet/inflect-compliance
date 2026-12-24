@@ -19,7 +19,10 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
+import { assertCanReadControls } from '../policies/control.policies';
+import { canViewDomain } from '../policies/discovery.policies';
 import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanViewIncidents } from '../policies/incident.policies';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -542,15 +545,29 @@ export async function getBia(ctx: RequestContext, id: string) {
     });
 }
 
+/** May this caller list the register a dependency of this type comes from? */
+function canViewDependencyType(ctx: RequestContext, type: BiaDependencyType): boolean {
+    switch (type) {
+        case 'PROCESS': return true;
+        case 'ASSET': return canViewDomain(ctx, 'assets');
+        case 'VENDOR': return ctx.appPermissions.vendors.view === true;
+        case 'RISK': return canViewDomain(ctx, 'risks');
+    }
+}
+
 /**
  * Lightweight `{ id, label }` option list for the BIA dependency picker,
  * scoped to one target type. Bounded; tenant-scoped.
+ *
+ * Assets, vendors and risks are registers with a view key of their own, so a
+ * reader without it is offered none of that type. Processes have no view key.
  */
 export async function listBiaDependencyOptions(
     ctx: RequestContext,
     type: BiaDependencyType,
 ): Promise<{ id: string; label: string }[]> {
     assertCanRead(ctx);
+    if (!canViewDependencyType(ctx, type)) return [];
     return runInTenantContext(ctx, async (db) => {
         const take = 500;
         switch (type) {
@@ -781,7 +798,7 @@ export type ControlBiaSurface =
  * single source of truth the no-dead-tab guard verifies against.
  */
 export async function getControlBiaSurface(ctx: RequestContext, controlId: string): Promise<ControlBiaSurface> {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     return runInTenantContext(ctx, async (db) => {
         // (a) Continuity control — linked to an Art.21(2)(c)/22301 requirement.
         const reqLinks = await db.controlRequirementLink.findMany({
@@ -950,7 +967,7 @@ function edgeEndpointPairs(
  * incident already references. Returns the tightest-MTPD BIAs first.
  */
 export async function getIncidentBiaContext(ctx: RequestContext, incidentId: string) {
-    assertCanRead(ctx);
+    assertCanViewIncidents(ctx);
     return runInTenantContext(ctx, async (db) => {
         const incident = await db.incident.findFirst({
             where: { id: incidentId, tenantId: ctx.tenantId },

@@ -104,10 +104,60 @@ describe('SharePointClient — auth + endpoints', () => {
     });
 
     it('downloadItemContent returns the file bytes', async () => {
-        const f = jest.fn().mockResolvedValue(jsonRes({}, true));
-        const buf = await reader(f).downloadItemContent('drv1', 'item1');
+        const f = jest.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])));
+        const buf = await reader(f).downloadItemContent('drv1', 'item1', 8);
         expect(f.mock.calls[0][0]).toContain('/drives/drv1/items/item1/content');
-        expect(buf.byteLength).toBe(8);
+        expect([...new Uint8Array(buf)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    });
+
+    /** A body of `chunks` × 1 KB, counting what the client actually took from it. */
+    function meteredBody(chunks: number) {
+        const seen = { pulled: 0, cancelled: false };
+        const stream = new ReadableStream<Uint8Array>(
+            {
+                pull(controller) {
+                    if (seen.pulled === chunks) return controller.close();
+                    seen.pulled += 1;
+                    controller.enqueue(new Uint8Array(1024));
+                },
+                cancel() {
+                    seen.cancelled = true;
+                },
+            },
+            { highWaterMark: 0 },
+        );
+        return { seen, stream };
+    }
+
+    it.each([
+        ['with no declared length', undefined],
+        ['with a declared length smaller than the body', { 'content-length': '10' }],
+    ])('downloadItemContent stops reading at the limit, %s', async (_label, headers) => {
+        const { seen, stream } = meteredBody(1000);
+        const f = jest.fn().mockResolvedValue(new Response(stream, { headers }));
+        await expect(reader(f).downloadItemContent('drv1', 'item1', 4096)).rejects.toMatchObject({
+            message: 'FILE_TOO_LARGE',
+            status: 400,
+        });
+        expect(seen.cancelled).toBe(true);
+        expect(seen.pulled).toBe(5);
+    });
+
+    it('downloadItemContent reads nothing of a file declared over the limit', async () => {
+        const { seen, stream } = meteredBody(1000);
+        const f = jest.fn().mockResolvedValue(new Response(stream, { headers: { 'content-length': '1024000' } }));
+        await expect(reader(f).downloadItemContent('drv1', 'item1', 4096)).rejects.toMatchObject({
+            message: 'FILE_TOO_LARGE',
+        });
+        expect(seen).toEqual({ pulled: 0, cancelled: true });
+    });
+
+    it('downloadItemContent returns a file of exactly the limit whole', async () => {
+        const { seen, stream } = meteredBody(4);
+        const f = jest.fn().mockResolvedValue(new Response(stream));
+        const buf = await reader(f).downloadItemContent('drv1', 'item1', 4096);
+        expect(buf.byteLength).toBe(4096);
+        expect(seen.cancelled).toBe(false);
     });
 
     it('getDelta follows nextLink to the deltaLink and returns the new token', async () => {
@@ -314,7 +364,7 @@ describe('SharePointClient — reads stay on Microsoft Graph and on approved dri
     it.each([
         ['listChildren', (c: SharePointClient) => c.listChildren('drive-elsewhere')],
         ['getItem', (c: SharePointClient) => c.getItem('drive-elsewhere', 'i1')],
-        ['downloadItemContent', (c: SharePointClient) => c.downloadItemContent('drive-elsewhere', 'i1')],
+        ['downloadItemContent', (c: SharePointClient) => c.downloadItemContent('drive-elsewhere', 'i1', 1024)],
     ])('%s refuses a drive outside every approved site', async (_n, call) => {
         const f = jest.fn().mockResolvedValue(jsonRes({ id: 'i1', value: [] }));
         await expect(call(reader(f))).rejects.toThrow(/not in an approved site/);

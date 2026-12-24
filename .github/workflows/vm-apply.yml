@@ -12,7 +12,7 @@
 #
 # A FIXED LIST, NOT A COMMAND. That identity is root on the VM, so the input is
 # a choice of named actions, each written out in `deploy/vm-apply/vm.sh` (and,
-# for the seven that `deploy/apply.sh` has no mode for, `deploy/vm-apply/remote.sh`).
+# for those `deploy/apply.sh` has no mode for, `deploy/vm-apply/remote.sh`).
 # No input names a command, a path, a host or a compose argument: a free-text
 # input would make every push to this repository a way to run anything on
 # production. A new action is a pull request.
@@ -74,6 +74,11 @@ on:
                     - postgres-refresh
                     - audit-entity-index-preflight
                     - audit-entity-index
+                    - continuous-backup-preflight
+                    - continuous-backup-on
+                    - continuous-backup-off
+                    - knowledge-backfill-preflight
+                    - knowledge-backfill
 
 # One at a time: two applies to one VM at once would race on its compose
 # project. Its own group, not `vm-check`'s: VM check only reads and stages in
@@ -99,15 +104,17 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Authenticate to GCP (Workload Identity Federation)
-              uses: google-github-actions/auth@v3
+              uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
               with:
                   workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
                   service_account: ${{ vars.GCP_VM_OPERATOR_SA }}
 
             - name: Set up gcloud
-              uses: google-github-actions/setup-gcloud@v3
+              uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
             - name: Run the action on the VM
               env:

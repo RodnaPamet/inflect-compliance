@@ -218,7 +218,9 @@ None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
   step recorded before this says its output was not kept. The files are served
   by `GET /api/t/:slug/agent-runs/:id/code-files/:artefactId` under the run
   page's own gate (`admin.view` or `admin.agent_registry_view`, and
-  `mayReadAgentActivity` in the usecase, `agent-run-code.ts`): PNG, JPEG, GIF
+  `mayReadAgentActivity` in the usecase, `agent-run-code.ts`), and, when the
+  run read data that is a person's own, only to the person it was started by
+  (403 `RUN_TEXT_WITHHELD`, `services/personal-run-text.ts`): PNG, JPEG, GIF
   and WebP whose bytes match their name are shown inline with their own type;
   everything else, SVG included, is an `application/octet-stream` attachment,
   and every answer carries `nosniff` and `Content-Security-Policy:

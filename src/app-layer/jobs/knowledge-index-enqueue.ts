@@ -141,6 +141,50 @@ export async function enqueueKnowledgeIndex(input: {
     }
 }
 
+/**
+ * Index (or un-index) rows whose own text IS the source — controls
+ * and saved questionnaire answers — after the write that changed them commits.
+ * One job per distinct id. A pack install can create hundreds of controls, so
+ * the first queue error ends the loop: the queue is down, and asking it again
+ * for every remaining row would hold the caller's request for nothing.
+ * `scripts/knowledge-backfill.ts` finds whatever was not queued.
+ */
+async function enqueueRows(
+    ctx: { readonly tenantId: string; readonly requestId?: string },
+    sourceModel: KnowledgeSourceModel,
+    ids: ReadonlyArray<string | null | undefined>,
+): Promise<{ enqueued: number; skipped?: KnowledgeIndexEnqueueResult }> {
+    const off = indexIsOn();
+    if (off) return { enqueued: 0, skipped: off };
+    let enqueued = 0;
+    for (const sourceId of new Set(ids)) {
+        if (!sourceId) continue;
+        const r = await enqueueKnowledgeIndex({ tenantId: ctx.tenantId, sourceModel, sourceId, requestId: ctx.requestId });
+        if (!r.enqueued) return { enqueued, skipped: r };
+        enqueued += 1;
+    }
+    return { enqueued };
+}
+
+/**
+ * After a control is created, its text or applicability changes, or it is
+ * deleted or restored. The index job decides which of those leaves it indexed.
+ */
+export function enqueueKnowledgeIndexForControls(
+    ctx: { readonly tenantId: string; readonly requestId?: string },
+    controlIds: ReadonlyArray<string | null | undefined>,
+): Promise<{ enqueued: number; skipped?: KnowledgeIndexEnqueueResult }> {
+    return enqueueRows(ctx, 'Control', controlIds);
+}
+
+/** After an accepted questionnaire answer is saved to the workspace's library. */
+export function enqueueKnowledgeIndexForLibraryAnswers(
+    ctx: { readonly tenantId: string; readonly requestId?: string },
+    answerIds: ReadonlyArray<string | null | undefined>,
+): Promise<{ enqueued: number; skipped?: KnowledgeIndexEnqueueResult }> {
+    return enqueueRows(ctx, 'QuestionnaireAnswerLibrary', answerIds);
+}
+
 /** When a file's index run should run: now, or inside the nightly parser window. */
 export type FileIndexTiming = 'now' | 'parser-window';
 

@@ -17,6 +17,7 @@ import {
 } from '@/app-layer/usecases/agent-365-work-iq-write-approval';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { AgentProposalsClient, type ProposalRow } from './AgentProposalsClient';
 
@@ -208,6 +209,7 @@ export default async function AgentProposalsPage({
             canInvestigate={ctx.appPermissions.admin.agent_registry}
             oversightReads={await oversightReadsFor(ctx)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            canReadMemories={(await viewerAgentMemoryAffordances(ctx, tenantSlug)).canRead}
             canReadReports={mayReadAgentInventory(ctx.appPermissions.admin)}
             workIqWriteOutcome={workIqWriteOutcome}
         />
