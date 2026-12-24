@@ -513,6 +513,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/erp/tax-packages.ts': {
+        sites: 1,
+        codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
+        why: 'the one step writer’s parameter: a return sent for approval or approved (P17)',
+    },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,
         codes: ['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED'],

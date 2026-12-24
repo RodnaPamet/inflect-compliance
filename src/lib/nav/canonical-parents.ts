@@ -66,6 +66,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpTax',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -402,6 +403,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

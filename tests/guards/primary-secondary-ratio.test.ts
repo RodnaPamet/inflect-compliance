@@ -760,7 +760,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Record invoice" in the recovery dialog, its one commit
 // and last action. The notice's trigger that opens it is secondary, and the
 // dialog's cancel is ghost.
-const MAX_PRIMARY_COUNT = 245;
+//
+// 2026-12-22 (245 -> 248): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+const MAX_PRIMARY_COUNT = 248;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
