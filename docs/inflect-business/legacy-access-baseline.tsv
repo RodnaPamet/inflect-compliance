@@ -170,6 +170,10 @@ page	dashboard	-	ADMIT	ADMIT	ADMIT
 page	erp	-	REFUSE	REFUSE	REFUSE
 page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
 page	erp/accounting	-	REFUSE	REFUSE	REFUSE
+page	erp/hr	-	REFUSE	REFUSE	REFUSE
+page	erp/hr/[employmentId]	-	REFUSE	REFUSE	REFUSE
+page	erp/hr/attendance	-	REFUSE	REFUSE	REFUSE
+page	erp/hr/team	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
