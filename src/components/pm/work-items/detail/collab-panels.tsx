@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
@@ -329,13 +330,13 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
                     return (
                         <li key={l.id} className="flex items-center justify-between gap-tight text-sm">
                             {l.type !== 'PAGE' ? (
-                                <a href={l.location} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-content-emphasis hover:underline">
-                                    {name}
-                                </a>
+                                <TextLink external href={l.location} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0">
+                                    <span className="truncate">{name}</span>
+                                </TextLink>
                             ) : l.access === 'read' ? (
-                                <Link href={tenantHref(`/pm/pages/${encodeURIComponent(l.location)}`)} className="truncate text-content-emphasis hover:underline">
-                                    {name}
-                                </Link>
+                                <TextLink href={tenantHref(`/pm/pages/${encodeURIComponent(l.location)}`)} className="min-w-0">
+                                    <span className="truncate">{name}</span>
+                                </TextLink>
                             ) : (
                                 <span className="text-content-muted">{name}</span>
                             )}

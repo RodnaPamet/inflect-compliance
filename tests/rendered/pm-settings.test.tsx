@@ -395,6 +395,22 @@ describe("a team's workflow", () => {
         );
     });
 
+    it("keeps renaming and deleting on a phone's row, and moves it from the menu", async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        const row = (await screen.findByRole('button', { name: 'Move up: In review' })).closest<HTMLElement>('[data-testid="pm-row-actions"]')!;
+        // What the menu holds is drawn from a tablet up; the rest is drawn everywhere.
+        const onAPhone = within(row).getAllByRole('button').filter((b) => !b.closest('[data-page-action="overflow"]'));
+        expect(onAPhone.map((b) => b.getAttribute('aria-label'))).toEqual(['Rename In review', 'Delete In review', 'More actions']);
+        fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
+        const menu = screen.getByTestId('page-actions-menu');
+        expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Move up', 'Move down', 'Make default', 'Archive']);
+        fireEvent.click(within(menu).getByText('Move up'));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-review', { position: { beforeId: 'st-progress' } }),
+        );
+    });
+
     it("makes a state the default, and shows the server's refusal of an archive", async () => {
         mockSend.mockResolvedValueOnce({}).mockRejectedValueOnce(refusal('A team keeps one live Done state.'));
         renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);

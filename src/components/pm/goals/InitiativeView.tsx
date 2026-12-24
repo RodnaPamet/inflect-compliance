@@ -16,7 +16,6 @@
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
@@ -33,6 +32,8 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { RoadmapFilters } from '@/lib/pm/goals/roadmap';
 import type { InitiativeDetail, InitiativeProjectRow, LinkableProject, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
@@ -190,9 +191,9 @@ export function InitiativeView({
                     header: t('detail.col.project'),
                     cell: ({ row }) => (
                         <span className={row.original.archived ? 'text-content-muted' : undefined}>
-                            <Link href={tenantHref(`/pm/projects/${encodeURIComponent(row.original.keyPrefix)}`)} className="hover:underline">
+                            <TableTitleCell href={tenantHref(`/pm/projects/${encodeURIComponent(row.original.keyPrefix)}`)}>
                                 {row.original.name}
-                            </Link>
+                            </TableTitleCell>
                             {row.original.archived && <span className="ml-2 text-xs">{t('detail.projectArchived')}</span>}
                         </span>
                     ),
@@ -267,9 +268,9 @@ export function InitiativeView({
                         <dt className="text-content-muted">{t('detail.goalLabel')}</dt>
                         <dd>
                             {detail.goal ? (
-                                <Link href={tenantHref(ROADMAP_PAGES.goal(detail.goal.id))} className="hover:underline">
+                                <TextLink href={tenantHref(ROADMAP_PAGES.goal(detail.goal.id))} className="max-w-full wrap-anywhere">
                                     {detail.goal.title}
-                                </Link>
+                                </TextLink>
                             ) : (
                                 t('noGoal')
                             )}

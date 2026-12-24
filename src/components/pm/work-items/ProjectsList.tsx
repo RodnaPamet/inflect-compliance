@@ -17,6 +17,7 @@ import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialo
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -54,9 +55,9 @@ export function ProjectsList({
                     id: 'name',
                     header: t('projects.col.name'),
                     cell: ({ row }) => (
-                        <a href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)} className="text-content-emphasis hover:underline">
+                        <TableTitleCell href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)}>
                             {row.original.name}
-                        </a>
+                        </TableTitleCell>
                     ),
                 },
                 { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },

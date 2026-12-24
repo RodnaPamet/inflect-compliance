@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { OverflowAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
@@ -75,6 +76,10 @@ export function PageView({
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
+    const versionsHref = tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`);
+    const exportHref = apiUrl(PAGE_PATHS.export(page.id));
+    const printHref = tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`);
+
     const breadcrumbs = useMemo(
         () => [
             { label: scope.kind === 'project' ? t('projectTitle', { project: scope.name }) : t('workspaceTitle'), href: treeHref },
@@ -98,29 +103,40 @@ export function PageView({
                 ) : undefined
             }
             actions={
-                <span className="flex flex-wrap gap-tight">
+                // A phone keeps watching, a new subpage and deleting; the rest are in its "⋯" menu.
+                <>
                     <PageWatchButton pageId={page.id} />
                     {affordances.create && detail.subpageFits && (
                         <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
                     )}
                     {affordances.edit && (
                         <>
-                            <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
-                            <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                            <OverflowAction label={t('tree.rename')} onSelect={() => setTitleTarget({ mode: 'rename', page })}>
+                                <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
+                            </OverflowAction>
+                            <OverflowAction label={t('tree.move')} onSelect={() => setMoving(page)}>
+                                <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                            </OverflowAction>
                         </>
                     )}
-                    <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
-                        {t('versions.heading')}
-                    </Link>
-                    <a href={apiUrl(PAGE_PATHS.export(page.id))} download className={buttonVariants({ variant: 'secondary' })}>
-                        {t('exportMarkdown')}
-                    </a>
-                    <a href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
-                        {t('print.print')}
-                        <span className="sr-only"> {t('print.opensInNewTab')}</span>
-                    </a>
+                    <OverflowAction label={t('versions.heading')} href={versionsHref}>
+                        <Link href={versionsHref} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
+                            {t('versions.heading')}
+                        </Link>
+                    </OverflowAction>
+                    <OverflowAction label={t('exportMarkdown')} onSelect={() => window.location.assign(exportHref)}>
+                        <a href={exportHref} download className={buttonVariants({ variant: 'secondary' })}>
+                            {t('exportMarkdown')}
+                        </a>
+                    </OverflowAction>
+                    <OverflowAction label={t('print.print')} onSelect={() => window.open(printHref, '_blank', 'noopener')}>
+                        <a href={printHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
+                            {t('print.print')}
+                            <span className="sr-only"> {t('print.opensInNewTab')}</span>
+                        </a>
+                    </OverflowAction>
                     {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
-                </span>
+                </>
             }
         >
             <section aria-labelledby="pm-page-body-heading" className="space-y-default">
