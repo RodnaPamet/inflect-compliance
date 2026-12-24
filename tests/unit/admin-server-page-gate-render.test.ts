@@ -391,6 +391,7 @@ import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
 import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
 import PmCalendarSyncSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/calendar-sync/page';
+import PmChatSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/chat/page';
 import PmTimeTrackingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/time-tracking/page';
 import PmFileSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/files/page';
 import PmWebhooksSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/page';
@@ -470,6 +471,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/intake': PmIntakeSettingsPage,
     '/admin/pm/recipient-lists': PmRecipientListsSettingsPage,
     '/admin/pm/calendar-sync': PmCalendarSyncSettingsPage,
+    '/admin/pm/chat': PmChatSettingsPage,
     '/admin/pm/time-tracking': PmTimeTrackingSettingsPage,
     '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
     '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
@@ -698,7 +700,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -727,6 +729,9 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             } else if (route === '/admin/pm/calendar-sync') {
                 // `pm_integrations.manage` is the module's; Admin, Integrations is Platform's administrators' (A18c). Closed until the deployment opens it.
                 expect(el.props).toMatchObject({ canManage: true, open: false, integrations: false });
+            } else if (route === '/admin/pm/chat') {
+                // `pm_integrations.manage`, and a signed-in person (A38d). Closed until the deployment opens Slack.
+                expect(el.props).toMatchObject({ canManage: true, open: false, outcome: null });
             } else if (route === '/admin/pm/files') {
                 // The limits and the switch are `pm_admin.manage` (A31c). Closed until the deployment opens attachments.
                 expect(el.props).toMatchObject({ canManage: true, open: false });

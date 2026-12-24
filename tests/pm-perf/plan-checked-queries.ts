@@ -506,10 +506,26 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 25,
         maxBuffers100k: 25,
     },
+    // ── Comment by email (A38a): Islestone's entries of its 5.4d. The addresses' table is not guarded, so its two reads
+    // name no method; the webhook's address read is one probe of the global unique, before any workspace is known ──
+    { name: 'email comments: an address by token hash', methods: [], indexes: ['EmailCommentAddress_tokenHash_key'], maxBuffers: 15, maxBuffers100k: 20 },
+    {
+        name: "email comments: the throttles' counts",
+        methods: ['CommentEmailRepository.countInboundSince'],
+        indexes: ['InboundCommentEmail_tenantId_addressId_receivedAt_idx', 'InboundCommentEmail_tenantId_receivedAt_idx'],
+        maxBuffers: 20,
+        maxBuffers100k: 100,
+    },
+    { name: 'email comments: due and stale replies', methods: ['CommentEmailRepository.stalePending'], indexes: ['InboundCommentEmail_pending'], maxBuffers: 400, maxBuffers100k: 500 },
+    { name: 'email comments: the purge page', methods: ['CommentEmailRepository.purgeableInboundPage'], indexes: ['InboundCommentEmail_tenantId_receivedAt_idx'], maxBuffers: 2100, maxBuffers100k: 2500 },
+    { name: 'email comments: expired addresses', methods: [], indexes: ['EmailCommentAddress_tenantId_expiresAt_idx'], maxBuffers: 2100, maxBuffers100k: 2500 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
+    'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
+    'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
     'WorkItemRepository.hasLiveInProject':
         "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
@@ -527,6 +543,9 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
     'FileRepository.embeddedIdsOfPage': "Not a list read: one page's embedded images, ids alone, at most EMBEDDED_PER_PAGE, on Attachment_tenantId_pageId_createdAt_idx (a page's or canvas's store, A32h).",
+    'FileRepository.packFilesOfPage': "Not a list read: one canvas's listed files, at most ATTACHMENTS_PER_PARENT, on Attachment_tenantId_pageId_createdAt_idx, as listPageAttachments' (an electrical design's documentation pack, A34h).",
+    'FileRepository.underlayFilesOfPage': "Not a list read: the embedded images one drawing names, by primary key, at most EMBEDDED_PER_PAGE (an electrical design's documentation pack, A34h).",
+    'FileRepository.pagePdf': "Not a list read: one canvas's live documentation pack PDF, at most one, on Attachment_one_live_generated_per_page (A34j).",
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",

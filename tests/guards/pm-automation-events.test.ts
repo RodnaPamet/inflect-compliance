@@ -98,6 +98,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     WORK_ITEM_REVIEW_STEP_SKIPPED: 'As above.',
     WORK_ITEM_REVIEW_RESPONDED: 'As above.',
     WORK_ITEM_REVIEW_RESPONSE_CHANGED: 'As above.',
+    COMMENT_EMAIL_POSTED: "Beside the reply's own COMMENT_ADDED, which is the event (A38a).",
     COMMENT_EDITED: NOT_OFFERED,
     COMMENT_DELETED: NOT_OFFERED,
     COMMENT_MODERATED: NOT_OFFERED,
@@ -119,6 +120,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     CHECKLIST_RECORD_UPDATED: "The record's own name or recipient list, as in Islestone.",
     CHECKLIST_RECORD_PDF_EXPORTED: 'A read.',
     CHECKLIST_RECORD_PDF_FILED: "The module's own copy of a completion that was an event already (A32f).",
+    ELECTRICAL_PACK_PDF_FILED: "A copy of the drawing a person asked for (A34j).",
     CHECKLIST_SIGNER_NAMED: 'Who is asked to sign; the section signed off is the event.',
     // `auditCycle(…, action, …)`: a cycle created, changed or deleted by a person.
     action: 'A cycle made, changed or deleted by a person; its completion is the event (decision 618).',

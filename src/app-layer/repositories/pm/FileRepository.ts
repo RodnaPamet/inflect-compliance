@@ -71,7 +71,7 @@ export interface FileParent extends PlaceColumns {
     parent: AttachmentParent;
     /** The comment it belongs to; null for the item's or the page's own, and for a comment's file until the comment is sent. */
     commentId: string | null;
-    /** LISTED among its parent's files; EMBEDDED in its page's text or canvas (A32h); GENERATED for a checklist record's PDF alone (A32f). */
+    /** LISTED among its parent's files; EMBEDDED in its page's text or canvas (A32h); GENERATED for a PDF the module made: a checklist record's (A32f), or an electrical design's pack on its canvas (A34j). */
     placement: AttachmentPlacement;
 }
 
@@ -154,6 +154,13 @@ export interface RemovalRow {
     storageKey: string;
     provider: FileStore;
 }
+
+/** A canvas's file as its documentation pack reads it (A34h): its name, size, hash and check, and where its preview copy is. */
+const packFileSelect = {
+    id: true,
+    storedFile: { select: { id: true, fileName: true, byteCount: true, sha256: true, check: true, allowedAt: true, storageKey: true, previewKey: true, provider: true } },
+} satisfies Prisma.AttachmentSelect;
+export type PackFileRow = Prisma.AttachmentGetPayload<{ select: typeof packFileSelect }>;
 
 /** The records whose results' evidence changed (A32d): their open pages read the record again. */
 const RECORDS_OF_RESULTS: RowResolver = async (db, tenantId, checkResultIds) => {
@@ -424,10 +431,10 @@ export class FileRepository {
         });
     }
 
-    /** A page's own live files, listed (A32a) and embedded (A32h), oldest first: at most the cap of each. */
+    /** A page's own live files, listed (A32a) and embedded (A32h), oldest first: at most the cap of each. Never the PDF the module made of it ({@link pagePdf}). */
     static async listPageAttachments(db: PrismaTx, ctx: Ctx, pageId: string): Promise<AttachmentReadRow[]> {
         return db.attachment.findMany({
-            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', deletedAt: null },
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: { in: ['LISTED', 'EMBEDDED'] }, deletedAt: null },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: ATTACHMENTS_PER_PARENT + EMBEDDED_PER_PAGE,
             select: attachmentReadSelect,
@@ -443,6 +450,40 @@ export class FileRepository {
             select: { id: true },
         });
         return new Set(rows.map((r) => r.id));
+    }
+
+    /** A canvas's listed files, oldest first, as its documentation pack names them (A34h). */
+    static async packFilesOfPage(db: PrismaTx, ctx: Ctx, pageId: string): Promise<PackFileRow[]> {
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'LISTED', deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: ATTACHMENTS_PER_PARENT,
+            select: packFileSelect,
+        });
+    }
+
+    /** The files an electrical design's underlays name, of the canvas's own images alone (A34h). */
+    static async underlayFilesOfPage(db: PrismaTx, ctx: Ctx, pageId: string, ids: readonly string[]): Promise<PackFileRow[]> {
+        if (ids.length === 0) return [];
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'EMBEDDED', deletedAt: null, id: { in: [...ids] } },
+            orderBy: { id: 'asc' },
+            take: EMBEDDED_PER_PAGE,
+            select: packFileSelect,
+        });
+    }
+
+    /** An electrical design's live documentation pack PDF, at most one a canvas, with what it was made from (A34j). */
+    static async pagePdf(db: PrismaTx, ctx: Ctx, pageId: string): Promise<(AttachmentReadRow & { packSourceJson: Prisma.JsonValue }) | null> {
+        return db.attachment.findFirst({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'GENERATED', deletedAt: null },
+            select: { ...attachmentReadSelect, packSourceJson: true },
+        });
+    }
+
+    /** What a pack PDF was made from, written beside it once, in the transaction that files it (A34j). */
+    static async setPackSource(db: PrismaTx, ctx: Ctx, attachmentId: string, source: Prisma.InputJsonValue): Promise<void> {
+        await db.attachment.updateMany({ where: { id: attachmentId, tenantId: ctx.tenantId, parent: 'PAGE', placement: 'GENERATED' }, data: { packSourceJson: source } });
     }
 
     /** A check result's live evidence, oldest first (A32d). */

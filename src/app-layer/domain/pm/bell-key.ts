@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d), or an import (A39a). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -26,6 +26,10 @@ export const bellKeys = {
     named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
     /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
     mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** A watched item's comment, to who asked to hear of comments (A38a): once per comment and person. */
+    commented: (tenantId: string, itemId: string, commentId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_COMMENTED:${itemId}:${commentId}:${userId}`,
+    /** The person's own emailed reply, not posted (A38a): once per reply. */
+    commentNotPosted: (tenantId: string, inboundId: string, userId: string) => `${tenantId}:PM_EMAIL_COMMENT_NOT_POSTED:${inboundId}:${userId}`,
     /** Mentioned on a page (A26a): once a day per source and person, as on an item. `source` is the comment's id (A26b), or `text`. */
     pageMentioned: (tenantId: string, pageId: string, source: string, userId: string, day: string) => `${tenantId}:PM_PAGE_MENTIONED:${pageId}:${source}:${userId}:${day}`,
     /** A watched page's comment (A26b): once per comment and person. */
@@ -68,6 +72,10 @@ export const bellKeys = {
     ruleAuthorLeft: (tenantId: string, leaverId: string, userId: string) => `${tenantId}:PM_AUTOMATION_AUTHOR_LEFT:${leaverId}:${userId}`,
     /** A webhook put on hold (A37d): once per hold and person, told apart by when the hold began. */
     webhookHeld: (tenantId: string, webhookId: string, heldAt: Date, userId: string) => `${tenantId}:PM_WEBHOOK_HELD:${webhookId}:${heldAt.getTime()}:${userId}`,
+    /** Slack stopped a connection (A38b): once each time and person, told apart by when it was. */
+    chatConnectionStopped: (tenantId: string, connectionId: string, stoppedAt: Date, userId: string) => `${tenantId}:PM_CHAT_CONNECTION_STOPPED:${connectionId}:${stoppedAt.getTime()}:${userId}`,
+    /** Rules' posts to a Slack channel stopped (A38e): once each time and person. */
+    chatChannelStopped: (tenantId: string, channelId: string, stoppedAt: Date, userId: string) => `${tenantId}:PM_CHAT_CHANNEL_REMOVED:${channelId}:${stoppedAt.getTime()}:${userId}`,
     /** The same for a file on a page (A32a): its type is about an item unless the key says `page`. */
     fileHeldOnPage: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', pageId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:page:${pageId}:${storedFileId}:${userId}`,
     /** The same for a checklist record's evidence (A32d). */

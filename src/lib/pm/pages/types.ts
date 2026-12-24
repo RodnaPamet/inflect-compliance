@@ -7,6 +7,8 @@
  */
 
 import type { CanvasPageKind } from '../canvas/kind';
+import type { CanvasRecord } from '../canvas/schema';
+import type { PackDatasheet, PackUnderlayLine } from '../electrical/pack';
 
 /** A page title's length (Islestone's decision 343; CHECK `Page_title_length`). */
 export const PAGE_TITLE_MAX = 200;
@@ -139,10 +141,24 @@ export interface StoredPageContentData {
     contentUpdatedAt: string | null;
 }
 
-/** A page to print (A27c): its title and its stored document. */
+/** What an electrical design's documentation pack prints beside the drawing (A34h). */
+export interface ElectricalPackPrintData {
+    /** The canvas's listed files. */
+    datasheets: PackDatasheet[];
+    /** Each underlay, drawn or named with why not. */
+    underlays: PackUnderlayLine[];
+}
+
+/**
+ * A page to print (A27c): its title and its stored document. `electrical` is an
+ * electrical design's stored records, while the workspace has electrical design
+ * on (A34g): its drawing and what its tables are read from; with `pack`, printed
+ * as its documentation pack (A34h).
+ */
 export interface PagePrintData extends StoredPageContentData {
     id: string;
     title: string;
+    electrical: { records: CanvasRecord[]; pack: ElectricalPackPrintData | null } | null;
 }
 
 /** Nothing stored, or empty paragraphs alone. */

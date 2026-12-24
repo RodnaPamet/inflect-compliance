@@ -10,9 +10,16 @@ import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-
 import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
+import type { ChatTeardownOutcome } from '@/app-layer/usecases/pm/chat-connection';
+import type { SlackStopEvent } from '@/app-layer/usecases/pm/chat-events';
+import type { ChannelPost } from '@/app-layer/usecases/pm/chat-channel';
+import type { ChannelPostOutcome } from '@/app-layer/usecases/pm/chat-channel-post';
+import type { ChatPreviewJob, ChatPreviewOutcome } from '@/app-layer/usecases/pm/chat-preview';
+import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment-email';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
 import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
+import type { ElectricalPackPdfOutcome } from '@/app-layer/usecases/pm/electrical-pack-pdf-file';
 import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
@@ -114,6 +121,50 @@ export async function runPmNotificationPurge(payload: { tenantId: string }): Pro
 export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
     const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
     return processInboundEmail(payload);
+}
+
+/** Read one emailed reply and post it as its member's comment (`pm-comment-email-fetch`, A38a). */
+export async function runPmCommentEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<CommentEmailProcessOutcome> {
+    const { processCommentEmail } = await import('@/app-layer/usecases/pm/comment-email');
+    return processCommentEmail(payload);
+}
+
+/** Every quarter of an hour, queue again one workspace's emailed replies whose job was lost (`pm-comment-email-sweep`, A38a). */
+export async function runPmCommentEmailSweep(payload: { tenantId: string }): Promise<{ requeued: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepCommentEmails } = await import('@/app-layer/usecases/pm/comment-email');
+    return sweepCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-sweep' }));
+}
+
+/** Purge one workspace's emailed replies past 30 days and its expired reply addresses (`pm-comment-email-purge`, A38a). */
+export async function runPmCommentEmailPurge(payload: { tenantId: string }): Promise<{ replies: number; addresses: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeCommentEmails } = await import('@/app-layer/usecases/pm/comment-email');
+    return purgeCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-purge' }));
+}
+
+/** Stop the connection Slack stopped (`pm-chat-event`, A38b). */
+export async function runPmChatEvent(payload: { tenantId: string; connectionId: string; kind: SlackStopEvent['kind']; at: string }): Promise<'stopped' | 'unchanged'> {
+    const { processSlackEvent } = await import('@/app-layer/usecases/pm/chat-events');
+    return processSlackEvent(payload);
+}
+
+/** Take a disconnected Slack workspace's app out, then its token, links and row (`pm-chat-teardown`, A38b). */
+export async function runPmChatTeardown(payload: { tenantId: string; connectionId: string }): Promise<ChatTeardownOutcome> {
+    const { runChatTeardown } = await import('@/app-layer/usecases/pm/chat-connection');
+    return runChatTeardown(payload);
+}
+
+/** Preview the work items one Slack message links to (`pm-chat-preview`, A38c). */
+export async function runPmChatPreview(payload: ChatPreviewJob): Promise<ChatPreviewOutcome> {
+    const { runChatPreview } = await import('@/app-layer/usecases/pm/chat-preview');
+    return runChatPreview(payload);
+}
+
+/** Post one automation rule's notice to one Slack channel (`pm-chat-channel-post`, A38e). */
+export async function runPmChatChannelPost(payload: ChannelPost): Promise<ChannelPostOutcome> {
+    const { runChatChannelPost } = await import('@/app-layer/usecases/pm/chat-channel-post');
+    return runChatChannelPost(payload);
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
@@ -245,6 +296,27 @@ export async function runPmChecklistRecordPdf(payload: { tenantId: string; recor
     const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-checklist-record-pdf' });
     const filed = await fileCheckSlot(() => fileChecklistRecordPdf(ctx, payload.recordId, { rerender: payload.rerender === true }));
+    if (filed.outcome === 'FILED') await queueFileCheck(payload.tenantId, filed.uploadId);
+    return filed;
+}
+
+/**
+ * Draw an electrical design's documentation pack and file it on its canvas
+ * (`pm-electrical-pack-pdf`, A34j), as the person who asked, re-resolved now: someone
+ * who left the workspace files nothing (`REFUSED`). Its malware check is queued then.
+ * It holds the document and its underlays in memory, so it takes a check's slot;
+ * `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmElectricalPackPdf(payload: { tenantId: string; pageId: string; requestedByUserId: string }): Promise<ElectricalPackPdfOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { resolveMemberContext } = await import('@/app-layer/context-system');
+    const { fileElectricalPackPdf } = await import('@/app-layer/usecases/pm/electrical-pack-pdf-file');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job: 'pm-electrical-pack-pdf', discriminator: payload.pageId });
+    if (!ctx) return { outcome: 'REFUSED' };
+    const filed = await fileCheckSlot(() => fileElectricalPackPdf(ctx, payload.pageId));
     if (filed.outcome === 'FILED') await queueFileCheck(payload.tenantId, filed.uploadId);
     return filed;
 }
