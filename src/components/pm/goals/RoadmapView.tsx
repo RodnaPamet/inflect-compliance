@@ -22,7 +22,6 @@
  * initiative's page (its slice, `filters.initiativeId` fixed).
  */
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 
@@ -34,6 +33,7 @@ import { useLocalStorage } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import type { RoadmapFilters, RoadmapGroupBy } from '@/lib/pm/goals/roadmap';
@@ -267,9 +267,9 @@ function NoDatesList({ rows, hrefOf, idPrefix }: { rows: readonly RoadmapTableRo
                         <li key={r.id} className="text-sm">
                             <span className="mr-tight text-xs text-content-muted">{tNoDates(`kind.${r.kind}`)}</span>
                             {r.target ? (
-                                <Link href={hrefOf(r.target)} className="hover:underline" aria-label={tNoDates('openLabel', { name: r.name })}>
+                                <TextLink href={hrefOf(r.target)} className="max-w-full wrap-anywhere" aria-label={tNoDates('openLabel', { name: r.name })}>
                                     {r.name}
-                                </Link>
+                                </TextLink>
                             ) : (
                                 r.name
                             )}
@@ -328,9 +328,9 @@ export function RoadmapTable({ rows, hrefOf, loading, idPrefix }: { rows: readon
                     header: tTable('col.open'),
                     cell: ({ row }) =>
                         row.original.target ? (
-                            <Link href={hrefOf(row.original.target)} className="text-sm text-content-emphasis hover:underline" aria-label={tTable('openLabel', { name: row.original.name })}>
+                            <TextLink href={hrefOf(row.original.target)} className="text-sm" aria-label={tTable('openLabel', { name: row.original.name })}>
                                 {tTable('open')}
-                            </Link>
+                            </TextLink>
                         ) : null,
                 },
             ]),

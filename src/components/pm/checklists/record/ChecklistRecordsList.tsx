@@ -9,7 +9,6 @@
  */
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -18,6 +17,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { apiGet } from '@/lib/api-client';
 import { RECORD_STATUSES, recordPage, type ChecklistRecordListData, type ChecklistRecordStatus, type ChecklistRecordSummary } from '@/lib/pm/checklists/record-types';
@@ -80,9 +80,9 @@ export function ChecklistRecordsList({ title, description, tabsBase, projectId, 
                     id: 'name',
                     header: t('col.record'),
                     cell: ({ row }) => (
-                        <Link href={tenantHref(recordPage(row.original.id))} className="text-content-emphasis hover:underline">
+                        <TableTitleCell href={tenantHref(recordPage(row.original.id))}>
                             {row.original.name ? `${row.original.checklistName}: ${row.original.name}` : row.original.checklistName}
-                        </Link>
+                        </TableTitleCell>
                     ),
                 },
                 ...(projectId ? [] : [{ id: 'project', header: t('col.project'), cell: ({ row }: { row: { original: ChecklistRecordSummary } }) => projectById.get(row.original.projectId)?.name ?? '' }]),
