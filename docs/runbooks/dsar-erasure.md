@@ -1,8 +1,9 @@
 # Running a DSAR erasure
 
 **The erasure is irreversible.** It hard-deletes the person's `User` row,
-pseudonymizes their audit rows and deletes every kept Managed Agents session in
-every workspace they belonged to. Read the whole page before you confirm.
+pseudonymizes their audit rows, deletes every agent memory linked to them, in
+every workspace, and deletes every kept Managed Agents session in every
+workspace they belonged to. Read the whole page before you confirm.
 
 The command is `scripts/dsar-erase.ts` (#5802, #5940; owner decisions
 2026-11-25). It fulfils a **DSAR register request**: it takes the request, never
@@ -15,8 +16,8 @@ the product calls it. What it erases and keeps is described in `docs/dsar.md`.
 
 ## Before you run it
 
-The command checks every step but step 5 itself and refuses with a named reason.
-Step 5 is yours to check.
+The command checks every step but steps 5 and 8 itself and refuses with a named
+reason. Steps 5 and 8 are yours to check.
 
 1. **The request is on the register as an ERASURE request.** A person who asked
    outside the product is recorded on `/admin/dsar-requests` first. Every
@@ -52,6 +53,20 @@ Step 5 is yours to check.
    - no preflight ever stamped it, `NOT_PREFLIGHTED`;
    - the stamp is more than 24 hours old (`ERASURE_PREFLIGHT_VALID_HOURS`),
      `PREFLIGHT_EXPIRED`. Run the preflight again, and read it again.
+8. **Each workspace has looked for agent memories that mention the person.**
+   The erasure deletes the memories linked to them, and no other. A memory that
+   only gives their name may carry no link, or a link to another member whose
+   address it gives (`docs/dsar.md`). The command neither finds nor reports
+   either kind.
+   - Ask an Owner, Admin or AI admin of each workspace the plan lists to open
+     **Agents › Views › Memory** and read what each agent remembers, with
+     **Show replaced and expired** on.
+   - They delete every memory that mentions the person, whatever its **About**
+     line says, one about another member included.
+   - They do not go by the **About** line to find the person: once the membership
+     is removed (check 4), it reads "a person no longer in this workspace" for
+     them, as for every other former member. The erasure deletes the ones linked
+     to them, so one already deleted by hand does no harm.
 
 ## Run it in production
 
@@ -102,7 +117,7 @@ The command needs the environment the application runs with:
 # 1. The plan. Writes nothing but the preflight stamp on this request.
 npm run dsar:erase -- --request <requestId>
 
-# 2. Within 24 hours, only when the plan is clean and step 5 above holds:
+# 2. Within 24 hours, only when the plan is clean and steps 5 and 8 above hold:
 npm run dsar:erase -- --request <requestId> --confirm
 ```
 
@@ -166,11 +181,14 @@ The DSAR register is not a blocker: its rows survive the erasure, unlinked
 
 ## After the erasure
 
-The command prints three things:
+The command prints four things:
 
 - **The receipt:** `user deleted`, audit rows pseudonymized, erasure records
   written.
 - **The register line:** `register: request completed=<id> requests cleared=N`.
+- **The memory line:** `agent memories linked to the subject deleted=N`, across
+  every workspace. It is a count, never a memory, and it says nothing about
+  mentions without a link (step 8 above).
 - **One line per clean-up record it opened:** tenant, connection, status.
 
 A record left `OPEN` is retried by the `data-lifecycle` job until it is `DONE`.

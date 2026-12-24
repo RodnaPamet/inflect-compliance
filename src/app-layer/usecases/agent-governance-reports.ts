@@ -100,7 +100,7 @@ import type { PaymentDiscoveryBasis } from '@/lib/agentic/payment-discovery-basi
 import { SPENDING_RAILS, awaitsSecondPersonReview, type SpendingRail } from '@/lib/agentic/spending-authority';
 import type { SpendingFindingFact } from '@/lib/agentic/spending-authority-evidence';
 import { loadPaymentDiscoveryBasis, loadSpendingFindings } from '../services/spending-authority-facts';
-import { MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import type { RequestContext } from '../types';
 
 /** Default lookback for the window-scoped reports. A quarter. */
@@ -1554,8 +1554,8 @@ async function loadAgents(ctx: RequestContext): Promise<{
             // Agent code execution, Step 7: who holds the `run_code` grant. One
             // grant per (agent, tool), so this cap reads every one.
             db.registeredAgentTool.findMany({
-                where: { tenantId: ctx.tenantId, agentId: { in: ids }, toolName: { in: [...MCP_RUN_BOUND_TOOL_NAMES] } },
-                take: ids.length * MCP_RUN_BOUND_TOOL_NAMES.length,
+                where: { tenantId: ctx.tenantId, agentId: { in: ids }, toolName: RUN_CODE_TOOL },
+                take: ids.length,
                 select: { agentId: true },
             }),
         ]);

@@ -12,6 +12,10 @@
  *   - the sentence a class of its own hands to `super(…)`, or has as the
  *     default of the parameter it hands on.
  *
+ * Two files word a refusal another way, and are read by name (`NAMED_REFUSALS`):
+ * the agent memory refusals, which reach a person on the Memory page and in the
+ * behaviour editor.
+ *
  * A message held in a variable is not collected: there is no sentence here to
  * translate, and the runtime leaves it as it is.
  *
@@ -81,6 +85,16 @@ export const MACHINE_ONLY_PREFIXES: readonly string[] = [
     'scripts/',
 ];
 
+/**
+ * Files whose refusals go through neither a factory nor an error class, with
+ * how each is written: a local `refuse(reason, message)`, or a result object
+ * carrying a `message`.
+ */
+export const NAMED_REFUSALS: Readonly<Record<string, 'refuse-call' | 'message-property'>> = {
+    'src/app-layer/usecases/agent-memory.ts': 'refuse-call',
+    'src/lib/agentic/memory/profile-memory.ts': 'message-property',
+};
+
 /** The messages `toApiErrorResponse` writes itself, which no factory call carries. */
 export const ENVELOPE_MESSAGES: readonly string[] = [
     'An unexpected internal server error occurred',
@@ -145,6 +159,18 @@ export function sentenceOf(arg: ts.Expression): string | null {
     return null;
 }
 
+/** The message a `NAMED_REFUSALS` file writes at this node, if any. */
+function namedRefusalMessage(file: string, node: ts.Node): ts.Expression | null {
+    const form = Object.hasOwn(NAMED_REFUSALS, file) ? NAMED_REFUSALS[file] : null;
+    if (form === 'refuse-call' && ts.isCallExpression(node) && calleeName(node) === 'refuse') {
+        return node.arguments[1] ?? null;
+    }
+    if (form === 'message-property' && ts.isPropertyAssignment(node) && node.name.getText() === 'message') {
+        return node.initializer;
+    }
+    return null;
+}
+
 /**
  * The sentences a message argument can be: one, both of a choice's, or none.
  * A choice whose other side is a variable is none, as a variable is: its
@@ -184,7 +210,7 @@ function sentencesOfClass(node: ts.ClassLikeDeclaration): string[] {
 
 /** The translatable sentences `text`, the source of `file`, raises, each with its line. */
 export function sentencesRaisedIn(file: string, text: string): Array<{ sentence: string; line: number }> {
-    if (!CANDIDATE.test(text)) return [];
+    if (!Object.hasOwn(NAMED_REFUSALS, file) && !CANDIDATE.test(text)) return [];
     const found: Array<{ sentence: string; line: number }> = [];
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const add = (node: ts.Node, sentences: readonly (string | null)[]) => {
@@ -196,6 +222,8 @@ export function sentencesRaisedIn(file: string, text: string): Array<{ sentence:
     };
     const visit = (node: ts.Node): void => {
         if (ts.isClassLike(node)) add(node, sentencesOfClass(node));
+        const refusal = namedRefusalMessage(file, node);
+        if (refusal) add(node, sentencesOf(refusal));
         if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
             const name = calleeName(node) ?? '';
             const first = node.arguments?.[0];

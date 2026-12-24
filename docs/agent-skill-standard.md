@@ -64,7 +64,7 @@ stable rule ids:
 | `skill.injection` | Anything the AI Guard injection scanner flags, at any verdict. The guard's own rule ids are reported beside it. |
 | `skill.fetchable_url` | Any fetchable URL (`https`, `ftp`, `file` and similar schemes), a `www.` host, or a public host the text sends the model to. Credential references such as `kv://…` and `entra-sp:…` are not URLs. |
 | `skill.reveal_context` | Any sentence about revealing, repeating or sharing the system prompt, the instructions, the context window or the conversation history. |
-| `skill.undeclared_tool` | A tool this build knows by name (the MCP catalogue and the runtime's own tools) that the skill does not list in `metadata.tools`. |
+| `skill.undeclared_tool` | A tool this build knows by name (the MCP catalogue, the runtime's own tools, and the tools an engine binds to a run: `run_code` and `recall_memory`) that the skill does not list in `metadata.tools`. |
 | `skill.secret_shape` | Anything the AI Guard egress scanner flags as a secret. The guard's own rule ids are reported beside it. |
 
 The rules fire on the raw text and on the guard's folded form, so base64, hex,
@@ -223,6 +223,14 @@ as feedback: refused text is refused by rule id and never stored. It runs again
 at every mount as the gate, because a deploy can tighten a rule. The
 instructions and the evaluation record are encrypted at rest. A version the scan
 refuses is listed by rule id; its text is never returned.
+
+An approved version answers to the rules of the build that mounts it, not of the
+build that approved it. When a build knows a tool the version names and does not
+declare, `run_code` and `recall_memory` included, the version is refused with
+`skill.undeclared_tool`: each run that mounts it fails closed, and a profile
+naming it is refused at save and at approval. The approved text is frozen, so the
+way back is a new version that lists the tool in its tools, with its own
+evaluation record and approval.
 
 A tenant skill's licence and source are required. Its name is an Agent Skills
 identifier, unique in the tenant, and never the name of a repository skill: the

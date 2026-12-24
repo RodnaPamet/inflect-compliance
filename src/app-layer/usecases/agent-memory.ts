@@ -2,9 +2,10 @@
  * Agent memory — usecases (agent memory, Step 1; `docs/agent-memory-design.md`).
  *
  * What one registered agent remembers between runs: mem0's shape over an IC
- * store. Four verbs, and who may use each is the point of this file:
+ * store. Who may use each verb is the point of this file:
  *
- *   listAgentMemories      a holder of `agent_memory.view` (Step 4: OWNER,
+ *   listAgentMemories,
+ *   listAgentsWithMemories a holder of `agent_memory.view` (Step 4: OWNER,
  *                          ADMIN, AI_ADMIN; no API-key scope carries it).
  *   deleteAgentMemory      a PERSON holding `agent_memory.manage`, never a key,
  *   wipeAgentMemories      an agent or a job: removing what an agent knows is a
@@ -50,11 +51,8 @@ import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isPersonContext } from '../request-context-kind';
-import {
-    AGENT_MEMORY_CATEGORIES,
-    AGENT_MEMORY_GUARD_VERDICTS,
-    type AgentMemoryCategory,
-} from '@/lib/agentic/memory/categories';
+import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from '@/lib/agentic/memory/categories';
+import { holdsRunLeaseInTx } from '@/lib/agentic/run-lease';
 import { encodeMemoryEmbedding, rankMemories } from '@/lib/agentic/memory/similarity';
 import { RECALL_PER_CALL_MAX, RECALL_QUERY_MAX_CHARS } from '@/lib/agentic/memory/recall-tool-shape';
 import { embedMemoryPassages, embedMemoryQueries, embedMemoryQuery, type MemoryEmbedder } from '../services/agent-memory-embedding';
@@ -67,11 +65,11 @@ import {
 
 export { AGENT_MEMORY_MAX_LIVE, AGENT_MEMORY_LIST_MAX };
 
-/** The most memories one write may carry: the top of the per-run memory ladder (Step 4). */
+/** The most memories one write may carry: a bound above the facts one run extracts (`REMEMBER_MAX_FACTS`). */
 export const AGENT_MEMORY_MAX_PER_WRITE = 50;
 /** The longest memory text, after sanitising. A memory is a fact, not a document. */
 export const AGENT_MEMORY_MAX_TEXT = 1000;
-/** The longest retention a write may name, in days: the top of the retention ladder (Step 4). */
+/** The longest retention a write may name, in days: the longest of `PROFILE_MEMORY_RETENTION_DAYS`. */
 export const AGENT_MEMORY_MAX_RETENTION_DAYS = 365;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -90,8 +88,9 @@ export type AgentMemoryRefusal =
     | 'AGENT_NOT_ACTIVE'
     | 'MEMORY_NOT_FOUND'
     | 'MEMORY_TEXT_EMPTY'
-    | 'SUPERSEDED_TARGET_GONE'
     | 'AGENT_MEMORY_FULL'
+    | 'RUN_LEASE_LOST'
+    | 'RUN_ALREADY_REMEMBERED'
     | 'MEMORY_EMBEDDING_UNAVAILABLE'
     | 'CONCURRENT_CHANGE'
     // Recall (Step 5).
@@ -555,8 +554,8 @@ const MemoryItemSchema = z
     .object({
         text: z.string().min(1).max(AGENT_MEMORY_MAX_TEXT * 4),
         category: z.enum(AGENT_MEMORY_CATEGORIES),
-        guardVerdict: z.enum(AGENT_MEMORY_GUARD_VERDICTS),
-        guardRuleIds: z.array(z.string().min(1).max(64)).max(20).default([]),
+        // A caller may state the one verdict a stored fact has, and no other.
+        guardVerdict: z.literal('CLEAN').optional(),
         subjectUserId: PLAIN_ID.nullable().default(null),
         supersedesId: PLAIN_ID.nullable().default(null),
     })
@@ -581,9 +580,12 @@ export type WrittenMemoryOutcome =
     | { readonly outcome: 'DUPLICATE'; readonly memoryId: string };
 
 export interface WriteExtractedMemoriesResult {
+    /** In the items' order, without the ones left out. */
     readonly results: readonly WrittenMemoryOutcome[];
     readonly written: number;
     readonly duplicates: number;
+    /** Items not written because the agent already holds `AGENT_MEMORY_MAX_LIVE` live memories. */
+    readonly leftOutFull: number;
 }
 
 /**
@@ -591,12 +593,19 @@ export interface WriteExtractedMemoriesResult {
  *
  * Every item is sanitised, digested and deduplicated: against the agent's
  * current rows and within the batch. An item naming `supersedesId` replaces that
- * memory (it must be a current memory of the same agent); an item whose fact the
- * agent already holds live is a DUPLICATE and writes nothing, even when it names
- * a memory to supersede, so a repeated fact never retires another. An expired
- * row with the same fact is superseded first, so the fact can be learned again.
- * The agent must be ACTIVE, and the live set may not pass `AGENT_MEMORY_MAX_LIVE`:
- * a full memory refuses the whole write rather than dropping part of it.
+ * memory; when it is no longer a current memory of the same agent, the item is a
+ * plain addition. An item whose fact the agent already holds live is a DUPLICATE
+ * and writes nothing, even when it names a memory to supersede, so a repeated
+ * fact never retires another. A row recall cannot return for the same fact
+ * (expired, or embedded by another model) is superseded first, so the fact can
+ * be learned again.
+ *
+ * The agent must be ACTIVE. Writers of one agent take turns (`lockAgent`), so
+ * the live set never passes `AGENT_MEMORY_MAX_LIVE`: at the limit an item that
+ * replaces a live memory is written, a further one is left out and counted, and
+ * the write is refused (`AGENT_MEMORY_FULL`) only when nothing could be written.
+ * A run writes once (`RUN_ALREADY_REMEMBERED`), and only while the worker that
+ * calls still holds it (`RUN_LEASE_LOST`).
  *
  * Each distinct fact is embedded as a passage BEFORE the transaction opens (no
  * transaction is held across a network call), and every row stores the seam's
@@ -631,8 +640,6 @@ export async function writeExtractedMemories(
             text,
             digest: agentMemoryDigest(ctx.tenantId, text),
             category: item.category as AgentMemoryCategory,
-            guardVerdict: item.guardVerdict,
-            guardRuleIds: [...new Set(item.guardRuleIds)].sort(),
             subjectUserId: item.subjectUserId,
             supersedesId: item.supersedesId,
         };
@@ -659,9 +666,16 @@ export async function writeExtractedMemories(
     const vectorOf = new Map(distinct.map(([digest], i) => [digest, encodeMemoryEmbedding(embedded.vectors[i])]));
 
     return runInTenantContext(ctx, async (db) => {
+        await AgentMemoryRepository.lockAgent(db, ctx, input.agentId);
+        if (!(await holdsRunLeaseInTx(db, ctx, input.sourceRunId))) {
+            throw refuse('RUN_LEASE_LOST', 'Another worker holds this run, so it remembers nothing here.');
+        }
         const agent = await findAgent(db, ctx, input.agentId);
         if (agent.status !== 'ACTIVE') {
             throw refuse('AGENT_NOT_ACTIVE', 'Only an active agent writes memories.', { status: agent.status });
+        }
+        if (await AgentMemoryRepository.holdsRowFromRun(db, ctx, agent.id, input.sourceRunId)) {
+            throw refuse('RUN_ALREADY_REMEMBERED', 'This run has already written its memories.');
         }
 
         const current = await AgentMemoryRepository.findCurrentByDigests(
@@ -671,33 +685,38 @@ export async function writeExtractedMemories(
             [...new Set(prepared.map((p) => p.digest))],
         );
         const currentByDigest = new Map(current.map((c) => [c.textDigest, c]));
+        // Only a current memory of THIS agent can be replaced.
+        const found = await AgentMemoryRepository.findCurrentByIds(
+            db,
+            ctx,
+            agent.id,
+            [...new Set(prepared.flatMap((p) => (p.supersedesId !== null ? [p.supersedesId] : [])))],
+        );
+        const replaceable = new Set(found.map((f) => f.id));
 
         // Decide each item before writing anything.
-        const results: (WrittenMemoryOutcome | null)[] = [];
-        const toStamp = new Set<string>();
-        const toInsert: {
+        const results: (WrittenMemoryOutcome | null)[] = prepared.map(() => null);
+        const candidates: {
             index: number;
-            namedSupersedesId: string | null;
+            /** The current rows this item retires. */
+            stamps: string[];
             row: Omit<AgentMemoryInsert, 'agentId'>;
         }[] = [];
-        const firstInBatch = new Map<string, number>();
+        const inBatch = new Set<string>();
         for (const p of prepared) {
             const held = currentByDigest.get(p.digest);
-            if (held && held.expiresAt > now && held.id !== p.supersedesId) {
+            const supersedesId = p.supersedesId !== null && replaceable.has(p.supersedesId) ? p.supersedesId : null;
+            // A row of another embedding revision is one recall never returns.
+            const recallable = held !== undefined && held.expiresAt > now && held.embeddingRevision === embedded.revision;
+            if (held && recallable && held.id !== supersedesId) {
                 results[p.index] = { outcome: 'DUPLICATE', memoryId: held.id };
                 continue;
             }
-            const earlier = firstInBatch.get(p.digest);
-            if (earlier !== undefined) {
-                results[p.index] = null; // resolved to the earlier item's row below
-                continue;
-            }
-            firstInBatch.set(p.digest, p.index);
-            if (held) toStamp.add(held.id); // expired, or the item replaces it
-            if (p.supersedesId !== null) toStamp.add(p.supersedesId);
-            toInsert.push({
+            if (inBatch.has(p.digest)) continue; // resolved to the earlier item's row below
+            inBatch.add(p.digest);
+            candidates.push({
                 index: p.index,
-                namedSupersedesId: p.supersedesId,
+                stamps: [...new Set([held?.id, supersedesId].filter((id): id is string => typeof id === 'string'))],
                 row: {
                     policyCardVersion: input.policyCardVersion,
                     profileVersion: input.profileVersion,
@@ -708,50 +727,61 @@ export async function writeExtractedMemories(
                     embeddingDims: embedded.dims,
                     textDigest: p.digest,
                     category: p.category,
-                    guardVerdict: p.guardVerdict,
-                    guardRuleIds: p.guardRuleIds,
                     subjectUserId: p.subjectUserId,
-                    supersedesId: p.supersedesId ?? held?.id ?? null,
+                    supersedesId: supersedesId ?? held?.id ?? null,
                     expiresAt,
                 },
             });
         }
 
-        // Every memory an inserting item names must be a current memory of THIS agent.
-        const named = [...new Set(toInsert.flatMap((t) => (t.namedSupersedesId ? [t.namedSupersedesId] : [])))];
-        const found = await AgentMemoryRepository.findCurrentByIds(db, ctx, agent.id, named);
-        if (found.length !== named.length) {
-            throw refuse('SUPERSEDED_TARGET_GONE', 'A memory to replace is not a current memory of this agent.');
-        }
-
-        // The live set after the write: what is live now, less the live rows this
-        // write retires, plus what it adds.
+        // The live set after the write may not pass the limit. An item that
+        // retires a live row no earlier item retires adds nothing to it; any
+        // other takes a free place, in order, or is left out.
         const expiryOf = new Map<string, Date>([...current, ...found].map((r) => [r.id, r.expiresAt]));
-        const liveRetired = [...toStamp].filter((id) => (expiryOf.get(id) ?? now) > now).length;
+        const liveRetired = new Set<string>();
+        const replaces = new Set<number>();
+        for (const c of candidates) {
+            for (const id of c.stamps) {
+                if ((expiryOf.get(id) ?? now) <= now || liveRetired.has(id)) continue;
+                liveRetired.add(id);
+                replaces.add(c.index);
+            }
+        }
         const live = await AgentMemoryRepository.countLive(db, ctx, agent.id, now);
-        if (live - liveRetired + toInsert.length > AGENT_MEMORY_MAX_LIVE) {
+        let free = AGENT_MEMORY_MAX_LIVE - live + liveRetired.size - replaces.size;
+        const toInsert = candidates.filter((c) => {
+            if (replaces.has(c.index)) return true;
+            free -= 1;
+            return free >= 0;
+        });
+        if (toInsert.length === 0 && candidates.length > 0) {
             throw refuse('AGENT_MEMORY_FULL', 'This agent’s memory is full.', { live, max: AGENT_MEMORY_MAX_LIVE });
         }
 
+        const toStamp = new Set(toInsert.flatMap((t) => t.stamps));
         const stamped = await AgentMemoryRepository.stampSuperseded(db, ctx, agent.id, [...toStamp], now);
         if (stamped !== toStamp.size) {
+            // A person's delete takes no turn, so it can land in between.
             throw refuse('CONCURRENT_CHANGE', 'This agent’s memory changed while it was being written.');
         }
 
-        const writtenByIndex = new Map<number, string>();
+        const writtenByDigest = new Map<string, string>();
         for (const t of toInsert) {
             const created = await AgentMemoryRepository.insert(db, ctx, { agentId: agent.id, ...t.row });
-            writtenByIndex.set(t.index, created.id);
+            writtenByDigest.set(t.row.textDigest, created.id);
             results[t.index] = { outcome: 'WRITTEN', memoryId: created.id, supersededId: t.row.supersedesId };
         }
+        // A repeat within the batch resolves to the row its fact got, if it got one.
         for (const p of prepared) {
-            if (results[p.index] === null) {
-                results[p.index] = { outcome: 'DUPLICATE', memoryId: writtenByIndex.get(firstInBatch.get(p.digest)!)! };
+            const memoryId = writtenByDigest.get(p.digest);
+            if (results[p.index] === null && memoryId !== undefined) {
+                results[p.index] = { outcome: 'DUPLICATE', memoryId };
             }
         }
 
-        const final = results as WrittenMemoryOutcome[];
-        const written = final.filter((r) => r.outcome === 'WRITTEN') as Extract<WrittenMemoryOutcome, { outcome: 'WRITTEN' }>[];
+        const final = results.filter((r): r is WrittenMemoryOutcome => r !== null);
+        const counts = { leftOutFull: prepared.length - final.length };
+        const written = final.filter((r) => r.outcome === 'WRITTEN');
         // Ids, digests and counts, built here so the audit call names only
         // values: the text reaches no audit row.
         const writtenCount = written.length;
@@ -776,12 +806,13 @@ export async function writeExtractedMemories(
                     embeddingRevision: embedded.revision,
                     written: writtenCount,
                     duplicates: duplicateCount,
+                    leftOutFull: counts.leftOutFull,
                     memoryIds,
                     supersededIds,
                     memoryDigests,
                 },
             },
         });
-        return { results: final, written: writtenCount, duplicates: duplicateCount };
+        return { results: final, written: writtenCount, duplicates: duplicateCount, ...counts };
     });
 }
