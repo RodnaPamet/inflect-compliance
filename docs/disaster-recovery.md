@@ -57,10 +57,14 @@ owner's approval. `mode: preflight` only reads. The weekly
 `.github/workflows/restore-drill-freshness.yml` fails when no drill has passed
 in 45 days.
 
-> **⚠ No run of this drill against production is recorded on this page.** Its
-> runs are the record: read them in the Actions tab. It was rehearsed on
-> 2026-12-21 against a local copy of the full schema, with damaged, truncated,
-> stale and incomplete backups, each of which it refused.
+**First pass against production: 2026-12-24**
+([run 51026755548](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51026755548)),
+on the dump of 02:19 UTC that day. `pg_restore` took 22 seconds, and every
+check it made passed. It did **not** compare tables, policies, grants and
+triggers: 24 migrations had been deployed since the backup, and the drill then
+skipped the comparison in that case. Later runs are in the Actions tab. The
+drill was also rehearsed on a local copy of the full schema, with damaged,
+truncated, stale and incomplete backups, each of which it refused.
 
 An earlier drill in `RodnaPamet/agri-saas` restored **disk snapshots** of this
 VM on 2026-08-01, 2026-08-21, 2026-09-01 and 2026-10-03. That repository stopped
