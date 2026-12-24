@@ -4,7 +4,7 @@
  * database's own refusals read as the API's.
  *
  * The database holds every rule that must not depend on a usecase being
- * right (migration `20261223100100_erp_employment_records`). A usecase asks
+ * right (migration `20261223181100_erp_employment_records`). A usecase asks
  * first, so a person reads a sentence about their own act; when a concurrent
  * act got there in between, the trigger refuses and `asHrRefusal` turns it
  * into the same kind of 409, never a 500.

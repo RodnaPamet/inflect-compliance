@@ -48,8 +48,8 @@ leaver pass finds nothing new in it.
 | Path | Role |
 | --- | --- |
 | `prisma/schema/erp-hr.prisma` | the ten tables |
-| `prisma/migrations/20261223100000_*`, `20261223100100_*` | enum values (own deploy, first), then tables, triggers and policies |
-| `prisma/migrations/20261223100200_task_audience` | the audience column and its row policy |
+| `prisma/migrations/20261223181000_*`, `20261223181100_*` | enum values (own deploy, first), then tables, triggers and policies |
+| `prisma/migrations/20261223181200_task_audience` | the audience column and its row policy |
 | `src/lib/modules/task-audiences.ts` | who belongs to which audience |
 | `src/lib/erp/hr/` | pure rules: deadlines, contract order, leave, shifts, the month |
 | `src/app-layer/usecases/erp/hr/` | the usecases; `policy.ts` is their gate |
