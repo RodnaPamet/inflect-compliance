@@ -358,6 +358,7 @@ describe('loading', () => {
         expect(await setAsideErpMigrationRow(owner, packId, row.id, { code: 'NOT_NEEDED' })).toMatchObject({ rowStatus: 'SET_ASIDE', replayed: false });
         expect(await setAsideErpMigrationRow(owner, packId, row.id, { code: 'NOT_NEEDED' })).toMatchObject({ rowStatus: 'SET_ASIDE', replayed: true });
         const loadedRow = (await listErpMigrationRows(owner, packId, { rowKind: 'CUSTOMERS', rowStatus: 'LOADED' })).rows[0];
+        expect([row.mayBeSetAside, loadedRow.mayBeSetAside]).toEqual([true, false]);
         expect(await reasonOf(setAsideErpMigrationRow(owner, packId, loadedRow.id, { code: 'NOT_NEEDED' }))).toBe('ERP_MIGRATION_ROW_NOT_HELD');
         expect(await partOf(owner, packId, 'CUSTOMERS')).toMatchObject({ partStatus: 'LOADED', loaded: 1, setAside: 1 });
         await loadKind(owner, packId, 'OPENING_BALANCES');
@@ -419,9 +420,11 @@ describe('loading', () => {
         await loadKind(owner, packId, 'OPENING_BALANCES');
         await postOpening(prisma, controller, bookId);
         const row = (await listErpMigrationRows(owner, packId, { rowKind: 'ASSETS' })).rows[0];
+        expect(row.mayBeSetAside).toBe(false);
         expect(await reasonOf(setAsideErpMigrationRow(owner, packId, row.id, { code: 'ENTERED_BY_HAND' }))).toBe('ERP_MIGRATION_ASSET_STANDS');
         const asset = await prisma.fixedAsset.findFirstOrThrow({ where: { bookId } });
         await rejectErpAsset(controller, bookId, asset.id, { expectedVersion: asset.version, closedCode: 'WRONG_AMOUNT' });
+        expect((await listErpMigrationRows(owner, packId, { rowKind: 'ASSETS' })).rows[0].mayBeSetAside).toBe(true);
         expect(readingCodes((await readErpMigrationReading(controller, packId)).parts)).toContainEqual(expect.stringMatching(/^ASSETS: /));
         await setAsideErpMigrationRow(owner, packId, row.id, { code: 'ENTERED_BY_HAND' });
         expect(readingCodes((await readErpMigrationReading(controller, packId)).parts)).toEqual([]);
@@ -511,5 +514,53 @@ describe('a large opening', () => {
         expect(await prisma.erpOpenItem.count({ where: { bookId } })).toBe(1_500);
         expect({ draft: drafted - started, post: posted - drafted }).toEqual({ draft: expect.any(Number), post: expect.any(Number) });
         expect(posted - started).toBeLessThan(90_000);
+    });
+});
+
+describe('what a set of records offers is what its commands take', () => {
+    /** The same person without one accounting key. */
+    const without = (ctx: RequestContext, key: 'accounting_manage' | 'accounting_approve'): RequestContext =>
+        ({ ...ctx, appPermissions: { ...ctx.appPermissions, erp_accounting: { ...ctx.appPermissions.erp_accounting, [key]: false } } });
+
+    it('for whoever only approves: read and sign, never stage or take back a signed one', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, masters());
+        const approver = without(controller, 'accounting_manage');
+        expect((await getErpMigrationPack(approver, packId)).can).toMatchObject({
+            stage: false, sign: true, load: false, accept: false, withdraw: false, read: true, refresh: false, readRows: false, stageKinds: [], loadKinds: [], setAsideKinds: [],
+        });
+        const p = await previewErpMigrationManifest(approver, packId);
+        const signed = await signErpMigrationPack(approver, packId, { expectedVersion: p.version, manifestHash: p.manifestHash });
+        expect(signed.can).toMatchObject({ sign: false, withdraw: false, accept: false, refresh: true });
+        expect(await reasonOf(withdrawErpMigrationPack(approver, packId, { expectedVersion: signed.version, withdrawnCode: 'SOURCE_CHANGED' }))).not.toBe('resolved');
+        expect((await getErpMigrationPack(owner, packId)).can).toMatchObject({ withdraw: true, load: true });
+    });
+
+    it('by kind: the rows somebody may bring, load and leave out', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, { ...masters(), ...two() });
+        const staging = (await getErpMigrationPack(owner, packId)).can;
+        // The owner holds the bank key here and not the payroll one.
+        expect(staging.stageKinds).toContain('BANK_CUTOFFS');
+        expect(staging.stageKinds).not.toContain('PAYROLL_YTD');
+        expect(await reasonOf(stageErpMigrationRows(owner, packId, { rowKind: 'PAYROLL_YTD', fromLine: 1, rows: [{ sourceId: 'P1', content: {} }] }))).toBe('ERP_PAYROLL_VIEW_REQUIRED');
+        expect(staging).toMatchObject({ loadKinds: [], setAsideKinds: [], stateStockCosts: false });
+        await signPack(owner, packId);
+        expect((await getErpMigrationPack(owner, packId)).can).toMatchObject({ stageKinds: [], loadKinds: ['CUSTOMERS', 'SUPPLIERS', 'OPENING_BALANCES'] });
+        const after = await loadKind(owner, packId, 'CUSTOMERS');
+        expect(after.can.loadKinds).toEqual(['SUPPLIERS', 'OPENING_BALANCES']);
+        expect(after.can.setAsideKinds).not.toContain('OPENING_BALANCES');
+        expect(after.can.setAsideKinds).not.toContain('PAYROLL_YTD');
+    });
+
+    it('tells its signer that another person accepts it, unless the company lets one person do both', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, masters());
+        const signed = await signPack(owner, packId);
+        expect(signed).toMatchObject({ acceptNeedsAnother: true, can: { accept: false } });
+        expect(await reasonOf(acceptErpMigrationPack(owner, packId, { expectedVersion: signed.version }))).toBe('ERP_MIGRATION_SELF_APPROVAL');
+        expect(await getErpMigrationPack(controller, packId)).toMatchObject({ acceptNeedsAnother: false, can: { accept: true } });
+        await setErpCloseApproverSetting(owner, { bookId, secondApprover: false, expectedRevision: 0 });
+        expect(await getErpMigrationPack(owner, packId)).toMatchObject({ acceptNeedsAnother: false, can: { accept: true } });
     });
 });

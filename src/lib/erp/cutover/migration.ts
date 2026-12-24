@@ -32,6 +32,9 @@ export const needsApproval = (kind: string): boolean => (APPROVED_KINDS as reado
 
 export const SET_ASIDE_CODES = ['NOT_NEEDED', 'DUPLICATE_AT_SOURCE', 'ENTERED_BY_HAND', 'SOURCE_ERROR'] as const;
 export type SetAsideCode = (typeof SET_ASIDE_CODES)[number];
+/** Why a pack is taken back. */
+export const MIGRATION_WITHDRAW_CODES = ['SOURCE_CHANGED', 'ROWS_WRONG', 'STARTED_BY_MISTAKE', 'LOAD_REFUSED'] as const;
+export type MigrationWithdrawCode = (typeof MIGRATION_WITHDRAW_CODES)[number];
 
 /** The most rows one kind of a pack holds, and one call stages. */
 export const MIGRATION_ROWS_MAX = 20_000;
