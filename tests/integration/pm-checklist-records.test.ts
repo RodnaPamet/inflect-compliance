@@ -296,7 +296,7 @@ describeFn('the PM checklist records', () => {
             await cancelChecklistRecord(member, again.id, { reason: ' Started by <b>mistake</b> ' }, again.version);
             const cancelled = await getChecklistRecord(viewer, again.id);
             expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelReason: 'Started by mistake' });
-            expect((await prisma.checklistRecord.findFirstOrThrow({ where: { id: again.id } })).cancelReason).toMatch(/^v\d+:/);
+            expect((await prisma.checklistRecord.findFirstOrThrow({ where: { id: again.id } })).cancelReasonText).toMatch(/^v\d+:/);
         });
     });
 

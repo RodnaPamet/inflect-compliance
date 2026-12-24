@@ -70,7 +70,7 @@ async function writeChecklist(tenantId: string, projectId: string, ownerId: stri
         }),
         prisma.checklistCheck.createMany({
             data: sections.flatMap((s, i) =>
-                s.checkIds.map((id, c) => ({ id, tenantId, versionId, sectionId: s.id, checkKey: `c${i * 10 + c + 1}`, position: i * 10 + c, title: `Check ${i + 1}.${c + 1}`, guidance: c === 0 ? 'Look, then record what you found.' : null })),
+                s.checkIds.map((id, c) => ({ id, tenantId, versionId, sectionId: s.id, checkKey: `c${i * 10 + c + 1}`, position: i * 10 + c, title: `Check ${i + 1}.${c + 1}`, guidanceText: c === 0 ? 'Look, then record what you found.' : null })),
             ),
         }),
     ]);

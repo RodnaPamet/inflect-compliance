@@ -150,8 +150,10 @@ model ChecklistCheck {
   position             Int
   /// Plaintext, sanitised, 1..500 characters (CHECK).
   title                String
-  /// Encrypted (the manifest), sanitised, at most 5,000 characters.
-  guidance             String?
+  /// Encrypted (the manifest), sanitised, at most 5,000 characters. The API's
+  /// `guidance`: the bare name is a plain column of `AgentAssessmentQuestion`,
+  /// and the encryption layer seals a manifest name on every model.
+  guidanceText         String?
   /// Pass and Fail need evidence.
   evidenceRequired     Boolean @default(false)
   /// A Fail is never stored without a work item (its decision 469).
@@ -234,8 +236,10 @@ model ChecklistRecord {
   completedAt                 DateTime?
   cancelledByUserId           String?
   cancelledAt                 DateTime?
-  /// Encrypted (the manifest), sanitised, at most 2,000 characters.
-  cancelReason                String?
+  /// Encrypted (the manifest), sanitised, at most 2,000 characters. The API's
+  /// `cancelReason`: the bare name is a plain code of `CrmBooking`, and the
+  /// encryption layer seals a manifest name on every model.
+  cancelReasonText            String?
   /// Set at completion: SHA-256 (hex) of the record's canonical content.
   contentHash                 String?
   /// A completed record of the same checklist and project this one

@@ -341,7 +341,7 @@ async function viewOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, h
                         id: c.id,
                         checkKey: c.checkKey,
                         title: c.title,
-                        guidance: c.guidance,
+                        guidance: c.guidanceText,
                         evidenceRequired: c.evidenceRequired,
                         failNeedsWorkItem: c.failNeedsWorkItem,
                         notApplicableAllowed: c.notApplicableAllowed,
@@ -1109,7 +1109,7 @@ export async function cancelChecklistRecord(ctx: RequestContext, recordId: strin
         if (!mayManageChecklistRecord(ctx, header)) return true;
         assertStarted(header);
         if (header.version !== expectedVersion) throw versionConflict(header.version);
-        if ((await ChecklistRecordRepository.updateStarted(db, ctx, noticed(header), { status: 'CANCELLED', cancelledByUserId: ctx.userId, cancelledAt: new Date(), cancelReason: reason })) !== 1) {
+        if ((await ChecklistRecordRepository.updateStarted(db, ctx, noticed(header), { status: 'CANCELLED', cancelledByUserId: ctx.userId, cancelledAt: new Date(), cancelReasonText: reason })) !== 1) {
             throw versionConflict(header.version);
         }
         await logEvent(db, ctx, {

@@ -118,15 +118,15 @@ describeFn('what the database refuses of a checklist record', () => {
         const gate = await recordCheckResult(member, w.id, checkOf(w, 'Gate locked').id, { value: 'PASSED' });
         await cancelChecklistRecord(member, w.id, { reason: 'Wrong site' }, w.version);
         const version = await prisma.checklistRecord.findFirstOrThrow({ where: { id: w.id } });
-        expect(version.cancelReason).toMatch(/^v\d+:/);
+        expect(version.cancelReasonText).toMatch(/^v\d+:/);
 
         await expect(asApp((db) => db.checkResult.update({ where: { id: gate.result.id }, data: { value: 'FAILED' } }))).rejects.toThrow(/RECORD_FROZEN/);
         await expect(asApp((db) => db.checklistSignOff.updateMany({ where: { recordId: w.id }, data: { signerUserId: member.userId } }))).rejects.toThrow(/RECORD_FROZEN/);
         await expect(asApp((db) => db.checklistRecord.update({ where: { id: w.id }, data: { status: 'STARTED' } }))).rejects.toThrow(/RECORD_FROZEN/);
-        const rewrapped = version.cancelReason!.replace(/^v(\d+):/, 'v9:');
-        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReason" = ${rewrapped} WHERE "id" = ${w.id}`)).resolves.toBe(1);
-        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReason" = ${version.cancelReason}, "name" = 'Edited' WHERE "id" = ${w.id}`)).rejects.toThrow(/RECORD_FROZEN/);
-        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReason" = 'plain text' WHERE "id" = ${w.id}`)).rejects.toThrow(/RECORD_FROZEN/);
+        const rewrapped = version.cancelReasonText!.replace(/^v(\d+):/, 'v9:');
+        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReasonText" = ${rewrapped} WHERE "id" = ${w.id}`)).resolves.toBe(1);
+        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReasonText" = ${version.cancelReasonText}, "name" = 'Edited' WHERE "id" = ${w.id}`)).rejects.toThrow(/RECORD_FROZEN/);
+        await expect(asApp((db) => db.$executeRaw`UPDATE "pm"."ChecklistRecord" SET "cancelReasonText" = 'plain text' WHERE "id" = ${w.id}`)).rejects.toThrow(/RECORD_FROZEN/);
     });
 
     it('two people saving one check: one lands, the other is told; a completion never passes an unanswered check', async () => {

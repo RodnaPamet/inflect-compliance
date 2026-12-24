@@ -77,7 +77,7 @@ describeFn('the PM checklists', () => {
             // A viewer reads it; the guidance is stored encrypted.
             expect((await getChecklist(viewer, c.id)).current.sections[0]!.checks[1]!.guidance).toBe('All four floodlights');
             const raw = await prisma.checklistCheck.findFirst({ where: { tenantId, title: 'Lights on' } });
-            expect(raw!.guidance).toMatch(/^v\d+:/);
+            expect(raw!.guidanceText).toMatch(/^v\d+:/);
         });
 
         it('keeps one name per scope; the same name is free in a project', async () => {
@@ -214,9 +214,9 @@ describeFn('the PM checklists', () => {
         it("admits the rotations' re-wrap of an encrypted column alone", async () => {
             const c = (await createChecklist(owner, null, checklistContent('Rewrap'))).checklist;
             const check = await prisma.checklistCheck.findFirst({ where: { tenantId, title: 'Lights on', section: { version: { checklistId: c.id } } } });
-            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidance" = 'v2:rewrapped' WHERE "id" = $1`, check!.id)).resolves.toBe(1);
-            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidance" = 'plain' WHERE "id" = $1`, check!.id)).rejects.toThrow();
-            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidance" = 'v2:again', "title" = 'x' WHERE "id" = $1`, check!.id)).rejects.toThrow();
+            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidanceText" = 'v2:rewrapped' WHERE "id" = $1`, check!.id)).resolves.toBe(1);
+            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidanceText" = 'plain' WHERE "id" = $1`, check!.id)).rejects.toThrow();
+            await expect(prisma.$executeRawUnsafe(`UPDATE "pm"."ChecklistCheck" SET "guidanceText" = 'v2:again', "title" = 'x' WHERE "id" = $1`, check!.id)).rejects.toThrow();
         });
 
         it('refuses at commit a version with no section', async () => {
