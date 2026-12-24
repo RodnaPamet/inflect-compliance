@@ -10,8 +10,11 @@
  * effect's, so a second look opens nothing, and a task a person closed stays
  * closed. Once the day it was due has passed, the controller is told as well,
  * with a task of their own, whoever held the first and whatever became of it.
- * A book whose ERP was never switched on by a cutover gets no daily task; what
- * a restore lost always does.
+ * A book whose ERP was never switched on by a cutover gets no daily task.
+ *
+ * ERP's jobs are paused while it is held after a restore, so what a restore
+ * lost gets no task from here then: the restore page lists it, and ERP is not
+ * released while any of it is open.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { consumeModuleEventInTx, type ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';

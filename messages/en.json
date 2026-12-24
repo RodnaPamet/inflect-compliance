@@ -41855,7 +41855,7 @@
           "former": "Former system",
           "formerHint": "Its name, as your people call it. Leave it empty if there was none.",
           "withCrm": "Together with CRM",
-          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over."
+          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over. Where this workspace has CRM and sales move, it always asks."
         },
         "unconfirmed": {
           "description": "Everything that left ERP and has no confirmed outcome.",
@@ -42109,7 +42109,12 @@
           "confirm": "Settle",
           "how": "What happened",
           "target": "The record in ERP",
-          "targetHint": "Its number or identifier, as its page shows it.",
+          "targetHint": "Choose the record that left ERP again after the restore. Only records of the same kind and about the same thing are listed.",
+          "paidHint": "Choose the bill or amount if you entered it again. Leave it empty if the one this payment paid is still in the books.",
+          "choicesNone": "ERP has nothing to choose yet. Record it again first, then come back here.",
+          "choicesCut": "Only the newest 200 are listed.",
+          "choicesWithheld": "Salary amounts are left out, because you do not have access to payroll.",
+          "choicesFailed": "The list could not be loaded. Close this and try again.",
           "act": "Settle",
           "done": "The missing item is settled"
         },

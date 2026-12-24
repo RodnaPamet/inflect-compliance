@@ -22,6 +22,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { hashForLookup } from '@/lib/security/encryption';
 import type { RequestContext } from '@/app-layer/types';
 import { listErpLostEffects, settleErpLostEffect } from '@/app-layer/usecases/erp/cutover/lost-effects';
+import { listErpSettleChoices } from '@/app-layer/usecases/erp/cutover/settle-choices';
 import { recordErpFilingNotSent, recordErpFilingReceipt } from '@/app-layer/usecases/erp/filing/attempt-outcomes';
 import { handOffErpFilingAttempt, prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
 import { handOffAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
@@ -105,6 +106,15 @@ describe('filings', () => {
         // Not handed off here yet, and an older attempt about the same filing is not the lost one made again.
         expect(await reasonOf(settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: forgotten.attempt.id }))).toBe('ERP_LOST_EFFECT_TARGET');
         expect(await reasonOf(settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: sent.attempt.id }))).toBe('ERP_LOST_EFFECT_TARGET');
+        // So neither is offered, and somebody who does not approve is offered nothing.
+        for (const e of [line, second]) expect(await listErpSettleChoices(owner, e.id)).toEqual({ items: [], truncated: false, withheld: 0 });
+        expect(await reasonOf(listErpSettleChoices(await t.as('clerk'), line.id))).toBe('ERP_ACCOUNTING_APPROVE_REQUIRED');
+        // One that left after the restore point is.
+        await prisma.$transaction([
+            prisma.$executeRawUnsafe('SET LOCAL session_replication_role = replica'),
+            prisma.erpFilingAttempt.update({ where: { id: sent.attempt.id }, data: { dispatchedAt: new Date() } }),
+        ]);
+        expect((await listErpSettleChoices(owner, second.id)).items).toMatchObject([{ id: sent.attempt.id, label: '1600-1 · № 1', amount: null }]);
         await settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'PORTAL-LIST-1' });
         expect(await reasonOf(settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE' }))).toBe('ERP_FIELD_INVALID');
 

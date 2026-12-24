@@ -78,11 +78,12 @@ describe('the first thing somebody outside saw', () => {
     const at = (iso: string) => new Date(iso);
     const book = { id: 'b1', timeZone: 'Europe/Sofia' };
     const first = (row: unknown) => ({ findFirst: jest.fn(async (_args: unknown) => row) });
+    const lost = (...rows: { effectKind: string; sourceReference: string | null; happenedOn: Date }[]) => ({ findMany: jest.fn(async (_args: unknown) => rows) });
 
     it('is the earliest of a payment and a voucher, from local midnight of the day ERP started', async () => {
         const erpPaymentBatch = first({ releasedAt: at('2027-02-03T10:00:00Z') });
         const erpCashVoucher = first({ decidedAt: at('2027-02-02T10:00:00Z') });
-        const tx = { erpPaymentBatch, erpCashVoucher } as unknown as PrismaTx;
+        const tx = { erpPaymentBatch, erpCashVoucher, erpLostEffect: lost() } as unknown as PrismaTx;
         expect(await readFirstLiveEffectInTx(tx, 't1', book, 'PAYMENTS', '2027-02-01')).toEqual({ kind: 'CASH_VOUCHER', at: at('2027-02-02T10:00:00Z') });
         expect(erpPaymentBatch.findFirst).toHaveBeenCalledWith(expect.objectContaining({
             where: { tenantId: 't1', bookId: 'b1', releasedAt: { gte: at('2027-01-31T22:00:00Z') } },
@@ -90,8 +91,23 @@ describe('the first thing somebody outside saw', () => {
     });
 
     it('is nothing while only ERP itself was touched', async () => {
-        const tx = { erpSalesDocument: first(null) } as unknown as PrismaTx;
+        const erpLostEffect = lost();
+        const tx = { erpSalesDocument: first(null), erpLostEffect } as unknown as PrismaTx;
         expect(await readFirstLiveEffectInTx(tx, 't1', book, 'SALES', '2027-02-01')).toBeNull();
+        expect(erpLostEffect.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { tenantId: 't1', bookId: 'b1', effectKind: { in: ['SALES_DOCUMENT'] }, OR: [{ settledCode: null }, { settledCode: { not: 'CONFIRMED_ABSENT' } }] },
+        }));
+    });
+
+    it('is what a restore lost, though no record here shows it, and a lost filing counts only for whose service it was', async () => {
+        const erpLostEffect = lost({ effectKind: 'FILING', sourceReference: 'o1', happenedOn: at('2027-02-05T00:00:00Z') });
+        const none = first(null);
+        const tx = {
+            erpLostEffect, erpFilingAttempt: none, erpPublicationPackage: none, erpTaxPackage: none, erpFilingPacket: none, erpPayRun: none, erpDeclarationAttempt: none, erpEmploymentSubmission: none,
+            erpFilingObligation: { ...none, findMany: async () => [{ id: 'o1', service: 'SOCIAL_INSURANCE_DECLARATION' }] },
+        } as unknown as PrismaTx;
+        expect(await readFirstLiveEffectInTx(tx, 't1', book, 'PAYROLL', '2027-02-01')).toEqual({ kind: 'LOST_IN_RESTORE', at: at('2027-02-04T22:00:00Z') });
+        expect(await readFirstLiveEffectInTx(tx, 't1', book, 'FILINGS', '2027-02-01')).toBeNull();
     });
 
     it('is goods that left one of the company’s own warehouses', async () => {

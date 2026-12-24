@@ -16,6 +16,7 @@ import { listErpDrills, recordErpDrill, reviewErpDrill } from '@/app-layer/useca
 import { freezeErpCutover, unfreezeErpCutover } from '@/app-layer/usecases/erp/cutover/freeze';
 import { listErpLostEffects, recordErpLostEffect, settleErpLostEffect } from '@/app-layer/usecases/erp/cutover/lost-effects';
 import { readErpLostDocument } from '@/app-layer/usecases/erp/cutover/lost-document';
+import { listErpSettleChoices } from '@/app-layer/usecases/erp/cutover/settle-choices';
 import { acceptErpMigrationPack, readErpMigrationReading } from '@/app-layer/usecases/erp/cutover/migration-accept';
 import { loadErpMigrationPart, prepareErpMigrationStockCosts, setAsideErpMigrationRow } from '@/app-layer/usecases/erp/cutover/migration-load';
 import {
@@ -135,6 +136,7 @@ export const MOVE_READS: Record<string, Ask> = {
     getErpCutover: (ctx, i) => getErpCutover(ctx, i.cutover),
     getErpAuthorityCheck: (ctx, i) => getErpAuthorityCheck(ctx, i.book),
     readErpLostDocument: (ctx, i) => readErpLostDocument(ctx, i.effect),
+    listErpSettleChoices: (ctx, i) => listErpSettleChoices(ctx, i.effect),
 };
 /** What is read of a book or the workspace, as a list or a standing. */
 export const MOVE_LISTS: Record<string, Ask> = {

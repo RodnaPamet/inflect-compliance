@@ -11,6 +11,7 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { getErpAuthorityCheck } from '@/app-layer/usecases/erp/cutover/authority-check';
 import type { listErpLostEffects } from '@/app-layer/usecases/erp/cutover/lost-effects';
 import type { ErpLostDocumentView } from '@/app-layer/usecases/erp/cutover/lost-document';
+import type { ErpSettleChoices } from '@/app-layer/usecases/erp/cutover/settle-choices';
 import type { listUnsettledErpEffects } from '@/app-layer/usecases/erp/cutover/unsettled-effects';
 import type { ErpCutoverView, listErpCutovers } from '@/app-layer/usecases/erp/cutover/views';
 import type { readErpReleaseGate } from '@/app-layer/usecases/erp/release-gate';
@@ -41,6 +42,7 @@ export type RestoreWire = Wire<ErpRestoreHoldView>;
 export type LostEffectsWire = Wire<Awaited<ReturnType<typeof listErpLostEffects>>>;
 export type LostEffectRow = LostEffectsWire['items'][number];
 export type LostDocumentWire = Wire<ErpLostDocumentView>;
+export type SettleChoicesWire = Wire<ErpSettleChoices>;
 
 export type CutoverStatus = 'PLANNED' | 'FROZEN' | 'ACTIVE' | 'CLOSED' | 'RETURNED' | 'ABANDONED';
 

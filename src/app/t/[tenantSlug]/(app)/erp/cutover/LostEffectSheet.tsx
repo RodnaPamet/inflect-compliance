@@ -6,15 +6,16 @@
  * form, under the number and day it already had.
  */
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
+import { bankAmountText } from '@/lib/erp/bank-ui';
 import {
-    isCutoverRef, lostEffectPath, settlementsFor, settleNeedsEvidence, settleNeedsTarget, type LostDocumentWire, type LostEffectRow,
+    isCutoverRef, lostEffectPath, settlementsFor, settleNeedsEvidence, settleNeedsTarget, type LostDocumentWire, type LostEffectRow, type SettleChoicesWire,
 } from '@/lib/erp/cutover/cutover-ui';
 import type { ErpLostEffectSettlement } from '@/lib/erp/restore-hold';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -28,11 +29,16 @@ function SettleModal({ effect, onClose, onStale, onDone }: { effect: LostEffectR
     const t = useTranslations('modules');
     const act = useCutoverSend(onStale);
     const [settlement, setSettlement] = useState<ErpLostEffectSettlement | ''>('');
+    const locale = useLocale();
     const [target, setTarget] = useState('');
     const [evidence, setEvidence] = useState('');
     const needsTarget = settlement !== '' && settleNeedsTarget(settlement);
     const mayName = needsTarget || (settlement === 'SETTLED_OUTSIDE' && effect.kind === 'PAYMENT_BATCH');
     const needsEvidence = settlement !== '' && settleNeedsEvidence(settlement);
+    const read = useTenantSWR<SettleChoicesWire>(mayName ? lostEffectPath(effect.id, 'settle') : null);
+    const choices = (read.data?.items ?? []).map((c) => ({
+        value: c.id, label: [c.label, c.party, c.amount && c.currency && bankAmountText(c.amount, c.currency, locale), formatDate(c.day)].filter(Boolean).join(' · '),
+    }));
     const ready = settlement !== '' && (!needsTarget || target.trim() !== '') && (!needsEvidence || isCutoverRef(evidence));
 
     async function submit() {
@@ -65,9 +71,22 @@ function SettleModal({ effect, onClose, onStale, onDone }: { effect: LostEffectR
             />
             {settlement !== '' && <InlineNotice variant="info" id="erp-restore-settle-rule">{t(`erp.cutover.settleRule.${settlement}`)}</InlineNotice>}
             {mayName && (
-                <FormField label={t('erp.cutover.settle.target')} description={t('erp.cutover.settle.targetHint')} required={needsTarget}>
-                    <Input id="erp-restore-settle-target" value={target} maxLength={64} onChange={(e) => setTarget(e.target.value)} />
-                </FormField>
+                <ChoiceField
+                    id="erp-restore-settle-target"
+                    label={t('erp.cutover.settle.target')}
+                    description={t(needsTarget ? 'erp.cutover.settle.targetHint' : 'erp.cutover.settle.paidHint')}
+                    options={choices}
+                    value={target}
+                    onChange={setTarget}
+                    required={needsTarget}
+                    search
+                />
+            )}
+            {mayName && read.error && <InlineNotice variant="error" id="erp-restore-settle-failed">{t('erp.cutover.settle.choicesFailed')}</InlineNotice>}
+            {mayName && read.data && (choices.length === 0 || read.data.truncated || read.data.withheld > 0) && (
+                <InlineNotice variant="warning" id="erp-restore-settle-choices">
+                    {t(`erp.cutover.settle.${read.data.withheld > 0 ? 'choicesWithheld' : choices.length === 0 ? 'choicesNone' : 'choicesCut'}`)}
+                </InlineNotice>
             )}
             {settlement !== '' && (
                 <FormField label={t('erp.close.evidence')} description={t('erp.close.evidenceHint')} required={needsEvidence}>

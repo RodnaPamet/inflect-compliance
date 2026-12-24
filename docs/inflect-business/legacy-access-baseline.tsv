@@ -1530,6 +1530,7 @@ api	erp/lost-effects	GET	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/recover-document	GET	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/recover-document	POST	REFUSE	REFUSE	REFUSE
+api	erp/lost-effects/[effectId]/settle	GET	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/settle	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/void-number	POST	REFUSE	REFUSE	REFUSE
 api	erp/migration-packs/[packId]	GET	REFUSE	REFUSE	REFUSE

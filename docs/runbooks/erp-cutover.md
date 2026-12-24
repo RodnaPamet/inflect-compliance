@@ -156,7 +156,9 @@ and the web tier.
 
 ### 4.3 Settle what was lost
 
-A person who approves for the books settles each line.
+A person who approves for the books settles each line. A payment also needs the
+right to see payments, and a declaration or a register record the right to see
+payroll. Anybody else sees only how many lines they cannot open.
 
 - **An invoice or a note** is recorded again by its recovery. It keeps its
   number and its day, and its journal is posted. If its source was lost too,
@@ -166,11 +168,19 @@ A person who approves for the books settles each line.
   customer's details, the lines or the rates back to what they were on that
   day, then try again. If another document took the number meanwhile, void that
   one first (`ERP_RESTORE_NUMBER_TAKEN`).
-- **A payment**: put the bill or the amount to pay back and settle it by the
-  bank's line, then name it. ERP refuses while the books still show it as owed,
-  because the next batch would pay it again.
+- **A payment** is never recorded again as another batch
+  (`ERP_LOST_PAYMENT_NOT_AGAIN`), because that would pay it twice. Enter the bill
+  or the amount to pay again if it is missing, match the bank's line to it, then
+  choose it in the list and settle the line outside ERP. The list offers what
+  the payment named and what was entered since the restore point. ERP refuses
+  while the books still show it as owed. Two part payments of one bill need two
+  bank lines.
 - **A filing, a declaration or a register record**: nothing is handed off while
   ERP is held, so settle it outside ERP with the portal's reference as evidence.
+  After the release ERP does not hand the same thing off again
+  (`ERP_HAND_OFF_SETTLED_OUTSIDE`). To bring its record up to date, send the
+  hand-off with the lost line's id as `recordsLostEffectId`: this only records
+  what the portal already has, and works once for each line.
 - **It never happened**: confirm that it is absent, with evidence.
 - **Something found later** that the manifest left out: add it to the list, then
   settle it the same way.
@@ -208,13 +218,23 @@ The workspace's owner, who also approves for the books, runs the six checks:
 | `DOCUMENTS_TRUNCATED`, `STOCK_TRUNCATED` | There is more than one check reads. Escalate. |
 | `OBJECT_MISSING`, `OBJECT_ALTERED` | Put the file back from the off-site copy. |
 
-Then release. The checks run again, and ERP is released only when all six
+Then release. The owner confirms two things that no check can see, cash and
+stock (below), and ERP refuses without them (`ERP_RESTORE_SIGN_OFF_NEEDED`). The
+checks run again, and ERP is released only when all six
 pass. Events held back are published once. CRM is not touched by this.
 
 **What the checks cannot see.** A payment that nobody listed is found only by
 the bank reconciliation. Before the first new payment, load the bank's statement
 from the restore point to today and match every line. A filing nobody listed is
 found only in the portal: read the list of the last months there.
+
+Cash and stock leave no trace outside ERP but paper. Before the release, compare
+the paper cash vouchers and the dispatch and receipt notes since the restore
+point with what ERP shows. Write in the release what was compared, for example
+the last voucher number and the last note number, or that there is no cash box or
+no warehouse. Nothing is entered while ERP is held, so enter what is missing
+first after the release, in the order of the paper numbers and before any new
+voucher or note, or the numbers no longer match the paper.
 
 A book made after the restore point is not in the database. Its lines are
 settled outside ERP. If the book is made again, it starts above the highest

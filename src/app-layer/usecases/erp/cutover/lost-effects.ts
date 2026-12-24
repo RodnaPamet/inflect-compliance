@@ -42,6 +42,7 @@ import { erpManifestOf, findLostEffectsInTx, lostEffectData, openErpHoldInTx } f
 import { cleanTaxRef } from '../tax-support';
 import { mayReadLostEffect, readableLostKinds } from './effect-access';
 import { appendErpEffectUnconfirmedInTx } from './events';
+import { madeAgainInTx } from './settle-choices';
 
 export type ErpLostEffectRow = Prisma.ErpLostEffectGetPayload<object>;
 
@@ -171,7 +172,7 @@ export async function settleErpLostEffect(ctx: RequestContext, lostEffectId: str
                 throw new ConflictError('A lost sales document is recorded again by its recovery, so it keeps its number.', { reason: 'ERP_LOST_DOCUMENT_NEEDS_RECOVERY' });
             }
             if (named === null) throw badRequest('Name the record that was made again.', { reason: 'ERP_FIELD_INVALID', field: 'targetId' });
-            if (!(await showsItLeftInTx(db, ctx, e, named, hold.restoredFromAt))) {
+            if ((await madeAgainInTx(db, ctx, e, hold.restoredFromAt, named)).length === 0) {
                 throw new ConflictError('This record is not the lost one made again: it must be the same kind, about the same source, and have left ERP after the restore point.', { reason: 'ERP_LOST_EFFECT_TARGET' });
             }
             targetId = named;
@@ -213,52 +214,6 @@ async function assertNumberIsFreeInTx(db: PrismaTx, ctx: RequestContext, e: ErpL
 }
 
 /**
- * Whether a record here is the lost effect again: its kind, its source, and
- * past the step where it leaves. Another record than the lost one counts only
- * when it left after the restore point: an older one is another filing about
- * the same thing, and accepting it would let the lost one be filed again.
- */
-async function showsItLeftInTx(db: PrismaTx, ctx: RequestContext, e: ErpLostEffectRow, id: string, restoredFromAt: Date): Promise<boolean> {
-    const base = { id, tenantId: ctx.tenantId };
-    const source = e.sourceReference ?? '';
-    const itself = id === e.effectReference;
-    const left = (at: Date | null | undefined): boolean => itself || (at instanceof Date && at.getTime() > restoredFromAt.getTime());
-    switch (e.effectKind as ErpLostEffectKind) {
-        case 'FILING': {
-            const attempt = await db.erpFilingAttempt.findFirst({
-                where: { ...base, bookId: e.bookId, filingId: source, attemptStatus: { notIn: ['READY', 'NOT_SENT'] } }, select: { dispatchedAt: true, createdAt: true },
-            });
-            if (attempt) return left(attempt.dispatchedAt ?? attempt.createdAt);
-            const obligation = await db.erpFilingObligation.findFirst({
-                where: { tenantId: ctx.tenantId, id: source, bookId: e.bookId }, select: { id: true, service: true, periodLabel: true, status: true, handedOffAt: true },
-            });
-            if (!obligation) return false;
-            if (id === obligation.id) return (obligation.status === 'HANDED_OFF' || obligation.status === 'FILED') && left(obligation.handedOffAt);
-            const taxPackage = await db.erpTaxPackage.findFirst({
-                where: { ...base, bookId: e.bookId, taxService: obligation.service, periodCode: obligation.periodLabel, packageStatus: { in: ['RECEIVED', 'ACCEPTED', 'REJECTED'] } },
-                select: { receivedAt: true, approvedAt: true },
-            });
-            return taxPackage !== null && left(taxPackage.receivedAt ?? taxPackage.approvedAt);
-        }
-        case 'DECLARATION': {
-            const attempt = await db.erpDeclarationAttempt.findFirst({
-                where: { ...base, bookId: e.bookId, OR: [{ declarationId: source }, { certificateId: source }], attemptStatus: { notIn: ['READY', 'NOT_SENT'] } },
-                select: { dispatchedAt: true, createdAt: true },
-            });
-            return attempt !== null && left(attempt.dispatchedAt ?? attempt.createdAt);
-        }
-        case 'REGISTER_RECORD': {
-            const record = await db.erpEmploymentSubmission.findFirst({
-                where: { ...base, eventId: source, employment: { bookId: e.bookId }, handedOffAt: { not: null }, status: { not: 'CANCELLED' } }, select: { handedOffAt: true },
-            });
-            return record !== null && left(record.handedOffAt);
-        }
-        case 'PAYMENT_BATCH':
-        case 'SALES_DOCUMENT': return false;
-    }
-}
-
-/**
  * The item a lost payment paid must not still be owed here, or the next batch
  * pays it again. It is owed until the bank's own line is matched to it, or the
  * amount is withdrawn. A part payment counts once its own bank line was matched
@@ -269,10 +224,10 @@ async function assertNotOwedInTx(db: PrismaTx, ctx: RequestContext, e: ErpLostEf
     // Two settlements about one item take turns, so one match never settles both.
     await lockLostEffectsInTx(db, tenantId);
     const known = await db.erpBook.count({ where: { id: e.bookId, tenantId } });
-    // A book made after the restore point is made again under another id, and its items with it.
+    // A book made after the restore point is made again under another id, and its items with it. A payment only ever pays a supplier's bill.
     const where = { id: itemId, tenantId, ...(known > 0 ? { bookId: e.bookId } : {}) };
     const obligation = await db.erpPaymentObligation.findFirst({ where, select: { id: true } });
-    const item = obligation ? null : await db.erpOpenItem.findFirst({ where, select: { id: true, signedMinor: true } });
+    const item = obligation ? null : await db.erpOpenItem.findFirst({ where: { ...where, supplierId: { not: null }, signedMinor: { lt: 0 } }, select: { id: true, signedMinor: true } });
     if (!obligation && !item) {
         throw new ConflictError('What this payment paid is not in the books. Enter it again first and name it here, so it is not paid twice.', { reason: 'ERP_LOST_PAYMENT_ITEM_MISSING' });
     }

@@ -133,7 +133,7 @@ import { ErpStandingBanner } from '@/app/t/[tenantSlug]/(app)/erp/_shared/ErpSta
 import { ERP_AREAS } from '@/lib/erp/cutover/areas';
 import {
     authorityPath, cutoversPath, lostEffectPath, lostEffectsPath, releaseGatePath, RESTORE_HOLD_PATH, unsettledPath, type CutoverItem, type CutoverListWire, type CutoverWire,
-    type LostDocumentWire, type LostEffectRow, type RestoreWire, type UnsettledRow,
+    type LostDocumentWire, type LostEffectRow, type RestoreWire, type SettleChoicesWire, type UnsettledRow,
 } from '@/lib/erp/cutover/cutover-ui';
 import { evaluateErpReleaseGate, type ErpReleaseFacts } from '@/lib/erp/release-gate';
 import { ERP_RESTORE_CHECK_KINDS } from '@/lib/erp/restore-hold';
@@ -177,10 +177,13 @@ const tab = (name: RegExp) => act(async () => void fireEvent.click(screen.getByR
 
 const NOT_HELD = { held: false, hold: null, can: { settle: false, release: false } } as RestoreWire;
 const checks = (over: Partial<Record<string, string[]>> = {}) => ERP_RESTORE_CHECK_KINDS.map((kind) => ({ kind, passed: !over[kind], codes: over[kind] ?? [] }));
-function held(lastChecks: unknown = null, can = { settle: true, release: true }): RestoreWire {
+function held(lastChecks: ReturnType<typeof checks> | null = null, can = { settle: true, release: true }): RestoreWire {
     return {
         held: true, can,
-        hold: { id: 'h1', version: 4, heldAt: '2026-06-10T08:00:00.000Z', restoredFromAt: '2026-06-09T22:00:00.000Z', manifest: {}, lastCheckedAt: lastChecks ? '2026-06-10T09:00:00.000Z' : null, lastChecks, releasedAt: null },
+        hold: {
+            id: 'h1', version: 4, checksPassed: lastChecks?.every((c) => c.passed) ?? false, withheld: { effects: 0, checksFailed: 0 },
+            heldAt: '2026-06-10T08:00:00.000Z', restoredFromAt: '2026-06-09T22:00:00.000Z', manifest: {}, lastCheckedAt: lastChecks ? '2026-06-10T09:00:00.000Z' : null, lastChecks, releasedAt: null,
+        },
     } as unknown as RestoreWire;
 }
 function moves(over: Record<string, unknown> = {}): CutoverListWire {
@@ -341,8 +344,12 @@ describe('ERP on hold after a restore', () => {
         renderRestore(held(checks()));
         fetchMock.mockReturnValueOnce(refuse('ERP_RESTORE_CHECKS_FAILED')).mockReturnValueOnce(respond(200, { republishFailed: 1, republishTruncated: false }));
         await press('erp-restore-release');
+        expect(isOff('erp-restore-release-dialog-confirm')).toBe(true);
+        type('erp-restore-sign-cash', 'CASH-9');
+        expect(isOff('erp-restore-release-dialog-confirm')).toBe(true);
+        type('erp-restore-sign-stock', 'NOTES-9');
         await press('erp-restore-release-dialog-confirm');
-        expect(sent()).toEqual({ url: `${API}${RESTORE_HOLD_PATH}/release`, body: { expectedVersion: 4 } });
+        expect(sent()).toEqual({ url: `${API}${RESTORE_HOLD_PATH}/release`, body: { expectedVersion: 4, cashSignOff: 'CASH-9', stockSignOff: 'NOTES-9' } });
         expect(byId('erp-restore-release-dialog-error')).not.toBeNull();
         expect(mockMutate).toHaveBeenCalled();
         await press('erp-restore-release-dialog-confirm');
@@ -361,6 +368,38 @@ describe('ERP on hold after a restore', () => {
         fetchMock.mockReturnValue(respond(200, {}));
         await press('erp-restore-settle-confirm');
         expect(sent()).toEqual({ url: `${API}${lostEffectPath('e1', 'settle')}`, body: { settlement: 'SETTLED_OUTSIDE', expectedVersion: 3, evidenceReference: 'ACT-12' } });
+    });
+
+    it('offers what was entered again for a lost payment, and never that the payment is made again', async () => {
+        const PAID = { ...LOST, kind: 'PAYMENT_BATCH', reference: 'batch-3', sourceReference: 'P-3', documentNumber: null, can: { recover: false, settle: true } } as LostEffectRow;
+        mockSwrStore.set(lostEffectPath('e1', 'settle'), {
+            items: [{ id: 'item-1', kind: 'OPEN_ITEM', label: 'INV-44', party: 'Seller EOOD', amount: '120.00', currency: 'EUR', day: '2026-06-01' }], truncated: false, withheld: 2,
+        } as unknown as SettleChoicesWire);
+        renderRestore(held(), [PAID]);
+        await act(async () => void fireEvent.click(screen.getAllByText('batch-3')[0]));
+        await press('erp-restore-settle-open');
+        expect(screen.getByTestId('erp-restore-settle-how').textContent).not.toMatch(/Recorded again/i);
+        expect(screen.queryByTestId('erp-restore-settle-target')).toBeNull();
+        choose('erp-restore-settle-how', 'SETTLED_OUTSIDE');
+        const target = screen.getByTestId('erp-restore-settle-target');
+        expect(target.textContent).toMatch(/INV-44 · Seller EOOD · .*120\.00.* · 01 Jun 2026/);
+        expect(byId('erp-restore-settle-choices')?.textContent).toMatch(/Salary amounts are left out/);
+        type('erp-restore-settle-evidence', 'STMT-7');
+        choose('erp-restore-settle-target', 'item-1');
+        fetchMock.mockReturnValue(respond(200, {}));
+        await press('erp-restore-settle-confirm');
+        expect(sent().body).toEqual({ settlement: 'SETTLED_OUTSIDE', expectedVersion: 3, targetId: 'item-1', evidenceReference: 'STMT-7' });
+    });
+
+    it('says when there is nothing to choose yet, and settles nothing without a choice', async () => {
+        const FILED = { ...LOST, kind: 'DECLARATION', reference: 'decl-3', sourceReference: 'D-3', documentNumber: null, can: { recover: false, settle: true } } as LostEffectRow;
+        mockSwrStore.set(lostEffectPath('e1', 'settle'), { items: [], truncated: false, withheld: 0 } as unknown as SettleChoicesWire);
+        renderRestore(held(), [FILED]);
+        await act(async () => void fireEvent.click(screen.getAllByText('decl-3')[0]));
+        await press('erp-restore-settle-open');
+        choose('erp-restore-settle-how', 'RECORDED_AGAIN');
+        expect(byId('erp-restore-settle-choices')?.textContent).toMatch(/nothing to choose yet/);
+        expect(isOff('erp-restore-settle-confirm')).toBe(true);
     });
 
     it('writes a lost invoice again for the CRM sale it came from', async () => {

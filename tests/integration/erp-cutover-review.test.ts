@@ -40,7 +40,7 @@ import { NextRequest } from 'next/server';
 import { prismaTestClient } from '../helpers/db';
 import { MOVE_ACTS, MOVE_LISTS, MOVE_READS, MOVE_WORKSPACE_ACTS, seedMove, type MoveIds } from '../helpers/erp-cutover-commands';
 import {
-    CUTOVER_NOW, RESTORE_SIGN_OFF, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceContent, workspaceCounts, type CutoverPath,
+    CUTOVER_DAY, CUTOVER_NOW, RESTORE_SIGN_OFF, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceContent, workspaceCounts, type CutoverPath,
 } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
 import { rawRows } from '../helpers/erp-raw-rows';
@@ -53,6 +53,7 @@ import { getCrmInvoiceIntent, type CrmInvoiceIntentView } from '@/app-layer/usec
 import { createErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { activateErpArea } from '@/app-layer/usecases/erp/cutover/activation';
 import { answerErpCutoverItem } from '@/app-layer/usecases/erp/cutover/checklist';
+import { planErpCutover } from '@/app-layer/usecases/erp/cutover/cutovers';
 import { recordErpDrill } from '@/app-layer/usecases/erp/cutover/drills';
 import { appendErpAuthorityChangedInTx, appendErpEffectUnconfirmedInTx } from '@/app-layer/usecases/erp/cutover/events';
 import { setAsideErpMigrationRow } from '@/app-layer/usecases/erp/cutover/migration-load';
@@ -199,9 +200,11 @@ describe('ERP alone, both modules, and each one taken away', () => {
         crm = await crmBesideErp(prisma, p, customerId);
         entry = await crm.queuedEntry();
         expect(await invoice(entry.id, true)).toBe(122);
-        // Both together: a cutover that names CRM asks about it.
+        // Both together: sales never move without asking about CRM, whatever the plan said, and whether or not whoever plans works in CRM.
         await p.prove(otherBook);
-        const both = await p.plan(otherBook, { withCrm: true });
+        const unaware = { ...await p.w.ctxOf(p.w.T1, 'clerk'), heldModules: ['ERP' as const] };
+        const both = await planErpCutover(unaware, otherBook, { cutoverDay: CUTOVER_DAY, areas: ['SALES'], formerSystemLabel: 'Former books', withCrm: false, commandId: cutoverCommand() }, CUTOVER_NOW);
+        expect(both.cutover.withCrm).toBe(true);
         expect((await p.view(both.cutover.id)).items.map((i) => i.itemCode)).toEqual(expect.arrayContaining(['CRM_HANDOFF', 'CRM_DISCONNECT']));
 
         // A filing nobody knows the answer of, and an area that changed: two events accepted, not yet published.

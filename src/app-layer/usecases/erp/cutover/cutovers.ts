@@ -11,6 +11,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { dateAsDay, dayAsDate, periodOfDay } from '@/lib/erp/books';
 import { ERP_AREAS, ERP_LIVE_AREA_STATES, type ErpArea } from '@/lib/erp/cutover/areas';
 import { ERP_CUTOVER_ABANDON_CODES, ERP_CUTOVER_CLOSED_CODE, cutoverDayRefusal, mayCloseAreas, type ErpCutoverAbandonCode } from '@/lib/erp/cutover/plan';
@@ -31,7 +32,7 @@ export interface PlanErpCutoverInput {
     areas: readonly ErpArea[];
     /** Left out by a new company, which has nothing to bring over. */
     formerSystemLabel?: string | null;
-    /** CRM hands its accepted sales to this book. */
+    /** CRM hands its accepted sales to this book. Always so when sales move in a workspace that holds CRM. */
     withCrm: boolean;
     commandId: string;
 }
@@ -65,8 +66,9 @@ export async function planErpCutover(ctx: RequestContext, bookId: string, input:
     const cutoverDay = cleanDay(input.cutoverDay, 'cutoverDay');
     const areas = cleanAreas(input.areas);
     const formerSystemLabel = cleanFormerSystem(input.formerSystemLabel);
-    const withCrm = input.withCrm === true;
-    const createFingerprint = erpFingerprint([bookId, cutoverDay, areas, formerSystemLabel, withCrm, ctx.userId]);
+    const createFingerprint = erpFingerprint([bookId, cutoverDay, areas, formerSystemLabel, input.withCrm === true, ctx.userId]);
+    // Asked of the workspace, not of the person: somebody without a CRM seat plans too, and CRM could go on issuing elsewhere beside ERP.
+    const withCrm = input.withCrm === true || (areas.includes('SALES') && (await readHeldModulesById(ctx.tenantId)).includes('CRM'));
     const out = await runInTenantContext(ctx, async (db) => {
         const book = await readCutoverBookInTx(db, ctx, bookId);
         await lockTaxBook(db, book.id);

@@ -8,18 +8,25 @@
  * owed, because the next batch would pay it a second time.
  */
 import type { PrismaClient } from '@prisma/client';
+import type { RequestContext } from '@/app-layer/types';
 import type { PaymentRequest } from '@/lib/erp/payment-provider/contract';
 import { prismaTestClient } from '../helpers/db';
 import { RESTORE_SIGN_OFF } from '../helpers/erp-cutover-path';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
-import { cmd } from '../helpers/erp-bank-fixture';
+import { CODES, cmd } from '../helpers/erp-bank-fixture';
 import { payDay, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
+import { BIC, IBAN_TWO } from '../helpers/erp-payment-master-fixture';
+import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
+import { createErpPayee } from '@/app-layer/usecases/erp/payment-payees';
 import { cancelErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
 import { releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatch';
 import { recordErpPaymentNotice } from '@/app-layer/usecases/erp/payment-notices';
 import { placeErpRestoreHold, readErpRestoreStanding } from '@/app-layer/usecases/erp/restore-hold';
 import { releaseErpRestoreHold, runErpRestoreChecks } from '@/app-layer/usecases/erp/restore-checks';
 import { listErpLostEffects, settleErpLostEffect } from '@/app-layer/usecases/erp/cutover/lost-effects';
+import { listErpSettleChoices } from '@/app-layer/usecases/erp/cutover/settle-choices';
+import { createErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
+import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
 
 const mockSubmitted: PaymentRequest[] = [];
 jest.mock('@/lib/erp/payment-provider/resolve', () => {
@@ -60,6 +67,26 @@ afterAll(async () => {
 
 const PROVIDER = { channel: 'PROVIDER' as const, provider: 'SYNTHETIC' as const };
 const lineOf = (batchId: string) => prisma.erpPaymentInstruction.findFirstOrThrow({ where: { batchId } });
+const withErpKeys = (ctx: RequestContext, keys: Partial<RequestContext['appPermissions']['erp']>): RequestContext => ({
+    ...ctx, appPermissions: { ...ctx.appPermissions, erp: { ...ctx.appPermissions.erp, ...keys } },
+});
+async function customerCredit(documentRef: string, amount: string): Promise<string> {
+    const sourceId = cmd();
+    await postErpSourceEvent(await b.clerk(), b.bookId, {
+        eventId: sourceId, sourceSystem: 'TEST_SALES', documentType: 'CREDIT', sourceId, revision: 1, effectType: 'CREDIT', subledger: 'RECEIVABLE', entryDate: payDay(),
+        lines: [{ accountCode: CODES.revenue, side: 'DEBIT', amount }, { accountCode: CODES.receivable, side: 'CREDIT', amount, customerId: b.customerId, documentRef }],
+    });
+    return (await prisma.erpOpenItem.findFirstOrThrow({ where: { tenantId: w.T1, documentRef } })).id;
+}
+async function typedSalary(amount: string): Promise<string> {
+    const clerk = withErpKeys(await b.clerk(), { payroll_view: true });
+    const ledgerAccountId = (await createErpAccount(clerk, b.bookId, { code: '421', label: 'Salaries payable', nature: 'CREDIT', kind: 'POSTING', effectiveFrom: '2026-01-01' })).id;
+    const { payee } = await createErpPayee(clerk, b.bookId, { payeeKind: 'EMPLOYEE', legalName: 'Synthetic Person', iban: IBAN_TWO, bic: BIC, commandId: cmd() });
+    const made = await createErpPaymentObligation(clerk, b.bookId, {
+        obligationKind: 'PAYROLL', sourceKey: 'SAL/1', sourceRevision: 1, label: 'Salary', payeeId: payee.id, ledgerAccountId, amount, currency: 'EUR', dueDay: payDay(), commandId: cmd(),
+    });
+    return made.obligation.id;
+}
 
 test('a payment on its way is held, and a forgotten one is settled only once its item is no longer owed', async () => {
     const [bill, forgotten] = [await b.payable('IN-FLIGHT', '50.00'), await b.payable('FORGOTTEN', '70.00')];
@@ -82,7 +109,7 @@ test('a payment on its way is held, and a forgotten one is settled only once its
 
     const owner = await b.owner();
     // Somebody who reads the books, not the payments: a number, and never which kind it is.
-    const bookkeeper = { ...owner, appPermissions: { ...owner.appPermissions, erp: { ...owner.appPermissions.erp, treasury_view: false } } };
+    const bookkeeper = withErpKeys(owner, { treasury_view: false });
     const ran = await runErpRestoreChecks(bookkeeper);
     expect(ran.hold).toMatchObject({ checksPassed: false, withheld: { effects: 5, checksFailed: 1 } });
     expect(ran.hold?.lastChecks?.map((c) => c.kind)).toEqual(['DOCUMENTS', 'FILINGS', 'STOCK', 'OBJECTS']);
@@ -120,7 +147,20 @@ test('a payment on its way is held, and a forgotten one is settled only once its
 
     // The third: its bill is entered again and named, and only then settled.
     expect(await reasonOf(settleErpLostEffect(owner, third.id, outside))).toBe('ERP_LOST_PAYMENT_ITEM_MISSING');
+    expect(await listErpSettleChoices(owner, third.id)).toEqual({ items: [], truncated: false, withheld: 0 });
     const entered = await b.payable('FORGOTTEN-BILL', '30.00');
+    const credit = await customerCredit('CREDIT-1', '30.00');
+    const salary = await typedSalary('1234.56');
+    // Offered by name: the bill entered since. What a customer has to its credit is never what a payment paid.
+    const offered = await listErpSettleChoices(owner, third.id);
+    expect(offered).toEqual({
+        items: [{ id: entered, label: 'FORGOTTEN-BILL', party: 'Seller EOOD', amount: '30.00', currency: 'EUR', day: payDay() }], truncated: false, withheld: 1,
+    });
+    expect(await reasonOf(settleErpLostEffect(owner, third.id, { ...outside, targetId: credit }))).toBe('ERP_LOST_PAYMENT_ITEM_MISSING');
+    expect((await listErpSettleChoices(withErpKeys(owner, { payroll_view: true }), third.id)).items.map((c) => [c.id, c.amount])).toEqual([[entered, '30.00'], [salary, '1234.56']]);
+    // A bill of before the restore point is offered for the payment that named it, and nobody else reads any.
+    expect((await listErpSettleChoices(owner, second.id)).items.map((c) => c.id)).toEqual([entered, forgotten]);
+    expect(await reasonOf(listErpSettleChoices(bookkeeper, third.id))).toBe('status-404');
     expect(await reasonOf(settleErpLostEffect(owner, third.id, { ...outside, targetId: entered }))).toBe('ERP_LOST_PAYMENT_STILL_OWED');
     await b.matched(await b.movedOut('30.00'), [{ openItemId: entered, amount: '30.00' }]);
     expect(await settleErpLostEffect(owner, third.id, { ...outside, targetId: entered })).toMatchObject({ settledTargetId: entered });
