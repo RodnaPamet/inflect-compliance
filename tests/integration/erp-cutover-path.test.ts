@@ -79,7 +79,14 @@ it('moves all five areas, one at a time, and is over when the first month is clo
     const openTasks = () => prisma.task.count({ where: { ...T, sourceModule: 'ERP', completedAt: null, links: { some: { entityType: 'CUTOVER_ITEM' } } } });
     expect(await openTasks()).toBe(planned.open.length);
     expect((await p.view(id)).can).toMatchObject({ refresh: true, answer: true, freeze: false, sign: [], activate: [], return: [], abandon: true, close: false });
+    const now = async () => (await listErpCutovers(p.clerk, { bookId })).areas;
     expect((await listErpCutovers(p.clerk, { bookId })).freeAreas).toEqual([]);
+    expect(await now()).toEqual(ERP_AREAS.map((area) => ({ area, state: 'PLANNED', nativeFrom: null, cutoverId: id })));
+    // What a line may be answered with is what the answer itself accepts.
+    const lines = (await p.view(id)).items;
+    const marks = (code: string) => lines.filter((i) => i.itemCode === code).map((i) => [i.system, i.mayBeNotNeeded])[0];
+    expect([marks('EFFECTS_SETTLED'), marks('DEADLINE_OWNER'), marks('NUMBERS_CONTINUE')].map((m) => m?.[0])).toEqual([true, false, false]);
+    for (const line of lines.filter((i) => i.system)) expect(line.mayBeNotNeeded).toBe(false);
     await p.prove(bookId);
     await p.answerAll(id);
     await p.drain();
@@ -107,6 +114,8 @@ it('moves all five areas, one at a time, and is over when the first month is clo
         for (const other of ERP_AREAS) expect(await reasonOf(act(bookId, other))).toBe(started.includes(other) ? 'resolved' : 'ERP_CUTOVER_FROZEN');
     }
     expect((await activate(id, 'SALES')).replayed).toBe(true);
+    expect(await now()).toEqual(ERP_AREAS.map((area) => ({ area, state: 'NATIVE', nativeFrom: CUTOVER_DAY, cutoverId: id })));
+    expect((await listErpCutovers(p.clerk)).areas).toEqual([]);
     expect(await prisma.erpNumberFloor.findMany({ where: { bookId }, select: { floorNumber: true, floorCause: true, causeId: true } })).toEqual([{ floorNumber: 120, floorCause: 'CUTOVER', causeId: id }]);
     expect((await prisma.erpIssuerRoute.findMany({ where: { bookId }, orderBy: { revision: 'asc' } })).map((r) => [r.issuer, r.effectiveFrom.toISOString().slice(0, 10)])).toEqual([['EXTERNAL_HANDOFF', '2026-05-01'], ['NATIVE_ERP', CUTOVER_DAY]]);
     expect(await grcReads()).toEqual(grc);

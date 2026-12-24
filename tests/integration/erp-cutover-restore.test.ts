@@ -37,6 +37,7 @@ import { releaseCrmRestoreHold, runCrmRestoreChecks } from '@/app-layer/usecases
 import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { assertErpEffectsOpenInTx } from '@/app-layer/usecases/erp/cutover/authority';
 import { listErpLostEffects, recordErpLostEffect, settleErpLostEffect } from '@/app-layer/usecases/erp/cutover/lost-effects';
+import { readErpLostDocument } from '@/app-layer/usecases/erp/cutover/lost-document';
 import { recoverErpSalesDocument, voidErpNumberTakenAfterRestore } from '@/app-layer/usecases/erp/cutover/recover-document';
 import { postErpSalesDocument } from '@/app-layer/usecases/erp/document-posting';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
@@ -45,6 +46,7 @@ import { mapErpCrmRecord } from '@/app-layer/usecases/erp/record-mappings';
 import { releaseErpRestoreHold, runErpRestoreChecks } from '@/app-layer/usecases/erp/restore-checks';
 import { placeErpRestoreHold, readErpRestoreStanding } from '@/app-layer/usecases/erp/restore-hold';
 import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/routing';
+import { readErpStanding } from '@/app-layer/usecases/erp/standing';
 import { issueErpSalesInvoice, voidErpSalesDocument, type ErpSalesDocumentView } from '@/app-layer/usecases/erp/sales-documents';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -247,6 +249,7 @@ test('an invoice issued after the restore point comes back as itself, with ERP a
     ]);
     const othersBefore = await others();
     const restoredFromAt = new Date();
+    expect(await readErpStanding(await clerk())).toEqual({ rehearsal: false, held: false });
 
     // The lost timeline: ERP issues 42 for the CRM request, and CRM finance names it.
     const c = await clerk();
@@ -288,6 +291,11 @@ test('an invoice issued after the restore point comes back as itself, with ERP a
     expect(alone.heldModules).not.toContain('CRM');
     const [effect] = (await listErpLostEffects(alone, { state: 'OPEN' })).items;
     expect(effect).toMatchObject({ kind: 'SALES_DOCUMENT', reference: lost.id, sourceReference: entry.id, documentNumber: 42, version: 1, can: { recover: true, settle: true } });
+    expect(await readErpStanding(alone)).toEqual({ rehearsal: false, held: true });
+    // What a person needs to write it again, and what is not back yet.
+    expect(await readErpLostDocument(alone, effect.id)).toMatchObject({
+        named: true, documentKind: 'INVOICE', voidCode: null, grossMinor: lost.grossMinor, onlyVoidLost: false, taken: null, awaitsPosting: false, mayPost: true, sources: [], crmCustomers: [], invoice: null,
+    });
     const failed = await runErpRestoreChecks(alone);
     expect(failed.hold?.lastChecks?.map((k) => [k.kind, k.passed])).toEqual([
         ['DOCUMENTS', false], ['PAYMENTS', true], ['FILINGS', true], ['PAYROLL', true], ['STOCK', true], ['OBJECTS', true],
@@ -302,6 +310,9 @@ test('an invoice issued after the restore point comes back as itself, with ERP a
     };
     expect(await reasonOf(recoverErpSalesDocument(alone, effect.id, input))).toBe('ERP_RESTORE_SOURCE_MISSING');
     const again = await routed(await clerk(), entry.id, true);
+    expect(await readErpLostDocument(alone, effect.id)).toMatchObject({
+        sources: [{ id: again.id, documentDay: DAY, currency: 'EUR', grossMinor: lost.grossMinor, fromCrm: true }], crmCustomers: [{ crmAccountId, customerId, legalName: 'Buyer OOD' }],
+    });
     // Issuing it once more is refused: the customer has it already.
     expect(['ERP_EFFECT_LOST_IN_RESTORE', 'MODULE_DISPATCH_HELD']).toContain(await reasonOf(issueErpSalesInvoice(await clerk(), sale(again.id, cmd(), true))));
     const document = { ...input.document, routedSourceId: again.id };
@@ -381,6 +392,9 @@ test('a number given to another document after the restore is voided, and the lo
     const source = await routed(await clerk(), 'SO-11');
     const document = { kind: 'INVOICE' as const, routedSourceId: source.id, lines: LINES, customerId, dueDay: '2026-03-10', paymentChannel: 'BANK_TRANSFER' as const };
     expect(await reasonOf(recoverErpSalesDocument(o, effect.id, { expectedVersion: 1, document, posting: ACCOUNTS }))).toBe('ERP_RESTORE_NUMBER_TAKEN');
+    expect(await readErpLostDocument(o, effect.id)).toMatchObject({
+        onlyVoidLost: false, taken: { id: taken.doc.id, documentNumber: taken.doc.documentNumber, status: 'ISSUED', version: taken.doc.version, posted: false }, sources: [{ id: source.id, fromCrm: false }], crmCustomers: [],
+    });
     const outside = { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE' as const, evidenceReference: 'CUST-7' };
     expect(await reasonOf(settleErpLostEffect(o, effect.id, outside))).toBe('ERP_RESTORE_NUMBER_TAKEN');
     expect(await voidErpNumberTakenAfterRestore(o, effect.id, { expectedVersion: taken.doc.version })).toMatchObject({ id: taken.doc.id, status: 'VOIDED', voidCode: 'DUPLICATE' });
@@ -413,6 +427,7 @@ test('a void the restore undid is made again, and a number nobody explains keeps
 
     const o = await owner();
     const [effect] = (await listErpLostEffects(o, { state: 'OPEN' })).items;
+    expect(await readErpLostDocument(o, effect.id)).toMatchObject({ named: true, voidCode: 'DUPLICATE', onlyVoidLost: true, taken: null });
     expect(await recoverErpSalesDocument(o, effect.id, { expectedVersion: 1 })).toMatchObject({ document: { id: voided.doc.id, status: 'VOIDED', voidCode: 'DUPLICATE' }, journals: [] });
 
     // The manifest left one out: its number says so.
@@ -423,9 +438,14 @@ test('a void the restore undid is made again, and a number nobody explains keeps
     expect(await reasonOf(recordErpLostEffect(o, effectOf(voided.doc, 'SO-20')))).toBe('ERP_LOST_EFFECT_LISTED');
     const added = await recordErpLostEffect(o, found);
     const source = await routed(await clerk(), 'SO-21');
-    const back = await recoverErpSalesDocument(o, added.id, {
-        expectedVersion: 1, posting: ACCOUNTS, document: { kind: 'INVOICE', routedSourceId: source.id, lines: LINES, customerId, dueDay: '2026-03-10', paymentChannel: 'BANK_TRANSFER' },
-    });
+    // The operator's list never named it, so a person says what it was. Written again with
+    // an account that is not there, it waits for its posting, and the accounts alone finish it.
+    expect(await readErpLostDocument(o, added.id)).toMatchObject({ named: false, documentKind: null, grossMinor: null, awaitsPosting: false });
+    const document = { kind: 'INVOICE' as const, routedSourceId: source.id, lines: LINES, customerId, dueDay: '2026-03-10', paymentChannel: 'BANK_TRANSFER' as const };
+    expect(await reasonOf(recoverErpSalesDocument(o, added.id, { expectedVersion: 1, document, posting: { ...ACCOUNTS, revenueAccount: '799' } }))).not.toBe('resolved');
+    expect(await readErpLostDocument(o, added.id)).toMatchObject({ awaitsPosting: true, taken: null, effect: { settlement: 'RECORDED_AGAIN' } });
+    const back = await recoverErpSalesDocument(o, added.id, { expectedVersion: 1, posting: ACCOUNTS });
+    expect((await readErpLostDocument(o, added.id)).awaitsPosting).toBe(false);
     expect(back.document).toMatchObject({ id: next.doc.id, number: highest });
     expect(await journalsOf(next.doc.id)).toBe(1);
     expect((await released(o)).held).toBe(false);
@@ -442,6 +462,10 @@ test('another workspace, a workspace without ERP and a caller who is no person r
     const [settled] = (await listErpLostEffects(await owner())).items;
     expect(await reasonOf(settleErpLostEffect(other, settled.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'X-1' }))).toBe('status-404');
     expect(await reasonOf(readErpRestoreStanding(await w.ctxOf(w.T3, 'owner3')))).not.toBe('resolved');
+    // Above the pages: nothing for a workspace without ERP, no hold of a neighbour, no foreign effect.
+    expect(await readErpStanding(await w.ctxOf(w.T3, 'owner3'))).toBeNull();
+    expect(await readErpStanding(other)).toEqual({ rehearsal: false, held: false });
+    expect(await reasonOf(readErpLostDocument(other, settled.id))).toBe('status-404');
     const o = await owner();
     expect(await reasonOf(released({ ...o, apiKeyId: 'key-1' }))).not.toBe('resolved');
     expect(await reasonOf(releaseErpRestoreHold(o, { expectedVersion: 99 }, { republish }))).toBe('ERP_STALE_VERSION');
