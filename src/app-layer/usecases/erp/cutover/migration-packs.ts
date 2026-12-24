@@ -15,14 +15,14 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import {
-    MIGRATION_CONTRACT, MIGRATION_CURRENCIES, MIGRATION_KINDS, MIGRATION_ROWS_MAX, MIGRATION_STAGE_MAX, isSourceId, readMigrationContent,
+    MIGRATION_CONTRACT, MIGRATION_CURRENCIES, MIGRATION_KINDS, MIGRATION_ROWS_MAX, MIGRATION_STAGE_MAX, MIGRATION_WITHDRAW_CODES, isSourceId, readMigrationContent,
     type MigrationKind, type RowProblem,
 } from '@/lib/erp/cutover/migration';
 import { normaliseAccountCode } from '@/lib/erp/ledger';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isUnique } from '../bank-accounts';
 import { assertPayrollView } from '../hr/policy';
-import { assertErp, assertErpBankPerson, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
+import { assertErp, assertErpBankPerson, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpRecordId } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import {
     PACK_TX, buildManifestInTx, contentText, countRows, packSelect, packStatusRefusal, partSelect, readPack, readParts, rowHashOf,
@@ -32,8 +32,6 @@ import { mayReadMigrationKind, packView } from './migration-view';
 import { assetCommandId } from './migration-kinds/assets';
 import { readPackActivations } from './migration-kinds/stock';
 import { refreshPackInTx } from './migration-refresh';
-
-export const MIGRATION_WITHDRAW_CODES = ['SOURCE_CHANGED', 'ROWS_WRONG', 'STARTED_BY_MISTAKE', 'LOAD_REFUSED'] as const;
 
 const audit = (event: string, extra: Record<string, unknown>) => ({ category: 'custom' as const, event, ...extra });
 
@@ -203,7 +201,8 @@ function cleanSettings(input: MigrationSettingsInput): PackSettings {
 
 /** What would be signed now, its hash, and everything that stands in the way. */
 export async function previewErpMigrationManifest(ctx: RequestContext, packId: string, input: MigrationSettingsInput = {}) {
-    await assertErp(ctx, 'accounting_manage', 'ErpMigrationPack', packId);
+    // Whoever signs has to read what they sign, so either key opens it.
+    await assertErp(ctx, holdsErpKey(ctx, 'accounting_approve') ? 'accounting_approve' : 'accounting_manage', 'ErpMigrationPack', packId);
     const settings = cleanSettings(input);
     return runInTenantContext(ctx, async (db) => {
         const pack = await readPack(db, ctx, packId);
@@ -356,6 +355,15 @@ export async function listErpMigrationPacks(ctx: RequestContext, bookId: string)
     });
 }
 
+/** The rows whose asset was neither rejected nor withdrawn. Such a row is not set aside. */
+async function standingAssets(db: PrismaTx, ctx: RequestContext, bookId: string, rowIds: readonly string[]): Promise<Set<string>> {
+    const rowOf = new Map(rowIds.map((id) => [assetCommandId(id), id]));
+    const assets = await db.fixedAsset.findMany({
+        where: { tenantId: ctx.tenantId, bookId, commandId: { in: [...rowOf.keys()] }, assetStatus: { notIn: ['REJECTED', 'WITHDRAWN'] } }, select: { commandId: true }, take: rowIds.length + 1,
+    });
+    return new Set(assets.flatMap((a) => rowOf.get(a.commandId ?? '') ?? []));
+}
+
 export interface MigrationRowQuery { rowKind: string; rowStatus?: string; afterLine?: number; limit?: number }
 
 /** One kind's rows a page at a time. Pay, bank and leave content is withheld, and says so, without its key. */
@@ -379,10 +387,13 @@ export async function listErpMigrationRows(ctx: RequestContext, packId: string, 
             },
         });
         const page = rows.slice(0, take);
+        const standing = rowKind === 'ASSETS' ? await standingAssets(db, ctx, pack.bookId, page.map((r) => r.id)) : new Set<string>();
         return {
             contentShown: shown, nextAfterLine: rows.length > take ? page[page.length - 1].lineNo : null,
             rows: page.map(({ migrationContent, sourceId, ...r }) => ({
                 ...r, sourceId: shown ? sourceId : null, content: shown && typeof migrationContent === 'string' ? JSON.parse(migrationContent) as Record<string, unknown> : null,
+                /** By its state. Whether this caller may, and in this pack, is the pack's `can.setAsideKinds`. */
+                mayBeSetAside: (r.rowStatus === 'HELD' || (rowKind === 'ASSETS' && r.rowStatus === 'LOADED')) && !standing.has(r.id),
             })),
         };
     });
