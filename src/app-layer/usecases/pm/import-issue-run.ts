@@ -67,7 +67,6 @@ import {
     PLAN_PAGE,
     predictPage,
     readAllStaged,
-    REFUSAL_CODES,
     sha256,
     sourceOf,
     type Catalogue,
