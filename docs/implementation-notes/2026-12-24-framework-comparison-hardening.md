@@ -22,6 +22,12 @@ Traceability sheet and "Compare with another framework".
 5. Smaller: the cut banner called "Not reached" a lower bound when it is an upper one;
    a failed inherited-reach computation left no trace; the sheet's "Broader" sat on the
    narrower requirement; the picker span for good when its list failed.
+6. **`nis2-to-iso27001` read three NIS2 codes wrongly**, found in review once item 2
+   put it in front of users. It took `NIS2-AS` for asset security, `NIS2-CH` for
+   cryptography and hashing and `NIS2-CR` for cyber resilience. The library says
+   security assessment, cyber hygiene and training, and cryptography. So the training
+   article reached 8.24 Use of cryptography, and the cryptography article reached
+   malware and vulnerability management.
 
 ## Design
 
@@ -50,20 +56,36 @@ part-of step is composed too, so DORA overlapping incident reporting as a whole 
 "Review needed" on each of the three notification articles rather than a claim about
 each. Five articles have no library row and stay unreached.
 
+**`nis2-to-iso27001` version 3** gives each of the three rows the controls it is about,
+and moves the edges they held to the row whose library text names the subject. The
+ISO 27001 library already relates its controls to these rows, and agrees on 8.24, 6.3,
+8.15, 8.8, 5.12 and 8.7.
+
+| Control | Was reached from | Now reached from |
+|---|---|---|
+| 8.24 Use of cryptography | `NIS2-CH`, Art.21(2)(g) | `NIS2-CR`, Art.21(2)(h) |
+| 6.3 Awareness and training | `NIS2-HR` as an overlap | `NIS2-CH` as an overlap; `NIS2-HR` as related |
+| 8.15 Logging | nothing directly | `NIS2-AS`, Art.21(2)(f), as related |
+| 5.9 Inventory of assets | `NIS2-AS` | `NIS2-HR`, Art.21(2)(i), which names asset management |
+| 5.12 Classification | `NIS2-AS` as an overlap | `NIS2-RM`, Art.21(2)(a), as related |
+| 8.8 Technical vulnerabilities | `NIS2-CR` | `NIS2-SD`, Art.21(2)(e), which names vulnerability handling |
+| 8.7 Malware | `NIS2-CR` | `NIS2-RM`, Art.21(2)(a), as related |
+
 ## How far the shipped figures move
 
-Computed over the 1,671 shipped edges at depth 3.
+Computed over the 1,673 shipped edges at depth 3, with version 3 of
+`nis2-to-iso27001` on both sides, so the columns differ by the composition alone.
 
 | Figure | Before | After |
 |---|---|---|
-| Trace findings, in all | 24,856 | 24,856 |
-| … at Overlapping or stronger | 6,529 | 872 |
+| Trace findings, in all | 24,911 | 24,911 |
+| … at Overlapping or stronger | 6,504 | 871 |
 | Library-row comparisons (167 pairs with reach): reached | 21 | 21 |
-| … partially reached | 1,629 | 499 |
-| … review needed | 1,260 | 2,390 |
-| … not reached | 2,064 | 2,064 |
+| … partially reached | 1,625 | 498 |
+| … review needed | 1,267 | 2,394 |
+| … not reached | 2,061 | 2,061 |
 
-Composition alone moves 1,130 requirements from "Partially reached" to "Review needed"
+Composition moves 1,127 requirements from "Partially reached" to "Review needed"
 and none into or out of "Not reached". A direct mapping never moves.
 
 From the rows a user can open, what they saw was "all not reached"; now, for example:
@@ -76,7 +98,7 @@ From the rows a user can open, what they saw was "all not reached"; now, for exa
 | DORA → ISO 27001 | 93 | 1 | 10 | 22 | 60 |
 | DORA → NIS2 | 20 | 0 | 6 | 6 | 8 |
 | SOC 2 → AIUC-1 | 50 | 0 | 16 | 29 | 5 |
-| NIS2 → ISO 27001 | 93 | 2 | 13 | 18 | 60 |
+| NIS2 → ISO 27001 | 93 | 2 | 12 | 19 | 60 |
 
 ## What the composition reaches
 
@@ -93,6 +115,7 @@ that.
 |---|---|
 | `src/app-layer/domain/requirement-mapping.types.ts` | `composeMappingStrengths` |
 | `src/app-layer/domain/mapping-report-alignment.ts` | New: NIS2 article → library row |
+| `src/data/libraries/mappings/nis2-to-iso27001.yaml` | Version 3: three rows read as the library defines them |
 | `src/app-layer/services/mapping-resolution.ts` | Composed strength, two starts per node, a bounded depth probe |
 | `src/app-layer/services/mapping-report-sources.ts` | New: the rows a report's walk starts from |
 | `src/app-layer/services/cross-framework-traceability.ts` | `analyzeGaps` reports own codes, route depth, NIS2 targets |
@@ -117,12 +140,23 @@ that.
 - **A failure is not a cut.** `InheritedReachSummary.failed` stands beside `truncatedBy`,
   with its own notice: the cut banners name a limit, and a failure hit none. The log
   line carries the error's class and code, never its message.
+- **Art.21(2)(f) reaches only 8.15, as related.** The controls closest to it, 5.35
+  (independent review) and 5.36 (compliance with policies), have no row in the ISO 27001
+  library, so a mapping set cannot name them: the importer drops such an entry, and
+  `mapping-targets-exist` counts it. `coso-to-iso27001.yaml` records the same limit.
+  Adding the two controls to the library is a change of its own, because a library
+  version notifies tenants.
 - **Inherited coverage of NIS2 is unchanged.** It has the same missing join, but it
   counts a tenant's controls, and this package leaves everything that counts coverage
   alone.
 
 ## Risk and rollback
 
-Read-only code: no schema, permission, audit or stored-data change. The visible risk is
-that fewer rows read "Partially reached" than last week; that is the correction. Rolling
-back is reverting the commit; nothing it wrote needs undoing.
+Read-only code: no schema, permission or audit change. The visible risk is that fewer
+rows read "Partially reached" than last week; that is the correction.
+
+The mapping set is the one stored change. The next library sync imports version 3,
+adds its seven new edges and retires the five it no longer names (`validTo` set, rows
+kept), as `importMappingSet` does for any set. Rolling back is reverting the commits:
+the sync after that imports version 2 again, revives its rows and retires version 3's.
+Nothing needs undoing by hand.

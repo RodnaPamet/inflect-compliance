@@ -284,7 +284,7 @@ directory rather than editing rows by hand.
 | `ISO42001-2023` | `EU-AI-ACT-2024` | `iso-42001-to-eu-ai-act.yaml` | 15 |
 | `ISO42001-2023` | `IMDA-MGF-2026` | `iso-42001-to-imda-mgf.yaml` | 47 |
 | `ISO42001-2023` | `OWASP-ASI-TOP10` | `iso-42001-to-owasp-agentic.yaml` | 38 |
-| `NIS2-2022` | `ISO27001-2022` | `nis2-to-iso27001.yaml` | 22 |
+| `NIS2-2022` | `ISO27001-2022` | `nis2-to-iso27001.yaml` | 24 |
 | `NIST-CSF-2.0` | `SOC2-2017` | `nist-csf-to-soc2.yaml` | 15 |
 | `NIST-PF-1.0` | `ISO27001-2022` | `nist-privacy-framework-to-iso27001.yaml` | 16 |
 | `NIST-PF-1.0` | `NIST-CSF-2.0` | `nist-privacy-framework-to-nist-csf.yaml` | 17 |

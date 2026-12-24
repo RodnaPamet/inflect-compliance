@@ -18,6 +18,7 @@ import * as yaml from 'js-yaml';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { loadLibrary, parseLibraryFile } from '@/app-layer/libraries';
+import { alignedLibraryRow, NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
 import { performGapAnalysis } from '@/app-layer/usecases/gap-analysis';
 import { MAPPING_WALK_MAX_DEPTH } from '@/lib/mapping-report-bounds';
 
@@ -180,6 +181,39 @@ describe('comparing shipped frameworks from the row a user can open', () => {
         expect(['Art.24(1)', 'Art.25', 'Art.28(1)', 'Art.29(1)', 'Art.7(1)'].map((c) => status.get(c))).toEqual(
             Array(5).fill('NOT_COVERED'),
         );
+    });
+
+    it('a NIS2 article maps directly to the controls its own text is about', async () => {
+        // `nis2-to-iso27001` read NIS2-AS, NIS2-CH and NIS2-CR from their letters
+        // (asset security, cryptography and hashing, cyber resilience), so the
+        // training article reached cryptography, and the cryptography article
+        // reached malware and vulnerability management.
+        const direct = (article: string) => {
+            const row = alignedLibraryRow(NIS2_FAMILY_URN, article)?.code;
+            return mappings
+                .filter((m) => m.sourceRequirementId === `NIS2-2022|${row}`)
+                .map((m) => m.targetRequirement.code)
+                .sort();
+        };
+        expect(direct('Art.21(2)(f)')).toEqual(['A.8.15']);
+        expect(direct('Art.21(2)(g)')).toEqual(['A.6.3']);
+        expect(direct('Art.21(2)(h)')).toEqual(['A.8.24']);
+
+        // And as the page reports it: the article named beside each control.
+        const { entries } = await compare('NIS2', 'ISO27001');
+        const from = Object.fromEntries(entries.map((e) => [
+            e.targetRequirement.requirementCode,
+            e.bestSource?.isDirect ? `${e.bestSource.requirementCode} ${e.status}` : null,
+        ]));
+        expect(from).toMatchObject({
+            '8.24': 'Art.21(2)(h) PARTIALLY_COVERED',
+            '6.3': 'Art.21(2)(g) PARTIALLY_COVERED',
+            '8.15': 'Art.21(2)(f) REVIEW_NEEDED',
+            '5.9': 'Art.21(2)(i) PARTIALLY_COVERED',
+            '8.8': 'Art.21(2)(e) PARTIALLY_COVERED',
+            '5.12': 'Art.21(2)(a) REVIEW_NEEDED',
+            '8.7': 'Art.21(2)(a) REVIEW_NEEDED',
+        });
     });
 
     it('a route made of overlaps alone reads Related, not partially reached', async () => {
