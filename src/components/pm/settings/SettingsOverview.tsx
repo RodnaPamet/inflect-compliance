@@ -12,11 +12,11 @@
  * with A37d, Chat with A38d, Equipment library with A34c, Electrical design with
  * A34e.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { TextLink } from '@/components/ui/text-link';
 import { PageHeader, type PageHeaderBack } from '@/components/layout/PageHeader';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -104,9 +104,9 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
                                         {counts[key] === 0 ? t('sections.countNone') : t('sections.count', { count: counts[key] ?? 0 })}
                                     </p>
                                 )}
-                                <Link href={tenantHref(SECTION_PATH[key])} className="text-sm text-content-emphasis underline">
+                                <TextLink href={tenantHref(SECTION_PATH[key])} tone="underline" className="text-sm text-content-emphasis">
                                     {t(`sections.${key}.open`)}
-                                </Link>
+                                </TextLink>
                             </Card>
                         </li>
                     ))}
