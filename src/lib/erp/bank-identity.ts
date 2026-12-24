@@ -27,8 +27,6 @@
  * @module lib/erp/bank-identity
  */
 
-import { daysBetween } from './open-items';
-
 export type BankSource = 'FILE' | 'FEED';
 
 /** How far apart two origins may book one transaction, in days. */
