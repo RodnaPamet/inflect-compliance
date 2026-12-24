@@ -796,7 +796,8 @@ jobs:
         # files now. On that day's 18 full runs a shard took 16 to 33 minutes:
         # the same shard is about 1.4 times slower on some hosted runners, and
         # those runs ended two minutes under this job's 35. Shard 3/7 passed it
-        # twice (#6751 and #6752, each in the merge queue with no red test).
+        # three times (#6751 once, #6752 twice, always in the merge queue and with
+        # no red test).
         # From the measured time of each file, the longest of eight shards does
         # 23 minutes of tests where the longest of seven does 28.
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
