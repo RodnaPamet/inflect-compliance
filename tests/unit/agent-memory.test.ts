@@ -14,12 +14,15 @@ const mockDb = {
     tenantSecuritySettings: { findUnique: jest.fn() },
     registeredAgent: { findFirst: jest.fn() },
     agentMemory: {
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
         create: jest.fn(),
         updateMany: jest.fn(),
         deleteMany: jest.fn(),
     },
+    $executeRawUnsafe: jest.fn(),
+    $queryRaw: jest.fn(),
 };
 
 jest.mock('@/lib/db-context', () => ({
@@ -94,6 +97,8 @@ const provider: EmbeddingProvider = {
 };
 const embedder = jest.fn(() => ({ ok: true as const, provider }));
 const OPTS = { now: NOW, embedder };
+/** The revision the stub's vectors carry. */
+const REV = `stub-feature-hash@1@${DIMS}`;
 
 let created = 0;
 beforeEach(() => {
@@ -101,6 +106,9 @@ beforeEach(() => {
     created = 0;
     mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({ aiResidency: 'EXTERNAL' });
     mockDb.registeredAgent.findFirst.mockResolvedValue({ id: AGENT, name: 'Evidence helper', status: 'ACTIVE' });
+    mockDb.$executeRawUnsafe.mockResolvedValue(1);
+    mockDb.$queryRaw.mockResolvedValue([]);
+    mockDb.agentMemory.findFirst.mockResolvedValue(null);
     mockDb.agentMemory.findMany.mockResolvedValue([]);
     mockDb.agentMemory.count.mockResolvedValue(0);
     mockDb.agentMemory.updateMany.mockImplementation(async (args: { where: { id: { in: string[] } } }) => ({
@@ -122,6 +130,7 @@ describe('who may write a memory', () => {
             sourceRunId: 'run-1',
             category: 'FACT',
             guardVerdict: 'CLEAN',
+            guardRuleIds: [],
             embeddingDims: DIMS,
             embeddingRevision: `stub-feature-hash@1@${DIMS}`,
             memoryEmbedding: JSON.stringify(stubVector('Evidence goes to the GRC folder.', DIMS)),
@@ -152,11 +161,13 @@ describe('who may write a memory', () => {
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
     });
 
-    it('a strict schema: an unknown member, a personal category or a flagged verdict is a 400', async () => {
+    it('a strict schema: an unknown member, a personal category or any verdict but CLEAN is a 400', async () => {
         for (const bad of [
             input([item('a fact', { extra: 1 })]),
             input([item('a fact', { category: 'HEALTH' })]),
             input([item('a fact', { guardVerdict: 'FLAGGED' })]),
+            input([item('a fact', { guardVerdict: 'REDACTED' })]),
+            input([item('a fact', { guardRuleIds: ['pii.email'] })]),
             // The caller hands text only: a vector or a revision of its own is refused.
             input([item('a fact', { embedding: [1, 2, 3] })]),
             { ...input([item('a fact')]), embeddingRevision: 'mine@3' } as WriteExtractedMemoriesInput,
@@ -185,7 +196,7 @@ describe('what the write decides before it writes', () => {
 
     it('a fact the agent already holds live is a DUPLICATE and writes nothing', async () => {
         const digest = agentMemoryDigest('tenant-1', 'Evidence goes to the GRC folder.');
-        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, expiresAt: LATER }]);
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, embeddingRevision: REV, expiresAt: LATER }]);
         const res = await writeExtractedMemories(runCtx(), input([item('evidence  goes to the GRC FOLDER.')]), OPTS);
         expect(res.results).toEqual([{ outcome: 'DUPLICATE', memoryId: 'held' }]);
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
@@ -194,7 +205,7 @@ describe('what the write decides before it writes', () => {
 
     it('a repeated fact never retires the memory it names', async () => {
         const digest = agentMemoryDigest('tenant-1', 'same fact');
-        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, expiresAt: LATER }]);
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, embeddingRevision: REV, expiresAt: LATER }]);
         const res = await writeExtractedMemories(runCtx(), input([item('same fact', { supersedesId: 'other' })]), OPTS);
         expect(res.results).toEqual([{ outcome: 'DUPLICATE', memoryId: 'held' }]);
         expect(mockDb.agentMemory.updateMany).not.toHaveBeenCalled();
@@ -211,7 +222,7 @@ describe('what the write decides before it writes', () => {
 
     it('an expired row with the same fact is superseded first, so the fact is learned again', async () => {
         const digest = agentMemoryDigest('tenant-1', 'old fact');
-        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, expiresAt: EARLIER }]);
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, embeddingRevision: REV, expiresAt: EARLIER }]);
         const res = await writeExtractedMemories(runCtx(), input([item('old fact')]), OPTS);
         expect(res.results).toEqual([{ outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: 'stale' }]);
         const stamp = mockDb.agentMemory.updateMany.mock.calls[0][0];
@@ -223,12 +234,39 @@ describe('what the write decides before it writes', () => {
         );
     });
 
-    it('a memory to replace must be a current memory of the same agent', async () => {
+    it('a fact whose memory to replace is gone is a plain addition, and the other facts are kept', async () => {
         mockDb.agentMemory.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-        expect(
-            await refusal(writeExtractedMemories(runCtx(), input([item('new fact', { supersedesId: 'gone' })]), OPTS)),
-        ).toEqual({ status: 409, reason: 'SUPERSEDED_TARGET_GONE' });
-        expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+        const res = await writeExtractedMemories(
+            runCtx(),
+            input([item('new fact', { supersedesId: 'gone' }), item('another fact')]),
+            OPTS,
+        );
+        expect(res.results).toEqual([
+            { outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: null },
+            { outcome: 'WRITTEN', memoryId: 'mem-2', supersededId: null },
+        ]);
+        // Asked for as a CURRENT memory of this agent, and nothing is stamped.
+        expect(mockDb.agentMemory.findMany.mock.calls[1][0].where).toEqual({
+            tenantId: 'tenant-1',
+            agentId: AGENT,
+            supersededAt: null,
+            id: { in: ['gone'] },
+        });
+        expect(mockDb.agentMemory.create.mock.calls[0][0].data.supersedesId).toBeNull();
+        expect(mockDb.agentMemory.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a live row of another embedding revision is superseded, so the fact can be recalled again', async () => {
+        const digest = agentMemoryDigest('tenant-1', 'known fact');
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([
+            { id: 'old-model', textDigest: digest, embeddingRevision: 'another-model@64', expiresAt: LATER },
+        ]);
+        mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE);
+        // Full, but the row it retires is live, so the live set does not grow.
+        const res = await writeExtractedMemories(runCtx(), input([item('known fact')]), OPTS);
+        expect(res.results).toEqual([{ outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: 'old-model' }]);
+        expect(mockDb.agentMemory.updateMany.mock.calls[0][0].where.id).toEqual({ in: ['old-model'] });
+        expect(mockDb.agentMemory.create.mock.calls[0][0].data.embeddingRevision).toBe(REV);
     });
 
     it('a replacement stamps its target and names it', async () => {
@@ -240,7 +278,7 @@ describe('what the write decides before it writes', () => {
         expect(mockDb.agentMemory.create.mock.calls[0][0].data.supersedesId).toBe('target');
     });
 
-    it('a full memory refuses the whole write', async () => {
+    it('a full memory refuses a write that could store nothing', async () => {
         mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE);
         expect(await refusal(writeExtractedMemories(runCtx(), input([item('a'), item('b')]), OPTS))).toEqual({
             status: 409,
@@ -249,15 +287,92 @@ describe('what the write decides before it writes', () => {
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
     });
 
+    it('a full memory writes the correction and leaves out the additions, counted', async () => {
+        const digest = agentMemoryDigest('tenant-1', 'expired fact');
+        mockDb.agentMemory.findMany
+            .mockResolvedValueOnce([{ id: 'stale', textDigest: digest, embeddingRevision: REV, expiresAt: EARLIER }])
+            .mockResolvedValueOnce([{ id: 'target', expiresAt: LATER }]);
+        mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE);
+        const res = await writeExtractedMemories(
+            runCtx(),
+            input([
+                item('an addition'),
+                item('expired fact'),
+                item('the correction', { supersedesId: 'target' }),
+                // A second replacement of the same memory retires nothing more.
+                item('another correction', { supersedesId: 'target' }),
+                item('AN  addition'),
+            ]),
+            OPTS,
+        );
+        expect(res).toEqual({
+            results: [{ outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: 'target' }],
+            written: 1,
+            duplicates: 0,
+            leftOutFull: 4,
+        });
+        expect(mockDb.agentMemory.create).toHaveBeenCalledTimes(1);
+        // The expired row's fact was left out, so the row is not stamped.
+        expect(mockDb.agentMemory.updateMany.mock.calls[0][0].where.id).toEqual({ in: ['target'] });
+        expect(mockLogEvent.mock.calls[0][2].detailsJson.after).toMatchObject({ written: 1, duplicates: 0, leftOutFull: 4 });
+    });
+
+    it('below the limit the additions fill the free places in order', async () => {
+        mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE - 1);
+        const res = await writeExtractedMemories(runCtx(), input([item('first'), item('second')]), OPTS);
+        expect(res).toMatchObject({ written: 1, duplicates: 0, leftOutFull: 1 });
+        expect(mockDb.agentMemory.create.mock.calls.map((c) => c[0].data.memoryText)).toEqual(['first']);
+    });
+
     it('a stamp another writer got to first refuses the write', async () => {
         const digest = agentMemoryDigest('tenant-1', 'old fact');
-        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, expiresAt: EARLIER }]);
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, embeddingRevision: REV, expiresAt: EARLIER }]);
         mockDb.agentMemory.updateMany.mockResolvedValueOnce({ count: 0 });
         expect(await refusal(writeExtractedMemories(runCtx(), input([item('old fact')]), OPTS))).toEqual({
             status: 409,
             reason: 'CONCURRENT_CHANGE',
         });
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+    });
+});
+
+describe('one writer at a time, and once per run', () => {
+    it('the agent’s lock is taken before anything of its memories is read', async () => {
+        await writeExtractedMemories(runCtx(), input([item('a fact', { supersedesId: 'x' })]), OPTS);
+        const [sql, key] = mockDb.$executeRawUnsafe.mock.calls[0];
+        expect(sql).toContain('pg_advisory_xact_lock');
+        expect(key).toBe(`agent-memory:tenant-1:${AGENT}`);
+        const locked = mockDb.$executeRawUnsafe.mock.invocationCallOrder[0];
+        const { findFirst, findMany, count } = mockDb.agentMemory;
+        for (const read of [findFirst, findMany, count]) {
+            expect(locked).toBeLessThan(read.mock.invocationCallOrder[0]);
+        }
+    });
+
+    it('a run whose agent already holds a memory from it writes nothing more', async () => {
+        mockDb.agentMemory.findFirst.mockResolvedValue({ id: 'from-this-run' });
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a fact')]), OPTS))).toEqual({
+            status: 409,
+            reason: 'RUN_ALREADY_REMEMBERED',
+        });
+        expect(mockDb.agentMemory.findFirst.mock.calls[0][0].where).toEqual({
+            tenantId: 'tenant-1',
+            agentId: AGENT,
+            sourceRunId: 'run-1',
+        });
+        expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+    });
+
+    it('a worker that lost the run writes nothing; the one that holds it writes', async () => {
+        const ctx = runCtx({ runLeaseToken: 'attempt-1' });
+        expect(await refusal(writeExtractedMemories(ctx, input([item('a fact')]), OPTS))).toEqual({
+            status: 409,
+            reason: 'RUN_LEASE_LOST',
+        });
+        expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+
+        mockDb.$queryRaw.mockResolvedValue([{ id: 'run-1' }]);
+        expect(await writeExtractedMemories(ctx, input([item('a fact')]), OPTS)).toMatchObject({ written: 1 });
     });
 });
 

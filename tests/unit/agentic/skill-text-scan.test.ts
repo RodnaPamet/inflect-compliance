@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { scanSkillText, SKILL_TEXT_RULES, type SkillTextRuleId } from '@/lib/agentic/flue/skills/text-scan';
+import { knownToolsNamedIn, scanSkillText, SKILL_TEXT_RULES, type SkillTextRuleId } from '@/lib/agentic/flue/skills/text-scan';
 import {
     loadSkillCorpus,
     parseSkillDocument,
@@ -96,6 +96,14 @@ describe('the tool rule', () => {
     it('still refuses an undeclared tool beside a declared one', () => {
         const r = scan('Call `propose_risks`, then `draft_policy`.', { tools: ['propose_risks'] });
         expect(r.rules).toEqual(['skill.undeclared_tool']);
+    });
+
+    // The tools an engine binds to a run are in no MCP registry, and known here all the same.
+    it.each(['recall_memory', 'run_code'])('knows %s: refused undeclared, passed declared', (tool) => {
+        const text = `Before you start, use ${tool} once.`;
+        expect(knownToolsNamedIn(text)).toEqual([tool]);
+        expect(scan(text).rules).toEqual(['skill.undeclared_tool']);
+        expect(scan(text, { tools: [tool] }).rules).toEqual([]);
     });
 
     it('recognises a runtime tool only where it is plainly a tool', () => {

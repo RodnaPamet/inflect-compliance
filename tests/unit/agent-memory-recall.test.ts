@@ -207,6 +207,8 @@ describe('the recall_memory binding', () => {
         expect(JSON.stringify(recorded)).not.toContain('auditor');
         // Taken once.
         expect(binding.takeRecalled('call-1')).toBeUndefined();
+        // The texts stay in memory for remember, which does not write them back.
+        expect([...binding.recalledTexts()].sort()).toEqual(answer.memories.map((m: { text: string }) => m.text).sort());
         // The version's kinds narrow the read.
         expect(mockDb.agentMemory.findMany.mock.calls[0][0].where.category).toEqual({ in: ['FACT', 'PREFERENCE'] });
     });
@@ -221,14 +223,34 @@ describe('the recall_memory binding', () => {
     });
 
     it('a call the guard refuses counts nothing against the run', async () => {
+        // Room for two more, and a refused call that found two.
+        const earlier = Array.from({ length: RECALL_PER_RUN_MAX - 2 }, (_, i) => `old-${i}`);
+        mockDb.workflowStep.findMany.mockResolvedValue([{ outputJson: JSON.stringify({ recalledMemoryIds: earlier }) }]);
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([
+            row('refused-1', 'The auditor wants evidence uploaded as PDF files'),
+            row('refused-2', 'The auditor reads evidence on Mondays'),
+        ]);
         const binding = openMemoryRecall({ ctx: runCtx(), runId: 'run-1', memory: RECALL_MEMORY, workspaceEnabled: true, embedder });
+        let found: string[] = [];
         await expect(
             binding.aroundCall(scope('call-1'), async () => {
-                await binding.tool.run(runCtx(), recallMemoryArgsSchema.parse({ query: 'auditor' }));
+                const answer = await binding.tool.run(runCtx(), recallMemoryArgsSchema.parse({ query: 'auditor evidence', limit: 2 }));
+                found = (answer as { memories: { memoryId: string }[] }).memories.map((m) => m.memoryId);
                 throw new Error('flagged by the guard');
             }),
         ).rejects.toThrow('flagged');
+        expect([...found].sort()).toEqual(['refused-1', 'refused-2']);
         expect(binding.takeRecalled('call-1')).toBeUndefined();
+        expect(binding.recalledTexts()).toEqual([]);
+
+        // The room is still there for two OTHER memories: an id counted already would be let through anyway.
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([
+            row('new-1', 'The auditor wants evidence uploaded as PDF files'),
+            row('new-2', 'The auditor reads evidence on Mondays'),
+        ]);
+        const next = JSON.parse(await call(binding, 'call-2', { query: 'auditor evidence', limit: 2 }));
+        expect(next.memories.map((m: { memoryId: string }) => m.memoryId).sort()).toEqual(['new-1', 'new-2']);
+        expect(next.runLimitReached).toBeUndefined();
     });
 
     it('limits a call to 10 and defaults it to 5', () => {

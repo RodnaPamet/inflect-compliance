@@ -254,11 +254,39 @@ TRIGGERS_SQL="SELECT n.nspname || '.' || c.relname || ' ' || t.tgname FROM pg_tr
  JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal"
 MIGRATIONS_SQL="SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL"
 
-check_schema() {
-    same_on_both extensions "SELECT extname FROM pg_extension"
+# Applies to the copy the migrations deployed since the backup, in the order
+# `prisma migrate deploy` would, so that the two schemas can be compared
+# whatever was deployed in between. A recovery does the same: the app migrates
+# the restored database when it starts. The SQL comes from the running app's
+# image, and runs as the role that owns the live tables, because the default
+# privileges that give app_user a new table are that role's.
+bring_forward() {
+    local owner name n=0
+    owner="$(live <<< "SELECT tableowner FROM pg_tables WHERE tablename = '_prisma_migrations'")" || owner=""
+    [ -n "$owner" ] || die "could not read which role owns the live tables"
+    mkdir -p "$WORK/later"
+    while IFS= read -r name <&3; do
+        case "$name" in *[!A-Za-z0-9_]*) die "a live migration's name is not one this drill can read" ;; esac
+        # All of them are read before any is applied.
+        if ! docker exec "$APP" cat "prisma/migrations/${name}/migration.sql" >"$WORK/later/${name}" 2>/dev/null \
+            || [ ! -s "$WORK/later/${name}" ]; then
+            info "migrations: one deployed since the backup is not in the app's image (${name}), so the extensions, tables, policies, grants and triggers were NOT compared"
+            return 1
+        fi
+    done 3<"$WORK/later.names"
+    while IFS= read -r name <&3; do
+        # Never the error itself, which may quote a row.
+        docker exec -i "$DRILL_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$owner" -d restored \
+            <"$WORK/later/${name}" >/dev/null 2>&1 \
+            || { fail "migrations: ${name}, deployed since the backup, does not apply to the copy, so nothing after it was compared"; return 1; }
+        n=$((n + 1))
+    done 3<"$WORK/later.names"
+    pass "migrations: the ${n} deployed since the backup apply to the copy"
+}
 
-    # A deploy since the backup adds migrations. The copy must hold no migration
-    # the live database lacks; its schema can be compared only when none is new.
+# Last of the checks, because it may change the copy.
+check_schema() {
+    # The copy must hold no migration the live database lacks.
     live <<< "$MIGRATIONS_SQL" | sort >"$WORK/live" || die "could not read the live migrations"
     restored <<< "$MIGRATIONS_SQL" | sort >"$WORK/restored" || die "could not read the restored migrations"
     if [ ! -s "$WORK/restored" ]; then
@@ -269,11 +297,13 @@ check_schema() {
         fail "migrations: the restored copy records one the live database does not"
         return 0
     fi
-    if ! cmp -s "$WORK/live" "$WORK/restored"; then
-        info "migrations: $(comm -23 "$WORK/live" "$WORK/restored" | wc -l) deployed since the backup, so the tables, policies, grants and triggers were NOT compared"
-        return 0
+    if cmp -s "$WORK/live" "$WORK/restored"; then
+        pass "migrations: all $(wc -l <"$WORK/live") match the live database"
+    else
+        comm -23 "$WORK/live" "$WORK/restored" | LC_ALL=C sort >"$WORK/later.names"
+        bring_forward || return 0
     fi
-    pass "migrations: all $(wc -l <"$WORK/live") match the live database"
+    same_on_both extensions "SELECT extname FROM pg_extension"
     same_on_both tables "$TABLES_SQL"
     same_on_both "row security policies" "$POLICIES_SQL"
     same_on_both "tables with forced row security" "$FORCED_SQL"
@@ -391,10 +421,10 @@ drill() {
     flock -n 8 || die "another drill is running"
     preflight
     restore_backup
-    check_schema
     check_isolation
     check_data
     check_encryption
+    check_schema
     cleanup
     check_production
     [ "$FAILED" -eq 0 ] || die "the restore drill did not pass"
@@ -436,11 +466,11 @@ continuous() {
     # The checks below read a database of this name.
     docker exec -i "$DRILL_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null 2>&1 \
         <<< "ALTER DATABASE \"${LIVE_DB}\" RENAME TO restored" || die "the restored cluster does not hold the live database"
-    check_schema
     check_isolation
     check_data
     check_encryption
     check_files
+    check_schema
     cleanup
     check_production
     [ "$FAILED" -eq 0 ] || die "the restore from continuous backup did not pass"
