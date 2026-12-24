@@ -358,6 +358,7 @@
       "aiFeatures": "AI features",
       "erpLedger": "General ledger",
       "erpJournals": "Journals",
+      "erpEmployment": "Employment",
       "pmInbox": "Inbox",
       "pmTime": "My time",
       "pmAnalytics": "Analytics",
@@ -29390,7 +29391,10 @@
         "home": "Overview",
         "accounting": "Accounting",
         "ledger": "Ledger",
-        "journals": "Journals"
+        "journals": "Journals",
+        "employment": "Employment",
+        "attendance": "Attendance",
+        "leave": "Leave"
       },
       "overview": {
         "title": "ERP",
@@ -29652,6 +29656,793 @@
         "cancel": "Cancel",
         "failed": "The journal could not be saved.",
         "accountsTruncated": "Only the first accounts of the chart are listed."
+      },
+      "hr": {
+        "title": "Employment",
+        "description": "Everybody the company employs, their contracts, and what the employment register still has to be told.",
+        "forbidden": "You need access to employment records to open this page. Ask an owner or an administrator of the workspace.",
+        "notFound": "This employment was not found, or you may not open it.",
+        "loadingAria": "Loading the employment register",
+        "loadingOneAria": "Loading the employment",
+        "searchPlaceholder": "Search employments…",
+        "resourceSingular": "employment",
+        "resourcePlural": "employments",
+        "deadlineSingular": "register deadline",
+        "deadlinePlural": "register deadlines",
+        "handoffPaused": "Handing records to the register is paused. Receipts, protocols and results can still be recorded.",
+        "view": {
+          "label": "Show",
+          "employments": "Employments",
+          "deadlines": "Register deadlines"
+        },
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the employment stands",
+          "kind": "Event",
+          "kindDesc": "What the register has to be told about",
+          "deadline": "Deadline",
+          "deadlineDesc": "How near the register deadline is"
+        },
+        "col": {
+          "person": "Person",
+          "position": "Position",
+          "status": "Status",
+          "start": "Start",
+          "nextDeadline": "Next register deadline",
+          "due": "Due",
+          "event": "Event",
+          "record": "Record",
+          "occurred": "Event day"
+        },
+        "empty": {
+          "title": "No employments yet",
+          "desc": "An employment is opened for a person the HR directory already keeps, with their first contract.",
+          "matchingTitle": "Nothing matches",
+          "matchingDesc": "Try a different search or filter.",
+          "deadlinesTitle": "Nothing is due",
+          "deadlinesDesc": "Every hire, amendment and termination on record has reached the register."
+        },
+        "status": {
+          "PREPARING": "Preparing",
+          "READY_TO_START": "Ready to start",
+          "ACTIVE": "Active",
+          "ENDED": "Ended",
+          "CANCELLED": "Discarded"
+        },
+        "eventKind": {
+          "HIRE": "Hire",
+          "AMENDMENT": "Contract amendment",
+          "TERMINATION": "Termination"
+        },
+        "eventStatus": {
+          "OPEN": "To be registered",
+          "REGISTERED": "Registered",
+          "CANCELLED": "Discarded"
+        },
+        "deadlineState": {
+          "ON_TIME": "On time",
+          "DUE_SOON": "Due soon",
+          "LATE": "Late"
+        },
+        "submissionStatus": {
+          "DRAFT": "Prepared",
+          "VALIDATED": "Checked",
+          "APPROVED": "Approved",
+          "READY": "Handed over for filing",
+          "DISPATCHING": "Being sent",
+          "RECEIVED": "Received by the register",
+          "AWAITING_EVIDENCE": "Awaiting the protocol",
+          "UNKNOWN": "Result not known",
+          "ACCEPTED": "Accepted",
+          "REJECTED": "Refused",
+          "CANCELLED": "Discarded"
+        },
+        "submissionKind": {
+          "INITIAL": "Record {attempt}",
+          "REMEDIATION": "Record {attempt}, corrected after a refusal",
+          "CORRECTION": "Record {attempt}, a correction"
+        },
+        "submissionAnswers": {
+          "INITIAL": "Record {attempt}, after record {former}",
+          "REMEDIATION": "Record {attempt}, answers the refusal of record {former}",
+          "CORRECTION": "Record {attempt}, corrects record {former}"
+        },
+        "changeKind": {
+          "INITIAL": "First contract",
+          "AMENDMENT": "Amendment",
+          "CORRECTION": "Correction"
+        },
+        "basis": {
+          "INDEFINITE": "Without a term",
+          "FIXED_TERM": "For a fixed term",
+          "PROBATION": "With a trial period"
+        },
+        "identifierKind": {
+          "EGN": "Personal number (EGN)",
+          "LNCH": "Foreigner number (LNCH)",
+          "NAP_SERVICE_NUMBER": "Service number from the NRA"
+        },
+        "ground": {
+          "MUTUAL_AGREEMENT": "Mutual agreement",
+          "EMPLOYEE_NOTICE": "Notice from the employee",
+          "EMPLOYER_NOTICE": "Notice from the employer",
+          "TERM_EXPIRED": "The term ended",
+          "PROBATION_ENDED": "Ended in the trial period",
+          "DISCIPLINARY": "Disciplinary dismissal",
+          "OTHER_STATUTORY": "Another ground in law"
+        },
+        "weekDay": {
+          "day1": "Mon",
+          "day2": "Tue",
+          "day3": "Wed",
+          "day4": "Thu",
+          "day5": "Fri",
+          "day6": "Sat",
+          "day7": "Sun"
+        },
+        "tab": {
+          "overview": "Overview",
+          "contracts": "Contracts",
+          "register": "Register",
+          "pay": "Pay",
+          "steps": "Steps"
+        },
+        "common": {
+          "close": "Close",
+          "loading": "Loading…",
+          "loadMore": "Load more",
+          "loadMoreFailed": "The next page could not be read. Try again.",
+          "loadFailed": "This could not be read. Try again.",
+          "failed": "The change was not made. Try again.",
+          "stale": "Somebody changed this record in the meantime. It was read again. Check it and confirm once more.",
+          "staleGone": "Somebody changed this record in the meantime, and this step is no longer available. Close this window to see where it stands.",
+          "answerMissing": "No answer arrived, so it is not known whether this was saved. Send it again: it will not be recorded twice.",
+          "answerMissingReread": "No answer arrived. The record was read again, so what you see is where it stands.",
+          "sendAgain": "Send again",
+          "nameUnknown": "Name not available",
+          "none": "None",
+          "notSet": "Not recorded",
+          "notYet": "Not yet",
+          "notLinked": "Not linked",
+          "restricted": "Restricted"
+        },
+        "field": {
+          "book": "Employer",
+          "person": "Person",
+          "account": "Account in Inflect",
+          "signedOn": "Signed on",
+          "effectiveFrom": "In force from",
+          "positionTitle": "Position",
+          "occupationCode": "Occupation code",
+          "occupationCodeHint": "Eight digits from the national classification of occupations.",
+          "contractBasis": "Kind of contract",
+          "termEndsOn": "Term ends on",
+          "workDays": "Working days",
+          "dailyHours": "Hours a day",
+          "startTime": "Day starts at",
+          "breakMinutes": "Break, in minutes",
+          "annualLeaveDays": "Paid leave, days a year",
+          "baseSalary": "Basic monthly pay ({currency})",
+          "baseSalaryKeepHint": "Leave it empty to keep the pay as it is.",
+          "statutoryName": "Full name on the identity document",
+          "statutoryNameHint": "As the register and the payroll need it.",
+          "identifierKind": "Kind of number",
+          "personalIdentifier": "Personal number",
+          "bankIban": "Bank account (IBAN)",
+          "scheduledStartOn": "Agreed start",
+          "registeredStartOn": "Start in the register",
+          "actualStartOn": "Started work on",
+          "endedOn": "Ended on",
+          "timeZone": "Time zone",
+          "occurredOn": "Event day",
+          "effectiveOn": "In effect from",
+          "terminationGround": "Ground",
+          "escalationReference": "Reference from the labour inspectorate",
+          "referenceHint": "Up to 120 letters, digits and the signs . _ : / -",
+          "authority": "Filed under",
+          "portalReference": "Reference from the portal",
+          "receivedOn": "Received on",
+          "protocolReference": "Protocol number",
+          "protocolOn": "Protocol date",
+          "protocolFile": "Protocol file",
+          "protocolFileHint": "Used here to work out the checksum. The file is not sent anywhere.",
+          "protocolFileUnreadable": "The file could not be read. Type the checksum yourself.",
+          "protocolSha256": "Protocol checksum (SHA-256)",
+          "refusalCode": "Why it was refused",
+          "registerRefusalText": "What the protocol says",
+          "registerRefusalTextHint": "Kept encrypted and shown only to people who may read pay.",
+          "employeeCopyOn": "Copy given on",
+          "cancelCode": "Why it is given up"
+        },
+        "problem": {
+          "book": "Choose the employer.",
+          "person": "Choose the person.",
+          "profile": "Confirm that this is a private-sector labour contract.",
+          "signedOn": "Add the day the contract was signed.",
+          "effectiveFrom": "Add the day it takes effect.",
+          "positionTitle": "Write the position.",
+          "occupationCode": "The occupation code has eight digits.",
+          "termMissing": "A fixed-term contract needs its last day.",
+          "workDays": "Choose at least one working day.",
+          "dailyHours": "Write the hours a day as a number, for example 8 or 7.5.",
+          "startTime": "Write when the working day starts.",
+          "breakMinutes": "Write the break as whole minutes, at most 480.",
+          "annualLeaveDays": "Write the leave as whole days.",
+          "baseSalary": "Write the pay as an amount with at most two decimals.",
+          "statutoryName": "Write the full name.",
+          "personalIdentifier": "This number is not valid for the kind chosen.",
+          "bankIban": "This bank account number is not valid.",
+          "actualStartOn": "Add the day the person started.",
+          "occurredOn": "Add the day it happened.",
+          "effectiveOn": "Add the day it takes effect.",
+          "terminationGround": "Choose the ground.",
+          "escalationReference": "Write the reference from the labour inspectorate.",
+          "authorityId": "Choose under which authority it is filed.",
+          "portalReference": "Write the reference the portal gave.",
+          "receivedOn": "Add the day the portal received it.",
+          "protocolReference": "Write the protocol number.",
+          "protocolOn": "Add the protocol date.",
+          "protocolSha256": "Choose the protocol file, or write its checksum: 64 characters, digits and the letters a to f.",
+          "outcomeCode": "Choose the reason.",
+          "employeeCopyOn": "Add the day the copy was given."
+        },
+        "create": {
+          "open": "Employment",
+          "title": "New employment",
+          "description": "Records the first contract and opens the hire the register has to be told about. Nothing is sent to the NRA.",
+          "submit": "Create employment",
+          "needsPayroll": "Opening an employment records its pay, so it also needs access to payroll. An owner gives that access.",
+          "booksUnreadable": "The list of employers could not be read. Close this and try again.",
+          "alreadyEmployed": "This person already has an employment that has not ended.",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search by name",
+          "contractHeading": "First contract",
+          "statutoryHint": "Optional now, needed before the register record is prepared.",
+          "profile": "This is a private-sector labour contract under the Labour Code."
+        },
+        "overview": {
+          "terms": "Terms in force",
+          "termsMissing": "No contract version is in force today.",
+          "record": "Dates and record"
+        },
+        "readiness": {
+          "blocked": "Not ready to start work",
+          "ready": "Ready to start work",
+          "readyHint": "The register accepted the hire and the person has their copy. The start in the register is {day}."
+        },
+        "startBlocker": {
+          "HIRE_NOT_RECORDED": "The hire is not recorded yet.",
+          "NOT_SUBMITTED": "The register has not been told about the hire yet.",
+          "NO_PROTOCOL": "The register has not answered with a protocol yet.",
+          "REFUSED": "The register refused the hire. A corrected record is needed first.",
+          "NO_EMPLOYEE_COPY": "The person has not been given their copy yet."
+        },
+        "ownNotice": {
+          "title": "This is your own employment record",
+          "body": "You can read it. A colleague who manages employment changes your contract, pay and hours."
+        },
+        "restrictedNotice": {
+          "title": "Access to this record is restricted",
+          "DSAR_ERASURE": "The person asked for their data to be erased. The law requires the record to be kept, so only people who may read pay can open it.",
+          "HR_REQUEST": "Only people who may read pay can open it."
+        },
+        "contract": {
+          "version": "Version {revision}",
+          "inForce": "In force",
+          "corrected": "Corrected later",
+          "corrects": "Corrects version {revision}",
+          "correct": "Correct",
+          "basisUntil": "{basis}, until {day}",
+          "workingTime": "Working time",
+          "workingTimeValue": "{hours} h a day from {start}, {rest} min break",
+          "amend": "Amend contract",
+          "amendTitle": "Amend the contract",
+          "amendDescription": "An amendment both sides signed. It becomes a new version, and the register has to be told about it.",
+          "amendSubmit": "Save amendment",
+          "correctTitle": "Correct version {revision}",
+          "correctDescription": "For a version recorded wrongly. The version stays as it was, and the corrected one takes its place.",
+          "correctSubmit": "Save correction"
+        },
+        "pay": {
+          "title": "Basic monthly pay",
+          "salary": "Basic monthly pay",
+          "from": "Version {revision}, from {day}",
+          "none": "No pay is recorded."
+        },
+        "statutory": {
+          "title": "Identity record",
+          "recorded": "Recorded",
+          "notRecorded": "Not recorded",
+          "missing": "No name and personal number are recorded. The register record needs them.",
+          "hidden": "The full name, the personal number and the bank account are read only when you ask for them.",
+          "show": "Show identity record",
+          "add": "Add identity record",
+          "edit": "Edit identity record",
+          "addTitle": "Add the identity record",
+          "editTitle": "Edit the identity record",
+          "description": "Used for the register and the payroll. Kept encrypted.",
+          "submit": "Save identity record",
+          "ibanMasked": "Part of the account is hidden. Reading it whole needs access to bank details.",
+          "bankUntouched": "The bank account is not shown and stays as it is. Changing it needs access to bank details."
+        },
+        "start": {
+          "open": "Record start",
+          "title": "Record the start of work",
+          "description": "The first day the person actually worked.",
+          "submit": "Record start"
+        },
+        "terminate": {
+          "open": "Record termination",
+          "title": "Record a termination",
+          "description": "Opens the termination the register has to be told about. The deadline counts from the day it happened.",
+          "submit": "Record termination",
+          "untouched": "The HR directory and the person’s accounts are not touched. A step is added for somebody to review their access."
+        },
+        "account": {
+          "open": "Link account",
+          "title": "Link an account",
+          "hint": "The account the person signs in with, so they can see their own shifts and leave. It gives no other access.",
+          "submit": "Save account"
+        },
+        "restrict": {
+          "open": "Restrict access",
+          "title": "Restrict access to this record",
+          "description": "Only people who may read pay will be able to open it. The record is kept, and the restriction stays.",
+          "submit": "Restrict access"
+        },
+        "end": {
+          "open": "Close employment",
+          "title": "Close the employment",
+          "description": "The last day has passed. The record is kept and takes no more shifts or leave after it.",
+          "submit": "Close employment"
+        },
+        "cancel": {
+          "title": "Discard this employment",
+          "description": "For a hire that will not happen. The record stays and cannot be used again.",
+          "submit": "Discard employment"
+        },
+        "escalate": {
+          "open": "Record inspectorate reference",
+          "title": "The deadline for the hire was missed",
+          "description": "A hire past its deadline is taken to the labour inspectorate before its record is prepared. Write the reference they gave.",
+          "submit": "Save reference"
+        },
+        "discardEvent": {
+          "title": "Discard this event",
+          "description": "For something recorded that did not happen. It stays in the history as discarded.",
+          "amendmentDescription": "The contract was corrected back to what it said before this amendment, so the register has nothing to record. The event stays in the history as discarded.",
+          "terminationDescription": "For a termination that will not happen. The employment continues without an end date.",
+          "submit": "Discard event"
+        },
+        "prepareRefusal": {
+          "EVENT_CANCELLED": "This event was discarded, so no record can be prepared.",
+          "RECORD_UNDER_WAY": "A record of this event is already under way.",
+          "ESCALATION_REQUIRED": "The deadline for this hire has passed. Record the reference from the labour inspectorate first.",
+          "HIRE_NOT_REGISTERED": "The hire has to be in the register first.",
+          "STATUTORY_RECORD_MISSING": "The person’s full name and personal number have to be recorded first.",
+          "OTHER": "A record cannot be prepared right now."
+        },
+        "register": {
+          "manualHint": "A person files each record at the portal of the NRA and records the answer here. Nothing is sent from this page.",
+          "noEvents": "Nothing to register",
+          "noEventsHint": "A hire, an amendment or a termination appears here once it is recorded.",
+          "submitBy": "Register by",
+          "correctBy": "Correct by",
+          "correctionOwed": "The contract was corrected after the register accepted it. Prepare a correcting record.",
+          "contract": "Contract",
+          "prepare": "Prepare record",
+          "prepareCorrection": "Prepare correction",
+          "notPrepared": "No record prepared yet",
+          "preparedBy": "Prepared by",
+          "approvedBy": "Approved by",
+          "handedOff": "Handed over on",
+          "detailWithheld": "The protocol says more. Reading it needs access to pay.",
+          "remediateBy": "A corrected record is due by {day}.",
+          "approveByAnother": "Somebody else has to approve this record: not the person who prepared it."
+        },
+        "act": {
+          "VALIDATE": {
+            "button": "Check",
+            "title": "Check record {attempt}",
+            "description": "Checks that the record has everything the register asks for.",
+            "submit": "Check record"
+          },
+          "APPROVE": {
+            "button": "Approve",
+            "title": "Approve record {attempt}",
+            "description": "Confirms that the record may be filed as it stands.",
+            "submit": "Approve record"
+          },
+          "HAND_OFF": {
+            "button": "Hand over for filing",
+            "title": "Hand over record {attempt} for filing",
+            "description": "A person files it at the portal of the NRA. Nothing is sent from here.",
+            "submit": "Hand over"
+          },
+          "RECEIPT": {
+            "button": "Record receipt",
+            "title": "Record the receipt of record {attempt}",
+            "description": "The reference the portal gave. It is not yet an answer.",
+            "submit": "Record receipt"
+          },
+          "AWAIT_EVIDENCE": {
+            "button": "Await protocol",
+            "title": "Record {attempt} awaits its protocol",
+            "description": "The portal has it, and the protocol has not arrived.",
+            "submit": "Await protocol"
+          },
+          "UNKNOWN": {
+            "button": "Result not known",
+            "title": "The result of record {attempt} is not known",
+            "description": "Use it when nobody can say whether the portal took the record. Find out at the portal before anything is filed again.",
+            "submit": "Mark as not known"
+          },
+          "ACCEPTED": {
+            "button": "Record acceptance",
+            "title": "Record {attempt} was accepted",
+            "description": "Enter what the protocol of the register says.",
+            "submit": "Record acceptance"
+          },
+          "REJECTED": {
+            "button": "Record refusal",
+            "title": "Record {attempt} was refused",
+            "description": "The refused record stays as it is. A corrected one is prepared beside it.",
+            "submit": "Record refusal"
+          },
+          "EMPLOYEE_COPY": {
+            "button": "Record employee copy",
+            "title": "The person has their copy of record {attempt}",
+            "description": "The day the person was given a copy of the registered contract.",
+            "submit": "Save day"
+          },
+          "CANCEL": {
+            "button": "Discard record",
+            "title": "Discard record {attempt}",
+            "description": "Only for a record that was not filed. Another can be prepared after it.",
+            "submit": "Discard record"
+          }
+        },
+        "cancelCode": {
+          "PREPARED_WRONG": "Prepared with a mistake",
+          "NOT_SENT": "Never filed",
+          "NOT_RECEIVED_BY_PORTAL": "The portal did not receive it",
+          "EVENT_WITHDRAWN": "The event will not happen"
+        },
+        "refusalCode": {
+          "IDENTIFIER_MISMATCH": "The person’s number or name does not match",
+          "MANDATE_INVALID": "The authority to file is not valid",
+          "DUPLICATE_RECORD": "The register already has this record",
+          "CONTRACT_DATA_INVALID": "The contract data is not valid",
+          "PRIOR_RECORD_MISSING": "An earlier record is missing",
+          "OTHER": "Another reason"
+        },
+        "recordProblem": {
+          "EMPLOYER_IDENTIFIER_INVALID": "The employer’s company number is not valid.",
+          "EMPLOYER_NAME_MISSING": "The employer’s name is missing.",
+          "PERSON_NAME_MISSING": "The person’s full name is missing.",
+          "PERSONAL_IDENTIFIER_INVALID": "The personal number is not valid.",
+          "BEFORE_THE_REGISTER": "The event is from before the register existed.",
+          "CONTRACT_MISSING": "The contract is missing.",
+          "OCCUPATION_CODE_INVALID": "The occupation code is not valid.",
+          "SALARY_INVALID": "The pay is not valid.",
+          "TERM_INVALID": "The end of the term is not valid.",
+          "TERMINATION_GROUND_MISSING": "The ground for the termination is missing.",
+          "PRIOR_PROTOCOL_MISSING": "The protocol of the earlier record is missing."
+        },
+        "authority": {
+          "hint": "Only authorities in force that cover the employment register.",
+          "none": "There is no authority in force that covers the employment register. Somebody in accounting records it first.",
+          "unreadable": "The authorities could not be read. Close this and try again."
+        },
+        "record": {
+          "altered": "This record no longer matches what was prepared. Do not file it.",
+          "open": "Open prepared record",
+          "title": "Prepared record",
+          "description": "What to type into the portal of the NRA. It holds personal data and pay.",
+          "failed": "The prepared record could not be read. Try again.",
+          "employer": "Employer",
+          "employerNumber": "Company number",
+          "employmentNumber": "Employment number",
+          "answersProtocol": "Follows protocol"
+        },
+        "step": {
+          "REGISTER_RECORD": "File the register record",
+          "EMPLOYEE_COPY": "Give the person their copy",
+          "LAST_TIME": "Check the last shifts and leave",
+          "ACCESS_REVIEW": "Review the person’s access"
+        },
+        "steps": {
+          "due": "Due {day}",
+          "done": "Done",
+          "markDone": "Mark done",
+          "withRecord": "Closes with the record",
+          "none": "No steps",
+          "noneHint": "Steps appear when a hire, an amendment or a termination is recorded."
+        }
+      },
+      "hrTime": {
+        "common": {
+          "hours": "{hours} h",
+          "minutes": "{minutes} min",
+          "hoursMinutes": "{hours} h {minutes} min",
+          "personAndNumber": "{name} ({number})",
+          "loadMore": "Show more",
+          "loadMoreFailed": "The next rows could not be read. Try again.",
+          "loadFailed": "This could not be read. Try again in a moment.",
+          "reading": "Reading…",
+          "stale": "Somebody changed this in the meantime. It has been read again: check it and decide again.",
+          "none": "None",
+          "notRecorded": "Not recorded",
+          "noMatchHint": "Change or clear the filters, or choose another month.",
+          "cancel": "Cancel",
+          "goBack": "Go back",
+          "choosePerson": "Choose a person",
+          "searchPeople": "Search people…"
+        },
+        "month": {
+          "navigator": "Month",
+          "previous": "Previous month",
+          "next": "Next month",
+          "state": {
+            "OPEN": "Open",
+            "APPROVED": "Approved",
+            "REOPENED": "Reopened"
+          },
+          "others": "Other approved and reopened months",
+          "reading": "Reading the month…",
+          "approve": "Approve month",
+          "approveTitle": "Approve {month}?",
+          "approveBody": "Payroll will use the hours and days shown here. To change them later, the month has to be reopened.",
+          "approved": "{month} is approved.",
+          "approveFailed": "The month could not be approved. Check whether it is approved before trying again.",
+          "approvedBy": "Approved by {who}, {when} (approval {revision}).",
+          "approvedAt": "Approved {when} (approval {revision}).",
+          "changed": "The month changed since you read it, so nothing was approved. The hours and days below are the current ones: check them and approve again.",
+          "paused": "Approving months is paused for now. You can still check the month and settle what is in the way.",
+          "reopen": "Reopen month",
+          "reopenTitle": "Reopen {month}?",
+          "reopenDescription": "The approved hours and days stay on record. Correct the shifts or absences, then approve the month again.",
+          "reopenFailed": "The month could not be reopened. Try again.",
+          "reopened": "{month} is reopened.",
+          "reopenedFor": "Reopened {when}. Reason: {cause}.",
+          "cause": {
+            "LATE_TIME_ENTRY": "Hours recorded late",
+            "LATE_ABSENCE": "Absence recorded late",
+            "WRONG_SCHEDULE": "Wrong schedule",
+            "PAYROLL_QUERY": "Question from payroll"
+          },
+          "blockers": "In the way of approval",
+          "blocker": {
+            "MONTH_NOT_OVER": "The month is not over yet.",
+            "START_NOT_RECORDED": "The first day of work is not recorded.",
+            "SHIFT_NOT_APPROVED": "A shift is not approved.",
+            "LEAVE_NOT_DECIDED": "A leave request is not decided.",
+            "SHIFT_DURING_ABSENCE": "A shift is recorded during an absence.",
+            "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
+            "OTHER": "Something else needs settling. Ask your administrator."
+          },
+          "moreDays": "and {count} more",
+          "linesPreview": "Hours and days if approved now",
+          "linesApproved": "Approved hours and days",
+          "changeValue": "{hours}, days {days}",
+          "lineSingular": "line",
+          "linePlural": "lines",
+          "noLines": "No hours or days this month",
+          "noLinesHint": "Approved shifts and absences of the month appear here."
+        },
+        "field": {
+          "firstDay": "First day",
+          "lastDay": "Last day",
+          "when": "When",
+          "person": "Person",
+          "shiftKind": "Kind",
+          "status": "Status",
+          "worked": "Hours",
+          "overtime": "Overtime",
+          "break": "Break",
+          "day": "Day",
+          "start": "Start",
+          "end": "End",
+          "breakMinutes": "Break in minutes",
+          "dates": "Dates",
+          "workingDays": "Working days",
+          "reason": "Reason",
+          "leaveKind": "Leave",
+          "payCode": "What for",
+          "hours": "Hours",
+          "days": "Days",
+          "change": "Change since last approval",
+          "cause": "Reason"
+        },
+        "filters": {
+          "person": "Person",
+          "personDesc": "One person's records",
+          "shiftKind": "Kind",
+          "shiftKindDesc": "Planned or worked",
+          "status": "Status",
+          "shiftStatusDesc": "Recorded, approved or voided",
+          "absenceStatusDesc": "Requested, approved, rejected or cancelled"
+        },
+        "shiftKind": {
+          "PLANNED": "Planned",
+          "WORKED": "Worked"
+        },
+        "shiftStatus": {
+          "RECORDED": "Recorded",
+          "APPROVED": "Approved",
+          "VOIDED": "Voided"
+        },
+        "absenceStatus": {
+          "REQUESTED": "Requested",
+          "APPROVED": "Approved",
+          "REJECTED": "Rejected",
+          "CANCELLED": "Cancelled"
+        },
+        "absenceKind": {
+          "PAID_LEAVE": "Paid leave",
+          "UNPAID_LEAVE": "Unpaid leave",
+          "SICKNESS": "Sick leave",
+          "RESTRICTED": "Absence"
+        },
+        "payCode": {
+          "REGULAR": "Regular hours",
+          "OVERTIME": "Overtime",
+          "NIGHT": "Night work",
+          "HOLIDAY": "Work on a public holiday"
+        },
+        "need": {
+          "person": "Choose a person.",
+          "day": "Choose a day.",
+          "times": "Enter the start and the end as times, for example 09:00.",
+          "break": "Enter the break as whole minutes, or 0.",
+          "range": "Choose the first and the last day.",
+          "shorterPlan": "Plan at most {days} days at once.",
+          "days": "Enter the days as a whole number, or 0.",
+          "cause": "Choose a reason."
+        },
+        "attendance": {
+          "title": "Attendance",
+          "description": "Shifts, absences and the month for payroll.",
+          "forbidden": "You need permission to read employment records to open attendance. Ask your administrator.",
+          "loadingAria": "Loading attendance",
+          "viewLabel": "What to show",
+          "view": {
+            "shifts": "Shifts",
+            "absences": "Absences",
+            "months": "Month for payroll"
+          }
+        },
+        "shifts": {
+          "plan": "Plan shifts",
+          "add": "Shift",
+          "confirm": "Confirm as worked",
+          "correct": "Correct and confirm",
+          "correctTitle": "Correct and confirm the shift",
+          "correctDescription": "{person}, {day}. Enter the times really worked. Somebody else approves them.",
+          "confirmed": "Confirmed as worked. The hours count once somebody else approves them.",
+          "confirmRefused": "{count, plural, one {# shift was not confirmed. The person was away, other time is recorded then, or the month is approved.} other {# shifts were not confirmed. The person was away, other time is recorded then, or the month is approved.}}",
+          "confirmFailed": "No answer came back. Send it again: each shift is confirmed only once.",
+          "nothingToConfirm": "None of the chosen shifts can be confirmed by you. Only planned shifts that are over and not yet recorded as worked are confirmed, and never your own.",
+          "approve": "Approve",
+          "void": "Void shift",
+          "voidTitle": "Void this shift?",
+          "voidBody": "The shift stays on record and no longer counts. To correct it, record the right one after.",
+          "voided": "The shift is voided.",
+          "voidFailed": "The shift could not be voided. Try again.",
+          "nothingToApprove": "None of the chosen shifts can be approved by you. Only worked shifts are approved, and never your own or one you confirmed yourself.",
+          "approveFailed": "The shifts could not be approved. Try again.",
+          "approvalSent": "Approval done. The list shows each shift as it is now.",
+          "recorded": "The shift is recorded.",
+          "planned": "The shifts are planned.",
+          "recordTitle": "Record a shift",
+          "recordDescription": "One shift for one person. It counts once it is approved, and nobody approves their own shift.",
+          "recordFailed": "No answer came back. Send it again: the shift is recorded only once.",
+          "recordConfirm": "Record shift",
+          "nextDay": "Ends the next day.",
+          "planTitle": "Plan shifts",
+          "planDescription": "Adds a planned shift for each working day, from the working time in the contract.",
+          "planFailed": "No answer came back. Send it again: the shifts are planned only once.",
+          "planConfirm": "Plan shifts",
+          "resourceSingular": "shift",
+          "resourcePlural": "shifts",
+          "noShifts": "No shifts this month",
+          "noShiftsHint": "Record a shift, or plan them from the contract.",
+          "noMatch": "No shifts match the filters"
+        },
+        "absences": {
+          "add": "Absence",
+          "act": {
+            "approve": "Approve",
+            "reject": "Reject",
+            "cancel": "Cancel absence"
+          },
+          "ask": {
+            "approve": "Approve this absence?",
+            "reject": "Reject this absence?",
+            "cancel": "Cancel this absence?"
+          },
+          "askHint": {
+            "approve": "{person} will be away: {days}.",
+            "reject": "Request from {person}: {days}.",
+            "cancel": "{person} will no longer be marked away: {days}."
+          },
+          "confirm": {
+            "approve": "Approve absence",
+            "reject": "Reject absence",
+            "cancel": "Cancel absence"
+          },
+          "done": {
+            "approve": "The absence is approved.",
+            "reject": "The absence is rejected.",
+            "cancel": "The absence is cancelled."
+          },
+          "failed": {
+            "approve": "The absence could not be approved. Try again.",
+            "reject": "The absence could not be rejected. Try again.",
+            "cancel": "The absence could not be cancelled. Try again."
+          },
+          "recorded": "The absence is recorded.",
+          "recordTitle": "Record an absence",
+          "recordDescription": "For one person, from the first day to the last.",
+          "recordFailed": "No answer came back. Send it again: the absence is recorded only once.",
+          "recordConfirm": "Record absence",
+          "resourceSingular": "absence",
+          "resourcePlural": "absences",
+          "noAbsences": "No absences this month",
+          "noAbsencesHint": "Leave people ask for and absences HR records appear here.",
+          "noMatch": "No absences match the filters"
+        },
+        "medical": {
+          "heading": "Medical details",
+          "certificate": "Certificate number",
+          "note": "Note",
+          "whoReads": "Only people allowed to read medical details see this.",
+          "edit": "Edit medical details",
+          "save": "Save details",
+          "saved": "The medical details are saved.",
+          "failed": "The medical details could not be saved. Try again."
+        },
+        "balance": {
+          "heading": "Paid leave this year",
+          "available": "Days left",
+          "requested": "Requested",
+          "taken": "Taken",
+          "earned": "Earned",
+          "opening": "Brought forward",
+          "through": "Counted to {day}.",
+          "openingMissing": "The balance brought forward is not recorded yet, so days from before may be missing.",
+          "recordOpening": "Record balance brought forward",
+          "openingDays": "Days brought forward",
+          "asOf": "As of",
+          "openingConfirm": "Record balance",
+          "openingFailed": "The balance could not be recorded. Try again."
+        },
+        "team": {
+          "title": "Leave",
+          "description": "Leave requests to decide, your own leave, and when your team is away.",
+          "forbidden": "You need permission to see your team's leave to open this page. Ask your administrator.",
+          "loadingAria": "Loading leave",
+          "add": "Leave",
+          "requests": "Requests to decide",
+          "noRequests": "No requests to decide",
+          "noRequestsHint": "When somebody who reports to you asks for leave, it appears here.",
+          "requestLine": "{kind}: {dates}, {days, plural, one {# working day} other {# working days}}",
+          "unnamed": "Name not recorded",
+          "mine": "My leave",
+          "noEmployment": "No employment linked to you",
+          "noEmploymentHint": "Ask HR to link your employment record to your account. Then you can ask for leave here.",
+          "nothingMine": "You have no leave or absences on record.",
+          "askCancel": "You will no longer be marked away: {days}.",
+          "away": "When the team is away",
+          "noTeam": "Nobody reports to you",
+          "noTeamHint": "People appear here when HR records you as their manager.",
+          "notAway": "Not away this month",
+          "requested": "Your request is sent to your manager.",
+          "requestTitle": "Ask for leave",
+          "requestDescription": "Your manager decides it. You can cancel it from this page.",
+          "requestFailed": "No answer came back. Send it again: you are asking only once.",
+          "requestConfirm": "Ask for leave"
+        }
       },
       "settings": {
         "navLabel": "Correction approval",
