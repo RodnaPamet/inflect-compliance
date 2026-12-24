@@ -119,7 +119,6 @@ describeFn("the PM module's calendar read-back, end to end against a fake provid
     const run = (connectionId: string) => runCalendarSync({ tenantId: T, connectionId });
     const bells = (who: Who) => prisma.notification.findMany({ where: { tenantId: T, userId: users[who], type: 'PM_CALENDAR_CHANGE_NOT_APPLIED' }, orderBy: { createdAt: 'asc' } });
     const edits = (id: string) => prisma.auditLog.findMany({ where: { tenantId: T, entityId: id, action: 'WORK_ITEM_UPDATED' }, orderBy: { createdAt: 'desc' } });
-    const audits = (action: string) => prisma.auditLog.findMany({ where: { tenantId: T, action } });
     /** A person drags an all-day event to `to`. */
     const moveTo = (connectionId: string, sourceId: string, to: string, kind: 'WORK_ITEM' | 'MILESTONE' = 'WORK_ITEM') =>
         fake.personMove(eventOf(connectionId, sourceId, kind).id, { allDayEnd: nextDayOf(to) });

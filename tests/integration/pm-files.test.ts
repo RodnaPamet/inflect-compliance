@@ -413,6 +413,32 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(await check(without, { scanner: null })).toBe('RETRY');
         });
 
+        it('staged bytes of another size than the reserved ones are never checked, and a file whose bytes stay gone goes with its reservation', async () => {
+            let at = 0;
+            /** The next attempt, the moment it is due. */
+            const attempt = async (id: string) => {
+                at = (await fileOf(id)).nextCheckAt!.getTime() + 1;
+                return check(id, { now: () => new Date(at) });
+            };
+            const swapped = await finished(PDF, 'swapped.pdf');
+            fs.writeFileSync(stagedUploadPath(swapped), Buffer.concat([PDF, PDF]));
+            expect(await attempt(swapped)).toBe('RETRY');
+            expect(await fileOf(swapped)).toMatchObject({ check: 'PENDING', checkAttempts: 1, storageKey: null });
+            fs.writeFileSync(stagedUploadPath(swapped), PDF);
+            expect(await attempt(swapped)).toBe('CLEAN');
+
+            const before = await usage();
+            const gone = await finished(PDF, 'gone.pdf');
+            const file = (await fileOf(gone)).id;
+            fs.rmSync(stagedUploadPath(gone));
+            const outcomes: string[] = [];
+            for (let i = 0; i <= CHECK_RETRY_MINUTES.length; i++) outcomes.push(await attempt(gone));
+            expect(outcomes).toEqual([...CHECK_RETRY_MINUTES.map(() => 'RETRY'), 'LOST']);
+            expect([await prisma.storedFile.count({ where: { id: file } }), (await attachmentsOf(file)).length]).toEqual([0, 0]);
+            await sweepWorkspaceFiles(await system(), new Date(at));
+            expect(await usage()).toEqual(before);
+        });
+
         it('an item gone before the check returns the bytes; one purged during it leaves no object behind', async () => {
             const gone = await item('owner', 'a', 'Goes first');
             // Its last byte arrived and its finish did not run: the check claims it.
@@ -445,6 +471,7 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             fs.writeFileSync(stagedUploadPath(abandoned), Buffer.alloc(KB));
             await prisma.fileUpload.update({ where: { id: abandoned }, data: { expiresAt: new Date(now - 1) } });
             const before = await usage();
+            const expiries = (await audits('FILE_UPLOADS_EXPIRED')).length;
             mockQueued.length = 0;
             const ctxS = await system();
             const swept = await sweepWorkspaceFiles(ctxS, new Date(now + 60_000));
@@ -454,7 +481,7 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect((await usage()).reserved).toBe(before.reserved - 7 * KB);
             expect(fs.existsSync(stagedUploadPath(abandoned))).toBe(false);
             expect(await prisma.storedFileRemoval.count({ where: { tenantId: A } })).toBe(0);
-            expect((await audits('FILE_UPLOADS_EXPIRED')).length).toBe(1);
+            expect((await audits('FILE_UPLOADS_EXPIRED')).length).toBe(expiries + 1);
             expect(await check(forgotten)).toBe('CLEAN');
         });
 
