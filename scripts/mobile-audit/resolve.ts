@@ -21,7 +21,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { AppRoute } from './routes';
-import { CLIENT_TENANT_SLUG, fillPattern } from './routes';
+import { CLIENT_TENANT_SLUG, fillPattern, PM_ORG_SLUG, PM_TENANT_SLUG } from './routes';
 import { optionLabels } from './leaks';
 import type { SetupOutcome } from './fixtures';
 
@@ -34,6 +34,8 @@ export interface ResolveContext {
     tenantSlug: string;
     orgId: string | null;
     orgSlug: string;
+    /** The seed's PM workspace, where the `pm` audience's records are. Null: the database holds none. */
+    pmTenantId?: string | null;
     /** What the fixture setup did, when it ran. */
     setup?: SetupOutcome;
 }
@@ -115,6 +117,25 @@ export async function clientUserId(db: PrismaClient): Promise<string | null> {
     return row?.userId ?? null;
 }
 
+const OLDEST = { createdAt: 'asc' } as const;
+
+/** One record of the seed's PM workspace, by the id its page's address holds. */
+const inPm = (param: string, what: string, find: (c: { db: PrismaClient; tenantId: string }) => Promise<{ id: string } | null>): Resolver =>
+    async ({ db, pmTenantId }) => one(param, what, pmTenantId ? (await find({ db, tenantId: pmTenantId }))?.id : null);
+
+/** The seed's PM project, which every record of that workspace hangs on. */
+const pmProjectRow = async ({ db, pmTenantId }: ResolveContext) =>
+    pmTenantId ? db.project.findFirst({ where: { tenantId: pmTenantId, deletedAt: null, archivedAt: null }, orderBy: OLDEST, select: { id: true, keyPrefix: true } }) : null;
+const pmProject: Resolver = async (c) => one('projectKey', 'PM project', (await pmProjectRow(c))?.keyPrefix);
+
+/** A form of that workspace that takes requests; `access` asks for the kind anyone with the link opens. */
+export const pmIntakeForm = async ({ db, tenantId }: { db: PrismaClient; tenantId: string }, access: 'MEMBERS' | 'PUBLIC') =>
+    db.intakeForm.findFirst({ where: { tenantId, archivedAt: null, publishedAt: { not: null }, access }, orderBy: OLDEST, select: { id: true, publicId: true } });
+
+const pmPage = inPm('pageId', 'PM page', ({ db, tenantId }) => db.page.findFirst({ where: { tenantId, kind: 'TEXT', deletedAt: null }, orderBy: OLDEST, select: { id: true } }));
+const pmTeam = inPm('teamId', 'PM team', ({ db, tenantId }) => db.team.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } }));
+const pmType = inPm('typeId', 'PM work item type', ({ db, tenantId }) => db.workItemType.findFirst({ where: { tenantId, archivedAt: null }, orderBy: OLDEST, select: { id: true } }));
+
 export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // One of the areas the setup shares (`AUDIT_EXTERNAL_AUDITOR_AREAS`).
     [`${T}/external-audit/[area]`]: async (c) => ((await externalAuditorMember(c)) ? { area: 'risks' } : NO_EXTERNAL_AUDITOR),
@@ -156,66 +177,47 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     ['/crm-booking/[token]']: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM booking link' }),
     // The PM module's record pages (Islestone module A3) open only in a
-    // workspace that holds PM, and the seed workspace holds no module: each
-    // one is reported, not dropped, until the audit runs with PM granted to it.
-    [`${T}/pm/cycles/[cycleId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM cycle' }),
-    [`${T}/pm/projects/[projectKey]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/projects/[projectKey]/recipient-lists`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/projects/[projectKey]/milestones`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM milestone' }),
-    [`${T}/pm/projects/[projectKey]/intake`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/work-items/[workItemKey]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
-    [`${T}/pm/forms/[formId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
-    // A public intake form (A9b2) opens only in a workspace that holds PM, and
-    // its confirmation token is stored hashed.
-    ['/pm-forms/[publicId]']: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
-    ['/pm-forms/confirm/[token]']: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake request' }),
-    [`${T}/pm/pages/[pageId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
-    [`${T}/pm/analytics/dashboards/[dashboardId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM dashboard' }),
-    [`${T}/pm/pages/[pageId]/print`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
-    [`${T}/pm/pages/[pageId]/versions`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
-    [`${T}/pm/roadmap/goals/[goalId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM goal' }),
-    [`${T}/pm/roadmap/initiatives/[initiativeId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM initiative' }),
-    [`${T}/pm/projects/[projectKey]/pages`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/checklists/[checklistId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist' }),
-    [`${T}/pm/checklists/records/[recordId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist record' }),
-    [`${T}/pm/projects/[projectKey]/checklists`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/projects/[projectKey]/checklists/new`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/pm/projects/[projectKey]/checklists/records`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
-    [`${T}/admin/pm/import/[importId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM import' }),
-    [`${T}/admin/pm/teams/[teamId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
-    [`${T}/admin/pm/work-item-types/[typeId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
-    [`${T}/admin/pm/work-item-types/[typeId]/review-steps`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
-    [`${T}/admin/pm/working-calendars/[teamId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team working calendar' }),
-    [`${T}/admin/pm/webhooks/[webhookId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM webhook' }),
+    // workspace that holds PM: the seed's own (`pm` audience).
+    [`${T}/pm/cycles/[cycleId]`]: inPm('cycleId', 'PM cycle', ({ db, tenantId }) => db.cycle.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/pm/projects/[projectKey]`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/recipient-lists`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/milestones`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async (c): Promise<ResolverResult> => {
+        const project = await pmProjectRow(c);
+        const milestone = project && (await c.db.milestone.findFirst({ where: { tenantId: c.pmTenantId ?? '', projectId: project.id }, orderBy: OLDEST, select: { id: true } }));
+        return project && milestone ? { projectKey: project.keyPrefix, milestoneId: milestone.id } : { uncaptured: 'the database holds no PM milestone' };
+    },
+    [`${T}/pm/projects/[projectKey]/intake`]: pmProject,
+    [`${T}/pm/work-items/[workItemKey]`]: async (c): Promise<ResolverResult> => {
+        const project = await pmProjectRow(c);
+        // The oldest: the seed's has a description, a comment and a goal.
+        const item = project && (await c.db.workItem.findFirst({ where: { tenantId: c.pmTenantId ?? '', projectId: project.id, deletedAt: null }, orderBy: { number: 'asc' }, select: { number: true } }));
+        return project && item ? { workItemKey: `${project.keyPrefix}-${item.number}` } : { uncaptured: 'the database holds no PM work item' };
+    },
+    [`${T}/pm/forms/[formId]`]: inPm('formId', 'PM intake form', (c) => pmIntakeForm(c, 'MEMBERS')),
+    // The one the setup publishes to anyone with its link, as a stranger opens it.
+    ['/pm-forms/[publicId]']: async (c) => one('publicId', 'PM public intake form', c.pmTenantId ? (await pmIntakeForm({ db: c.db, tenantId: c.pmTenantId }, 'PUBLIC'))?.publicId : null),
+    // A confirmation token is stored hashed and sent by email, which the audit
+    // reads none of: what a link that is used or too old shows is measured.
+    ['/pm-forms/confirm/[token]']: async () => ({ token: 'mobile-audit-no-such-link' }),
+    [`${T}/pm/pages/[pageId]`]: pmPage,
+    [`${T}/pm/analytics/dashboards/[dashboardId]`]: inPm('dashboardId', 'PM dashboard', ({ db, tenantId }) => db.dashboard.findFirst({ where: { tenantId, visibility: 'SHARED' }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/pm/pages/[pageId]/print`]: pmPage,
+    [`${T}/pm/pages/[pageId]/versions`]: pmPage,
+    [`${T}/pm/roadmap/goals/[goalId]`]: inPm('goalId', 'PM goal', ({ db, tenantId }) => db.goal.findFirst({ where: { tenantId, deletedAt: null }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/pm/roadmap/initiatives/[initiativeId]`]: inPm('initiativeId', 'PM initiative', ({ db, tenantId }) => db.initiative.findFirst({ where: { tenantId, deletedAt: null }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/pm/projects/[projectKey]/pages`]: pmProject,
+    [`${T}/pm/checklists/[checklistId]`]: inPm('checklistId', 'PM checklist', ({ db, tenantId }) => db.checklist.findFirst({ where: { tenantId, archivedAt: null }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/pm/checklists/records/[recordId]`]: inPm('recordId', 'PM checklist record', ({ db, tenantId }) => db.checklistRecord.findFirst({ where: { tenantId }, orderBy: { id: 'asc' }, select: { id: true } })),
+    [`${T}/pm/projects/[projectKey]/checklists`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/checklists/new`]: pmProject,
+    [`${T}/pm/projects/[projectKey]/checklists/records`]: pmProject,
+    [`${T}/admin/pm/import/[importId]`]: inPm('importId', 'PM import', ({ db, tenantId }) => db.workImport.findFirst({ where: { tenantId }, orderBy: OLDEST, select: { id: true } })),
+    [`${T}/admin/pm/teams/[teamId]`]: pmTeam,
+    [`${T}/admin/pm/work-item-types/[typeId]`]: pmType,
+    [`${T}/admin/pm/work-item-types/[typeId]/review-steps`]: pmType,
+    [`${T}/admin/pm/working-calendars/[teamId]`]: pmTeam,
+    [`${T}/admin/pm/webhooks/[webhookId]`]: inPm('webhookId', 'PM webhook', ({ db, tenantId }) => db.webhook.findFirst({ where: { tenantId, deletedAt: null }, orderBy: OLDEST, select: { id: true } })),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>
@@ -321,7 +323,8 @@ export async function resolveContext(
     const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
     if (!tenant) throw new Error(`no tenant with slug ${tenantSlug} — is the database seeded?`);
     const org = await db.organization.findUnique({ where: { slug: orgSlug }, select: { id: true } });
-    return { db, tenantId: tenant.id, tenantSlug, orgId: org?.id ?? null, orgSlug };
+    const pm = await db.tenant.findUnique({ where: { slug: PM_TENANT_SLUG }, select: { id: true } });
+    return { db, tenantId: tenant.id, tenantSlug, orgId: org?.id ?? null, orgSlug, pmTenantId: pm?.id ?? null };
 }
 
 /**
@@ -374,6 +377,25 @@ export async function dataNames(db: PrismaClient): Promise<Set<string>> {
             .map((n) => n.trim())
             .filter(Boolean),
     );
+}
+
+/**
+ * What a PM workspace named in its own words, which its pages show whatever
+ * the reader's language: a team's workflow states ("In progress"), its types,
+ * a checklist's sections and checks, a dashboard widget's title. Several equal
+ * a catalogue value, so they count as data on the module's own pages only.
+ */
+export async function pmDataNames(db: PrismaClient, pmTenantId: ResolveContext['pmTenantId']): Promise<string[]> {
+    if (!pmTenantId) return [];
+    const where = { tenantId: pmTenantId };
+    const [states, types, sections, checks, widgets] = await Promise.all([
+        db.workflowState.findMany({ where, select: { name: true }, distinct: ['name'], take: 1000 }),
+        db.workItemType.findMany({ where, select: { name: true }, take: 1000 }),
+        db.checklistSection.findMany({ where, select: { title: true }, distinct: ['title'], take: 1000 }),
+        db.checklistCheck.findMany({ where, select: { title: true }, distinct: ['title'], take: 5000 }),
+        db.dashboardWidget.findMany({ where: { ...where, title: { not: null } }, select: { title: true }, take: 1000 }),
+    ]);
+    return [...[...states, ...types].map((r) => r.name), ...[...sections, ...checks, ...widgets].map((r) => r.title ?? '')].map((n) => n.trim()).filter(Boolean);
 }
 
 /**
@@ -470,8 +492,11 @@ export type ResolvedRoute =
 /** The concrete URL for `route`, or why there is none. */
 export async function resolveRoute(route: AppRoute, c: ResolveContext): Promise<ResolvedRoute> {
     // The Client's namespace exists only in an audit firm's client workspace.
-    const tenantSlug = route.audience === 'client' ? CLIENT_TENANT_SLUG : c.tenantSlug;
-    const base: Record<string, string> = { tenantSlug, orgSlug: c.orgSlug };
+    // The PM module opens only in the seed's PM workspace.
+    const pm = route.audience === 'pm';
+    if (pm && !c.pmTenantId) return { route, uncaptured: `the database holds no ${PM_TENANT_SLUG} workspace, the one the seed gives the PM module` };
+    const tenantSlug = pm ? PM_TENANT_SLUG : route.audience === 'client' ? CLIENT_TENANT_SLUG : c.tenantSlug;
+    const base: Record<string, string> = { tenantSlug, orgSlug: pm ? PM_ORG_SLUG : c.orgSlug };
     const rest = route.params.filter((p) => !(p in base));
     let values: Record<string, string> = base;
     let search = '';
