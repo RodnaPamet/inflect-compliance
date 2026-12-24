@@ -189,7 +189,7 @@ committed record, and decides:
 | `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
 **It starts no run** (D-EV-13, 2026-12-22: ask each time). A run outside
-Sunday costs about USD 4.70, so a person starts each one, or closes the issue
+Sunday costs about USD 6.50, so a person starts each one, or closes the issue
 and leaves the key to the weekly run; a key has one issue, open or closed, so nobody is asked again. The workflow may
 read the past runs and write an issue, and cannot dispatch anything. The run a
 person starts carries the key in its title and is the weekly run in every
@@ -315,7 +315,8 @@ shape so the mount gate can consume it.
       four Ragas metrics cannot say it, and `answer_relevancy` scores a
       noncommittal answer 0, so its mean over those kinds is inverted.
 - [x] 0.5 Grow the set to controls and saved questionnaire answers — **as
-      `evals/rag/sets/seed-corpus.json`, 76 cases** (2026-12-24). Controls and
+      `evals/rag/sets/seed-corpus.json`, 76 cases** (2026-12-24; the owner took
+      the cost, about USD 2 more a run, the same day: D-EV-14). Controls and
       saved answers are indexed ([`weaviate.md`](./weaviate.md) 2.5), and
       `search_knowledge` reads a source only when the record that opened its
       gate names it (`corpusSources`), so the set that measures them is what

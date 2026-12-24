@@ -132,7 +132,7 @@ jobs:
           gh workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}
           \`\`\`
 
-          A run costs about USD 4.70 and never more than its USD 10.00 share (\`evals/cost-meter/shares.json\`). It measures \`main\` as it is when the run starts. Close this issue to leave it to the weekly run.
+          A run costs about USD 6.50 and never more than its USD 10.00 share (\`evals/cost-meter/shares.json\`). It measures \`main\` as it is when the run starts. Close this issue to leave it to the weekly run.
           EOF
           )"
           gh issue create --title "$title" --body "$body" | tee -a "$GITHUB_STEP_SUMMARY"

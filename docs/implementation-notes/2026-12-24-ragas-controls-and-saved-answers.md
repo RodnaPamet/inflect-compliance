@@ -62,6 +62,8 @@ opens one "measurement due" issue and starts nothing (D-EV-13).
 - **A record's file is named by revision and set.** By the revision alone, the
   first record of the new set would have replaced the file the ARES triples
   quote from. The gate has never read the name.
+- **The run costs about USD 2 more** (D-EV-14, owner, 2026-12-24): about USD 6.50
+  a Sunday with the distractor pass, inside the unchanged USD 10.00 share.
 - **No floor moves.** If the new cases score under a floor, the record fails and
   the two sources stay closed, which is what the gate is for.
 
