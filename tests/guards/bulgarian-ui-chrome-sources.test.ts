@@ -631,6 +631,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
         why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
     },
+    'src/app-layer/usecases/erp/costing/exports.ts': {
+        sites: 2,
+        codes: ['ERP_STOCK_EXPORT_APPROVED', 'ERP_STOCK_EXPORT_REJECTED', 'ERP_STOCK_EXPORT_WITHDRAWN', 'ERP_STOCK_EXPORT_DOWNLOADED', 'ERP_STOCK_EXPORT_FILE_ALTERED'],
+        why: 'the one decision writer’s step, and the download log’s parameter: a file given out, or one whose bytes no longer match (P26.3)',
+    },
     'src/app-layer/usecases/erp/filing/attempt-support.ts': {
         sites: 1,
         codes: [

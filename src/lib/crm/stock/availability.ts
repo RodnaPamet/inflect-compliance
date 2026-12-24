@@ -7,11 +7,13 @@
  * less what the provider's own reservations hold, summed over warehouses and
  * lots in the provider's unit, with the time each figure is from. A read is
  *   - FRESH while every figure is younger than `CRM_STOCK_FRESH_MS` (and not
- *     from the future beyond a small skew);
+ *     from the future beyond a small skew), the provider stands behind each
+ *     (`notPromised` is not set) and they are all there is;
  *   - STALE otherwise: the figures are shown with their time, and promise
  *     nothing (`sufficient` is null);
- *   - UNAVAILABLE when the provider did not answer: no figure at all, which
- *     is not zero;
+ *   - UNAVAILABLE when the provider did not answer, or answered that another
+ *     system keeps the item and it holds no figure: no figure at all, which is
+ *     not zero;
  *   - NOT_LINKED when the line's product is not linked to an item;
  *   - UNIT_MISMATCH when the line's unit is not the one the link was made in,
  *     or the provider counts the item in another unit now.
@@ -108,10 +110,12 @@ export function lineAvailability(
     const balances = answer.value.balances;
     if (balances.some((b) => b.unitCode !== link.providerUnitCode)) return empty(line.position, 'UNIT_MISMATCH', link);
 
+    if (answer.value.incomplete && balances.length === 0) return empty(line.position, 'UNAVAILABLE', link, 'UNAVAILABLE');
+
     let onHand = BigInt(0);
     let reserved = BigInt(0);
     let oldest: Date | null = null;
-    let fresh = true;
+    let fresh = !answer.value.incomplete;
     const warehouses: CrmStockWarehouseFigure[] = [];
     for (const b of balances) {
         const h = parseStockQuantity(b.onHand);
@@ -120,7 +124,7 @@ export function lineAvailability(
         onHand += h;
         reserved += r;
         if (!oldest || b.sourceTime.getTime() < oldest.getTime()) oldest = b.sourceTime;
-        if (!isFreshStockFigure(b.sourceTime, now)) fresh = false;
+        if (b.notPromised || !isFreshStockFigure(b.sourceTime, now)) fresh = false;
         warehouses.push({
             warehouseCode: b.warehouseCode,
             lotCode: b.lotCode,

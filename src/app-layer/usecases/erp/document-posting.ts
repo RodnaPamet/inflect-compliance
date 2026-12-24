@@ -17,6 +17,10 @@
  * (the journals replay and the document is stamped). A journal touching a
  * restricted account stays a draft for a second person, as P15 decides.
  *
+ * A bill's posting is also where its purchase order is asked about: a match
+ * that waits for a review holds it (P25.3b), and so does an open order of its
+ * supplier that nobody compared it with (P25.3f). Neither writes anything.
+ *
  * A person posts (`erp.accounting_manage`): an API key, an agent or a job is
  * refused. The posting brake (`ERP_POSTING_ACTIVE`) stops new journals;
  * replays and reads continue.
@@ -28,6 +32,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
+import { ERP_BILL_MATCH_HOLDS } from '@/lib/erp/bill-match';
 import { isRateText, normaliseAccountCode } from '@/lib/erp/ledger';
 import {
     billPostingPlan,
@@ -35,6 +40,7 @@ import {
     type ErpPostingEffect,
     type PlannedPosting,
 } from '@/lib/erp/document-posting';
+import { assertBillNeedsNoMatch } from './bill-order-needs';
 import { postErpSourceEvent } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM, getErpSalesDocument } from './sales-documents';
 import { getErpSupplierBill } from './supplier-bills';
@@ -238,6 +244,37 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
 
 // ─── Supplier bills ───────────────────────────────────────────────────────
 
+/**
+ * A bill matched to a purchase order posts only while no difference waits for
+ * a second person (P25.3b, bill-matches.ts). Asked under the book's lock, which
+ * a match takes too; the database holds the same.
+ */
+async function assertNoMatchHolds(db: PrismaTx, ctx: RequestContext, billId: string): Promise<void> {
+    const held = await db.erpBillMatch.findFirst({
+        where: { tenantId: ctx.tenantId, billId, live: true, state: { in: [...ERP_BILL_MATCH_HOLDS] } }, select: { id: true, state: true },
+    });
+    if (held) {
+        throw new ConflictError('The bill differs from its purchase order. A second person accepts the match before it is posted.', {
+            reason: 'ERP_BILL_MATCH_HOLDS', matchId: held.id, state: held.state,
+        });
+    }
+}
+
+/**
+ * Nor while goods it was compared with have left the order since: a receipt
+ * undone, or goods sent back, with less kept now than bills ask for (P25.H).
+ * The match is made again on today's figures. One read in the database, which
+ * asks it again when the journal is written.
+ */
+async function assertMatchedGoodsAreKept(db: PrismaTx, ctx: RequestContext, billId: string): Promise<void> {
+    const [row] = await db.$queryRawUnsafe<{ matchId: string | null }[]>('SELECT erp_bill_match_outdated($1, $2) AS "matchId"', ctx.tenantId, billId);
+    if (row?.matchId) {
+        throw new ConflictError('Goods this bill was matched to are no longer on the order. Match the bill again before it is posted.', {
+            reason: 'ERP_BILL_MATCH_OUTDATED', matchId: row.matchId,
+        });
+    }
+}
+
 export async function postErpSupplierBill(ctx: RequestContext, billId: string, input: ErpBillPostingInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSupplierBill', billId);
     if (!isErpRecordId(billId)) throw notFound('Supplier bill not found.');
@@ -281,6 +318,9 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
     const stillApproved = async (db: PrismaTx) => {
         const now = await db.erpSupplierBill.findFirst({ where: { id: bill.id, tenantId: ctx.tenantId }, select: { status: true } });
         if (now?.status !== 'APPROVED') throw new ConflictError('Only an approved bill is posted.', { reason: 'ERP_BILL_STATE' });
+        await assertNoMatchHolds(db, ctx, bill.id);
+        await assertMatchedGoodsAreKept(db, ctx, bill.id);
+        await assertBillNeedsNoMatch(db, ctx, bill);
     };
     const effects = await postPlan(
         ctx, bill.bookId,

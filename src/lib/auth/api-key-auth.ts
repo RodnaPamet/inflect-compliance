@@ -225,6 +225,12 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     erp_accounting: { read: ['view'], write: ['records_manage'] },
     // ERP's employment records (`erp_hr`, Inflect Business P22) are in no
     // group at all: every one of their usecases is a person's act.
+    // ERP's stockroom (P25). `write` is stock work and buying, `admin`
+    // the master data and settings. `approve` is in no group: approving a correction, an
+    // order over its limits or a warehouse's activation is a person's act.
+    // `sales` is in none either: a sales order is a price agreed with a
+    // customer, and a person writes and confirms it (P25.3e).
+    erp_inventory: { read: ['view'], write: ['warehouse', 'purchasing'], admin: ['manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant

@@ -275,6 +275,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpCitEntry: { usecases: ['src/app-layer/usecases/erp/cit/entries.ts'], sanitizer: 'sanitizePlainText' },
     ErpSaftProfile: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
     ErpSaftParty: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3f — what OTHER means on a bill that is not for an order (`cleanNote`).
+    ErpBillOrderStatement: { usecases: ['src/app-layer/usecases/erp/bill-order-statements.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
@@ -336,6 +338,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // in cash-boxes.ts, the one helper cash-vouchers.ts and cash-counts.ts use.
     ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
     ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3e — why the rest of a sales order is not wanted.
+    ErpSalesOrder: { usecases: ['src/app-layer/usecases/erp/sales-orders.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

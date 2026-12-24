@@ -1,0 +1,504 @@
+// Inflect Business P26: what the stock is worth, and the evidence an auditor
+// is given of it.
+//
+// A pool is one item in one warehouse of one company's books. Its quantity
+// and value move only by value entries, in the order the stock journal
+// recorded the movements, and history is never costed again: a late cost is
+// a new entry. What cannot be valued yet is a hold. What a person states is
+// an adjustment that another person approves. An export pins an entry number
+// and is never changed; a later one is a new revision. Books, records and
+// people are plain ids. Quantities are exact decimals, values are whole euro
+// cents. Everything but the working copies of an export's files is kept by
+// the tenant purge.
+
+/// A class of items that share a costing policy (goods, materials).
+model ErpCostClass {
+  id              String   @id @default(cuid())
+  tenantId        String
+  code            String
+  label           String
+  active          Boolean  @default(true)
+  createdByUserId String
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@schema("public")
+}
+
+/// The class of one item. No row: the policy for everything else applies.
+/// Fixed once the item has been valued anywhere.
+model ErpItemCostClass {
+  id               String   @id @default(cuid())
+  tenantId         String
+  itemId           String
+  costClassId      String
+  assignedByUserId String
+  version          Int      @default(1)
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, itemId])
+  @@index([tenantId, costClassId])
+  @@schema("public")
+}
+
+/// Whose books a warehouse's stock is kept in. Set once.
+model ErpWarehouseBook {
+  id               String   @id @default(cuid())
+  tenantId         String
+  warehouseId      String
+  warehouseCode    String
+  bookId           String
+  /// Movements numbered up to here are never valued: what was on hand then
+  /// is an opening quantity.
+  startAfterNumber Int
+  /// The day the opening quantities are counted on.
+  openingDay       DateTime @db.Date
+  openingCount     Int
+  assignedByUserId String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, warehouseId])
+  @@index([tenantId, bookId])
+  @@schema("public")
+}
+
+/// How a book costs a class of items from a day on, and the accounts used.
+/// Decided revisions are never rewritten.
+model ErpCostPolicy {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// Null: every item without a class, and every class without a policy.
+  costClassId        String?
+  revision           Int
+  effectiveFrom      DateTime  @db.Date
+  /// `WEIGHTED_AVERAGE` or `FIFO`.
+  costMethod         String
+  inventoryAccount   String
+  costOfSalesAccount String
+  /// Goods received and not billed yet.
+  receivedAccount    String
+  gainAccount        String
+  lossAccount        String
+  writeDownAccount   String
+  contentHash        String
+  /// `PREPARED`, `APPROVED` or `REJECTED`.
+  policyStatus       String    @default("PREPARED")
+  preparedByUserId   String
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  approvedAlone      Boolean   @default(false)
+  closedCode         String?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, revision])
+  @@index([tenantId, bookId, policyStatus, effectiveFrom])
+  @@schema("public")
+}
+
+/// How far a book's stock has been valued. One row a book, moved forward
+/// under the book's costing lock.
+model ErpCostingState {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  bookId                String
+  /// Every movement up to this number has been looked at.
+  throughMovementNumber Int      @default(0)
+  lastEntryNo           Int      @default(0)
+  lastBatchNo           Int      @default(0)
+  lastAdjustmentNo      Int      @default(0)
+  updatedAt             DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId])
+  @@schema("public")
+}
+
+/// One item in one warehouse. Quantity and value are written by the entries'
+/// trigger and by nobody else.
+model ErpValuePool {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  warehouseId      String
+  itemId           String
+  /// The policy in use, moved forward by the costing run.
+  policyId         String
+  costMethod       String
+  quantity         Decimal   @default(0) @db.Decimal(20, 6)
+  valueMinor       Int       @default(0)
+  /// How much of its cost is written down now.
+  writtenDownMinor Int       @default(0)
+  lastEntryNo      Int       @default(0)
+  /// The latest day any entry carries.
+  lastEntryDay     DateTime? @db.Date
+  layerCount       Int       @default(0)
+  createdAt        DateTime  @default(now())
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries ErpValueEntry[]
+  layers  ErpCostLayer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bookId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// One change of a pool. Written once; only its batch is stamped later.
+model ErpValueEntry {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  bookId              String
+  entryNo             Int
+  poolId              String
+  warehouseId         String
+  itemId              String
+  policyId            String
+  /// `OPENING`, `RECEIPT`, `ISSUE`, `CUSTOMER_RETURN`, `SUPPLIER_RETURN`,
+  /// `TRANSFER_OUT`, `TRANSFER_IN`, `COUNT_GAIN`, `COUNT_LOSS`, `UNDO`,
+  /// `BILL_CLEARING`, `BILL_VARIANCE`, `BILL_UNDONE`, `LANDED_COST`,
+  /// `WRITE_DOWN`, `WRITE_UP`, `SETTLEMENT` or `METHOD_CHANGE`.
+  effect              String
+  quantityDelta       Decimal  @db.Decimal(20, 6)
+  valueDeltaMinor     Int
+  writtenDownDelta    Int      @default(0)
+  quantityAfter       Decimal  @db.Decimal(20, 6)
+  valueAfterMinor     Int
+  /// The day it is booked on, and the day it happened.
+  entryDay            DateTime @db.Date
+  occurredDay         DateTime @db.Date
+  /// Booked on a later day than it happened.
+  late                Boolean  @default(false)
+  /// The stock movement line it values; null for a cost without a movement.
+  movementLineId      String?
+  movementNumber      Int?
+  /// The entry it undoes, or the one a bill's reversal gives back.
+  undoesEntryId       String?
+  purchaseOrderLineId String?
+  salesOrderLineId    String?
+  transferLineId      String?
+  billMatchLineId     String?
+  adjustmentLineId    String?
+  /// The batch that posts it, stamped once.
+  batchId             String?
+  createdAt           DateTime @default(now())
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pool   ErpValuePool        @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: NoAction)
+  lines  ErpValueEntryLine[]
+  moves  ErpCostLayerMove[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bookId, entryNo])
+  @@unique([tenantId, movementLineId])
+  @@index([tenantId, poolId, entryNo])
+  @@index([tenantId, bookId, entryDay])
+  @@index([tenantId, batchId])
+  @@index([tenantId, purchaseOrderLineId])
+  @@index([tenantId, salesOrderLineId])
+  @@index([tenantId, transferLineId])
+  @@index([tenantId, billMatchLineId])
+  @@index([tenantId, adjustmentLineId])
+  @@index([tenantId, undoesEntryId])
+  @@schema("public")
+}
+
+/// What an entry does to one account: a debit positive. An entry's lines sum
+/// to zero.
+model ErpValueEntryLine {
+  id          String @id @default(cuid())
+  tenantId    String
+  entryId     String
+  lineNo      Int
+  /// `INVENTORY`, `TRANSIT`, `RECEIVED`, `COST_OF_SALES`, `GAIN`, `LOSS`,
+  /// `WRITE_DOWN` or `OTHER`.
+  accountRole String
+  accountCode String
+  amountMinor Int
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entry  ErpValueEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, entryId, lineNo])
+  @@schema("public")
+}
+
+/// First in, first out: what came in together at one cost. The rest of it is
+/// written by its moves' trigger.
+model ErpCostLayer {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  poolId              String
+  layerNo             Int
+  originEntryId       String
+  purchaseOrderLineId String?
+  acquiredDay         DateTime @db.Date
+  quantity            Decimal  @default(0) @db.Decimal(20, 6)
+  valueMinor          Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pool   ErpValuePool       @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: NoAction)
+  moves  ErpCostLayerMove[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, poolId, layerNo])
+  @@index([tenantId, originEntryId])
+  @@index([tenantId, purchaseOrderLineId])
+  @@schema("public")
+}
+
+/// What one entry took from a layer or gave to it.
+model ErpCostLayerMove {
+  id              String  @id @default(cuid())
+  tenantId        String
+  layerId         String
+  entryId         String
+  quantityDelta   Decimal @db.Decimal(20, 6)
+  valueDeltaMinor Int
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  layer  ErpCostLayer  @relation(fields: [tenantId, layerId], references: [tenantId, id], onDelete: NoAction)
+  entry  ErpValueEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, entryId, layerId])
+  @@index([tenantId, layerId])
+  @@schema("public")
+}
+
+/// Something that cannot be valued yet, in the order it happened. Everything
+/// after it in its pool waits too.
+model ErpCostHold {
+  id               String   @id @default(cuid())
+  tenantId         String
+  bookId           String
+  warehouseId      String
+  itemId           String
+  /// Null for the quantity on hand when the warehouse joined the book.
+  movementLineId   String?
+  /// Zero for an opening quantity.
+  movementNumber   Int
+  lineNo           Int
+  quantity         Decimal  @db.Decimal(20, 6)
+  occurredDay      DateTime @db.Date
+  /// `OPENING_COST`, `COST_UNKNOWN`, `OTHER_CURRENCY`, `SALE_NOT_COSTED`,
+  /// `TRANSFER_NOT_COSTED`, `BEHIND`, `NO_POLICY` or `VALUE_TOO_LARGE`.
+  holdCode         String
+  /// The approved line that states its cost.
+  statedLineId     String?
+  /// The entry that valued it.
+  clearedByEntryId String?
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, movementLineId])
+  @@index([tenantId, bookId, clearedByEntryId, movementNumber])
+  @@index([tenantId, warehouseId, itemId])
+  @@schema("public")
+}
+
+/// A cost somebody states and another person approves. Never rewritten once
+/// decided.
+model ErpCostAdjustment {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  adjustmentNo      Int
+  /// `STATED_COST`, `LANDED_COST`, `WRITE_DOWN`, `WRITE_UP` or `SETTLEMENT`.
+  adjustmentKind    String
+  /// `VALUE` or `QUANTITY` for a landed cost.
+  shareBasis        String?
+  adjustmentDay     DateTime  @db.Date
+  amountMinor       Int
+  /// The account on the other side; null when the opening value is on the
+  /// inventory account already, or the policy names the account.
+  otherAccount      String?
+  causeCode         String
+  evidenceReference String
+  evidenceSha256    String?
+  contentHash       String
+  /// `PREPARED`, `APPROVED` or `REJECTED`.
+  adjustmentStatus  String    @default("PREPARED")
+  preparedByUserId  String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  approvedAlone     Boolean   @default(false)
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpCostAdjustmentLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, adjustmentNo])
+  @@index([tenantId, bookId, adjustmentStatus, createdAt])
+  @@schema("public")
+}
+
+model ErpCostAdjustmentLine {
+  id           String @id @default(cuid())
+  tenantId     String
+  adjustmentId String
+  lineNo       Int
+  /// `HOLD`, `RECEIPT` (a value entry), `POOL` or `ORDER_LINE`.
+  targetKind   String
+  targetId     String
+  amountMinor  Int
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  adjustment ErpCostAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, adjustmentId, lineNo])
+  @@index([tenantId, targetId])
+  @@schema("public")
+}
+
+/// One day's value entries, posted as one journal.
+model ErpValueBatch {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  batchNo         Int
+  entryDay        DateTime  @db.Date
+  entryCount      Int
+  fromEntryNo     Int
+  toEntryNo       Int
+  /// `[{ accountCode, amountMinor }]`, a debit positive.
+  totalsJson      Json
+  contentHash     String
+  /// Raised when a draft of its journal was discarded, so it posts anew.
+  attempt         Int       @default(1)
+  /// `PREPARED` or `POSTED`.
+  batchStatus     String    @default("PREPARED")
+  /// Null when its accounts net to nothing.
+  journalId       String?
+  startedByUserId String
+  postedAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, batchNo])
+  @@index([tenantId, bookId, batchStatus])
+  @@index([tenantId, journalId])
+  @@schema("public")
+}
+
+/// Stock evidence for an auditor: a manifest and five files, fixed once
+/// built. Another version of the same evidence is another revision.
+model ErpStockExport {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  exportNumber     Int
+  /// The first revision's id: what the revisions of one export share.
+  seriesId         String
+  revision         Int
+  /// First and last day covered.
+  startsOn         DateTime  @db.Date
+  endsOn           DateTime  @db.Date
+  /// The warehouses covered, by id, sorted.
+  warehouseIds     String[]
+  /// What the receiver calls the audit, the client and the request.
+  auditRef         String?
+  clientRef        String?
+  requestRef       String?
+  /// Only entries up to this number, and journals up to this one, count.
+  throughEntryNo   Int
+  ledgerThroughNo  Int
+  /// Where building stands: the file, the cursor and what was counted.
+  progressJson     Json
+  /// The manifest exactly as hashed. Null until every file is whole.
+  manifestText     String?
+  manifestSha256   String?
+  /// What changed since the revision before it.
+  changesJson      Json?
+  /// `BUILDING`, `PREPARED`, `APPROVED`, `REJECTED` or `WITHDRAWN`.
+  exportStatus     String    @default("BUILDING")
+  preparedByUserId String
+  approvedByUserId String?
+  approvedAt       DateTime?
+  approvedAlone    Boolean   @default(false)
+  closedByUserId   String?
+  closedAt         DateTime?
+  closedCode       String?
+  commandId        String
+  commandHash      String
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  files  ErpStockExportFile[]
+  parts  ErpStockExportPart[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, exportNumber])
+  @@unique([tenantId, seriesId, revision])
+  @@index([tenantId, bookId, createdAt])
+  @@schema("public")
+}
+
+/// One file of an export, as stored.
+model ErpStockExportFile {
+  id             String   @id @default(cuid())
+  tenantId       String
+  exportId       String
+  /// `stock`, `movements`, `sales`, `purchase-costs` or `prices`.
+  fileKind       String
+  fileName       String
+  rowCount       Int
+  /// The control totals the manifest states, as text.
+  controlsJson   Json
+  contentSha256  String
+  byteLength     Int
+  fileStorageKey String
+  createdAt      DateTime @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  export ErpStockExport @relation(fields: [tenantId, exportId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, exportId, fileKind])
+  @@schema("public")
+}
+
+/// A working copy of part of a file while an export is built, so a stopped
+/// build goes on where it was. Emptied when its file is stored.
+model ErpStockExportPart {
+  id         String   @id @default(cuid())
+  tenantId   String
+  exportId   String
+  fileKind   String
+  partNo     Int
+  rowCount   Int
+  partSha256 String
+  partCsv    String
+  createdAt  DateTime @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  export ErpStockExport @relation(fields: [tenantId, exportId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, exportId, fileKind, partNo])
+  @@schema("public")
+}

@@ -489,6 +489,11 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // accepted certificate it is about; not exportable, RLS-isolated,
             // and a trigger holds both to one document of one workspace.
             'ErpNoiCertificate',
+            // Inflect Business P25.2a — ErpStockMovement.reversesMovementId
+            // (a movement that undoes another names it, once); not
+            // exportable, RLS-isolated, set only from a movement the
+            // correction usecase read in the same tenant.
+            'ErpStockMovement',
         ]);
 
         // Parse model blocks

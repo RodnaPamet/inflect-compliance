@@ -1,7 +1,7 @@
 /**
  * The SAF-T file as a packet of the shared filing engine (Inflect Business
  * P19). A month and a year are made from closed books; the stock file only
- * from a stock source that was reconciled to them, and none is registered yet.
+ * from a stock source that was reconciled to them.
  */
 import { internal, ConflictError } from '@/lib/errors/types';
 import { datasetKindOf } from '@/lib/erp/filing/contract';

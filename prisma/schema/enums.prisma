@@ -677,6 +677,12 @@ enum TaskLinkEntityType {
   /// An ERP employment (Inflect Business P22). Written only by ERP's
   /// employment usecases.
   EMPLOYMENT
+  /// An ERP purchase order (Inflect Business P25). Written only by ERP's purchasing usecases.
+  PURCHASE_ORDER
+  /// An ERP stock exception (Inflect Business P25). Written only by ERP's stock usecases.
+  STOCK_EXCEPTION
+  /// An ERP reorder proposal (Inflect Business P25). Written only by ERP's purchasing usecases.
+  REORDER_PROPOSAL
   /// A line of an ERP month's close checklist (Inflect Business P18). Written
   /// only by ERP's close usecases.
   CLOSE_ITEM
@@ -3439,10 +3445,12 @@ enum CrmSalesOrderEventKind {
 }
 
 /// Where CRM reads stock (P10.2). SYNTHETIC answers in process from CRM's own
-/// fixture tables; a real warehouse provider, or ERP's own stock when both
-/// modules are held (P25), is a later step and a new value here.
+/// fixture tables. ERP_INVENTORY (P25.3c) reads ERP's inventory, read-only and
+/// only while the workspace holds both modules. A real warehouse provider is a
+/// later step and a new value here.
 enum CrmStockProvider {
   SYNTHETIC
+  ERP_INVENTORY
 
   @@schema("public")
 }
@@ -4601,6 +4609,194 @@ enum ErpSalaryInstructionWithdrawal {
   WRONG_ACCOUNT
   WRONG_AMOUNT
   OTHER_SPECIALIST
+
+  @@schema("public")
+}
+
+/// Where an ERP warehouse stands (P25.1a): in use, stopped while its stock is
+/// recovered (P25.2b), or put away.
+enum ErpWarehouseStatus {
+  ACTIVE
+  FROZEN
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// What an ERP bin holds (P25.1a). Quarantined stock is on hand and never
+/// available.
+enum ErpBinUse {
+  STORAGE
+  QUARANTINE
+
+  @@schema("public")
+}
+
+/// Which system writes a warehouse's stock during a window (P25.1a).
+enum ErpStockWriter {
+  ERP
+  EXTERNAL
+
+  @@schema("public")
+}
+
+/// How an ERP item's stock is told apart (P25.1a): not at all, by lot, or by
+/// serial number.
+enum ErpStockTracking {
+  NONE
+  LOT
+  SERIAL
+
+  @@schema("public")
+}
+
+/// Where an ERP purchase order stands (P25.1b). PARTIALLY_RECEIVED and
+/// RECEIVED are written by the stock journal alone.
+enum ErpPurchaseOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// What a movement of the ERP stock journal did (P25.2a). The kind decides
+/// the signs its lines may carry.
+enum ErpStockMovementKind {
+  OPENING
+  RECEIPT
+  RESERVATION
+  RELEASE
+  DISPATCH
+  CUSTOMER_RETURN
+  UNDELIVERED_RETURN
+  SUPPLIER_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  RELOCATION
+  CORRECTION
+
+  @@schema("public")
+}
+
+/// What asked for an ERP stock movement (P25.2a).
+enum ErpStockSourceKind {
+  ACTIVATION
+  PURCHASE_ORDER
+  SALES_ORDER
+  TRANSFER
+  CORRECTION
+  DIRECT
+
+  @@schema("public")
+}
+
+/// Where an ERP stock activation or correction stands (P25.2a): prepared by
+/// one person, then approved by another or rejected, once.
+enum ErpStockDecisionStatus {
+  PREPARED
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Why ERP stock was corrected (P25.2a). REVERSAL undoes one movement exactly.
+enum ErpStockCorrectionReason {
+  COUNT_DIFFERENCE
+  DAMAGE
+  EXPIRED
+  FOUND
+  ENTRY_ERROR
+  REVERSAL
+
+  @@schema("public")
+}
+
+/// Whether an ERP cost event was valued (P25.2a; P26 values it).
+enum ErpCostEventState {
+  PENDING
+
+  @@schema("public")
+}
+
+/// Where a supplier bill's match to its purchase order stands (P25.3b). The
+/// first three are what the figures say; ACCEPTED and DISPUTED are a person's.
+/// A bill whose match is BLOCKED or DISPUTED does not post.
+enum ErpBillMatchState {
+  MATCHED
+  WITHIN_TOLERANCE
+  BLOCKED
+  ACCEPTED
+  DISPUTED
+
+  @@schema("public")
+}
+
+/// Where an ERP sales order stands (P25.3a). PARTIALLY_DISPATCHED and
+/// DISPATCHED are written by the stock journal alone. CLOSED: what is left of
+/// it is not wanted; what was sent may still come back.
+enum ErpSalesOrderStatus {
+  DRAFT
+  CONFIRMED
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  CANCELLED
+  CLOSED
+
+  @@schema("public")
+}
+
+/// How far a transfer between two warehouses has come (P25.2b).
+enum ErpStockTransferStatus {
+  IN_TRANSIT
+  PARTIALLY_RECEIVED
+  COMPLETED
+
+  @@schema("public")
+}
+
+/// What went wrong with stock on its way (P25.2b).
+enum ErpStockExceptionKind {
+  TRANSFER_MISSING
+
+  @@schema("public")
+}
+
+enum ErpStockExceptionState {
+  OPEN
+  RESOLVED
+
+  @@schema("public")
+}
+
+/// Where missing units turned out to be (P25.2b).
+enum ErpStockExceptionResolution {
+  FOUND
+  RETURNED_TO_SOURCE
+  WRITTEN_OFF
+
+  @@schema("public")
+}
+
+/// Where a reorder proposal stands (P25.1c): open until a buyer turns it into
+/// a draft purchase order or dismisses it, once.
+enum ErpReorderProposalStatus {
+  OPEN
+  ORDERED
+  DISMISSED
+
+  @@schema("public")
+}
+
+/// What became of one dispatch of an ERP sales order (P25.3a).
+enum ErpDeliveryOutcomeKind {
+  DELIVERED
+  UNDELIVERED
 
   @@schema("public")
 }

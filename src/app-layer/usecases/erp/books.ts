@@ -39,6 +39,7 @@ import {
 } from '@/lib/erp/books';
 import { readCloseScopeInTx } from './close/scope';
 import { readCloseSourcesInTx } from './close/sources';
+import { assertStockCostedInTx, leavingOpen } from './close/stock-costed';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 const BOOK_CODE = /^[A-Z0-9]{2,12}$/;
@@ -241,16 +242,17 @@ export async function closeErpFiscalPeriod(ctx: RequestContext, periodId: string
             where: { tenantId: ctx.tenantId, bookId: current.bookId, status: 'OPEN', startsOn: { lt: current.startsOn } },
         });
         if (openEarlier > 0) throw new ConflictError('Close the earlier periods first.', { reason: 'ERP_PERIOD_EARLIER_OPEN' });
+        await assertStockCostedInTx(db, ctx.tenantId, current.bookId, dateAsDay(current.endsOn));
         const [needs] = await db.$queryRaw<Array<{ needsRun: boolean }>>`SELECT erp_period_needs_close_run(p) AS "needsRun" FROM "ErpFiscalPeriod" p WHERE p."id" = ${current.id}`;
         const waiting = needs?.needsRun !== false || await sourceStillWaitsInTx(db, ctx.tenantId, current.bookId, current.periodCode);
         if (waiting) {
             throw new ConflictError('This period has entries, something still to post or confirm, or a close under way. Close it through the period close.', { reason: 'ERP_PERIOD_NEEDS_CLOSE_RUN' });
         }
-        const closed = await db.erpFiscalPeriod.update({
+        const closed = await leavingOpen(() => db.erpFiscalPeriod.update({
             where: { id: current.id },
             data: { status: 'CLOSED', version: current.version + 1, closedAt: new Date(), closedByUserId: ctx.userId },
             select: periodSelect,
-        });
+        }));
         await logEvent(db, ctx, {
             action: 'ERP_PERIOD_CLOSED', entityType: 'ErpFiscalPeriod', entityId: closed.id,
             detailsJson: { category: 'custom', event: 'erp_period_closed', bookId: closed.bookId, periodCode: closed.periodCode },

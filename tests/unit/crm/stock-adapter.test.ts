@@ -25,6 +25,7 @@ import {
 import { stockAdapterFor } from '@/lib/crm/stock/resolve';
 import { CRM_STOCK_PROVIDER_VALUES } from '@/app-layer/schemas/crm/stock.schemas';
 import { codeOf } from '../../helpers/source-blocks';
+import { makeRequestContext } from '../../helpers/make-context';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
 
@@ -95,7 +96,7 @@ describe('the stock adapter contract', () => {
     });
 
     it('gives the synthetic provider for a synthetic connection', async () => {
-        const adapter: StockAdapter = stockAdapterFor({ provider: 'SYNTHETIC' }, source([balance()]));
+        const adapter: StockAdapter = stockAdapterFor(makeRequestContext('OWNER'), { provider: 'SYNTHETIC' }, source([balance()]));
         await expect(adapter.readItem('ITEM-1')).resolves.toEqual({
             ok: true,
             value: { externalItemId: 'ITEM-1', itemLabel: 'Widget', unitCode: 'pcs' },
@@ -103,7 +104,7 @@ describe('the stock adapter contract', () => {
     });
 
     it('names its failures in a closed list, and none of them is "nothing there"', () => {
-        expect([...STOCK_FAILURES].sort()).toEqual(['CURSOR_EXPIRED', 'NOT_FOUND', 'TIMEOUT', 'UNAVAILABLE', 'UNEXPECTED_SHAPE']);
+        expect([...STOCK_FAILURES].sort()).toEqual(['CURSOR_EXPIRED', 'NOT_FOUND', 'NOT_OFFERED', 'TIMEOUT', 'UNAVAILABLE', 'UNEXPECTED_SHAPE']);
     });
 });
 

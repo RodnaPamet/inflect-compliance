@@ -139,7 +139,7 @@ export async function listCrmStockProviderItems(
     const search = input.search ? input.search.trim().slice(0, CRM_STOCK_ITEM_SEARCH_MAX) : null;
     const connection = await runInTenantContext(ctx, (db) => readStockConnection(db, ctx, connectionId));
     assertStockConnectionInUse(connection);
-    const answer = await stockAdapterFor(connection, syntheticStockSourceFor(ctx, connectionId))
+    const answer = await stockAdapterFor(ctx, connection, syntheticStockSourceFor(ctx, connectionId))
         .listItems({ search: search || null, cursor: input.cursor ?? null, take: 50 });
     if (!answer.ok) throw providerUnanswered(answer.failure);
     const ids = answer.value.items.map((i) => i.externalItemId);
@@ -332,7 +332,7 @@ export async function setCrmStockLink(ctx: RequestContext, connectionId: string,
 
 /** The item as the provider answers it, or a refusal. */
 async function checkItem(ctx: RequestContext, connection: StockConnectionRow, externalItemId: string): Promise<StockItem> {
-    const answer = await stockAdapterFor(connection, syntheticStockSourceFor(ctx, connection.id)).readItem(externalItemId);
+    const answer = await stockAdapterFor(ctx, connection, syntheticStockSourceFor(ctx, connection.id)).readItem(externalItemId);
     if (answer.ok) {
         // An item answered under another id, or in a unit CRM cannot record, is not read as this one.
         if (answer.value.externalItemId !== externalItemId || !STOCK_UNIT_CODE.test(answer.value.unitCode)) {

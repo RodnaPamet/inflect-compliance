@@ -48,7 +48,7 @@ import type { PermissionSet } from '@/lib/permissions';
 import { runInTenantReadContext } from '@/lib/db-context';
 import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { appendAuditEntry } from '@/lib/audit';
-import { GRANTED_MODULES, GRANTED_MODULE_ROOTS, MODULE_TASK_READ_KEY, type GrantedModuleId } from '@/lib/modules/gate';
+import { GRANTED_MODULES, MODULE_ROW_READ_KEYS, type GrantedModuleId } from '@/lib/modules/gate';
 import { moduleExporter } from '@/lib/modules/exports';
 import type { ModuleExporter } from '@/lib/modules/export-types';
 import { readModuleExportStanding, type ModuleExportRefusal } from '@/lib/server/module-grants.server';
@@ -117,14 +117,12 @@ async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModul
  * holding `moduleId` to READ and nothing else more. Never returned.
  */
 function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
-    const root = (Object.keys(GRANTED_MODULE_ROOTS) as Array<keyof typeof GRANTED_MODULE_ROOTS>).find(
-        (r) => GRANTED_MODULE_ROOTS[r] === moduleId,
-    );
-    const readKey = MODULE_TASK_READ_KEY[moduleId];
+    const readKey = MODULE_ROW_READ_KEYS[moduleId][0];
     let appPermissions = ctx.appPermissions;
-    if (root && readKey) {
-        const current = (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)[root] ?? {};
-        appPermissions = { ...ctx.appPermissions, [root]: { ...current, [readKey]: true } } as unknown as PermissionSet;
+    if (readKey) {
+        const [domain, key] = readKey.split('.');
+        const current = (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)[domain] ?? {};
+        appPermissions = { ...ctx.appPermissions, [domain]: { ...current, [key]: true } } as unknown as PermissionSet;
     }
     return { ...ctx, heldModules: [moduleId], readOnlyModules: [moduleId], appPermissions };
 }

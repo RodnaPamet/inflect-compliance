@@ -57,7 +57,7 @@
       "kinds": [
         "read"
       ],
-      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone; the person named to work an open item of a month close (P18.2) must be an ACTIVE member, read before ERP opens the task through the Platform's task usecase; and P22 reads the display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
+      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone; the person named to work an open item of a month close (P18.2) must be an ACTIVE member, read before ERP opens the task through the Platform's task usecase; and P22 reads the display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member; and the person named to approve a purchase order, or as the buyer who decides a reorder proposal (P25), must be an ACTIVE member who holds the key for it. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [

@@ -132,6 +132,10 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?
     // ERP's books (P14): reading the records and books, and keeping the master
     // records. The accountant's, approver's and filings keys are a person's.
     erp_accounting: { labelKey: 'scopeGroup.erp_accounting', scopes: ['erp_accounting:read', 'erp_accounting:write'], module: 'erp' },
+    // ERP's stock and purchasing (P25): reading, the warehouse's and the
+    // buyer's work, and keeping warehouses and policies. Approving is a
+    // person's, so no scope carries it.
+    erp_inventory: { labelKey: 'scopeGroup.erp_inventory', scopes: ['erp_inventory:read', 'erp_inventory:write', 'erp_inventory:admin'], module: 'erp' },
     // `audits:workpaper_view` (#3749): reading the auditor agent's workpapers,
     // which list exceptions about named people's access. No wildcard carries
     // it, so ticking it is the only way to grant it.

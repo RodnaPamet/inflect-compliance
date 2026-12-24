@@ -104,6 +104,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'ErpPurchaseOrder.contentHash':
+        'SHA-256 of what one purchase order asks for: ids, day, quantities and amounts, no free text. The approval names it.',
     'ErpSalesDocument.contentHash':
         'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
         'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
@@ -125,6 +127,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
         'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
         'file is made again only while the batch still hashes to it.',
+    'ErpBillOrderStatement.reasonCode':
+        'A closed code (SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED, OTHER), held by a CHECK, saying why a ' +
+        'supplier bill is not for goods on an order (Inflect Business P25.3f); never free text: the words of ' +
+        'OTHER are the encrypted orderStatementNote.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
@@ -159,6 +165,24 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpFilingPacket.contentHash':
         'The hex SHA-256 of a filing packet\'s canonical content and files (Inflect Business P19), never the content: ' +
         'recomputed by every read of a file and compared by equality with the hash a person approved, so it must be plaintext.',
+    'ErpCostPolicy.contentHash':
+        'The hex SHA-256 of a costing policy\'s canonical content (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpCostAdjustment.contentHash':
+        'The hex SHA-256 of a stock value adjustment\'s canonical lines (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpValueBatch.contentHash':
+        'The hex SHA-256 of a day\'s value entries (Inflect Business P26), never the content: ' +
+        'kept beside the entry numbers it covers so that a posting is checked against them by equality.',
+    'ErpStockExportFile.contentSha256':
+        'The hex SHA-256 of one exported file\'s bytes (Inflect Business P26), never the content: ' +
+        'stated in the manifest an auditor checks, and recomputed by every download and compared by equality.',
+    'ErpStockActivation.contentHash':
+        'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpStockCorrection.contentHash':
+        'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

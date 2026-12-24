@@ -16,6 +16,15 @@
  *   own draft, and only as a person;
  * - `filings_manage` keeps the НАП authority register, only as a person.
  *
+ * The stockroom and purchasing (P25) are a second desk with its own domain,
+ * `erp_inventory`, asked through `assertErpInventory`: `view` reads,
+ * `warehouse` moves stock, `purchasing` buys, `sales` writes and confirms
+ * sales orders (a person's alone), `manage` keeps the master data, and
+ * `approve` approves what somebody else drafted. Somebody who only handles
+ * goods reads orders without their prices (`seesPurchasePrices`,
+ * `seesSalesPrices`): a price not theirs to read is null and the answer says
+ * `pricesShown: false`, never zero.
+ *
  * Payroll stays the restricted `erp.payroll_view` key (P22), which no role
  * carries. So does the bank: everything about a bank account (P20) also takes
  * `erp.bank_view` (`assertErpBank`).
@@ -131,6 +140,61 @@ export async function assertErpTreasuryPerson(ctx: RequestContext, key: ErpAccou
 /** Whether the caller may read who a payroll payment pays (U20). */
 export function mayReadPayrollPayments(ctx: RequestContext): boolean {
     return ctx.appPermissions?.erp?.payroll_view === true;
+}
+
+/** The stockroom's and purchasing's keys (P25), in the `erp_inventory` domain. */
+export type ErpInventoryKey = 'view' | 'warehouse' | 'purchasing' | 'sales' | 'manage' | 'approve';
+
+/** Whether the context holds `erp_inventory.<key>`. */
+export function holdsErpInventoryKey(ctx: RequestContext, key: ErpInventoryKey): boolean {
+    return ctx.appPermissions?.erp_inventory?.[key] === true;
+}
+
+// ─── Who reads a price ────────────────────────────────────────────────────
+
+/**
+ * Whoever reads the books or holds one of `reads` sees the prices; so does a
+ * plain reader, who holds none of `hands`. What is left is somebody who only
+ * handles the goods or the other side's orders.
+ *
+ * While ERP is held read-only every key but the views is off, so holding none
+ * of `hands` says nothing about the person's role. Only the built-in auditor
+ * is told from a stockroom role then, and anybody else reads no price unless
+ * they read the books.
+ */
+function seesPrices(ctx: RequestContext, reads: readonly ErpInventoryKey[], hands: readonly ErpInventoryKey[]): boolean {
+    if (holdsErpKey(ctx, 'view') || reads.some((k) => holdsErpInventoryKey(ctx, k))) return true;
+    if (ctx.readOnlyModules?.includes('ERP')) return !ctx.apiKeyId && ctx.role === 'AUDITOR' && ctx.membershipRole === 'AUDITOR';
+    return !hands.some((k) => holdsErpInventoryKey(ctx, k));
+}
+
+/** Whether what suppliers charge is theirs to read: who buys, approves, runs the stockroom's set-up or reads the books. */
+export function seesPurchasePrices(ctx: RequestContext): boolean {
+    return seesPrices(ctx, ['purchasing', 'approve', 'manage'], ['warehouse', 'sales']);
+}
+
+/** Whether what customers are charged is theirs to read: who sells, approves, runs the stockroom's set-up or reads the books. */
+export function seesSalesPrices(ctx: RequestContext): boolean {
+    return seesPrices(ctx, ['sales', 'approve', 'manage'], ['warehouse', 'purchasing']);
+}
+
+/** The workspace holds ERP and the context holds `erp_inventory.<key>`. */
+export async function assertErpInventory(ctx: RequestContext, key: ErpInventoryKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
+    await erpGate(ctx);
+    if (!holdsErpInventoryKey(ctx, key)) {
+        const reason = `ERP_INVENTORY_${key.toUpperCase()}_REQUIRED`;
+        await recordErpDenial(ctx, entity, entityId, reason);
+        throw forbidden('You do not have permission to do this in ERP.', { reason });
+    }
+}
+
+/** `assertErpInventory`, then the caller must be a person (`ERP_PERSON_REQUIRED`). */
+export async function assertErpInventoryPerson(ctx: RequestContext, key: ErpInventoryKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
+    await assertErpInventory(ctx, key, entity, entityId);
+    if (!isErpPerson(ctx)) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
+        throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });
+    }
 }
 
 /** A record id as the API accepts it. */

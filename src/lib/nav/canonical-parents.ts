@@ -74,6 +74,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpBank',
     'parentLabels.erpPayments',
     'parentLabels.erpCash',
+    'parentLabels.erpSalesOrders',
+    'parentLabels.erpPurchasing',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
@@ -381,6 +383,14 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
     '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
     '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    // P25.3d2: the month's deliveries and the outlets open from the orders.
+    '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    // P25.3d1: the rest of purchasing opens from the order list.
+    '/erp/purchasing/bill-matches': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

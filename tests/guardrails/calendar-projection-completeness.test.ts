@@ -108,6 +108,8 @@ const EXCLUSIONS: Record<string, string> = {
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
     'ErpTaxRegistration.validTo':
         'The last day a customer\'s or supplier\'s VAT or company registration is recorded as in force (Inflect Business P14.1a), a fact about the counterparty taken from the register, not a date this workspace must act by. Ending it is the recorded outcome, and the next registration starts the day after; nobody is asked to renew another company\'s registration, so a calendar entry would be noise. The record page shows each registration with its dates.',
+    'ErpStockAuthority.validTo':
+        'The instant a system stopped writing a warehouse\'s stock (Inflect Business P25.1a), stamped when the handover happens and null while the window is open. It is a record of a past handover, never set ahead as a date somebody must act by.',
     'ErpNapAuthority.validTo':
         'The last day a НАП filing authority is valid (Inflect Business P14.2b). The compliance calendar is the GRC product\'s and an ERP-only workspace does not reach it, so ERP reads the renewal where the authorities are kept: every authority read carries `remindersDue`, the nearest of the 30, 14 and 7 day thresholds crossed (`expiryRemindersDue`), and the authority reads EXPIRED from the day after, refusing every handoff. Renewal is a new authority, requested and activated by two people.',
     'ErpNoiMandate.validTo':

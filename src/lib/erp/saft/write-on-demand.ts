@@ -1,6 +1,6 @@
 /**
  * The stock sections of the SAF-T file on demand (Inflect Business P19).
- * Pure, and used by nothing but its tests while no stock source is registered
+ * Pure. What it writes comes from the registered stock source
  * (`usecases/erp/saft/stock-source.ts`).
  */
 import type { SaftStockMovement, SaftStockPosition } from './records';
@@ -46,7 +46,9 @@ export function openStockMovements(w: SaftXmlWriter, t: SaftStockTotals): void {
 
 export function writeStockMovement(w: SaftXmlWriter, m: SaftStockMovement, typeName: string): void {
     w.group('StockMovement', () => {
-        w.text('MovementReference', m.reference, t35).raw('MovementDate', m.day).raw('MovementType', m.type).raw('SourceID', 'Inflect').text('SystemID', m.reference, t35);
+        w.text('MovementReference', m.reference, t35).raw('MovementDate', m.day);
+        if (m.postedDay !== undefined) w.raw('MovementPostingDate', m.postedDay);
+        w.raw('MovementType', m.type).raw('SourceID', 'Inflect').text('SystemID', m.reference, t35);
         w.group('DocumentReference', () => { w.text('DocumentType', m.documentType, t35).text('DocumentNumber', m.documentNumber, t35); });
         m.lines.forEach((line, i) => w.group('StockMovementLine', () => {
             w.raw('LineNumber', i + 1).raw('AccountID', line.accountId).text('TransactionID', line.transactionId, t70).raw('CustomerID', line.customerId).raw('SupplierID', line.supplierId);

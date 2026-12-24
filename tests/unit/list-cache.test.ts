@@ -226,7 +226,8 @@ describe('cachedListRead — the held modules (Inflect Business P02.2a)', () => 
     });
 
     it('the dashboard cache keys on them too', async () => {
-        const holding = { ...fakeCtx('t-M', 'u-1'), heldModules: ['ERP'] } as RequestContext;
+        // Holding ERP alone reads none of its rows (P25.1a); a desk's view key does.
+        const holding = { ...fakeCtx('t-M', 'u-1'), heldModules: ['ERP'], appPermissions: { erp_inventory: { view: true } } } as unknown as RequestContext;
         const notHolding = fakeCtx('t-M', 'u-1');
         const loader1 = jest.fn(async () => ({ openTasks: 3 }));
         const loader2 = jest.fn(async () => ({ openTasks: 2 }));

@@ -282,6 +282,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'FileRecord.originalName': 'An uploaded file name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
+    'ErpStockExportFile.fileName': 'The fixed name of one file of a stock evidence export, decided by the format and never typed (Inflect Business P26).',
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

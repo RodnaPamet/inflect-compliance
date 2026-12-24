@@ -148,6 +148,7 @@ import {
     type CloseRunWire,
     type ErpCloseView,
 } from '@/lib/erp/close/close-ui';
+import { SnapshotSheet } from '@/app/t/[tenantSlug]/(app)/erp/close/[runId]/SnapshotSheet';
 import { ERP_CLOSE_ADJUSTMENT_KINDS, ERP_CLOSE_PENDING_CODES, ERP_REOPENING_CODES } from '@/lib/erp/close/codes';
 import { ERP_CLOSE_SOURCES, ERP_CLOSE_STEPS } from '@/lib/erp/close/contract';
 
@@ -697,6 +698,28 @@ describe('closing entries', () => {
         await tab(/Closing entries/);
         await act(async () => void fireEvent.click(screen.getByText('Accrual')));
         expect(screen.getByRole('dialog').textContent).toMatch(/Approved by one person/);
+    });
+});
+
+describe('the stock of a closing month', () => {
+    const FIGURE = { figure: 'ACCOUNT_BALANCE', accountCode: '304', currency: 'EUR', ledgerMinor: '500000', sourceMinor: '500000', differenceMinor: '0' };
+    const EXPLAINED = [{ code: 'STOCK_VALUED_LATER' as const, ref: 'SOF BOLT-8', count: 1, quantity: '2', amountMinor: '2000' }];
+
+    it('keeps the explanation with the frozen figures', () => {
+        const frozen = { currency: 'EUR', resultBeforeTaxMinor: '0', unresolved: [], trialBalance: [], sources: [{ code: 'INVENTORY', figures: [FIGURE], explained: EXPLAINED }, { code: 'BANK', figures: [] }] };
+        mockSwrStore.set('/erp/books/b1/close/runs/r1/snapshots/1', { differences: [], frozen });
+        render(<SnapshotSheet run={run(FROZEN)} snapshotNo={1} onClose={jest.fn()} />);
+        expect(screen.getByTestId('erp-close-snapshot-source-INVENTORY').textContent).toMatch(/SOF BOLT-8.*20\.00/);
+        expect(screen.queryByTestId('erp-close-snapshot-source-BANK')).toBeNull();
+    });
+
+    it('explains goods valued later and links to the stock check of the month', () => {
+        const stock = item('INVENTORY', {}, [], [FIGURE]);
+        const reading = { ...stock.reading, explained: EXPLAINED };
+        renderRun({ items: [{ ...stock, reading } as CloseItemWire, signed('RECEIVABLES')] });
+        expect(byId('erp-close-stock-check')?.getAttribute('href')).toBe('/t/acme/erp/stock-reconciliation?book=b1&period=2026-02');
+        expect(screen.getByTestId('erp-close-explained-INVENTORY').textContent).toMatch(/SOF BOLT-8.*20\.00/);
+        expect(screen.queryByTestId('erp-close-explained-RECEIVABLES')).toBeNull();
     });
 });
 

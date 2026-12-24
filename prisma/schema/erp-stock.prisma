@@ -1,0 +1,447 @@
+// Inflect Business ERP stock (P25.2a): the movement journal and what is read
+// from it. Owned by the ERP module (docs/inflect-business/ownership-map.json);
+// every table carries the RESTRICTIVE `module_visibility` policy.
+//
+// Quantities are Decimal(20,6) in the item's BASE unit. Movements and their
+// lines are written once, by one function (`postStockMovementInTx`), and
+// everything else a movement decides (balances, reservations, cost events, a
+// serial's receipt) is written by the line's own trigger, never by a usecase.
+//
+// Movements, lines, cost events, activations, corrections, transfers and
+// exceptions are accounting records (U21): a tenant purge retains them, so
+// their keys are to the Tenant tombstone and to each other, warehouses, items,
+// bins, lots and serials are plain ids, and a line keeps the codes it was
+// written with. Lots, serials, balances and reservations are purged.
+
+/// A supplier's or a producer's lot of one item, and the day it expires. What
+/// a lot is never changes (trigger).
+model ErpStockLot {
+  id              String    @id @default(cuid())
+  tenantId        String
+  itemId          String
+  /// Upper case, unique per item.
+  lotCode         String
+  /// The last day it may be sold, when the item's expiry is tracked.
+  expiryDay       DateTime? @db.Date
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item     ErpItem           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  balances ErpStockBalance[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId, lotCode])
+  @@schema("public")
+}
+
+/// One physical unit of an item tracked by serial number. `receivedLineId` is
+/// the movement line that brought it in, set and cleared only by the line
+/// trigger: a serial is received once, and again only after that receipt was
+/// reversed or the unit went back to its supplier.
+model ErpStockSerial {
+  id              String   @id @default(cuid())
+  tenantId        String
+  itemId          String
+  /// Upper case, unique per item.
+  serialCode      String
+  /// Plain id of the movement line that received it.
+  receivedLineId  String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item     ErpItem           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  balances ErpStockBalance[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId, serialCode])
+  @@schema("public")
+}
+
+/// One event of the stock journal in one warehouse: what happened, when, from
+/// which source, and who recorded and approved it. Written once (trigger),
+/// with exactly `lineCount` lines by the end of its transaction. Numbers are
+/// gapless per workspace.
+model ErpStockMovement {
+  id                  String               @id @default(cuid())
+  tenantId            String
+  movementNumber      Int
+  kind                ErpStockMovementKind
+  /// Plain id, and the code it had.
+  warehouseId         String
+  warehouseCode       String
+  /// When it happened; inside the warehouse's open ERP window.
+  occurredAt          DateTime
+  sourceKind          ErpStockSourceKind
+  /// Plain id of the order, transfer, activation or correction. Null when DIRECT.
+  sourceId            String?
+  /// The order this answers, as people call it (`SO-0001`).
+  orderReference      String?
+  /// The paper it was recorded from (a waybill, a delivery note).
+  documentRef         String?
+  /// The movement a REVERSAL correction undoes; each is undone once.
+  reversesMovementId  String?
+  lineCount           Int
+  commandId           String
+  commandHash         String
+  createdByUserId     String
+  /// The second person, for an OPENING and a CORRECTION.
+  approvedByUserId    String?
+  recordedAt          DateTime             @default(now())
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reverses   ErpStockMovement?      @relation("ErpStockReversal", fields: [tenantId, reversesMovementId], references: [tenantId, id], onDelete: NoAction)
+  reversedBy ErpStockMovement[]     @relation("ErpStockReversal")
+  lines      ErpStockMovementLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementNumber])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, reversesMovementId])
+  @@index([tenantId, warehouseId, movementNumber])
+  @@index([tenantId, sourceKind, sourceId])
+  @@schema("public")
+}
+
+/// What one movement did to one balance: an item in a bin, of a lot or a
+/// serial when it is tracked. The kind gives the signs (CHECK). Written once.
+model ErpStockMovementLine {
+  id              String               @id @default(cuid())
+  tenantId        String
+  movementId      String
+  lineNo          Int
+  /// Copied from the movement (trigger).
+  kind            ErpStockMovementKind
+  warehouseId     String
+  /// Plain ids, and the codes they had (set by the trigger).
+  itemId          String
+  itemSku         String
+  binId           String
+  binCode         String
+  lotId           String?
+  lotCode         String?
+  serialId        String?
+  serialCode      String?
+  /// `warehouse:bin:item:lot|-:serial|-`, set by the trigger.
+  balanceKey      String
+  onHandDelta     Decimal              @db.Decimal(20, 6)
+  reservedDelta   Decimal              @db.Decimal(20, 6)
+  /// The quantity and unit as entered; worth the line's base quantity (trigger).
+  quantityText    String
+  unitCode        String
+  /// The reservation this line opens, releases or consumes.
+  reservationId   String?
+  /// Plain id of the source's line (an order or transfer line).
+  sourceLineId    String?
+  /// The line a REVERSAL correction undoes, exactly.
+  reversesLineId  String?
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  movement  ErpStockMovement @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
+  costEvent ErpCostEvent?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementId, lineNo])
+  @@unique([tenantId, reversesLineId])
+  @@index([tenantId, balanceKey])
+  @@index([tenantId, itemId, warehouseId])
+  @@index([tenantId, sourceLineId])
+  @@schema("public")
+}
+
+/// What is on hand and held in one bin, of one item, lot or serial: the sum
+/// of the journal's lines for its key. Written only by the line trigger.
+model ErpStockBalance {
+  id             String   @id @default(cuid())
+  tenantId       String
+  balanceKey     String
+  warehouseId    String
+  binId          String
+  itemId         String
+  lotId          String?
+  serialId       String?
+  onHand         Decimal  @db.Decimal(20, 6)
+  reserved       Decimal  @db.Decimal(20, 6)
+  lastMovementAt DateTime
+  createdAt      DateTime @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bin    ErpBin          @relation(fields: [tenantId, binId], references: [tenantId, id], onDelete: NoAction)
+  item   ErpItem         @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  lot    ErpStockLot?    @relation(fields: [tenantId, lotId], references: [tenantId, id], onDelete: NoAction)
+  serial ErpStockSerial? @relation(fields: [tenantId, serialId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, balanceKey])
+  @@index([tenantId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, binId])
+  @@index([tenantId, lotId])
+  @@index([tenantId, serialId])
+  @@schema("public")
+}
+
+/// Stock held for an order or a person's request, on one balance. Opened,
+/// consumed and released only by the line trigger; what is still held is
+/// `quantity - consumed - released`.
+model ErpStockReservation {
+  id              String             @id @default(cuid())
+  tenantId        String
+  /// SALES_ORDER, DIRECT or ACTIVATION (held when ERP took the warehouse over).
+  sourceKind      ErpStockSourceKind
+  /// Plain id of the order or activation; of the reserving movement when DIRECT.
+  sourceId        String
+  sourceLineId    String?
+  /// Plain id of the line that opened it.
+  movementLineId  String
+  orderReference  String?
+  balanceKey      String
+  warehouseId     String
+  binId           String
+  itemId          String
+  lotId           String?
+  serialId        String?
+  quantity        Decimal            @db.Decimal(20, 6)
+  consumed        Decimal            @default(0) @db.Decimal(20, 6)
+  released        Decimal            @default(0) @db.Decimal(20, 6)
+  createdByUserId String
+  createdAt       DateTime           @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementLineId])
+  @@index([tenantId, warehouseId, itemId, createdAt])
+  @@index([tenantId, balanceKey])
+  @@index([tenantId, sourceKind, sourceId])
+  @@schema("public")
+}
+
+/// ERP taking over a warehouse's stock (U15): the counted opening stock and
+/// what the other system still held for orders, at a cutover instant. One
+/// person prepares it, another approves it; approval opens the ERP window and
+/// posts the opening in one transaction. Its content never changes (trigger).
+model ErpStockActivation {
+  id                       String                 @id @default(cuid())
+  tenantId                 String
+  /// Plain id.
+  warehouseId              String
+  cutoverAt                DateTime
+  /// `[{ itemId, binId, lotCode, expiryDay, serialCode, quantity, externalReserved }]`
+  linesJson                Json
+  /// SHA-256 of the canonical content; the approver names it.
+  contentHash              String
+  /// Whether it opens the warehouse with nothing in it, said outright.
+  emptyOpening             Boolean                @default(false)
+  /// The other system's list of outstanding reservations, by its reference.
+  externalOutstandingRef   String?
+  /// The approver took every outstanding external reservation over as an ERP one.
+  outstandingAcknowledged  Boolean                @default(false)
+  status                   ErpStockDecisionStatus @default(PREPARED)
+  preparedByUserId         String
+  preparedAt               DateTime               @default(now())
+  decidedByUserId          String?
+  decidedAt                DateTime?
+  /// The movements it posted, named when it is approved.
+  movementId               String?
+  reservationMovementId    String?
+  /// Writes out what ERP still held from an earlier window.
+  writeOutMovementId       String?
+  commandId                String
+  commandHash              String
+  version                  Int                    @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, warehouseId, preparedAt])
+  @@schema("public")
+}
+
+/// A change to stock that no order or transfer explains, or the exact inverse
+/// of one movement: prepared by one person with a closed reason, posted when
+/// another approves it. The only movement a FROZEN warehouse takes. Its
+/// content never changes (trigger).
+model ErpStockCorrection {
+  id                 String                   @id @default(cuid())
+  tenantId           String
+  correctionNumber   Int
+  /// Plain id.
+  warehouseId        String
+  reasonCode         ErpStockCorrectionReason
+  occurredAt         DateTime
+  /// `[{ itemId, binId, lotCode, expiryDay, serialCode, quantity, reversesLineId }]`, signed.
+  linesJson          Json
+  contentHash        String
+  /// The movement a REVERSAL undoes.
+  reversesMovementId String?
+  /// Where the count sheet or the report is kept.
+  supportRef         String?
+  status             ErpStockDecisionStatus   @default(PREPARED)
+  preparedByUserId   String
+  preparedAt         DateTime                 @default(now())
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  movementId         String?
+  commandId          String
+  commandHash        String
+  version            Int                      @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, correctionNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, warehouseId, status, correctionNumber])
+  @@index([tenantId, reversesMovementId])
+  @@schema("public")
+}
+
+/// Stock entering or leaving a warehouse, waiting to be valued (P26): one per
+/// line that changed what the warehouse holds, written by the line trigger.
+model ErpCostEvent {
+  id             String               @id @default(cuid())
+  tenantId       String
+  movementLineId String
+  kind           ErpStockMovementKind
+  /// Plain ids.
+  itemId         String
+  warehouseId    String
+  /// Signed, in the base unit.
+  quantity       Decimal              @db.Decimal(20, 6)
+  occurredAt     DateTime
+  state          ErpCostEventState    @default(PENDING)
+  createdAt      DateTime             @default(now())
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  line   ErpStockMovementLine @relation(fields: [tenantId, movementLineId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementLineId])
+  @@index([tenantId, state, createdAt])
+  @@index([tenantId, itemId, warehouseId])
+  @@schema("public")
+}
+
+/// Stock carried from one warehouse to another (P25.2b): dispatched whole by
+/// one TRANSFER_OUT, received by one or more TRANSFER_INs. What was sent and
+/// not received is in transit, in neither warehouse's balance. Status and
+/// version are moved only by the journal's lines (trigger).
+model ErpStockTransfer {
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  /// Counts up by one in a workspace.
+  transferNumber     Int
+  /// Plain ids, and the codes they had (set by the trigger).
+  fromWarehouseId    String
+  fromWarehouseCode  String
+  toWarehouseId      String
+  toWarehouseCode    String
+  status             ErpStockTransferStatus @default(IN_TRANSIT)
+  /// The TRANSFER_OUT movement, written in the same transaction.
+  dispatchMovementId String
+  documentRef        String?
+  dispatchedAt       DateTime
+  /// When the last unit left transit.
+  completedAt        DateTime?
+  lineCount          Int
+  createdByUserId    String
+  createdAt          DateTime               @default(now())
+  version            Int                    @default(1)
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines      ErpStockTransferLine[]
+  exceptions ErpStockException[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferNumber])
+  @@unique([tenantId, dispatchMovementId])
+  @@index([tenantId, fromWarehouseId, status])
+  @@index([tenantId, toWarehouseId, status])
+  @@schema("public")
+}
+
+/// One item, lot or serial of a transfer. `received` is every unit that left
+/// transit, by whatever way: the journal's TRANSFER_IN lines naming this line
+/// (trigger), so `sent - received` is what is still on its way.
+model ErpStockTransferLine {
+  id         String    @id @default(cuid())
+  tenantId   String
+  transferId String
+  lineNo     Int
+  /// Plain ids, and the codes they had (set by the trigger).
+  itemId     String
+  itemSku    String
+  lotId      String?
+  lotCode    String?
+  expiryDay  DateTime? @db.Date
+  serialId   String?
+  serialCode String?
+  /// The item's base unit, in which both quantities are.
+  unitCode   String
+  sent       Decimal   @db.Decimal(20, 6)
+  received   Decimal   @default(0) @db.Decimal(20, 6)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer   ErpStockTransfer    @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
+  exceptions ErpStockException[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferId, lineNo])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// Units of a transfer that did not arrive, reported by one person and
+/// resolved once (P25.2b). While it is open they stay in transit and no
+/// receipt may take them. A write-off is another person's, and posts an
+/// arrival and a correction, so every unit stays in the journal.
+model ErpStockException {
+  id               String                       @id @default(cuid())
+  tenantId         String
+  exceptionNumber  Int
+  kind             ErpStockExceptionKind
+  transferId       String
+  transferLineId   String
+  /// Where they should have arrived. Plain id, and its code (trigger).
+  warehouseId      String
+  warehouseCode    String
+  /// Plain id, and the codes the transfer line has (trigger).
+  itemId           String
+  itemSku          String
+  lotCode          String?
+  serialCode       String?
+  unitCode         String
+  quantity         Decimal                      @db.Decimal(20, 6)
+  state            ErpStockExceptionState       @default(OPEN)
+  outcome          ErpStockExceptionResolution?
+  reportedByUserId String
+  reportedAt       DateTime                     @default(now())
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  /// The TRANSFER_IN that took them out of transit.
+  movementId       String?
+  /// The correction that wrote them off.
+  correctionId     String?
+  /// Plain id of the shared task engine's Task.
+  taskId           String?
+  commandId        String
+  commandHash      String
+  version          Int                          @default(1)
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer     ErpStockTransfer     @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
+  transferLine ErpStockTransferLine @relation(fields: [tenantId, transferLineId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, exceptionNumber])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, movementId])
+  @@index([tenantId, transferId])
+  @@index([tenantId, transferLineId])
+  @@index([tenantId, warehouseId, state])
+  @@index([tenantId, state, exceptionNumber])
+  @@schema("public")
+}

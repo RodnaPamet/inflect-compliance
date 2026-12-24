@@ -137,8 +137,9 @@ async function validateTypeRelevance(
  * TaskLink.entityType → the Prisma delegate that owns that entity.
  * `ACCOUNT` and `DEAL` are deliberately absent (Inflect Business P05.1a):
  * they are CRM's records, which this legacy usecase may not read, and only
- * CRM's own task writer attaches them. `EMPLOYMENT` (P22), `CLOSE_ITEM` (P18)
- * and `PAYMENT_BATCH` (P21) are absent for the same reason: they are ERP's
+ * CRM's own task writer attaches them. `EMPLOYMENT` (P22), `CLOSE_ITEM` (P18),
+ * `PAYMENT_BATCH` (P21), `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
+ * `REORDER_PROPOSAL` (P25.1) are absent for the same reason: they are ERP's
  * records, attached by ERP's own writers. A generic link request naming one is
  * refused here (`INVALID_LINK_TYPE`) and by the route's schema.
  */

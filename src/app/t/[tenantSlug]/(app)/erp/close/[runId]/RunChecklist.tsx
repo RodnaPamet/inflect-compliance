@@ -16,6 +16,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { CLOSE_ITEM_VARIANT, closeItemStanding, closeSourceStated, isWorkingClose, maySignItem, type CloseItemWire, type CloseRights, type CloseRunWire } from '@/lib/erp/close/close-ui';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { BlockerList } from './BlockerList';
+import { ExplainedList } from './ExplainedList';
 import { FigureList } from './FigureList';
 import type { ClosePersonName } from '../use-people';
 
@@ -65,6 +66,17 @@ export function RunChecklist({
                             )}
                             {working && standing === 'CHANGED' && <p className="text-sm text-content-default">{t('erp.close.changedSinceSigned')}</p>}
                             {reading?.applies && <FigureList figures={reading.figures} itemCode={item.itemCode} sourceStated={closeSourceStated(reading)} />}
+                            {reading?.explained && <ExplainedList explained={reading.explained} itemCode={item.itemCode} currency={run.currency} />}
+                            {item.itemCode === 'INVENTORY' && (
+                                <Link
+                                    href={`/t/${tenantSlug}/erp/stock-reconciliation?book=${encodeURIComponent(run.bookId)}&period=${run.periodCode}`}
+                                    prefetch={false}
+                                    className="text-sm text-content-emphasis underline"
+                                    id="erp-close-stock-check"
+                                >
+                                    {t('erp.close.place.stock')}
+                                </Link>
+                            )}
                             {(item.signedAt || (item.task && standing !== 'NOTHING')) && (
                                 <p className="flex flex-wrap items-center gap-x-compact gap-y-tight text-xs text-content-muted">
                                     {item.signedAt && <span>{t('erp.close.signedBy', { name: nameOf(item.signedByUserId, 'by'), when: formatDateTime(item.signedAt) })}</span>}

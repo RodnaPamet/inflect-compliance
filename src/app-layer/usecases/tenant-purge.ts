@@ -283,6 +283,54 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpCashBox',
     'ErpCashVoucher',
     'ErpCashCount',
+    // P25.1b: a purchase order is the authority behind a receipt and its bill.
+    'ErpPurchaseOrder',
+    'ErpPurchaseOrderLine',
+    // P25.2a: the stock journal, what it leaves to be valued and the counts
+    // and corrections a second person approved are kept with the books. Their
+    // only keys are to each other and to the tombstone: places, items, lots
+    // and serials are plain ids with their codes beside them, so the master
+    // records, the balances and the reservations are purged.
+    'ErpCostEvent',
+    'ErpStockActivation',
+    'ErpStockCorrection',
+    'ErpStockMovement',
+    'ErpStockMovementLine',
+    // P26: what the stock was worth, who said so, and what an auditor was given
+    // of it. Their only keys are to each other and to the tombstone. The working
+    // parts of an export's files are purged.
+    'ErpCostClass',
+    'ErpItemCostClass',
+    'ErpWarehouseBook',
+    'ErpCostPolicy',
+    'ErpCostingState',
+    'ErpValuePool',
+    'ErpValueEntry',
+    'ErpValueEntryLine',
+    'ErpCostLayer',
+    'ErpCostLayerMove',
+    'ErpCostHold',
+    'ErpCostAdjustment',
+    'ErpCostAdjustmentLine',
+    'ErpValueBatch',
+    'ErpStockExport',
+    'ErpStockExportFile',
+    // P25.3b: why a bill was let into the books, or held; ids are plain.
+    'ErpBillMatch',
+    'ErpBillMatchLine',
+    // P25.3f: who said a bill was not for an order, and who confirmed it.
+    'ErpBillOrderStatement',
+    // P25.2b: transfers, what each sent, and the units that went missing on
+    // the way. Their only keys are to each other and to the tombstone.
+    'ErpStockException',
+    'ErpStockTransfer',
+    'ErpStockTransferLine',
+    // P25.3a: a sales order, what was sent for it and what became of each
+    // delivery are kept with the books; the outlet they name is a plain id
+    // with its reference and shop number beside it, so it is purged.
+    'ErpDeliveryOutcome',
+    'ErpSalesOrder',
+    'ErpSalesOrderLine',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

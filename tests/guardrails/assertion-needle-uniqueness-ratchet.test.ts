@@ -683,7 +683,7 @@ const HIGH_MULTIPLICITY = 5;
 // reads `payload.targetRuleId` once, through `ruleIdRestriction`, so
 // `automation-epic6-executions`'s `/payload\.targetRuleId/` names its one
 // read instead of two. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1096;
+const AMBIGUOUS_NEEDLE_BASELINE = 1095;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1630,10 +1630,9 @@ describe('Class D — needles that match more than the thing they name', () => {
             expect(hit?.occurrences).toBe(2);
         });
 
-        // 2 -> 3: Inflect Business P18 added `ErpCloseRun.frozenAt`, the time a
-        // month's close was frozen. Re-derived against the schema.
-        it('vendor-audit.test.ts:124 — frozenAt is in three models of the same schema', () => {
-            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(3);
+        it('vendor-audit.test.ts:124 — frozenAt is read inside its own model, so it is no longer ambiguous', () => {
+            // Five models carried the column once P18 and P25 stood together.
+            expect(at('vendor-audit.test.ts', 124)).toBeUndefined();
         });
     });
 

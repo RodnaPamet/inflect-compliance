@@ -66,6 +66,8 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
     // READER's own leave and team dates (Inflect Business P22), nothing of HR or payroll.
     erp_hr: { view: false, manage: false, approve: false, team_view: true, payroll_prepare: false, payroll_approve: false },
+    // READER's ERP stock read, and no stock or purchasing write (P25.1a).
+    erp_inventory: { view: true, warehouse: false, purchasing: false, sales: false, approve: false, manage: false },
     // The PM module's keys come from a person's role in the module, never from
     // an inflect role (owner decision 802): AI_ADMIN's set holds none of them.
     pm: { view: false, export: false },

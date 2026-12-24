@@ -5406,8 +5406,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   caches key on it. A context without it holds nothing: never default it to
   every module, and never read module tasks through the owning client to get
   round the policy. Since P05.1a the binding is the held modules the PERSON
-  may read (`modulesReadableBy`: CRM needs `crm.view`, `MODULE_TASK_READ_KEY`
-  names each module's key), so an auditor in a CRM workspace, or an API key
+  may read (`modulesReadableBy`: CRM needs `crm.view`, ERP either desk's view
+  key, `erp_accounting.view` or `erp_inventory.view`; `MODULE_ROW_READ_KEYS`
+  names each module's keys), so an auditor in a CRM workspace, or an API key
   without `crm:read`, sees no CRM task in any list, route or tool. A module
   task on a record private to its owner names that person in
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
@@ -5421,7 +5422,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   none. A cached task read keys on the person and their audiences whenever a
   module is readable (`taskRowScopeKey`, also the task metrics aggregate's
   scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
-  for CRM's own writer: the generic link path and its schema refuse both.
+  for CRM's own writer, and `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
+  `REORDER_PROPOSAL` for ERP's (P25.1a), as are ERP's other record kinds: the
+  generic link path and its schema refuse them all.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
   `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
@@ -6722,11 +6725,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and nothing here posts stock or cost. One connection is in use per
   workspace (partial unique), managed by a PERSON holding
   `crm.team_manage` (`assertCrmStockManager`); it holds no credential. The
-  only provider is `SYNTHETIC`, in process over CRM's fixture tables
+  providers are `SYNTHETIC`, in process over CRM's fixture tables
   (`CrmStockFixtureBalance` / `CrmStockFixtureMovement`, read-only to
-  `app_user`): each real stock system is a new sub-processor, and ERP's own
-  stock becomes a read-only provider only at P25, both added at
-  `stockAdapterFor` (`resolve.ts`), the one seam. A product is linked to
+  `app_user`), and `ERP_INVENTORY`, the workspace's own ERP stock (P25.3c,
+  below); each outside stock system is a new sub-processor, and every
+  provider is added at `stockAdapterFor` (`resolve.ts`), the one seam. A
+  product is linked to
   one provider item, checked against the provider first and recording the
   provider's unit and the product's unit label; a link is EFFECTIVE or
   RETIRED, never rewritten (trigger), one effective per product and per
@@ -6784,6 +6788,21 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   id, and `CRM_STOCK_LINK_CHANGED` shows the link as the server holds it
   and asks again under a new one. Unlinking asks first, and every
   connection change names the version on screen.
+  ERP's stock as the provider (P25.3c, `src/lib/crm/stock/inventory-provider.ts`):
+  CRM never imports ERP code. It asks the Platform registry
+  `src/lib/modules/stock-read.ts` over `src/lib/modules/erp/stock-read.ts` (a
+  SEAM), which on EVERY call checks that the workspace holds BOTH modules in
+  full and reads in a READ ONLY transaction of its own; otherwise the adapter
+  answers `NOT_OFFERED`, never earlier figures. `CRM_ERP_STOCK_PROVIDER_ACTIVE`
+  (`inventory-provider-brake.ts`) is `false`: until it is released no workspace
+  is offered the provider (409 `CRM_STOCK_PROVIDER_NOT_OFFERED`). A dispatch
+  is a DELIVERY and a customer's or undelivered return a RETURN, under the
+  source id `erp-mv:<movement number>`, for an order ERP names by CRM's
+  reference (`SO-0001`); an UNDONE movement is told as the opposite one under
+  the correction's own number, never dropped, so CRM nets to the same count
+  whenever it reads. A frozen warehouse's figure is of its freeze and promises
+  nothing, and while any warehouse in use is kept by another system the answer
+  is incomplete, so no line reads as enough.
 - **CRM's fulfilment and delivery notes** (P10.3a, `crm-orders.prisma`
   `CrmDeliveryNoteTemplate` / `CrmDeliveryNoteTemplateVersion` /
   `CrmDeliveryNote`, `src/lib/crm/delivery-note/`,
@@ -7015,6 +7034,37 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (one route surface never imports another's), and every outcome badge is
   keyed on the server's `CrmTemplateApplicationOutcome`, so a new outcome
   fails tsc.
+- **ERP's stock, purchasing and sales orders** (P25, `erp-stock.prisma`,
+  `erp-purchasing.prisma`, `erp-sales.prisma`, `usecases/erp/`, notes
+  `docs/implementation-notes/2026-12-22-erp-*.md`). Stock is an append-only
+  journal with ONE writer, `postStockMovementInTx` (`stock-journal.ts`);
+  balances, reservations, serial receipts, cost events and every counter and
+  receiving or dispatching status on an order are written by the journal's
+  line triggers, never by code. Quantities are decimal text computed only in
+  `src/lib/erp/quantity.ts`, and one that does not convert exactly is
+  refused. A warehouse is written by one system at a time; an ERP window
+  opens, and a movement is corrected or undone, only as a two-person act.
+  A month's deliveries read names again, in `recordedLate`, what was written
+  down after the month ended in Sofia; it moves no figure.
+  Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
+  `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
+  EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and
+  ADMIN). A purchase order is approved by somebody who neither wrote nor
+  submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
+  workspace asks a second person (`ErpPurchasingPolicy.salesOrderSecondPerson`,
+  off by default, set by a person holding `manage` on the sales orders page):
+  then by an `approve` holder who wrote neither the order nor its last edit.
+  The rule is read under the shared advisory lock
+  `erp-sales-confirm-rule:<tenant>`, which a change of it takes alone, the
+  confirmation records it (`confirmRule`), and the trigger
+  `erp_sales_order_guard` holds both. An order sends only what is reserved for
+  its own line; CLOSED ends one whose rest is not wanted (nothing still
+  reserved, a closed reason), final for reserving and sending while returns,
+  outcomes and undoing a dispatch stay possible. An invoice moves no stock,
+  and a sales order shows no purchase cost. Prices are read through
+  `seesPurchasePrices` / `seesSalesPrices` (`usecases/erp/policy.ts`): somebody
+  who only handles goods gets `null` and `pricesShown: false`, never zero, in
+  every read and command answer. A new answer that carries a price asks them.
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,
@@ -7523,6 +7573,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
   `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
   read by an accountant (U10).
+- **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
+  `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
+  notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts
+  the valuing (`run.ts`); every write takes the book's lock first.
+  - A value entry is append-only and history is never re-costed. A late cost, a
+    price difference or a count is a NEW entry, in the first open day when its
+    own month is closed (`late`). Never move an earlier entry.
+  - What cannot be valued is a HOLD, never a zero. A cost a person states is an
+    `ErpCostAdjustment` another person approves.
+  - A stock-cost journal is posted through `postErpSourceEvent`, a day at a
+    time, and is never reversed by hand (`ERP_JOURNAL_KEPT_BY_STOCK`): stock is
+    corrected in stock. A transfer between two companies' warehouses is refused.
+  - The close reads live stock figures from the month of the first warehouse's
+    opening day (`close/sources/inventory.ts`), and the trigger
+    `erp_period_stock_costed` refuses a month with stock not valued or not
+    posted, for every writer. It is P26's own: do not fold it into
+    `erp_period_needs_close_run`.
+  - The Audit export is `inflect-business.audit-evidence/1`
+    (`docs/inflect-business/audit-evidence-format.md`): a manifest and five
+    CSVs, pinned to an entry number, approved by a second person against the
+    manifest's hash after the stored bytes are read back. A finished set never
+    changes; an edit makes a new REVISION naming what changed, and a withdrawn
+    one keeps its hash. `verifyStockExport` decides from the bytes alone.
+    ERP never calls Audit and Audit never writes back: no import either way.
+    It shares no code, key or record with SAF-T or the N-18 annex.
+  - When a finishing commit's answer is lost, delete only files no record names
+    (`exports-build.ts`), and nothing while that is unknown.
+  - Values take `erp_accounting.view`, never a warehouse key.
+    `ERP_STOCK_COSTING_ACTIVE` and `ERP_STOCK_EXPORT_ACTIVE`
+    (`costing-brake.ts`) stop new work; released sets stay readable.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

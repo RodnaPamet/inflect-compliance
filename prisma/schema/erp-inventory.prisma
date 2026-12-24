@@ -1,0 +1,173 @@
+// Inflect Business ERP inventory master data (P25.1a): warehouses and their
+// bins, which system writes each warehouse's stock, how an item is tracked
+// and counted, and the barcodes that name it. Owned by the ERP module
+// (docs/inflect-business/ownership-map.json). Read and written only by ERP's
+// usecases (src/app-layer/usecases/erp/), each of which asks the module gate
+// first; the RESTRICTIVE row policy `module_visibility` on every table admits
+// a row only to a transaction whose context holds ERP.
+//
+// Nothing here is a quantity on hand. Stock moves only through the movement
+// journal (P25.2a), and a warehouse's stock is ERP's only while an ERP window
+// of its stock authority is open.
+
+/// A place stock is kept. Its code never changes (trigger); it is archived,
+/// never deleted. FROZEN is the recovery state of P25.2b.
+model ErpWarehouse {
+  id              String             @id @default(cuid())
+  tenantId        String
+  /// Upper case, unique in the workspace (`SOF-1`). Never changes.
+  warehouseCode   String
+  warehouseLabel  String
+  status          ErpWarehouseStatus @default(ACTIVE)
+  /// Set together while FROZEN, and only then (CHECK).
+  frozenAt        DateTime?
+  frozenByUserId  String?
+  freezeCode      String?
+  /// The last unfreeze and who made it, never the person who froze it (trigger).
+  lastUnfrozenAt       DateTime?
+  lastUnfrozenByUserId String?
+  version         Int                @default(1)
+  createdByUserId String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bins        ErpBin[]
+  authorities ErpStockAuthority[]
+  reorderRules ErpReorderRule[]
+  reorderProposals ErpReorderProposal[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, warehouseCode])
+  @@index([tenantId, status])
+  @@schema("public")
+}
+
+/// A location inside a warehouse. Its warehouse, code and use never change
+/// (trigger): stock in a bin that turned into quarantine would leave a
+/// reservation with nothing available behind it. Another use is another bin.
+model ErpBin {
+  id              String    @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  /// Upper case, unique in the warehouse (`A-01-03`).
+  binCode         String
+  binUse          ErpBinUse @default(STORAGE)
+  active          Boolean   @default(true)
+  version         Int       @default(1)
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  balances  ErpStockBalance[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, warehouseId, binCode])
+  @@schema("public")
+}
+
+/// Which system writes a warehouse's stock, from when to when (U15): one open
+/// window per warehouse (partial unique) and no overlap (trigger), so two
+/// systems never write the same warehouse's quantity in one period. A window
+/// is written once and only ever closed. A new warehouse opens EXTERNAL; only
+/// an approved activation (P25.2a) opens an ERP one.
+model ErpStockAuthority {
+  id              String         @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  writer          ErpStockWriter
+  /// The other system, as the workspace calls it. Never set on an ERP window.
+  externalSystem  String?
+  /// From this instant, included.
+  validFrom       DateTime
+  /// To this instant, excluded; null while the window is open.
+  validTo         DateTime?
+  /// Plain id of the approved activation that opened an ERP window.
+  activationId    String?
+  createdByUserId String?
+  createdAt       DateTime       @default(now())
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, warehouseId, validFrom])
+  @@schema("public")
+}
+
+/// How an item's stock is tracked. GOODS only (trigger). An item with no rule
+/// is tracked NONE. Expiry is kept on a lot, so it needs LOT (CHECK).
+model ErpItemStockRule {
+  id              String           @id @default(cuid())
+  tenantId        String
+  itemId          String
+  tracking        ErpStockTracking @default(NONE)
+  expiryTracked   Boolean          @default(false)
+  version         Int              @default(1)
+  createdByUserId String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId])
+  @@schema("public")
+}
+
+/// Another unit an item is bought or counted in: one of `unitId` is
+/// `numerator / denominator` base units, in lowest terms. The figures never
+/// change (trigger): a wrong one is retired and another written. One in force
+/// per item and unit (partial unique).
+model ErpItemUnitConversion {
+  id              String    @id @default(cuid())
+  tenantId        String
+  itemId          String
+  unitId          String
+  numerator       Int
+  denominator     Int       @default(1)
+  active          Boolean   @default(true)
+  retiredAt       DateTime?
+  retiredByUserId String?
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  unit   ErpUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, itemId, unitId])
+  @@index([tenantId, unitId])
+  @@schema("public")
+}
+
+/// A barcode and what it names: an item in one unit. Stored in its canonical
+/// form (a UPC-A code as the EAN-13 it is), so one label reads the same from
+/// every scanner. Written once and only ever retired (trigger); one in force
+/// per workspace and code (partial unique).
+model ErpItemBarcode {
+  id              String    @id @default(cuid())
+  tenantId        String
+  barcode         String
+  itemId          String
+  unitId          String
+  active          Boolean   @default(true)
+  retiredAt       DateTime?
+  retiredByUserId String?
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  unit   ErpUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, barcode])
+  @@index([tenantId, itemId])
+  @@index([tenantId, unitId])
+  @@schema("public")
+}

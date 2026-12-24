@@ -307,9 +307,14 @@ stays isolated, and what each module may assume about the others.
   each once by its source id, onto the order's lines. A delivery over the
   ordered quantity, a return over what was delivered, a unit that does not
   match the linked item's and an order not confirmed are refused and kept
-  as refused. The stock adapter has no write, reservation or cost method;
-  ERP's native inventory (P25) takes over as the source only through a
-  versioned contract, with a single writer of each physical event.
+  as refused. The stock adapter has no write, reservation or cost method.
+- **ERP's inventory can be CRM's stock source, read-only (P25.3c).** Through
+  the contract `inflect-erp-stock-read/1`, asked of the Platform's registry
+  and never by importing ERP code, for a workspace that holds both modules at
+  the moment of each read. ERP's journal is the one writer of each physical
+  event: a delivery moves stock once, there, and CRM only repeats it. A
+  movement ERP undoes is told as a second, opposite one. The provider is
+  switched off in the code until it is released.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

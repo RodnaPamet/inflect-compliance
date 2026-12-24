@@ -1,0 +1,168 @@
+// Inflect Business ERP sales orders (P25.3a): the outlets a workspace sells
+// from, the orders it promises to deliver, and what became of each delivery.
+// Owned by the ERP module (docs/inflect-business/ownership-map.json); every
+// table carries the RESTRICTIVE `module_visibility` policy.
+//
+// Stock moves only through the journal (erp-stock.prisma): what a line has
+// dispatched, delivered and taken back is written by triggers from the
+// journal's own lines and the recorded outcomes, never by a usecase.
+
+/// Where the workspace sells: a shop, a stand or an e-shop. An e-shop in the
+/// alternative regime (Наредба Н-18) carries its НАП number and the days the
+/// regime covers it. The reference and the number, once set, never change
+/// (trigger); another shop is another outlet.
+model ErpOutlet {
+  id                    String          @id @default(cuid())
+  tenantId              String
+  /// Its code, spelled as sales documents name an outlet.
+  outletRef             String
+  outletLabel           String
+  /// The e-shop's НАП number, as typed.
+  shopId                String?
+  /// The first and last day of the alternative regime; no last day while it runs.
+  alternativeRegimeFrom DateTime?       @db.Date
+  alternativeRegimeTo   DateTime?       @db.Date
+  status                ErpRecordStatus @default(ACTIVE)
+  version               Int             @default(1)
+  createdByUserId       String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, outletRef])
+  @@unique([tenantId, shopId])
+  @@schema("public")
+}
+
+/// What one of the workspace's customers ordered from one warehouse (P25.3a).
+/// Drafted, confirmed, then dispatched by the stock journal alone. An
+/// accounting record (U21): retained by the tenant purge, so everything it
+/// names but its lines and outcomes is a plain id.
+model ErpSalesOrder {
+  id                String              @id @default(cuid())
+  tenantId          String
+  /// Sequential in the workspace; printed as `ES-0001`.
+  orderNumber       Int
+  customerId        String
+  warehouseId       String
+  /// The buyer's own order number, or a CRM order's. Copied to every movement.
+  customerOrderRef  String?
+  /// The outlet it was sold at, as that outlet read when the order was written.
+  outletId          String?
+  outletRef         String?
+  outletShopId      String?
+  orderedDay        DateTime            @db.Date
+  currency          String
+  status            ErpSalesOrderStatus @default(DRAFT)
+  /// Moves with every edit of the draft; only its lines are the order's.
+  revision          Int                 @default(1)
+  lineCount         Int
+  /// The sum of its lines, in minor units, without VAT.
+  netMinor          Int
+  /// Who wrote the current revision; null while it is the first, the author's.
+  revisedByUserId   String?
+  confirmedByUserId String?
+  confirmedAt       DateTime?
+  /// The rule the confirmation was made under: AUTHOR_ALLOWED or SECOND_PERSON.
+  confirmRule       String?
+  /// Why it was cancelled: a closed code.
+  cancelCode        String?
+  cancelledByUserId String?
+  cancelledAt       DateTime?
+  /// Why what was left of it was not wanted: a closed code. OTHER has a note.
+  closeCode         String?
+  /// Encrypted (`ENCRYPTED_FIELDS`), and in no audit row.
+  orderClosingNote  String?
+  closedByUserId    String?
+  closedAt          DateTime?
+  closeCommandId    String?
+  closeCommandHash  String?
+  createdByUserId   String
+  commandId         String
+  commandHash       String
+  version           Int                 @default(1)
+  createdAt         DateTime            @default(now())
+
+  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines    ErpSalesOrderLine[]
+  outcomes ErpDeliveryOutcome[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@unique([tenantId, closeCommandId])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, customerId, createdAt])
+  @@index([tenantId, outletId])
+  @@index([tenantId, customerOrderRef])
+  @@schema("public")
+}
+
+/// One line of a sales order, written once with its draft (trigger). Only the
+/// four quantities at the end move, and only from the triggers.
+model ErpSalesOrderLine {
+  id                  String  @id @default(cuid())
+  tenantId            String
+  orderId             String
+  /// The order revision it was written with.
+  revision            Int     @default(1)
+  lineNo              Int
+  itemId              String
+  /// The item's code as it read when the line was written.
+  itemSku             String
+  /// The unit it is ordered in, and how much: canonical decimal text.
+  unitCode            String
+  quantityText        String
+  /// The same quantity in the item's base unit.
+  baseQuantity        Decimal @db.Decimal(20, 6)
+  /// The selling price per ordered unit, in major units of the order's currency.
+  unitPrice           String
+  netMinor            Int
+  vatRateBp           Int
+  /// In the base unit: sent out; confirmed as delivered; brought back by the
+  /// customer after a delivery; brought back because it was never delivered.
+  dispatchedQuantity  Decimal @default(0) @db.Decimal(20, 6)
+  deliveredQuantity   Decimal @default(0) @db.Decimal(20, 6)
+  returnedQuantity    Decimal @default(0) @db.Decimal(20, 6)
+  undeliveredQuantity Decimal @default(0) @db.Decimal(20, 6)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  ErpSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderId, revision, lineNo])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// What became of one dispatch of a sales order: delivered or not, and the
+/// day. Written once per dispatch (unique, trigger) and never changed. The
+/// day it was delivered, not ordered or paid, is what a month's report reads.
+model ErpDeliveryOutcome {
+  id               String                 @id @default(cuid())
+  tenantId         String
+  /// The dispatch it is about, a plain id the trigger checks.
+  movementId       String
+  orderId          String
+  /// The order's outlet, so a month reads one index.
+  outletId         String?
+  outcome          ErpDeliveryOutcomeKind
+  /// The calendar day in Bulgaria.
+  outcomeDay       DateTime               @db.Date
+  recordedByUserId String
+  commandId        String
+  commandHash      String
+  recordedAt       DateTime               @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  ErpSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementId])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, outletId, outcomeDay])
+  @@schema("public")
+}

@@ -22,6 +22,7 @@ import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook }
 import { refreshCloseRunInTx } from './items';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
 import { monthHasPayRunInTx } from './sources/payroll';
+import { assertStockIsStatedInTx } from './stock-costed';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -136,6 +137,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
             throw badRequest('The balances are read as of the last day of the month.', { reason: 'ERP_CLOSE_IMPORT_DAY', asOfDay: dateAsDay(period.endsOn) });
         }
         await assertStatedOutside(db, ctx, book.id, periodCode, sourceCode, period);
+        await assertStockIsStatedInTx(db, ctx.tenantId, book.id, sourceCode, dateAsDay(period.endsOn));
         await assertAccountsOfSource(db, ctx, book.id, sourceCode, balances);
         const last = await db.erpCloseImport.findFirst({
             where: { tenantId: ctx.tenantId, bookId: book.id, periodCode, sourceCode }, orderBy: { revision: 'desc' }, select: { id: true, revision: true, importStatus: true, version: true },
@@ -194,6 +196,7 @@ export async function decideErpCloseImport(
         const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true, startsOn: true, endsOn: true } });
         if (approve && period?.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
         if (approve && period) await assertStatedOutside(db, ctx, bookId, row.periodCode, row.sourceCode, period);
+        if (approve && period) await assertStockIsStatedInTx(db, ctx.tenantId, bookId, row.sourceCode, dateAsDay(period.endsOn));
         const now = new Date();
         if (approve) {
             const earlier = await db.erpCloseImport.findFirst({

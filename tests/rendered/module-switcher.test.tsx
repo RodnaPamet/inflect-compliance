@@ -196,6 +196,18 @@ describe('inside a module, the rail replaces the product sections', () => {
         expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm']);
     });
 
+    it('shows Purchasing in the ERP rail only to a person who may read stock and purchasing', () => {
+        mockPathname = '/t/acme/erp';
+        const mine = getPermissionsForRole('OWNER');
+        const hrefs = (view: boolean) => {
+            const { container } = mount({ erp: true }, { appPermissions: { ...mine, erp_inventory: { ...mine.erp_inventory, view } } });
+            return allLinks(container);
+        };
+        expect(hrefs(true)).toContain('/t/acme/erp/purchasing');
+        cleanup();
+        expect(hrefs(false)).not.toContain('/t/acme/erp/purchasing');
+    });
+
     it('keeps the product sections on a module path the workspace does not hold', () => {
         mockPathname = '/t/acme/erp/accounting';
         const { container } = mount({ crm: true });

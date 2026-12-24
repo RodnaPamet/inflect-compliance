@@ -31,6 +31,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
+import { ERP_STOCK_COST_SOURCE } from '@/lib/erp/costing/contract';
 import { ERP_POSTING_ACTIVE } from '@/lib/erp/posting-brake';
 import {
     convertMinor,
@@ -769,6 +770,9 @@ export async function reverseErpJournal(
         // Its reversal must also reopen what the match settled (P20.3).
         if (original.source?.sourceSystem === ERP_BANK_SOURCE_SYSTEM) {
             throw new ConflictError('This journal records a bank match. Unmatch it instead, which reverses it and reopens what it settled.', { reason: 'ERP_BANK_JOURNAL_UNMATCH', matchId: original.source.sourceId });
+        }
+        if (await db.erpSourceEvent.findFirst({ where: { tenantId: ctx.tenantId, journalId, sourceSystem: ERP_STOCK_COST_SOURCE }, select: { id: true } })) {
+            throw new ConflictError('What stock posted is corrected in stock, never by a reversal.', { reason: 'ERP_JOURNAL_KEPT_BY_STOCK' });
         }
         if (input.entryDate < dateAsDay(original.entryDate)) invalid('entryDate', 'A reversal is booked on or after the original\'s day.', 'ERP_JOURNAL_REVERSAL_INVALID');
         const live = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, reversesJournalId: journalId, status: { not: 'DISCARDED' } }, select: { id: true } });

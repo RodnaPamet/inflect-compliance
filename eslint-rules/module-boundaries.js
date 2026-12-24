@@ -147,6 +147,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
     },
+    {
+        importer: 'src/lib/modules/stock-read',
+        target: 'src/lib/modules/{m}/stock-read',
+        reason: "P25.3c: CRM reads ERP's stock (availability, and the deliveries and returns it mirrors) without either module importing the other. The registry imports the declared reader of the module that keeps the stock, checks on every read that the workspace holds both modules, and opens the keeper's rows in a READ ONLY transaction. The dependency points from the registry to the module, never back.",
+    },
 ];
 
 /**

@@ -1,0 +1,354 @@
+// Inflect Business ERP purchasing (P25.1a): what a supplier sells an item for,
+// and how far a bill may differ from its order and receipt. Owned by the ERP
+// module (docs/inflect-business/ownership-map.json) and reached only through
+// ERP's usecases, behind the module gate and the RESTRICTIVE row policy
+// `module_visibility`. Purchase orders (P25.1b) copy what they use, so an
+// edit here never moves an order already written.
+
+/// What one supplier offers one item for. The supplier and the item never
+/// change (trigger).
+model ErpSupplierItemTerm {
+  id              String   @id @default(cuid())
+  tenantId        String
+  supplierId      String
+  itemId          String
+  /// The supplier's own code for the item, printed on the order.
+  supplierSku     String?
+  /// The unit it is ordered in: the item's base unit, or one with a conversion in force.
+  purchaseUnitId  String
+  /// Least quantity per order in the purchase unit: canonical decimal text.
+  minQuantity     String
+  leadTimeDays    Int      @default(0)
+  /// Per purchase unit, in major units of `currency`: decimal text as entered.
+  unitPrice       String
+  currency        String   @default("EUR")
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier     ErpSupplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+  item         ErpItem     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  purchaseUnit ErpUnit     @relation(fields: [tenantId, purchaseUnitId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, supplierId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, purchaseUnitId])
+  @@schema("public")
+}
+
+/// How far a supplier bill may differ from its order and receipt before it
+/// waits for a review (P25.3b). One per workspace; without a row every
+/// tolerance is zero.
+model ErpPurchasingPolicy {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  /// 0..10000 basis points of the received quantity.
+  quantityToleranceBp  Int      @default(0)
+  /// 0..10000 basis points of the ordered unit price.
+  priceToleranceBp     Int      @default(0)
+  /// Minor units of the order's currency.
+  amountToleranceMinor Int      @default(0)
+  /// While true, whoever wrote a sales order does not confirm it (P25.3e).
+  salesOrderSecondPerson Boolean @default(false)
+  version              Int      @default(1)
+  updatedByUserId      String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId])
+  @@schema("public")
+}
+
+/// A purchase order (P25.1b): what the workspace asks one supplier to deliver
+/// to one warehouse. Drafted, submitted, approved by a second person
+/// (trigger, CHECK), then received by the stock journal alone. An accounting
+/// record (U21): retained by the tenant purge, so everything it names but its
+/// lines is a plain id.
+model ErpPurchaseOrder {
+  id                String                 @id @default(cuid())
+  tenantId          String
+  /// Sequential in the workspace; printed as `PO-0001`.
+  orderNumber       Int
+  supplierId        String
+  warehouseId       String
+  /// The currency of every price and total on it.
+  currency          String
+  expectedDay       DateTime               @db.Date
+  status            ErpPurchaseOrderStatus @default(DRAFT)
+  /// Which set of lines is the order's. Each edit of a draft writes a new set;
+  /// earlier ones stay as they were written.
+  revision          Int                    @default(1)
+  lineCount         Int
+  /// The sum of its lines, in minor units, without VAT.
+  netMinor          Int
+  /// SHA-256 of what it says. An approval names it.
+  contentHash       String
+  /// The approver's task for the latest submission, a plain id.
+  approvalTaskId    String?
+  submittedByUserId String?
+  submittedAt       DateTime?
+  approvedByUserId  String?
+  approvedAt        DateTime?
+  /// Why it was returned to draft, until it is submitted again: a closed code.
+  decisionCode      String?
+  returnedByUserId  String?
+  returnedAt        DateTime?
+  /// Why it was cancelled, or closed before all of it came: closed codes.
+  cancelCode        String?
+  closeCode         String?
+  endedByUserId     String?
+  endedAt           DateTime?
+  createdByUserId   String
+  commandId         String
+  commandHash       String
+  version           Int                    @default(1)
+  createdAt         DateTime               @default(now())
+
+  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpPurchaseOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, supplierId, createdAt])
+  @@schema("public")
+}
+
+/// One line of one revision of a purchase order, written once (trigger). Only
+/// the received and returned quantities move, and only from the stock journal.
+model ErpPurchaseOrderLine {
+  id               String  @id @default(cuid())
+  tenantId         String
+  orderId          String
+  /// The order's revision it belongs to: read the order's current one.
+  revision         Int
+  lineNo           Int
+  itemId           String
+  /// The supplier's own code, as its terms read when the line was written.
+  supplierSku      String?
+  /// The unit it is ordered in, and how much: canonical decimal text.
+  unitCode         String
+  quantityText     String
+  /// The same quantity in the item's base unit.
+  baseQuantity     Decimal @db.Decimal(20, 6)
+  /// Per ordered unit, in major units of the order's currency.
+  unitPrice        String
+  netMinor         Int
+  vatRateBp        Int
+  /// In the base unit, kept by the stock journal's trigger.
+  receivedQuantity Decimal @default(0) @db.Decimal(20, 6)
+  returnedQuantity Decimal @default(0) @db.Decimal(20, 6)
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  ErpPurchaseOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderId, revision, lineNo])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// A supplier's bill matched to one purchase order (P25.3b): what it asks for
+/// against what was ordered, received and billed before. One is in force per
+/// bill (partial unique); the ones it replaced stay. While it is BLOCKED or
+/// DISPUTED its bill does not post (triggers on ErpSupplierBill and
+/// ErpSourceEvent). An accounting record (U21): retained by the tenant purge,
+/// so everything it names but its lines is a plain id.
+model ErpBillMatch {
+  id                   String            @id @default(cuid())
+  tenantId             String
+  billId               String
+  purchaseOrderId      String
+  /// 1, 2, … for the bill's matches in turn.
+  revision             Int
+  live                 Boolean           @default(true)
+  state                ErpBillMatchState
+  /// What waits for a second person: QUANTITY, PRICE, AMOUNT, PRIOR_DISPUTE.
+  flags                String[]
+  currency             String
+  /// What the bill asks for without VAT, and how much of it its lines name.
+  billNetMinor         Int
+  matchedNetMinor      Int
+  lineCount            Int
+  /// The workspace's tolerances as they stood; version 0 is no policy, all zero.
+  quantityToleranceBp  Int
+  priceToleranceBp     Int
+  amountToleranceMinor Int
+  policyVersion        Int
+  /// The reviewer's task, a plain id.
+  reviewTaskId         String?
+  proposedByUserId     String
+  /// The second person's decision: who, when, and a closed code.
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  reviewCode           String?
+  commandId            String
+  commandHash          String
+  version              Int               @default(1)
+  createdAt            DateTime          @default(now())
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpBillMatchLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, billId, revision])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, live, state, createdAt])
+  @@index([tenantId, purchaseOrderId, createdAt])
+  @@schema("public")
+}
+
+/// What a match says about one order line, written once (trigger). The
+/// quantities are in the item's base unit, but for the text the bill printed.
+model ErpBillMatchLine {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  matchId               String
+  lineNo                Int
+  /// Plain id of the order's line.
+  purchaseOrderLineId   String
+  unitCode              String
+  billedQuantityText    String
+  billedQuantity        Decimal  @db.Decimal(20, 6)
+  billedNetMinor        Int
+  /// What the billed quantity costs at the ordered price.
+  expectedNetMinor      Int
+  orderedQuantity       Decimal  @db.Decimal(20, 6)
+  /// Received, less what went back, when it was matched.
+  receivedQuantity      Decimal  @db.Decimal(20, 6)
+  /// On other bills' matches in force, when it was matched.
+  alreadyBilledQuantity Decimal  @db.Decimal(20, 6)
+  flags                 String[]
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  match  ErpBillMatch @relation(fields: [tenantId, matchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, matchId, purchaseOrderLineId])
+  @@index([tenantId, purchaseOrderLineId])
+
+  @@schema("public")
+}
+
+/// A person's statement that a supplier's bill is not for goods on an order
+/// (P25.3f), so it posts although its supplier has an open one. Once per bill,
+/// written once (trigger); GOODS_NOT_ORDERED and OTHER count only when a
+/// second person confirmed them. An accounting record (U21): retained by the
+/// tenant purge, so everything it names is a plain id.
+model ErpBillOrderStatement {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  billId             String
+  /// SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED or OTHER.
+  reasonCode         String
+  /// What OTHER means, in the person's words. Encrypted; in no audit row.
+  orderStatementNote String?
+  statedByUserId     String
+  /// The second person: who and when.
+  confirmedByUserId  String?
+  confirmedAt        DateTime?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, billId])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
+/// When an item is running low in a warehouse, and how much to buy then
+/// (P25.1c). One rule per warehouse and item; both never change (trigger).
+/// Quantities are in the item's base unit.
+model ErpReorderRule {
+  id              String   @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  itemId          String
+  /// Who it is bought from; that supplier's terms give the unit and minimum.
+  supplierId      String
+  /// Suggested when what is free plus what is on order is at or below this.
+  reorderPoint    Decimal  @db.Decimal(20, 6)
+  reorderQuantity Decimal  @db.Decimal(20, 6)
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, supplierId])
+  @@schema("public")
+}
+
+/// One suggestion to buy an item for a warehouse (P25.1c), with the figures it
+/// was made from. A person asks for it and a person decides it, once: one is
+/// OPEN per warehouse and item (partial unique index), and an ORDERED one
+/// names the one draft purchase order made from it (trigger).
+model ErpReorderProposal {
+  id                String                   @id @default(cuid())
+  tenantId          String
+  /// Sequential in the workspace; printed as `RP-0001`.
+  proposalNumber    Int
+  warehouseId       String
+  itemId            String
+  supplierId        String
+  /// The rule it was made by, a plain id.
+  ruleId            String
+  /// The rule and the stock as they read at `figuresAt`, in the base unit.
+  reorderPoint      Decimal                  @db.Decimal(20, 6)
+  reorderQuantity   Decimal                  @db.Decimal(20, 6)
+  availableQuantity Decimal                  @db.Decimal(20, 6)
+  /// On its way then: approved orders, and transfers from other warehouses.
+  inboundQuantity   Decimal                  @db.Decimal(20, 6)
+  figuresAt         DateTime
+  /// What to buy: in the base unit, and the same in the unit it is ordered in.
+  suggestedQuantity Decimal                  @db.Decimal(20, 6)
+  orderUnitId       String
+  orderUnitCode     String
+  /// Canonical decimal text in `orderUnitCode`.
+  orderQuantityText String
+  status            ErpReorderProposalStatus @default(OPEN)
+  /// The buyer's task and the order made from it, plain ids.
+  taskId            String
+  purchaseOrderId   String?
+  /// Why it was dismissed: a closed code.
+  dismissCode       String?
+  requestedByUserId String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  version           Int                      @default(1)
+  createdAt         DateTime                 @default(now())
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, proposalNumber])
+  @@unique([tenantId, purchaseOrderId])
+  @@index([tenantId, status, proposalNumber])
+  @@index([tenantId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, supplierId])
+  @@schema("public")
+}
