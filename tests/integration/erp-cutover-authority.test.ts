@@ -23,7 +23,7 @@ const book = async (ctx = owner) => (await createErpBook(ctx, { code: `B${++book
 const act = (bookId: string | null, over: Partial<ErpEffect> = {}, ctx = owner) =>
     runInTenantContext(ctx, (db) => assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'SALES', act: 'ISSUE', ...over }));
 const open = (bookId: string, over: { from?: string; areas?: ['SALES'] } = {}) =>
-    openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller, ...over });
+    openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller, ...over }) as Promise<string>;
 /** The code a database rule raised, read off its own message. */
 const raised = async (p: Promise<unknown>): Promise<string> => {
     try {

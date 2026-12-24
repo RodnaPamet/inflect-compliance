@@ -10,6 +10,7 @@ import { type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { mockedBrakes as mockDeclarationBrakes } from '../helpers/erp-declaration-brakes';
+import { RESTORE_SIGN_OFF } from '../helpers/erp-cutover-path';
 import { filingWorld } from '../helpers/erp-filing-fixture';
 import { openFilingShop, sha, type FilingShop } from '../helpers/erp-filing-review';
 import { filingDesk } from '../helpers/erp-filing-stand-in';
@@ -52,7 +53,7 @@ const codesOf = async (owner: RequestContext, kind: string) => (await runErpRest
 async function release(owner: RequestContext) {
     const passed = await runErpRestoreChecks(owner);
     expect(passed.hold?.lastChecks?.filter((c) => !c.passed)).toEqual([]);
-    await releaseErpRestoreHold(owner, { expectedVersion: passed.hold?.version as number }, { republish: async () => ({ queued: 0, failed: 0 }) });
+    await releaseErpRestoreHold(owner, { expectedVersion: passed.hold?.version as number, ...RESTORE_SIGN_OFF }, { republish: async () => ({ queued: 0, failed: 0 }) });
     expect((await readErpRestoreStanding(owner)).held).toBe(false);
 }
 

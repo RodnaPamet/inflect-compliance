@@ -13,14 +13,16 @@ import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import { BulletList } from '@inflect/ui/components/ui/icons/glyphs';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
-import { lostEffectsPath, RESTORE_HOLD_PATH, type LostEffectRow, type RestoreWire } from '@/lib/erp/cutover/cutover-ui';
+import { isCutoverRef, lostEffectsPath, RESTORE_HOLD_PATH, type LostEffectRow, type RestoreWire } from '@/lib/erp/cutover/cutover-ui';
 import { ERP_RESTORE_CHECK_KINDS } from '@/lib/erp/restore-hold';
 import { ActModal } from '../_shared/ActModal';
 import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
@@ -39,7 +41,9 @@ function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: Resto
     const act = useCutoverSend(onFailed);
     const { hold, can } = standing;
     const results = hold.lastChecks;
-    const passed = results !== null && ERP_RESTORE_CHECK_KINDS.every((kind) => results.some((c) => c.kind === kind && c.passed));
+    const passed = hold.checksPassed === true;
+    const kinds = ERP_RESTORE_CHECK_KINDS.filter((kind) => results === null || results.some((c) => c.kind === kind));
+    const hidden = ERP_RESTORE_CHECK_KINDS.length - kinds.length;
 
     async function run() {
         const done = await act.send<RestoreWire>(`${RESTORE_HOLD_PATH}/checks`, {});
@@ -69,7 +73,7 @@ function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: Resto
                 )}
             </div>
             <ul className="space-y-compact">
-                {ERP_RESTORE_CHECK_KINDS.map((kind) => {
+                {kinds.map((kind) => {
                     const result = results?.find((c) => c.kind === kind) ?? null;
                     return (
                         <li key={kind} className="flex flex-wrap items-start gap-compact text-sm" data-testid={`erp-restore-check-${kind}`}>
@@ -87,6 +91,14 @@ function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: Resto
                         </li>
                     );
                 })}
+                {hidden > 0 && (
+                    <li className="flex flex-wrap items-start gap-compact text-sm" data-testid="erp-restore-check-withheld">
+                        <StatusBadge variant={hold.withheld.checksFailed === 0 ? 'success' : 'warning'}>
+                            {t(`erp.cutover.restore.${hold.withheld.checksFailed === 0 ? 'passed' : 'found'}`)}
+                        </StatusBadge>
+                        <span className="min-w-0 flex-1 font-medium text-content-emphasis">{t('erp.cutover.restore.withheldChecks')}</span>
+                    </li>
+                )}
             </ul>
             {!can.release ? (
                 <p className="text-sm text-content-muted">{t('erp.cutover.restore.ownerReleases')}</p>
@@ -102,6 +114,9 @@ function ReleaseModal({ hold, onClose, onStale, onDone, onRead }: { hold: Hold; 
     const t = useTranslations('modules');
     // A refused release still recorded what its checks found.
     const act = useCutoverSend(onStale, onRead);
+    const [cash, setCash] = useState('');
+    const [stock, setStock] = useState('');
+    const body = { expectedVersion: hold.version, cashSignOff: cash.trim(), stockSignOff: stock.trim() };
     return (
         <ActModal
             id="erp-restore-release-dialog"
@@ -109,9 +124,17 @@ function ReleaseModal({ hold, onClose, onStale, onDone, onRead }: { hold: Hold; 
             description={t('erp.cutover.release.description')}
             confirm={t('erp.cutover.release.confirm')}
             act={act}
-            onConfirm={() => void act.send<{ republishFailed: number; republishTruncated: boolean }>(`${RESTORE_HOLD_PATH}/release`, { expectedVersion: hold.version }).then((done) => done && onDone(done))}
+            disabled={!isCutoverRef(cash) || !isCutoverRef(stock)}
+            onConfirm={() => void act.send<{ republishFailed: number; republishTruncated: boolean }>(`${RESTORE_HOLD_PATH}/release`, body).then((done) => done && onDone(done))}
             onClose={onClose}
         >
+            <InlineNotice variant="warning" id="erp-restore-unseen">{t('erp.cutover.release.unseen')}</InlineNotice>
+            <FormField label={t('erp.cutover.release.cash')} description={t('erp.cutover.release.cashHint')} required>
+                <Input id="erp-restore-sign-cash" value={cash} maxLength={120} onChange={(e) => setCash(e.target.value)} />
+            </FormField>
+            <FormField label={t('erp.cutover.release.stock')} description={t('erp.cutover.release.stockHint')} required>
+                <Input id="erp-restore-sign-stock" value={stock} maxLength={120} onChange={(e) => setStock(e.target.value)} />
+            </FormField>
             <p className="text-sm text-content-default">{t('erp.cutover.release.after')}</p>
         </ActModal>
     );
@@ -191,6 +214,9 @@ export function RestoreView({ books, userId, filterDefs, switcher, standing, rer
                         </InlineNotice>
                     )}
                     {hold && <ChecksCard standing={{ ...standing, hold }} onRelease={() => setReleasing(true)} onRead={readAll} onFailed={stale} />}
+                    {list.withheld > 0 && (
+                        <InlineNotice variant="warning" id="erp-restore-withheld">{t('erp.cutover.restore.withheld', { count: list.withheld })}</InlineNotice>
+                    )}
                 </div>
             }
             banner={list.failed ? <InlineNotice variant="error" id="erp-restore-failed">{t('erp.cutover.loadFailed')}</InlineNotice> : undefined}

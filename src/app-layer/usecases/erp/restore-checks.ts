@@ -13,6 +13,10 @@
  *   - OBJECTS: the newest stored files are read back and hashed. How many were
  *     stored and how many were read are both reported.
  *
+ * None of them can see a cash voucher or a stock movement that was lost, so the
+ * release also asks where the owner's comparison of both with the papers is
+ * kept, and stores it with the checks.
+ *
  * The release runs them again. If one does not pass, what they found is
  * recorded, and the refusal follows after that commit (409
  * `ERP_RESTORE_CHECKS_FAILED`). The audit rows hold kinds, counts and ids only.
@@ -28,7 +32,7 @@ import {
     republishModuleEvents,
 } from '@/app-layer/automation/module-dispatch-hold';
 import { getStorageProvider } from '@/lib/storage';
-import { ConflictError } from '@/lib/errors/types';
+import { badRequest, ConflictError } from '@/lib/errors/types';
 import {
     ERP_RESTORE_CHECK_IDS_MAX,
     restoreCheck,
@@ -37,12 +41,16 @@ import {
     type ErpLostEffectKind,
     type ErpRestoreCheck,
     type ErpRestoreCheckCode,
+    type ErpRestoreChecksRecord,
+    type ErpRestoreSignOff,
 } from '@/lib/erp/restore-hold';
+import { readableChecks } from './cutover/effect-access';
 import { lockLostEffectsInTx } from './cutover/lost-effects';
 import { erpStaleVersion } from './policy';
 import { assertErpRestoreReleaser, erpManifestOf, erpRestoreHoldView, openErpHoldInTx, type ErpHoldRow, type ErpRestoreHoldView } from './restore-hold';
 import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import { reconcileWarehouseInTx } from './stock-reads';
+import { cleanTaxRef } from './tax-support';
 
 /** Documents issued after the restore point, and lost lines, that one check reads. */
 export const ERP_RESTORE_DOCUMENTS_MAX = 10_000;
@@ -296,30 +304,49 @@ export interface ErpRestoreReleaseResult extends ErpRestoreHoldView {
     readonly republishTruncated: boolean;
 }
 
+export interface ReleaseErpRestoreHoldInput {
+    readonly expectedVersion: number;
+    /** Where the comparison of the cash vouchers with the paper ones since the restore point is kept. */
+    readonly cashSignOff?: string;
+    /** The same for the warehouses' deliveries, receipts and counts. */
+    readonly stockSignOff?: string;
+}
+
+function signOffOf(input: ReleaseErpRestoreHoldInput): ErpRestoreSignOff {
+    const missing = [...(input.cashSignOff?.trim() ? [] : ['CASH']), ...(input.stockSignOff?.trim() ? [] : ['STOCK'])];
+    if (missing.length > 0) {
+        throw badRequest('Compare the cash vouchers and the stock papers since the restore with ERP first, and name where each comparison is kept. No check can see what was lost of these.', {
+            reason: 'ERP_RESTORE_SIGN_OFF_NEEDED', missing,
+        });
+    }
+    return { cash: cleanTaxRef(input.cashSignOff, 'cashSignOff'), stock: cleanTaxRef(input.stockSignOff, 'stockSignOff') };
+}
+
 /**
  * Release the hold, naming the version read. The checks run again here, and
- * only six passes release it.
+ * only six passes and a sign-off for cash and stock release it.
  */
 export async function releaseErpRestoreHold(
-    ctx: RequestContext, input: { expectedVersion: number }, deps: { republish: typeof republishModuleEvents } = { republish: republishModuleEvents },
+    ctx: RequestContext, input: ReleaseErpRestoreHoldInput, deps: { republish: typeof republishModuleEvents } = { republish: republishModuleEvents },
 ): Promise<ErpRestoreReleaseResult> {
     await assertErpRestoreReleaser(ctx);
     const seen = await runInTenantContext(ctx, (db) => openErpHoldInTx(db, ctx.tenantId));
     if (seen.version !== input.expectedVersion) throw stale(seen.version);
+    const signOff = signOffOf(input);
     const checks = await runChecks(ctx, seen);
     if (!restoreChecksPass(checks)) {
         const recorded = await recordChecks(ctx, seen, checks);
-        throw new ConflictError('ERP cannot be released yet: a restore check did not pass.', { reason: 'ERP_RESTORE_CHECKS_FAILED', version: recorded.version, checks });
+        throw new ConflictError('ERP cannot be released yet: a restore check did not pass.', { reason: 'ERP_RESTORE_CHECKS_FAILED', version: recorded.version, ...readableChecks(ctx, checks) });
     }
     const released = await runInTenantContext(ctx, async (db) => {
         // A line added while the checks ran keeps the hold.
         await lockLostEffectsInTx(db, ctx.tenantId);
         if (await db.erpLostEffect.count({ where: { tenantId: ctx.tenantId, effectState: 'OPEN' } }) > 0) throw stale((await openErpHoldInTx(db, ctx.tenantId)).version);
-        const out = await releaseModuleDispatchHoldInTx(db, { hold: seen, releasedByUserId: ctx.userId as string, checks: checks as unknown as Prisma.InputJsonValue, now: new Date() });
+        const out = await releaseModuleDispatchHoldInTx(db, { hold: seen, releasedByUserId: ctx.userId as string, checks: { checks, signOff } satisfies ErpRestoreChecksRecord as unknown as Prisma.InputJsonValue, now: new Date() });
         if (!out) throw stale((await openErpHoldInTx(db, ctx.tenantId)).version);
         await logEvent(db, ctx, {
             action: 'ERP_RESTORE_HOLD_RELEASED', entityType: 'ModuleDispatchHold', entityId: seen.id,
-            detailsJson: { category: 'custom', event: 'erp_restore_hold_released', republishedEvents: out.republish.length, republishTruncated: out.republishTruncated },
+            detailsJson: { category: 'custom', event: 'erp_restore_hold_released', republishedEvents: out.republish.length, republishTruncated: out.republishTruncated, signedOff: ['CASH', 'STOCK'] },
         });
         return out;
     });

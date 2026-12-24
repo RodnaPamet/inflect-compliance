@@ -35,7 +35,7 @@ import { prismaTestClient } from '../helpers/db';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import {
-    CUTOVER_NOW, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceBackup, workspaceCounts,
+    CUTOVER_NOW, RESTORE_SIGN_OFF, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceBackup, workspaceCounts,
     type CutoverPath, type WorkspaceBackup,
 } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
@@ -195,7 +195,7 @@ async function expectCrmPaused() {
 /** ERP's people explain 121, freeze the records on what is true now, and release ERP. Before the cutover ERP is not the issuer, so it can only be settled as it is, outside. */
 async function reconcileErp() {
     const o = await owner();
-    const release = async () => releaseErpRestoreHold(o, { expectedVersion: (await readErpRestoreStanding(o)).hold?.version as number }, { republish });
+    const release = async () => releaseErpRestoreHold(o, { expectedVersion: (await readErpRestoreStanding(o)).hold?.version as number, ...RESTORE_SIGN_OFF }, { republish });
     expect(await reasonOf(release())).toBe('ERP_RESTORE_CHECKS_FAILED');
     expect((await runErpRestoreChecks(o)).hold?.lastChecks?.filter((c) => !c.passed)).toMatchObject([{ kind: 'DOCUMENTS', codes: ['LOST_EFFECT_OPEN'] }]);
     // The night's signatures were for figures that did not know 121, and new ones wait until it is explained.

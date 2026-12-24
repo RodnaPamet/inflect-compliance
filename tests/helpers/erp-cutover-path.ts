@@ -40,6 +40,8 @@ export const CUTOVER_DAY = '2026-06-01';
 /** Two weeks after the cutover day, in the morning. */
 export const CUTOVER_NOW = new Date('2026-06-15T09:00:00.000Z');
 export const cutoverCommand = () => `cutover-${randomUUID()}`;
+/** What the person who releases a restore compared the cash box and the warehouse with. */
+export const RESTORE_SIGN_OFF = { cashSignOff: 'CASH-BOOK-1', stockSignOff: 'DISPATCH-NOTES-1' };
 const hash = 'a'.repeat(64);
 const before = new Date('2026-05-20T08:00:00.000Z');
 

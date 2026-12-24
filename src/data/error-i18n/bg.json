@@ -990,6 +990,7 @@
   "Coefficient must be in [-1, 1]": "Коефициентът трябва да е в интервала [-1, 1]",
   "Colleagues not found": "Колегите не са намерени",
   "Comment not found": "Коментарът не е намерен",
+  "Compare the cash vouchers and the stock papers since the restore with ERP first, and name where each comparison is kept. No check can see what was lost of these.": "Първо сравнете с ERP касовите ордери и складовите документи след възстановяването и посочете къде се пази всяко сравнение. Никоя проверка не вижда какво липсва от тях.",
   "Compensating control not found": "Компенсиращият контрол не е намерен",
   "Complete the MFA challenge before changing enrollment. Removing a second factor requires having proven it.": "Преминете през проверката за MFA, преди да променяте регистрацията. Премахването на втори фактор изисква да сте го доказали.",
   "Confirm or dismiss the reference.": "Потвърдете или отхвърлете номера.",

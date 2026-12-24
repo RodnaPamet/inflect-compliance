@@ -28,6 +28,8 @@ const page = { limit: z.coerce.number().int().min(1).max(200).optional(), cursor
 
 export const ErpCutoverAreaParam = z.enum(ERP_AREAS);
 export const ErpCutoverVersionBody = z.object({ expectedVersion: version }).strict();
+/** Both sign-offs are asked for by the usecase, so a missing one is refused by name. */
+export const ErpRestoreReleaseBody = z.object({ expectedVersion: version, cashSignOff: z.string().max(200).optional(), stockSignOff: z.string().max(200).optional() }).strict();
 export const ErpCutoverListQuery = z.object(page).strict();
 
 export const ErpCutoverPlanBody = z

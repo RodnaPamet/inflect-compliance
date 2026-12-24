@@ -15,7 +15,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { FORMER, HAND, JULY, PAY_ACK, money, openParallelMonth, type Figures, type ParallelMonth } from '../helpers/erp-cutover-parallel-month';
-import { eraseWorkspaceRows, workspaceBackup, workspaceContent } from '../helpers/erp-cutover-path';
+import { eraseWorkspaceRows, RESTORE_SIGN_OFF, workspaceBackup, workspaceContent } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-payroll-fixtures';
 import { assertErpEffectsOpenInTx } from '@/app-layer/usecases/erp/cutover/authority';
 import { getErpParallelCertificate, signOffErpParallelRun } from '@/app-layer/usecases/erp/cutover/parallel-certificate';
@@ -102,8 +102,10 @@ it('put back from before its correction, the closed month reads the same, and th
     await placeErpRestoreHold({ tenantSlug: m.tenantId, restoredFromAt: backup.at, manifest: { contract: 'erp-restore-manifest/1', books: [{ bookId: m.bookId, highestNumber: 0 }], effects: [] } });
     for (const act of ['ISSUE', 'SEND'] as const) expect(await answers(act)).toEqual(new Set(['MODULE_DISPATCH_HELD']));
     const checked = await runErpRestoreChecks(m.shop.preparer);
-    expect((checked.hold?.lastChecks ?? []).map((c) => [c.kind, c.passed])).toEqual(['DOCUMENTS', 'PAYMENTS', 'FILINGS', 'PAYROLL', 'STOCK', 'OBJECTS'].map((c) => [c, true]));
-    expect((await releaseErpRestoreHold(m.shop.preparer, { expectedVersion: checked.hold?.version as number })).held).toBe(false);
+    // The preparer reads no payments, so that check is not among them, and all six still passed.
+    expect(checked.hold).toMatchObject({ checksPassed: true, withheld: { checksFailed: 0 } });
+    expect((checked.hold?.lastChecks ?? []).map((c) => [c.kind, c.passed])).toEqual(['DOCUMENTS', 'FILINGS', 'PAYROLL', 'STOCK', 'OBJECTS'].map((c) => [c, true]));
+    expect((await releaseErpRestoreHold(m.shop.preparer, { expectedVersion: checked.hold?.version as number, ...RESTORE_SIGN_OFF })).held).toBe(false);
     await expectRehearsal();
 
     // What was compared before the backup is still what ERP says, by hand and by hash.

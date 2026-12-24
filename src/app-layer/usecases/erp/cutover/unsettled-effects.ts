@@ -14,9 +14,9 @@ import { ERP_EFFECT_ANSWER_DAYS, byUrgency, lostEffectAccess, visibleEffects, ty
 import { ATTEMPT_ANSWER_GRACE_MS, effectiveAttemptStatus } from '@/lib/erp/filing/attempt-rules';
 import { ERP_PACKET_SERVICES } from '@/lib/erp/filing/contract';
 import { ERP_DISPATCH_GRACE_MS } from '@/lib/erp/payments';
-import { holdsMedicalView } from '../hr/policy';
-import { assertErp, isErpRecordId, mayReadPayrollPayments } from '../policy';
+import { assertErp, isErpRecordId } from '../policy';
 import { dayOfBook } from './authority';
+import { effectReaderOf } from './effect-access';
 
 /** The most rows read from one register; one more says the list is not whole. */
 export const UNSETTLED_SOURCE_MAX = 500;
@@ -214,14 +214,6 @@ export async function listUnsettledErpEffects(ctx: RequestContext, query: { book
             if (!book) throw notFound('Book not found.');
         }
         const read = await readUnsettledErpEffectsInTx(db, ctx.tenantId, { ...query, now });
-        const payroll = mayReadPayrollPayments(ctx);
-        return {
-            ...visibleEffects(read.effects, {
-                TREASURY: ctx.appPermissions?.erp?.treasury_view === true,
-                PAYROLL: payroll,
-                MEDICAL: payroll && holdsMedicalView(ctx),
-            }),
-            truncated: read.truncated,
-        };
+        return { ...visibleEffects(read.effects, effectReaderOf(ctx)), truncated: read.truncated };
     });
 }

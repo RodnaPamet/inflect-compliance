@@ -39,11 +39,15 @@ import {
     lostEffectReference,
     manifestCounts,
     parseErpRestoreManifest,
+    readRestoreChecks,
+    restoreChecksPass,
     type ErpLostEffectKind,
     type ErpRestoreCheck,
     type ErpRestoreManifest,
     type ErpRestoreManifestEffect,
+    type ErpRestoreSignOff,
 } from '@/lib/erp/restore-hold';
+import { readableChecks, readableLostKinds } from './cutover/effect-access';
 import { attemptCommand, attemptSelect, writeAttemptStep } from './filing/attempt-support';
 import { attemptCommand as declarationCommand, attemptSelect as declarationSelect, writeStepInTx } from './hr/declarations/attempt-support';
 import { assertErp, assertErpPerson, isErpPerson, holdsErpKey, recordErpDenial } from './policy';
@@ -249,9 +253,17 @@ export interface ErpRestoreHoldView {
         readonly version: number;
         readonly heldAt: string;
         readonly restoredFromAt: string;
+        /** Counted for the kinds the reader may see. */
         readonly manifest: Record<string, number>;
         readonly lastCheckedAt: string | null;
+        /** The checks the reader may see. */
         readonly lastChecks: readonly ErpRestoreCheck[] | null;
+        /** Whether all six passed, those the reader may not see included. Null when never run. */
+        readonly checksPassed: boolean | null;
+        /** What the reader may not see: how many effects the manifest names, and how many checks found something. */
+        readonly withheld: { readonly effects: number; readonly checksFailed: number };
+        /** Where the owner's comparison of cash and stock is kept. Set by the release. */
+        readonly signOff: ErpRestoreSignOff | null;
         readonly releasedAt: string | null;
     } | null;
     /** `settle`: settle what the restore lost. `release`: run the checks and release. */
@@ -278,11 +290,17 @@ export async function assertErpRestoreReleaser(ctx: RequestContext): Promise<voi
 
 export function erpRestoreHoldView(ctx: RequestContext, row: ErpHoldRow | null): ErpRestoreHoldView {
     const open = row !== null && row.releasedAt === null;
+    const kinds = readableLostKinds(ctx);
+    const manifest = row && erpManifestOf(row);
+    const ran = readRestoreChecks(row?.lastChecksJson);
+    const seen = ran && readableChecks(ctx, ran.checks);
     return {
         held: open,
-        hold: row && {
-            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(erpManifestOf(row)),
-            lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null, lastChecks: (row.lastChecksJson as ErpRestoreCheck[] | null) ?? null, releasedAt: row.releasedAt?.toISOString() ?? null,
+        hold: row && manifest && {
+            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(manifest, kinds),
+            lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null, lastChecks: seen?.checks ?? null,
+            checksPassed: ran && restoreChecksPass(ran.checks), withheld: { effects: manifest.effects.filter((e) => !kinds.includes(e.kind)).length, checksFailed: seen?.withheldFailed ?? 0 },
+            signOff: ran?.signOff ?? null, releasedAt: row.releasedAt?.toISOString() ?? null,
         },
         can: { settle: open && maySettle(ctx), release: open && mayRelease(ctx) },
     };

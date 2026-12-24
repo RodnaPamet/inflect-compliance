@@ -16,8 +16,10 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { grantRestricted } from '../helpers/erp-bank-fixture';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { erpCutoverTables, openErpAreas } from '../helpers/erp-cutover-fixture';
+import { RESTORE_SIGN_OFF } from '../helpers/erp-cutover-path';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { runInTenantContext } from '@/lib/db-context';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
@@ -122,12 +124,14 @@ const journalsOf = (documentId: string) => prisma.erpSourceEvent.count({ where: 
 
 async function released(ctx: RequestContext) {
     const standing = await readErpRestoreStanding(ctx);
-    return releaseErpRestoreHold(ctx, { expectedVersion: standing.hold?.version as number }, { republish });
+    return releaseErpRestoreHold(ctx, { expectedVersion: standing.hold?.version as number, ...RESTORE_SIGN_OFF }, { republish });
 }
 
 beforeAll(async () => {
     await w.setUp();
     process.env.MODULE_PREVIEW_CRM_TENANTS = w.tenants.join(',');
+    // Whoever closes a restore reads every kind of line it lost.
+    await grantRestricted(prisma, w.T1, w.user.owner, ['erp.treasury_view', 'erp.payroll_view']);
     const { organizationId } = await prisma.tenant.findUniqueOrThrow({ where: { id: w.T1 }, select: { organizationId: true } });
     await prisma.organizationModuleGrant.create({ data: { organizationId: organizationId as string, module: 'CRM' } });
 
@@ -478,5 +482,14 @@ test('another workspace, a workspace without ERP and a caller who is no person r
     await settleErpLostEffect(o, added.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'X-2' });
     expect(await reasonOf(released({ ...o, apiKeyId: 'key-1' }))).not.toBe('resolved');
     expect(await reasonOf(releaseErpRestoreHold(o, { expectedVersion: 99 }, { republish }))).toBe('ERP_STALE_VERSION');
-    expect((await released(o)).held).toBe(false);
+    // No check sees a lost cash voucher or stock movement, so the release asks where each comparison is kept.
+    const expectedVersion = (await readErpRestoreStanding(o)).hold?.version as number;
+    const bare = (more: object) => releaseErpRestoreHold(o, { expectedVersion, ...more }, { republish }).catch((e: unknown) => e);
+    expect(await bare({})).toMatchObject({ details: { reason: 'ERP_RESTORE_SIGN_OFF_NEEDED', missing: ['CASH', 'STOCK'] } });
+    expect(await bare({ cashSignOff: 'CASH-BOOK-1', stockSignOff: '  ' })).toMatchObject({ details: { missing: ['STOCK'] } });
+    expect((await readErpRestoreStanding(o)).hold).toMatchObject({ version: expectedVersion, releasedAt: null, signOff: null });
+    expect(await released(o)).toMatchObject({ held: false, hold: { checksPassed: true, signOff: { cash: RESTORE_SIGN_OFF.cashSignOff, stock: RESTORE_SIGN_OFF.stockSignOff } } });
+    const row = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.T1, action: 'ERP_RESTORE_HOLD_RELEASED' }, orderBy: { createdAt: 'desc' } });
+    expect(row.detailsJson).toMatchObject({ signedOff: ['CASH', 'STOCK'] });
+    expect(JSON.stringify(row)).not.toContain(RESTORE_SIGN_OFF.cashSignOff);
 });

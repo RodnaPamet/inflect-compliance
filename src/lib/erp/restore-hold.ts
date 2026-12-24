@@ -198,10 +198,10 @@ const COUNT_NAME: Readonly<Record<ErpLostEffectKind, string>> = {
     SALES_DOCUMENT: 'salesDocuments', PAYMENT_BATCH: 'payments', FILING: 'filings', DECLARATION: 'declarations', REGISTER_RECORD: 'registerRecords',
 };
 
-/** What a manifest names, counted. */
-export function manifestCounts(manifest: ErpRestoreManifest): Record<string, number> {
+/** What a manifest names, counted: every kind, or only those a reader may see. */
+export function manifestCounts(manifest: ErpRestoreManifest, kinds: readonly ErpLostEffectKind[] = ERP_LOST_EFFECT_KINDS): Record<string, number> {
     const counts: Record<string, number> = { books: manifest.books.length };
-    for (const kind of ERP_LOST_EFFECT_KINDS) counts[COUNT_NAME[kind]] = manifest.effects.filter((e) => e.kind === kind).length;
+    for (const kind of kinds) counts[COUNT_NAME[kind]] = manifest.effects.filter((e) => e.kind === kind).length;
     return counts;
 }
 
@@ -273,6 +273,27 @@ export function restoreChecksPass(checks: readonly ErpRestoreCheck[]): boolean {
         const of = checks.filter((c) => c.kind === kind);
         return of.length === 1 && of[0].passed && of[0].codes.length === 0;
     });
+}
+
+/**
+ * What no check can see: the restored database does not know which cash
+ * vouchers and which stock movements it lost, and no manifest names them. The
+ * owner compares both with the papers and names where each comparison is kept.
+ */
+export interface ErpRestoreSignOff {
+    readonly cash: string;
+    readonly stock: string;
+}
+
+/** What a hold keeps: its last checks and, once released, the sign-off. */
+export interface ErpRestoreChecksRecord {
+    readonly checks: readonly ErpRestoreCheck[];
+    readonly signOff: ErpRestoreSignOff | null;
+}
+
+export function readRestoreChecks(stored: unknown): ErpRestoreChecksRecord | null {
+    if (Array.isArray(stored)) return { checks: stored as ErpRestoreCheck[], signOff: null };
+    return stored ? (stored as ErpRestoreChecksRecord) : null;
 }
 
 export interface NumberWindow {

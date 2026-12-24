@@ -23,6 +23,8 @@ export interface ErpList<T> {
     loadMore: () => void;
     /** Read the current filters' first page again, dropping any loaded after it. */
     reload: () => void;
+    /** How many the server holds back, because the reader may not see them. */
+    withheld: number;
 }
 
 export function useErpList<T>(
@@ -73,5 +75,6 @@ export function useErpList<T>(
         moreFailed,
         loadMore,
         reload,
+        withheld: first.data?.withheld ?? 0,
     };
 }

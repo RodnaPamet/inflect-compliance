@@ -10,6 +10,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { PaymentRequest } from '@/lib/erp/payment-provider/contract';
 import { prismaTestClient } from '../helpers/db';
+import { RESTORE_SIGN_OFF } from '../helpers/erp-cutover-path';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { cmd } from '../helpers/erp-bank-fixture';
 import { payDay, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
@@ -80,6 +81,21 @@ test('a payment on its way is held, and a forgotten one is settled only once its
     expect(await prisma.erpPaymentDispatch.findFirstOrThrow({ where: { batchId: sending.id } })).toMatchObject({ dispatchState: 'UNKNOWN' });
 
     const owner = await b.owner();
+    // Somebody who reads the books, not the payments: a number, and never which kind it is.
+    const bookkeeper = { ...owner, appPermissions: { ...owner.appPermissions, erp: { ...owner.appPermissions.erp, treasury_view: false } } };
+    const ran = await runErpRestoreChecks(bookkeeper);
+    expect(ran.hold).toMatchObject({ checksPassed: false, withheld: { effects: 5, checksFailed: 1 } });
+    expect(ran.hold?.lastChecks?.map((c) => c.kind)).toEqual(['DOCUMENTS', 'FILINGS', 'STOCK', 'OBJECTS']);
+    expect(JSON.stringify([ran, await readErpRestoreStanding(bookkeeper)])).not.toMatch(/payment|payroll|declaration/i);
+    const unseen = await listErpLostEffects(bookkeeper, { state: 'OPEN' });
+    expect(unseen).toEqual({ items: [], nextCursor: null, withheld: 4 });
+    const hidden = await prisma.erpLostEffect.findFirstOrThrow({ where: { tenantId: w.T1, sourceReference: 'lostbill0001' } });
+    expect(await reasonOf(settleErpLostEffect(bookkeeper, hidden.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'X-1' }))).toBe('status-404');
+    const refused = await releaseErpRestoreHold(bookkeeper, { expectedVersion: ran.hold?.version as number, ...RESTORE_SIGN_OFF }).catch((e: unknown) => e as { details: object });
+    expect(refused).toMatchObject({ details: { reason: 'ERP_RESTORE_CHECKS_FAILED', withheldFailed: 1 } });
+    expect(JSON.stringify((refused as { details: object }).details)).not.toMatch(/payment/i);
+    expect((await listErpLostEffects(owner, { state: 'OPEN' })).withheld).toBe(0);
+
     const paymentsCheck = async () => (await runErpRestoreChecks(owner)).hold?.lastChecks?.find((c) => c.kind === 'PAYMENTS');
     expect((await paymentsCheck())?.codes).toEqual(['LOST_EFFECT_OPEN', 'PAYMENT_UNRESOLVED']);
     // The bank took the first: a person says so, and nothing is sent again.
@@ -120,7 +136,7 @@ test('a payment on its way is held, and a forgotten one is settled only once its
 
     const passed = await runErpRestoreChecks(owner);
     expect(passed.hold?.lastChecks?.filter((c) => !c.passed)).toEqual([]);
-    await releaseErpRestoreHold(owner, { expectedVersion: passed.hold?.version as number }, { republish: async () => ({ queued: 0, failed: 0 }) });
+    await releaseErpRestoreHold(owner, { expectedVersion: passed.hold?.version as number, ...RESTORE_SIGN_OFF }, { republish: async () => ({ queued: 0, failed: 0 }) });
     expect((await readErpRestoreStanding(owner)).held).toBe(false);
 
     // Nothing left twice: one request went out, and no bill can be paid again.

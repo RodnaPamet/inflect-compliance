@@ -41986,6 +41986,8 @@
           "notRun": "Not run",
           "passed": "Nothing found",
           "found": "Needs work",
+          "withheld": "{count, plural, one {# more line is not shown, because it needs a right you do not hold.} other {# more lines are not shown, because they need a right you do not hold.}}",
+          "withheldChecks": "What needs a right you do not hold",
           "ownerReleases": "Only the workspace owner releases ERP.",
           "releaseWaits": "ERP is released once every check passes. Settle what they found, then run them again."
         },
@@ -42015,6 +42017,11 @@
         "release": {
           "title": "Release ERP after the restore",
           "description": "ERP checks everything once more and is released only if nothing is left.",
+          "unseen": "No check can see a cash voucher or a stock paper that was lost. Compare the paper ones since the restore with ERP first.",
+          "cash": "Cash compared",
+          "cashHint": "The document that lists the cash vouchers you compared and the ones to enter again. Write \"none\" if there is no cash box.",
+          "stock": "Stock compared",
+          "stockHint": "The same for deliveries, receipts and counts. Write \"none\" if there is no warehouse.",
           "confirm": "Release ERP",
           "after": "From then on ERP issues, pays and files again, and work that waited goes on.",
           "done": "ERP is released",
@@ -42541,7 +42548,8 @@
           "ERP_POSTING_PAUSED": "Posting is paused while the books are being recovered. Try again later.",
           "ERP_COMMAND_REUSED": "This request was already used for something else. Close the window and start again.",
           "NO_ANSWER": "No answer arrived, so it is not known whether this was saved. Press the button again: the same request is never carried out twice.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_RESTORE_SIGN_OFF_NEEDED": "Name where the comparison of cash and of stock is kept."
         }
       }
     },

@@ -40,7 +40,7 @@ import { NextRequest } from 'next/server';
 import { prismaTestClient } from '../helpers/db';
 import { MOVE_ACTS, MOVE_LISTS, MOVE_READS, MOVE_WORKSPACE_ACTS, seedMove, type MoveIds } from '../helpers/erp-cutover-commands';
 import {
-    CUTOVER_NOW, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceContent, workspaceCounts, type CutoverPath,
+    CUTOVER_NOW, RESTORE_SIGN_OFF, SALES_ACCOUNTS, crmBesideErp, cutoverCommand, cutoverPath, eraseWorkspaceRows, issuingBook, saleOf, sourceOf, workspaceContent, workspaceCounts, type CutoverPath,
 } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
 import { rawRows } from '../helpers/erp-raw-rows';
@@ -350,7 +350,7 @@ describe('Who reaches the records of a move', () => {
 });
 
 describe('Releasing ERP after a restore', () => {
-    const release = async (person: 'owner' | 'controller', expectedVersion: number) => releaseErpRestoreHold(await p.w.ctxOf(p.w.T1, person), { expectedVersion }, { republish });
+    const release = async (person: 'owner' | 'controller', expectedVersion: number) => releaseErpRestoreHold(await p.w.ctxOf(p.w.T1, person), { expectedVersion, ...RESTORE_SIGN_OFF }, { republish });
     const placed = async () => {
         await hold(p.w.T1);
         return (await readErpRestoreStanding(await owner())).hold?.version as number;

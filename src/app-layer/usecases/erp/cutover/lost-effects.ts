@@ -40,6 +40,7 @@ import { obligationRemainingInTx } from '../payment-obligations';
 import { assertErp, assertErpPerson, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import { erpManifestOf, findLostEffectsInTx, lostEffectData, openErpHoldInTx } from '../restore-hold';
 import { cleanTaxRef } from '../tax-support';
+import { mayReadLostEffect, readableLostKinds } from './effect-access';
 import { appendErpEffectUnconfirmedInTx } from './events';
 
 export type ErpLostEffectRow = Prisma.ErpLostEffectGetPayload<object>;
@@ -72,17 +73,20 @@ export function lostEffectView(ctx: RequestContext, e: ErpLostEffectRow): ErpLos
     };
 }
 
-/** What restores lost here, the open lines first. */
+/** What restores lost here, the open lines first, and one count of the lines this person may not see. */
 export async function listErpLostEffects(ctx: RequestContext, query: { holdId?: string; state?: 'OPEN' | 'SETTLED'; limit?: number; cursor?: string } = {}) {
     await assertErp(ctx, 'view', 'ErpLostEffect');
     const take = erpPageSize(query.limit);
     return runInTenantContext(ctx, async (db) => {
+        const where = { tenantId: ctx.tenantId, ...(query.holdId ? { holdId: query.holdId } : {}), ...(query.state ? { effectState: query.state } : {}) };
+        const kinds = readableLostKinds(ctx);
+        const withheld = await db.erpLostEffect.count({ where: { ...where, effectKind: { notIn: kinds } } });
         const rows = await db.erpLostEffect.findMany({
-            where: { tenantId: ctx.tenantId, ...(query.holdId ? { holdId: query.holdId } : {}), ...(query.state ? { effectState: query.state } : {}) },
+            where: { ...where, effectKind: { in: kinds } },
             orderBy: [{ effectState: 'asc' }, { id: 'asc' }], take: take + 1, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         });
         const page = rows.slice(0, take);
-        return { items: page.map((e) => lostEffectView(ctx, e)), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+        return { items: page.map((e) => lostEffectView(ctx, e)), nextCursor: rows.length > take ? page[page.length - 1].id : null, withheld };
     });
 }
 
@@ -147,6 +151,7 @@ export async function settleErpLostEffect(ctx: RequestContext, lostEffectId: str
     const evidenceReference = again && !input.evidenceReference ? null : cleanTaxRef(input.evidenceReference, 'evidenceReference');
     return runInTenantContext(ctx, async (db) => {
         const e = await lockLostEffectInTx(db, ctx, lostEffectId);
+        if (!mayReadLostEffect(ctx, e.effectKind)) throw notFound('Lost effect not found.');
         const kind = e.effectKind as ErpLostEffectKind;
         if (e.effectState === 'SETTLED') {
             const same = e.settledCode === settlement && e.evidenceReference === evidenceReference && (named === null || e.settledTargetId === named) && e.version === input.expectedVersion + 1;

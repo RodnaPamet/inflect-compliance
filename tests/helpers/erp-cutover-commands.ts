@@ -5,7 +5,7 @@
  * holds the table against the source, so a new command is a new line here.
  */
 import type { PrismaClient } from '@prisma/client';
-import { cutoverCommand } from './erp-cutover-path';
+import { cutoverCommand, RESTORE_SIGN_OFF } from './erp-cutover-path';
 import { rawRows } from './erp-raw-rows';
 import type { RequestContext } from '@/app-layer/types';
 import { activateErpArea, returnErpArea } from '@/app-layer/usecases/erp/cutover/activation';
@@ -121,7 +121,7 @@ export const MOVE_ACTS: Record<string, Ask> = {
 export const MOVE_WORKSPACE_ACTS: Record<string, Ask> = {
     markErpRehearsal: (ctx) => markErpRehearsal(ctx),
     runErpRestoreChecks: (ctx) => runErpRestoreChecks(ctx),
-    releaseErpRestoreHold: (ctx) => releaseErpRestoreHold(ctx, v1, { republish: async () => ({ queued: 0, failed: 0 }) }),
+    releaseErpRestoreHold: (ctx) => releaseErpRestoreHold(ctx, { ...v1, ...RESTORE_SIGN_OFF }, { republish: async () => ({ queued: 0, failed: 0 }) }),
 };
 
 /** What is read of one record. */
