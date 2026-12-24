@@ -84,10 +84,10 @@ describe('the reader of unconfirmed effects', () => {
             ['PAYMENT_LINE', 'UNKNOWN', '2026-06-10', true, w.user.owner, 'TREASURY'],
             ['FILING_HANDOFF', 'HANDED_OFF', '2026-06-14', true, w.user.clerk, 'BOOKS'],
             ['REGISTER_RECORD', 'READY', '2026-06-16', false, w.user.clerk, 'PAYROLL'],
+            ['LOST_EFFECT', 'OPEN', '2026-06-16', false, null, 'BOOKS'],
+            ['EXTERNAL_INVOICE', 'UNKNOWN', '2026-06-20', false, w.user.clerk, 'BOOKS'],
             ['DECLARATION_ATTEMPT', 'UNKNOWN', '2026-06-25', false, w.user.clerk, 'PAYROLL'],
             ['FILING_ATTEMPT', 'UNKNOWN', '2026-06-30', false, w.user.clerk, 'BOOKS'],
-            ['EXTERNAL_INVOICE', 'UNKNOWN', null, false, w.user.clerk, 'BOOKS'],
-            ['LOST_EFFECT', 'OPEN', null, false, null, 'BOOKS'],
         ]);
         expect(effects.filter((e) => e.kind.startsWith('PAYMENT')).map((e) => e.subjectId)).toEqual([`batch-a-${w.T1}`, `batch-a-${w.T1}`]);
         expect((await read(otherBook)).effects).toEqual([]);
@@ -95,7 +95,7 @@ describe('the reader of unconfirmed effects', () => {
 
         // Nobody without the keys learns what the rest is, only how much of it there is.
         const plain = await listUnsettledErpEffects(owner, { bookId }, NOW);
-        expect(plain.effects.map((e) => e.kind)).toEqual(['FILING_HANDOFF', 'FILING_ATTEMPT', 'EXTERNAL_INVOICE', 'LOST_EFFECT']);
+        expect(plain.effects.map((e) => e.kind)).toEqual(['FILING_HANDOFF', 'LOST_EFFECT', 'EXTERNAL_INVOICE', 'FILING_ATTEMPT']);
         expect(plain.withheld).toEqual({ count: 4, overdue: 2 });
         const payroll = await listUnsettledErpEffects(withKeys(owner, { payroll_view: true, treasury_view: true }), { bookId }, NOW);
         expect([payroll.effects.length, payroll.withheld.count]).toEqual([8, 0]);

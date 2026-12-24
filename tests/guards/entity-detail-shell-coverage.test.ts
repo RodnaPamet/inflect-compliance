@@ -98,6 +98,10 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/SetClient.tsx", entity: "ERP financial statements" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/filings/packets/[packetId]/PacketClient.tsx", entity: "ERP filing packet" },
+  // Inflect Business P27 — one move to ERP, one set of migrated records, one trial month.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/cutover/[cutoverId]/CutoverDetailClient.tsx", entity: "ERP cutover" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/migration/[packId]/PackClient.tsx", entity: "ERP migration pack" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/parallel/[runId]/ParallelRunClient.tsx", entity: "ERP parallel run" },
   // Inflect Business P09.1b — one CRM marketing list.
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient.tsx", entity: "CRM marketing list" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient.tsx", entity: "CRM marketing campaign" },

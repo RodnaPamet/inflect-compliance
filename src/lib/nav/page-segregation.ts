@@ -191,6 +191,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/warehouse',
     // P25.3d1: purchasing has a rail row of its own.
     '/erp/purchasing',
+    // P27: the move from the former system to ERP, a rail destination.
+    '/erp/cutover',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -419,6 +421,12 @@ export const SUBPAGES: readonly string[] = [
     '/erp/purchasing/reorder',
     '/erp/purchasing/reorder/rules',
     '/erp/purchasing/supplier-terms',
+    // P27: one move; the records brought over and the trial month open from it.
+    '/erp/cutover/[cutoverId]',
+    '/erp/migration',
+    '/erp/migration/[packId]',
+    '/erp/parallel',
+    '/erp/parallel/[runId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P22.1: one employment, opened from the register.

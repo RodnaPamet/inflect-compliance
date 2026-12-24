@@ -177,6 +177,12 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payroll declaration' }),
     [`${T}/erp/hr/benefits/[documentId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP sickness document' }),
+    [`${T}/erp/cutover/[cutoverId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP cutover' }),
+    [`${T}/erp/migration/[packId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP set of migrated records' }),
+    [`${T}/erp/parallel/[runId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP parallel month' }),
     // A customer's booking link (P08.3d): its token is stored hashed, and a
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>

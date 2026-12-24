@@ -40,3 +40,16 @@ export async function rawRows(prisma: PrismaClient, rows: ReadonlyArray<readonly
         return ids;
     });
 }
+
+/** One such row for the length of `work`, then taken away again whatever `work` did. */
+export async function duringRawRow<R>(prisma: PrismaClient, table: string, data: Record<string, unknown>, work: () => Promise<R>): Promise<R> {
+    const [id] = await rawRows(prisma, [[table, data]]);
+    try {
+        return await work();
+    } finally {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+            await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "id" = $1`, id);
+        });
+    }
+}

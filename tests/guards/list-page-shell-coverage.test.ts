@@ -217,6 +217,12 @@ const EXEMPTIONS: Record<string, string> = {
         'sheet — DataTable is an inner sub-table: the lines of one depreciation batch',
     'erp/assets/[assetId]/AssetSchedule.tsx':
         'detail page — DataTable is an inner sub-table: the months of one component\'s depreciation',
+    'erp/migration/[packId]/PackRows.tsx':
+        'detail page — DataTable is an inner sub-table: the rows of one set of records',
+    'erp/parallel/[runId]/DifferencesTable.tsx':
+        'detail page — DataTable is an inner sub-table: the differences of one trial month',
+    'erp/parallel/[runId]/FiguresSheet.tsx':
+        'sheet — DataTable is an inner sub-table: one comparison line by line',
     'erp/close/[runId]/RunEntries.tsx':
         'detail page — DataTable is an inner sub-table: the closing entries of one month',
     'erp/close/[runId]/SnapshotSheet.tsx':

@@ -53,6 +53,13 @@ export function lostEffectAccess(effectKind: string): UnsettledAccess {
     return effectKind === 'PAYMENT_BATCH' ? 'TREASURY' : 'PAYROLL';
 }
 
+/**
+ * How long a person has where no law or batch names a day. An invoice must be
+ * issued within five days, so the doubt about one lasts no longer. What a
+ * restore lost keeps ERP stopped, so it is asked about the next day.
+ */
+export const ERP_EFFECT_ANSWER_DAYS = { EXTERNAL_INVOICE: 5, LOST_EFFECT: 1 } as const;
+
 /** The most urgent first: what is overdue, then by its day, then the oldest. */
 export function byUrgency(a: UnsettledEffect, b: UnsettledEffect): number {
     if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;

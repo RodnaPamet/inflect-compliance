@@ -359,7 +359,9 @@ describe('Releasing ERP after a restore', () => {
         // The rows made by hand above explain nothing, so the checks are not about them.
         await prisma.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-            for (const table of ['ErpLostEffect', 'ErpFilingAttempt', 'ErpFilingObligation']) await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1`, p.w.T1);
+            await tx.$executeRawUnsafe('DELETE FROM "ErpLostEffect" WHERE "tenantId" = $1', p.w.T1);
+            await tx.$executeRawUnsafe('DELETE FROM "ErpFilingAttempt" WHERE "tenantId" = $1', p.w.T1);
+            await tx.$executeRawUnsafe('DELETE FROM "ErpFilingObligation" WHERE "tenantId" = $1', p.w.T1);
         });
     });
 

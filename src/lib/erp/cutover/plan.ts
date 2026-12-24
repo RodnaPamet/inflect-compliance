@@ -1,8 +1,8 @@
 /**
  * What moving a company to ERP takes (Inflect Business P27.3): the checklist of
  * a cutover, who signs, what is frozen, and the closed codes it ends with.
- * Pure, and safe in the browser. The usecases read the records and store the
- * answers; every rule they share with a screen is here.
+ * Pure, but server code: `lib/erp/books` reads `node:crypto`. The usecases read
+ * the records and store the answers, and a screen gets the answer from them.
  */
 import { canonicalJson } from '@/lib/canonical-json';
 import { isPeriodCode, nextPeriodCode, periodOfDay } from '@/lib/erp/books';

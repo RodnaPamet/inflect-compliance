@@ -147,4 +147,13 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     leads: 'leads',
     deals: 'deals',
     'quote-revisions': 'quoteRevisions',
+    customers: 'customers',
+    suppliers: 'suppliers',
+    items: 'items',
+    journals: 'journals',
+    'journal-lines': 'journalLines',
+    'sales-documents': 'salesDocuments',
+    'supplier-bills': 'supplierBills',
+    'open-items': 'openItems',
+    'stock-movements': 'stockMovements',
 };

@@ -49,6 +49,7 @@ import {
     Receipt2,
     ShieldCheck,
     Shop,
+    Shuffle,
     SquareCheck,
     SquareLayoutGrid5,
     Users,
@@ -109,6 +110,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/inventory': BoxArchive,
     'erp/warehouse': SquareCheck,
     'erp/purchasing': Shop,
+    'erp/cutover': Shuffle,
     pm: SquareLayoutGrid5,
 };
 

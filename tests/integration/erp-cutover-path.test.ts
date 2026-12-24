@@ -7,7 +7,7 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { CUTOVER_DAY, CUTOVER_NOW, cutoverCommand, cutoverPath, type CutoverPath } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
-import { rawRows } from '../helpers/erp-raw-rows';
+import { duringRawRow, rawRows } from '../helpers/erp-raw-rows';
 import { stockWorld } from '../helpers/erp-stock-fixture';
 import { runInTenantContext } from '@/lib/db-context';
 import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
@@ -130,6 +130,12 @@ it('moves all five areas, one at a time, and is over when the first month is clo
     expect((await p.view(id)).blocked.close).toBe('ERP_CUTOVER_MONTH_NOT_CLOSED');
     expect(await reasonOf(close())).toBe('ERP_CUTOVER_MONTH_NOT_CLOSED');
     await rawRows(prisma, [['ErpCloseRun', { ...T, bookId, periodCode: '2026-06', currency: 'EUR', closeStatus: 'LOCKED', frozenHash: 'a'.repeat(64), snapshotNo: 1, frozenAt: CUTOVER_NOW, frozenByUserId: p.w.user.owner, startedByUserId: p.w.user.owner, lockedByUserId: p.w.user.controller, lockedAt: CUTOVER_NOW, lockedPeriodVersion: 2 }]]);
+    // A sale the former system may have invoiced is still in doubt, and a move is not over with a doubt open.
+    const doubt = { ...T, bookId, issuer: 'EXTERNAL_HANDOFF', sourceKind: 'CRM_INVOICE_REQUEST', status: 'HELD_FOR_REVIEW', holdCode: 'EXTERNAL_RESULT_UNRESOLVED', contractVersion: 'crm-invoice-request/1', currency: 'EUR', sourceHash: 'a'.repeat(64) };
+    await duringRawRow(prisma, 'ErpRoutedSource', doubt, async () => {
+        expect((await p.view(id)).blocked.close).toBe('ERP_CUTOVER_EFFECTS_OPEN');
+        expect(await reasonOf(close())).toBe('ERP_CUTOVER_EFFECTS_OPEN');
+    });
     expect((await p.view(id)).can.close).toBe(true);
     expect((await close()).cutover).toMatchObject({ cutoverStatus: 'CLOSED', endedCode: 'FIRST_MONTH_CLOSED' });
     expect((await close()).replayed).toBe(true);

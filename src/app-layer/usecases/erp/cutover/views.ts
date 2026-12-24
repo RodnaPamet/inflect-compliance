@@ -62,7 +62,7 @@ export async function getErpCutover(ctx: RequestContext, cutoverId: string, now 
         const manage = person && holdsErpKey(ctx, 'accounting_manage');
         const approve = person && holdsErpKey(ctx, 'accounting_approve');
         const owner = await ownerActsInTx(db, ctx, book, cutover, now);
-        const closing = status === 'ACTIVE' ? await closeRefusalInTx(db, ctx, cutover) : null;
+        const closing = status === 'ACTIVE' ? await closeRefusalInTx(db, ctx, cutover, now) : null;
         const open = openLines(items);
         const cutoverDay = dateAsDay(cutover.cutoverDay);
         return {

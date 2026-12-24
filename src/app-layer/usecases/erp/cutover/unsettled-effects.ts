@@ -10,7 +10,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
-import { byUrgency, lostEffectAccess, visibleEffects, type UnsettledAccess, type UnsettledEffect, type UnsettledEffectKind } from '@/lib/erp/cutover/unsettled';
+import { ERP_EFFECT_ANSWER_DAYS, byUrgency, lostEffectAccess, visibleEffects, type UnsettledAccess, type UnsettledEffect, type UnsettledEffectKind } from '@/lib/erp/cutover/unsettled';
 import { ATTEMPT_ANSWER_GRACE_MS, effectiveAttemptStatus } from '@/lib/erp/filing/attempt-rules';
 import { ERP_PACKET_SERVICES } from '@/lib/erp/filing/contract';
 import { ERP_DISPATCH_GRACE_MS } from '@/lib/erp/payments';
@@ -26,6 +26,7 @@ export interface UnsettledErpEffects {
     readonly truncated: boolean;
 }
 
+const DAY_MS = 86_400_000;
 const take = UNSETTLED_SOURCE_MAX + 1;
 const batchFacts = { select: { id: true, batchKind: true, executionDay: true, releasedAt: true, releasedByUserId: true } } as const;
 const paymentAccess = (batchKind: string): UnsettledAccess => (batchKind === 'PAYROLL' ? 'PAYROLL' : 'TREASURY');
@@ -83,6 +84,7 @@ export async function readUnsettledErpEffectsInTx(
             ownerUserId: e.ownerUserId, subjectId: e.subjectId ?? e.id, access: e.access,
         });
     };
+    const answerBy = (kind: keyof typeof ERP_EFFECT_ANSWER_DAYS, since: Date) => new Date(since.getTime() + ERP_EFFECT_ANSWER_DAYS[kind] * DAY_MS);
     /** At most the cap from each register, and a mark when there was more. */
     const within = <T>(rows: T[], read = rows.length): T[] => {
         truncated ||= read > UNSETTLED_SOURCE_MAX;
@@ -187,7 +189,7 @@ export async function readUnsettledErpEffectsInTx(
         take,
     });
     for (const s of within(invoices)) {
-        add('EXTERNAL_INVOICE', { id: s.id, bookId: s.bookId, state: 'UNKNOWN', since: s.updatedAt, dueOn: null, ownerUserId: s.boundByUserId, access: 'BOOKS' });
+        add('EXTERNAL_INVOICE', { id: s.id, bookId: s.bookId, state: 'UNKNOWN', since: s.updatedAt, dueOn: answerBy('EXTERNAL_INVOICE', s.updatedAt), ownerUserId: s.boundByUserId, access: 'BOOKS' });
     }
 
     const lost = await db.erpLostEffect.findMany({
@@ -197,7 +199,7 @@ export async function readUnsettledErpEffectsInTx(
         take,
     });
     for (const l of within(lost)) {
-        add('LOST_EFFECT', { id: l.id, bookId: l.bookId, state: 'OPEN', since: l.createdAt, dueOn: null, ownerUserId: null, access: lostEffectAccess(l.effectKind) });
+        add('LOST_EFFECT', { id: l.id, bookId: l.bookId, state: 'OPEN', since: l.createdAt, dueOn: answerBy('LOST_EFFECT', l.createdAt), ownerUserId: null, access: lostEffectAccess(l.effectKind) });
     }
 
     return { effects: effects.sort(byUrgency), truncated };

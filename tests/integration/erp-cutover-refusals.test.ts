@@ -7,7 +7,7 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { CUTOVER_NOW, cutoverCommand, cutoverPath, type CutoverPath } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
-import { rawRows } from '../helpers/erp-raw-rows';
+import { duringRawRow, rawRows } from '../helpers/erp-raw-rows';
 import { stockWorld } from '../helpers/erp-stock-fixture';
 import type { RequestContext } from '@/app-layer/types';
 import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
@@ -35,17 +35,7 @@ const unfreeze = async (id: string) => unfreezeErpCutover(p.controller, id, { ex
 const signAs = async (id: string, capacity: ErpCutoverCapacity, ctx: RequestContext) => signErpCutover(ctx, id, { capacity, freezeHash: (await p.view(id)).freezeHash ?? hash });
 const why = async (id: string, now = CUTOVER_NOW) => Object.fromEntries((await p.view(id, p.owner, now)).blocked.areas.map((b) => [`${b.act}:${b.area}`, b.reason]));
 /** Rows that say something for one step and go again. */
-async function during<R>(table: string, data: Record<string, unknown>, work: () => Promise<R>): Promise<R> {
-    const [id] = await rawRows(prisma, [[table, { ...T, ...data }]]);
-    try {
-        return await work();
-    } finally {
-        await prisma.$transaction(async (tx) => {
-            await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-            await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "id" = $1`, id);
-        });
-    }
-}
+const during = <R>(table: string, data: Record<string, unknown>, work: () => Promise<R>): Promise<R> => duringRawRow(prisma, table, { ...T, ...data }, work);
 const rehearsal = <R>(work: () => Promise<R>) => during('ErpRehearsalWorkspace', { markedByUserId: p.w.user.owner }, work);
 
 beforeAll(async () => {

@@ -144,6 +144,12 @@ const EXEMPTIONS: Record<string, string> = {
         "Side-sheet sub-table (Inflect Business P18) — fixed scope (the lines of one ERP depreciation batch, read whole for the month beside the list); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetSchedule.tsx":
         "Detail-page sub-table (Inflect Business P18) — fixed scope (one component's posted and coming months, in month order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/migration/[packId]/PackRows.tsx":
+        "Detail-page sub-table (Inflect Business P27) — the rows of one set of records, narrowed by its own kind and state choices beside the table.",
+    "src/app/t/[tenantSlug]/(app)/erp/parallel/[runId]/DifferencesTable.tsx":
+        "Detail-page sub-table (Inflect Business P27) — fixed scope (the differences of one trial month, all of which need an answer); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/parallel/[runId]/FiguresSheet.tsx":
+        "Side-sheet sub-table (Inflect Business P27) — fixed scope (the lines of one comparison, the two sides beside each other); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunEntries.tsx":
         "Detail-page sub-table (Inflect Business P18) — fixed scope (the closing entries of one ERP month close, a handful each, newest first); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/SnapshotSheet.tsx":

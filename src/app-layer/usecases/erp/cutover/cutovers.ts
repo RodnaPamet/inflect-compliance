@@ -23,6 +23,7 @@ import {
     CUTOVER_TX, afterAreaLeft, areaOf, areasOf, assertCutoverVersion, cutoverSelect, lockCutoverInTx, moveAreaInTx, moveAreasInTx, moveCutoverInTx,
     readCutoverBookInTx, type CutoverRow,
 } from './support';
+import { readUnsettledErpEffectsInTx } from './unsettled-effects';
 
 export interface PlanErpCutoverInput {
     /** The first day ERP is the writer. The first of a month for sales and payroll. */
@@ -169,7 +170,7 @@ export async function abandonErpCutoverArea(ctx: RequestContext, cutoverId: stri
 }
 
 /** Whether the cutover may be closed now: every area settled, one of them ERP's, and the first month closed in ERP. */
-export async function closeRefusalInTx(db: PrismaTx, ctx: RequestContext, cutover: CutoverRow): Promise<ConflictError | null> {
+export async function closeRefusalInTx(db: PrismaTx, ctx: RequestContext, cutover: CutoverRow, now: Date): Promise<ConflictError | null> {
     if (cutover.cutoverStatus === 'PLANNED' || cutover.cutoverStatus === 'FROZEN') return new ConflictError('ERP has not started in any area yet.', { reason: 'ERP_CUTOVER_NOT_ACTIVE' });
     if (cutover.cutoverStatus !== 'ACTIVE') return finishedRefusal(cutover);
     if (!mayCloseAreas(cutover.domains.map((d) => d.domainState))) {
@@ -177,7 +178,11 @@ export async function closeRefusalInTx(db: PrismaTx, ctx: RequestContext, cutove
     }
     const periodCode = periodOfDay(dateAsDay(cutover.cutoverDay));
     const locked = await db.erpCloseRun.findFirst({ where: { tenantId: ctx.tenantId, bookId: cutover.bookId, periodCode, closeStatus: 'LOCKED' }, select: { id: true } });
-    return locked ? null : new ConflictError('The first month in ERP is not closed yet.', { reason: 'ERP_CUTOVER_MONTH_NOT_CLOSED', periodCode });
+    if (!locked) return new ConflictError('The first month in ERP is not closed yet.', { reason: 'ERP_CUTOVER_MONTH_NOT_CLOSED', periodCode });
+    // One count and no kinds: a kind would already say that somebody was ill.
+    const { effects, truncated } = await readUnsettledErpEffectsInTx(db, ctx.tenantId, { bookId: cutover.bookId, now });
+    return effects.length === 0 && !truncated ? null
+        : new ConflictError('Something ERP sent still has no answer. Find out what happened first.', { reason: 'ERP_CUTOVER_EFFECTS_OPEN', count: effects.length });
 }
 
 /** The move is over: the first month was closed in ERP. The areas stay with ERP. */
@@ -186,7 +191,7 @@ export async function closeErpCutover(ctx: RequestContext, cutoverId: string, in
     return runInTenantContext(ctx, async (db) => {
         const { cutover, book } = await lockCutoverInTx(db, ctx, cutoverId);
         if (cutover.cutoverStatus === 'CLOSED' && cutover.endedByUserId === ctx.userId) return { cutover: cutoverHead(cutover), replayed: true };
-        const refused = await closeRefusalInTx(db, ctx, cutover);
+        const refused = await closeRefusalInTx(db, ctx, cutover, now);
         if (refused) throw refused;
         assertCutoverVersion(cutover, input.expectedVersion);
         await moveCutoverInTx(db, ctx, cutover, { cutoverStatus: 'CLOSED', endedByUserId: ctx.userId as string, endedAt: now, endedCode: ERP_CUTOVER_CLOSED_CODE });

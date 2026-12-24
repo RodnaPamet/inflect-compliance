@@ -82,6 +82,9 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpPayroll',
     'parentLabels.erpDeclarations',
     'parentLabels.erpBenefits',
+    'parentLabels.erpCutover',
+    'parentLabels.erpMigration',
+    'parentLabels.erpParallel',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -391,6 +394,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    // P27: the records brought over and the trial month are the steps before the move.
+    '/erp/cutover/[cutoverId]': { href: '/erp/cutover', labelKey: 'parentLabels.erpCutover' },
+    '/erp/migration': { href: '/erp/cutover', labelKey: 'parentLabels.erpCutover' },
+    '/erp/migration/[packId]': { href: '/erp/migration', labelKey: 'parentLabels.erpMigration' },
+    '/erp/parallel': { href: '/erp/cutover', labelKey: 'parentLabels.erpCutover' },
+    '/erp/parallel/[runId]': { href: '/erp/parallel', labelKey: 'parentLabels.erpParallel' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

@@ -114,6 +114,12 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the lines of one depreciation batch (Inflect Business P18), fixed columns; the sheet owns chrome.',
     'erp/assets/[assetId]/AssetSchedule.tsx':
         '(a) sub-component — the months of one component\'s depreciation (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/migration/[packId]/PackRows.tsx':
+        '(a) sub-component — the rows of one set of records (Inflect Business P27), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/parallel/[runId]/DifferencesTable.tsx':
+        '(a) sub-component — the differences of one trial month (Inflect Business P27), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/parallel/[runId]/FiguresSheet.tsx':
+        '(a) sub-component — one comparison line by line (Inflect Business P27), fixed columns; the sheet owns chrome.',
     'erp/close/[runId]/RunEntries.tsx':
         '(a) sub-component — the closing entries of one month (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
     'erp/close/[runId]/SnapshotSheet.tsx':

@@ -141,6 +141,8 @@ const NON_SERVING_READS: Record<string, string> = {
         'Reads to compute a SHA-256 integrity hash. The bytes are consumed by crypto.createHash and discarded; hashing an infected file is safe precisely because nothing is served.',
     'src/app-layer/usecases/crm/restore-checks.ts':
         'The CRM restore check (P13.2b) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
+    'src/app-layer/usecases/erp/restore-checks.ts':
+        'The ERP restore check (P27) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
     'src/app-layer/usecases/erp/costing/exports-build.ts':
         'Reads an earlier revision of a stock export back, line by line, only to say what changed between the two (P26.3). Both sets were written by this product from its own records; what leaves is row keys, counts and controls, never bytes or a URL.',
     'src/app-layer/jobs/av-rescan.ts':
