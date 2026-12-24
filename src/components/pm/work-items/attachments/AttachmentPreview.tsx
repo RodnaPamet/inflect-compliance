@@ -13,6 +13,7 @@ import dynamic from 'next/dynamic';
 import { Component, useState, type ReactNode } from 'react';
 
 import { Modal } from '@/components/ui/modal';
+import { TextLink } from '@/components/ui/text-link';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 
 import { useFileUrls } from '../data/file-paths';
@@ -61,9 +62,9 @@ export function AttachmentPreview({ attachment, onClose }: { attachment: Attachm
                     </PreviewBoundary>
                 )}
                 <p className="mt-2 text-right">
-                    <a href={urls.read(attachment.id, 'download')} className="text-sm text-content-emphasis underline">
+                    <TextLink external href={urls.read(attachment.id, 'download')} tone="underline" className="text-sm text-content-emphasis">
                         {tPreview('download')}
-                    </a>
+                    </TextLink>
                 </p>
             </Modal.Body>
         </Modal>
