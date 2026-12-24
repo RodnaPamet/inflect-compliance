@@ -41,6 +41,13 @@ type Marks = ReadonlyMap<string, ItemTextMark>;
 
 // ─── In a line ─────────────────────────────────────────────────────────────
 
+/** An address without the punctuation that ends the sentence it stands in. */
+function withoutPunctuation(url: string): string {
+    let end = url.length;
+    while (end > 0 && `)]*_~.,;:!?'"`.includes(url[end - 1]!)) end--;
+    return url.slice(0, end);
+}
+
 interface Bracketed {
     text: string;
     href: string;
@@ -186,8 +193,7 @@ class InlineWriter {
                 const angled = c === '<';
                 const url = /^https?:\/\/[^\s<>]+/.exec(s.slice(i + (angled ? 1 : 0), i + MAX_LINK_HREF))?.[0];
                 if (url && (!angled || s[i + 1 + url.length] === '>')) {
-                    // A sentence's own punctuation after an address is not part of it.
-                    const href = angled ? url : url.replace(/[)\]*_~.,;:!?'"]+$/, '');
+                    const href = angled ? url : withoutPunctuation(url);
                     flush(i);
                     if (this.isFile(href)) this.put('[file]', marks);
                     else this.put(href, importedLinkHref(href) === href ? new Map(marks).set('link', { type: 'link', attrs: { href } }) : marks);
@@ -220,11 +226,14 @@ class InlineWriter {
 
 // ─── Lines and blocks ──────────────────────────────────────────────────────
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
+// Each is one pass over the line, however long: no run of a character can be
+// shared out between two parts of a pattern, so none is tried again from each of
+// its places (one line of 200,000 spaces after a `#` took a minute that way).
+const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))([^`]*)$/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]([\s\S]*))?$/;
 const RULE = /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:-[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$/;
 const QUOTE = /^ {0,3}> ?/;
-const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
+const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]([\s\S]*))?$/;
 const TABLE_ROW = /^ {0,3}\|.*\|[ \t]*$/;
 const TABLE_RULE = /^[\s|:-]+$/;
 
@@ -234,6 +243,13 @@ const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? '').replace(/\t
 const dedent = (line: string, by: number) => {
     const spaced = line.replace(/^[ \t]*/, (w) => w.replace(/\t/g, '    '));
     return spaced.slice(Math.min(by, indentOf(line)));
+};
+/** A heading's words, without the `#`s that may close it ("## Name ##"). */
+const headingText = (raw: string) => {
+    const text = raw.trim();
+    let end = text.length;
+    while (text[end - 1] === '#') end--;
+    return end > 0 && end < text.length && isSpace(text[end - 1]) ? text.slice(0, end).trimEnd() : text;
 };
 const startsBlock = (line: string) => FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line) || TABLE_ROW.test(line);
 
@@ -268,7 +284,7 @@ class MarkdownReader {
             const own = m && !RULE.test(line) && /\d/.test(m[2]!) === ordered && indentOf(line) <= indent + 1 && indentOf(line) >= indent - 1;
             if (own) {
                 inside = indentOf(line) + m[2]!.length + 1;
-                items.push([m[3] ?? '']);
+                items.push([(m[3] ?? '').replace(/^[ \t]+/, '')]);
             } else if (isBlank(line)) {
                 // A blank line belongs to the item only when what follows does.
                 const next = lines.slice(i + 1, i + 20).find((l) => !isBlank(l));
@@ -318,14 +334,14 @@ class MarkdownReader {
                 const closes = (l: string) => l.trim().startsWith(mark) && l.trim().replaceAll(mark[0]!, '') === '';
                 let end = i + 1;
                 while (end < lines.length && !closes(lines[end]!)) end++;
-                const block = codeBlock(lines.slice(i + 1, end).join('\n'), fence[2] ?? '', this.b);
+                const block = codeBlock(lines.slice(i + 1, end).join('\n'), fence[2]!.trim().split(/\s/, 1)[0] ?? '', this.b);
                 if (block) out.push(block);
                 i = end + 1;
                 continue;
             }
             const heading = HEADING.exec(line);
             if (heading) {
-                const content = this.inline((heading[2] ?? '').replace(/[ \t]+#+[ \t]*$/, '').trim());
+                const content = this.inline(headingText(heading[2] ?? ''));
                 const level = Math.min(3, heading[1]!.length);
                 if (this.b.line() && this.b.take(1, 40)) out.push(content.length > 0 ? { type: 'heading', attrs: { level }, content } : { type: 'heading', attrs: { level } });
                 i++;
