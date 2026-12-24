@@ -212,7 +212,7 @@ describe('the distractor pass costs the run its green, never the record (Ragas 3
     };
 
     it('builds the distractor tenant from the committed documents', () => {
-        expect(step('Build the corpus (answer, probe and filler tenants)')?.run).toContain('--distractors evals/rag/distractors/seed-policies.json');
+        expect(step('Build the corpus (answer, probe and filler tenants)')?.run).toContain('--distractors evals/rag/distractors/seed-corpus.json');
     });
 
     it('asks and scores after the record is written and before the proxy goes, through the proxy, never holding the key', () => {
@@ -431,7 +431,7 @@ describe('the plan fits the ragas share of the shared cap (D-EV-2, D-EV-11)', ()
     const shares = JSON.parse(read('evals/cost-meter/shares.json'));
     const prices = JSON.parse(read('evals/cost-meter/prices.json'));
     const budget = JSON.parse(read('evals/rag/budget.json'));
-    const set = JSON.parse(read('evals/rag/sets/seed-policies.json'));
+    const set = JSON.parse(read('evals/rag/sets/seed-corpus.json'));
 
     const cost = (p: { model: string; inputTokens: number; outputTokens: number }) => {
         expect(shares.shares.ragas.models).toContain(p.model);
@@ -447,7 +447,7 @@ describe('the plan fits the ragas share of the shared cap (D-EV-2, D-EV-11)', ()
         // The pass is planned for every case it asks, and stays a small part of the night.
         const checked = checkRagEvaluationSet(set);
         if (!checked.ok) throw new Error(checked.detail);
-        expect(budget.distractorCases).toBe(parseRagDistractors(JSON.parse(read('evals/rag/distractors/seed-policies.json')), checked.set).caseIds.length);
+        expect(budget.distractorCases).toBe(parseRagDistractors(JSON.parse(read('evals/rag/distractors/seed-corpus.json')), checked.set).caseIds.length);
         expect(pass).toBeGreaterThan(0);
         expect(pass).toBeLessThan(1);
         // The answers are in the plan, and measured, not left out.

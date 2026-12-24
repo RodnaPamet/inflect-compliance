@@ -745,15 +745,25 @@ function checkDistractorPass(pass: RagDistractorPass, set: RagEvaluationSet): Ra
 
 /**
  * A retriever revision's stable id: the first 16 hex characters of the
- * SHA-256 of its canonical JSON. A record is committed as
- * `evals/rag/records/<id>.json` (ragas.md 1.3), so a new record for the same
- * revision replaces the old one in a reviewed diff, and any change to the
- * revision — model, dimensions, reranker, chunker, k or an index parameter —
- * is a new file. The gate matches on the record's `retrieverRevision` itself,
- * never on the file name.
+ * SHA-256 of its canonical JSON. Any change to the revision — model,
+ * dimensions, reranker, chunker, k or an index parameter — is another id.
  */
 export function ragRetrieverRevisionId(revision: RagEvaluationRecord['retrieverRevision']): string {
     return createHash('sha256').update(canonicalJson(revision), 'utf8').digest('hex').slice(0, 16);
+}
+
+/**
+ * The name a record is committed under in `evals/rag/records` (ragas.md 1.3):
+ * its revision's id and the first 8 characters of its set's hash. So a new
+ * record for the same revision and questions replaces the old one in a
+ * reviewed diff, and one that answers another set stands beside it: the ARES
+ * triples (`label-set.ts`) are quotations from records of the set before. The
+ * two records of 2026-12-12 were named by the revision alone and keep their
+ * names. The gate matches on the record's `retrieverRevision` itself, never on
+ * the file name.
+ */
+export function ragRecordFileName(record: Pick<RagEvaluationRecord, 'retrieverRevision' | 'setHash'>): string {
+    return `${ragRetrieverRevisionId(record.retrieverRevision)}-${record.setHash.replace(/^sha256:/, '').slice(0, 8)}.json`;
 }
 
 /** May a record be held against a floor at all? A budget-stopped run never may. */
