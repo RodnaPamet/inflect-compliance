@@ -103,6 +103,7 @@ function renderRegister(props: Partial<React.ComponentProps<typeof AgentsClient>
     return render(
         <TooltipProvider delayDuration={0}>
             <AgentsClient
+                canReadMemories={false}
                 initialRows={[makeRow()]}
                 tenantSlug="acme"
                 owners={[{ id: 'user-1', label: 'Dana Iveagh' }]}

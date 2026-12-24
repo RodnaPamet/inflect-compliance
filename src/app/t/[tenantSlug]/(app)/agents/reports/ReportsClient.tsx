@@ -192,6 +192,8 @@ interface ReportsCommonProps {
     canInvestigate: boolean;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
     /**
      * `evidence.edit`. NOT true by construction: the register key and the
      * evidence key are separate grants, so an assessor-facing reader can hold
@@ -266,6 +268,7 @@ export function ReportsClient(
         canInvestigate,
         canExport,
         canSetOrphanPass = false,
+        canReadMemories,
         canReadEvaluations = false,
     } = props;
     const t = useTranslations('agents');
@@ -305,6 +308,7 @@ export function ReportsClient(
                             canCompose={canCompose}
                             canInvestigate={canInvestigate}
                             canSetOrphanPass={canSetOrphanPass}
+                            canReadMemories={canReadMemories}
                             // This page's own gate, so true by construction.
                             canReadReports
                         />

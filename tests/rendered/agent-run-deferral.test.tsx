@@ -192,7 +192,7 @@ describe('the runs list', () => {
     };
 
     it('offers Open proposal in place of Resume for a run waiting on one', () => {
-        render(<AgentRunsClient tenantSlug="acme" runs={[ROW, { ...ROW, id: 'run-2', waitingOnProposalId: null }]} workflows={[]} canOperate />);
+        render(<AgentRunsClient canReadMemories={false} tenantSlug="acme" runs={[ROW, { ...ROW, id: 'run-2', waitingOnProposalId: null }]} workflows={[]} canOperate />);
         expect(screen.getByTestId('agent-run-open-proposal-run-1').getAttribute('href')).toBe('/t/acme/agents/proposals#proposal-prop-1');
         expect(screen.queryByTestId('agent-run-resume-run-1')).toBeNull();
         expect(screen.getByTestId('agent-run-resume-run-2')).toBeInTheDocument();

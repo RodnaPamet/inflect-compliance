@@ -89,6 +89,7 @@ const ROWS: DecisionRow[] = [
 const renderPage = (over: Partial<React.ComponentProps<typeof DecisionsClient>> = {}) =>
     render(
         <DecisionsClient
+            canReadMemories={false}
             tenantSlug="acme"
             decisions={ROWS}
             digest={null}

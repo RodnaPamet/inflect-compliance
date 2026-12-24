@@ -4,6 +4,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { oversightReadsFor, readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { listComposableTemplates } from '@/app-layer/usecases/external-write-compose';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 import { ComposeClient } from './ComposeClient';
@@ -104,6 +105,7 @@ export default async function ComposePage({
                 canInvestigate: Boolean(admin.agent_registry),
                 canReadReports: mayReadAgentInventory(admin),
                 canSetOrphanPass: Boolean(admin.tenant_lifecycle),
+                canReadMemories: (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead,
                 oversightReads,
             }}
         />

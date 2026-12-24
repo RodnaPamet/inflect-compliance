@@ -41,6 +41,9 @@ const ctx = {
     tenantId: 't1',
     appPermissions: { admin: { view: true, agent_registry: true, tenant_lifecycle: false } },
 };
+jest.mock('@/lib/agentic/viewer-agent-memory', () => ({
+    viewerAgentMemoryAffordances: async () => ({ canRead: false, canManage: false }),
+}));
 jest.mock('@/app-layer/context', () => ({ getTenantCtx: jest.fn(async () => ctx) }));
 jest.mock('@/app-layer/usecases/agent-oversight-settings', () => ({
     oversightReadsFor: jest.fn(async () => ({ decisions: true, receipts: true, quarantine: true })),

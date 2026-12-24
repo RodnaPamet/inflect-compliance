@@ -5,6 +5,12 @@
 export const MEMORY_AGENT_STATUSES = ['DRAFT', 'ACTIVE', 'SUSPENDED', 'RETIRED'] as const;
 export type MemoryAgentStatus = (typeof MEMORY_AGENT_STATUSES)[number];
 
+/**
+ * The most memories in use one agent holds: `AGENT_MEMORY_MAX_LIVE`, copied
+ * because the repository is server code. A unit test holds the two equal.
+ */
+export const MEMORY_LIVE_LIMIT = 500;
+
 export interface AgentWithMemoriesWire {
     agentId: string;
     name: string;
@@ -18,7 +24,6 @@ export interface AgentMemoryWire {
     id: string;
     text: string;
     category: string;
-    guardVerdict: string;
     profileVersion: number | null;
     sourceRunId: string | null;
     subjectUserId: string | null;
@@ -51,6 +56,12 @@ export function filterMemoryAgents(
 /** The typed confirmation for "Delete all": the agent's exact name, nothing else. */
 export function wipeConfirmed(typed: string, agentName: string): boolean {
     return agentName !== '' && typed === agentName;
+}
+
+/** Whether a refused delete says the memory is already gone, which is what was asked for. */
+export function memoryAlreadyGone(body: unknown): boolean {
+    const error = (body as { error?: { details?: { reason?: unknown } } } | null)?.error;
+    return error?.details?.reason === 'MEMORY_NOT_FOUND';
 }
 
 /** The two API paths the page reads, relative to the tenant's API root. */

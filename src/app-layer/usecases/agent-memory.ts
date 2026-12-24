@@ -172,8 +172,6 @@ export interface AgentMemoryView {
     readonly text: string;
     readonly category: string;
     readonly provenance: string;
-    readonly guardVerdict: string;
-    readonly guardRuleIds: readonly string[];
     readonly policyCardVersion: number;
     readonly profileVersion: number | null;
     readonly sourceRunId: string | null;
@@ -238,8 +236,6 @@ export async function listAgentMemories(
                 text: r.memoryText,
                 category: r.category,
                 provenance: r.provenance,
-                guardVerdict: r.guardVerdict,
-                guardRuleIds: r.guardRuleIds,
                 policyCardVersion: r.policyCardVersion,
                 profileVersion: r.profileVersion,
                 sourceRunId: r.sourceRunId,

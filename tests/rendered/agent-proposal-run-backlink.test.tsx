@@ -216,7 +216,7 @@ function row(overrides: Partial<ProposalRow> = {}): ProposalRow {
 }
 
 function renderQueue(rows: ProposalRow[]) {
-    return render(<AgentProposalsClient tenantSlug="acme" initialProposals={rows} canOperate />);
+    return render(<AgentProposalsClient canReadMemories={false} tenantSlug="acme" initialProposals={rows} canOperate />);
 }
 
 const RUN: RunHeader = {
