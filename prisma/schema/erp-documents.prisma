@@ -79,7 +79,6 @@ model ErpSalesDocument {
   version             Int                    @default(1)
   createdAt           DateTime               @default(now())
 
-  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   routedSource  ErpRoutedSource?   @relation(fields: [routedSourceId], references: [id], onDelete: NoAction)
   relatesTo     ErpSalesDocument?  @relation("ErpSalesNote", fields: [relatesToDocumentId], references: [id], onDelete: NoAction)
   notes         ErpSalesDocument[] @relation("ErpSalesNote")
@@ -153,8 +152,6 @@ model ErpSupplierBill {
   version            Int                   @default(1)
   createdAt          DateTime              @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, fileSha256])
   @@index([tenantId, bookId, status, createdAt])
@@ -193,8 +190,6 @@ model ErpAllocation {
   version          Int       @default(1)
   createdAt        DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, createdAt])
   @@index([tenantId, debitItemId])
@@ -224,8 +219,6 @@ model ErpOpenItemDispute {
   commandId        String
   commandHash      String
   version          Int       @default(1)
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
   @@index([tenantId, openItemId])
@@ -260,8 +253,6 @@ model ErpDueReminder {
   asOfDay          DateTime  @db.Date
   createdByUserId  String?
   createdAt        DateTime  @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   // One per item and stage, reminders replaced for a changed amount apart: the
   // partial unique index "ErpDueReminder_one_per_item_and_stage" (migration).

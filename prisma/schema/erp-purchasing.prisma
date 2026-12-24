@@ -28,7 +28,6 @@ model ErpSupplierItemTerm {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   supplier     ErpSupplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
   item         ErpItem     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   purchaseUnit ErpUnit     @relation(fields: [tenantId, purchaseUnitId], references: [tenantId, id], onDelete: NoAction)
@@ -58,8 +57,6 @@ model ErpPurchasingPolicy {
   updatedByUserId      String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, id])
   @@unique([tenantId])
@@ -111,7 +108,6 @@ model ErpPurchaseOrder {
   version           Int                    @default(1)
   createdAt         DateTime               @default(now())
 
-  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpPurchaseOrderLine[]
 
   @@unique([tenantId, id])
@@ -147,7 +143,6 @@ model ErpPurchaseOrderLine {
   receivedQuantity Decimal @default(0) @db.Decimal(20, 6)
   returnedQuantity Decimal @default(0) @db.Decimal(20, 6)
 
-  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   order  ErpPurchaseOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
@@ -195,7 +190,6 @@ model ErpBillMatch {
   version              Int               @default(1)
   createdAt            DateTime          @default(now())
 
-  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpBillMatchLine[]
 
   @@unique([tenantId, id])
@@ -228,7 +222,6 @@ model ErpBillMatchLine {
   alreadyBilledQuantity Decimal  @db.Decimal(20, 6)
   flags                 String[]
 
-  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   match  ErpBillMatch @relation(fields: [tenantId, matchId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, matchId, purchaseOrderLineId])
@@ -259,8 +252,6 @@ model ErpBillOrderStatement {
   version            Int       @default(1)
   createdAt          DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, id])
   @@unique([tenantId, billId])
   @@unique([tenantId, commandId])
@@ -287,7 +278,6 @@ model ErpReorderRule {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
   item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
@@ -338,7 +328,6 @@ model ErpReorderProposal {
   version           Int                      @default(1)
   createdAt         DateTime                 @default(now())
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
   item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)

@@ -40,8 +40,6 @@ model ErpFilingScope {
   version         Int       @default(1)
   createdAt       DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, filingService, revision])
   @@index([tenantId, bookId, filingService, scopeStatus])
@@ -58,8 +56,6 @@ model ErpFilingApproverSetting {
   secondApprover  Boolean
   changedByUserId String
   createdAt       DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, revision])
   @@index([tenantId, bookId])
@@ -79,8 +75,6 @@ model ErpCitYear {
   version         Int      @default(1)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, taxYear])
   @@schema("public")
@@ -117,8 +111,6 @@ model ErpCitEntry {
   version         Int       @default(1)
   createdAt       DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, taxYear, entryKind])
   @@schema("public")
@@ -134,8 +126,6 @@ model ErpSaftProfile {
   saftProfileJson String
   changedByUserId String
   createdAt       DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, revision])
   @@index([tenantId, bookId])
@@ -155,8 +145,6 @@ model ErpSaftParty {
   saftPartyJson   String
   changedByUserId String
   createdAt       DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, partyKind, partyId, revision])
   @@index([tenantId, bookId, partyKind, partyId])
@@ -178,8 +166,6 @@ model ErpSaftMapping {
   revision        Int
   changedByUserId String
   createdAt       DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, mappingKind, sourceKey, revision])
   @@index([tenantId, bookId, mappingKind])
@@ -242,7 +228,6 @@ model ErpFilingPacket {
   version            Int       @default(1)
   createdAt          DateTime  @default(now())
 
-  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   parts    ErpFilingPacketPart[]
   attempts ErpFilingAttempt[]
 
@@ -267,7 +252,6 @@ model ErpFilingPacketPart {
   filingPartBase64 String
   createdAt        DateTime @default(now())
 
-  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   packet ErpFilingPacket @relation(fields: [packetId], references: [id], onDelete: NoAction)
 
   @@unique([packetId, partKind, partNo])
@@ -312,7 +296,6 @@ model ErpFilingAttempt {
   createdByUserId    String
   createdAt          DateTime  @default(now())
 
-  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   packet ErpFilingPacket         @relation(fields: [packetId], references: [id], onDelete: NoAction)
   events ErpFilingAttemptEvent[]
 
@@ -353,7 +336,6 @@ model ErpFilingAttemptEvent {
   commandHash      String
   createdAt        DateTime @default(now())
 
-  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   attempt ErpFilingAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction)
 
   @@unique([tenantId, commandId])

@@ -22,8 +22,6 @@ model ErpCostClass {
   version         Int      @default(1)
   createdAt       DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, code])
   @@schema("public")
 }
@@ -38,8 +36,6 @@ model ErpItemCostClass {
   assignedByUserId String
   version          Int      @default(1)
   createdAt        DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, itemId])
   @@index([tenantId, costClassId])
@@ -61,8 +57,6 @@ model ErpWarehouseBook {
   openingCount     Int
   assignedByUserId String
   createdAt        DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, warehouseId])
   @@index([tenantId, bookId])
@@ -101,8 +95,6 @@ model ErpCostPolicy {
   version            Int       @default(1)
   createdAt          DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, revision])
   @@index([tenantId, bookId, policyStatus, effectiveFrom])
@@ -121,8 +113,6 @@ model ErpCostingState {
   lastBatchNo           Int      @default(0)
   lastAdjustmentNo      Int      @default(0)
   updatedAt             DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId])
   @@schema("public")
@@ -149,7 +139,6 @@ model ErpValuePool {
   layerCount       Int       @default(0)
   createdAt        DateTime  @default(now())
 
-  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   entries ErpValueEntry[]
   layers  ErpCostLayer[]
 
@@ -198,7 +187,6 @@ model ErpValueEntry {
   batchId             String?
   createdAt           DateTime @default(now())
 
-  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   pool   ErpValuePool        @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: NoAction)
   lines  ErpValueEntryLine[]
   moves  ErpCostLayerMove[]
@@ -231,7 +219,6 @@ model ErpValueEntryLine {
   accountCode String
   amountMinor Int
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   entry  ErpValueEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, entryId, lineNo])
@@ -252,7 +239,6 @@ model ErpCostLayer {
   valueMinor          Int      @default(0)
   createdAt           DateTime @default(now())
 
-  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   pool   ErpValuePool       @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: NoAction)
   moves  ErpCostLayerMove[]
 
@@ -272,7 +258,6 @@ model ErpCostLayerMove {
   quantityDelta   Decimal @db.Decimal(20, 6)
   valueDeltaMinor Int
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   layer  ErpCostLayer  @relation(fields: [tenantId, layerId], references: [tenantId, id], onDelete: NoAction)
   entry  ErpValueEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: NoAction)
 
@@ -304,8 +289,6 @@ model ErpCostHold {
   /// The entry that valued it.
   clearedByEntryId String?
   createdAt        DateTime @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, movementLineId])
   @@index([tenantId, bookId, clearedByEntryId, movementNumber])
@@ -345,7 +328,6 @@ model ErpCostAdjustment {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpCostAdjustmentLine[]
 
   @@unique([tenantId, id])
@@ -365,7 +347,6 @@ model ErpCostAdjustmentLine {
   targetId     String
   amountMinor  Int
 
-  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   adjustment ErpCostAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, id])
@@ -396,8 +377,6 @@ model ErpValueBatch {
   startedByUserId String
   postedAt        DateTime?
   createdAt       DateTime  @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, bookId, batchNo])
   @@index([tenantId, bookId, batchStatus])
@@ -448,7 +427,6 @@ model ErpStockExport {
   version          Int       @default(1)
   createdAt        DateTime  @default(now())
 
-  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   files  ErpStockExportFile[]
   parts  ErpStockExportPart[]
 
@@ -476,7 +454,6 @@ model ErpStockExportFile {
   fileStorageKey String
   createdAt      DateTime @default(now())
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   export ErpStockExport @relation(fields: [tenantId, exportId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, exportId, fileKind])
@@ -496,7 +473,6 @@ model ErpStockExportPart {
   partCsv    String
   createdAt  DateTime @default(now())
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   export ErpStockExport @relation(fields: [tenantId, exportId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, exportId, fileKind, partNo])

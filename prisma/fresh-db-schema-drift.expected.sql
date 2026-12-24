@@ -44,8 +44,10 @@
 --                              95 statements
 --    after #6017's client-side control pointers
 --                              99 statements
---    after #6237's client-item promotion pointer (this PR)
---                              101 statements (THIS FILE'S CURRENT STATE)
+--    after #6237's client-item promotion pointer
+--                              101 statements
+--    after ERP's workspace keys left the Prisma schema
+--                              270 statements (THIS FILE'S CURRENT STATE)
 --
 --  THE ROWS ABOVE WERE RE-MEASURED, not copied.  Each is the statement
 --  count of THIS FILE at that commit, counted with the same parser the
@@ -56,7 +58,7 @@
 --  A prose count nobody can check is not documentation, it is an
 --  unfalsifiable claim sitting on top of the residue it describes.
 --
---  So the counts are now CHECKED.  The three GROUP headings below and
+--  So the counts are now CHECKED.  The four GROUP headings below and
 --  the CURRENT STATE row are parsed by
 --  tests/guardrails/schema-drift-gate-runs-in-ci.test.ts and compared
 --  against the statements under the sentinel; a heading that disagrees
@@ -183,6 +185,20 @@
 --  `SET NULL ("<column>")` so deleting the report or the control keeps the
 --  row. Migration 20261205120000_vendor_client_controls.
 --
+--  ── GROUP 4 — 169 statements, ERP's workspace foreign keys.  PERMANENT.
+--  Every ERP table has `<Table>_tenantId_fkey` in the database, ON DELETE
+--  CASCADE like every tenant table's.  The ERP models declare the
+--  `tenantId` column and NOT the relation, on purpose: each relation adds
+--  a field on both sides, and the types Prisma generates for `Tenant` grow
+--  with the square of its relations.  With every ERP phase joined, `Tenant`
+--  had 556 relations, the generated index.d.ts was 165 MB, and `tsc` died
+--  above CI's typecheck heap; without these it is 112 MB.  Nothing reads an
+--  ERP row through `tenant.erp…` or `erp….tenant`, so nothing is lost.
+--  The list is DERIVED, not typed out: the test takes every model of
+--  prisma/schema/erp*.prisma that declares a `tenantId` and no relation to
+--  `Tenant`, and wants exactly its key here.  So an ERP table created
+--  without the key fails, and so does a migration that drops one.
+--
 --  ── What is NOT in this file, because it was fixed in prisma/schema ──
 --  PR1 (#2410): 7 @default clauses (5 statements), 2 plain-btree @@index
 --  declarations, 1 ALTER INDEX … RENAME TO (`map:`), and 6 referential-
@@ -262,6 +278,498 @@ ALTER TABLE "Device" DROP CONSTRAINT "Device_employeeId_tenantId_fkey";
 ALTER TABLE "Employee" DROP CONSTRAINT "Employee_managerEmployeeId_tenantId_fkey";
 
 -- DropForeignKey
+ALTER TABLE "ErpAbsence" DROP CONSTRAINT "ErpAbsence_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpAccount" DROP CONSTRAINT "ErpAccount_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpAccountingPolicy" DROP CONSTRAINT "ErpAccountingPolicy_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpAllocation" DROP CONSTRAINT "ErpAllocation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpAssetClass" DROP CONSTRAINT "ErpAssetClass_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankAccount" DROP CONSTRAINT "ErpBankAccount_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankApprovalSetting" DROP CONSTRAINT "ErpBankApprovalSetting_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankFeedCheckpoint" DROP CONSTRAINT "ErpBankFeedCheckpoint_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankFeedConnection" DROP CONSTRAINT "ErpBankFeedConnection_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankMatch" DROP CONSTRAINT "ErpBankMatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankMatchMovement" DROP CONSTRAINT "ErpBankMatchMovement_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankMatchTarget" DROP CONSTRAINT "ErpBankMatchTarget_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankMovement" DROP CONSTRAINT "ErpBankMovement_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankStatement" DROP CONSTRAINT "ErpBankStatement_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankStatementLine" DROP CONSTRAINT "ErpBankStatementLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBankStatementProfile" DROP CONSTRAINT "ErpBankStatementProfile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBillMatch" DROP CONSTRAINT "ErpBillMatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBillMatchLine" DROP CONSTRAINT "ErpBillMatchLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBillOrderStatement" DROP CONSTRAINT "ErpBillOrderStatement_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBin" DROP CONSTRAINT "ErpBin_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpBook" DROP CONSTRAINT "ErpBook_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCashBox" DROP CONSTRAINT "ErpCashBox_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCashCount" DROP CONSTRAINT "ErpCashCount_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCashVoucher" DROP CONSTRAINT "ErpCashVoucher_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCitEntry" DROP CONSTRAINT "ErpCitEntry_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCitYear" DROP CONSTRAINT "ErpCitYear_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseAdjustment" DROP CONSTRAINT "ErpCloseAdjustment_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseApproverSetting" DROP CONSTRAINT "ErpCloseApproverSetting_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseImport" DROP CONSTRAINT "ErpCloseImport_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseItem" DROP CONSTRAINT "ErpCloseItem_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseRun" DROP CONSTRAINT "ErpCloseRun_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCloseSnapshot" DROP CONSTRAINT "ErpCloseSnapshot_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCorrectionApprovalRule" DROP CONSTRAINT "ErpCorrectionApprovalRule_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostAdjustment" DROP CONSTRAINT "ErpCostAdjustment_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostAdjustmentLine" DROP CONSTRAINT "ErpCostAdjustmentLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostClass" DROP CONSTRAINT "ErpCostClass_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostEvent" DROP CONSTRAINT "ErpCostEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostHold" DROP CONSTRAINT "ErpCostHold_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostLayer" DROP CONSTRAINT "ErpCostLayer_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostLayerMove" DROP CONSTRAINT "ErpCostLayerMove_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostPolicy" DROP CONSTRAINT "ErpCostPolicy_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCostingState" DROP CONSTRAINT "ErpCostingState_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCrmMapping" DROP CONSTRAINT "ErpCrmMapping_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpCustomer" DROP CONSTRAINT "ErpCustomer_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclaration" DROP CONSTRAINT "ErpDeclaration_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationAttempt" DROP CONSTRAINT "ErpDeclarationAttempt_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationAttemptEvent" DROP CONSTRAINT "ErpDeclarationAttemptEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationColumn" DROP CONSTRAINT "ErpDeclarationColumn_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationDispute" DROP CONSTRAINT "ErpDeclarationDispute_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationEmployerDetail" DROP CONSTRAINT "ErpDeclarationEmployerDetail_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationLiability" DROP CONSTRAINT "ErpDeclarationLiability_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationProtocol" DROP CONSTRAINT "ErpDeclarationProtocol_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeclarationRecord" DROP CONSTRAINT "ErpDeclarationRecord_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDeliveryOutcome" DROP CONSTRAINT "ErpDeliveryOutcome_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDepreciationLine" DROP CONSTRAINT "ErpDepreciationLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDepreciationRun" DROP CONSTRAINT "ErpDepreciationRun_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDimensionValue" DROP CONSTRAINT "ErpDimensionValue_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpDueReminder" DROP CONSTRAINT "ErpDueReminder_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpEmployeeStatutoryRecord" DROP CONSTRAINT "ErpEmployeeStatutoryRecord_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpEmployment" DROP CONSTRAINT "ErpEmployment_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpEmploymentContractVersion" DROP CONSTRAINT "ErpEmploymentContractVersion_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpEmploymentEvent" DROP CONSTRAINT "ErpEmploymentEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpEmploymentSubmission" DROP CONSTRAINT "ErpEmploymentSubmission_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingApproverSetting" DROP CONSTRAINT "ErpFilingApproverSetting_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingAttempt" DROP CONSTRAINT "ErpFilingAttempt_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingAttemptEvent" DROP CONSTRAINT "ErpFilingAttemptEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingObligation" DROP CONSTRAINT "ErpFilingObligation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingPacket" DROP CONSTRAINT "ErpFilingPacket_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingPacketPart" DROP CONSTRAINT "ErpFilingPacketPart_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFilingScope" DROP CONSTRAINT "ErpFilingScope_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpFiscalPeriod" DROP CONSTRAINT "ErpFiscalPeriod_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpImportBatch" DROP CONSTRAINT "ErpImportBatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpInsuredPersonDetail" DROP CONSTRAINT "ErpInsuredPersonDetail_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpIssuerRoute" DROP CONSTRAINT "ErpIssuerRoute_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpItem" DROP CONSTRAINT "ErpItem_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpItemBarcode" DROP CONSTRAINT "ErpItemBarcode_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpItemCostClass" DROP CONSTRAINT "ErpItemCostClass_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpItemStockRule" DROP CONSTRAINT "ErpItemStockRule_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpItemUnitConversion" DROP CONSTRAINT "ErpItemUnitConversion_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpJournal" DROP CONSTRAINT "ErpJournal_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpJournalLine" DROP CONSTRAINT "ErpJournalLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpLeaveEntry" DROP CONSTRAINT "ErpLeaveEntry_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpNapAuthority" DROP CONSTRAINT "ErpNapAuthority_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpNoiCertificate" DROP CONSTRAINT "ErpNoiCertificate_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpNoiMandate" DROP CONSTRAINT "ErpNoiMandate_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpOpenItem" DROP CONSTRAINT "ErpOpenItem_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpOpenItemDispute" DROP CONSTRAINT "ErpOpenItemDispute_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpOutlet" DROP CONSTRAINT "ErpOutlet_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayComponent" DROP CONSTRAINT "ErpPayComponent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayRun" DROP CONSTRAINT "ErpPayRun_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayTerms" DROP CONSTRAINT "ErpPayTerms_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayee" DROP CONSTRAINT "ErpPayee_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentApproval" DROP CONSTRAINT "ErpPaymentApproval_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentBatch" DROP CONSTRAINT "ErpPaymentBatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentDispatch" DROP CONSTRAINT "ErpPaymentDispatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentInstruction" DROP CONSTRAINT "ErpPaymentInstruction_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentLimit" DROP CONSTRAINT "ErpPaymentLimit_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentNotice" DROP CONSTRAINT "ErpPaymentNotice_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPaymentObligation" DROP CONSTRAINT "ErpPaymentObligation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayrollEmployerProfile" DROP CONSTRAINT "ErpPayrollEmployerProfile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayrollObligation" DROP CONSTRAINT "ErpPayrollObligation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayrollPostingMap" DROP CONSTRAINT "ErpPayrollPostingMap_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayrollRuleReview" DROP CONSTRAINT "ErpPayrollRuleReview_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPayslip" DROP CONSTRAINT "ErpPayslip_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPeriodReopening" DROP CONSTRAINT "ErpPeriodReopening_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPublicationPackage" DROP CONSTRAINT "ErpPublicationPackage_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPurchaseOrder" DROP CONSTRAINT "ErpPurchaseOrder_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPurchaseOrderLine" DROP CONSTRAINT "ErpPurchaseOrderLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpPurchasingPolicy" DROP CONSTRAINT "ErpPurchasingPolicy_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpReorderProposal" DROP CONSTRAINT "ErpReorderProposal_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpReorderRule" DROP CONSTRAINT "ErpReorderRule_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpReportingProfile" DROP CONSTRAINT "ErpReportingProfile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpRoutedSource" DROP CONSTRAINT "ErpRoutedSource_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSaftMapping" DROP CONSTRAINT "ErpSaftMapping_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSaftParty" DROP CONSTRAINT "ErpSaftParty_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSaftProfile" DROP CONSTRAINT "ErpSaftProfile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSalaryInstruction" DROP CONSTRAINT "ErpSalaryInstruction_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSalesDocument" DROP CONSTRAINT "ErpSalesDocument_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSalesOrder" DROP CONSTRAINT "ErpSalesOrder_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSalesOrderLine" DROP CONSTRAINT "ErpSalesOrderLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpShift" DROP CONSTRAINT "ErpShift_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSickDocument" DROP CONSTRAINT "ErpSickDocument_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSourceEvent" DROP CONSTRAINT "ErpSourceEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStatementComparative" DROP CONSTRAINT "ErpStatementComparative_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStatementMapping" DROP CONSTRAINT "ErpStatementMapping_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStatementSet" DROP CONSTRAINT "ErpStatementSet_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStatementSignature" DROP CONSTRAINT "ErpStatementSignature_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockActivation" DROP CONSTRAINT "ErpStockActivation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockAuthority" DROP CONSTRAINT "ErpStockAuthority_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockBalance" DROP CONSTRAINT "ErpStockBalance_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockCorrection" DROP CONSTRAINT "ErpStockCorrection_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockException" DROP CONSTRAINT "ErpStockException_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockExport" DROP CONSTRAINT "ErpStockExport_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockExportFile" DROP CONSTRAINT "ErpStockExportFile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockExportPart" DROP CONSTRAINT "ErpStockExportPart_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockLot" DROP CONSTRAINT "ErpStockLot_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockMovement" DROP CONSTRAINT "ErpStockMovement_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockMovementLine" DROP CONSTRAINT "ErpStockMovementLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockReservation" DROP CONSTRAINT "ErpStockReservation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockSerial" DROP CONSTRAINT "ErpStockSerial_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockTransfer" DROP CONSTRAINT "ErpStockTransfer_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpStockTransferLine" DROP CONSTRAINT "ErpStockTransferLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSupplier" DROP CONSTRAINT "ErpSupplier_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSupplierBill" DROP CONSTRAINT "ErpSupplierBill_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpSupplierItemTerm" DROP CONSTRAINT "ErpSupplierItemTerm_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxApproverSetting" DROP CONSTRAINT "ErpTaxApproverSetting_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxBridgeSignoff" DROP CONSTRAINT "ErpTaxBridgeSignoff_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxCoefficient" DROP CONSTRAINT "ErpTaxCoefficient_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxEntry" DROP CONSTRAINT "ErpTaxEntry_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxFilerProfile" DROP CONSTRAINT "ErpTaxFilerProfile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxPackage" DROP CONSTRAINT "ErpTaxPackage_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxPackageEvent" DROP CONSTRAINT "ErpTaxPackageEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxPackageFile" DROP CONSTRAINT "ErpTaxPackageFile_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxRegistration" DROP CONSTRAINT "ErpTaxRegistration_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTaxRulesetReview" DROP CONSTRAINT "ErpTaxRulesetReview_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTimeMonthApproval" DROP CONSTRAINT "ErpTimeMonthApproval_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpTimeMonthLine" DROP CONSTRAINT "ErpTimeMonthLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpUnit" DROP CONSTRAINT "ErpUnit_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpValueBatch" DROP CONSTRAINT "ErpValueBatch_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpValueEntry" DROP CONSTRAINT "ErpValueEntry_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpValueEntryLine" DROP CONSTRAINT "ErpValueEntryLine_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpValuePool" DROP CONSTRAINT "ErpValuePool_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpWarehouse" DROP CONSTRAINT "ErpWarehouse_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ErpWarehouseBook" DROP CONSTRAINT "ErpWarehouseBook_tenantId_fkey";
+
+-- DropForeignKey
 ALTER TABLE "Evidence" DROP CONSTRAINT "Evidence_assetId_tenantId_fkey";
 
 -- DropForeignKey
@@ -284,6 +792,21 @@ ALTER TABLE "Finding" DROP CONSTRAINT "Finding_auditCycleId_tenantId_fkey";
 
 -- DropForeignKey
 ALTER TABLE "Finding" DROP CONSTRAINT "Finding_auditId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FixedAsset" DROP CONSTRAINT "FixedAsset_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FixedAssetAllocation" DROP CONSTRAINT "FixedAssetAllocation_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FixedAssetComponent" DROP CONSTRAINT "FixedAssetComponent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FixedAssetEvent" DROP CONSTRAINT "FixedAssetEvent_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FixedAssetSchedule" DROP CONSTRAINT "FixedAssetSchedule_tenantId_fkey";
 
 -- DropForeignKey
 ALTER TABLE "IdentityWriteJournal" DROP CONSTRAINT "IdentityWriteJournal_linkId_tenantId_fkey";

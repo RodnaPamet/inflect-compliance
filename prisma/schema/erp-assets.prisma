@@ -34,7 +34,6 @@ model ErpAssetClass {
   createdByUserId    String
   createdAt          DateTime @default(now())
 
-  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   assets FixedAsset[]
 
   @@unique([tenantId, bookId, code])
@@ -83,7 +82,6 @@ model FixedAsset {
   version                 Int       @default(1)
   createdAt               DateTime  @default(now())
 
-  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   assetClass  ErpAssetClass          @relation(fields: [classId], references: [id], onDelete: NoAction)
   components  FixedAssetComponent[]
   schedules   FixedAssetSchedule[]
@@ -109,7 +107,6 @@ model FixedAssetComponent {
   costMinor   Int
   createdAt   DateTime @default(now())
 
-  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   asset     FixedAsset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
   schedules FixedAssetSchedule[]
   lines     ErpDepreciationLine[]
@@ -150,7 +147,6 @@ model FixedAssetSchedule {
   eventId               String?
   createdAt             DateTime @default(now())
 
-  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
   component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
 
@@ -172,7 +168,6 @@ model FixedAssetAllocation {
   eventId    String?
   createdAt  DateTime @default(now())
 
-  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@unique([assetId, revision])
@@ -207,7 +202,6 @@ model FixedAssetEvent {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -244,7 +238,6 @@ model ErpDepreciationRun {
   version          Int       @default(1)
   createdAt        DateTime  @default(now())
 
-  tenant Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpDepreciationLine[]
 
   @@unique([tenantId, commandId])
@@ -267,7 +260,6 @@ model ErpDepreciationLine {
   cumulativeMinor Int
   createdAt       DateTime @default(now())
 
-  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   run       ErpDepreciationRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
   asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
   component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)

@@ -28,8 +28,6 @@ model ErpOutlet {
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, id])
   @@unique([tenantId, outletRef])
   @@unique([tenantId, shopId])
@@ -85,7 +83,6 @@ model ErpSalesOrder {
   version           Int                 @default(1)
   createdAt         DateTime            @default(now())
 
-  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines    ErpSalesOrderLine[]
   outcomes ErpDeliveryOutcome[]
 
@@ -128,7 +125,6 @@ model ErpSalesOrderLine {
   returnedQuantity    Decimal @default(0) @db.Decimal(20, 6)
   undeliveredQuantity Decimal @default(0) @db.Decimal(20, 6)
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   order  ErpSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
@@ -156,7 +152,6 @@ model ErpDeliveryOutcome {
   commandHash      String
   recordedAt       DateTime               @default(now())
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   order  ErpSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])

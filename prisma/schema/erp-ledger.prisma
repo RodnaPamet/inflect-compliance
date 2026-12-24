@@ -46,7 +46,6 @@ model ErpAccount {
   parent   ErpAccount?  @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
   children ErpAccount[] @relation("ErpAccountTree")
   lines    ErpJournalLine[]
-  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, code])
   @@index([tenantId, bookId, code])
@@ -72,7 +71,6 @@ model ErpDimensionValue {
   updatedAt       DateTime     @updatedAt
 
   book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   costCenterLines ErpJournalLine[] @relation("ErpLineCostCenter")
   projectLines    ErpJournalLine[] @relation("ErpLineProject")
   departmentLines ErpJournalLine[] @relation("ErpLineDepartment")
@@ -141,7 +139,6 @@ model ErpJournal {
   source    ErpSourceEvent?
   openItems ErpOpenItem[]
   payRun    ErpPayRun?
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, commandKey])
   @@index([tenantId, bookId, status, entryDate])
@@ -187,7 +184,6 @@ model ErpJournalLine {
   project    ErpDimensionValue? @relation("ErpLineProject", fields: [projectId], references: [id], onDelete: NoAction)
   department ErpDimensionValue? @relation("ErpLineDepartment", fields: [departmentId], references: [id], onDelete: NoAction)
   openItem   ErpOpenItem?
-  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([journalId, lineNo])
   @@index([tenantId, accountId])
@@ -223,7 +219,6 @@ model ErpSourceEvent {
   createdAt       DateTime       @default(now())
 
   journal ErpJournal @relation(fields: [journalId], references: [id], onDelete: Cascade)
-  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, eventId])
   @@unique([bookId, sourceSystem, documentType, sourceId, revision, effectType])
@@ -252,7 +247,6 @@ model ErpOpenItem {
 
   journal ErpJournal     @relation(fields: [journalId], references: [id], onDelete: Cascade)
   line    ErpJournalLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
-  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, bookId, accountId])
   @@index([journalId])

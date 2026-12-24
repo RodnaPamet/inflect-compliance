@@ -53,7 +53,6 @@ model ErpEmployment {
   updatedAt          DateTime                  @updatedAt
 
   book             ErpBook                        @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant           Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   contractVersions ErpEmploymentContractVersion[]
   events           ErpEmploymentEvent[]
   submissions      ErpEmploymentSubmission[]
@@ -102,8 +101,6 @@ model ErpEmployeeStatutoryRecord {
   createdAt              DateTime                  @default(now())
   updatedAt              DateTime                  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, employeeId])
   @@unique([tenantId, personalIdentifierHash])
   @@schema("public")
@@ -148,7 +145,6 @@ model ErpEmploymentContractVersion {
   employment      ErpEmployment                  @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   correctsVersion ErpEmploymentContractVersion?  @relation("ErpContractCorrection", fields: [correctsVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   correctedBy     ErpEmploymentContractVersion[] @relation("ErpContractCorrection")
-  tenant          Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events          ErpEmploymentEvent[]
   submissions     ErpEmploymentSubmission[]
 
@@ -194,7 +190,6 @@ model ErpEmploymentEvent {
 
   employment      ErpEmployment                 @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   contractVersion ErpEmploymentContractVersion? @relation(fields: [contractVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  tenant          Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   submissions     ErpEmploymentSubmission[]
 
   @@index([tenantId, status, submitBy])
@@ -260,7 +255,6 @@ model ErpEmploymentSubmission {
   correctsSubmission ErpEmploymentSubmission?      @relation("ErpSubmissionCorrection", fields: [correctsSubmissionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   correctedBy        ErpEmploymentSubmission[]     @relation("ErpSubmissionCorrection")
   authority          ErpNapAuthority?              @relation(fields: [authorityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  tenant             Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([eventId, attempt])
   @@index([tenantId, status, submitBy])
@@ -301,7 +295,6 @@ model ErpShift {
   updatedAt         DateTime       @updatedAt
 
   employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
-  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   plannedShift ErpShift?  @relation("ErpShiftConfirms", fields: [plannedShiftId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   confirmedBy  ErpShift[] @relation("ErpShiftConfirms")
@@ -343,7 +336,6 @@ model ErpAbsence {
   updatedAt             DateTime         @updatedAt
 
   employment   ErpEmployment   @relation(fields: [employmentId], references: [id], onDelete: Cascade)
-  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   leaveEntries ErpLeaveEntry[]
   documents    ErpSickDocument[]
 
@@ -370,7 +362,6 @@ model ErpLeaveEntry {
 
   employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   absence    ErpAbsence?   @relation(fields: [absenceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([absenceId, entryKind])
   @@index([tenantId, employmentId, entryOn])
@@ -400,7 +391,6 @@ model ErpTimeMonthApproval {
   version          Int                 @default(1)
 
   book   ErpBook            @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpTimeMonthLine[]
 
   @@unique([bookId, periodCode, revision])
@@ -423,7 +413,6 @@ model ErpTimeMonthLine {
 
   approval   ErpTimeMonthApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
   employment ErpEmployment        @relation(fields: [employmentId], references: [id], onDelete: Cascade)
-  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([approvalId, employmentId, payCode])
   @@index([tenantId, employmentId])

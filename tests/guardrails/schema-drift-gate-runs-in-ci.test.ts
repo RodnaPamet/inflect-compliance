@@ -49,6 +49,8 @@ import * as path from 'node:path';
 
 import * as yaml from 'js-yaml';
 
+import { parseSchemaModels } from '../helpers/prisma-schema-models';
+
 const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -376,8 +378,30 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
     },
 ];
 
+/** ERP's models: every one is named `Erp…`, but for the fixed-asset register's. */
+const ERP_MODEL = /^(?:Erp|FixedAsset)/;
+/** The key the database holds from an ERP table to its workspace. */
+const ERP_TENANT_KEY = /^ALTER TABLE "((?:Erp|FixedAsset)\w*)" DROP CONSTRAINT "\1_tenantId_fkey";$/;
+
+/**
+ * Group 4: the ERP models leave out the relation to `Tenant` while the database
+ * keeps the key (the residue file's header says why). Derived from the schema,
+ * so the group cannot name a table that does declare the relation, and an ERP
+ * table created without the key is missing here.
+ */
+const erpTenantKeys = (): string[] => {
+    const statements: string[] = [];
+    for (const { name: model, fields } of parseSchemaModels()) {
+        if (!ERP_MODEL.test(model)) continue;
+        const names = fields.map((f) => f.name);
+        if (!names.includes('tenantId') || names.includes('tenant')) continue;
+        statements.push(`ALTER TABLE "${model}" DROP CONSTRAINT "${model}_tenantId_fkey";`);
+    }
+    return statements;
+};
+
 /** Every signed-off statement, flattened. */
-const signedOffMembers = (): string[] => SIGNED_OFF.flatMap((g) => g.members);
+const signedOffMembers = (): string[] => [...SIGNED_OFF.flatMap((g) => g.members), ...erpTenantKeys()];
 
 /**
  * The capture of `re` in `text` IF IT OCCURS EXACTLY ONCE, else NaN.
@@ -409,14 +433,16 @@ const headerClaims = (): Record<string, number> => {
         group2: soleCapture(text, /GROUP 2 — (\d+) statements/),
         group3: soleCapture(text, /GROUP 3 — (\d+) statements/),
         group3Constraints: soleCapture(text, /(\d+) × column-scoped SET NULL FKs/),
+        group4: soleCapture(text, /GROUP 4 — (\d+) statements/),
     };
 };
 
 /** What the statements under the sentinel ACTUALLY contain. */
 const measuredContents = (): Record<string, number> => {
     const statements = residueStatements();
+    const scoped = statements.filter((s) => s.includes(' CONSTRAINT "') && !ERP_TENANT_KEY.test(s));
     const names = new Set<string>();
-    for (const statement of statements) {
+    for (const statement of scoped) {
         const named = /CONSTRAINT "([^"]+)"/.exec(statement);
         if (named !== null) names.add(named[1]);
     }
@@ -424,8 +450,9 @@ const measuredContents = (): Record<string, number> => {
         total: statements.length,
         group1: statements.filter((s) => s.endsWith('DROP NOT NULL;')).length,
         group2: statements.filter((s) => s.startsWith('DROP INDEX ')).length,
-        group3: statements.filter((s) => s.includes(' CONSTRAINT "')).length,
+        group3: scoped.length,
         group3Constraints: names.size,
+        group4: statements.length - scoped.length - statements.filter((s) => !s.includes(' CONSTRAINT "')).length,
     };
 };
 

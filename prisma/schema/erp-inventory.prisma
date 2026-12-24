@@ -31,7 +31,6 @@ model ErpWarehouse {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bins        ErpBin[]
   authorities ErpStockAuthority[]
   reorderRules ErpReorderRule[]
@@ -59,7 +58,6 @@ model ErpBin {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
   balances  ErpStockBalance[]
 
@@ -89,7 +87,6 @@ model ErpStockAuthority {
   createdByUserId String?
   createdAt       DateTime       @default(now())
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, id])
@@ -110,7 +107,6 @@ model ErpItemStockRule {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, id])
@@ -135,7 +131,6 @@ model ErpItemUnitConversion {
   createdByUserId String?
   createdAt       DateTime  @default(now())
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   unit   ErpUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
 
@@ -161,7 +156,6 @@ model ErpItemBarcode {
   createdByUserId String?
   createdAt       DateTime  @default(now())
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item   ErpItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   unit   ErpUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
 

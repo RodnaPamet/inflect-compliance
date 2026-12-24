@@ -21,8 +21,6 @@ model ErpCloseApproverSetting {
   changedByUserId String
   createdAt       DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, bookId, revision])
   @@schema("public")
 }
@@ -62,7 +60,6 @@ model ErpCloseRun {
   version             Int       @default(1)
   createdAt           DateTime  @default(now())
 
-  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   items       ErpCloseItem[]
   snapshots   ErpCloseSnapshot[]
   adjustments ErpCloseAdjustment[]
@@ -87,7 +84,6 @@ model ErpCloseSnapshot {
   frozenByUserId  String
   createdAt       DateTime @default(now())
 
-  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
 
   @@unique([closeRunId, snapshotNo])
@@ -115,7 +111,6 @@ model ErpCloseItem {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
 
   @@unique([closeRunId, itemCode])
@@ -155,8 +150,6 @@ model ErpCloseImport {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, periodCode, sourceCode, revision])
   @@schema("public")
@@ -192,7 +185,6 @@ model ErpCloseAdjustment {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -226,8 +218,6 @@ model ErpPeriodReopening {
   commandHash       String
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, periodCode, createdAt])

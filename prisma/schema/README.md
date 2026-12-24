@@ -53,6 +53,16 @@ A model or enum lives in exactly one file. Cross-domain references
 i.e. the model's own domain file. The reverse-relation field on the
 referenced model is declared in the referenced model's home file.
 
+**ERP models leave out the relation to `Tenant`.** They declare the
+`tenantId` column and nothing else, while the database keeps the foreign
+key (written by hand in the migration, `ON DELETE CASCADE`). Prisma's
+generated types for `Tenant` grow with the square of its relations, and
+with every ERP table related the type check ran out of memory. A new ERP
+table does the same, and its key is added to
+`prisma/fresh-db-schema-drift.expected.sql` (`npm run
+db:check-schema-drift -- --write`). `tests/guardrails/schema-drift-gate-runs-in-ci.test.ts`
+fails for an ERP table without its key.
+
 ### Generator and datasource
 
 Exactly one generator and one datasource block, both in `base.prisma`.

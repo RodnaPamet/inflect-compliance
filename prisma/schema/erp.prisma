@@ -39,7 +39,6 @@ model ErpCustomer {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   taxRegistrations ErpTaxRegistration[]
   crmMappings      ErpCrmMapping[]
 
@@ -75,7 +74,6 @@ model ErpSupplier {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   taxRegistrations ErpTaxRegistration[]
   itemTerms        ErpSupplierItemTerm[]
   reorderRules     ErpReorderRule[]
@@ -107,7 +105,6 @@ model ErpTaxRegistration {
   createdByUserId  String?
   createdAt        DateTime               @default(now())
 
-  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer ErpCustomer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: NoAction)
   supplier ErpSupplier? @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
 
@@ -133,7 +130,6 @@ model ErpUnit {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   items         ErpItem[]
   conversions   ErpItemUnitConversion[]
   barcodes      ErpItemBarcode[]
@@ -168,7 +164,6 @@ model ErpItem {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   unit        ErpUnit         @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
   crmMappings ErpCrmMapping[]
   stockRule   ErpItemStockRule?
@@ -212,7 +207,6 @@ model ErpCrmMapping {
   endedAt            DateTime?
   endedByUserId      String?
 
-  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer ErpCustomer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: NoAction)
   item     ErpItem?     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
 
@@ -245,8 +239,6 @@ model ErpImportBatch {
   outcomesJson    Json
   createdByUserId String?
   createdAt       DateTime        @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, importKey])
   @@index([tenantId, createdAt])
@@ -311,7 +303,6 @@ model ErpBook {
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]
   noiCertificates     ErpNoiCertificate[]
-  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
@@ -338,7 +329,6 @@ model ErpFiscalPeriod {
   createdAt       DateTime        @default(now())
 
   book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   journals ErpJournal[]
 
   @@unique([bookId, periodCode])
@@ -372,7 +362,6 @@ model ErpAccountingPolicy {
   createdAt          DateTime        @default(now())
 
   book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, revision])
   @@index([tenantId, bookId, status])
@@ -420,7 +409,6 @@ model ErpFilingObligation {
 
   book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
   authority ErpNapAuthority? @relation(fields: [authorityId], references: [id], onDelete: Restrict)
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, service, periodLabel])
   @@index([tenantId, status, deadline])
@@ -465,7 +453,6 @@ model ErpNapAuthority {
 
   filings               ErpFilingObligation[]
   employmentSubmissions ErpEmploymentSubmission[]
-  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
   @@schema("public")
@@ -479,7 +466,6 @@ model ErpNapAuthority {
 model ErpIssuerRoute {
   id              String    @id @default(cuid())
   tenantId        String
-  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookId          String
   book            ErpBook   @relation(fields: [bookId], references: [id], onDelete: Cascade)
   revision        Int
@@ -505,7 +491,6 @@ model ErpIssuerRoute {
 model ErpRoutedSource {
   id                  String           @id @default(cuid())
   tenantId            String
-  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookId              String
   book                ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
   routeId             String
@@ -550,7 +535,6 @@ model ErpRoutedSource {
 model ErpCorrectionApprovalRule {
   id               String   @id @default(cuid())
   tenantId         String   @unique
-  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   turnedOnByUserId String
   turnedOnAt       DateTime @default(now())
 

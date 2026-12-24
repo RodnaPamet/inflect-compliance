@@ -41,7 +41,6 @@ model ErpBankAccount {
   createdByUserId    String
   createdAt          DateTime  @default(now())
 
-  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statements ErpBankStatement[]
   movements  ErpBankMovement[]
   feeds      ErpBankFeedConnection[]
@@ -71,8 +70,6 @@ model ErpBankStatementProfile {
   createdByUserId String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, bookId, profileStatus])
   @@schema("public")
@@ -114,7 +111,6 @@ model ErpBankStatement {
   importedByUserId String
   createdAt        DateTime @default(now())
 
-  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
   lines       ErpBankStatementLine[]
   checkpoints ErpBankFeedCheckpoint[]
@@ -171,7 +167,6 @@ model ErpBankStatementLine {
   decidedAt             DateTime?
   createdAt             DateTime  @default(now())
 
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statement ErpBankStatement @relation(fields: [statementId], references: [id], onDelete: NoAction)
   movement  ErpBankMovement? @relation(fields: [movementId], references: [id], onDelete: NoAction)
 
@@ -208,7 +203,6 @@ model ErpBankMovement {
   duplicateAt           DateTime?
   createdAt             DateTime @default(now())
 
-  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
   lines   ErpBankStatementLine[]
   matches ErpBankMatchMovement[]
@@ -264,7 +258,6 @@ model ErpBankFeedConnection {
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 
-  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
   checkpoints ErpBankFeedCheckpoint[]
 
@@ -297,7 +290,6 @@ model ErpBankFeedCheckpoint {
   rolledBackAt     DateTime?
   createdAt        DateTime  @default(now())
 
-  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   connection ErpBankFeedConnection @relation(fields: [connectionId], references: [id], onDelete: NoAction)
   statement  ErpBankStatement      @relation(fields: [statementId], references: [id], onDelete: NoAction)
 
@@ -364,7 +356,6 @@ model ErpBankMatch {
   version                 Int       @default(1)
   createdAt               DateTime  @default(now())
 
-  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   movements ErpBankMatchMovement[]
   targets   ErpBankMatchTarget[]
 
@@ -391,7 +382,6 @@ model ErpBankMatchMovement {
   bookMinor  Int
   createdAt  DateTime @default(now())
 
-  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   match    ErpBankMatch    @relation(fields: [matchId], references: [id], onDelete: NoAction)
   movement ErpBankMovement @relation(fields: [movementId], references: [id], onDelete: NoAction)
 
@@ -426,7 +416,6 @@ model ErpBankMatchTarget {
   returnsMatchId String?
   createdAt      DateTime @default(now())
 
-  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   match  ErpBankMatch @relation(fields: [matchId], references: [id], onDelete: NoAction)
 
   @@unique([matchId, position])
@@ -447,8 +436,6 @@ model ErpBankApprovalSetting {
   changedByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@schema("public")
 }

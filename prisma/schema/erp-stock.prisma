@@ -26,7 +26,6 @@ model ErpStockLot {
   createdByUserId String?
   createdAt       DateTime  @default(now())
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item     ErpItem           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   balances ErpStockBalance[]
 
@@ -50,7 +49,6 @@ model ErpStockSerial {
   createdByUserId String?
   createdAt       DateTime @default(now())
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item     ErpItem           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   balances ErpStockBalance[]
 
@@ -90,7 +88,6 @@ model ErpStockMovement {
   approvedByUserId    String?
   recordedAt          DateTime             @default(now())
 
-  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   reverses   ErpStockMovement?      @relation("ErpStockReversal", fields: [tenantId, reversesMovementId], references: [tenantId, id], onDelete: NoAction)
   reversedBy ErpStockMovement[]     @relation("ErpStockReversal")
   lines      ErpStockMovementLine[]
@@ -137,7 +134,6 @@ model ErpStockMovementLine {
   /// The line a REVERSAL correction undoes, exactly.
   reversesLineId  String?
 
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   movement  ErpStockMovement @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
   costEvent ErpCostEvent?
 
@@ -166,7 +162,6 @@ model ErpStockBalance {
   lastMovementAt DateTime
   createdAt      DateTime @default(now())
 
-  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bin    ErpBin          @relation(fields: [tenantId, binId], references: [tenantId, id], onDelete: NoAction)
   item   ErpItem         @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
   lot    ErpStockLot?    @relation(fields: [tenantId, lotId], references: [tenantId, id], onDelete: NoAction)
@@ -207,8 +202,6 @@ model ErpStockReservation {
   released        Decimal            @default(0) @db.Decimal(20, 6)
   createdByUserId String
   createdAt       DateTime           @default(now())
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, id])
   @@unique([tenantId, movementLineId])
@@ -252,8 +245,6 @@ model ErpStockActivation {
   commandHash              String
   version                  Int                    @default(1)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, warehouseId, preparedAt])
@@ -289,8 +280,6 @@ model ErpStockCorrection {
   commandHash        String
   version            Int                      @default(1)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
   @@unique([tenantId, id])
   @@unique([tenantId, correctionNumber])
   @@unique([tenantId, commandId])
@@ -315,7 +304,6 @@ model ErpCostEvent {
   state          ErpCostEventState    @default(PENDING)
   createdAt      DateTime             @default(now())
 
-  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   line   ErpStockMovementLine @relation(fields: [tenantId, movementLineId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, id])
@@ -351,7 +339,6 @@ model ErpStockTransfer {
   createdAt          DateTime               @default(now())
   version            Int                    @default(1)
 
-  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines      ErpStockTransferLine[]
   exceptions ErpStockException[]
 
@@ -384,7 +371,6 @@ model ErpStockTransferLine {
   sent       Decimal   @db.Decimal(20, 6)
   received   Decimal   @default(0) @db.Decimal(20, 6)
 
-  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   transfer   ErpStockTransfer    @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
   exceptions ErpStockException[]
 
@@ -431,7 +417,6 @@ model ErpStockException {
   commandHash      String
   version          Int                          @default(1)
 
-  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   transfer     ErpStockTransfer     @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
   transferLine ErpStockTransferLine @relation(fields: [tenantId, transferLineId], references: [tenantId, id], onDelete: NoAction)
 
