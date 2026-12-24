@@ -1,15 +1,22 @@
 /**
- * Uploads' and attachments' client-safe shapes and rules (Islestone module A31;
- * Islestone's `src/lib/files/attachments.ts`, sub-phase 4.4b, same licensor;
+ * Uploads' and attachments' client-safe shapes and rules (Islestone modules A31
+ * and A32; Islestone's `src/lib/files/attachments.ts`, sub-phases 4.4b and 4.4c, same licensor;
  * its ADR 0017 and owner decisions 456 and 458 to 461). Read by the routes'
  * answers and by the browser; nothing here reads the server.
  */
 
-/** At most this many attachments on one item, uploads on their way counted. */
-export const ATTACHMENTS_PER_ITEM = 200;
+/** At most this many attachments on one item or page, uploads on their way counted. */
+export const ATTACHMENTS_PER_PARENT = 200;
+
+/** At most this many files are one check result's evidence, uploads on their way counted (Islestone's 4.5b; A32d). */
+export const EVIDENCE_PER_CHECK_RESULT = 20;
 
 /** At most this many files one comment takes when it is sent. */
 export const COMMENT_UPLOADS_MAX = 20;
+
+/** An allowance's reason, in characters (Islestone's decision 463; A32b). */
+export const ALLOW_REASON_MIN = 10;
+export const ALLOW_REASON_MAX = 500;
 
 /** tus chunks: under every proxy's body limit. */
 export const UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
@@ -56,6 +63,11 @@ export interface AttachmentData {
     createdBy: { id: string; name: string | null };
     /** The reader may remove it, asked on the server. */
     removable: boolean;
+    /** An owner let it out without a clean check (A32b): it is `available`, downloaded only, and says so. */
+    allowed: boolean;
+    /** Held, and the reader may allow it (the module's Owner), or ask for a re-check (any person who sees it); A32b. */
+    allowable: boolean;
+    recheckable: boolean;
 }
 
 export interface WorkItemAttachmentsData {
@@ -64,11 +76,31 @@ export interface WorkItemAttachmentsData {
     viewer: { attach: boolean; attachToComment: boolean };
 }
 
+/** One check result's evidence (A32d). */
+export interface CheckResultEvidenceData {
+    /** The result the files belong to; null while the check has none, and then nothing can be attached yet. */
+    checkResultId: string | null;
+    attachments: AttachmentData[];
+    viewer: { attach: boolean };
+}
+
+/** Where a page's upload goes (A32a): the page itself, or the comment being written on it. */
+export const PAGE_UPLOAD_TARGETS = ['LISTED', 'COMMENT'] as const;
+export type PageUploadTarget = (typeof PAGE_UPLOAD_TARGETS)[number];
+
+/** A page's own files, as an item's (A32a). */
+export type PageAttachmentsData = WorkItemAttachmentsData;
+
 /** `?as=` of the read route. */
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
 export type FileReadAs = (typeof FILE_READS)[number];
 
+/** Where the routes of an item's files are, tenant-relative; a page's are its own (A32c), and a checklist record's (A32e). */
+export const ITEM_FILES_PATH = '/pm/files';
+export const pageFilesPath = (pageId: string): string => `/pm/pages/${encodeURIComponent(pageId)}/files`;
+export const recordFilesPath = (recordId: string): string => `/pm/checklist-records/${encodeURIComponent(recordId)}/files`;
+
 /** The read route's tenant-relative path: every byte the browser shows comes from here, never from the store. */
-export function fileReadPath(attachmentId: string, as: FileReadAs): string {
-    return `/pm/files/${encodeURIComponent(attachmentId)}?as=${as}`;
+export function fileReadPath(attachmentId: string, as: FileReadAs, files: string = ITEM_FILES_PATH): string {
+    return `${files}/${encodeURIComponent(attachmentId)}?as=${as}`;
 }

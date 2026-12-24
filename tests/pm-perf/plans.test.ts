@@ -31,7 +31,10 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
+import { ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
+import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -61,7 +64,9 @@ import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/Pa
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
-import { mostAttachedItem } from '../../scripts/pm-seed-scale/attachments';
+import { mostAttachedItem, mostAttachedPage } from '../../scripts/pm-seed-scale/attachments';
+import { seededRecords } from '../../scripts/pm-seed-scale/checklists';
+import { seededImport } from '../../scripts/pm-seed-scale/imports';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
@@ -114,10 +119,18 @@ interface PerfWorld {
     commentedPageId: string;
     /** A31b: the item with the most files, its comments' included. */
     attachedItemId: string;
+    /** A32a: the page with the most files, its comments' included. */
+    attachedPageId: string;
     namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
     timeItemId: string;
+    /** `projectId`'s 30-check checklist, its 300-check record, and an item a record was run against (A33b). */
+    checklistId: string;
+    recordId: string;
+    recordItemId: string;
+    /** The seed's completed import, its source and a chunk's names in it (A39a). */
+    imported: NonNullable<Awaited<ReturnType<typeof seededImport>>>;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -381,10 +394,17 @@ const RUNNERS: Record<string, Runner> = {
     "attachments: an item's and its comments'": async (db, c) => {
         await FileRepository.listItemAttachments(db, c, w.attachedItemId);
         const comments = await CommentRepository.list(db, c, w.attachedItemId, { limit: 50 });
-        return FileRepository.listCommentAttachments(db, c, w.attachedItemId, comments.map((x) => x.id));
+        return FileRepository.listCommentAttachments(db, c, onItem(w.attachedItemId), comments.map((x) => x.id));
     },
-    // Both pages as the purge takes them: every seeded file is attached and none was removed ninety days ago, so the cost is finding that out.
+    // As the page reads them (A32a): its own files, then its comments'.
+    "attachments: a page's and its comments'": async (db, c) => {
+        await FileRepository.listPageAttachments(db, c, w.attachedPageId);
+        const comments = await PageCommentRepository.listForPage(db, c, w.attachedPageId, PAGE_COMMENTS_MAX + 1);
+        return FileRepository.listCommentAttachments(db, c, onPage(w.attachedPageId), comments.map((x) => x.id));
+    },
+    // The three pages as the purge takes them: every seeded file is clean and attached, and none was removed ninety days ago, so the cost is finding that out.
     'job: the attachment purge': async (db, c) => {
+        await FileRepository.lockHeldFilesBefore(db, c, new Date(Date.now() - 90 * DAY_MS));
         await FileRepository.purgeRemovedAttachments(db, c, new Date(Date.now() - 90 * DAY_MS));
         return FileRepository.lockUnattachedFiles(db, c);
     },
@@ -438,6 +458,44 @@ const RUNNERS: Record<string, Runner> = {
         const from = new Date().toISOString().slice(0, 10);
         return WorkloadRepository.capacityInputs(db, c, { userIds: people.map((p) => p.userId), from, to: addDays(from, 83), rowsTake: 20_000, timeOffTake: 100_000 });
     },
+    // The Records tab (A33b): a project's Started ones, every visible project's, one checklist's, and the page's counts;
+    // the Checklists tab's own list rides along (Islestone's decision 528; `Checklist` is not a guarded table).
+    'checklist records: the list and its counts': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await ChecklistRepository.list(db, c, { kind: 'project', projectId: w.projectId });
+        const started = await ChecklistRecordRepository.list(db, c, v, { projectId: w.projectId, status: 'STARTED' }, 51);
+        const all = await ChecklistRecordRepository.list(db, c, v, {}, 51);
+        await ChecklistRecordRepository.list(db, c, v, { checklistId: w.checklistId }, 51);
+        await ChecklistRecordRepository.countsFor(db, c, started);
+        return ChecklistRecordRepository.countsFor(db, c, all);
+    },
+    // As `getChecklistRecord` reads the 300-check record.
+    'checklist record: its results and evidence (300 checks)': async (db, c) => {
+        const header = await ChecklistRecordRepository.header(db, c, await visibleProjects(c, db), w.recordId);
+        await ChecklistRecordRepository.versionSections(db, c, header!.versionId);
+        await ChecklistRecordRepository.versionChecks(db, c, header!.versionId);
+        await ChecklistRecordRepository.signOffs(db, c, w.recordId, { live: true });
+        const results = await ChecklistRecordRepository.results(db, c, w.recordId);
+        const { counts } = await ChecklistRecordRepository.evidenceOf(db, c, w.recordId);
+        // One result's own list, as its row on the page opens it.
+        await FileRepository.listCheckResultAttachments(db, c, [...counts.keys()][0]!);
+        return results;
+    },
+    'checklist records: against an item, and "Opened from"': async (db, c) => {
+        await ChecklistRecordRepository.list(db, c, await visibleProjects(c, db), { workItemId: w.recordItemId }, 51);
+        await ChecklistRecordRepository.countForItem(db, c, w.recordItemId);
+        return ChecklistRecordRepository.resultsNamingItem(db, c, w.recordItemId);
+    },
+    // The chunk's hundred items; the walks' first page from the import's start.
+    "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
+    'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),
+    "imports: the palette's lookup by a source key": (db, c) => ImportedEntityRepository.itemIdBySourceKey(db, c, w.imported.sourceKey),
+    "imports: the undo's walk": async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        await WorkItemRepository.importStates(db, c, v, ids);
+        return WorkItemRepository.liveChildrenOf(db, c, v, ids);
+    },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
@@ -476,7 +534,23 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         ...(await referencesOf(tenantId)),
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
+        ...(await recordsOf(tenantId)),
+        imported: await importOf(tenantId),
     };
+}
+
+/** A39a: the import the import runners read. */
+async function importOf(tenantId: string): Promise<PerfWorld['imported']> {
+    const seeded = await seededImport(tenantId);
+    if (!seeded) throw new Error('pm-perf: no seeded import (run the seed again)');
+    return seeded;
+}
+
+/** A33b: the rows the checklist runners name. */
+async function recordsOf(tenantId: string): Promise<Pick<PerfWorld, 'checklistId' | 'recordId' | 'recordItemId'>> {
+    const seeded = await seededRecords(tenantId);
+    if (!seeded) throw new Error('pm-perf: no seeded checklist records (run the seed again)');
+    return seeded;
 }
 
 /** A15: the project's first item that blocks another, and the next hundred items it may push. */
@@ -507,8 +581,8 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
-/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b: the item with the most files. */
-async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId'>> {
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b, A32a: the item and the page with the most files. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId' | 'attachedPageId'>> {
     const hot = await mostNamedItem(tenantId);
     if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
     const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
@@ -516,7 +590,9 @@ async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentione
     if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
     const attached = await mostAttachedItem(tenantId);
     if (!attached) throw new Error('pm-perf: no item holds a file (run the seed again)');
-    return { attachedItemId: attached.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+    const attachedPage = await mostAttachedPage(tenantId);
+    if (!attachedPage) throw new Error('pm-perf: no page holds a file (seed a new database)');
+    return { attachedItemId: attached.id, attachedPageId: attachedPage.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
