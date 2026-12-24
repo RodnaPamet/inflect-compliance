@@ -418,6 +418,8 @@ export interface ModuleTaskQuery {
      * whatever their deadline (a day's list: what is due, and what was done).
      */
     alsoCompleted?: { statuses: readonly TaskStatus[]; since: Date };
+    /** Only the tasks opened under these create keys: which of them exist already. */
+    createKeys?: readonly string[];
 }
 
 /**
@@ -442,6 +444,7 @@ export function moduleTaskWhere(ctx: RequestContext, moduleId: GrantedModuleId, 
         deletedAt: null,
         ...(query.about ? { links: { some: { entityType: query.about.entityType, entityId: query.about.entityId } } } : {}),
         ...(query.assigneeUserId !== undefined ? { assigneeUserId: query.assigneeUserId } : {}),
+        ...(query.createKeys ? { createKey: { in: [...query.createKeys] } } : {}),
         ...(completed ? { OR: [due, completed] } : due),
     };
 }

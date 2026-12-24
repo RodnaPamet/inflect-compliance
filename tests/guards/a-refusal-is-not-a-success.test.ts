@@ -183,9 +183,13 @@ describe('an executor that computes a refusal must report one', () => {
             // a later event, and a notice already sent, are counted, and a
             // failed subscription or organization is counted and retried the
             // next day.
-            callSites: 75,
+            // 78 since `erp-unconfirmed-effect-watch`, `erp-authority-check` and
+            // `module-daily-watch-dispatch` (P27), which refuse nothing: an
+            // effect without an answer, or records that disagree, become a
+            // task, and a fan-out failure is counted.
+            callSites: 78,
             carryingASignal: 15,
-            withoutASignal: 60,
+            withoutASignal: 63,
         });
     });
 

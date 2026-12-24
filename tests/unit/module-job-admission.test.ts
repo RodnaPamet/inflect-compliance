@@ -66,7 +66,8 @@ describe('moduleOfJobName', () => {
         // P08.2: its mailbox synchronisation and its reply outbox; P09.2a2:
         // campaign dispatch and the opt-out push to the marketing sink;
         // P09.3a: recording what the sink reported about its messages;
-        // P11.3a: the sweep of its automation rules.
+        // P11.3a: the sweep of its automation rules; P27: ERP's first two,
+        // the watch on unconfirmed effects and the authority check.
         expect(moduleJobs).toEqual([
             'crm-deal-stage-changed',
             'crm-channel-sync',
@@ -75,6 +76,8 @@ describe('moduleOfJobName', () => {
             'crm-marketing-optout-push',
             'crm-marketing-sink-events',
             'crm-automation-sweep',
+            'erp-unconfirmed-effect-watch',
+            'erp-authority-check',
         ]);
     });
 });

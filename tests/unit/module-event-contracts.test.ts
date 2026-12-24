@@ -30,10 +30,10 @@ const MODULES = Object.keys(MODULE_EVENT_CONTRACTS) as GrantedModuleId[];
 const contracts = moduleEventContracts();
 const ownership = modelOwnership();
 
-/** Jobs the outbox can hand an event to: their payload is the module event envelope. */
+/** Jobs the outbox can hand an event to: their payload is the module event envelope, for one of them also a workspace's daily look. */
 function eventConsumerJobs(): string[] {
     const text = readRepoFile('src/app-layer/jobs/types.ts');
-    return [...text.matchAll(/^\s*'([a-z0-9-]+)': ModuleEventJobPayload;$/gm)].map((m) => m[1]).sort();
+    return [...text.matchAll(/^\s*'([a-z0-9-]+)': ModuleEventJobPayload(?: \| \{ tenantId: string \})?;$/gm)].map((m) => m[1]).sort();
 }
 
 describe('the population is real', () => {

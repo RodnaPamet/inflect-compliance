@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "Inflect Business module events",
-    "version": "1.6.0",
+    "version": "1.8.0",
     "description": "Every event a module appends to its transactional outbox, by name and version. Generated from each module's\ndeclaration (src/lib/modules/<module>/events.ts); do not edit by hand.\n\nAn event is written in the transaction of the change it reports, so it exists exactly when that change\ncommitted. It carries identifiers only: the consumer reloads the record under the workspace's current\ngrant. Delivery is at least once; a consumer applies an event once by stamping it in the transaction of its\neffect. An event is published only while the workspace holds its module, and one held back is never\npublished later. A worker that does not know an event's contract at its version leaves it for one that does."
   },
   "defaultContentType": "application/json",
@@ -64,6 +64,26 @@
       "messages": {
         "crm.marketing.sink_events_received.v1": {
           "$ref": "#/components/messages/crm.marketing.sink_events_received.v1"
+        }
+      }
+    },
+    "erp-unconfirmed-effect-watch": {
+      "address": "erp-unconfirmed-effect-watch",
+      "title": "erp-unconfirmed-effect-watch",
+      "description": "The ERP background job `erp-unconfirmed-effect-watch`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "erp.effect.unconfirmed.v1": {
+          "$ref": "#/components/messages/erp.effect.unconfirmed.v1"
+        }
+      }
+    },
+    "erp-authority-check": {
+      "address": "erp-authority-check",
+      "title": "erp-authority-check",
+      "description": "The ERP background job `erp-authority-check`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "erp.authority.changed.v1": {
+          "$ref": "#/components/messages/erp.authority.changed.v1"
         }
       }
     }
@@ -212,6 +232,54 @@
         }
       ],
       "summary": "`crm-marketing-sink-events` applies it once, while the workspace holds CRM."
+    },
+    "erp.effect.unconfirmed.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/erp-unconfirmed-effect-watch"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-unconfirmed-effect-watch/messages/erp.effect.unconfirmed.v1"
+        }
+      ],
+      "summary": "ERP writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds ERP."
+    },
+    "erp.effect.unconfirmed.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/erp-unconfirmed-effect-watch"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-unconfirmed-effect-watch/messages/erp.effect.unconfirmed.v1"
+        }
+      ],
+      "summary": "`erp-unconfirmed-effect-watch` applies it once, while the workspace holds ERP."
+    },
+    "erp.authority.changed.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/erp-authority-check"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-authority-check/messages/erp.authority.changed.v1"
+        }
+      ],
+      "summary": "ERP writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds ERP."
+    },
+    "erp.authority.changed.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/erp-authority-check"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-authority-check/messages/erp.authority.changed.v1"
+        }
+      ],
+      "summary": "`erp-authority-check` applies it once, while the workspace holds ERP."
     }
   },
   "components": {
@@ -558,6 +626,128 @@
           }
         },
         "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "erp.effect.unconfirmed.v1": {
+        "name": "erp.effect.unconfirmed",
+        "title": "erp.effect.unconfirmed (version 1)",
+        "summary": "Something ERP sent, or may have sent, has no confirmed outcome. It may have happened: a consumer never sends it again.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "ErpPaymentDispatch",
+                "ErpPaymentInstruction",
+                "ErpFilingAttempt",
+                "ErpFilingObligation",
+                "ErpDeclarationAttempt",
+                "ErpEmploymentSubmission",
+                "ErpRoutedSource",
+                "ErpLostEffect"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "erp.effect.unconfirmed"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "ERP",
+        "x-inflect-event-version": 1
+      },
+      "erp.authority.changed.v1": {
+        "name": "erp.authority.changed",
+        "title": "erp.authority.changed (version 1)",
+        "summary": "Who issues, pays, files, runs payroll or keeps stock for a company's books changed in one area, or its invoice issuer did.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "ErpCutoverDomain",
+                "ErpIssuerRoute"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "erp.authority.changed"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "ERP",
         "x-inflect-event-version": 1
       }
     }

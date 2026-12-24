@@ -186,6 +186,16 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'module-daily-watch-dispatch',
+        // Daily at 05:35 UTC (Inflect Business P27): before the working day
+        // in Europe, off the hour and clear of the 05:00 to 05:45 identity and
+        // passport passes. A handoff is late after a day, so once a day does.
+        pattern: '35 5 * * *',
+        tz: 'UTC',
+        description: 'Enqueue each module\'s daily watch per workspace that holds the module in full. Today only ERP has one: it opens one shared task for each payment, filing or declaration nobody confirmed, in the books a cutover has begun to move, and never sends anything.',
+        defaultPayload: {},
+    },
+    {
         name: 'module-subscription-lifecycle',
         // Daily at 07:35 UTC (Inflect Business P12.2c): off the hour, after
         // the 07:00 notification dispatch, and inside the working morning in
