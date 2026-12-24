@@ -16,8 +16,8 @@ the product calls it. What it erases and keeps is described in `docs/dsar.md`.
 
 ## Before you run it
 
-The command checks every step but steps 5 and 8 itself and refuses with a named
-reason. Steps 5 and 8 are yours to check.
+The command checks every step but steps 5, 8 and 9 itself and refuses with a
+named reason. Steps 5, 8 and 9 are yours to check.
 
 1. **The request is on the register as an ERASURE request.** A person who asked
    outside the product is recorded on `/admin/dsar-requests` first. Every
@@ -75,6 +75,18 @@ reason. Steps 5 and 8 are yours to check.
    - A fact the person **added** is not one about them. It stays, and afterwards
      the page no longer names who added it. Delete it only if its text mentions
      them.
+9. **Each workspace that keeps a notes vault has looked for the person in its
+   notes.** The erasure neither searches the vault nor reports on it, because
+   nothing marks a note as being about somebody (`docs/dsar.md`).
+   - Ask an Owner or Admin of each workspace the plan lists whether it imported
+     notes. The workspace's audit log lists each import (**Notes import
+     finished**).
+   - They search the notes they imported, in the program they write them in: the
+     text, the file names and the folder names.
+   - They take the person out there and import the notes again. Finishing an
+     import removes every note it does not name, and its search text. Or they
+     delete the vault.
+   - The notes outside Inflect are the workspace's own to clean.
 
 ## Run it in production
 

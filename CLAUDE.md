@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             agentic.prisma      — Agent-proposal queue + workflow engine
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
-                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1928,6 +1928,26 @@ A person holding `agent_memory.manage` may give one agent starting facts
 (D-MEM-12, `addStartingFacts`): the same checks as a learned fact
 (`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
 one (`findCurrentByIds` leaves out `addedByUserId`).
+The notes vault (`usecases/notes-vault.ts`; one per workspace, a person holding
+`admin.manage`) stores only the notes an administrator chose. `startNotesImport`
+is refused while `searchableSources` does not hold `KnowledgeNote`: that is its
+brake, so never open it by another switch; deleting always works. An import
+removes nothing until `finishNotesImport`, which refuses while notes are missing,
+when none was accepted, or when more than half would go without the exact number.
+A cancel, and a new import that replaces an unfinished one, delete what that one
+created (`discardRunningImport`): kept, those notes count as held before and hide that
+loss. The index job leaves out what an open import created. The guards also read
+the passages the chunker cuts, which join what a line of dashes kept apart.
+Every write takes the vault's lock and re-reads `currentImportId`. A batch names
+`sentBefore` because a refused note leaves no row: without it a batch sent twice
+counts twice, the import looks complete, and the finish deletes the missing notes.
+The scan's verdict decides in every guard mode (`services/note-screening.ts`): an
+injection flag costs the flagged passages, counted in `passagesLeftOut` and stored
+nowhere, and what is left is scanned again as a whole; a secret, or an order in
+the path or across passages, refuses the note. A guard that does not answer fails
+the batch (503): a note refused for it would be deleted at the finish.
+No folder, path or text goes in an audit row, a log line or an error. An erasure
+does not search notes; each workspace does, by hand (runbook step 9).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 

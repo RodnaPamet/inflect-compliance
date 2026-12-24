@@ -4,8 +4,8 @@
  *
  *   - `search_knowledge` → `searchKnowledge`: nearest-neighbour search over the
  *     tenant's indexed knowledge (approved policy versions, evidence files, and
- *     — once an evaluation has measured them, `measuredSources` — controls and
- *     saved questionnaire answers), returning the matching passages with their
+ *     — once an evaluation has measured them, `measuredSources` — controls,
+ *     saved questionnaire answers and vault notes), returning the matching passages with their
  *     citations.
  *
  * A thin wrapper, like every read tool: no permission check, no Prisma and no
@@ -110,7 +110,7 @@ export const searchKnowledgeTool: McpReadTool<z.infer<typeof searchArgs>> = {
     // sees a file's passages only when its effective permissions could download
     // the file. Controls and saved questionnaire answers (vector store Phase
     // 2.5) do the same with `controls.view`, the key their pages are read
-    // under. No second scope was added; the row rules only narrow.
+    // under. A vault note is held by the evidence file's rule. No second scope was added; the row rules only narrow.
     resourceScope: { resource: 'policies', action: 'read' },
     authorize: {
         keys: SEARCH_KNOWLEDGE_KEYS,
@@ -127,7 +127,7 @@ export const searchKnowledgeTool: McpReadTool<z.infer<typeof searchArgs>> = {
                 // An evidence file's text is read only by somebody who may
                 // download it (`assertCanSearchEvidenceFileText` in the usecase).
                 if (model === 'PolicyVersion') return 'policies.view';
-                if (model === 'FileRecord') return 'evidence.download';
+                if (model === 'FileRecord' || model === 'KnowledgeNote') return 'evidence.download';
                 if (model === 'Control' || model === 'QuestionnaireAnswerLibrary') return 'controls.view';
                 return [];
             },

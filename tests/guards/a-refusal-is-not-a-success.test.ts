@@ -278,6 +278,8 @@ describe('an executor that computes a refusal must report one', () => {
             // 119 since `pm-automation-date-sweep` (Islestone module A36a), which
             // names its outcome though its details hold no refusal: a rule that
             // could not be fired is an error, so the job is tried again.
+            // 120 since `notes-index`, which carries its outcome as `status` and
+            // reports ERROR for a run that could not cover the notes.
             // 121 since the three of comment by email (Islestone module A38a): a
             // reply that was refused is its own DROPPED or FAILED row with its
             // code, a bell to its sender, and counts as skipped here with the
@@ -299,8 +301,8 @@ describe('an executor that computes a refusal must report one', () => {
             // 128 since `pm-checklist-record-send` (Islestone module A33e), which carries
             // one: a record the quarter hour's run could not send is an error, tried
             // again; one whose people were told already is PASSED in words.
-            callSites: 128,
-            carryingASignal: 26,
+            callSites: 129,
+            carryingASignal: 27,
             withoutASignal: 102,
         });
     });

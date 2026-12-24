@@ -1235,6 +1235,7 @@ export interface JobPayloadMap {
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
+    'notes-index': NotesIndexPayload;
     'nis2-external-extract': Nis2ExternalExtractPayload;
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
@@ -1297,6 +1298,17 @@ export interface KnowledgeIndexPayload {
     sourceModel: string;
     sourceId: string;
     requestId?: string;
+}
+
+/**
+ * notes-index — index the changed notes of one workspace's vault, a few a run
+ * (`jobs/notes-index.ts`). Carries no note text and no path.
+ */
+export interface NotesIndexPayload {
+    tenantId: string;
+    requestId?: string;
+    /** Set by the job itself when a walk needs another run: the last note read, and the walk's counts so far. */
+    walk?: { afterId: string; indexed: number; failed: number };
 }
 
 /**
@@ -1898,6 +1910,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         // a crash), so a retry after a parser outage meets the parser back up
         // rather than reloading (owner, 2026-12-12; it was 30 s, and both
         // retries of an OOM-killed parse landed while Docling reloaded).
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 120_000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'notes-index': {
+        // As `knowledge-index`: a retry skips every note already covered.
         attempts: 3,
         backoff: { type: 'exponential', delay: 120_000 },
         removeOnComplete: 200,

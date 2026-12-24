@@ -1927,6 +1927,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
         + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
+    // The notes vault — at most 1,000 notes a workspace.
+    KnowledgeNote:
+        'findByPathDigests reads by (tenantId, vaultId, pathDigest IN …), exactly the '
+        + '@@unique([tenantId, vaultId, pathDigest]), take = the digests asked about; '
+        + 'pageUnindexed reads by tenantId ordered by id, take ≤ 100. A workspace holds one '
+        + 'vault of at most 1,000 notes (NOTES_VAULT_MAX_NOTES), so the sort and the '
+        + 'indexedDigest filter run over very few rows.',
     // RQ-6 — KRIs listed by tenantId (+ optional riskId/isActive) ordered by createdAt.
     KeyRiskIndicator:
         'RQ-6 listKris filters by tenantId (+ optional riskId/isActive) — covered by @@index([tenantId]) + @@index([tenantId, riskId]) + @@index([tenantId, isActive]); bounded take:500.',

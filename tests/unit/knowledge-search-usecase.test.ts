@@ -57,7 +57,12 @@ describe('which sources a search reads (vector store Phase 2.5)', () => {
         const editor = makeRequestContext('EDITOR');
         const noControls = { ...editor, appPermissions: { ...editor.appPermissions, controls: { ...editor.appPermissions.controls, view: false } } };
         // Controls and the saved questionnaire answers share the key their pages take.
-        expect(await askedFor(noControls, everything)).toEqual(['PolicyVersion', 'FileRecord']);
+        expect(await askedFor(noControls, everything)).toEqual(['PolicyVersion', 'FileRecord', 'KnowledgeNote']);
+        // Notes are found by who may search evidence files: the write tier and the download grant.
+        const noDownload = { ...editor, appPermissions: { ...editor.appPermissions, evidence: { ...editor.appPermissions.evidence, download: false } } };
+        for (const caller of [makeRequestContext('READER'), makeRequestContext('AUDITOR'), noDownload]) {
+            expect(await askedFor(caller, everything)).toEqual(['PolicyVersion', 'Control', 'QuestionnaireAnswerLibrary']);
+        }
     });
 
     it('the evaluation’s own mount reads every source, measured or not: measuring is what it is for', async () => {

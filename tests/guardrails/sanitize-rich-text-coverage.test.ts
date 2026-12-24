@@ -155,6 +155,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     // results, recalled into a later run and shown to an operator. Sanitised at
     // the single write seam before it is digested and encrypted.
     AgentMemory: { usecases: ['src/app-layer/usecases/agent-memory.ts'], sanitizer: 'sanitizePlainText' },
+    // The notes vault: each note's path and text, checked and sanitised by the
+    // screening every batch passes before anything is stored.
+    KnowledgeNote: { usecases: ['src/app-layer/services/note-screening.ts'], sanitizer: 'sanitizePlainText' },
     // An agent profile's instructions (#4143): what a tenant tells its agent,
     // and the operator's block in every prompt the profile runs under.
     // Sanitised at the single write seam before they are scanned, hashed and
@@ -510,6 +513,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'break the check that a quoted passage is in the document. It is ' +
         'rendered only as React text and reaches a model only through the AI ' +
         'Guard (guardParsedDocument at read time).',
+    KnowledgeVault:
+        'vaultFolders is a JSON list of folder paths the administrator ticked, ' +
+        'each in the one form normaliseNotePath gives it. It decides which note ' +
+        'paths are accepted and is shown as plain React text, never as HTML; a ' +
+        'note path itself is refused when sanitising would change it ' +
+        '(note-screening.ts).',
     KnowledgeChunk:
         'text is a CHUNK of a source row\'s text (vector store Phase 1.4), cut ' +
         'by the index pipeline from a field that is sanitised at its own write ' +
