@@ -33,6 +33,7 @@ import {
     renderErpSalesDocument,
     voidErpSalesDocument,
 } from '@/app-layer/usecases/erp/sales-documents';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 const brake = { active: true };
 jest.mock('@/lib/erp/issuance-brake', () => ({
@@ -81,6 +82,7 @@ beforeAll(async () => {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const customer = await createErpCustomer(clerk, { legalName: 'Buyer OOD', countryCode: 'BG' });
     customerId = customer.id;

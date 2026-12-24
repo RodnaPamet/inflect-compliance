@@ -19,6 +19,7 @@ import { createErpBankAccount, createErpBankProfile } from '@/app-layer/usecases
 import { importErpBankStatement } from '@/app-layer/usecases/erp/bank-statements';
 import type { BankFileMapping } from '@/lib/erp/bank-file';
 import type { LedgerWorld } from './erp-ledger-fixture';
+import { openErpAreas } from './erp-cutover-fixture';
 
 /** Synthetic IBANs with valid check digits, belonging to nobody. */
 export const IBAN_MAIN = ibanOf('BG', 'BNBG96611020345678');
@@ -87,6 +88,7 @@ export async function bankBook(prisma: PrismaClient, w: LedgerWorld, opts: { ope
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const acct = (code: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
         createErpAccount(clerk, book.id, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });

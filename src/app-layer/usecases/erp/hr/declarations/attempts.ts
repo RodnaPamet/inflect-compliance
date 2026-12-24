@@ -33,6 +33,7 @@ import {
 } from './attempt-support';
 import { asDeclarationRefusal, cleanSha256 } from './guards';
 import { assertContentIntactInTx, disputed, isCurrentInTx, isDisputedInTx, monthOf, readDeclarationInTx, sourceChanged, type DeclarationRow } from './declarations';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 export interface PreparedAttempts {
     readonly attempts: readonly AttemptView[];
@@ -196,6 +197,7 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
             if (await isDisputedInTx(db, ctx.tenantId, monthOf(d))) throw disputed();
             await assertFileableInTx(db, ctx, d, now);
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: rows[0].bookId, domain: 'PAYROLL', act: 'SEND' });
         const filed: AttemptView[] = [];
         for (const [i, a] of rows.entries()) {
             if (a.certificateId) {

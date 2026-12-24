@@ -23,6 +23,7 @@ import { approveErpStatements, prepareErpStatements, submitErpStatements } from 
 import { decideErpReportingProfile, proposeErpReportingProfile } from '@/app-layer/usecases/erp/statements/profiles';
 import { REPORTING_COMPONENTS, type OmissionCode, type ReportingComponent } from '@/lib/erp/statements/profile';
 import type { RequestContext } from '@/app-layer/types';
+import { openErpAreas } from './erp-cutover-fixture';
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 export const command = () => `cmd-${randomUUID()}`;
@@ -57,6 +58,7 @@ export function statementsFixture(prisma: PrismaClient, w: LedgerWorld) {
         const [owner, controller, clerk, reader] = [await w.ctxOf(w.T1, 'owner'), await w.ctxOf(w.T1, 'controller'), await w.ctxOf(w.T1, 'clerk'), await w.ctxOf(w.T1, 'reader')];
         seq += 1;
         const book = await createErpBook(owner, { code: `FS${seq}`, entityLabel: `Statements Test ${seq} AD`, taxpayerId: String(207000000 + seq), openingPeriod: '2026-01' });
+        await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
         for (let m = 2; m <= 12; m += 1) await openErpFiscalPeriod(owner, book.id, { periodCode: `2026-${String(m).padStart(2, '0')}` });
         for (const [code, nature, statementLine] of CHART) {
             await createErpAccount(owner, book.id, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', statementLine });

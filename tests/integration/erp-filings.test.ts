@@ -15,6 +15,7 @@
 import { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
+import { erpCutoverTables, openErpAreas } from '../helpers/erp-cutover-fixture';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -135,6 +136,7 @@ afterAll(async () => {
     await prisma.erpTaxFilerProfile.deleteMany(inTenants);
     await prisma.erpAccountingPolicy.deleteMany(inTenants);
     await prisma.erpFiscalPeriod.deleteMany(inTenants);
+    for (const table of erpCutoverTables(prisma)) await table(inTenants);
     await prisma.erpBook.deleteMany(inTenants);
     await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
     await prisma.tenantMembership.deleteMany(inTenants);
@@ -170,7 +172,9 @@ let bookSeq = 0;
 async function bookOf(taxpayerId = TAXPAYER) {
     bookSeq += 1;
     const owner = await ctxOf(T1, user.owner);
-    return (await createErpBook(owner, { code: `F${bookSeq}`, entityLabel: 'Filing entity', taxpayerId, openingPeriod: '2026-11' })).id;
+    const { id } = await createErpBook(owner, { code: `F${bookSeq}`, entityLabel: 'Filing entity', taxpayerId, openingPeriod: '2026-11' });
+    await openErpAreas(prisma, { tenantId: T1, bookId: id, ownerUserId: user.owner, controllerUserId: user.admin });
+    return id;
 }
 
 describe('НАП authorities', () => {

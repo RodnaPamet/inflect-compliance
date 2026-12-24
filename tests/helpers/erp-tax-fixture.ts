@@ -22,6 +22,7 @@ import {
     approveErpTaxPackage, generateErpTaxPackage, signErpTaxDifference, submitErpTaxPackage,
 } from '@/app-layer/usecases/erp/tax-packages';
 import { activateNapAuthority, createErpFiling, handOffErpFiling, requestNapAuthority } from '@/app-layer/usecases/erp/filings';
+import { openErpAreas } from './erp-cutover-fixture';
 
 const SALES = { receivableAccount: '411', revenueAccount: '703', vatAccount: '4532' };
 const PURCHASES = { payableAccount: '401', vatAccount: '4531' };
@@ -55,6 +56,7 @@ export function taxWorld(prisma: PrismaClient, w: LedgerWorld) {
             effectiveFrom: `${opening}-01`, vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
         });
         await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+        await openErpAreas(prisma, { tenantId: owner.tenantId, bookId: book.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
         await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: `${opening}-01` });
         const acct = (c: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
             createErpAccount(clerk, book.id, { code: c, label: `Account ${c}`, nature, kind: 'POSTING', effectiveFrom: `${opening}-01`, ...extra });

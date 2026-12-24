@@ -29,7 +29,9 @@ model ErpSalesDocument {
   /// The series prefix in force when it was numbered.
   seriesPrefix        String?
   /// Sequential per book, shared by invoices and notes. Null while held.
-  number              Int?
+  /// A whole number (CHECK), kept as a float because an Int stops short of
+  /// the ten digits a Bulgarian number has.
+  number              Float?
   /// The prefix and the number as ten characters.
   documentNumber      String?
   /// The tax point (данъчно събитие).

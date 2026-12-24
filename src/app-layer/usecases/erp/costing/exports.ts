@@ -31,6 +31,7 @@ import { EXPORT_START } from './exports-rows';
 import {
     assertStockExportActive, audit, cleanCostingDay, COSTING_CLOSED_CODES, dayInZone, lockCostingBook, readCostingBook, refuseOwnApproval, runCostingTx, type CostingClosedCode,
 } from './support';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 
 export { buildErpStockExport } from './exports-build';
 
@@ -275,7 +276,9 @@ export async function approveErpStockExport(ctx: RequestContext, exportId: strin
     await assertStoredFilesWhole(first.row);
     const outcome = await decideExport(ctx, exportId, input.expectedVersion, 'APPROVED', ['PREPARED'], async (db, row) => {
         const approvedAlone = await approvedAloneInTx(db, ctx, row.bookId, row.preparedByUserId);
-        return approvedAlone === null ? null : { approvedByUserId: ctx.userId, approvedAt: new Date(), approvedAlone };
+        if (approvedAlone === null) return null;
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: row.bookId, domain: 'STOCK', act: 'SEND' });
+        return { approvedByUserId: ctx.userId, approvedAt: new Date(), approvedAlone };
     });
     return outcome ?? refuseOwnApproval(ctx, 'ErpStockExport', exportId);
 }

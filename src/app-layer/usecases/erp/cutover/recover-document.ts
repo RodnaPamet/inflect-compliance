@@ -26,6 +26,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
+import { REHEARSAL_NUMBER_PREFIX } from '@/lib/erp/cutover/areas';
 import { ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE } from '@/lib/erp/issuance-brake';
 import { ERP_LOST_DOCUMENT_VOIDS, type ErpRestoreManifestEffect } from '@/lib/erp/restore-hold';
 import { priceSale, sourceContentHash, type SaleLine } from '@/lib/erp/routing';
@@ -50,6 +51,7 @@ import {
     readNumbering, readOpenPeriod, readSeller, salesDocumentView, writeDocument, type ErpSalesDocumentRow, type ErpSalesDocumentView, type ErpSalesWriteInput,
 } from '../sales-documents';
 import { reportedInFrozenPackageInTx } from '../tax-support';
+import { isErpRehearsalInTx } from './authority';
 import { isLostDocument, lockLostEffectInTx, lostEffectSettled, lostEffectView, numberTaken, settleLostEffectInTx, type ErpLostEffectRow } from './lost-effects';
 
 /** The lost invoice, as it was issued. Its issue day and number are the lost effect's own. */
@@ -88,7 +90,7 @@ export interface RecoverErpSalesDocumentInput {
     readonly voidCode?: (typeof ERP_LOST_DOCUMENT_VOIDS)[number];
 }
 
-type WriteAgain = Omit<ErpSalesWriteInput, 'commandId' | 'series' | 'again'> & { readonly prefix: string };
+type WriteAgain = Omit<ErpSalesWriteInput, 'commandId' | 'series' | 'rehearsal' | 'again'> & { readonly prefix: string };
 
 /** Record a lost sales document again, with its original number. The same call again answers with it, and finishes its posting. */
 export async function recoverErpSalesDocument(ctx: RequestContext, lostEffectId: string, input: RecoverErpSalesDocumentInput) {
@@ -173,17 +175,19 @@ const commandOf = (effect: ErpLostEffectRow): string => `erp-recover:${effect.id
 async function writeAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEffectRow, line: ErpRestoreManifestEffect | undefined, input: RecoverErpSalesDocumentInput) {
     if (!input.document) throw badRequest('Say what the lost document said.', { reason: 'ERP_FIELD_INVALID', field: 'document' });
     const d = cleanDocument(input.document, dateAsDay(effect.happenedOn));
-    const { prefix, ...w } = d.kind === 'INVOICE' ? await invoiceAgain(db, ctx, effect, d) : await noteAgain(db, ctx, effect, d);
+    const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);
+    const { prefix: seriesPrefix, ...w } = d.kind === 'INVOICE' ? await invoiceAgain(db, ctx, effect, d) : await noteAgain(db, ctx, effect, d);
     const held = saleHoldFor({ channel: w.channel, kind: w.kind, outletRef: w.outletRef, buyerCountry: w.buyer.countryCode, receiptChannelsActive: ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE });
     if (held) throw new ConflictError('ERP would hold this sale, so it cannot have issued it. Check the payment channel and the buyer.', { reason: 'ERP_RESTORE_SALE_HELD', holdCode: held });
 
+    const prefix = rehearsal ? REHEARSAL_NUMBER_PREFIX : seriesPrefix;
     const number = effect.documentNumber as number;
     const content = contentOf(w, formatDocumentNumber(prefix, number));
     const differs = [
         ...(line?.documentKind !== undefined && line.documentKind !== w.kind ? ['documentKind'] : []),
         ...(line?.grossMinor !== undefined && line.grossMinor !== priceSale(w.lines).grossMinor ? ['grossMinor'] : []),
         ...(line?.contentSha256 !== undefined && line.contentSha256 !== salesContentHash(content) ? ['contentSha256'] : []),
-        ...(line?.artifactSha256 !== undefined && line.artifactSha256 !== renderedSha256(renderSalesDocument(content)) ? ['artifactSha256'] : []),
+        ...(line?.artifactSha256 !== undefined && line.artifactSha256 !== renderedSha256(renderSalesDocument(content, rehearsal)) ? ['artifactSha256'] : []),
     ];
     if (differs.length > 0) {
         throw new ConflictError('This is not the document that was issued: it differs from what the manifest says of it. Nothing was written.', { reason: 'ERP_RESTORE_DOCUMENT_DIFFERS', differs });
@@ -191,7 +195,7 @@ async function writeAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEffe
     // The id it had. A reference that was never an id gets a new one.
     const known = isErpRecordId(effect.effectReference) && (await db.erpSalesDocument.count({ where: { id: effect.effectReference, tenantId: ctx.tenantId } })) === 0;
     return writeDocument(db, ctx, {
-        ...w, commandId: commandOf(effect), series: { prefix, nextNumber: number }, again: { ...(known ? { id: effect.effectReference } : {}), number, lostEffectId: effect.id },
+        ...w, commandId: commandOf(effect), series: { prefix, nextNumber: number }, rehearsal, again: { ...(known ? { id: effect.effectReference } : {}), number, lostEffectId: effect.id },
     });
 }
 

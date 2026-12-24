@@ -31,6 +31,7 @@ import { correctionBasisRefusalInTx, rulesRefusalInTx } from './amendments';
 import { filingPacketIsCurrentInTx, readApprovedPacketInTx, readFilingPacketInTx } from './packets';
 import { packetServiceOf } from './services';
 import { scopeInForceInTx } from './support';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 
 /** The approved packet, still true to its sources and still owed. Asked when an attempt starts and when it leaves. */
 async function fileablePacketInTx(db: PrismaTx, ctx: RequestContext, packetId: string, now: Date) {
@@ -151,6 +152,7 @@ export async function handOffErpFilingAttempt(
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, a.authorityId, { service: a.filingService as ErpPacketService, taxpayerId: book.taxpayerId }, now);
         await assertAttemptOwnerInTx(db, ctx, a.ownerUserId);
         assertStillRequired(await db.erpFilingObligation.findFirstOrThrow({ where: { id: a.filingId, tenantId: ctx.tenantId }, select: { status: true } }));
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: a.bookId, domain: 'FILINGS', act: 'SEND' });
         const row = await writeAttemptStep(db, ctx, a, command, {
             kind: 'HANDED_OFF', occurredAt: now, acquisition: 'INFLECT', signedSha256, timestampSha256, data: { dispatchedAt: now, dispatchedByUserId: ctx.userId },
         });

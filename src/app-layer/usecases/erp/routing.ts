@@ -44,6 +44,8 @@ import {
 import { ERP_ROUTING_INTAKE_ACTIVE } from '@/lib/erp/routing-brake';
 import { readPolicyInForceInTx } from './books';
 import { correctionNeedsSecondApproverInTx } from './correction-approval';
+import { isErpRehearsalInTx } from './cutover/authority';
+import { journalTriggerReason } from './journals';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 const SOURCE_REF = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -169,6 +171,9 @@ export async function createErpIssuerRoute(
                 effectiveFrom: dayAsDate(input.effectiveFrom), createdByUserId: ctx.userId as string,
             },
             select: routeSelect,
+        }).catch((err: unknown) => {
+            if (journalTriggerReason(err) !== 'ERP_ROUTE_NEEDS_CUTOVER') throw err;
+            throw new ConflictError('ERP issues sales documents only from the day its cutover gives it. Finish the cutover first.', { reason: 'ERP_ROUTE_NEEDS_CUTOVER' });
         });
         await logEvent(db, ctx, {
             action: 'ERP_ROUTE_ADDED', entityType: 'ErpIssuerRoute', entityId: route.id,
@@ -250,6 +255,10 @@ export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) 
         if (sameRevision) {
             if (sameRevision.sourceHash === sourceHash) return { ...bindingView(sameRevision), replayed: true };
             throw new ConflictError('An approved revision never changes; send a new revision.', { reason: 'ERP_SOURCE_REVISION_CHANGED' });
+        }
+        // A binding is an answer to CRM, and a rehearsal never answers a live CRM.
+        if (input.sourceKind === 'CRM_INVOICE_REQUEST' && (await isErpRehearsalInTx(db, ctx.tenantId))) {
+            throw new ConflictError('This workspace is a rehearsal. It takes no invoice request from CRM.', { reason: 'ERP_REHEARSAL_WORKSPACE' });
         }
         if (prior.some((p) => p.sourceRevision > input.sourceRevision)) {
             throw new ConflictError('A later revision of this source is already routed.', { reason: 'ERP_SOURCE_REVISION_SUPERSEDED' });

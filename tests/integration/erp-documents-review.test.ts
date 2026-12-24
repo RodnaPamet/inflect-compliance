@@ -53,6 +53,7 @@ import * as remindersRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/due
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import * as controlsRoute from '@/app/api/t/[tenantSlug]/controls/route';
 import * as searchRoute from '@/app/api/t/[tenantSlug]/search/route';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 jest.mock('@/lib/storage/av-scan', () => {
     const actual = jest.requireActual('@/lib/storage/av-scan');
@@ -180,6 +181,7 @@ async function openBook(code: string, taxpayerId: string): Promise<string> {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const acct = (c: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
         createErpAccount(clerk, book.id, { code: c, label: `Account ${c}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });

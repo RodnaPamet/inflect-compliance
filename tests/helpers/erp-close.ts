@@ -14,6 +14,7 @@ import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
 import { freezeErpCloseRun, lockErpCloseRun } from '@/app-layer/usecases/erp/close/lock';
 import { getErpCloseRun, signErpCloseItem, startErpCloseRun } from '@/app-layer/usecases/erp/close/runs';
+import { openErpAreas } from './erp-cutover-fixture';
 
 export async function lockPeriodForTest(prisma: PrismaClient, periodId: string, closedByUserId: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
@@ -74,6 +75,7 @@ export function closeWorld(prisma: PrismaClient, w: LedgerWorld) {
         const owner = await w.ctxOf(w.T1, 'owner');
         seq += 1;
         const book = await createErpBook(owner, { code: `CL${seq}`, entityLabel: `Close Test ${seq} AD`, taxpayerId: String(208000000 + seq), openingPeriod: periods[0] });
+        await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
         for (const periodCode of periods.slice(1)) await openErpFiscalPeriod(owner, book.id, { periodCode });
         for (const a of CHART) {
             await createErpAccount(owner, book.id, { code: a.code, label: `Account ${a.code}`, nature: a.nature, kind: 'POSTING', effectiveFrom: `${periods[0]}-01`, statementLine: a.statementLine, controlKind: a.controlKind, restricted: a.restricted });

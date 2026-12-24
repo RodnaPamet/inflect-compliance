@@ -32,6 +32,7 @@ import {
     reverseErpAllocation, runErpDueReminders,
 } from '@/app-layer/usecases/erp/open-items';
 import { clearTestSink, testSinkMessages } from '@/lib/erp/reminder-sink';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 let mockSinkDown = false;
 jest.mock('@/lib/erp/reminder-sink', () => {
@@ -118,6 +119,7 @@ beforeAll(async () => {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const acct = (code: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
         createErpAccount(clerk, bookId, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });

@@ -35,6 +35,7 @@ import { readErpDeliveryAttribution, recordErpDeliveryOutcome } from '@/app-laye
 import { decideStockCorrection, prepareStockReversal } from '@/app-layer/usecases/erp/stock-corrections';
 import { dispatchErpStock, receiveErpStock } from '@/app-layer/usecases/erp/stock-movements';
 import { getErpStockAvailability } from '@/app-layer/usecases/erp/stock-reads';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 let mockBrake = true;
 jest.mock('@/lib/erp/stock-brake', () => ({
@@ -714,6 +715,7 @@ describe('an invoice moves no stock', () => {
         const { order } = await sent(w, item, '2');
         const before = [await stock.balance(w.id, item.id), await prisma.erpStockMovement.count({ where: { tenantId: T1 } })];
         const book = await createErpBook(clerk, { code: 'SO', entityLabel: 'Synthetic Seller Ltd', taxpayerId: '175074752', openingPeriod: '2026-02' });
+        await openErpAreas(prisma, { tenantId: T1, bookId: book.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
         await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-02-01' });
         await bindErpSource(clerk, {
             bookId: book.id, eventId: `evt-${randomUUID()}`, sourceKind: 'NATIVE_ORDER', sourceRef: order.orderLabel, sourceRevision: 1,

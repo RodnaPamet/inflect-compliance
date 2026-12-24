@@ -64,6 +64,7 @@ import * as routedRoute from '@/app/api/t/[tenantSlug]/erp/routed-sources/route'
 import * as controlsRoute from '@/app/api/t/[tenantSlug]/controls/route';
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import * as searchRoute from '@/app/api/t/[tenantSlug]/search/route';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 // The brake is a leaf module, so the recovery is rehearsed without editing it.
 const brake = { active: true };
@@ -161,6 +162,7 @@ async function openBook(tenant: string, code: string): Promise<string> {
     for (const p of ['2026-02', '2026-03', '2026-04']) await openErpFiscalPeriod(clerk, book.id, { periodCode: p });
     const draft = await draftErpAccountingPolicy(clerk, book.id, { effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: SERIES });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: tenant, bookId: book.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
     return book.id;
 }
 

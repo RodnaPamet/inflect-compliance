@@ -48,6 +48,7 @@ import {
     type ErpCounterparty,
 } from '@/lib/erp/open-items';
 import { deliverToTestSink } from '@/lib/erp/reminder-sink';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 import { journalTriggerReason } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
@@ -647,6 +648,7 @@ async function deliverQueuedReminders(ctx: RequestContext, bookId: string, asOfD
             take: ERP_REMINDERS_PER_RUN,
         });
         if (queued.length === 0) return { sent: 0, withdrawn: 0, replaced: 0 };
+        await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'SALES', act: 'SEND' });
         // Read as of the latest day any of them was queued for, so a run dated
         // earlier never mistakes an item it cannot see for a settled one.
         const checkDay = queued.map((q) => dateAsDay(q.asOfDay)).reduce((a, b) => (b > a ? b : a), asOfDay);
@@ -716,6 +718,7 @@ export async function runErpDueReminders(ctx: RequestContext, bookId: string, in
             .filter((x): x is { i: KeptItem; stage: NonNullable<ReturnType<typeof reminderStageFor>> } => x.stage !== null)
             .slice(0, ERP_REMINDERS_PER_RUN);
         if (due.length === 0) return 0;
+        await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'SALES', act: 'SEND' });
         const made = await db.erpDueReminder.createMany({
             data: due.map(({ i, stage }) => ({
                 tenantId: ctx.tenantId, bookId, openItemId: i.id, reminderStage: stage, dueDay: dayAsDate(i.dueDay as string),

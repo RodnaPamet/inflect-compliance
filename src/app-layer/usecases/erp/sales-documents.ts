@@ -37,6 +37,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
+import { REHEARSAL_NUMBER_PREFIX } from '@/lib/erp/cutover/areas';
 import { ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE, ERP_ISSUANCE_ACTIVE } from '@/lib/erp/issuance-brake';
 import { priceSale, sourceContentHash, type SaleLine } from '@/lib/erp/routing';
 import {
@@ -72,6 +73,7 @@ import {
     erpStaleVersion,
     isErpRecordId,
 } from './policy';
+import { assertErpEffectsOpenInTx, isErpRehearsalInTx } from './cutover/authority';
 
 /** The series a book's invoices and notes are numbered in. */
 export const ERP_SALES_SERIES_KIND = 'INVOICE';
@@ -195,14 +197,23 @@ async function readNumbering(db: PrismaTx, ctx: RequestContext, bookId: string, 
     return { series, vatRegistered: policy.vatStatus === 'REGISTERED' };
 }
 
-async function giveNumber(db: PrismaTx, ctx: RequestContext, bookId: string, prefix: string, seriesNext: number) {
+/**
+ * The next number of the book, under the book's lock. A rehearsal numbers with
+ * its own prefix, so none of its numbers can pass for a real one; the series'
+ * next number may be the live company's and too long to follow that prefix, and
+ * then the rehearsal counts from one.
+ */
+async function giveNumber(db: PrismaTx, ctx: RequestContext, bookId: string, series: { prefix: string; nextNumber: number }, rehearsal: boolean) {
     const last = await db.erpSalesDocument.findFirst({
         where: { tenantId: ctx.tenantId, bookId, number: { not: null } }, orderBy: { number: 'desc' }, select: { number: true },
     });
-    const number = nextDocumentNumber(last?.number ?? null, seriesNext);
+    const floor = await db.erpNumberFloor.findFirst({ where: { tenantId: ctx.tenantId, bookId }, orderBy: { floorNumber: 'desc' }, select: { floorNumber: true } });
+    const prefix = rehearsal ? REHEARSAL_NUMBER_PREFIX : series.prefix;
+    const seriesNext = rehearsal && !formatDocumentNumber(prefix, series.nextNumber) ? 1 : series.nextNumber;
+    const number = nextDocumentNumber(last?.number ?? null, seriesNext, floor?.floorNumber);
     const documentNumber = formatDocumentNumber(prefix, number);
     if (!documentNumber) throw new ConflictError('The series has no ten-digit number left.', { reason: 'ERP_SERIES_EXHAUSTED' });
-    return { number, documentNumber };
+    return { prefix, number, documentNumber };
 }
 
 function assertVatFits(lines: readonly SaleLine[], vatRegistered: boolean): void {
@@ -240,6 +251,7 @@ interface WriteInput {
     commandId: string;
     commandHash: string;
     series: { prefix: string; nextNumber: number };
+    rehearsal: boolean;
     /** A document lost in a restore is written again as it was: its own number, and its id when it is known. */
     again?: { id?: string; number: number; lostEffectId: string };
 }
@@ -248,11 +260,11 @@ interface WriteInput {
 function numberAgain(prefix: string, number: number) {
     const documentNumber = formatDocumentNumber(prefix, number);
     if (!documentNumber) throw new ConflictError('The series has no ten-digit number left.', { reason: 'ERP_SERIES_EXHAUSTED' });
-    return { number, documentNumber };
+    return { prefix, number, documentNumber };
 }
 
 /** What a document says: hashed, rendered and frozen. */
-function contentOf(w: Omit<WriteInput, 'commandId' | 'commandHash' | 'series' | 'again'>, documentNumber: string | null): SalesContent {
+function contentOf(w: Omit<WriteInput, 'commandId' | 'commandHash' | 'series' | 'rehearsal' | 'again'>, documentNumber: string | null): SalesContent {
     return {
         kind: w.kind, advance: w.advance, documentNumber, relatesToNumber: w.relatesTo?.documentNumber ?? null,
         noteReason: w.noteReason, taxPointDay: w.taxPointDay, issueDay: w.issueDay, dueDay: w.dueDay, currency: w.currency, seller: {
@@ -269,18 +281,18 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, w: WriteInput): 
         channel: w.channel, kind: w.kind, outletRef: w.outletRef, buyerCountry: w.buyer.countryCode,
         receiptChannelsActive: ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE,
     });
-    const numbered = hold ? null : w.again ? numberAgain(w.series.prefix, w.again.number) : await giveNumber(db, ctx, w.bookId, w.series.prefix, w.series.nextNumber);
+    const numbered = hold ? null : w.again ? numberAgain(w.series.prefix, w.again.number) : await giveNumber(db, ctx, w.bookId, w.series, w.rehearsal);
     const content = contentOf(w, numbered?.documentNumber ?? null);
     const row = await db.erpSalesDocument.create({
         data: {
             ...(w.again?.id ? { id: w.again.id } : {}), tenantId: ctx.tenantId, bookId: w.bookId, kind: w.kind, status: hold ? 'HELD' : 'ISSUED', advance: w.advance,
             routedSourceId: w.routedSourceId, relatesToDocumentId: w.relatesTo?.id ?? null, noteReason: w.noteReason,
-            seriesPrefix: numbered ? w.series.prefix : null, number: numbered?.number ?? null, documentNumber: numbered?.documentNumber ?? null,
+            seriesPrefix: numbered?.prefix ?? null, number: numbered?.number ?? null, documentNumber: numbered?.documentNumber ?? null,
             taxPointDay: dayAsDate(w.taxPointDay), issueDay: dayAsDate(w.issueDay), dueDay: w.dueDay ? dayAsDate(w.dueDay) : null, currency: w.currency, customerId: w.customerId,
             sellerJson: content.seller as unknown as Prisma.InputJsonValue, buyerJson: w.buyer as unknown as Prisma.InputJsonValue, linesJson: w.lines as unknown as Prisma.InputJsonValue,
             netMinor: priced.netMinor, vatMinor: priced.vatMinor, grossMinor: priced.grossMinor, vatRegistered: w.vatRegistered,
             paymentChannel: w.channel, fiscalTreatment: fiscalTreatmentOf(w.channel, w.kind), outletRef: w.outletRef, holdCode: hold,
-            contentHash: salesContentHash(content), artifactSha256: numbered ? renderedSha256(renderSalesDocument(content)) : null,
+            contentHash: salesContentHash(content), artifactSha256: numbered ? renderedSha256(renderSalesDocument(content, w.rehearsal)) : null,
             commandId: w.commandId, commandHash: w.commandHash, createdByUserId: ctx.userId as string, issuedAt: hold ? null : new Date(),
         },
         select: documentSelect,
@@ -409,10 +421,11 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
         assertVatFits(lines, vatRegistered);
         await assertNoLostEffectInTx(db, ctx.tenantId, { bookId: binding.bookId, sourceReference: binding.sourceRef, kind: 'SALES_DOCUMENT' });
         const buyer = await readBuyer(db, ctx, input.customerId, documentDay);
+        const { rehearsal } = await assertErpEffectsOpenInTx(db, ctx, { bookId: binding.bookId, domain: 'SALES', act: 'ISSUE' });
         const row = await writeDocument(db, ctx, {
             bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
             taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
-            lines, vatRegistered, channel, outletRef, commandId, commandHash, series,
+            lines, vatRegistered, channel, outletRef, commandId, commandHash, series, rehearsal,
         });
         return { row, replayed: false };
     });
@@ -496,11 +509,12 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
                 throw new ConflictError('A credit note credits more than is left on the invoice.', { reason: 'ERP_SALES_CREDIT_EXCEEDS', vatRatesBp: over });
             }
         }
+        const { rehearsal } = await assertErpEffectsOpenInTx(db, ctx, { bookId: fresh.bookId, domain: 'SALES', act: 'ISSUE' });
         const row = await writeDocument(db, ctx, {
             bookId: fresh.bookId, kind: input.kind, advance: false, routedSourceId: null,
             relatesTo: { id: fresh.id, documentNumber: fresh.documentNumber }, noteReason: input.noteReason,
             taxPointDay: input.taxPointDay, issueDay: input.issueDay, dueDay, currency: fresh.currency, customerId: fresh.customerId,
-            buyer: fresh.buyerJson as unknown as FrozenBuyer, seller, lines, vatRegistered, channel, outletRef, commandId, commandHash, series,
+            buyer: fresh.buyerJson as unknown as FrozenBuyer, seller, lines, vatRegistered, channel, outletRef, commandId, commandHash, series, rehearsal,
         });
         return { row, replayed: false };
     });
@@ -556,6 +570,7 @@ export async function voidErpSalesDocument(
         if (reported) {
             throw new ConflictError('A VAT return reports this document. Correct it by a note.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: fresh.bookId, domain: 'SALES', act: 'ISSUE' });
         const moved = await db.erpSalesDocument.updateMany({
             where: { id: fresh.id, tenantId: ctx.tenantId, status: 'ISSUED', version: fresh.version },
             data: { status: 'VOIDED', voidCode: input.voidCode, voidedByUserId: ctx.userId ?? null, voidedAt: new Date(), version: fresh.version + 1 },
@@ -626,7 +641,7 @@ export async function renderErpSalesDocument(ctx: RequestContext, documentId: st
             seller: d.sellerJson as unknown as FrozenSeller, buyer: d.buyerJson as unknown as FrozenBuyer, lines: d.linesJson as unknown as SaleLine[], vatRegistered: d.vatRegistered,
             paymentChannel: d.paymentChannel,
         };
-        const text = renderSalesDocument(content);
+        const text = renderSalesDocument(content, await isErpRehearsalInTx(db, ctx.tenantId));
         const sha256 = renderedSha256(text);
         if (sha256 !== d.artifactSha256 || salesContentHash(content) !== d.contentHash) {
             throw new ConflictError('This document no longer renders as it was issued.', { reason: 'ERP_SALES_ARTIFACT_ALTERED' });

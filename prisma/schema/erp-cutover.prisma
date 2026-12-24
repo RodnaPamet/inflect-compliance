@@ -396,7 +396,8 @@ model ErpNumberFloor {
   id          String   @id @default(cuid())
   tenantId    String
   bookId      String
-  floorNumber Int
+  /// Whole (CHECK), and up to ten digits, as `ErpSalesDocument.number` is.
+  floorNumber Float
   floorCause  String
   /// The cutover or the restore hold that set it.
   causeId     String
@@ -418,7 +419,7 @@ model ErpLostEffect {
   effectReference   String
   /// The source document or batch that asked for it.
   sourceReference   String?
-  documentNumber    Int?
+  documentNumber    Float?
   happenedOn        DateTime  @db.Date
   effectState       String    @default("OPEN")
   settledCode       String?
