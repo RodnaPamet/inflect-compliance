@@ -18,12 +18,11 @@
  * sees nothing.
  */
 import { randomUUID } from 'crypto';
-// pdf-parse's index runs a self-test on import; the library entry does not.
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { readPdf } from '../helpers/read-pdf';
 import { hashForLookup } from '@/lib/security/encryption';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { resolveTenantContext } from '@/lib/tenant-context';
@@ -442,7 +441,7 @@ describe('fulfilment and its delivery notes', () => {
         }));
         expect(bg.note).toMatchObject({ noteNumber: 2, locale: 'bg' });
         // What a person typed is printed as plain text, never as markup.
-        const bgText = (await pdfParse(new Uint8Array((await getCrmDeliveryNoteDocument(warehouse, bg.note.id)).bytes) as unknown as Buffer, { max: 10 })).text;
+        const bgText = (await readPdf((await getCrmDeliveryNoteDocument(warehouse, bg.note.id)).bytes, { max: 10 })).text;
         expect(bgText).toContain('Спиди');
         expect(bgText).toContain('Склад Север');
         expect(bgText).not.toMatch(/<\/?[bi]>/);

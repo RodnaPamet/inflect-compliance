@@ -21,7 +21,6 @@ import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import sharp from 'sharp';
 import * as Y from 'yjs';
 
@@ -68,6 +67,7 @@ import { ELECTRICAL_RECORDS, IMAGE, IMAGE_ASSET } from '../fixtures/pm-canvas/re
 import { prismaTestClient } from '../helpers/db';
 import { makeChecklistWorld, type ChecklistWorld } from '../helpers/pm-checklist-world';
 import { LocalClamd } from '../helpers/pm-files-clamd';
+import { readPdf } from '../helpers/read-pdf';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -252,7 +252,7 @@ describeFn("an electrical design's documentation pack", () => {
 
             const [row] = await pdfsOf(id);
             const bytes = fs.readFileSync(path.join(ROOT, 'store', row!.storedFile.storageKey!));
-            const text = (await pdfParse(bytes)).text.replace(/\s+/g, '');
+            const text = (await readPdf(bytes)).text.replace(/\s+/g, '');
             expect(['Single-linediagram', 'INV1datasheet.txt', 'roof.png', 'INV1'].filter((x) => !text.includes(x))).toEqual([]);
             expect(bytes.toString('latin1')).toMatch(/\/Subtype\s*\/Image/);
 

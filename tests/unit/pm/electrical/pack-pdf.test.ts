@@ -10,7 +10,6 @@
  *     hashes, the underlay not drawn named, and what the pack does not hold;
  *   - stored text drawn inert, with no link and no script, in English and Bulgarian.
  */
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import sharp from 'sharp';
 
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
@@ -23,6 +22,7 @@ import { packPdfWords, renderElectricalPackPdf, type ElectricalPackPdfInput } fr
 import { TITLE_BLOCK_FIELDS } from '@/lib/pm/electrical/spec';
 
 import { DOCUMENT, ELECTRICAL_RECORDS, IMAGE, IMAGE_ASSET, MULTI_LINE_RECORDS, PAGE } from '../../../fixtures/pm-canvas/records';
+import { readPdf } from '../../../helpers/read-pdf';
 
 const PLANTED = 'Покрив <script>alert(1)</script> [x](javascript:alert(1))\u0000\u202Eevil\u202C';
 const HASH = 'c'.repeat(64);
@@ -67,7 +67,7 @@ async function render(locale: 'en' | 'bg', over: Partial<ElectricalPackPdfInput>
             return text;
         },
     };
-    await pdfParse(bytes, { max: 0, ...eachPage });
+    await readPdf(bytes, { max: 0, ...eachPage });
     return { raw: bytes.toString('latin1'), pages, text: pages.join('\n') };
 }
 
