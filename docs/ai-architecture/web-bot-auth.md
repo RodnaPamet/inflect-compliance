@@ -30,7 +30,7 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 ```mermaid
 flowchart LR
   P0{{"Phase 0 · read and decide<br/>D-L1-5, D-L1-6, D-L1-7<br/>monitor on safeFetch: landed<br/>refused vs unreachable"}}:::gate
-  P1["Phase 1 · key and directory<br/>one deployment Ed25519 key<br/>signed JWKS at .well-known: landed<br/>validator as a CI job open"]:::todo
+  P1["Phase 1 · key and directory<br/>one deployment Ed25519 key<br/>signed JWKS at .well-known<br/>Cloudflare's validator, weekly"]:::done
   P2["Phase 2 · sign the monitor<br/>one bot seam, honest UA<br/>bot page, robots.txt: landed<br/>registration and measurement open"]:::todo
   REG["Operator registers<br/>Cloudflare Verified Bots<br/>method: Request Signature"]:::gate
   P3["Phase 3 · verify at the door<br/>trust center labels signed agents<br/>never authorization"]:::done
@@ -157,7 +157,7 @@ opposite rule, for the opposite reason (D-L1-5).
 ### What reaches Inflect's own door
 
 - **The anonymous public surfaces** are the trust center page `/trust/<slug>`
-  (edge rate limit `trust:<slug>` per IP through `checkApiReadRateLimit`,
+  (edge rate limit `trust` per IP through `checkApiReadRateLimit`,
   applied before the public allow), the anonymous `/api/trust/…` endpoints,
   and `/robots.txt`.
 - **A signed request to the trust center is labelled, and nothing else
@@ -371,7 +371,7 @@ it left open is named on each line.
       so `src/middleware.ts` did not change. *(`content-digest` was added on
       2026-12-21: until then the proof covered the authority alone and
       Cloudflare's validator refused it.)*
-- [ ] 1.4 Conformance as a record (G11). **Landed:** the vector set
+- [x] 1.4 Conformance as a record (G11): the vector set
       `evals/web-bot-auth/vectors.json`: RFC 8037 A.3's thumbprint, RFC
       8032 TEST 1, and RFC 9421 B.2.6's signature base and signature,
       reproduced byte for byte, plus regression vectors of the served
@@ -384,8 +384,13 @@ it left open is named on each line.
       refuses the response as it was before `content-digest` was covered and
       one signed for another authority. A unit test recomputes the accepted
       bytes, so a change to what is served fails until the validator is run
-      again. **Open:** the validator as a standing CI job; it is a Rust crate,
-      so the job would build it with `cargo`.
+      again. Since 2026-12-22 the validator is also a standing check,
+      `.github/workflows/web-bot-auth-directory.yml`, weekly and by hand: it
+      judges the directory this code serves
+      (`scripts/web-bot-auth/validate-directory.ts`, which also writes the
+      record), judges the one production serves, and fails when Cloudflare has
+      published a newer validator than the pinned one. It is not a pull
+      request check, because the unit test already stops a change there.
 - [x] 1.5 The tenant-free assertion, for the directory: requests carrying
       different tenants' cookies, slugs, hosts and forwarded hosts get a
       byte-identical body, `Signature-Input` and `Signature`. The route
@@ -613,7 +618,7 @@ names the invariant), D-L1-7 (a label is never authorization).
 | What | How | Record |
 | --- | --- | --- |
 | Signing conformance | reference verifier accepts our requests; draft examples reproduce byte for byte | `evals/web-bot-auth/records/` (G11), gates Phase 2 |
-| Directory validity | Cloudflare's `http-signature-directory` validator over the served bytes, recomputed by a unit test; as a standing CI job, open (1.4) | same folder |
+| Directory validity | Cloudflare's `http-signature-directory` validator over the served bytes, recomputed by a unit test on every pull request; weekly by `web-bot-auth-directory.yml`, production's directory included | same folder |
 | Tenant-free identity | headers, signature base and directory identical across tenant contexts | CI |
 | Effect on the monitor | `REFUSED` share, 14 days after registration against the Phase 0 baseline | here, under 2.5 |
 | Inbound safety | zero fetches for unsigned requests; the negative vectors; private-address directory refused; a request signed by the reference library verifies | CI, over `evals/web-bot-auth/vectors.json` |

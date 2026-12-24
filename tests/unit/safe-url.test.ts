@@ -1,7 +1,7 @@
 /**
  * Safe-URL util contract.
  */
-import { isSafeHref, normaliseHref, EXTERNAL_LINK_ATTRS } from '@/lib/security/safe-url';
+import { inAppOrWebHref, isSafeHref, normaliseHref, EXTERNAL_LINK_ATTRS } from '@/lib/security/safe-url';
 
 describe('isSafeHref', () => {
     it.each([
@@ -61,4 +61,16 @@ describe('EXTERNAL_LINK_ATTRS', () => {
             rel: 'noopener noreferrer',
         });
     });
+});
+
+describe('inAppOrWebHref', () => {
+    it.each([
+        ['/t/acme/risks', '/t/acme/risks'],
+        ['  https://acme.com/a  ', 'https://acme.com/a'],
+        ['HTTP://acme.com', 'HTTP://acme.com'],
+    ])('accepts %s', (raw, href) => expect(inAppOrWebHref(raw)).toBe(href));
+
+    it.each([null, undefined, '', '   ', 'javascript:void(0)', 'java\nscript:void(0)', 'mailto:a@example.test',
+        '//example.com', '/\\example.com', '/\t/example.com', 'https://', 'risks/r1'])(
+        'refuses %s', (raw) => expect(inAppOrWebHref(raw)).toBeNull());
 });

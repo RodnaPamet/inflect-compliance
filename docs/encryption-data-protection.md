@@ -48,10 +48,10 @@
 
 | Variable | Purpose | Generation | Required? |
 |---|---|---|---|
-| `DATA_ENCRYPTION_KEY` | Master key for AES-256-GCM + HMAC | `openssl rand -base64 48` | **Yes** in production. Boot exits 1 if missing, too short (<32 chars), or equal to the dev fallback. |
+| `DATA_ENCRYPTION_KEY` | Master key for AES-256-GCM + HMAC | `openssl rand -base64 48` | **Yes** in production. Boot exits 1 if missing, too short (<32 chars), equal to the dev fallback, or still a template's placeholder. |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Decrypt fallback during master-KEK rotation | `openssl rand -base64 48` | Optional. Set ONLY during a rotation; remove once the rotation job reports zero remaining v1 rows under the previous key. |
 | `LOOKUP_HASH_KEY` | Material for the HMAC lookup hashes (`hashForLookup`: `emailHash`, `emailAtLinkTimeHash`) | Set to the CURRENT `DATA_ENCRYPTION_KEY` value | Optional; unset falls back to the master key's material, so upgrading moves no hash. Required before a master-KEK rotation: a lookup hash is an index with no previous-key fallback, so rotating it broke every email sign-in (#5071). A production boot with `DATA_ENCRYPTION_KEY_PREVIOUS` set and this unset refuses to start. |
-| `DERIVED_SUBKEY_KEY` | Material for the HKDF subkeys that are not encryption keys (`deriveSubkey`: the audit sampling seeds, the assistant's answer seal, the MCP exchanged-token signing key) | Set to the CURRENT `DATA_ENCRYPTION_KEY` value | Optional, with the same fallback and the same boot refusal mid-rotation (#5500). A sibling of `LOOKUP_HASH_KEY`, not the same setting. See [Epic B](./epic-b-encryption.md) |
+| `DERIVED_SUBKEY_KEY` | Material for the HKDF subkeys that are not encryption keys (`deriveSubkey`: the audit sampling seeds, the assistant's answer seal, the MCP exchanged-token signing key, the PM public intake form token) | Set to the CURRENT `DATA_ENCRYPTION_KEY` value | Optional, with the same fallback and the same boot refusal mid-rotation (#5500). A sibling of `LOOKUP_HASH_KEY`, not the same setting. See [Epic B](./epic-b-encryption.md) |
 
 > [!CAUTION]
 > Losing `DATA_ENCRYPTION_KEY` means **permanent data loss** for all encrypted columns.
@@ -62,7 +62,7 @@
 > start a production process without a valid key:
 >
 > 1. **Zod schema** (`src/env.ts`) — module-load validation rejects
->    missing, too-short, and dev-fallback values when `NODE_ENV=production`.
+>    missing, too-short, dev-fallback and template-placeholder values when `NODE_ENV=production`.
 > 2. **Startup hook** — Next.js (`src/instrumentation.ts`), BullMQ worker
 >    (`scripts/worker.ts`), and the deploy-time scheduler
 >    (`scripts/scheduler.ts`) all run the same check + the web tier
@@ -240,7 +240,7 @@ docker compose -f docker-compose.prod.yml exec app \
 
 | Key | Rotation procedure |
 |---|---|
-| `DATA_ENCRYPTION_KEY` | 0. If `LOOKUP_HASH_KEY` and `DERIVED_SUBKEY_KEY` are not set, set both to the CURRENT `DATA_ENCRYPTION_KEY` value and restart first. 1. Set `DATA_ENCRYPTION_KEY_PREVIOUS` to the outgoing key and `DATA_ENCRYPTION_KEY` to the new one, then deploy; `decryptField` falls back to the previous key, so every existing value still reads. 2. For each tenant, `POST /api/t/{slug}/admin/key-rotation`, which enqueues the `key-rotation` job: it re-wraps the tenant's DEK under the new key and re-encrypts any remaining `v1:` values, including the four tenant-scoped models' PII `*Encrypted` columns. `User` and `Account` carry no `tenantId`, so their PII columns are re-encrypted by `scripts/rotate-global-pii.ts` (dry run by default) (#5505). 3. Remove `DATA_ENCRYPTION_KEY_PREVIOUS` only once every tenant reports zero `v1:` values under the old key and the global PII script reports none. `scripts/backfill-encryption.ts` is not a rotation tool (#5244): it only fills empty `*Encrypted` columns and skips any value already encrypted, so it re-encrypts nothing. |
+| `DATA_ENCRYPTION_KEY` | 0. If `LOOKUP_HASH_KEY` and `DERIVED_SUBKEY_KEY` are not set, set both to the CURRENT `DATA_ENCRYPTION_KEY` value and restart first. 1. Set `DATA_ENCRYPTION_KEY_PREVIOUS` to the outgoing key and `DATA_ENCRYPTION_KEY` to the new one, then deploy; `decryptField` falls back to the previous key, so every existing value still reads. 2. For each tenant, `POST /api/t/{slug}/admin/key-rotation`, which enqueues the `key-rotation` job: it re-wraps the tenant's DEKs under the new key (the previous one too, while a DEK rotation is open) and re-encrypts any remaining `v1:` values, including the four tenant-scoped models' PII `*Encrypted` columns. `User` and `Account` carry no `tenantId`, so their PII columns are re-encrypted by `scripts/rotate-global-pii.ts` (dry run by default) (#5505), which also covers the encrypted text of the tables every tenant shares. 3. Remove `DATA_ENCRYPTION_KEY_PREVIOUS` only once every tenant, deleted and purged ones included, reports zero `v1:` values under the old key and the global script reports none. `scripts/backfill-encryption.ts` is not a rotation tool (#5244): it only fills empty `*Encrypted` columns and skips any value already encrypted, so it re-encrypts nothing. |
 | `AUTH_SECRET` | Set new value — existing sessions are invalidated |
 | `POSTGRES_PASSWORD` | Update in both Docker env and `.env.production` |
 
@@ -310,6 +310,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes` and `PageSearchVector.lexemes`, the stems of an encrypted PM description, page or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -441,7 +442,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values.
 2. During rotation, new writes use the new key and existing values still read: `decryptField` tries the primary key and falls back to `DATA_ENCRYPTION_KEY_PREVIOUS`. Removing that variable before every tenant has been swept is what makes values unreadable, not the rotation itself. `v2:` values are wrapped under the tenant DEK and are untouched by a master-key rotation.
-3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
+3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. It also ends every authenticator-app enrolment: the stored TOTP secrets are encrypted under a key derived from it, with no previous-key fallback (`src/lib/security/totp-crypto.ts`), so each enrolment has to be removed and set up again before its owner can pass the code step. An admin who is not waiting on a code themselves can remove one; otherwise the operator deletes the `UserMfaEnrollment` rows. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
 
 ### Rows written before a column was encrypted
 
@@ -450,7 +451,7 @@ Adding a column to `ENCRYPTED_FIELDS` encrypts every write from then on, and not
 `AuditPackItem.snapshotJson` is the column this applies to today. It was added in #5150, and audit packs frozen before that hold test-run notes, finding summaries and the executor's email in plaintext. The daily `audit-pack-snapshot-encryption` job (02:23 UTC, #5455) encrypts them:
 
 - **Under each tenant's own DEK** (`v2:`), the envelope the middleware writes. A tenant with no DEK gets one first, as it would on its first application write.
-- **Never across a DEK rotation.** A tenant with `previousEncryptedDek` set is skipped (`ROTATION_IN_FLIGHT`). Each batch takes `FOR SHARE` on the tenant row and checks that the key it read is still current, so a rotation that starts waits for the batch and then re-encrypts its rows with everything else (`KEY_CHANGED` stops the tenant for the night).
+- **Never across a DEK rotation.** A tenant with `previousEncryptedDek` set is skipped (`ROTATION_IN_FLIGHT`) and taken up on a later night: the previous DEK stays on the row for at least a day after a rotation. Each batch takes `FOR SHARE` on the tenant row and checks that the key it read is still current, so a rotation that starts waits for the batch and then re-encrypts its rows with everything else (`KEY_CHANGED` stops the tenant for the night).
 - **Verified and conditional.** Each ciphertext is decrypted again before it is written, and the UPDATE only lands if the row still holds the value that was read.
 - **Counted, not assumed.** Each run logs the column's plaintext, `v2:`, `v1:`, empty and total counts before and after, and the metric `security.audit_pack_snapshot_encryption.pass` records each tenant's outcome. A run that found no plaintext is recorded as `no_plaintext`, and one over an empty table as `empty_table`, so neither reads as a pass that did work.
 
@@ -473,3 +474,38 @@ This document is the *technical* side of data protection (how data is
 encrypted). The *who-touches-it* side — the external services that
 process data and the data each receives — is inventoried in
 [`docs/sub-processors.md`](./sub-processors.md).
+
+### The PM module's search vectors: a plaintext derivative of encrypted text
+
+A PM work item's description and its comments are ciphertext at rest under the
+tenant's DEK (`WorkItem.description`, `PmComment.body`). Beside them,
+`SearchVector.lexemes` holds what a full-text search needs: the text's words,
+stemmed, and where each stood. **That column is not encrypted** (Islestone
+module A11; Islestone's owner decision 124), because Postgres cannot match a
+word it cannot read.
+
+- **It says much of what the text says.** Word order can be rebuilt from the
+  positions, so the column is business content, the same class as its source.
+  Mention tokens are taken out first, so no person's id becomes a word.
+- **It is held only in Postgres and its backups**, never logged; the plain text
+  reaches Postgres as a bind parameter of the statement that writes the vector.
+- **It has one writer**, `SearchVectorRepository`, in the transaction that
+  writes the encrypted text (`tests/guards/pm-search-vector-write-seam.test.ts`),
+  and one nightly job, `pm-search-index-rebuild`, that writes what is missing.
+- **It follows its source.** A cleared description's and a deleted comment's
+  row goes in the same transaction. A deleted work item keeps its rows, which no
+  search returns, so a restore finds them. The purge of an item, a comment or a
+  tenant takes them by cascade.
+- **A key rotation leaves it alone**, the tenant's or the master key's: it holds
+  no ciphertext, so there is nothing to re-encrypt and nothing to rebuild.
+- **It is tenant-isolated twice.** The table has the module's row-level
+  security; the search reads it through functions that filter the workspace,
+  the module and the reader's projects themselves
+  (`docs/rls-tenant-isolation.md`, "The PM search functions: a named
+  exception").
+
+`PageSearchVector.lexemes` holds the same of a page's body
+(`PageContent.plainText`) and of its comments (`PmComment.body`), by Islestone's
+owner decision 347, under the same rules (A11d): one writer,
+`PageSearchVectorRepository`, called by the collaboration server's store path
+and by the page comment usecases. A page's versions are never indexed.

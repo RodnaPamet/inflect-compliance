@@ -47,6 +47,7 @@ import {
     type ExternalAiAcknowledgement,
 } from '@/lib/agentic/external-residency-gate';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
+import { hasReadPersonalData } from '@/lib/mcp/personal-reads';
 import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import {
@@ -341,6 +342,11 @@ interface ProducedBy {
      */
     readonly tokensIn: number | null;
     readonly tokensOut: number | null;
+    /**
+     * Did this turn read a person's own data (`lib/mcp/personal-reads.ts`)? It
+     * decides who may read the answer on the decision log.
+     */
+    readonly readPersonalData: boolean;
 }
 
 async function runGoverned(
@@ -491,6 +497,10 @@ async function runGoverned(
                 // carry it as "awaiting review" for ever (#4896, owner decision
                 // 2026-11-01).
                 humanOutcome: 'AUTONOMOUS',
+                // An earlier turn may have read a module's record, and nothing
+                // sent back with it says so; an answer can repeat it.
+                readPersonalData:
+                    by.readPersonalData || (history.length > 0 && (ctx.heldModules?.length ?? 0) > 0),
             }),
         );
     } catch (err) {
@@ -596,6 +606,8 @@ const DETERMINISTIC: ProducedBy = {
     // Zero, not null: a path that calls no model is KNOWN to have cost nothing.
     tokensIn: 0,
     tokensOut: 0,
+    // It reads counts, never a record's own words.
+    readPersonalData: false,
 };
 
 /**
@@ -898,6 +910,7 @@ async function answerFromToolLoop(
                 toolCalls: result.calls.length,
                 tokensIn: result.tokensIn,
                 tokensOut: result.tokensOut,
+                readPersonalData: hasReadPersonalData(inv),
             },
         };
     }
@@ -914,6 +927,7 @@ async function answerFromToolLoop(
             toolCalls: result.calls.length,
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
+            readPersonalData: hasReadPersonalData(inv),
         },
     };
 }

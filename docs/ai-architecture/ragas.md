@@ -178,9 +178,9 @@ committed record, and decides:
 | `DAY_SPENT` | it is Sunday, or a Ragas run was already started today (UTC) | nothing: the next weekly run measures it |
 | `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
-**It starts no run.** A run outside Sunday costs about USD 4.70, so a person
-starts each one, or closes the issue and leaves the key to the weekly run; a
-key has one issue, open or closed, so nobody is asked again. The workflow may
+**It starts no run** (D-EV-13, 2026-12-22: ask each time). A run outside
+Sunday costs about USD 4.70, so a person starts each one, or closes the issue
+and leaves the key to the weekly run; a key has one issue, open or closed, so nobody is asked again. The workflow may
 read the past runs and write an issue, and cannot dispatch anything. The run a
 person starts carries the key in its title and is the weekly run in every
 other respect: the same USD 10.00 share through the same proxy, and the same
@@ -308,7 +308,12 @@ shape so the mount gate can consume it.
       library (a reviewed fixture, written by the seed) and draw questionnaire
       cases from it, and reconcile with the 200-pair set
       [`nemotron-retriever.md`](./nemotron-retriever.md) Phase 0.4 authors —
-      one seed set for both roadmaps, not two that drift.
+      one seed set for both roadmaps, not two that drift. Since 2026-12-24
+      this step is also what opens two sources to search: controls and saved
+      questionnaire answers are indexed ([`weaviate.md`](./weaviate.md) 2.5),
+      and `search_knowledge` reads a source only when the record that opened
+      its gate names it (`corpusSources`) and its set asks about it. So the set
+      needs control cases as well as questionnaire cases.
 - [x] 0.6 Align the record with the pgvector store and the shared spend cap
       (from the 2026-11-11 knowledge re-plan): the store is dense-only, so
       `alpha` leaves the retriever revision and `dimensions` and

@@ -27,6 +27,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
+import { canReadFindings } from '../policies/finding.policies';
 import type { RequestContext } from '../types';
 
 /** How far ahead "due soon" looks (decision 84). */
@@ -112,7 +113,7 @@ export async function getAuditDashboard(
 ): Promise<AuditDashboard> {
     assertCanReadEvidenceRequests(ctx);
     const seeDrafts = mayDoAuditFieldwork(ctx);
-    const readsFindings = ctx.permissions.canRead === true;
+    const readsFindings = canReadFindings(ctx);
     const now = options.now ?? new Date();
 
     return runInTenantContext(ctx, async (db) => {

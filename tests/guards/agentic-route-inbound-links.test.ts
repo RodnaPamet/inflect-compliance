@@ -259,6 +259,12 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Microsoft Agent 365" section of Admin → AI features, which renders
     // nothing for a workspace with no Agent 365 connection.
     't/[tenantSlug]/admin/agent-365-telemetry/route.ts',
+    // Inflect Business P12.3c (U25) — agents by module: per module the
+    // workspace holds, its agent tools, the agents granted one, the module
+    // tool calls and proposals of the last 30 days. Counts only, `admin.view`,
+    // a Platform read. Read by the "Agents by module" section of Admin → AI
+    // features, beside the engine choice.
+    't/[tenantSlug]/admin/module-agent-usage/route.ts',
     // Agent 365 Step 5a — a member's own Microsoft sign-in for Work IQ, held
     // for their next run: status, start and disconnect, a person only. Read
     // by the Work IQ section inside the agent page's Agent 365 card, which
@@ -334,6 +340,8 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Agent Pay 2.4 — the agent's signing key directory, on the same card.
+    't/[tenantSlug]/admin/agents/[agentId]/signing-directory/route.ts',
     // #4629 — "Use for Ask" on the agent's page designates or clears the agent
     // that answers questions on Ask, under the register key.
     't/[tenantSlug]/admin/agents/[agentId]/interactive/route.ts',
@@ -343,6 +351,10 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12) — the same page's dialog: preview a list of
+    // facts for one agent, then add it, under `agent_memory.manage`.
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/route.ts',
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // #4143 (Claude agents 1a) — agent profiles: what an agent should do,
     // approved by a second person. API-only and behind AGENT_PROFILES until the
     // builder page lands in Step 1b, which links them; no engine runs a profile

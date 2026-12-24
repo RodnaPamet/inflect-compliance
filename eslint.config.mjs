@@ -754,13 +754,14 @@ const config = [
         // the failure. A new one has to make the same choice.
         //
         // The rule is TYPE-AWARE, so this block gives its files a TypeScript
-        // program (`projectService`). Do not try it with `eslint --rule`: that
-        // cannot load type information, exits 2 with a plugin error and
-        // reports nothing, which reads like a clean pass.
+        // program: `src/` and what it imports, without the tests, which cost
+        // the lint its memory (tsconfig.lint.json). Do not try the rule with
+        // `eslint --rule`: that cannot load type information, exits 2 with a
+        // plugin error and reports nothing, which reads like a clean pass.
         files: ['src/**/*.ts', 'src/**/*.tsx'],
         languageOptions: {
             parserOptions: {
-                projectService: true,
+                project: './tsconfig.lint.json',
                 tsconfigRootDir: import.meta.dirname,
             },
         },

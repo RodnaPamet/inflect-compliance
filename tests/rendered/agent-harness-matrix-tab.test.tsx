@@ -179,6 +179,7 @@ const NO_KEYS: HarnessScannerKeysView = {
 const renderHarness = (v: HarnessMatrixView, scannerKeys: HarnessScannerKeysView = NO_KEYS) =>
     render(
         <ReportsClient
+            canReadMemories={false}
             tab="harness"
             tenantSlug="acme"
             harness={v}

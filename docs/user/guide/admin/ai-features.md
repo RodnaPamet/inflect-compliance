@@ -86,7 +86,7 @@ For an Owner, a checklist follows: **{{ui:admin.agentEngines.wiringHeading}}**, 
 
 ### {{ui:admin.agentOversight.heading}}
 
-{{ui:admin.agentOversight.intro}} Six switches, in three groups, each showing **{{ui:admin.agentOversight.on}}** or **{{ui:admin.agentOversight.off}}** with a button to change it.
+{{ui:admin.agentOversight.intro}} Six switches, in three groups, each showing **{{ui:admin.agentOversight.on}}** or **{{ui:admin.agentOversight.off}}** with a button to change it, and one setting for how long replaced memories are kept.
 
 **{{ui:admin.agentOversight.groupApprovals}}**
 
@@ -111,7 +111,11 @@ The Auditor switches only add readers: people who manage the agent register read
 | --- | --- | --- |
 | {{ui:admin.agentOversight.setting.agentMemoryEnabled.name}} | {{ui:admin.agentOversight.setting.agentMemoryEnabled.description}} | {{ui:admin.agentOversight.off}} |
 
-Each agent's own memory settings are chosen on its [behaviour](../manage/agent-detail.md#write-its-behaviour), and this switch can only take memory away from them.
+Each agent's own memory settings are chosen on its [behaviour](../manage/agent-detail.md#write-its-behaviour), and this switch can only take memory away from them. Turning it off deletes nothing.
+
+**{{ui:admin.agentOversight.setting.agentMemoryReplacedKeepDays.name}}** sets how long a memory is kept after a newer one replaces it: **{{ui:admin.agentOversight.keepDaysNextSweep}}**, which is where it starts, or 7, 30 or 90 days. Agents stop using a replaced memory at once, whatever this says; the setting only decides when the daily clean-up (the sweep) deletes it. Expired memories are always deleted at the next one.
+
+[{{ui:agents.memory.title}}](../manage/agent-memory.md) shows what each agent remembers, and is where memories are deleted.
 
 ## What you can do
 
@@ -130,6 +134,8 @@ Select **{{ui:admin.aiResidency.externalLabel}}** or **{{ui:admin.aiResidency.lo
 ### Change an agent oversight switch
 
 Click **{{ui:admin.agentOversight.turnOff}}** or **{{ui:admin.agentOversight.turnOn}}** beside it. The change is saved at once and recorded in the workspace's audit log. Each button changes only its own switch. An API key or an agent cannot change these, only an Owner signed in.
+
+For **{{ui:admin.agentOversight.setting.agentMemoryReplacedKeepDays.name}}**, click the time you want. It is saved and recorded the same way.
 
 ### Turn the {{ui:admin.managedAgentsSwitch.heading}} on or off
 
@@ -161,6 +167,7 @@ Select an engine. A dialog asks you to confirm, and explains what changes: runs 
 
 ## Related
 
+- [{{ui:agents.memory.title}}](../manage/agent-memory.md), what agents remember between runs.
 - [{{ui:admin.nav.modules}}](modules.md), the other switch for what the workspace has.
 - [{{ui:admin.security.title}}](security.md), for the workspace's other security settings.
 - [{{ui:admin.auditLog}}](audit-log.md), where every change on this page is recorded.

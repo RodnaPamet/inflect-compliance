@@ -1,7 +1,8 @@
 /**
  * The PM board's pure model (Islestone module A3c; Islestone's
- * `board/board-model.ts`, same licensor, cut to A2's fields: no cycle,
- * milestone, waiting-on or custom-field lanes until their areas arrive).
+ * `board/board-model.ts`, same licensor, cut to A2's fields; cycle lanes
+ * since A6c, milestone lanes since A7b, waiting-on lanes since A10a,
+ * custom-field lanes since A5c3).
  * Columns for a scope, lanes for a grouping, a drop's placement between
  * neighbours, and the keyboard's moves. No React and no DOM, so every rule
  * here is unit-tested (`tests/unit/pm/board-model.test.ts`).
@@ -16,7 +17,9 @@
  *     filtering). A row with several labels sits in the lane of its first
  *     label in the workspace's label order. Moving a card to another lane
  *     changes that field for assignee, priority and type; label and project
- *     lanes are fixed.
+ *     lanes are fixed. A project's page also groups by a laneable custom
+ *     field (`cf:<id>`, A5c3): a select, a person or a checkbox takes the
+ *     lane's value on a drop; a multi-select's lanes are fixed, as labels'.
  *   - **Placement.** A drop at an index sends the neighbour above
  *     (`afterId`) or, at the top, the neighbour below (`beforeId`), and the
  *     client's optimistic `sortKey` between them (`keyBetween`); the server
@@ -25,19 +28,58 @@
  *     in another project is not sent.
  */
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
-import { WORKFLOW_STATE_CATEGORIES, type ViewState, type WorkflowStateCategory, type WorkItemRow } from '@/lib/pm/work-items/types';
+import { WORKFLOW_STATE_CATEGORIES, type ViewCustomField, type ViewState, type WorkflowStateCategory, type WorkItemRow } from '@/lib/pm/work-items/types';
+import { customFieldLaneKey } from '../fields/custom-field-format';
 
-export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project'] as const;
+export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone', 'waitingOn'] as const;
 
-export type LaneBy = (typeof LANE_BY_VALUES)[number];
+export type BuiltInLaneBy = (typeof LANE_BY_VALUES)[number];
 
-/** A stored lane name, read safely (anything else is no lanes). */
-export function laneByOf(value: string | null | undefined): LaneBy {
-    return (LANE_BY_VALUES as readonly string[]).includes(value ?? '') ? (value as LaneBy) : 'none';
+/** A built-in grouping, or a custom field's (`cf:<fieldId>`, A5c3). */
+export type LaneBy = BuiltInLaneBy | `cf:${string}`;
+
+/**
+ * Field types a board groups by: a select, a multi-select (by its first option
+ * in option order, as labels), a person, a checkbox.
+ */
+export function isLaneableField(type: string): boolean {
+    return type === 'SELECT' || type === 'MULTI_SELECT' || type === 'PERSON' || type === 'CHECKBOX';
 }
 
-/** Lanes whose value a drop may change. */
-export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type']);
+/** A drop between a field's lanes sets the value for every laneable type but the multi-select. */
+export function isMovableFieldLane(type: string): boolean {
+    return type === 'SELECT' || type === 'PERSON' || type === 'CHECKBOX';
+}
+
+/** `cf:<id>` → `<id>`, or null for a built-in grouping. */
+export function laneFieldId(laneBy: string): string | null {
+    return laneBy.startsWith('cf:') ? laneBy.slice(3) : null;
+}
+
+/**
+ * A stored lane name, read safely: a built-in grouping, or `cf:<id>` of a live
+ * laneable field among `fields` (the page's); anything else is no lanes.
+ */
+export function laneByOf(value: string | null | undefined, fields: readonly Pick<ViewCustomField, 'id' | 'type' | 'archived'>[] = []): LaneBy {
+    const v = value ?? '';
+    const fieldId = laneFieldId(v);
+    if (fieldId) return fields.some((f) => f.id === fieldId && !f.archived && isLaneableField(f.type)) ? (v as LaneBy) : 'none';
+    return (LANE_BY_VALUES as readonly string[]).includes(v) ? (v as LaneBy) : 'none';
+}
+
+/** Built-in lanes whose value a drop may change (a field's: `isMovableFieldLane`). */
+export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type', 'cycle', 'milestone', 'waitingOn']);
+
+/**
+ * Whether a drop across lanes may change the lane's value on this board: a
+ * milestone is one project's, so its lanes take drops only on a board of one
+ * project (A7b; Islestone's `laneMovableInScope`).
+ */
+export function laneMovableInScope(laneBy: LaneBy, scope: { projectId?: string }): boolean {
+    if (!MOVABLE_LANES.has(laneBy)) return false;
+    if (laneBy === 'milestone') return !!scope.projectId && /^[^,]+$/.test(scope.projectId.trim());
+    return true;
+}
 
 export interface BoardColumnDef {
     /** A state id, or a category for a cross-team board. */
@@ -86,11 +128,18 @@ export function targetStateId(
 
 export interface LaneContext {
     labelOrder: readonly string[];
+    /** The page's custom fields, for `cf:<id>` lanes. */
+    fields?: ReadonlyMap<string, Pick<ViewCustomField, 'type' | 'options'>>;
 }
 
 /** The lane a row sits in (`''` is "no value"). */
 export function laneKeyOf(row: WorkItemRow, laneBy: LaneBy, ctx: LaneContext): string {
-    switch (laneBy) {
+    const fieldId = laneFieldId(laneBy);
+    if (fieldId) {
+        const field = ctx.fields?.get(fieldId);
+        return field ? customFieldLaneKey(field, row.customFields?.[fieldId]) : '';
+    }
+    switch (laneBy as BuiltInLaneBy) {
         case 'none':
             return '';
         case 'assignee':
@@ -103,6 +152,12 @@ export function laneKeyOf(row: WorkItemRow, laneBy: LaneBy, ctx: LaneContext): s
             return row.projectId;
         case 'label':
             return ctx.labelOrder.find((id) => row.labelIds.includes(id)) ?? '';
+        case 'cycle':
+            return row.cycleId ?? '';
+        case 'milestone':
+            return row.milestoneId ?? '';
+        case 'waitingOn':
+            return row.waitingOnUserId ?? '';
     }
 }
 

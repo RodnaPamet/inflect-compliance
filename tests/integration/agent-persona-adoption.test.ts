@@ -240,6 +240,7 @@ describeFn('adopting a persona (real DB)', () => {
     ])('refuses %s, however much it may do', async (_name, over) => {
         const id = await agent();
         expect((await listPersonasForAgent(authorA(over), id)).blocked).toBe('ADOPTER_NOT_A_PERSON');
+        expect((await getAgentProfile(authorA(over), id)).personasOffered).toBe(false);
         expect(await refusalOf(adoptPersona(authorA(over), id, adopt))).toEqual({ reason: 'ADOPTER_NOT_A_PERSON', status: 403 });
         expect(await stateOf(id)).toMatchObject({ purpose: null, versions: 0 });
     });
@@ -256,6 +257,7 @@ describeFn('adopting a persona (real DB)', () => {
         await adoptPersona(authorA(), id, adopt);
         await prisma.aiSystem.updateMany({ where: { id: (await stateOf(id)).aiSystemId }, data: { purpose: null } });
         expect((await listPersonasForAgent(authorA(), id)).blocked).toBe('PROFILE_EXISTS');
+        expect((await getAgentProfile(authorA(), id)).personasOffered).toBe(false);
         expect(await refusalOf(adoptPersona(authorA(), id, adopt))).toEqual({ reason: 'PROFILE_EXISTS', status: 409 });
         expect(await stateOf(id)).toMatchObject({ purpose: null, versions: 1 });
     });
@@ -287,6 +289,7 @@ describeFn('adopting a persona (real DB)', () => {
     it('refuses a retired agent', async () => {
         const id = await agent({ status: 'RETIRED' });
         expect((await listPersonasForAgent(authorA(), id)).blocked).toBe('AGENT_RETIRED');
+        expect((await getAgentProfile(authorA(), id)).personasOffered).toBe(false);
         expect((await refusalOf(adoptPersona(authorA(), id, adopt))).reason).toBe('AGENT_RETIRED');
         expect(await stateOf(id)).toMatchObject({ purpose: null, versions: 0 });
     });
@@ -304,7 +307,12 @@ describeFn('adopting a persona (real DB)', () => {
         const id = await agent({ tools: [] });
         const options = await listPersonasForAgent(authorA(), id);
         expect(options.blocked).toBeNull();
+        expect((await getAgentProfile(authorA(), id)).personasOffered).toBe(true);
         expect(options.personas.map((p) => [p.key, p.version, p.ungrantedTools])).toEqual(AGENT_PERSONAS.map((p) => [p.key, p.version, [...p.toolNames]]));
+        // Document search is off in this deployment: said, because a grant would not change it.
+        expect(options.personas.map((p) => p.unavailableTools)).toEqual(
+            AGENT_PERSONAS.map((p) => ((p.toolNames as readonly string[]).includes('search_knowledge') ? ['search_knowledge'] : [])),
+        );
         // What the list offers, the route's body schema takes back.
         const taken = options.personas.map((p) => AdoptAgentPersonaSchema.safeParse({ personaKey: p.key, personaVersion: p.version, edited: p.input }).success);
         expect(taken).toEqual(AGENT_PERSONAS.map(() => true));
@@ -328,6 +336,7 @@ describeFn('adopting a persona (real DB)', () => {
         try {
             const refused = { reason: 'PERSONAS_NOT_AVAILABLE', status: 404 };
             expect(await refusalOf(listPersonasForAgent(authorA(), id))).toEqual(refused);
+            expect((await getAgentProfile(authorA(), id)).personasOffered).toBe(false);
             expect(await refusalOf(adoptPersona(authorA(), id, adopt))).toEqual(refused);
             expect(await stateOf(id)).toMatchObject({ purpose: null, versions: 0 });
 

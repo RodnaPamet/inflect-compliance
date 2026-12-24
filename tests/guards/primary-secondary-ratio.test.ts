@@ -721,7 +721,32 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // One primary is earned: "Start trial" in the trial dialog, its one commit.
 // The plan row's "Start trial" trigger is secondary, and switching a module
 // off ends in the shared confirm dialog's confirm button.
-const MAX_PRIMARY_COUNT = 235;
+// 2026-12-19 — Inflect Business P12.3a2 organization module seats: 235 -> 236.
+// One primary is earned: "Give seat" in the seat dialog, its one commit. The
+// module's "Seat" trigger and each seat's "Release" are secondary or ghost,
+// and releasing ends in the shared confirm dialog's confirm button.
+// 2026-12-19 — Inflect Business P12.3b new workspace review: 236 -> 237. One
+// primary is earned: "Open workspace" on the review shown after a workspace
+// is created by module, its one way on. The form it replaces on screen keeps
+// its own "Create workspace"; the two are never shown together.
+// 2026-12-22 — passkeys, the sign-in challenge: 237 -> 238. "Use a passkey" is
+// primary only for somebody with no authenticator app, for whom the code form
+// and its "Continue" are not drawn; beside the code form it is secondary. The
+// census counts both branches, and one primary is ever on screen. The MFA
+// page's passkey buttons are secondary and ghost.
+// 2026-12-22 — Agent Pay 2.4, the agent's signing key directory: 238 -> 237.
+// One primary is added: "Save directory" in the record/change dialog, its one
+// commit (the dialog's last action, as modal-action-order requires). The
+// section's "Record directory", "Change" and "Check now" are secondary, "Remove"
+// is destructive behind the undo toast, and the dialog's cancel is ghost. Two
+// are paid back: the bow-tie panel's Diagram / List switch was a pair of buttons
+// whose selected side was primary, and is now the shared <ToggleGroup>.
+// 2026-12-24 — agent memory, starting facts (D-MEM-12): 237 -> 239. Two
+// primaries are earned: "Starting facts", the Memory page's one header action,
+// and the dialog's one action, which reads Preview, then Add (one button, so one
+// count). The agent sheet's "Starting facts" is secondary, and the dialog's
+// "Back" and "Cancel" are ghost.
+const MAX_PRIMARY_COUNT = 239;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

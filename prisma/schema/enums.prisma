@@ -1046,6 +1046,28 @@ enum NotificationType {
   PM_PAGE_COMMENTED
   PM_FILE_QUARANTINED
   PM_FILE_UNCHECKED
+  // The later parts, readers first: each value shipped a release before its writer (decisions 812, 842).
+  // A33b: a sign-off asked of a person, and a completed record.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, and three about rules, to those who manage them.
+  PM_AUTOMATION_NOTICE
+  PM_AUTOMATION_RULE_HELD
+  PM_AUTOMATION_LIMIT_REACHED
+  PM_AUTOMATION_AUTHOR_LEFT
+  // A37d: a webhook put on hold, to those who manage them.
+  PM_WEBHOOK_HELD
+  // A39a: an import finished, or stopped with a failure. Bell only.
+  PM_IMPORT_COMPLETED
+  PM_IMPORT_FAILED
+  // A38a: a comment on a watched item, for whoever asks for it, and a reply by
+  // email that was not posted (bell only).
+  PM_WORK_ITEM_COMMENTED
+  PM_EMAIL_COMMENT_NOT_POSTED
+  // A38b: Slack stopped the workspace's connection. Bell only.
+  PM_CHAT_CONNECTION_STOPPED
+  // A38e: a Slack channel takes no more posts from rules. Bell only.
+  PM_CHAT_CHANNEL_REMOVED
 
   @@schema("public")
 }
@@ -1147,6 +1169,14 @@ enum EmailNotificationType {
   PM_WORK_ITEM_REVIEW_RETURNED
   PM_TIMESHEET_RETURNED
   PM_PAGE_MENTIONED
+  // The later parts, readers first (decisions 812, 842).
+  // A33b: the same two.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, to whoever takes it at once.
+  PM_AUTOMATION_NOTICE
+  // A38a: a comment on a watched item, with its text.
+  PM_WORK_ITEM_COMMENTED
 
   @@schema("public")
 }

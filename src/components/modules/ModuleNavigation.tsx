@@ -29,7 +29,10 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarRefresh,
     CircleUser,
+    FileContent,
+    Folder,
     GridIcon,
     InvoiceDollar,
     Magnifier,
@@ -41,6 +44,8 @@ import {
     ShieldCheck,
     SquareCheck,
     SquareLayoutGrid5,
+    Timer2,
+    Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
@@ -54,6 +59,7 @@ import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
 import { forgetModule, readModuleLocation } from './module-storage';
 import { useHeldModules } from './use-held-modules';
+import { useRailCount } from './use-rail-count';
 
 const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
     GRC: ShieldCheck,
@@ -77,6 +83,15 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
     pm: SquareLayoutGrid5,
+    'pm/time': Timer2,
+    'pm/work-items': BulletList,
+    'pm/projects': Folder,
+    'pm/cycles': CalendarRefresh,
+    'pm/views': Versions2,
+    'pm/intake': Msgs,
+    'pm/forms': FileContent,
+    'pm/inbox': Msgs,
+    'pm/search': Magnifier,
 };
 
 interface ModuleSwitcherProps {
@@ -147,6 +162,8 @@ export interface ModuleRailItem {
     icon: NavGlyph;
     /** The module's home is active only on itself, not on every page under it. */
     exact: boolean;
+    /** The count beside it: the route that answers it, and what it counts. */
+    count?: { url: string; label: string };
 }
 
 /** One group of the rail: its heading, and its entries. */
@@ -178,12 +195,30 @@ export function useModuleRail(pathname: string): ModuleRailSection[] | null {
             label: label(item.labelKey),
             icon: RAIL_GLYPH[item.href] ?? GridIcon,
             exact: item.href === manifest.home,
+            ...(item.count ? { count: { url: `/api/t/${tenantSlug}/${item.count.api}`, label: label(item.count.labelKey) } } : {}),
         })),
     }));
 }
 
 interface ModuleSidebarProps {
     onNavClick?: () => void;
+}
+
+/** One entry of the rail. Its own component, so an entry with a count reads it and the others read nothing. */
+function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathname: string; onNavClick?: () => void }) {
+    const count = useRailCount(item.count?.url ?? null);
+    return (
+        <NavItem
+            href={item.href}
+            icon={item.icon}
+            label={item.label}
+            badge={count}
+            badgeLabel={item.count?.label}
+            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+            onClick={onNavClick}
+            prefetch={false}
+        />
+    );
 }
 
 /**
@@ -200,15 +235,7 @@ export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
             {rail?.map((section) => (
                 <NavSection key={section.title} title={section.title}>
                     {section.items.map((item) => (
-                        <NavItem
-                            key={item.href}
-                            href={item.href}
-                            icon={item.icon}
-                            label={item.label}
-                            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
-                            onClick={onNavClick}
-                            prefetch={false}
-                        />
+                        <RailEntry key={item.href} item={item} pathname={pathname} onNavClick={onNavClick} />
                     ))}
                 </NavSection>
             ))}

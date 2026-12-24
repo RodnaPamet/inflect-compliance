@@ -131,6 +131,13 @@ describe('htmlToLines', () => {
     it('decodes common entities', () => {
         expect(htmlToLines('<p>5 &lt; 10 &amp; safe</p>')).toBe('5 < 10 & safe');
     });
+    it('decodes once: an entity somebody wrote about is still that entity', () => {
+        expect(htmlToLines('<p>Write &amp;lt;b&amp;gt; for bold</p>')).toBe('Write &lt;b&gt; for bold');
+        expect(htmlToLines('a&nbsp;b &quot;c&quot; &#39;d&#39; &copy;')).toBe('a b "c" \'d\' &copy;');
+    });
+    it('ends a line at a break and a rule, in any spelling', () => {
+        expect(htmlToLines('one<br>two<BR />three<hr/>four')).toBe('one\ntwo\nthree\nfour');
+    });
     it('strips arbitrary HTML tags', () => {
         expect(htmlToLines('<strong>bold</strong> text')).toBe('bold text');
     });

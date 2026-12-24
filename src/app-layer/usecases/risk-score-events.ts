@@ -24,7 +24,7 @@
 import type { RiskScoreEventKind, RiskScoreEventSource } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -82,7 +82,7 @@ export async function listScoreEvents(
     riskId: string,
     options: { take?: number } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const take = Math.min(Math.max(options.take ?? 50, 1), 200);
     return runInTenantContext(ctx, async (db) => {
         const events = await db.riskScoreEvent.findMany({

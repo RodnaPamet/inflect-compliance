@@ -110,7 +110,12 @@ export type DirectoryKeySet = ReadonlyMap<string, Ed25519PublicJwk>;
 
 export type DirectoryFetchResult =
     | { readonly ok: true; readonly keys: DirectoryKeySet }
-    | { readonly ok: false; readonly reason: DirectoryFetchFailure };
+    | {
+          readonly ok: false;
+          readonly reason: DirectoryFetchFailure;
+          /** What the directory answered with, for `http_error` only: a 404 and a 503 mean different things. */
+          readonly status?: number;
+      };
 
 export interface DirectoryFetchOptions {
     readonly timeoutMs?: number;
@@ -172,7 +177,7 @@ async function transfer(url: string, controller: AbortController, opts: Director
     };
     try {
         const res = opts.fetchImpl ? await opts.fetchImpl(url, init) : await safeFetch(url, init, { publicOnly: true });
-        if (res.status !== 200) return fail('http_error');
+        if (res.status !== 200) return { ok: false, reason: 'http_error', status: res.status };
         const mediaType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         if (mediaType !== DIRECTORY_MEDIA_TYPE) return fail('wrong_media_type');
         const keys = parseKeyDirectory(await readCapped(res));

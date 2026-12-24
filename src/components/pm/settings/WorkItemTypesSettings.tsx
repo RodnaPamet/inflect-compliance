@@ -3,13 +3,17 @@
 /**
  * The PM module's settings → Work item types: create, rename, archive and
  * unarchive. An archived type stays on the items that have it and is refused
- * for new ones. Names only: icon, colour and order are the API's.
+ * for new ones. Names only: icon, colour and order are the API's. A type's
+ * name opens its fields (A10b). "Add the Question type" (A10c, Islestone's
+ * owner decision 116) makes a type with the preset's field set in one request;
+ * its name is offered as "Question" and can be changed when that is taken. A
+ * type links to its review steps and says when they hold Done (A13d4).
  *
  * Islestone module A4a: Islestone's `WorkItemTypesSettings.tsx`, same
- * licensor, cut to A2's types (field sets, review steps and the Question
- * preset are later parts).
+ * licensor.
  */
 import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -21,14 +25,17 @@ import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns } from '@/components/ui/table';
 
-import { refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsType, useSettingsApi, useWorkItemTypes } from './settings-data';
+import { useTenantHref } from '@/lib/tenant-context-provider';
+
+import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsType, useSettingsApi, useWorkItemTypes } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 
-type Editing = { mode: 'create' } | { mode: 'rename'; type: SettingsType } | null;
+type Editing = { mode: 'create' } | { mode: 'question' } | { mode: 'rename'; type: SettingsType } | null;
 
 export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
+    const tenantHref = useTenantHref();
     const { data, error, isLoading } = useWorkItemTypes();
     const { send, revalidate } = useSettingsApi();
     const [editing, setEditing] = useState<Editing>(null);
@@ -45,8 +52,28 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
             }
         };
         return createColumns<SettingsType>([
-            { id: 'name', header: t('types.col.name'), cell: ({ row }) => <span className="text-content-emphasis">{row.original.name}</span> },
+            { id: 'name', header: t('types.col.name'), cell: ({ row }) => (
+                    <Link href={tenantHref(PM_SETTINGS_PAGES.type(row.original.id))} className="text-content-emphasis hover:underline">
+                        {row.original.name}
+                    </Link>
+                ) },
             { id: 'status', header: t('types.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
+            {
+                id: 'review',
+                header: t('types.col.review'),
+                cell: ({ row }) => (
+                    <div className="flex flex-wrap items-baseline gap-tight">
+                        <Link
+                            href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(row.original.id))}
+                            aria-label={t('types.reviewStepsFor', { name: row.original.name })}
+                            className="text-content-emphasis hover:underline"
+                        >
+                            {t('types.reviewSteps')}
+                        </Link>
+                        {row.original.reviewRequiredForDone && <span className="text-xs text-content-muted">{t('types.reviewRequired')}</span>}
+                    </div>
+                ),
+            },
             ...(canManage
                 ? [
                       {
@@ -80,15 +107,15 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
                   ]
                 : []),
         ]);
-    }, [t, canManage, send, revalidate, toast]);
+    }, [t, canManage, send, revalidate, toast, tenantHref]);
 
     const submit = async (): Promise<string | null> => {
         if (!editing) return null;
         const value = name.trim();
         if (!value) return t('common.nameRequired');
         try {
-            if (editing.mode === 'create') {
-                await send('POST', '/pm/work-item-types', { name: value });
+            if (editing.mode !== 'rename') {
+                await send('POST', editing.mode === 'question' ? SETTINGS_PATHS.questionType : '/pm/work-item-types', { name: value });
                 toast.success(t('types.created', { name: value }));
             } else {
                 await send('PATCH', SETTINGS_PATHS.type(editing.type.id), { name: value });
@@ -107,16 +134,27 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
                 description: t('types.description'),
                 back,
                 actions: canManage ? (
-                    <Button
-                        id="pm-new-type-btn"
-                        variant="primary"
-                        icon={<Plus className="size-4" aria-hidden />}
-                        text={t('types.create')}
-                        onClick={() => {
-                            setName('');
-                            setEditing({ mode: 'create' });
-                        }}
-                    />
+                    <div className="flex flex-wrap gap-tight">
+                        <Button
+                            id="pm-add-question-type-btn"
+                            variant="secondary"
+                            text={t('types.question.add')}
+                            onClick={() => {
+                                setName(t('types.question.name'));
+                                setEditing({ mode: 'question' });
+                            }}
+                        />
+                        <Button
+                            id="pm-new-type-btn"
+                            variant="primary"
+                            icon={<Plus className="size-4" aria-hidden />}
+                            text={t('types.create')}
+                            onClick={() => {
+                                setName('');
+                                setEditing({ mode: 'create' });
+                            }}
+                        />
+                    </div>
                 ) : undefined,
             }}
             table={{
@@ -134,12 +172,13 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
             <SettingsFormModal
                 open={editing !== null}
                 onOpenChange={(v) => !v && setEditing(null)}
-                title={editing?.mode === 'rename' ? t('types.renameTitle') : t('types.createTitle')}
-                submitLabel={editing?.mode === 'rename' ? t('common.save') : t('types.createSubmit')}
+                title={editing?.mode === 'rename' ? t('types.renameTitle') : editing?.mode === 'question' ? t('types.question.add') : t('types.createTitle')}
+                submitLabel={editing?.mode === 'rename' ? t('common.save') : editing?.mode === 'question' ? t('types.question.submit') : t('types.createSubmit')}
                 onSubmit={submit}
             >
+                {editing?.mode === 'question' && <p className="text-sm text-content-muted">{t('types.question.description')}</p>}
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-type-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-type-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
             </SettingsFormModal>
         </EntityListPage>

@@ -169,7 +169,7 @@ function getLookupHashKeyMaterial(): string {
  *
  * ═══ WHY A SUBKEY MUST NOT FOLLOW THE KEK ═══
  *
- * `deriveSubkey` has six consumers and for most of them stability is a
+ * `deriveSubkey` has seven consumers and for most of them stability is a
  * documented property the subsystem relies on, not an incidental one:
  *
  *   * four SAMPLING SEEDS — the workpaper review draw, the ASI09 proposal
@@ -188,6 +188,9 @@ function getLookupHashKeyMaterial(): string {
  *   * the MCP exchanged-token signing key. Outstanding `ifxt_` tokens fail, and
  *     the token's `kid` names the API KEY rather than a signing-key version, so
  *     nothing can verify one signed under the old material.
+ *   * the PM public intake form token (Islestone module A9b). A page's token
+ *     lives at most a day, so a KEK rotation only makes an open form's page
+ *     ask for a reload.
  *
  * None of those has the fallback a ciphertext has: `decryptField` can read
  * under `DATA_ENCRYPTION_KEY_PREVIOUS`, a derived seed cannot.
@@ -528,6 +531,15 @@ export function isSealedEnvelope(value: string | null | undefined): value is str
     if (typeof value !== 'string' || getCiphertextVersion(value) === null) return false;
     const payload = value.slice(VERSION_PREFIX.length);
     return payload.length >= MIN_PAYLOAD_CHARS && payload.length % 4 === 0 && BASE64.test(payload);
+}
+
+/**
+ * Whether a value that is not an envelope may be what is left of one: a version
+ * prefix with a long run of base64 right behind it. A hint for the person who
+ * reads the log, never a reason to treat the value differently.
+ */
+export function mayBeDamagedEnvelope(value: string): boolean {
+    return !isSealedEnvelope(value) && /^v[12]:[A-Za-z0-9+/]{24}/.test(value);
 }
 
 /**

@@ -12,6 +12,7 @@ import { Prisma } from '@prisma/client';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { TERMINAL_TASK_STATUSES } from '../domain/task-status';
 import { isNotificationsEnabled } from '../notifications/settings';
 import { buildDedupeKey } from '../notifications/enqueue';
@@ -145,7 +146,8 @@ export async function runEvidenceRetentionNotifications(
     let skippedDuplicate = 0;
 
     // Owners who still hold an ACTIVE membership, read once (#5100). A
-    // departed owner is not made the reminder's assignee: `createTask` refuses
+    // departed owner, or one whose role cannot open evidence, is not made the
+    // reminder's assignee: `createTask` refuses
     // a non-member assignee, and that refusal used to abort the sweep for every
     // expiring item after it, across all tenants, including the EVIDENCE_EXPIRED
     // pass below.
@@ -155,6 +157,7 @@ export async function runEvidenceRetentionNotifications(
         const memberships = await prisma.tenantMembership.findMany({ // guardrail-allow: unbounded -- bounded by the expiring set
             where: {
                 status: 'ACTIVE',
+                role: { notIn: [...CONFINED_ROLES] },
                 OR: ownerPairs.map((ev) => ({ tenantId: ev.tenantId, userId: ev.ownerUserId! })),
             },
             select: { tenantId: true, userId: true },

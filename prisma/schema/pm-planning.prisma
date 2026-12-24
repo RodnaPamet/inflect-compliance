@@ -1,0 +1,209 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's planning records (Islestone; module map, A7; Islestone's
+//  sub-phases 2.5b to 2.5d, same licensor), in the `pm` schema: milestones
+//  (A7a), and later templates and repeats.
+//
+//  What Prisma cannot declare lives in each part's migration: `sortKey`
+//  `COLLATE "C"`, row-level security with the module-visibility policy, and
+//  the grants (`20261219230000_pm_milestones` for milestones).
+// ─────────────────────────────────────────────────────────────────
+
+/// A project's milestone (Islestone's ADR 0006 "Milestone"): a name unique
+/// in the project, an optional date-only due date and a place in the
+/// project's order. Progress and "late" are derived, never stored.
+model Milestone {
+  id        String    @id @default(cuid())
+  tenantId  String
+  projectId String
+  /// Plaintext, sanitised; unique in the project.
+  name      String
+  /// Date-only; optional.
+  dueDate   DateTime? @db.Date
+  /// Fractional index within the project; `COLLATE "C"` in SQL.
+  sortKey   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project   Project    @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems WorkItem[]
+
+  @@unique([id, tenantId])
+  /// Target of WorkItem's composite FK: a milestone of another project cannot be stored.
+  @@unique([id, projectId, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, sortKey])
+  @@schema("pm")
+}
+
+/// An item template of a project (A7c; Islestone's 2.5c, owner decision 71):
+/// what a new item starts from. Everything it names is checked at save and
+/// again at use (`templateToCreateInput`, the one projection), where what no
+/// longer fits is skipped and named.
+model WorkItemTemplate {
+  id                    String           @id @default(cuid())
+  tenantId              String
+  projectId             String
+  /// Plaintext, sanitised; unique in the project.
+  name                  String
+  /// The new item's title (plaintext, sanitised).
+  title                 String
+  /// The plain-text projection of `descriptionJson` (ENCRYPTED, manifest).
+  description           String?
+  /// The description's item-text document as JSON (ENCRYPTED, manifest), written with `description`.
+  descriptionJson       String?
+  typeId                String?
+  priority              WorkItemPriority @default(NONE)
+  /// A member's user id, checked at save and at use; no key (a removed member is cleared by the module's removal hook).
+  assigneeId            String?
+  /// The new item's due date, this many days after the day it is made (0 to 3650, by CHECK).
+  dueInDays             Int?
+  /// A19: the new item's estimate, in the column of the unit its project's team used at the save; at most one is set.
+  estimatePoints        Int?
+  estimateMinutes       Int?
+  /// Field id → value, as a value write takes it.
+  customFieldValuesJson Json?
+  /// The sub-items made with the item: `[{ title }]`.
+  subItemsJson          Json?
+  /// Fractional index within the project; `COLLATE "C"` in SQL.
+  sortKey               String
+  archivedAt            DateTime?
+  /// Who made it (an actor stamp; no key).
+  createdByUserId       String
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  tenant  Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project                 @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  type    WorkItemType?           @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  labels  WorkItemTemplateLabel[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, sortKey])
+  @@index([tenantId, typeId])
+  @@schema("pm")
+}
+
+/// A label an item template gives its items (A7c).
+model WorkItemTemplateLabel {
+  tenantId   String
+  templateId String
+  labelId    String
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  template WorkItemTemplate @relation(fields: [templateId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  label    Label            @relation(fields: [labelId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([templateId, labelId])
+  @@index([tenantId, templateId])
+  @@index([tenantId, labelId])
+  @@schema("pm")
+}
+
+/// A workspace's project template (Islestone module A7c2; Islestone's
+/// `ProjectTemplate`, same licensor; its owner decisions 71 and 73): a name
+/// unique in the workspace and its content, one versioned document
+/// (`ProjectTemplateContentSchema`) ENCRYPTED as a whole under the workspace
+/// key: custom fields with options, milestones with "due in N days", item
+/// templates and starter items with sub-items. Types and labels are named,
+/// not referenced, and no person is carried. Made from a project ("Save as
+/// template"), renamed, archived and deleted under `pm_admin.manage`; listed
+/// and used under `pm_projects.create`. Its content is not edited in the
+/// browser: save a project again.
+model ProjectTemplate {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// Plaintext, sanitised; unique in the workspace.
+  name            String
+  contentJson     String
+  contentVersion  Int       @default(1)
+  /// Fractional index within the workspace; `COLLATE "C"` in SQL.
+  sortKey         String
+  archivedAt      DateTime?
+  /// Who saved it (an actor stamp; no FK).
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, name])
+  @@index([tenantId, sortKey])
+  @@schema("pm")
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Repeats (Islestone module A7d; Islestone's sub-phase 2.5d, same
+//  licensor). What Prisma cannot declare lives in migration
+//  `20261219260000_pm_repeats`: the CHECKs, the occurrence unique, the
+//  item's rule link ON DELETE SET NULL ("recurrenceId"), row-level security
+//  with the module-visibility policy, and the grants.
+// ─────────────────────────────────────────────────────────────────
+
+/// How often a repeat comes round.
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+
+  @@schema("pm")
+}
+
+/// Why a repeat is on hold (Islestone's ADR 0006: Hold, never Pause).
+enum RecurrenceHold {
+  OWNER_NOT_ACTIVE
+  OWNER_NOT_PERMITTED
+  SOURCE_DELETED
+  PROJECT_ARCHIVED
+  ENDED
+  HELD_BY_MEMBER
+  /// A10b: the copy would leave a field its type requires empty.
+  FIELD_SET_UNMET
+
+  @@schema("pm")
+}
+
+/// A repeat set on a work item: one per item. The nightly
+/// `pm-work-item-recurrence` job makes each occurrence as its owner.
+model WorkItemRecurrence {
+  id               String              @id @default(cuid())
+  tenantId         String
+  sourceWorkItemId String
+  frequency        RecurrenceFrequency
+  /// Every N days, weeks, months or years: 1 to 99 (a CHECK).
+  interval         Int                 @default(1)
+  /// Weekly only: 0 (Sunday) to 6 (Saturday) (a CHECK).
+  weekdays         Int[]
+  /// The series' first date: the item's due date when the repeat was set.
+  firstOn          DateTime            @db.Date
+  endsOn           DateTime?           @db.Date
+  /// The number of times, the item itself counted: 2 to 1000 (a CHECK).
+  maxOccurrences   Int?
+  /// Days before an occurrence is due that it is made: 0 to 30 (a CHECK).
+  leadDays         Int                 @default(3)
+  /// The occurrence the rule waits for; null once it has ended.
+  nextOccurrenceOn DateTime?           @db.Date
+  /// How many occurrences the job has made.
+  occurrenceCount  Int                 @default(0)
+  /// Who the job acts as: whoever last set or resumed the repeat (an actor stamp; no FK).
+  ownerUserId      String
+  heldAt           DateTime?
+  heldReason       RecurrenceHold?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  source      WorkItem   @relation("PmRecurrenceSource", fields: [sourceWorkItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  occurrences WorkItem[] @relation("PmRecurrenceOccurrences")
+
+  @@unique([id, tenantId])
+  /// One repeat per item.
+  @@unique([sourceWorkItemId, tenantId])
+  /// The job's scan.
+  @@index([tenantId, nextOccurrenceOn])
+  @@schema("pm")
+}

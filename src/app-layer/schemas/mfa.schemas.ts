@@ -30,6 +30,41 @@ export const VerifyMfaInput = z.object({
 });
 export type VerifyMfaInputType = z.infer<typeof VerifyMfaInput>;
 
+// ─── Passkeys ───────────────────────────────────────────────────────
+
+/** Bytes the browser sends as base64url, bounded: none of them is large. */
+const base64url = (max: number) => z.string().min(1).max(max).regex(/^[A-Za-z0-9_-]+$/);
+const credentialId = base64url(1400);
+
+/** What `navigator.credentials.create` returned, as JSON. Other members are dropped. */
+export const PasskeyAttestationSchema = z.object({
+    id: credentialId,
+    rawId: credentialId,
+    type: z.literal('public-key'),
+    response: z.object({
+        clientDataJSON: base64url(4_000),
+        attestationObject: base64url(20_000),
+        transports: z.array(z.string().min(1).max(32)).max(10).optional(),
+    }),
+});
+export type PasskeyAttestation = z.infer<typeof PasskeyAttestationSchema>;
+
+/** What `navigator.credentials.get` returned, as JSON. Other members are dropped. */
+export const PasskeyAssertionSchema = z.object({
+    id: credentialId,
+    rawId: credentialId,
+    type: z.literal('public-key'),
+    response: z.object({
+        clientDataJSON: base64url(4_000),
+        authenticatorData: base64url(4_000),
+        signature: base64url(4_000),
+    }),
+});
+export type PasskeyAssertion = z.infer<typeof PasskeyAssertionSchema>;
+
+export const FinishPasskeyEnrollmentInput = z.object({ response: PasskeyAttestationSchema });
+export const VerifyPasskeyChallengeInput = z.object({ response: PasskeyAssertionSchema });
+
 // ─── Session Revocation ─────────────────────────────────────────────
 
 export const RevokeSessionsInput = z.object({

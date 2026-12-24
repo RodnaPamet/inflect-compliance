@@ -9,38 +9,59 @@
  *     by its lines), stored encrypted beside its projection; the author
  *     edits, the author or one who administers the module deletes (an
  *     administrator's delete of another person's comment is moderation,
- *     audited `COMMENT_MODERATED`); deletes are soft;
+ *     audited `COMMENT_MODERATED`); deletes are soft; a person's own comment
+ *     mentions people (A12d, `./mention.ts`), each comment is listed with
+ *     those it mentions, and a deleted one mentions nobody; the item's marked
+ *     answer
+ *     is neither edited nor deleted until the answer is cleared (A10c, 409
+ *     `ANSWER_LOCKED`; the trigger `comment_answer_not_deleted` behind it);
  *   - watching and unwatching are mutations and are audited; watching another
  *     person takes `pm_work_items.edit`, oneself `pm_work_items.view`;
- *   - links are `WorkItemLink` rows (a URL, pull request or commit);
+ *   - links are `WorkItemLink` rows: a URL, pull request or commit, or a page
+ *     (A26a; Islestone's decision 353), which stores the page's id and shows its
+ *     current title, or "No access", under the reader's own visibility;
  *   - an item's Activity merges its `WORK_ITEM_*` audit entries with its live
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (mentions, attachments, search vectors, the
- * marked answer, automation events, bells and the watcher fan-out, page
- * links) wait for their areas.
+ * A comment's search vector is written, or removed, in the transaction that
+ * writes or deletes its text (A11a). A comment takes the files sent while it was
+ * written, and its delete takes them with it (A31b, `./attachment.ts`).
+ * Islestone's automation events wait for their area.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import { commentAffordances, commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { mayReadPages } from '@/app-layer/policies/pm/page';
+import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import type { PrismaTx } from '@/lib/db-context';
+import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
+import { isRefId } from '@/lib/pm/ref-id';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
-import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
+import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { ringWatchers } from './bells';
+import { answerShownInTx } from './field-set';
+import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
+import { recordMentionsInTx, writesAsPerson } from './mention';
+import { loadReadablePage } from './page';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
-/** The link types a person adds here (a page link arrives with pages). */
-export const WORK_ITEM_LINK_TYPES = ['URL', 'PULL_REQUEST', 'COMMIT'] as const;
+/** The link types a person adds here. `PAGE` takes a page's id (A26a). */
+export const WORK_ITEM_LINK_TYPES = ['URL', 'PULL_REQUEST', 'COMMIT', 'PAGE'] as const;
 export type WorkItemLinkType = (typeof WORK_ITEM_LINK_TYPES)[number];
 
 // ─── Comments ─────────────────────────────────────────────────────────────
@@ -56,53 +77,74 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         throw err;
     }
     return runInPmReadContext(ctx, async (db) => {
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const rows = await CommentRepository.list(db, ctx, workItemId, { limit, cursor });
         const page = computeKeysetPage(rows, limit, COMMENT_ORDER);
         // Each comment carries what the reader may do with it (A3b), asked here
         // so the panel never restates the rule.
-        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson), affordances: commentAffordances(ctx, c) })) };
+        const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
+        const answer = { answerCommentId: item.answerCommentId, mayMark };
+        const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
+        const attachments = await commentAttachmentsInTx(db, ctx, item, page.items);
+        return {
+            ...page,
+            items: page.items.map(({ bodyJson, ...c }) => {
+                const mentioned = mentions.get(c.id) ?? [];
+                return { ...c, body: itemTextFromStored(c.body, bodyJson, mentioned), mentions: mentioned, attachments: attachments.get(c.id) ?? [], affordances: commentAffordances(ctx, c, answer) };
+            }),
+        };
     });
 }
 
 /** A comment's text as item text; one that holds nothing a reader would see is refused. */
-function cleanBody(body: ItemTextInput): ItemText {
-    // Mentions arrive with their area (Islestone's 2.7d): until then a token is text.
-    const text = itemTextFromInput(body, { field: 'comment', mentions: NO_MENTIONS });
+function cleanBody(ctx: RequestContext, body: ItemTextInput): ItemText {
+    const text = itemTextFromInput(body, { field: 'comment', mentions: tokenAllowance(writesAsPerson(ctx)) });
     if (!text) throw badRequest('A comment needs some text.', { reason: 'COMMENT_EMPTY' });
     return text;
 }
 
-export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput }) {
+export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput; uploadIds?: readonly string[] }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
-    const text = cleanBody(input.body);
-    const created = await runInPmContext(ctx, async (db) => {
+    const text = cleanBody(ctx, input.body);
+    const { created, mentions, attachments } = await runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId: row.id }, text.plainText);
+        // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
+        const files = await takeCommentUploadsInTx(db, ctx, workItemId, row.id, input.uploadIds);
         await logEvent(db, ctx, {
             action: 'COMMENT_ADDED',
             entityType: 'PmComment',
             entityId: row.id,
             details: `Commented on ${keyOf(item)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
-            metadata: { workItemId },
+            metadata: { workItemId, ...(files > 0 ? { files } : {}) },
         });
-        return row;
+        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
+        ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
+        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, item, [{ id: row.id, authorUserId: ctx.userId }]) : new Map();
+        return { created: row, mentions: recorded, attachments: taken.get(row.id) ?? [] };
     });
     const { bodyJson: _stored, ...shown } = created;
     void _stored;
-    return { ...shown, body: text.document };
+    return { ...shown, body: text.document, mentions, attachments };
 }
 
 export async function editComment(ctx: RequestContext, workItemId: string, commentId: string, input: { body: ItemTextInput }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
-    const text = cleanBody(input.body);
-    await runInPmContext(ctx, async (db) => {
-        await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+    const text = cleanBody(ctx, input.body);
+    const mentions = await runInPmContext(ctx, async (db) => {
+        // The item's row first, as marking takes it: an edit and a mark of the
+        // same comment follow each other.
+        await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
+        const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const comment = await CommentRepository.get(db, ctx, workItemId, commentId);
         if (!comment) throw notFound('Comment not found');
         if (!mayEditComment(ctx, comment)) await refusePm(ctx, 'PmComment', commentId, 'COMMENT_EDIT_AUTHOR_ONLY', "Only the comment's author can edit it.");
+        // State, not authority: refused, not audited (Islestone's decision 113).
+        if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then edit it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.edit(db, ctx, workItemId, commentId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId }, text.plainText);
         await logEvent(db, ctx, {
             action: 'COMMENT_EDITED',
             entityType: 'PmComment',
@@ -111,21 +153,28 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', changedFields: ['body'] },
             metadata: { workItemId },
         });
+        return (await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId }, text.mentionIds)).recorded;
     });
-    return { id: commentId, edited: true, body: text.document };
+    return { id: commentId, edited: true, body: text.document, mentions };
 }
 
 export async function deleteComment(ctx: RequestContext, workItemId: string, commentId: string) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     return runInPmContext(ctx, async (db) => {
-        await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
+        const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const comment = await CommentRepository.get(db, ctx, workItemId, commentId);
         if (!comment) throw notFound('Comment not found');
         const basis = commentDeleteBasis(ctx, comment);
         if (!basis) {
             await refusePm(ctx, 'PmComment', commentId, 'COMMENT_DELETE_AUTHOR_OR_ADMIN', "Only the comment's author or one who administers projects can delete it.");
         }
+        if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then delete it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.softDelete(db, ctx, workItemId, commentId);
+        await SearchVectorRepository.removeForSource(db, ctx, { workItemId, commentId });
+        await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
+        // Its files go with it (A31b), as one deletion; the nightly purge deletes them later.
+        await FileRepository.softDeleteAttachments(db, ctx, workItemId, { commentId }, new Date());
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
@@ -212,17 +261,66 @@ export async function removeWatcher(ctx: RequestContext, workItemId: string, use
 
 // ─── Links ────────────────────────────────────────────────────────────────
 
+/** An item's links. A page link carries the page's current title and `access`: `none`, with no title, for a page the caller may not read. */
 export async function listWorkItemLinks(ctx: RequestContext, workItemId: string) {
     await assertCanReadWorkItems(ctx, workItemId);
     return runInPmReadContext(ctx, async (db) => {
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
-        return WorkItemLinkRepository.listByWorkItem(db, ctx, workItemId);
+        const v = await visibleProjects(ctx, db);
+        await loadVisibleItem(db, ctx, v, workItemId);
+        const links = await WorkItemLinkRepository.listByWorkItem(db, ctx, workItemId);
+        const pageIds = mayReadPages(ctx) ? links.filter((l) => l.type === 'PAGE').map((l) => l.location) : [];
+        const titles = new Map((await PageRepository.refsByIds(db, ctx, v, pageIds)).map((p) => [p.id, p.title]));
+        return links.map((l) => {
+            if (l.type !== 'PAGE') return l;
+            const title = titles.get(l.location);
+            return title === undefined ? { ...l, title: null, access: 'none' as const } : { ...l, title, access: 'read' as const };
+        });
+    });
+}
+
+/**
+ * "Link a page" (A26a): the caller must read the page, or it is a 404 as if
+ * absent. No title is stored, and a page linked twice is one link.
+ */
+async function addPageLink(ctx: RequestContext, workItemId: string, pageId: string) {
+    if (!isRefId(pageId)) throw badRequest('A page link names a page.', { reason: 'PAGE_ID' });
+    if (!mayReadPages(ctx)) throw notFound('Page not found', { reason: 'PAGE_NOT_FOUND' });
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const item = await loadWritableItem(db, ctx, v, workItemId);
+        const { page } = await loadReadablePage(db, ctx, v, pageId);
+        const existing = await WorkItemLinkRepository.pageLink(db, ctx, workItemId, page.id);
+        const link = existing ?? (await WorkItemLinkRepository.link(db, ctx, workItemId, { type: 'PAGE', location: page.id, title: null }));
+        if (!existing) await logLinked(db, ctx, item, link, { pageId: page.id });
+        return { ...link, title: page.title, access: 'read' as const };
+    });
+}
+
+const LINK_NOUNS: Readonly<Record<WorkItemLinkType, string>> = { URL: 'a URL', PULL_REQUEST: 'a PULL_REQUEST', COMMIT: 'a COMMIT', PAGE: 'a page' };
+
+async function logLinked(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, link: { id: string; type: string }, metadata?: Record<string, unknown>): Promise<void> {
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_LINKED',
+        entityType: 'WorkItem',
+        entityId: item.id,
+        details: `Linked ${keyOf(item)} to ${LINK_NOUNS[link.type as WorkItemLinkType]}`,
+        detailsJson: {
+            category: 'relationship',
+            operation: 'linked',
+            sourceEntity: 'WorkItem',
+            sourceId: item.id,
+            targetEntity: 'WorkItemLink',
+            targetId: link.id,
+            relation: link.type,
+        },
+        ...(metadata ? { metadata } : {}),
     });
 }
 
 export async function addWorkItemLink(ctx: RequestContext, workItemId: string, input: { type: WorkItemLinkType; location: string; title?: string | null }) {
     await assertCanEditWorkItems(ctx, workItemId);
     if (!(WORK_ITEM_LINK_TYPES as readonly string[]).includes(input.type)) throw badRequest('Unknown link type.', { reason: 'LINK_TYPE' });
+    if (input.type === 'PAGE') return addPageLink(ctx, workItemId, input.location.trim());
     // A URL is percent-encoded rather than run through `sanitizePlainText`,
     // which would decode `&region=` into `®ion=`.
     const location = sanitizeUrlText(input.location);
@@ -231,21 +329,7 @@ export async function addWorkItemLink(ctx: RequestContext, workItemId: string, i
     return runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const link = await WorkItemLinkRepository.link(db, ctx, workItemId, { type: input.type, location, title });
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_LINKED',
-            entityType: 'WorkItem',
-            entityId: workItemId,
-            details: `Linked ${keyOf(item)} to a ${input.type}`,
-            detailsJson: {
-                category: 'relationship',
-                operation: 'linked',
-                sourceEntity: 'WorkItem',
-                sourceId: workItemId,
-                targetEntity: 'WorkItemLink',
-                targetId: link.id,
-                relation: input.type,
-            },
-        });
+        await logLinked(db, ctx, item, link);
         return link;
     });
 }

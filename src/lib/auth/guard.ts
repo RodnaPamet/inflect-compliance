@@ -47,6 +47,13 @@ const PUBLIC_PATH_PREFIXES = [
     // with one 404. Middleware edge-rate-limits this prefix per address
     // BEFORE this allow.
     '/crm-booking/',
+    // Islestone module A9b2 — a public PM intake form (`/pm-forms/<publicId>`)
+    // and a requester's confirmation page (`/pm-forms/confirm/<token>`). Both
+    // read no session. The form page asks `resolvePublicIntakeForm`, which
+    // answers one 404 for every form that is not open to the public; the
+    // confirmation page reads nothing. Metered first
+    // (`pmPublicIntakeRateKey`).
+    '/pm-forms/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -124,6 +131,17 @@ function isStaticAsset(pathname: string): boolean {
  *     (P08.3b): the token's hash names the link, and the handler refuses a
  *     revoked or lapsed link, a workspace that does not hold CRM, and a
  *     booking whose host may no longer read CRM
+ *   - `POST /api/pm-intake/forms/<publicId>` and `POST /api/pm-intake/confirm`
+ *     — a published PM intake form's submit, and its requester confirming
+ *     their address (Islestone module A9b): the form's public id or the
+ *     emailed token names the workspace, and the handlers refuse, with one
+ *     404, a deployment whose switch is off, a form that is not open and a
+ *     workspace that does not hold PM. Metered first (`pmPublicIntakeRateKey`)
+ *   - `POST /api/pm-email/resend`                    — the inbound email
+ *     provider's webhook (Islestone module A9c): `admitResendWebhook` checks
+ *     the deployment's switch, a per-IP limit, a body cap and the Svix
+ *     signature before anything is read from the body, and the recipient's
+ *     address names the workspace, which must hold PM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
@@ -131,7 +149,22 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-intake\/[^/]+$/,
     /^\/api\/crm-quote-document\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
+    /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
+    /^\/api\/pm-email\/resend$/,
 ];
+
+/**
+ * The edge's read-tier key for a PM public intake path (Islestone module A9b), or
+ * `null` for any other path: `pmintakeform` for a form's page and its submit,
+ * `pmintakeconfirm` for the confirmation page and its POST. Both are fixed words, so the
+ * budget is the address's: a form's id and the emailed token are text the caller
+ * typed, and a key that carried one would open a fresh budget for each value sent
+ * (Islestone keys a form by its id too).
+ */
+export function pmPublicIntakeRateKey(pathname: string): string | null {
+    if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
+    return pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
+}
 
 /**
  * Endpoints whose caller is a MACHINE, not a browser session.
@@ -284,8 +317,7 @@ export const EDGE_API_KEY_PREFIX = 'iflk_';
  * FNV-1a (32-bit) over the presented API key, hex-encoded.
  *
  * Used ONLY to derive a per-key rate-limit bucket. Deliberately NOT a
- * truncation of the key the way the device-agent block truncates its device
- * token: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
+ * truncation of the key: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
  * on every 429 (`apiReadRateLimit.ts` — "API read rate limit exceeded"), so a
  * truncated key would write live key material into structured logs exactly
  * when a caller is being abusive. A 32-bit digest of a 192-bit-entropy secret

@@ -48,6 +48,24 @@ jest.mock('@/app-layer/usecases/risk', () => {
         }),
     };
 });
+/**
+ * AGENT MEMORY, Step 7: the remember pass, replaced by a spy that does nothing
+ * unless a case sets `during`, run once inside it: the pass itself is tested in
+ * `agent-memory-remember.test.ts`, its place in the run is what is held here.
+ */
+const mockPass = {
+    calls: 0,
+    during: null as null | (() => Promise<void>),
+};
+jest.mock('@/lib/agentic/tool-runner/remember', () => ({
+    rememberAfterRun: jest.fn(async () => {
+        mockPass.calls += 1;
+        const during = mockPass.during;
+        mockPass.during = null;
+        if (during) await during();
+        return { outcome: 'skipped', reason: 'TEST' };
+    }),
+}));
 const envOverride: Record<string, string | undefined> = {
     AGENT_PROFILES: '1',
     AGENT_MANAGED_AGENTS: '1',
@@ -90,6 +108,7 @@ import { ABANDONED_SESSION_MIN_AGE_MS, reconcileLostSessionDeletes } from '@/app
 import {
     approveAgentProfileVersion,
     createAgentProfile,
+    createAgentProfileVersion,
     startAgentProfileTestRun,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
@@ -135,8 +154,11 @@ const TWO_CALLS_THEN_ANSWER = [
 const execute = (runId: string, payload: { segment: number; pausedAt?: number; clockBase?: number }) =>
     executeQueuedWorkflowRun(TENANT, runId, { leaseTiming: TIMING, ...payload });
 
+/** The approved version a Test run may name: a later case approves one that remembers. */
+let versionInForce = 1;
+
 async function newRun(): Promise<{ runId: string; segment: number }> {
-    const started = await startAgentProfileTestRun(reviewer(), AGENT, 1);
+    const started = await startAgentProfileTestRun(reviewer(), AGENT, versionInForce);
     const row = await prisma.workflowRun.findUniqueOrThrow({ where: { id: started.runId }, select: { startedAt: true } });
     return { runId: started.runId, segment: row.startedAt.getTime() };
 }
@@ -228,6 +250,21 @@ async function pausedAgo(runId: string, ms: number): Promise<void> {
     await prisma.$executeRaw`UPDATE "WorkflowRun" SET "updatedAt" = now() - (${ms}::bigint * interval '1 millisecond') WHERE "id" = ${runId}`;
 }
 
+/** A version that remembers, approved: it is the one in force for every later case. */
+async function approveARememberingVersion(): Promise<void> {
+    await prisma.registeredAgentTool.create({
+        data: { tenantId: TENANT, agentId: AGENT, toolName: 'recall_memory', grantedByUserId: USERS.author },
+    });
+    const v2 = await createAgentProfileVersion(author(), AGENT, {
+        ...version(),
+        toolNames: ['list_risks', 'recall_memory'],
+        memory: { mode: 'RECALL_AND_REMEMBER', retentionDays: 30, categories: ['FACT'] },
+    });
+    await submitAgentProfileVersion(author(), AGENT, v2.version);
+    await approveAgentProfileVersion(reviewer(), AGENT, v2.version, { instructionsHash: v2.instructionsHash });
+    versionInForce = v2.version;
+}
+
 async function cleanup(): Promise<void> {
     await prisma.workflowStep.deleteMany({ where: { tenantId: TENANT } });
     await prisma.agentProposal.deleteMany({ where: { tenantId: TENANT } });
@@ -308,6 +345,8 @@ describeFn('a person\'s resume of a paused Managed Agents run reconnects to its 
         _resetInFlightRunsForTesting();
         mockTool.calls = 0;
         mockTool.during = null;
+        mockPass.calls = 0;
+        mockPass.during = null;
         faux.beforeEventsPost = null;
     });
 
@@ -496,6 +535,26 @@ describeFn('a person\'s resume of a paused Managed Agents run reconnects to its 
         expect(faux.holdsSession(sessionId)).toBe(false);
         expect(await lifecycles(runId)).toEqual(['SESSION_CREATED', 'SESSION_DELETED']);
         expect(mockTool.calls).toBe(1);
+    });
+
+    it('the drain paused a finished run while it was remembering: a person\'s resume reconnects and settles it COMPLETED', async () => {
+        await approveARememberingVersion();
+        const { runId, segment } = await newRun();
+        faux.script([{ text: 'There are no open risks to report this week.' }]);
+        mockPass.during = drain;
+        expect(await execute(runId, { segment })).toEqual({ skipped: 'LEASE_LOST' });
+        expect(mockPass.calls).toBe(1);
+        expect(await runRow(runId)).toMatchObject({ status: 'PAUSED', leaseHolder: null });
+        const [sessionId] = sessionsOf(runId);
+        expect(faux.holdsSession(sessionId)).toBe(true);
+        expect(await lifecycles(runId)).toEqual(['SESSION_CREATED']);
+
+        const job = await resumeAsAPerson(runId);
+        expect(await execute(runId, { segment: job.segment as number, pausedAt: job.pausedAt })).toMatchObject({ status: 'COMPLETED' });
+        expect(await runRow(runId)).toMatchObject({ status: 'COMPLETED', errorMessage: null });
+        expect(sessionsOf(runId)).toEqual([sessionId]);
+        expect(await lifecycles(runId)).toEqual(['SESSION_CREATED', 'SESSION_DELETED']);
+        expect(faux.holdsSession(sessionId)).toBe(false);
     });
 
     // LAST: a retirement is terminal, and every test above runs this agent.

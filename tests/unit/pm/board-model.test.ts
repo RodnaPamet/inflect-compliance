@@ -10,9 +10,11 @@ import { keysBetween, SORT_KEY_DIGITS } from '@/app-layer/domain/pm/fractional-i
 import {
     bySortKey,
     categoryColumns,
+    isLaneableField,
+    isMovableFieldLane,
     laneKeyOf,
     LANE_BY_VALUES,
-    MOVABLE_LANES,
+    MOVABLE_LANES, laneMovableInScope,
     laneByOf,
     lanesOf,
     nextTarget,
@@ -39,6 +41,7 @@ function row(id: string, over: Partial<WorkItemRow> = {}): WorkItemRow {
         assigneeId: null,
         createdByUserId: 'u-ada',
         parentId: null,
+        cycleId: null, milestoneId: null,
         sortKey: 'a',
         startDate: null,
         dueDate: null,
@@ -84,17 +87,76 @@ describe('lanes', () => {
         expect(lanesOf(rows, 'none', ctx, [])).toEqual(['']);
     });
 
-    it('a drop may change assignee, priority and type; label and project lanes are fixed', () => {
-        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'none', 'priority', 'type']);
+    it('a drop may change assignee, waiting on, priority, type, cycle and milestone; label and project lanes are fixed', () => {
+        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'milestone', 'none', 'priority', 'type', 'waitingOn']);
         expect(LANE_BY_VALUES.filter((v) => !MOVABLE_LANES.has(v))).toEqual(['label', 'project']);
         expect(laneKeyOf(row('a', { projectId: 'p2' }), 'project', ctx)).toBe('p2');
         expect(laneKeyOf(row('a', { priority: 'HIGH' }), 'priority', ctx)).toBe('HIGH');
+        // A6c3: an item's cycle, or the "no value" lane.
+        expect(laneKeyOf(row('a', { cycleId: 'cy-1' }), 'cycle', ctx)).toBe('cy-1');
+        expect(laneKeyOf(row('a'), 'cycle', ctx)).toBe('');
+        // A7b: an item's milestone, or the "no value" lane.
+        expect(laneKeyOf(row('a', { milestoneId: 'm-1' }), 'milestone', ctx)).toBe('m-1');
+        expect(laneKeyOf(row('a'), 'milestone', ctx)).toBe('');
+        // A10a: the person an item waits on, or the "no value" lane.
+        expect(laneKeyOf(row('a', { waitingOnUserId: 'u2' }), 'waitingOn', ctx)).toBe('u2');
+        expect(laneKeyOf(row('a'), 'waitingOn', ctx)).toBe('');
+    });
+
+    it("a milestone lane takes drops only on a board of one project; other lanes anywhere (A7b)", () => {
+        expect(laneMovableInScope('milestone', { projectId: 'p1' })).toBe(true);
+        expect(laneMovableInScope('milestone', {})).toBe(false);
+        expect(laneMovableInScope('milestone', { projectId: 'p1,p2' })).toBe(false);
+        expect(laneMovableInScope('cycle', {})).toBe(true);
+        expect(laneMovableInScope('project', { projectId: 'p1' })).toBe(false);
     });
 
     it('reads a stored lane name safely: anything it does not know is no lanes', () => {
         expect(laneByOf('assignee')).toBe('assignee');
-        expect(laneByOf('cycle')).toBe('none');
+        expect(laneByOf('cycle')).toBe('cycle');
+        expect(laneByOf('goal')).toBe('none');
+        expect(laneByOf('milestone')).toBe('milestone');
+        expect(laneByOf('waitingOn')).toBe('waitingOn');
         expect(laneByOf(null)).toBe('none');
+    });
+
+    it("groups by a laneable field: a select's option, a multi-select's first option, a person, a checkbox (A5c3)", () => {
+        const options = [
+            { id: 'o1', name: 'One', archived: false, color: null },
+            { id: 'o2', name: 'Two', archived: false, color: null },
+        ];
+        const fields = new Map([
+            ['fs', { type: 'SELECT' as const, options }],
+            ['fm', { type: 'MULTI_SELECT' as const, options }],
+            ['fp', { type: 'PERSON' as const, options: [] }],
+            ['fc', { type: 'CHECKBOX' as const, options: [] }],
+        ]);
+        const fctx = { ...ctx, fields };
+        const r = row('a', { customFields: { fs: 'o2', fm: ['o2', 'o1'], fp: 'u1', fc: true } });
+        expect(laneKeyOf(r, 'cf:fs', fctx)).toBe('o2');
+        expect(laneKeyOf(r, 'cf:fm', fctx)).toBe('o1');
+        expect(laneKeyOf(r, 'cf:fp', fctx)).toBe('u1');
+        expect(laneKeyOf(r, 'cf:fc', fctx)).toBe('checked');
+        expect(laneKeyOf(row('b'), 'cf:fs', fctx)).toBe('');
+        // A field the page does not carry puts every row in the "no value" lane.
+        expect(laneKeyOf(r, 'cf:gone', fctx)).toBe('');
+        expect(lanesOf([r, row('b')], 'cf:fs', fctx, ['o1', 'o2'])).toEqual(['o2', '']);
+    });
+
+    it("a drop sets a field lane's value but a multi-select's, and only laneable live fields are lanes (A5c3)", () => {
+        expect(['SELECT', 'MULTI_SELECT', 'PERSON', 'CHECKBOX'].every(isLaneableField)).toBe(true);
+        expect(['TEXT', 'NUMBER', 'DATE', 'URL'].some(isLaneableField)).toBe(false);
+        expect(isMovableFieldLane('MULTI_SELECT')).toBe(false);
+        expect(['SELECT', 'PERSON', 'CHECKBOX'].every(isMovableFieldLane)).toBe(true);
+        const fields = [
+            { id: 'fs', type: 'SELECT' as const, archived: false },
+            { id: 'ft', type: 'TEXT' as const, archived: false },
+            { id: 'fa', type: 'SELECT' as const, archived: true },
+        ];
+        expect(laneByOf('cf:fs', fields)).toBe('cf:fs');
+        expect(laneByOf('cf:ft', fields)).toBe('none');
+        expect(laneByOf('cf:fa', fields)).toBe('none');
+        expect(laneByOf('cf:fs')).toBe('none');
     });
 
     it('puts a row with several labels in the lane of its first label in the workspace order', () => {

@@ -26,6 +26,7 @@ import '../integrations/bootstrap';
 import { registry } from '../integrations/registry';
 import { isScheduledCheckProvider } from '../integrations/types';
 import { isPostureProvider } from '../integrations/posture-providers';
+import { DELIVERY_ONLY_EXECUTION } from '../integrations/execution-rows';
 import type { CheckResult, EvidencePayload, ConnectionValidationResult } from '../integrations/types';
 import { integrationEvidenceText } from '../integrations/evidence-text';
 import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed';
@@ -64,6 +65,8 @@ import {
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
 import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { lockHrisConnections } from './hris-connection-lock';
+import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
@@ -110,11 +113,11 @@ const SECURITY_WEAKENING_FLAGS = ['allowSelfSignedTls', 'insecureSkipVerify', 'd
  * bounded to a set of updates; what could not be recovered was WHICH update
  * granted it. That is the same question the TLS list exists to answer.
  *
- * `writesEnabled` is the key on both directory providers
- * (`active-directory/index.ts:397`, `entra-id/index.ts:202`);
+ * `writesEnabled` is the leaver's key on both directory providers and
+ * `joinerWritesEnabled` the joiner's (each provider's `write-direction.ts`);
  * `writeBackEnabled` is the HRIS equivalent (`hris/write-back.ts`).
  */
-const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'writeBackEnabled'] as const;
+const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'joinerWritesEnabled', 'writeBackEnabled'] as const;
 
 /**
  * Both lists, because the audit field carries both.
@@ -307,14 +310,15 @@ async function assertSoleEnabledHrisConnection(
 }
 
 /**
- * A stored credential stays with the host it was saved for: a save or a Test
- * that names another host needs the credential typed again. `reason` is what
- * the form words in the reader's language (`isStoredCredentialHostRefusal`).
+ * A stored credential stays with the host, and the customer account there, it
+ * was saved for: a save or a Test that names another needs the credential typed
+ * again. `reason` is what the form words in the reader's language
+ * (`isStoredCredentialHostRefusal`).
  */
 function storedCredentialHostChanged(field: string) {
     return badRequest(
-        `Changing "${field}" points this connection at a different host, so the stored ` +
-            'credential cannot be used with it. Re-enter the credential with this change.',
+        `Changing "${field}" points this connection at a different host or customer account, so ` +
+            'the stored credential cannot be used with it. Re-enter the credential with this change.',
         { reason: STORED_CREDENTIAL_HOST_CHANGED, field },
     );
 }
@@ -439,6 +443,10 @@ export async function upsertIntegrationConnection(
     const willBeEnabled = input.isEnabled ?? true;
 
     const saved = await runInTenantContext(ctx, async (db) => {
+        // Before anything is read: the count of enabled HRIS connections below
+        // holds only against saves that have finished.
+        if (willBeEnabled && isHrisProviderId(input.provider)) await lockHrisConnections(db, ctx.tenantId);
+
         if (input.id) {
             // Update existing
             const existing = await db.integrationConnection.findFirst({
@@ -458,6 +466,21 @@ export async function upsertIntegrationConnection(
                         'A connection keeps the provider it was created with.',
                 );
             }
+
+            const nextConfig =
+                input.configJson != null
+                    ? carryUsecaseWrittenKeys(existing.configJson, validatedConfig)
+                    : undefined;
+            await assertMayChangeIdentityConnection(db, ctx, {
+                connectionId: existing.id,
+                fields: identityTrustChanges({
+                    provider: existing.provider,
+                    stored: existing,
+                    willBeEnabled,
+                    nextConfig,
+                    suppliesCredential: secretEncrypted !== undefined,
+                }),
+            });
 
             // `existing.provider`, NOT `input.provider`. The update below writes
             // name / configJson / secrets / isEnabled and never `provider`, so
@@ -504,10 +527,7 @@ export async function upsertIntegrationConnection(
                 data: {
                     // Absent means "keep the stored name" (#5317).
                     ...(input.name !== undefined ? { name: input.name } : {}),
-                    configJson:
-                        input.configJson != null
-                            ? (carryUsecaseWrittenKeys(existing.configJson, validatedConfig) as Prisma.InputJsonValue)
-                            : undefined,
+                    configJson: nextConfig as Prisma.InputJsonValue | undefined,
                     ...(secretEncrypted ? { secretEncrypted } : {}),
                     isEnabled: willBeEnabled,
                 },
@@ -580,6 +600,16 @@ export async function upsertIntegrationConnection(
         }
 
         // Create new
+        await assertMayChangeIdentityConnection(db, ctx, {
+            connectionId: null,
+            fields: identityTrustChanges({
+                provider: input.provider,
+                stored: null,
+                willBeEnabled,
+                nextConfig: validatedConfig,
+                suppliesCredential: secretEncrypted !== undefined,
+            }),
+        });
         await assertSoleEnabledHrisConnection(db, ctx.tenantId, {
             provider: input.provider,
             willBeEnabled,
@@ -864,7 +894,7 @@ async function decryptConnectionSecrets(
 export async function runAutomationForControl(
     ctx: RequestContext,
     controlId: string,
-    options: { triggeredBy?: 'scheduled' | 'manual' | 'webhook'; jobRunId?: string } = {}
+    options: { triggeredBy?: 'scheduled' | 'manual'; jobRunId?: string } = {}
 ) {
     const triggeredBy = options.triggeredBy ?? 'manual';
 
@@ -1154,64 +1184,6 @@ export async function syncConnection(
     };
 }
 
-// ─── Webhook Handling ────────────────────────────────────────────────
-
-/**
- * Handle an incoming integration webhook event.
- * Persists the raw event, resolves the provider, and dispatches processing.
- */
-export async function handleIncomingWebhook(
-    tenantId: string | null,
-    provider: string,
-    payload: {
-        eventType?: string;
-        headers: Record<string, string>;
-        body: unknown;
-    }
-) {
-    const { prisma } = await import('@/lib/prisma');
-
-    // 1. Persist raw event
-    const event = await prisma.integrationWebhookEvent.create({
-        data: {
-            tenantId,
-            provider,
-            eventType: payload.eventType,
-            payloadJson: payload.body as object,
-            headersJson: payload.headers as object,
-            status: 'received',
-        },
-    });
-
-    // 2. Resolve webhook handler
-    const webhookProvider = registry.getWebhookProvider(provider);
-    if (!webhookProvider) {
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'ignored', errorMessage: `No handler for provider: ${provider}` },
-        });
-        return { eventId: event.id, status: 'ignored' as const };
-    }
-
-    // 3. Process (in a try/catch to ensure event status is updated)
-    try {
-        // For now, mark as processed — real webhook handling comes in a later prompt
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'processed', processedAt: new Date() },
-        });
-
-        return { eventId: event.id, status: 'processed' as const };
-    } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'error', errorMessage },
-        });
-        return { eventId: event.id, status: 'error' as const, errorMessage };
-    }
-}
-
 // ─── Execution History ───────────────────────────────────────────────
 
 /**
@@ -1224,7 +1196,7 @@ export async function listExecutionsForControl(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, controlId },
+            where: { tenantId: ctx.tenantId, controlId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1293,6 +1265,8 @@ export async function listAllControlChecks(
                     { automationKey: { not: { endsWith: JOINER_PASS_AUTOMATION_SUFFIX } } },
                     { provider: { not: AGENTIC_PASS_PROVIDER } },
                 ],
+                // A recorded delivery is not a check either.
+                NOT: DELIVERY_ONLY_EXECUTION,
             },
             select: {
                 id: true,
@@ -1344,7 +1318,7 @@ export async function listExecutionsForConnection(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, connectionId },
+            where: { tenantId: ctx.tenantId, connectionId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1393,6 +1367,7 @@ export async function getLatestExecutionForConnection(
                 tenantId: ctx.tenantId,
                 connectionId,
                 automationKey,
+                NOT: DELIVERY_ONLY_EXECUTION,
                 ...(options.status ? { status: options.status } : {}),
             },
             select: {
@@ -1850,7 +1825,7 @@ export async function getIntegrationDiagnostics(ctx: RequestContext) {
 
         const [recentExecutions, recentWebhooks, errorCount24h] = await Promise.all([
             db.integrationExecution.findMany({
-                where: { tenantId: ctx.tenantId },
+                where: { tenantId: ctx.tenantId, NOT: DELIVERY_ONLY_EXECUTION },
                 select: {
                     id: true,
                     provider: true,
@@ -1973,7 +1948,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         }
         const groupedPassed = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, OR: succeededWhere },
+            where: { tenantId: ctx.tenantId, OR: succeededWhere, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         // Latest run of ANY status, reported as `lastRunAt` so a failing
@@ -1982,7 +1957,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         // connection works.
         const groupedAny = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, connectionId: { in: connIds } },
+            where: { tenantId: ctx.tenantId, connectionId: { in: connIds }, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         const lastSuccessByConn = new Map<string, Date>();

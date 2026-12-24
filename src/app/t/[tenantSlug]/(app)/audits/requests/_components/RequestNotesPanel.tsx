@@ -106,7 +106,7 @@ export function RequestNotesPanel({ requestId }: { requestId: string }) {
                     aria-expanded={open}
                     aria-controls="evidence-request-notes-body"
                     onClick={() => setOpen((v) => !v)}
-                    className="flex items-center gap-compact rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-6 items-center gap-compact rounded-sm text-left pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-content-muted transition-transform', !open && '-rotate-90')} />
                     {t('heading')}

@@ -31,7 +31,7 @@
  *   - a due key names the window and the run-day, the `task-due.ts` shape, so
  *     the daily scan rings each person at most once per window.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient, Role } from '@prisma/client';
 
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
@@ -101,6 +101,18 @@ export function evidenceRequestRecipients(
     return [...new Set(people)].filter((id) => id !== actorUserId).sort();
 }
 
+/**
+ * Whether somebody named on a request hears of it, from the role of their
+ * ACTIVE membership (`undefined`: they have none). A Client hears of what it
+ * was asked for, never as the person asking: a requester who has since come
+ * back as a Client opens no request but its own. An External auditor hears
+ * nothing.
+ */
+export function mayHearOfEvidenceRequest(role: Role | undefined, asked: boolean): boolean {
+    if (role === undefined || role === 'EXTERNAL_AUDITOR') return false;
+    return role !== 'CLIENT' || asked;
+}
+
 export interface EvidenceRequestBellTarget {
     tenantId: string;
     tenantSlug: string;
@@ -144,7 +156,9 @@ export function buildEvidenceRequestDueDedupeKey(
  * Client is sent to the client's own request page (Infleqt Audit 3e); everybody
  * else to the auditors'. A cancelled request is not a Client's to read
  * (decision 44), so its page answers "not found" to them: that bell leads to
- * their request list instead (4UH).
+ * their request list instead (4UH). `sentence` words a kind for readers whose
+ * page does not show what the usual sentence sends them to read; the kind, and
+ * so who hears and the key, stay the same.
  */
 export async function createEvidenceRequestNotifications(
     db: Pick<PrismaClient, 'notification' | 'tenantMembership'>,
@@ -152,11 +166,12 @@ export async function createEvidenceRequestNotifications(
     target: EvidenceRequestBellTarget,
     recipientUserIds: readonly string[],
     dedupeKeyFor: (userId: string) => string,
+    { sentence = kind }: { sentence?: EvidenceRequestBellKind | 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON' } = {},
 ): Promise<{ created: number }> {
     if (recipientUserIds.length === 0) return { created: 0 };
 
-    const title = STOCK_NOTIFICATIONS[kind].title;
-    const message = stockNotificationText(kind, { label: evidenceRequestBellLabel(target) });
+    const title = STOCK_NOTIFICATIONS[sentence].title;
+    const message = stockNotificationText(sentence, { label: evidenceRequestBellLabel(target) });
     const firmLink = `/t/${target.tenantSlug}/audits/requests/${target.requestId}`;
     const clientLink =
         kind === 'EVIDENCE_REQUEST_CANCELLED'

@@ -77,6 +77,9 @@ const ADMIN_ONLY_ROUTES = [
     // `admin.tenant_lifecycle`: it hands every record of the module to one
     // person, and the usecase refuses a key, an agent and a job.
     'admin/module-exports/[moduleId]/route.ts',
+    // Agents' use of each module (Inflect Business P12.3c). `admin.view`:
+    // counts only, read beside the engine gate on the AI features page.
+    'admin/module-agent-usage/route.ts',
     // The Managed Agents switch, the workspace's half (#5964). GET admin.view
     // (every admin sees whether the engine is on); PUT admin.tenant_lifecycle,
     // and the usecase refuses a key, an agent and a job.
@@ -264,6 +267,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/[agentId]/spending-authority/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Where an agent publishes its signing keys (Agent Pay 2.4): the inventory
+    // read reads it; recording, checking and clearing take the register's key.
+    'admin/agents/[agentId]/signing-directory/route.ts',
     // Which agent answers on Ask (#4629) — the register's key,
     // `admin.agent_registry` (owner decision, 2026-10-30): designating the
     // agent that reads the workspace for every person who asks is register
@@ -350,6 +356,10 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
+    // agent_memory.manage.
+    'admin/agents/[agentId]/memories/starting-facts/route.ts',
+    'admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // Filing that pack into the evidence library (#2467). The SAME
     // `admin/agents` subtree rule gates it — the rules are path-only, so they
     // cover this POST exactly as they cover the GET above. Listed separately

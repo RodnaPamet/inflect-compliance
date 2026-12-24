@@ -22,6 +22,9 @@ const mockReadHistory = jest.fn();
 jest.mock('@/lib/ai/evals/rag-history', () => ({ readRagHistory: (...a: unknown[]) => mockReadHistory(...a) }));
 
 const mockGetTenantCtx = jest.fn();
+jest.mock('@/lib/agentic/viewer-agent-memory', () => ({
+    viewerAgentMemoryAffordances: async () => ({ canRead: false, canManage: false }),
+}));
 jest.mock('@/app-layer/context', () => ({ getTenantCtx: (...a: unknown[]) => mockGetTenantCtx(...a) }));
 jest.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 const mockPack = jest.fn(async (..._a: unknown[]) => ({ reports: 'pack' }));

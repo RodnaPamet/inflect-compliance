@@ -37,6 +37,7 @@ import {
     type McpInvocation,
 } from '../authorize';
 import { loadableToolsDigest } from '../loadable-tools';
+import { readsPersonalData, recordPersonalRead } from '../personal-reads';
 import { RpcErrorCode, type McpToolDescriptor, type McpToolResult } from '../protocol';
 import { provenanceContentBlock } from '@/lib/agentic/content-provenance';
 
@@ -279,7 +280,11 @@ export async function runReadTool(
     }
 
     // 3. Run the usecase (RLS + permission enforced inside the usecase).
+    //    A read of a person's own data is recorded before its result is
+    //    released (`personal-reads.ts`).
+    if (readsPersonalData(tool)) await recordPersonalRead(ctx, inv.personalReads);
     const data = await tool.run(ctx, parsed.data);
+    if (await tool.personalResult?.(ctx, data)) await recordPersonalRead(ctx, inv.personalReads);
 
     // 4. Redact what the principal may not see. Sections first, then rows —
     //    both operate on a structural copy, so a tool can declare either or

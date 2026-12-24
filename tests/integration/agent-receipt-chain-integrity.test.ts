@@ -33,7 +33,9 @@
  * about that; only a real ledger can be re-hashed and disagreed with.
  */
 import { PrismaClient, MembershipStatus, Role } from '@prisma/client';
-import { type KeyObject, generateKeyPairSync, sign as cryptoSign } from 'crypto';
+import { type KeyObject, createHash, generateKeyPairSync, sign as cryptoSign } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 import { prismaTestClient, resetDatabase } from '../helpers/db';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -422,5 +424,129 @@ describe('a valid receipt links, and the chain it joins still verifies', () => {
         // receipts would verify as a chain and be worthless as attribution.
         expect(new Set(ids).size).toBe(3);
         expect(ids.every((id) => id !== null)).toBe(true);
+    });
+});
+
+describe('one receipt is one row', () => {
+    const stored = () =>
+        prisma.agentActionReceipt.findMany({
+            where: { tenantId: TENANT },
+            select: { id: true, mcpKeyId: true, agentId: true, auditLogId: true, signatureDigest: true },
+        });
+    const verifiedEntries = () =>
+        prisma.auditLog.findMany({
+            where: { tenantId: TENANT, action: 'AGENT_ACTION_RECEIPT_VERIFIED' },
+            select: { id: true, actorType: true },
+        });
+
+    it('answers a second delivery from the stored row, whoever sends it', async () => {
+        const receipt = signedReceipt(actionRecord());
+        const first = await ingestReceipt({ ...ctx(), apiKeyId: 'key-one' }, receipt);
+        expect(first.replayed).toBeUndefined();
+
+        const again = await ingestReceipt({ ...ctx(), apiKeyId: 'key-one' }, receipt);
+        // The same signature written another way is the same receipt.
+        const hex = receipt.signature.replace('ed25519:', '');
+        const upper = await ingestReceipt(ctx(), { ...receipt, signature: hex.toUpperCase() });
+        const base64 = await ingestReceipt(
+            { ...ctx(), apiKeyId: 'key-two' },
+            { ...receipt, signature: Buffer.from(hex, 'hex').toString('base64') },
+        );
+
+        for (const answer of [again, upper, base64]) {
+            expect(answer).toEqual({
+                id: first.id,
+                verified: true,
+                auditLogId: first.auditLogId,
+                replayed: true,
+            });
+        }
+        // The attribution stays the first submission's.
+        expect(await stored()).toEqual([
+            expect.objectContaining({ id: first.id, mcpKeyId: 'key-one', auditLogId: first.auditLogId }),
+        ]);
+        expect(await verifiedEntries()).toEqual([{ id: first.auditLogId, actorType: 'API_KEY' }]);
+    });
+
+    it('two deliveries at once leave one row and one audit entry', async () => {
+        const receipt = signedReceipt(actionRecord());
+        const answers = await Promise.all([1, 2, 3].map(() => ingestReceipt(ctx(), receipt)));
+
+        expect(new Set(answers.map((a) => a.id)).size).toBe(1);
+        expect(await stored()).toHaveLength(1);
+        expect(await verifiedEntries()).toHaveLength(1);
+    });
+
+    it('two receipts for two actions are two rows', async () => {
+        await ingestReceipt(ctx(), signedReceipt(actionRecord({ step: 1 })));
+        await ingestReceipt(ctx(), signedReceipt(actionRecord({ step: 2 })));
+        expect(await stored()).toHaveLength(2);
+        expect(await verifiedEntries()).toHaveLength(2);
+    });
+
+    it('an unverified copy does not take the genuine receipt’s place', async () => {
+        const record = actionRecord();
+        const genuine = signedReceipt(record);
+        // The genuine signature over a record it does not cover: stored, flagged.
+        const bad = await ingestReceipt(ctx(), { ...genuine, action_record: { ...record, verdict: 'block' } });
+        expect(bad.verified).toBe(false);
+
+        const good = await ingestReceipt(ctx(), genuine);
+        expect(good).toMatchObject({ verified: true });
+        expect(good.replayed).toBeUndefined();
+        expect((await stored()).find((r) => r.id === bad.id)?.signatureDigest).toBeNull();
+    });
+
+    it('stores as the agent only what the signed record names, never the envelope’s nonce', async () => {
+        const { agent_id: _unnamed, ...record } = actionRecord();
+        const receipt = signedReceipt(record as ActionRecord);
+        await ingestReceipt(ctx(), { ...receipt, run_nonce: 'somebody-elses-agent' });
+        expect((await stored())[0].agentId).toBeNull();
+    });
+
+    it('records a session as a person, not as a key', async () => {
+        await ingestReceipt(ctx(), signedReceipt(actionRecord()));
+        expect((await verifiedEntries())[0].actorType).toBe('USER');
+    });
+
+    it('the backfill marks the earliest copy and leaves later ones, unusual text and unverified rows alone', async () => {
+        const sql = readFileSync(
+            join(__dirname, '../../prisma/migrations/20261222120000_agent_receipt_signature_digest/migration.sql'),
+            'utf8',
+        );
+        const backfill = /UPDATE "AgentActionReceipt"[^;]*;/.exec(sql)?.[0] ?? '';
+        const signature = signedReceipt(actionRecord()).signature;
+        const row = (id: string, day: number, over: { signature?: string; verified?: boolean } = {}) => ({
+            id,
+            tenantId: TENANT,
+            toolName: 'list_risks',
+            decisionVerdict: 'allow',
+            signature,
+            signingKeyId: 'k',
+            occurredAt: new Date(),
+            createdAt: new Date(Date.UTC(2026, 0, day)),
+            verified: true,
+            ...over,
+        });
+        await prisma.agentActionReceipt.createMany({
+            data: [
+                row('later', 2, { signature: signature.toUpperCase().replace('ED25519', 'ed25519') }),
+                row('earliest', 1),
+                row('unverified', 1, { verified: false }),
+                row('not-hex', 1, { signature: 'ed25519:zz' }),
+            ],
+        });
+
+        await prisma.$executeRawUnsafe(backfill);
+
+        const digests = Object.fromEntries((await stored()).map((r) => [r.id, r.signatureDigest]));
+        expect(digests).toEqual({
+            earliest: createHash('sha256')
+                .update(Buffer.from(signature.replace('ed25519:', ''), 'hex'))
+                .digest('hex'),
+            later: null,
+            unverified: null,
+            'not-hex': null,
+        });
     });
 });

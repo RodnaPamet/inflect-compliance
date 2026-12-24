@@ -45,7 +45,7 @@ async function main() {
         });
         if (!existing) {
             await prisma.tenantMembership.create({
-                data: { tenantId: tenant.id, userId: user.id, role: u.role },
+                data: { tenantId: tenant.id, userId: user.id, role: u.role, acceptedAt: new Date() },
             });
         }
 

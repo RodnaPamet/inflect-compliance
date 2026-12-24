@@ -59,6 +59,24 @@ function raw(over: Record<string, unknown> = {}) {
     };
 }
 
+/**
+ * An ACTIVE member who joined this workspace themselves, or a request recorded
+ * here about an ACTIVE member who did not.
+ */
+const SCOPE = {
+    OR: [
+        {
+            user: {
+                tenantMemberships: { some: { tenantId: 'tenant-1', status: 'ACTIVE', acceptedAt: { not: null } } },
+            },
+        },
+        {
+            recordedInTenantId: 'tenant-1',
+            user: { tenantMemberships: { some: { tenantId: 'tenant-1', status: 'ACTIVE' } } },
+        },
+    ],
+};
+
 beforeEach(() => {
     jest.clearAllMocks();
     db.dataSubjectRequest.update.mockImplementation(async (args: any) => raw({ ...args.data, handledBy: { id: 'user-1', name: 'Admin' } }));
@@ -77,9 +95,7 @@ describe('listDsarRequests', () => {
         db.dataSubjectRequest.findMany.mockResolvedValue([raw()]);
         await listDsarRequests(viewer);
         const args = db.dataSubjectRequest.findMany.mock.calls[0][0];
-        expect(args.where).toEqual({
-            user: { tenantMemberships: { some: { tenantId: 'tenant-1', status: 'ACTIVE' } } },
-        });
+        expect(args.where).toEqual(SCOPE);
         expect(args.take).toBe(DSAR_REGISTER_CAP + 1);
     });
 
@@ -129,7 +145,12 @@ describe('recordDsarRequest', () => {
             notes: 'Arrived by post <script>alert(1)</script>',
         });
         const data = db.dataSubjectRequest.create.mock.calls[0][0].data;
-        expect(data).toMatchObject({ userId: 'u-sub', type: 'ERASURE', status: 'RECEIVED' });
+        expect(data).toMatchObject({
+            userId: 'u-sub',
+            type: 'ERASURE',
+            status: 'RECEIVED',
+            recordedInTenantId: 'tenant-1',
+        });
         expect(data.fulfilmentNotes).not.toContain('<script>');
         expect(data.fulfilmentNotes).toContain('Arrived by post');
         expect(row.id).toBe('dsar-9');
@@ -169,7 +190,7 @@ describe('transitionDsarRequest', () => {
         await expect(transitionDsarRequest(manager, 'dsar-other', { to: 'VERIFIED' })).rejects.toMatchObject({ status: 404 });
         expect(db.dataSubjectRequest.findFirst.mock.calls[0][0].where).toEqual({
             id: 'dsar-other',
-            user: { tenantMemberships: { some: { tenantId: 'tenant-1', status: 'ACTIVE' } } },
+            ...SCOPE,
         });
         expect(db.dataSubjectRequest.update).not.toHaveBeenCalled();
     });

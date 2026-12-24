@@ -85,9 +85,9 @@ const buildTypeLabels = (t: (k: string) => string): Record<string, string> => ({
 // Every option here MUST resolve in `<EntityPicker>` — an offered target the
 // picker can't fetch renders an empty dropdown and cannot be linked.
 // `FILE` is deliberately absent: `TaskLinkEntityType` accepts it, but there is
-// no file LIST endpoint (only `/files/{fileName}` by-name and a per-evidence
-// download), so it can't be picked. Files are attached through the Evidence
-// tab instead. Re-add it here the day a file list endpoint exists.
+// no file LIST endpoint (a file is reached through the record that holds it),
+// so it can't be picked. Files are attached through the Evidence tab instead.
+// Re-add it here the day a file list endpoint exists.
 //
 // `FRAMEWORK_REQUIREMENT` is absent for the same reason: the picker only
 // resolves it when the caller supplies a `frameworkKey` in `extraQuery` (there
@@ -359,11 +359,12 @@ export default function TaskDetailPage() {
     // `tasks.edit`, get no comment box, and a custom role that grants it does,
     // whatever its base role.
     const canComment = appPermissions.tasks.edit;
-    // `DELETE /tasks/:id` asks `admin.manage` and `deleteTask` asserts the
-    // admin tier, so Delete is offered on both, as the Tasks list's bulk
+    // `DELETE /tasks/:id` asks `admin.manage` and `tasks.edit`, and `deleteTask`
+    // asserts the admin tier, so Delete is offered on all of them, as the Tasks list's bulk
     // delete is. On the write tier alone an EDITOR was offered it and refused
     // after the undo window (owner decision, 2026-10-26).
-    const canDeleteTask = !!permissions.canAdmin && appPermissions.admin.manage;
+    const canDeleteTask =
+        !!permissions.canAdmin && appPermissions.admin.manage && appPermissions.tasks.edit;
 
     // #4360 — each write control asks the key its route checks, on top of
     // the write tier, as the Tasks list does. The write tier alone let a

@@ -33,7 +33,9 @@
  * account (owner decision 2026-11-12): the password is removed, every other
  * provider link is removed, every session is revoked, outstanding password
  * reset links are spent, and the address is marked verified. The person who
- * proved the address is the only one left holding a way in.
+ * proved the address is the only one left holding a way in. The memberships
+ * stay, without the record that the person joined them (`acceptedAt`): it was
+ * made before anybody had proved the address.
  *
  * A claim runs only when the account shows a competing credential (a password,
  * or a link to another provider). An account with neither is just stamped
@@ -139,6 +141,8 @@ export async function claimAccountForVerifiedEmail(input: ClaimInput): Promise<C
                 where: { userId: input.userId, usedAt: null },
                 data: { usedAt: now },
             }),
+            db.tenantMembership.updateMany({ where: { userId: input.userId }, data: { acceptedAt: null } }),
+            db.orgMembership.updateMany({ where: { userId: input.userId }, data: { acceptedAt: null } }),
         ]);
         return {
             kind: 'claimed',

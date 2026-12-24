@@ -4,19 +4,36 @@
  * The PM view configuration (projects, teams, workflow states, types, labels)
  * the server page read once, and the member roster the pickers read
  * (Islestone module A3; Islestone's `use-work-config.tsx`, same licensor, cut
- * to A1's model; the live refresh arrives with A28). Small sets, so filter
- * options and lane headers never depend on which rows a cursor page loaded.
+ * to A1's model). Small sets, so filter options and lane headers never depend
+ * on which rows a cursor page loaded. On the live pages (`live`, A28b) a
+ * project, cycle or milestone somebody changes refreshes it, at most once a
+ * second.
  */
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
+import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
+import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 export interface WorkConfigIndex extends WorkItemViewConfig {
     projectById: Map<string, WorkItemViewConfig['projects'][number]>;
     stateById: Map<string, ViewState>;
     typeById: Map<string, WorkItemViewConfig['types'][number]>;
     labelById: Map<string, WorkItemViewConfig['labels'][number]>;
+    /** Every team's cycles by id (A6c). */
+    cycleById: Map<string, ViewCycle>;
+    /** A team's cycles that take items (not completed), oldest first (A6c). */
+    openCyclesOfTeam: (teamId: string) => ViewCycle[];
+    /** Every visible project's milestones by id (A7b). */
+    milestoneById: Map<string, ViewMilestone>;
+    /** A project's milestones, in the project's order (A7b). */
+    milestonesOfProject: (projectId: string) => ViewMilestone[];
+    /** A team's estimate unit (A19b): `null` when it does not estimate, `undefined` when the team is unknown. */
+    estimateUnitOfTeam: (teamId: string | null | undefined) => EstimateUnitValue | null | undefined;
+    /** The estimate unit of a project's team (A19b), as `estimateUnitOfTeam`. */
+    estimateUnitOfProject: (projectId: string | null | undefined) => EstimateUnitValue | null | undefined;
     statesOfTeam: (teamId: string) => ViewState[];
     /** A team's default state of a category (the first of it when none is marked). */
     defaultStateOf: (teamId: string, category: WorkflowStateCategory) => ViewState | undefined;
@@ -24,8 +41,8 @@ export interface WorkConfigIndex extends WorkItemViewConfig {
     affordances: WorkItemAffordances;
 }
 
-const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [] };
-const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [], customFields: [], cycles: [], milestones: [], fieldSetEntries: [] };
+const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAffordances = NOTHING): WorkConfigIndex {
     const byTeam = new Map<string, ViewState[]>();
@@ -42,13 +59,26 @@ export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAff
                 .map((x) => x.s),
         );
     }
+    const teamUnit = new Map(config.teams.map((t) => [t.id, t.estimateUnit ?? null]));
+    const projectTeam = new Map(config.projects.map((p) => [p.id, p.teamId]));
+    const estimateUnitOfTeam = (teamId: string | null | undefined) => (teamId ? teamUnit.get(teamId) : undefined);
     return {
         ...config,
         affordances,
+        estimateUnitOfTeam,
+        estimateUnitOfProject: (projectId) => estimateUnitOfTeam(projectId ? projectTeam.get(projectId) : undefined),
         projectById: new Map(config.projects.map((p) => [p.id, p])),
         stateById: new Map(config.states.map((s) => [s.id, s])),
         typeById: new Map(config.types.map((t) => [t.id, t])),
         labelById: new Map(config.labels.map((l) => [l.id, l])),
+        cycleById: new Map(config.cycles.map((c) => [c.id, c])),
+        openCyclesOfTeam: (teamId) =>
+            config.cycles
+                .filter((c) => c.teamId === teamId && c.status !== 'completed')
+                .sort((a, b) => (a.startsOn < b.startsOn ? -1 : a.startsOn > b.startsOn ? 1 : 0)),
+        milestoneById: new Map(config.milestones.map((m) => [m.id, m])),
+        // The server answers each project's milestones in its order.
+        milestonesOfProject: (projectId) => config.milestones.filter((m) => m.projectId === projectId),
         statesOfTeam: (teamId) => byTeam.get(teamId) ?? [],
         defaultStateOf: (teamId, category) => {
             const ofCategory = (byTeam.get(teamId) ?? []).filter((s) => s.category === category);
@@ -59,9 +89,50 @@ export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAff
 
 const ConfigContext = createContext<WorkConfigIndex | null>(null);
 
-export function WorkConfigProvider({ config, affordances, children }: { config: WorkItemViewConfig; affordances: WorkItemAffordances; children: ReactNode }) {
+/** The notices that change what the view configuration holds. */
+export const CONFIG_NOTICE_KINDS = ['project', 'cycle', 'milestone'] as const;
+/** A burst of configuration notices is one refresh. */
+export const CONFIG_REFRESH_MS = 1_000;
+
+/** The configuration is a server read, so it is refreshed as one: the page's client state stays. */
+function LiveConfigRefresh() {
+    const router = useRouter();
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+        () => () => {
+            if (timer.current) clearTimeout(timer.current);
+        },
+        [],
+    );
+    useChangeNotices(CONFIG_NOTICE_KINDS, () => {
+        if (timer.current) return;
+        timer.current = setTimeout(() => {
+            timer.current = null;
+            router.refresh();
+        }, CONFIG_REFRESH_MS);
+    });
+    return null;
+}
+
+export function WorkConfigProvider({
+    config,
+    affordances,
+    live = false,
+    children,
+}: {
+    config: WorkItemViewConfig;
+    affordances: WorkItemAffordances;
+    /** The page follows what others change (A28b). */
+    live?: boolean;
+    children: ReactNode;
+}) {
     const value = useMemo(() => indexConfig(config, affordances), [config, affordances]);
-    return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
+    return (
+        <ConfigContext.Provider value={value}>
+            {live && <LiveConfigRefresh />}
+            {children}
+        </ConfigContext.Provider>
+    );
 }
 
 export function useWorkConfig(): WorkConfigIndex {

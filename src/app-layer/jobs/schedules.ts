@@ -155,6 +155,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'module-quarter-hour-dispatch',
+        // Every quarter of an hour (Islestone module A18a). A module's job
+        // names the deployment switch that opens it; with every one closed a
+        // pass reads the environment and stops.
+        pattern: '*/15 * * * *',
+        description: "Enqueue each module's quarter-hour jobs (the PM calendar sync) for every live workspace holding the module, while the deployment has opened them.",
+        defaultPayload: {},
+    },
+    {
         name: 'module-outbox-dispatch',
         // Every minute (Inflect Business P02.3b): a module's event becomes
         // queued work within a minute of its change committing. A pass with
@@ -333,6 +342,26 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'agent-signing-directory-check',
+        pattern: '19 6 * * *',    // daily at 06:19 UTC
+        // NO tenantId: absent means every live workspace with a directory
+        // recorded. See `AgentSigningDirectoryCheckPayload`.
+        //
+        // The minute:
+        //   - NOT on the hour. Every deployment runs this at the same moment, and
+        //     what it reads is OTHER operators' servers, one of which may publish
+        //     the keys of agents in many of them.
+        //   - AFTER the orphan pass (05:15), so an agent retired or stopped that
+        //     morning is read as it stands, and outside the 03:00-05:15 identity
+        //     chain, so a finding here is not triaged as part of an incident there.
+        //   - BEFORE notification-dispatch (07:00) and the 08:00 reminders.
+        //   - 06:19 is a minute no other entry fires in, frequent ticks included.
+        // Declaration order in this array is NOT execution order; only the cron
+        // pattern is.
+        description: 'Per tenant, read the signing key directory recorded for every agent that is not retired, at most once a day each and a few at a time, and record whether it is valid and which key ids it holds. An unusable directory on an agent holding spending authority is one finding per agent: at once when the directory answered and is wrong, after two failed days when nothing answered. It closes only on a valid read, or when a person withdraws the authority.',
+        defaultPayload: {},
+    },
+    {
         name: 'agent-kill-switch-drill',
         pattern: '0 6 * * *',     // daily at 06:00 UTC
         // NO tenantId in the payload: absent means "discover the tenants that
@@ -362,7 +391,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // which finished first — a difference nobody could explain from the
         // artefact. Declaration order in this array is NOT execution order; only
         // the cron pattern is.
-        description: 'Emit the month\'s agent-action-receipt, AI-decision-record, agent-harness-scan and agent-probe-run evidence onto the agentic controls that discharge those obligations (a harness or probe month that is incomplete or empty is emitted as NEEDS_REVIEW, never as complete), and withdraw artefacts whose control has been removed. Idempotent on (tenant, control, kind, period): a daily tick inside one month rewrites the same rows rather than adding new ones.',
+        description: 'Emit the month\'s agent-action-receipt, AI-decision-record, agent-harness-scan, agent-probe-run and per-agent spending-authority evidence onto the controls that discharge those obligations (a harness, probe or spending-authority month that is incomplete is emitted as NEEDS_REVIEW, never as complete), and withdraw artefacts whose control has been removed. Idempotent on (tenant, control, kind, period): a daily tick inside one month rewrites the same rows rather than adding new ones.',
         defaultPayload: {},
     },
     {
@@ -576,7 +605,7 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
     {
         name: 'data-lifecycle',
         pattern: '0 3 * * *',     // daily at 03:00 UTC
-        description: 'Purge soft-deleted records, expired evidence, JML identity artefacts and legacy access snapshots past their retention; then run the per-row retention sweep. The legacy-snapshot windows are the tenant settings legacySnapshotRetentionDays and legacySnapshotUnconsumedRetentionDays, never constants in this field — see scheduled-job-description-claims for why a description must not state a per-tenant value.',
+        description: 'Purge soft-deleted records, expired evidence, JML identity artefacts and legacy access snapshots past their retention; then run the per-row retention sweep, and enqueue again every workspace key rotation whose previous key may now be retired. The legacy-snapshot windows are the tenant settings legacySnapshotRetentionDays and legacySnapshotUnconsumedRetentionDays, never constants in this field — see scheduled-job-description-claims for why a description must not state a per-tenant value.',
         defaultPayload: { dryRun: false },
     },
     {

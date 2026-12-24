@@ -45,6 +45,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
 jest.mock('@/app-layer/repositories/FileRepository', () => ({
     FileRepository: {
         findBySha256: jest.fn(),
+        holdForAttach: jest.fn(async () => true),
     },
 }));
 
@@ -382,6 +383,13 @@ describe('linkEvidence — an uploaded file is a library record', () => {
     it('refuses a file outside the tenant (or missing) with 404, writing nothing', async () => {
         (mockDb.fileRecord.findFirst as jest.Mock).mockResolvedValue(null);
         await expect(linkEvidence(editorCtx, 'c-1', { kind: 'FILE', fileId: 'other-tenants-file' }))
+            .rejects.toMatchObject({ status: 404, message: 'File not found' });
+        expectNothingWritten();
+    });
+
+    it('refuses a file deleted since it was read with 404, writing nothing', async () => {
+        (FileRepository.holdForAttach as jest.Mock).mockResolvedValueOnce(false);
+        await expect(linkEvidence(editorCtx, 'c-1', { kind: 'FILE', fileId: 'f-1' }))
             .rejects.toMatchObject({ status: 404, message: 'File not found' });
         expectNothingWritten();
     });

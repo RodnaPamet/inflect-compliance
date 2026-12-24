@@ -4,10 +4,17 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to A2's fields: cycles, milestones, goals, estimates, custom fields, field
- * sets, reviews, time, attachments, repeats and presence arrive with their
- * areas). Both read the same SWR keys, so a change made in either is the
- * other's at once, and in every list.
+ * to the fields of the areas built so far). Its files (A31c) load apart from it,
+ * where the deployment opened them.
+ * Both read the same SWR keys, so a change made in either is the other's at
+ * once, and in every list. The people who have the item open besides the reader
+ * stand in its first row (A28c).
+ *
+ * The type's field set (A10b): a hidden field with no value is not offered, a
+ * required one is marked, and an open item lists what it lacks. The marked
+ * answer (A10c) is pinned under the description, and the review steps (A13d)
+ * follow it; while a round is open the item waits on its reviewers, so the
+ * waiting-on picker steps aside.
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
@@ -16,28 +23,52 @@
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { EntityDetailLayout, type EntityDetailLayoutProps } from '@/components/layout/EntityDetailLayout';
+import { TimePanel } from '@/components/pm/time/TimePanel';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
+import { RequiredMarker } from '@/components/ui/required-marker';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
-import { itemTextPlainText } from '@/lib/pm/item-text';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
+import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
+import { fieldSetGaps, isClosedCategory, isFieldEmpty, requirementOf, type BuiltInField, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { ItemRichText } from '../item-text/ItemRichText';
+import { ItemTextBox } from '../item-text/ItemTextBox';
+import { LazyItemHereNow } from '../presence/lazy-here-now';
 import { PriorityBadge, StateBadge } from './badges';
-import { useWorkConfig } from './data/use-work-config';
+import { useReviewWaitingOn } from './data/use-review';
+import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
 import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
+import { useProjectCustomFields } from './data/use-custom-fields';
+import { useFieldSet } from './data/use-field-sets';
+import { CustomFieldInput } from './fields/CustomFieldInput';
+import { EstimateInput } from './fields/EstimateInput';
+import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
+import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
+import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
+
+/** The review section, with its dialogs, loads apart from the page (A13d). */
+const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
+const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
+    ssr: false,
+    loading: () => <Skeleton className="h-20 w-full" />,
+});
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -58,15 +89,25 @@ export interface WorkItemDetailProps {
     back?: EntityDetailLayoutProps['back'];
 }
 
-function PropertyRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+function PropertyRow({ label, htmlFor, required, children }: { label: string; htmlFor?: string; required?: string; children: ReactNode }) {
+    // `required` is the screen-reader word for a field the type requires (A10b).
+    const text = required ? (
+        <>
+            {label}
+            <RequiredMarker />
+            <span className="sr-only"> ({required})</span>
+        </>
+    ) : (
+        label
+    );
     return (
         <div className="grid grid-cols-[7rem_1fr] items-center gap-tight">
             {htmlFor ? (
                 <label htmlFor={htmlFor} className="text-xs text-content-muted">
-                    {label}
+                    {text}
                 </label>
             ) : (
-                <span className="text-xs text-content-muted">{label}</span>
+                <span className="text-xs text-content-muted">{text}</span>
             )}
             <div className="min-w-0">{children}</div>
         </div>
@@ -82,6 +123,17 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const mutations = useWorkItemMutations();
     const collab = useWorkItemCollab(workItemId);
     const { data: item, error, isLoading } = useWorkItem(workItemId);
+    const viewerId = useCurrentUserId();
+    // While a review round is open the item waits on its open step's reviewers, read-only (A13d).
+    const reviewWaitingOn = useReviewWaitingOn(item ? workItemId : null);
+    const { byId: memberById } = useMembers();
+    // A5c: the item's project's live fields, read wherever the detail opens.
+    const projectFields = useProjectCustomFields(item?.projectId);
+    const liveFields = useMemo(() => projectFields.filter((f) => !f.archived && f.projectId === item?.projectId), [projectFields, item?.projectId]);
+    // The type's field set (A10b), from the server's rules.
+    const fieldSet = useFieldSet(item?.typeId, item?.projectId, liveFields.map((f) => f.id));
+    // The estimate (A19b): shown and written in the item's team's current unit only.
+    const estimateUnit = config.estimateUnitOfTeam(item?.teamId) ?? null;
     const [tab, setTab] = useState<DetailTab>('overview');
 
     // The title follows the server only while the person has not changed it.
@@ -99,9 +151,15 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
         titleBase.current = next.base;
         if (next.text !== null) setTitle(next.text);
     }, [serverTitle, serverVersion]);
-    const [description, setDescription] = useState<string | null>(null);
+    // The description being written (A12d), and the text and version it was opened on.
+    const [description, setDescription] = useState<{ base: DraftBase<ItemTextDocument | null>; doc: ItemTextDocument | null; changed: boolean } | null>(null);
+
+    // What "Here now" says this person is doing here (A28c); the description wins.
+    const [writingComment, setWritingComment] = useState(false);
+    const doing = description ? 'editingDescription' : writingComment ? 'writingComment' : 'viewing';
 
     const row = useMemo<WorkItemRow | null>(() => (item ? toRow(item) : null), [item]);
+    const markAnswer = useMarkAnswer(row);
     const openItem = (target: { id: string; key: string }) => {
         if (onOpenItem) onOpenItem(target);
         else push(tenantHref(workItemPagePath(target.key)));
@@ -116,8 +174,30 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
 
     const archived = !!item?.project?.archivedAt;
     const mayEdit = can.edit && !archived;
+    const isClosed = item?.stateCategory === 'DONE' || item?.stateCategory === 'CANCELLED';
     const project = item ? config.projectById.get(item.projectId) : undefined;
     const serverDescription = item?.description ? itemTextPlainText(item.description) : '';
+    const fieldValues: FieldValues = item
+        ? {
+              description: serverDescription,
+              assigneeId: item.assigneeId,
+              waitingOnUserId: item.waitingOnUserId ?? null,
+              priority: item.priority,
+              labelIds: item.labelIds,
+              startDate: item.startDate,
+              dueDate: item.dueDate,
+              cycleId: item.cycleId,
+              milestoneId: item.milestoneId,
+              goalId: item.goalId ?? null,
+              answerCommentId: item.answerCommentId ?? null,
+              estimate: countedEstimate(estimateUnit, item),
+              customFields: item.customFields ?? {},
+          }
+        : {};
+    const offers = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN' || !isFieldEmpty(key, fieldValues);
+    const requiredMark = (key: FieldKey) => (requirementOf(fieldSet, key) === 'REQUIRED' ? t('fieldSet.required') : undefined);
+    const gaps = item && !isClosedCategory(item.stateCategory) ? fieldSetGaps(fieldSet, fieldValues) : [];
+    const fieldName = (key: FieldKey) => (key.startsWith('cf:') ? (liveFields.find((f) => f.id === key.slice(3))?.name ?? key) : t(`fieldSet.field.${key as BuiltInField}`));
 
     const saveTitle = () => {
         if (!row || !item) return;
@@ -129,14 +209,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
         void mutations.updateFields(draftBasis(row, titleBase.current), { title: next });
     };
     const saveDescription = async () => {
-        if (!row || description === null) return;
-        if (description === serverDescription) {
-            setDescription(null);
-            return;
-        }
-        // The server keeps a string as an item-text document by its lines.
-        const saved = await mutations.updateFields(row, { description: description.trim() ? description : null });
-        if (saved) setDescription(null);
+        if (!row || !item || !description) return;
+        const { base, doc, changed } = description;
+        // Someone else's new description is a conflict, never overwritten; any other change is not.
+        const version = JSON.stringify(item.description) === JSON.stringify(base.text) ? row.version : base.version;
+        if (!changed || (await mutations.updateFields({ ...row, version }, { description: doc && itemTextHasContent(doc) ? doc : null }))) setDescription(null);
     };
     const changeLabels = (next: string[]) => {
         if (!item) return;
@@ -158,24 +235,96 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             <PropertyRow label={t('fields.state')} htmlFor={`pm-state-${item.id}`}>
                 <StatePicker id={`pm-state-${item.id}`} teamId={item.teamId} value={item.stateId} current={{ id: item.state.id, name: item.state.name }} disabled={!mayEdit} onChange={(stateId) => void mutations.setState(row, stateId)} />
             </PropertyRow>
-            <PropertyRow label={t('fields.assignee')} htmlFor={`pm-assignee-${item.id}`}>
-                <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
-            </PropertyRow>
-            <PropertyRow label={t('fields.priority')} htmlFor={`pm-priority-${item.id}`}>
-                <PriorityPicker id={`pm-priority-${item.id}`} value={item.priority} disabled={!mayEdit} onChange={(priority) => void mutations.updateFields(row, { priority })} />
-            </PropertyRow>
+            {offers('assignee') && (
+                <PropertyRow label={t('fields.assignee')} htmlFor={`pm-assignee-${item.id}`} required={requiredMark('assignee')}>
+                    <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
+                </PropertyRow>
+            )}
+            {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
+            {offers('waitingOn') && (
+                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
+                    {isClosed ? (
+                        <span className="text-sm text-content-muted">{t('detail.waitingOnClosed')}</span>
+                    ) : reviewWaitingOn ? (
+                        <div className="space-y-tight">
+                            <span className="text-sm">
+                                {t('review.waitingOnReviewers', {
+                                    step: reviewWaitingOn.stepName,
+                                    names: reviewWaitingOn.userIds.map((id) => memberLabel(memberById.get(id)) ?? t('detail.formerMember')).join(', ') || t('detail.waitingOnNobody'),
+                                })}
+                            </span>
+                            <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
+                        </div>
+                    ) : (
+                        <WaitingOnPicker id={`pm-waiting-on-${item.id}`} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
+                    )}
+                </PropertyRow>
+            )}
+            {offers('priority') && (
+                <PropertyRow label={t('fields.priority')} htmlFor={`pm-priority-${item.id}`} required={requiredMark('priority')}>
+                    <PriorityPicker id={`pm-priority-${item.id}`} value={item.priority} disabled={!mayEdit} onChange={(priority) => void mutations.updateFields(row, { priority })} />
+                </PropertyRow>
+            )}
             <PropertyRow label={t('fields.type')} htmlFor={`pm-type-${item.id}`}>
                 <TypePicker id={`pm-type-${item.id}`} value={item.typeId} disabled={!mayEdit} onChange={(typeId) => void mutations.updateFields(row, { typeId })} />
             </PropertyRow>
-            <PropertyRow label={t('fields.labels')} htmlFor={`pm-labels-${item.id}`}>
-                <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit} onChange={changeLabels} />
+            {offers('labels') && (
+                <PropertyRow label={t('fields.labels')} htmlFor={`pm-labels-${item.id}`} required={requiredMark('labels')}>
+                    <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit} onChange={changeLabels} />
+                </PropertyRow>
+            )}
+            {(config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId || requiredMark('cycle')) && offers('cycle') && (
+                <PropertyRow label={t('fields.cycle')} htmlFor={`pm-cycle-${item.id}`} required={requiredMark('cycle')}>
+                    <CyclePicker id={`pm-cycle-${item.id}`} label={t('fields.cycle')} teamId={item.teamId} value={item.cycleId} disabled={!mayEdit} onChange={(cycleId) => void mutations.setCycle(row, cycleId)} />
+                </PropertyRow>
+            )}
+            {(config.milestonesOfProject(item.projectId).length > 0 || item.milestoneId || requiredMark('milestone')) && offers('milestone') && (
+                <PropertyRow label={t('fields.milestone')} htmlFor={`pm-milestone-${item.id}`} required={requiredMark('milestone')}>
+                    <MilestonePicker id={`pm-milestone-${item.id}`} label={t('fields.milestone')} projectId={item.projectId} value={item.milestoneId} disabled={!mayEdit} onChange={(milestoneId) => void mutations.setMilestone(row, milestoneId)} />
+                </PropertyRow>
+            )}
+            {/* A16c: the item's own goal, once the workspace has one to name. */}
+            {((config.goals?.length ?? 0) > 0 || item.goalId || requiredMark('goal')) && offers('goal') && (
+                <PropertyRow label={t('fields.goal')} htmlFor={`pm-goal-${item.id}`} required={requiredMark('goal')}>
+                    <GoalPicker id={`pm-goal-${item.id}`} label={t('fields.goal')} value={item.goalId ?? null} disabled={!mayEdit || !can.nameGoals} onChange={(goalId) => void mutations.setGoal(row, goalId)} />
+                </PropertyRow>
+            )}
+            {estimateUnit && offers('estimate') && (
+                <PropertyRow label={t('fields.estimate')} htmlFor={`pm-estimate-${item.id}`} required={requiredMark('estimate')}>
+                    <EstimateInput id={`pm-estimate-${item.id}`} unit={estimateUnit} value={countedEstimate(estimateUnit, item)} disabled={!mayEdit} onChange={(value) => void mutations.setEstimate(row, estimateUnit, value)} />
+                </PropertyRow>
+            )}
+            {offers('dueDate') && (
+                <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`} required={requiredMark('dueDate')}>
+                    <DatePicker id={`pm-due-${item.id}`} value={parseYMD(item.dueDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { dueDate: toYMD(d) })} />
+                </PropertyRow>
+            )}
+            {offers('startDate') && (
+                <PropertyRow label={t('fields.startDate')} htmlFor={`pm-start-${item.id}`} required={requiredMark('startDate')}>
+                    <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
+                </PropertyRow>
+            )}
+            <PropertyRow label={t('fields.repeat')}>
+                <RepeatControl itemId={item.id} hasDueDate={item.dueDate !== null} />
             </PropertyRow>
-            <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`}>
-                <DatePicker id={`pm-due-${item.id}`} value={parseYMD(item.dueDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { dueDate: toYMD(d) })} />
-            </PropertyRow>
-            <PropertyRow label={t('fields.startDate')} htmlFor={`pm-start-${item.id}`}>
-                <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
-            </PropertyRow>
+            {liveFields
+                .filter((f) => offers(`cf:${f.id}`))
+                .map((field) => (
+                    <PropertyRow key={field.id} label={field.name} htmlFor={`pm-cf-${field.id}-${item.id}`} required={requiredMark(`cf:${field.id}`)}>
+                        <CustomFieldInput
+                            id={`pm-cf-${field.id}-${item.id}`}
+                            field={field}
+                            value={item.customFields?.[field.id]}
+                            disabled={!mayEdit}
+                            onChange={(value) => void mutations.setCustomField(row, field.id, value)}
+                        />
+                    </PropertyRow>
+                ))}
+            {gaps.length > 0 && (
+                <p className="text-xs text-content-warning" role="status">
+                    {t('fieldSet.missing', { fields: gaps.map(fieldName).join(', ') })}
+                </p>
+            )}
         </div>
     );
 
@@ -205,26 +354,39 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <div className="space-y-section">
                         {variant === 'sheet' && properties}
                         {mayEdit && <div className="space-y-tight">{titleEditor}</div>}
-                        <section aria-labelledby={`pm-description-${item.id}`} className="space-y-tight">
-                            <Heading level={3} as="h2" id={`pm-description-${item.id}`}>
-                                {t('fields.description')}
-                            </Heading>
-                            {mayEdit && description !== null ? (
-                                <>
-                                    <Textarea id={`pm-description-input-${item.id}`} aria-label={t('fields.description')} value={description} onChange={(e) => setDescription(e.target.value)} rows={6} maxLength={20_000} autoFocus />
-                                    <div className="flex gap-tight">
-                                        <Button variant="secondary" size="sm" text={t('detail.saveDescription')} disabled={description === serverDescription} onClick={() => void saveDescription()} />
-                                        <Button variant="ghost" size="sm" text={t('detail.cancel')} onClick={() => setDescription(null)} />
-                                    </div>
-                                </>
-                            ) : (
-                                <>
-                                    {serverDescription ? <p className="whitespace-pre-wrap break-words text-sm text-content-default">{serverDescription}</p> : <p className="text-sm text-content-muted">{t('detail.noDescription')}</p>}
-                                    {mayEdit && <Button id={`pm-edit-description-${item.id}`} variant="ghost" size="sm" text={t('detail.editDescription')} onClick={() => setDescription(serverDescription)} />}
-                                </>
-                            )}
-                        </section>
-                        <WatchersPanel workItemId={item.id} canEdit={mayEdit} />
+                        {offers('description') && (
+                            <section aria-labelledby={`pm-description-${item.id}`} className="space-y-tight">
+                                <Heading level={3} as="h2" id={`pm-description-${item.id}`}>
+                                    {t('fields.description')}
+                                </Heading>
+                                {mayEdit && description !== null ? (
+                                    <>
+                                        <ItemTextBox
+                                            id={`pm-description-input-${item.id}`}
+                                            initial={description.doc}
+                                            onChange={(doc) => setDescription((d) => d && { ...d, doc, changed: true })}
+                                            onSubmit={() => void saveDescription()}
+                                            label={t('fields.description')}
+                                            autoFocus
+                                        />
+                                        <div className="flex gap-tight">
+                                            <Button variant="secondary" size="sm" text={t('detail.saveDescription')} disabled={!description.changed} onClick={() => void saveDescription()} />
+                                            <Button variant="ghost" size="sm" text={t('detail.cancel')} onClick={() => setDescription(null)} />
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        {item.description ? <ItemRichText document={item.description} mentions={item.descriptionMentions} /> : <p className="text-sm text-content-muted">{t('detail.noDescription')}</p>}
+                                        {mayEdit && <Button id={`pm-edit-description-${item.id}`} variant="ghost" size="sm" text={t('detail.editDescription')} onClick={() => setDescription({ base: { text: item.description, version: item.version }, doc: item.description, changed: false })} />}
+                                    </>
+                                )}
+                            </section>
+                        )}
+                        <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        {can.files && <AttachmentsPanel workItemId={item.id} />}
+                        <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
+                        {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
+                        <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />
                     </div>
                 );
             case 'sub-items':
@@ -234,10 +396,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <div className="space-y-section">
                         <RelationsPanel workItemId={item.id} canEdit={mayEdit} />
                         <LinksPanel workItemId={item.id} canEdit={mayEdit} />
+                        <MentionedInPages workItemId={item.id} />
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} />;
+                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} onWriting={setWritingComment} />;
             case 'activity':
                 return <ActivityPanel workItemId={item.id} />;
         }
@@ -251,21 +414,25 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     }));
 
     const meta = item && (
-        <div className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
-            <span className="font-mono">{item.key}</span>
-            <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
-            <PriorityBadge priority={item.priority} />
-            {item.type && <span>{item.type.name}</span>}
-            {project && <span>{project.name}</span>}
-            {archived && <span>{t('detail.archivedProject')}</span>}
-            {item.parent && (
-                <span>
-                    {t('detail.subItemOf')}{' '}
-                    <button type="button" className="underline" onClick={() => openItem(item.parent!)}>
-                        {item.parent.key}
-                    </button>
-                </span>
-            )}
+        <div className="space-y-tight">
+            <AncestryBreadcrumb workItemId={item.id} onOpenItem={openItem} />
+            <div className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
+                <span className="font-mono">{item.key}</span>
+                <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
+                <PriorityBadge priority={item.priority} />
+                {item.type && <span>{item.type.name}</span>}
+                {project && <span>{project.name}</span>}
+                {archived && <span>{t('detail.archivedProject')}</span>}
+                {item.parent && (
+                    <span>
+                        {t('detail.subItemOf')}{' '}
+                        <button type="button" className="underline" onClick={() => openItem(item.parent!)}>
+                            {item.parent.key}
+                        </button>
+                    </span>
+                )}
+                <LazyItemHereNow key={item.id} workItemId={item.id} doing={doing} />
+            </div>
         </div>
     );
 
@@ -286,6 +453,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 </div>
                 <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => setTab(v as DetailTab)} />
                 {sectionFor(tab)}
+                {markAnswer.dialog}
             </div>
         );
     }
@@ -305,6 +473,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             rail={properties || undefined}
         >
             {sectionFor(tab)}
+            {markAnswer.dialog}
         </EntityDetailLayout>
     );
 }

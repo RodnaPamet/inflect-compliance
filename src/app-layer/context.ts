@@ -21,8 +21,11 @@ import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
 import { assertSsoEnforcementAdmits } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { assertAgentKeyMayActAtRest } from '@/lib/agentic/agent-key-rest-gate';
-import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
-import { sessionOwesAnyCode } from '@/lib/auth/session-mfa';
+import {
+    WORKSPACE_MFA_REQUIRED,
+    assertOrganizationMfaSatisfied,
+    workspaceStillAsksThisSession,
+} from '@/lib/auth/workspace-mfa';
 import { clientHome, externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
@@ -79,16 +82,6 @@ async function assertWorkspaceMfaSatisfied(
     // The challenge verifies a code for the workspace in its URL, so a pending
     // primary is sent to the primary's own.
     redirect(`/t/${(primaryPending && session.mfaChallengeSlug) || tenantSlug}/auth/mfa`);
-}
-
-/**
- * An organization reads across its workspaces, so it waits for every code the
- * session still owes, as the edge has it wait (`pendingMfaWorkspaceSlug`).
- * Asked before the organization is looked up, so the answer says nothing about
- * whether it exists. The organization layout sends a page to the challenge.
- */
-function assertOrgMfaSatisfied(session: Awaited<ReturnType<typeof getSessionOrThrow>>): void {
-    if (sessionOwesAnyCode(session)) throw forbidden(WORKSPACE_MFA_REQUIRED);
 }
 
 /** The refusal an External auditor gets from the product's own contexts (#6041). */
@@ -545,7 +538,12 @@ export async function getOrgCtx(
         });
         throw externalNotFound();
     }
-    assertOrgMfaSatisfied(session);
+    // An organization reads across its workspaces, so it waits for every code
+    // the session still owes, as the edge has it wait (`pendingMfaWorkspaceSlug`),
+    // the workspaces past a cut-short claim included. Asked before the
+    // organization is looked up, so the answer says nothing about whether it
+    // exists. The organization layout sends a page to the challenge.
+    await assertOrganizationMfaSatisfied(session.userId, session, req);
 
     const org = await prisma.organization.findUnique({
         where: { slug: orgSlug },

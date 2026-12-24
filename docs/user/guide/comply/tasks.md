@@ -133,7 +133,7 @@ Owners and Admins: open **{{ui:common.ui.viewsMenu}}** › **{{ui:tasks.list.sho
 - Every creation, status change, assignment, due-date change, deletion and restore is written to the workspace's audit log, naming who made it. A bulk action writes one entry per task.
 - Someone assigned a task when it is created, or one task at a time in the quick view, is sent an email and an in-app notification. Assigning from the selection bar sends the assignee one email listing the tasks newly assigned to them, and an in-app notification for each of those tasks. A task that already had that assignee is left out, and watchers are not notified.
 - Moving a task to {{ui:tasks.statusLabels.IN_REVIEW}} notifies its reviewer, unless the reviewer made the move. People watching a task are told when its status changes.
-- Closing a task that was raised automatically, for example by a finding, a vulnerability or a failed control test, also updates the record that raised it. Canceling does not.
+- Closing a task that was raised automatically, for example by a finding, a vulnerability or a failed control test, also updates the record that raised it. Canceling does not. Closing a control gap marks its control as tested, so creating one for a control, or turning a task into one, also needs permission to edit controls.
 - A deleted task leaves the list at once and is removed for good after 90 days. Until then an Owner or Admin can restore it.
 
 ## Empty and error states

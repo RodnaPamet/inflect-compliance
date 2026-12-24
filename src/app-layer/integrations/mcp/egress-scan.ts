@@ -13,7 +13,9 @@
  * kinds of marker that mean "this came from inside and cannot have a legitimate reason
  * to leave", both matched exactly rather than guessed at:
  *
- *   - a CIPHERTEXT envelope — a `v1:`/`v2:` value is a raw encrypted column.
+ *   - a CIPHERTEXT envelope — `v1:`, `v2:` or `dk1:` followed by at least 38
+ *     base64 characters is a raw encrypted column. The prefix alone is not:
+ *     people write "v2: rollout plan", and that may leave.
  *     An external server cannot decrypt it, so sending it is never useful and
  *     always evidence that something read a field it should have let the
  *     middleware decrypt.
@@ -36,8 +38,14 @@
  * value does not reach the replacer it does not reach the network either.
  */
 import { API_KEY_PREFIX } from '@/lib/auth/api-key-auth';
-import { isEncryptedValue } from '@/lib/security/encryption';
 import { PEER_INBOUND_TOKEN_PREFIX } from '@/lib/agentic/a2a/credential';
+
+/**
+ * How a sealed value begins: `v1:` and `v2:` on a column, `dk1:` on a wrapped
+ * tenant key, then the base64 of at least an IV and a tag. Anchored at the
+ * start only, so a sealed value with words after it is still caught.
+ */
+const SEALED_VALUE = /^(?:v[12]|dk1):[A-Za-z0-9+/]{38,}/;
 
 /**
  * The first internal secret found in an outbound payload, named for the
@@ -53,7 +61,7 @@ export function findInternalSecret(payload: unknown): string | null {
 
     JSON.stringify(payload, (_key, value) => {
         if (found === null && typeof value === 'string') {
-            if (isEncryptedValue(value)) {
+            if (SEALED_VALUE.test(value)) {
                 found = 'an encrypted field value';
             } else if (value.includes(API_KEY_PREFIX)) {
                 found = 'an Inflect API key';

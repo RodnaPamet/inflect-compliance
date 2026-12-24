@@ -1,11 +1,12 @@
 /**
  * My Work, the PM module's home (Islestone module A3d), rendered.
  *
- *   1. Four sections, each reading the list with its own filter for the
+ *   1. Six sections ("To review" since A13d), each reading the list with its own filter for the
  *      signed-in person, closed categories left out unless chosen.
  *   2. Each section shows its rows, its count and its own empty state.
  *   3. "Due soon" names the server's window.
  *   4. The create trigger comes from the server's affordances.
+ *   5. The person's load in one line (A21c), only where the server says they may see workload.
  */
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -46,8 +47,14 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
 
+const mockWorkloadReads: string[] = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
+        if (path?.startsWith('/pm/workload?')) {
+            mockWorkloadReads.push(path);
+            const mine = { userId: 'u-ana', name: 'Ana', active: true, capacity: [2400, 2400], weeklyMinutes: [2400, 2400], timeOffMinutes: [0, 0], timeOffDays: [[], []], allocated: [600, 0], over: [0, 0], share: null, later: 0, noDates: { count: 0, minutes: 0 }, notEstimated: 0, pointsWork: { count: 0, points: 0 } };
+            return { data: { weeks: ['2026-12-21', '2026-12-28'], people: [mine], unassigned: null }, error: undefined, isLoading: false, mutate: jest.fn() };
+        }
         if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
         return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
     },
@@ -77,9 +84,13 @@ const CONFIG: WorkItemViewConfig = {
     states: [{ id: 's-todo', teamId: 't-core', name: 'Todo', category: 'UNSTARTED', isDefault: true }],
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
+    customFields: [],
+    cycles: [],
+    milestones: [],
+    fieldSetEntries: [],
 };
-const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
-const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
+const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 const MINE: WorkItemRow = {
     id: 'w-1',
@@ -95,6 +106,7 @@ const MINE: WorkItemRow = {
     assigneeId: 'u-ana',
     createdByUserId: 'u-bo',
     parentId: null,
+    cycleId: null, milestoneId: null,
     sortKey: 'a0',
     startDate: null,
     dueDate: null,
@@ -104,25 +116,36 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; showWorkload?: boolean } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} />
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} showWorkload={opts.showWorkload} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
 }
 
+/** What waits on Ana, assigned to somebody else (A12a). */
+const WAITING: WorkItemRow = { ...MINE, id: 'w-2', key: 'WEB-2', number: 2, title: 'Approve the copy', assigneeId: 'u-bo', waitingOnUserId: 'u-ana' };
+let mockWaiting = false;
+/** What an open review step asks Ana about (A13d). */
+const REVIEWING: WorkItemRow = { ...MINE, id: 'w-3', key: 'WEB-3', number: 3, title: 'Check the contract', assigneeId: 'u-bo', review: { state: 'open', roundNumber: 1, step: { name: 'Legal', dueOn: '2026-12-28', pendingCount: 2 } } };
+let mockReviewing = false;
+
 beforeEach(() => {
     mockApiGet.mockReset();
-    // Only the "Assigned to me" read finds the item.
+    mockWaiting = false;
+    mockReviewing = false;
+    // Only the "Assigned to me" read finds the item, and "Waiting on me" or "To review" when a test says so.
     mockApiGet.mockImplementation(async (url: string) => {
         const q = new URL(url, 'http://x').searchParams;
         const assigned = q.get('assigneeId') === 'u-ana' && !q.get('due');
-        return { items: assigned ? [MINE] : [], pageInfo: { hasNextPage: false } };
+        const waiting = q.get('waitingOnId') === 'me' && mockWaiting;
+        const reviewing = q.get('reviewerId') === 'me' && mockReviewing;
+        return { items: assigned ? [MINE] : waiting ? [WAITING] : reviewing ? [REVIEWING] : [], pageInfo: { hasNextPage: false } };
     });
 });
 
@@ -135,7 +158,9 @@ describe('My Work', () => {
         const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
         expect(reads).toEqual(
             expect.arrayContaining([
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&reviewerId=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&order=manual&limit=25`,
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&waitingOnId=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&createdById=u-ana&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&watching=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&due=soon&order=manual&limit=25`,
@@ -162,6 +187,39 @@ describe('My Work', () => {
         expect(within(screen.getByTestId('pm-my-work-dueSoon')).getByText('Your open items that are overdue or due within 7 days.')).toBeInTheDocument();
     });
 
+    it('shows its own columns only (the review one since A13d): the others the column gear hides stay with the list, which has the gear', async () => {
+        renderMyWork();
+        const assigned = within(screen.getByTestId('pm-my-work-assigned'));
+        await assigned.findByText('Fix the footer');
+        expect(assigned.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due', 'Review']);
+    });
+
+    it("shows what waits on the person, after what is assigned, with its own empty state (A12a, decision 849)", async () => {
+        mockWaiting = true;
+        const { unmount } = renderMyWork();
+        const waiting = screen.getByTestId('pm-my-work-waitingOn');
+        expect(await within(waiting).findByText('Approve the copy')).toBeInTheDocument();
+        expect(within(waiting).getByRole('heading', { name: 'Waiting on me' })).toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['To review', 'Assigned to me', 'Waiting on me', 'Created by me', 'Watching', 'Due soon']);
+        unmount();
+        mockWaiting = false;
+        renderMyWork();
+        expect(await within(screen.getByTestId('pm-my-work-waitingOn')).findByText('Nothing open waits on you and matches these filters.')).toBeInTheDocument();
+    });
+
+    it('shows what asks the person to review, first, with where the review stands (A13d)', async () => {
+        mockReviewing = true;
+        const { unmount } = renderMyWork();
+        const section = screen.getByTestId('pm-my-work-toReview');
+        expect(await within(section).findByText('Check the contract')).toBeInTheDocument();
+        expect(within(section).getByRole('heading', { name: 'To review' })).toBeInTheDocument();
+        expect(within(section).getByText(/Legal/)).toBeInTheDocument();
+        unmount();
+        mockReviewing = false;
+        renderMyWork();
+        expect(await within(screen.getByTestId('pm-my-work-toReview')).findByText('No open review step asks you, among the items that match these filters.')).toBeInTheDocument();
+    });
+
     it('offers the create trigger only from the server affordances', async () => {
         const { unmount } = renderMyWork({ affordances: ALL });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
@@ -180,5 +238,15 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    });
+
+    it("says the person's load in one line, and reads none for a person who may not see workload (A21c)", async () => {
+        const { unmount } = renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(mockWorkloadReads).toEqual([]);
+        unmount();
+        renderMyWork({ showWorkload: true });
+        expect(await screen.findByTestId('pm-my-workload-line')).toHaveTextContent('This week 10h of 40h · next week 0h of 40h');
+        expect(new Set(mockWorkloadReads)).toEqual(new Set(['/pm/workload?weeks=2&userId=me']));
     });
 });

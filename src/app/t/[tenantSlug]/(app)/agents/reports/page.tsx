@@ -16,6 +16,7 @@ import { listAgentBehaviourAnomalies } from '@/app-layer/usecases/agent-behaviou
 import { getRagEvaluationHistory, mayReadRagEvaluationHistory } from '@/app-layer/usecases/rag-evaluation-history';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { ReportsClient } from './ReportsClient';
 
@@ -31,7 +32,7 @@ import { ReportsClient } from './ReportsClient';
  * deliberate, and this page is a decision to supersede it — so it answers the
  * objection rather than ignoring it:
  *
- *   · IT HAS NO FILTERS. The pack is fixed: six reports, one window. There is
+ *   · IT HAS NO FILTERS. The pack is fixed: seven reports, one window. There is
  *     nothing here to keep in step with the register's own filters, because
  *     there is nothing to steer.
  *   · IT RENDERS NOTHING THE SUBSYSTEM PAGES RENDER. Those show rows; this shows
@@ -123,6 +124,7 @@ export default async function AgentReportsPage({
     const canReviewProposals = mayReadAgentActivity(ctx.appPermissions?.admin);
     const canCompose = Boolean(ctx.appPermissions?.admin?.view);
     const canInvestigate = Boolean(ctx.appPermissions?.admin?.agent_registry);
+    const canReadMemories = (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead;
     // The SAME question the export usecase asks. Filing the pack writes into the
     // evidence library, which is the library's grant to give and not the
     // register's — so holding this page is not holding this button, and the two
@@ -153,6 +155,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -169,6 +172,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -212,6 +216,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -234,6 +239,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -253,6 +259,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -289,6 +296,7 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
                 canReadEvaluations={canReadEvaluations}
             />
@@ -316,6 +324,7 @@ export default async function AgentReportsPage({
             canCompose={canCompose}
             canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
             canExport={canExport}
             canReadEvaluations={canReadEvaluations}
         />

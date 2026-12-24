@@ -101,7 +101,8 @@ stays isolated, and what each module may assume about the others.
   tasks and holds its keys exactly where a request would. A job that reads the
   task engine through the owning client names the module in the read, or
   keeps a module's rows only where it is held (`keepRowsOfHeldModules`): the
-  due-date reminders and the deadline monitor do the second, and
+  due-date reminders and the deadline monitor read the legacy product's tasks
+  alone (`sourceModule: null`), since a module reminds its own, and
   `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` holds
   every such read.
 - **A module's events go through a transactional outbox (P02.3b).**
@@ -616,7 +617,11 @@ explicitly, with an audit row.
   not an External auditor or a Client, in a workspace that holds ERP; taking
   away is always allowed. Every change writes `MEMBER_RESTRICTED_ACCESS_CHANGED`
   naming the member by id. Two database CHECKs hold the list to the known keys
-  and keep it off the two confined roles.
+  and keep it off the two confined roles. The list ends with the membership:
+  whatever ends or brings back a membership empties it in the same transaction
+  and names what it held in the act's audit row
+  (`usecases/membership-standing.ts`), so a person who returns holds a key only
+  once an owner grants it again.
 - **New keys use the same list.** The phases that build the data (P20 bank,
   P22 to P24 payroll) add their keys (for example preparing or releasing a
   payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,

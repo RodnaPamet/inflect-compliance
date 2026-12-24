@@ -13,8 +13,12 @@
  *   Submit  → an optional note, then POST …/transition
  *   Return / Reopen → a reason (required), then POST …/transition
  *   Accept / Cancel → a confirmation, then POST …/transition
+ *     (Accept and Return name the submission the page showed, so a decision on
+ *     another one is refused)
  *   Schedule / change release (4Uj) → a day and the email choice, then POST …/release
  *   Take release off (4Uj) → POST …/release with `release: null`
+ *
+ * The two release acts are the audit edition's only (decision 168).
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -22,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import { ActionCluster, type ActionClusterOverflowItem } from '@/components/ui/ActionCluster';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/hooks';
+import { useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
@@ -29,7 +34,7 @@ import { ReleaseModal } from './ReleaseFields';
 import { RequestDialog } from './RequestDialog';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
-    refusalMessage,
+    refusalOf,
     type EvidenceRequestRow,
     type RequestTransition,
 } from './request-types';
@@ -69,14 +74,24 @@ export function RequestActions({
     request,
     onChanged,
     onEdit,
+    readSubmittedAt,
+    awaitingRead = false,
+    onStale,
 }: {
     request: EvidenceRequestRow;
     onChanged: (row: EvidenceRequestRow) => void;
     onEdit?: () => void;
+    /** The submission the person read (`useReadSubmission`), sent with their decision. */
+    readSubmittedAt?: string | null;
+    /** A newer submission waits to be read: neither Accept nor Return is offered until it is. */
+    awaitingRead?: boolean;
+    /** The server says the request is no longer as shown: read it again. */
+    onStale?: () => void;
 }) {
     const t = useTranslations('audits');
     const toast = useToast();
     const apiUrl = useTenantApiUrl();
+    const auditFeatures = useAuditRequestFeatures();
     const [busy, setBusy] = useState(false);
     const [askEmail, setAskEmail] = useState(false);
     const [askRelease, setAskRelease] = useState(false);
@@ -86,7 +101,10 @@ export function RequestActions({
     const [error, setError] = useState('');
 
     const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(request.id)}`;
-    const layout = requestActionLayout(request.actions.transitions, !!(request.actions.edit && onEdit));
+    const offered = awaitingRead
+        ? request.actions.transitions.filter((s) => s !== 'ACCEPT' && s !== 'RETURN')
+        : request.actions.transitions;
+    const layout = requestActionLayout(offered, !!(request.actions.edit && onEdit));
 
     async function post(path: string, body: unknown): Promise<boolean> {
         setBusy(true);
@@ -98,9 +116,10 @@ export function RequestActions({
                 body: JSON.stringify(body),
             });
             if (!res.ok) {
-                const message = await refusalMessage(res, t('evidenceRequests.act.failed'));
+                const { message, reason } = await refusalOf(res, t('evidenceRequests.act.failed'));
                 setError(message);
                 toast.error(message);
+                if (reason === 'EVIDENCE_REQUEST_CHANGED' || reason === 'WRONG_STATUS') onStale?.();
                 return false;
             }
             const data = (await res.json()) as
@@ -134,7 +153,11 @@ export function RequestActions({
     }
 
     async function transition(step: Exclude<RequestTransition, 'OPEN'>, extra: Record<string, unknown> = {}) {
-        if (await post(`${base}/transition`, { transition: step, ...extra })) {
+        const decided =
+            step === 'ACCEPT' || step === 'RETURN'
+                ? { expectedSubmittedAt: readSubmittedAt ?? request.submittedAt ?? undefined }
+                : {};
+        if (await post(`${base}/transition`, { transition: step, ...extra, ...decided })) {
             setTextStep(null);
             setConfirmStep(null);
             setText('');
@@ -149,6 +172,17 @@ export function RequestActions({
         else if (TEXT_STEPS.includes(step)) setTextStep(step as TextStep);
         else setConfirmStep(step as ConfirmStep);
     }
+
+    const overflowItem = (entry: 'EDIT' | RequestTransition): ActionClusterOverflowItem =>
+        entry === 'EDIT'
+            ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
+            : {
+                  label: t(`evidenceRequests.transition.${entry}`),
+                  onClick: () => start(entry),
+                  disabled: busy,
+                  id: `evidence-request-${entry.toLowerCase()}`,
+                  tone: entry === 'CANCEL' ? 'destructive' : 'default',
+              };
 
     const needsReason = textStep === 'RETURN' || textStep === 'REOPEN';
     const textTitle =
@@ -183,20 +217,9 @@ export function RequestActions({
                         : undefined
                 }
                 overflow={[
-                    ...layout.overflow.map(
-                        (entry): ActionClusterOverflowItem =>
-                            entry === 'EDIT'
-                                ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
-                                : {
-                                      label: t(`evidenceRequests.transition.${entry}`),
-                                      onClick: () => start(entry),
-                                      disabled: busy,
-                                      id: `evidence-request-${entry.toLowerCase()}`,
-                                      tone: entry === 'CANCEL' ? 'destructive' : 'default',
-                                  },
-                    ),
+                    ...layout.overflow.filter((entry) => entry !== 'CANCEL').map(overflowItem),
                     // A release date (4Uj): offered to whoever may open the draft now.
-                    ...(request.actions.transitions.includes('OPEN')
+                    ...(auditFeatures && request.actions.transitions.includes('OPEN')
                         ? [
                               {
                                   label: request.release
@@ -211,7 +234,7 @@ export function RequestActions({
                               },
                           ]
                         : []),
-                    ...(request.release && request.actions.edit
+                    ...(auditFeatures && request.release && request.actions.edit
                         ? [
                               {
                                   label: t('evidenceRequests.release.clear'),
@@ -221,6 +244,8 @@ export function RequestActions({
                               },
                           ]
                         : []),
+                    // Cancelling stays last, after what is done more often.
+                    ...layout.overflow.filter((entry) => entry === 'CANCEL').map(overflowItem),
                 ]}
             />
 

@@ -17,7 +17,6 @@
  * person's own day; nothing here works out a date.
  */
 import { useState } from 'react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import type { MyDay, MyDayGroup, MyDayItem } from '@/app-layer/usecases/evidence-request-my-day';
@@ -25,6 +24,7 @@ import { AsidePanel } from '@/components/ui/aside-panel';
 import { Sheet } from '@/components/ui/sheet';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
@@ -110,12 +110,9 @@ export function MyDayContent({ idPrefix, myDay, hrefOf }: MyDayProps) {
                         <ul className="space-y-tight">
                             {group.items.map((item) => (
                                 <ShadedRow as="li" padding="sm" key={item.id} data-request-id={item.id}>
-                                    <Link
-                                        href={hrefOf(item.id)}
-                                        className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
-                                    >
-                                        {item.label} - {item.title}
-                                    </Link>
+                                    <TextLink href={hrefOf(item.id)} className="max-w-full wrap-anywhere">
+                                        {`${item.label} - ${item.title}`}
+                                    </TextLink>
                                     <div className="mt-tight flex flex-wrap items-center gap-tight text-xs text-content-muted">
                                         <span className="wrap-anywhere">{item.auditTitle}</span>
                                         {item.due && <span className="tabular-nums">{t('due', { day: dayText(item.due) })}</span>}

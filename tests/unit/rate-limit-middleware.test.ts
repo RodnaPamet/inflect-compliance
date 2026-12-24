@@ -53,9 +53,18 @@ import {
     MFA_WRONG_CODE_LIMIT,
     CRM_INTAKE_SUBMIT_LIMIT,
     CRM_INTAKE_READ_LIMIT,
+    SCIM_REINVITE_LIMIT,
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
+    WEBHOOK_INBOUND_LIMIT,
+    PM_INTAKE_PUBLIC_SUBMIT_LIMIT,
+    PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT,
+    PM_INTAKE_CONFIRM_LIMIT,
+    PM_COLLAB_TOKEN_LIMIT,
+    PM_UPLOAD_CHUNK_LIMIT,
+    PM_UPLOAD_START_LIMIT,
+    PM_INTAKE_EMAIL_WEBHOOK_LIMIT,
 } from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -523,6 +532,9 @@ describe('Preset policy sanity', () => {
             undefined,
         ],
         ['INVITE_REDEEM_LIMIT', INVITE_REDEEM_LIMIT, 10, 60 * 1000, undefined],
+        // What one person receives from a SCIM client that withdraws and asks
+        // again, so it is keyed by the address and counted per day.
+        ['SCIM_REINVITE_LIMIT', SCIM_REINVITE_LIMIT, 5, 24 * 60 * 60 * 1000, undefined],
         // #6287 — a folder dump into an external NIS2 assessment is hundreds of
         // one-file requests; its own scope, so it spends no other budget.
         ['NIS2_EXTERNAL_UPLOAD_LIMIT', NIS2_EXTERNAL_UPLOAD_LIMIT, 300, 60 * 1000, undefined],
@@ -552,6 +564,23 @@ describe('Preset policy sanity', () => {
         // once (P08.3b); the use budget bounds racing a reschedule.
         ['CRM_BOOKING_LINK_READ_LIMIT', CRM_BOOKING_LINK_READ_LIMIT, 30, 60 * 1000, undefined],
         ['CRM_BOOKING_LINK_ACT_LIMIT', CRM_BOOKING_LINK_ACT_LIMIT, 10, 60 * 1000, undefined],
+        // A ceiling for a provider that delivers for all its customers from a
+        // few addresses; the signature decides who sent a delivery.
+        ['WEBHOOK_INBOUND_LIMIT', WEBHOOK_INBOUND_LIMIT, 600, 60 * 1000, undefined],
+        // Islestone module A9b — a PM public intake form, Islestone's decision
+        // 88: 5 a minute and 30 an hour per address and form, and 10 a minute
+        // for the emailed confirmation. The daily caps are the database's.
+        ['PM_INTAKE_PUBLIC_SUBMIT_LIMIT', PM_INTAKE_PUBLIC_SUBMIT_LIMIT, 5, 60 * 1000, undefined],
+        ['PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT', PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT, 30, 60 * 60 * 1000, undefined],
+        ['PM_INTAKE_CONFIRM_LIMIT', PM_INTAKE_CONFIRM_LIMIT, 10, 60 * 1000, undefined],
+        // Islestone module A9c — the inbound email provider's webhook: every
+        // delivery comes from its few addresses, so this only bounds abuse.
+        ['PM_INTAKE_EMAIL_WEBHOOK_LIMIT', PM_INTAKE_EMAIL_WEBHOOK_LIMIT, 300, 60 * 1000, undefined],
+        // The page editor's collaboration tokens (A25a): one page asks every 45 seconds.
+        ['PM_COLLAB_TOKEN_LIMIT', PM_COLLAB_TOKEN_LIMIT, 120, 60 * 1000, undefined],
+        // Uploads (A31a, Islestone's decision 453): 60 starts an hour, 600 chunks a minute, per person.
+        ['PM_UPLOAD_START_LIMIT', PM_UPLOAD_START_LIMIT, 60, 60 * 60 * 1000, undefined],
+        ['PM_UPLOAD_CHUNK_LIMIT', PM_UPLOAD_CHUNK_LIMIT, 600, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {

@@ -23,6 +23,10 @@
  * no longer be opened holds back nobody else's; the email still goes out once,
  * naming every draft that opened.
  *
+ * Setting a date is the audit edition's (decision 168). Whether to open a draft
+ * asks no edition, so a date a Compliance workspace stored before that still
+ * runs. Only the words of the bell for a release that was not done depend on it.
+ *
  * A release that cannot be done (decision 138) is not retried: the date is
  * cleared, the day and the reason are recorded on the request
  * (`releaseFailedOn` / `releaseFailure`), and its requesters and its scheduler
@@ -34,7 +38,9 @@ import type { PrismaClient } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
 import { runInTenantContext } from '@/lib/db-context';
 import { dayIn, dayAsDate, releaseFailureOf, type ReleaseFailure } from '@/lib/audit-evidence-requests/release';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { maySeeEvidenceRequest } from '@/lib/audit-evidence-requests/rules';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import {
     buildTenantSystemJobContext,
     resolveMemberContextWithReason,
@@ -285,7 +291,7 @@ async function settleRefusal(
  * It never throws, so one draft's error stops nobody else's release. A record
  * that could not be written leaves the date on the draft for the next run. A
  * bell that could not be rung is only logged: the failure is committed by
- * then, and the request's page shows it.
+ * then, and an audit firm's page shows it.
  */
 async function recordFailure(
     db: PrismaClient,
@@ -346,7 +352,13 @@ async function ringReleaseFailed(db: PrismaClient, d: DueDraft, releaseOn: Date,
     const activeIds = new Set(
         (
             await db.tenantMembership.findMany({
-                where: { tenantId: d.tenantId, userId: { in: recipients }, status: 'ACTIVE' },
+                // The request is still a draft, which a confined role never sees.
+                where: {
+                    tenantId: d.tenantId,
+                    userId: { in: recipients },
+                    status: 'ACTIVE',
+                    role: { notIn: [...CONFINED_ROLES] },
+                },
                 select: { userId: true },
                 take: recipients.length,
             })
@@ -356,6 +368,8 @@ async function ringReleaseFailed(db: PrismaClient, d: DueDraft, releaseOn: Date,
     // Infleqt Audit 4Uk: somebody who switched this request's bell off is not
     // told; a failed release is not a step, so an ON adds nobody.
     const bells = await readRequestBellChoices(db, d.tenantId, [d.id]);
+    // Only an audit firm's page says why (decision 168); elsewhere the bell says what to do.
+    const saysWhy = (await readTenantEdition({ tenantId: d.tenantId })) === 'AUDIT';
     await createEvidenceRequestNotifications(
         db,
         'EVIDENCE_REQUEST_RELEASE_FAILED',
@@ -366,5 +380,6 @@ async function ringReleaseFailed(db: PrismaClient, d: DueDraft, releaseOn: Date,
             { subscribersHear: false, actorUserId: null },
         ),
         (userId) => `${d.tenantId}:EVIDENCE_REQUEST_RELEASE_FAILED:${d.id}:${userId}:${day}`,
+        saysWhy ? {} : { sentence: 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON' },
     );
 }

@@ -19,7 +19,7 @@
  * standard `API_MUTATION_LIMIT` from `withApiErrorHandling` already
  * caps spam.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 
 import prisma from '@/lib/prisma';
@@ -33,9 +33,9 @@ import { seedDefaultOrgDashboard } from '@/app-layer/usecases/org-dashboard-pres
 import { ConflictError } from '@/lib/errors/types';
 
 export const POST = withApiErrorHandling(
-    withValidatedBody(CreateOrganizationInput, async (_req, _ctx, body) => {
+    withValidatedBody(CreateOrganizationInput, async (req, _ctx, body) => {
         const session = await getSessionOrThrow();
-        assertMayUseOrganizations(session);
+        await assertMayUseOrganizations(session, req);
         const slug = body.slug.trim().toLowerCase();
         const name = body.name.trim();
 
@@ -53,6 +53,7 @@ export const POST = withApiErrorHandling(
                         organizationId: org.id,
                         userId: session.userId,
                         role: 'ORG_OWNER',
+                        acceptedAt: new Date(),
                     },
                 });
                 // Epic 41 — seed the default dashboard preset inside
@@ -92,9 +93,9 @@ export const POST = withApiErrorHandling(
     }),
 );
 
-export const GET = withApiErrorHandling(async () => {
+export const GET = withApiErrorHandling(async (req: NextRequest) => {
     const session = await getSessionOrThrow();
-    assertMayUseOrganizations(session);
+    await assertMayUseOrganizations(session, req);
 
     const memberships = await prisma.orgMembership.findMany({
         where: { userId: session.userId },

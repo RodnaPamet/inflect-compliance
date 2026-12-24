@@ -594,10 +594,11 @@ export function NotificationsBell({ client = false }: NotificationsBellProps = {
                                     </>
                                 );
                                 const rowClasses = `${ROW_CLASS} ${n.read ? '' : ROW_UNREAD_CLASS}`;
-                                return n.linkUrl ? (
+                                const href = resolveNotificationHref(n.linkUrl, currentTenantSlug);
+                                return href ? (
                                     <Link
                                         key={n.id}
-                                        href={resolveNotificationHref(n.linkUrl, currentTenantSlug)}
+                                        href={href}
                                         onClick={() => {
                                             close();
 

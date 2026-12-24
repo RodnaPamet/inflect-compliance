@@ -19,6 +19,7 @@ import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { emitAutomationEvent } from '../../automation';
 import { assertWithinLimit } from '@/lib/billing/entitlements';
 import { createAssignmentNotification } from '../../notifications/assignment';
+import { enqueueKnowledgeIndexForControls } from '../../jobs/knowledge-index-enqueue';
 import { logger } from '@/lib/observability/logger';
 import { recordControlCreated } from '@/lib/observability/business-metrics';
 import { z } from 'zod';
@@ -111,6 +112,7 @@ export async function createControl(
         return control;
     });
     await bumpEntityCacheVersion(ctx, 'control');
+    await enqueueKnowledgeIndexForControls(ctx, [created.id]);
     recordControlCreated({ source: 'manual' });
     return created;
 }
@@ -198,6 +200,8 @@ export async function updateControl(
         return control;
     });
     await bumpEntityCacheVersion(ctx, 'control');
+    // The knowledge index follows the control's text (vector store Phase 2.5).
+    await enqueueKnowledgeIndexForControls(ctx, [id]);
     return updated;
 }
 
@@ -271,6 +275,8 @@ export async function setControlApplicability(
         return updated;
     });
     await bumpEntityCacheVersion(ctx, 'control');
+    // Not applicable leaves the knowledge index; applicable again returns to it.
+    await enqueueKnowledgeIndexForControls(ctx, [controlId]);
     return result;
 }
 
@@ -415,6 +421,7 @@ export type BulkDeleteControlResult =
 /** Bulk soft-delete controls selected in the table action bar. */
 export async function bulkDeleteControl(ctx: RequestContext, controlIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanUpdateControl(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
         // Only tenant-owned, non-global rows come back — anything the tenant
         // doesn't own (foreign or global-library ids) is absent from `rows`.
@@ -466,6 +473,7 @@ export async function bulkDeleteControl(ctx: RequestContext, controlIds: string[
         // `deleted` kept for backward compatibility with existing callers.
         return { results, deleted: deletable.length };
     });
+    await enqueueKnowledgeIndexForControls(ctx, outcome.results.filter((r) => r.status === 'ok').map((r) => r.id));
     // Was missing — without it the cached list served the deleted rows for the
     // full TTL. Mirrors the sibling bulk ops.
     await bumpEntityCacheVersion(ctx, 'control');
@@ -474,6 +482,7 @@ export async function bulkDeleteControl(ctx: RequestContext, controlIds: string[
 
 export async function deleteControl(ctx: RequestContext, id: string) {
     assertCanAdmin(ctx);
+    assertCanUpdateControl(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const control = await ControlRepository.getById(db, ctx, id);
         if (!control) throw notFound('Control not found');
@@ -503,16 +512,20 @@ export async function deleteControl(ctx: RequestContext, id: string) {
         return { success: true };
     });
     await bumpEntityCacheVersion(ctx, 'control');
+    await enqueueKnowledgeIndexForControls(ctx, [id]);
     return result;
 }
 
 export async function restoreControl(ctx: RequestContext, id: string) {
+    assertCanUpdateControl(ctx);
     const result = await restoreEntity(ctx, 'Control', id);
     await bumpEntityCacheVersion(ctx, 'control');
+    await enqueueKnowledgeIndexForControls(ctx, [id]);
     return result;
 }
 
 export async function purgeControl(ctx: RequestContext, id: string) {
+    assertCanUpdateControl(ctx);
     const result = await purgeEntity(ctx, 'Control', id);
     await bumpEntityCacheVersion(ctx, 'control');
     return result;

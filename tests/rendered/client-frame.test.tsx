@@ -31,6 +31,7 @@ jest.mock('@/app/t/[tenantSlug]/client/load', () => ({
 }));
 
 import ClientLayout from '@/app/t/[tenantSlug]/client/layout';
+import { AUDIT_CLIENT_HELP_URL } from '@/lib/edition/help-links';
 
 async function renderFrame() {
     render(
@@ -68,6 +69,14 @@ describe('the client frame', () => {
         expect(within(header).getByText('Audited by Acme Audit').id).toBe('client-area-firm');
     });
 
+    it('shows both names whole: a long one wraps, and is never cut on a phone (4UH)', async () => {
+        await renderFrame();
+        for (const id of ['client-area-workspace', 'client-area-firm']) {
+            expect(document.getElementById(id)).toHaveClass('wrap-anywhere');
+            expect(document.getElementById(id)).not.toHaveClass('truncate');
+        }
+    });
+
     it('names no firm when the workspace has no organization to name', async () => {
         loadClientMock.mockResolvedValue({ ctx: {}, workspaceName: 'Acme Client Ltd', firmName: null });
         const header = await renderFrame();
@@ -89,11 +98,19 @@ describe('the client frame', () => {
         expect(within(header).getByTestId('notifications-bell').getAttribute('data-client')).toBe('true');
     });
 
-    it('holds nothing of the auditor’s product: one navigation link, to its own requests (3b), and the account', async () => {
+    it('holds nothing of the auditor’s product: one navigation link, to its own requests (3b), its help guides (5b) and the account', async () => {
         await renderFrame();
         const nav = screen.getByRole('navigation');
         expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client']);
-        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client', '/account/profile']);
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+            '/t/acme-client/client',
+            AUDIT_CLIENT_HELP_URL,
+            '/account/profile',
+        ]);
+        // The guides are on the public help site: a new tab, and no opener.
+        const help = document.getElementById('client-area-help');
+        expect(help).toHaveAttribute('target', '_blank');
+        expect(help).toHaveAttribute('rel', 'noopener noreferrer');
         expect(screen.getByText('page body')).toBeInTheDocument();
     });
 });

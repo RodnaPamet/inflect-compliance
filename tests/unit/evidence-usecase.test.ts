@@ -61,6 +61,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         update: jest.fn(),
         // #5317 — the review's status move is conditional on the read status.
         transitionStatus: jest.fn(async () => true),
+        lockForReview: jest.fn(async () => undefined),
         addReview: jest.fn(),
         // SoD source (ep1 review gate). Empty map ⇒ submitter falls back
         // to Evidence.ownerUserId; tests set ownerUserId ≠ acting user so
@@ -162,7 +163,7 @@ describe('getEvidence', () => {
     it('returns the row on hit', async () => {
         (EvidenceRepository.getById as jest.Mock).mockResolvedValue({ id: 'ev-1', title: 'X' });
         const row = await getEvidence(readerCtx, 'ev-1');
-        expect(row).toEqual({ id: 'ev-1', title: 'X' });
+        expect(row).toEqual({ id: 'ev-1', title: 'X', reviewMarker: expect.any(String) });
     });
 
     it('throws notFound when the repository returns null', async () => {
@@ -448,6 +449,6 @@ describe('RBAC — denials on read entrypoints', () => {
 
     it('AUDITOR can getEvidence', async () => {
         (EvidenceRepository.getById as jest.Mock).mockResolvedValue({ id: 'ev-1' });
-        await expect(getEvidence(auditorCtx, 'ev-1')).resolves.toEqual({ id: 'ev-1' });
+        await expect(getEvidence(auditorCtx, 'ev-1')).resolves.toMatchObject({ id: 'ev-1' });
     });
 });

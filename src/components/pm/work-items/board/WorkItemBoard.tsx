@@ -27,16 +27,21 @@ import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { VirtualizedList, type VirtualizedListHandle } from '@/components/ui/virtualized-list';
+import { formatDate } from '@inflect/ui/lib/format-date';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { PriorityBadge } from '../badges';
+import { PriorityBadge, ReviewBadge } from '../badges';
 import type { WorkItemListFilters } from '../data/list-filters';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemList, type WorkItemListResult } from '../data/use-work-item-list';
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
+import { EstimateText } from '../fields/EstimateInput';
 import { PRIORITY_ORDER } from '../presentation';
 import {
-    MOVABLE_LANES,
+    laneMovableInScope,
+    isMovableFieldLane,
+    laneFieldId,
     laneKeyOf,
     lanesOf,
     nextTarget,
@@ -46,6 +51,7 @@ import {
     type BoardColumnDef,
     type GrabDirection,
     type GrabTarget,
+    type BuiltInLaneBy,
     type LaneBy,
 } from './board-model';
 import { useBoardMonitor, useDraggableCard, useDropCell, type PointerDrop } from './use-board-dnd';
@@ -102,11 +108,15 @@ function BoardCard(props: CardProps) {
     const ref = useRef<HTMLDivElement | null>(null);
     const [dragging, setDragging] = useState(false);
     useDraggableCard(ref, { itemId: row.id, column, lane }, { enabled: dndEnabled, canDropFromLane, onDragging: setDragging });
+    // The estimate (A19b), in the item's team's unit.
+    const estimateUnit = useWorkConfig().estimateUnitOfTeam(row.teamId);
+    const estimate = countedEstimate(estimateUnit, row);
     const moveOptions = columnNames.map((name, i) => ({ value: String(i), label: name })).filter((o) => o.value !== String(column));
     return (
         <div
             ref={ref}
-            className={`rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
+            // `relative` holds the card's words for screen readers, which are placed absolutely: outside a positioned card they leave the board's scroller and widen the page.
+            className={`relative rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
             data-work-item-card={row.id}
         >
             <div className="flex items-start gap-tight">
@@ -136,7 +146,7 @@ function BoardCard(props: CardProps) {
                             <button
                                 type="button"
                                 aria-label={tCard('board.moveTo', { key: row.key })}
-                                className="rounded-sm px-1 text-content-muted hover:text-content-emphasis focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                className="flex min-h-6 min-w-6 items-start justify-center rounded-sm text-content-muted hover:text-content-emphasis focus-visible:ring-2 focus-visible:ring-[var(--ring)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                             >
                                 <MoreHorizontal className="size-4" aria-hidden />
                             </button>
@@ -144,9 +154,16 @@ function BoardCard(props: CardProps) {
                     />
                 )}
             </div>
-            <div className="mt-1 flex items-center gap-tight">
+            <div className="mt-1 flex flex-wrap items-center gap-tight">
                 <PriorityBadge priority={row.priority} />
-                {row.dueDate && <span className="text-xs text-content-muted">{tCard('board.due', { date: row.dueDate })}</span>}
+                <ReviewBadge review={row.review} compact />
+                {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
+                {estimate !== null && (
+                    <span className="whitespace-nowrap rounded border border-border-subtle px-1 text-xs text-content-muted">
+                        <span className="sr-only">{tCard('estimate.cardPrefix')} </span>
+                        <EstimateText unit={estimateUnit} value={estimate} />
+                    </span>
+                )}
                 {assigneeName && (
                     <span className="ml-auto">
                         <span className="sr-only">{tCard('board.assignedTo', { name: assigneeName })}</span>
@@ -260,11 +277,21 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
     const columnName = useCallback((c: BoardColumnDef) => c.name ?? tBoard(`category.${c.category}`), [tBoard]);
     const columnNames = useMemo(() => columns.map(columnName), [columns, columnName]);
 
-    const laneCtx = useMemo(() => ({ labelOrder: config.labels.map((l) => l.id) }), [config]);
+    const laneField = useMemo(() => {
+        const id = laneFieldId(laneBy);
+        return id ? (config.customFields.find((f) => f.id === id) ?? null) : null;
+    }, [laneBy, config]);
+    const laneCtx = useMemo(() => ({ labelOrder: config.labels.map((l) => l.id), fields: new Map(config.customFields.map((f) => [f.id, f])) }), [config]);
     const allRows = useMemo(() => columns.flatMap((c) => columnData[c.id]?.items ?? []), [columns, columnData]);
     const laneOrder = useMemo(() => {
+        if (laneField) {
+            if (laneField.type === 'PERSON') return members.map((m) => m.id);
+            if (laneField.type === 'CHECKBOX') return ['checked'];
+            return laneField.options.map((o) => o.id);
+        }
         switch (laneBy) {
             case 'assignee':
+            case 'waitingOn':
                 return members.map((m) => m.id);
             case 'priority':
                 return [...PRIORITY_ORDER];
@@ -274,15 +301,27 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
                 return config.labels.map((x) => x.id);
             case 'project':
                 return config.projects.map((x) => x.id);
+            case 'cycle':
+                // Oldest first, as a team plans them (the configuration lists newest first).
+                return [...config.cycles].reverse().map((x) => x.id);
+            case 'milestone':
+                // Each project's in its order, as the configuration lists them.
+                return config.milestones.map((x) => x.id);
             default:
                 return [];
         }
-    }, [laneBy, members, config]);
+    }, [laneBy, members, config, laneField]);
     const lanes = useMemo(() => lanesOf(allRows, laneBy, laneCtx, laneOrder), [allRows, laneBy, laneCtx, laneOrder]);
-    const lanesMovable = MOVABLE_LANES.has(laneBy) && (laneBy !== 'assignee' || canAssign);
+    const lanesMovable = laneField ? isMovableFieldLane(laneField.type) && canEdit : laneMovableInScope(laneBy, scope) && (laneBy !== 'assignee' || canAssign);
 
     const laneLabel = (key: string): string => {
-        switch (laneBy) {
+        if (laneField) {
+            if (!key) return tBoard('customFields.noValue');
+            if (laneField.type === 'PERSON') return memberLabel(memberById.get(key)) ?? tBoard('detail.formerMember');
+            if (laneField.type === 'CHECKBOX') return tBoard('customFields.checked');
+            return laneField.options.find((o) => o.id === key)?.name ?? tBoard('board.noValue');
+        }
+        switch (laneBy as BuiltInLaneBy) {
             case 'none':
                 return '';
             case 'assignee':
@@ -295,6 +334,15 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
                 return key ? (config.labelById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noLabel');
             case 'project':
                 return config.projectById.get(key)?.name ?? tBoard('board.noValue');
+            case 'cycle': {
+                if (!key) return tBoard('board.noCycle');
+                const cycle = config.cycleById.get(key);
+                return cycle ? cycle.name?.trim() || tBoard('cycle.numbered', { number: cycle.number }) : tBoard('board.noValue');
+            }
+            case 'milestone':
+                return key ? (config.milestoneById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noMilestone');
+            case 'waitingOn':
+                return key ? (memberLabel(memberById.get(key)) ?? tBoard('detail.formerMember')) : tBoard('board.noWaitingOn');
         }
     };
 
@@ -345,9 +393,16 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
         const laneKey = lanes[lane] ?? '';
         if (lane !== currentLane && lanesMovable) {
             const moved = { ...row, stateId, ...(placement.sortKey ? { sortKey: placement.sortKey } : {}) };
-            if (laneBy === 'assignee') void mutations.assign(moved, laneKey || null);
+            if (laneField) void mutations.setCustomField(moved, laneField.id, laneField.type === 'CHECKBOX' ? laneKey === 'checked' : laneKey || null);
+            else if (laneBy === 'assignee') void mutations.assign(moved, laneKey || null);
             else if (laneBy === 'priority') void mutations.updateFields(moved, { priority: laneKey as WorkItemRow['priority'] });
             else if (laneBy === 'type' && laneKey) void mutations.updateFields(moved, { typeId: laneKey });
+            else if (laneBy === 'cycle') void mutations.setCycle(moved, laneKey || null);
+            else if (laneBy === 'milestone') void mutations.setMilestone(moved, laneKey || null);
+            else if (laneBy === 'waitingOn' && col.category !== 'DONE' && col.category !== 'CANCELLED') {
+                // A closed column waits on nobody (A10a): the move clears it, so no lane is set there.
+                void mutations.setWaitingOn(moved, laneKey || null);
+            }
         }
     };
 
@@ -519,7 +574,8 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
                                                     <Heading level={3} as="h2">
                                                         {name}{' '}
                                                         <span className="font-normal text-content-muted">
-                                                            {state?.hasMore ? tBoard('board.countMore', { count: state.items.length }) : (state?.items.length ?? 0)}
+                                                            {/* No count until the column's first answer: a 0 would say it is empty. */}
+                                                            {state && !state.isLoading && (state.hasMore ? tBoard('board.countMore', { count: state.items.length }) : state.items.length)}
                                                         </span>
                                                     </Heading>
                                                     {onCreate && (

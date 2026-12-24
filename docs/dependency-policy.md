@@ -127,12 +127,29 @@ means the lockfile sits below a version the override's own range
 already admits — the hono shape — so moving it changes no floor,
 decides nothing about any advisory, and the command is `npm update
 <names>` every time. That work was filed and done by hand three times
-in a fortnight (#5861, #6061, #6176), so the `update` job in the same
-workflow now opens the pull request itself (#6176): one fixed branch,
-`deps/override-freshness`, regenerated on a fresh `main` each week.
+in a fortnight (#5861, #6061, #6176), so the same workflow now opens the
+pull request itself (#6176): one fixed branch, `deps/override-freshness`,
+regenerated on a fresh `main` each week.
 
-It refuses rather than pushes when anything is not as expected, and the
-refusals are the reason it can be trusted with a lockfile:
+**A version is listed only once it has been public for seven days.** The
+job reads the publish time of every release from the registry. A newer
+version younger than that is reported as `settling` in the run's summary,
+opens nothing and escalates nothing, and turns into `lagging` by itself
+when it is old enough. There is no exception for a version that fixes an
+advisory: a person can move the lockfile to it by hand on the day, and
+`npm audit` blocks merges until they do.
+
+**The job that moves the lockfile cannot write to the repository, and the
+job that writes never runs npm.** `update` holds `contents: read`, resolves
+with `npm update --package-lock-only --ignore-scripts --before=<cutoff>`
+(nothing is installed, so no package's code runs) and hands over one
+artifact, the lockfile. `propose` holds the write scopes and the App's
+token, takes that one file and opens the pull request.
+`tests/guards/workflow-package-code-holds-no-write-token.test.ts` holds
+the same separation over every workflow.
+
+`update` refuses rather than hands over when anything is not as expected,
+and the refusals are the reason it can be trusted with a lockfile:
 
 - the re-check must report **0 lagging** on a run with **0 registry
   skips** — a rate-limited registry lookup reports every package clean,
@@ -143,6 +160,10 @@ refusals are the reason it can be trusted with a lockfile:
 - the production `npm audit` (`--omit=dev`) must not be worse at any
   severity, so a bump that trades a moderate for a high cannot pass by
   keeping the total level;
+- every version the new lockfile introduces must be at least seven days
+  old by the registry's own record
+  (`scripts/check-lockfile-release-age.mjs`), transitive packages
+  included; a version whose publish time cannot be read is refused;
 - `package-lock.json` must be the only file that moved. A changed
   `package.json` is a floor move, which is a security decision this job
   is not allowed to make, and it fails the job instead of being pushed.
@@ -165,7 +186,7 @@ worth knowing before changing anything in this area:
   staging stage (`docs/change-management-policy.md`), so the bump ships.
 
 So the required checks ARE the gate between this weekly job and
-production, which is why the three refusals above and the queue's own
+production, which is why the four refusals above and the queue's own
 re-run of the seven contexts carry the whole weight. It is auto-merge and
 never a merge: `--auto` waits on that gate, where `--admin` would bypass
 it, and `tests/guards/override-freshness-automation.test.ts` fails if
@@ -179,8 +200,8 @@ moved past a pinned major (and has its own `FLOOR-STALE-UNTIL`
 deferral), an `empty-range` override is inert so whatever it was added
 to enforce is not being enforced, and a misstated advisory id is a
 claim about a security fact. `tests/guards/override-freshness-automation.test.ts`
-holds that scope on every pull request, and executes both refusals
-against fixtures rather than reading the workflow for them.
+holds that scope on every pull request, and executes the re-check and
+audit refusals against fixtures rather than reading the workflow for them.
 
 The registry itself lives in `tests/guards/override-registry.json` —
 data, read by both halves. It is JSON rather than an inline literal
@@ -196,6 +217,9 @@ Run it locally with:
 node scripts/check-override-freshness.mjs        # warn-only
 node scripts/check-override-freshness.mjs --json # machine-readable
 node scripts/check-override-freshness.mjs --self-test  # prove the comparators work
+# Is every version this branch adds to the lockfile at least seven days old?
+git show origin/main:package-lock.json > /tmp/base-lock.json
+node scripts/check-lockfile-release-age.mjs /tmp/base-lock.json package-lock.json
 ```
 
 `GITHUB_TOKEN` is picked up when set. Without it the advisory API

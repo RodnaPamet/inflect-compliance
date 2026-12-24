@@ -166,6 +166,11 @@ export interface HealthCheckPayload {
 export interface AutomationRunnerPayload {
     tenantId?: string;
     dryRun?: boolean;
+    /**
+     * A verified provider delivery (webhook): run the workspace's checks with
+     * these automation keys now, due or not. Needs `tenantId`.
+     */
+    delivery?: { eventId: string; automationKeys: string[] };
 }
 
 /** Daily evidence expiry — sweeps and notifies */
@@ -477,7 +482,8 @@ export interface RuleChainDispatchPayload {
 export interface AgentInvokeDispatchPayload {
     tenantId: string;
     /**
-     * The rule's author, whose permissions the run executes under.
+     * The person the rule acts as (`automation/acting-person.ts`), whose
+     * permissions the run executes under.
      *
      * Nullable because `AutomationRule.createdByUserId` is — a rule can outlive
      * the account that wrote it. There is then no authority to inherit, and the
@@ -540,7 +546,8 @@ export interface ComplianceDigestPayload {
  * Enqueued by the tenant admin API after an operator has staged
  * `DATA_ENCRYPTION_KEY_PREVIOUS` alongside the new
  * `DATA_ENCRYPTION_KEY`. The job:
- *   1. Re-wraps the tenant's `encryptedDek` under the primary KEK.
+ *   1. Re-wraps the tenant's `encryptedDek`, and its `previousEncryptedDek`
+ *      while a workspace rotation is open, under the primary KEK.
  *   2. Re-encrypts every v1 ciphertext belonging to this tenant
  *      under the primary KEK.
  *
@@ -567,13 +574,14 @@ export interface KeyRotationPayload {
 /**
  * Per-tenant DEK rotation re-encrypt sweep.
  *
- * Enqueued by `rotateTenantDek` after the atomic DEK swap. The job:
- *   1. Walks every (model, field) in the encrypted-fields manifest
- *      that has a `tenantId` column.
+ * Enqueued by `rotateTenantDek` after the atomic DEK swap, and again by the
+ * daily `data-lifecycle` job once the previous DEK may be retired. The job:
+ *   1. Walks every column that can hold a value under a tenant's DEK, not
+ *      only the ones the manifest lists.
  *   2. For each row carrying a v2 ciphertext, decrypts under the
  *      previous DEK and re-encrypts under the new primary DEK.
- *   3. On completion, clears `Tenant.previousEncryptedDek` to NULL
- *      and invalidates the previous-DEK cache for that tenant.
+ *   3. Clears `Tenant.previousEncryptedDek`, only when its hold is over, the
+ *      sweep had no error and every value then opens under the new DEK alone.
  *
  * Idempotent — the dual-DEK fallback in the encryption middleware
  * means rows already rewritten under the new primary stay readable
@@ -588,8 +596,8 @@ export interface KeyRotationPayload {
  */
 export interface TenantDekRotationPayload {
     tenantId: string;
-    /** User who initiated — attribution on audit-log entries. */
-    initiatedByUserId: string;
+    /** User who initiated — attribution on audit-log entries. Null for the daily job. */
+    initiatedByUserId: string | null;
     /** Upstream request id for log correlation. */
     requestId?: string;
     /** Override SELECT batch size per (model, field). Default 500. */
@@ -1041,6 +1049,47 @@ export interface JobPayloadMap {
     'pm-work-item-purge': { tenantId: string };
     /** Islestone module A2d: the PM rewrite of a workspace's long sort keys, keeping their order. */
     'pm-work-item-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A6b: close a workspace's ended PM cycles and move their unfinished items on. */
+    'pm-cycle-rollover': { tenantId: string };
+    'pm-work-item-recurrence': { tenantId: string };
+    'pm-intake-snooze-wake': { tenantId: string };
+    'pm-intake-purge': { tenantId: string };
+    /** Islestone module A12c: remind a workspace's people of PM work items due in a week, tomorrow and today. */
+    'pm-work-item-due': { tenantId: string };
+    /** Islestone module A12e: mail a workspace's members the PM daily digest. */
+    'pm-notification-digest': { tenantId: string };
+    /** Islestone module A12g: purge a workspace's PM notifications Done or read past the window. */
+    'pm-notification-purge': { tenantId: string };
+    /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
+    'pm-intake-email-fetch': { tenantId: string; inboundId: string };
+    /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
+    'pm-page-purge': { tenantId: string };
+    /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
+    'pm-page-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A27a: thin a workspace's automatic PM page versions. */
+    'pm-page-version-compaction': { tenantId: string };
+    /** Islestone module A11a: a workspace's PM search vectors that are missing or of an older revision; with a requester, every one, as that admin. */
+    'pm-search-index-rebuild': { tenantId: string; force?: boolean; requestedByUserId?: string };
+    /** Islestone module A20d: on a Monday, remind a workspace's people of last week's time they have not submitted. */
+    'pm-timesheet-reminder': { tenantId: string };
+    /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
+    'pm-goal-purge': { tenantId: string };
+    /** Islestone module A18a: each module's quarter-hour jobs, once for every live workspace holding it, while the deployment opens them. */
+    'module-quarter-hour-dispatch': Record<string, never>;
+    /** Islestone module A18a: queue a workspace's PM calendar runs and teardowns. */
+    'pm-calendar-sync-dispatch': { tenantId: string };
+    /** Islestone module A18a: bring one member's connected calendar up to date. */
+    'pm-calendar-sync-connection': { tenantId: string; connectionId: string };
+    /** Islestone module A18a: remove what was pushed to a calendar being disconnected, then its token and its rows. */
+    'pm-calendar-teardown': { tenantId: string; connectionId: string };
+    /** Islestone module A31a: detect, scan and store one finished upload. */
+    'pm-file-check': { tenantId: string; uploadId: string };
+    /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
+    'pm-file-thumbnail': { tenantId: string; storedFileId: string };
+    /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
+    'pm-file-sweep': { tenantId: string };
+    /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
+    'pm-attachment-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -1128,6 +1177,7 @@ export interface JobPayloadMap {
     'agent-owner-orphan-pass': AgentOwnerOrphanPassPayload;
     'agent-credential-hygiene': AgentCredentialHygienePayload;
     'agent-harness-estate-staleness': AgentHarnessEstateStalenessPayload;
+    'agent-signing-directory-check': AgentSigningDirectoryCheckPayload;
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
@@ -1265,6 +1315,15 @@ export interface AgentHarnessEstateStalenessPayload {
 }
 
 /**
+ * agent-signing-directory-check — read every recorded signing key directory
+ * once (Agent Pay 2.4). `tenantId` absent is the scheduled sweep over every
+ * live workspace with one recorded; present narrows it to that workspace.
+ */
+export interface AgentSigningDirectoryCheckPayload {
+    tenantId?: string;
+}
+
+/**
  * audit-pack-snapshot-encryption — encrypt audit-pack snapshots written in
  * plaintext before #5150, under each tenant's own DEK (#5455). `tenantId`
  * absent is the scheduled sweep, which finds every tenant holding a plaintext
@@ -1293,8 +1352,9 @@ export interface AgentKillSwitchDrillPayload {
 }
 
 /**
- * agentic-evidence-emission — turn agent receipts and AI decision records into
- * evidence attached to the agentic controls they discharge.
+ * agentic-evidence-emission — turn agent receipts, AI decision records, harness
+ * scans, probe runs and agents' spending authority into evidence attached to the
+ * controls they discharge.
  *
  * `tenantId` absent is the scheduled sweep, which DISCOVERS the tenants holding
  * a live control linked to a target requirement. Present emits for exactly that
@@ -1699,6 +1759,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // ONE attempt. The reconcile is idempotent on (rule, credential), so a
         // retry would rewrite nothing — and also prove nothing. Tomorrow's tick
         // is the retry.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'agent-signing-directory-check': {
+        // ONE attempt. A directory checked today is not read again today, so a
+        // retry could only repeat the recordings that failed, and each attempt
+        // writes an execution row per workspace. Tomorrow's tick is the retry.
         attempts: 1,
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,
@@ -2196,6 +2265,184 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-cycle-rollover': {
+        // Retried: each team is one transaction, a cycle closes by a
+        // conditional update and the schedule's windows are refused twice by
+        // the overlap check, so a retry changes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-recurrence': {
+        // Retried: each occurrence is claimed on its stamped date by a
+        // conditional update in the copy's own transaction, backed by the
+        // occurrence unique, so a retry makes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-snooze-wake': {
+        // Retried: each request wakes by a conditional update (still snoozed,
+        // still due), so a retry wakes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-purge': {
+        // Retried: each batch deletes only rows decided before the window, so
+        // a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-due': {
+        // Retried: a reminder's key names its item, person, window and day, so
+        // a retry writes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-notification-digest': {
+        // Retried: a digest's key names its address and day, so a retry mails
+        // only whom the first attempt did not reach.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-notification-purge': {
+        // Retried: a row already deleted is not found again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-email-fetch': {
+        // Retried: the delivery is claimed per attempt by a conditional
+        // update, a settled one is skipped, and a message is stored once by
+        // its hash. The attempts are the usecase's `INBOUND_MAX_ATTEMPTS`,
+        // whose last one settles the delivery FAILED.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-purge': {
+        // Retried: each pass deletes whole groups deleted before the window,
+        // in its own transaction, so a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-version-compaction': {
+        // Retried: one page a transaction, deleting only what the rule names,
+        // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-search-index-rebuild': {
+        // Retried: one page a transaction, each source written over its own
+        // row, so a retry writes only what is still missing or of an older revision.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-sortkey-rebalance': {
+        // Retried: one sibling group a transaction, keeping its order, so a
+        // retry rewrites only the groups still holding a long key.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-timesheet-reminder': {
+        // Retried: a reminder already written collapses on its key.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-goal-purge': {
+        // Retried: each pass deletes a page of rows deleted before the window,
+        // in its own transaction, so a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'module-quarter-hour-dispatch': {
+        // ONE attempt: the next pass is a quarter of an hour away, and the
+        // bucketed job ids keep a re-run in it from enqueueing twice.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'pm-calendar-sync-dispatch': {
+        // ONE attempt, as above: the next quarter of an hour queues what this one could not.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-sync-connection': {
+        // Retried: an insert is recorded before it is sent and looked up
+        // before it is sent again, so a retry never makes a second event. A
+        // refused token and a throttle return and are not retried here.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-teardown': {
+        // Retried: an event's row goes only after the event did, so a retry
+        // removes what is left. After the last attempt the dispatcher queues it again.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-check': {
+        // ONE attempt: a check that got no answer writes when its next one is
+        // due and queues it with that delay, and the quarter-hour sweep queues
+        // whatever stopped half way once its lease lapses.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-thumbnail': {
+        // Retried: a store that did not answer. An image that cannot be read is
+        // not: it ends with no copies, and the file is still downloaded.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-attachment-purge': {
+        // Retried: a page a transaction, deleting only what is past the window,
+        // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'module-outbox-dispatch': {
         // ONE attempt: the next pass is a minute away and claims with SKIP
         // LOCKED, so a pass that dies leaves its rows unpublished for that one.
@@ -2340,9 +2587,9 @@ export const JOB_DEFAULTS: Record<JobName, {
     'tenant-dek-rotation': {
         // Same posture as key-rotation: a partial sweep means
         // `Tenant.previousEncryptedDek` is still populated and reads
-        // continue working via the dual-DEK fallback. The operator
-        // re-enqueues manually after investigating any failure;
-        // silent auto-retry could compound a partial-progress bug.
+        // continue working via the dual-DEK fallback. The queue does not
+        // retry; the daily `data-lifecycle` job enqueues the sweep again
+        // while the previous DEK is still there and its hold is over.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,

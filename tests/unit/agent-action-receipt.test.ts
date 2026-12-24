@@ -34,6 +34,8 @@ jest.mock('@/lib/audit', () => ({ appendAuditEntry: (...args: unknown[]) => mock
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: (_ctx: unknown, cb: (db: unknown) => unknown) =>
         cb({
+            // The per-receipt lock a verified ingest takes.
+            $executeRaw: () => Promise.resolve(1),
             agentActionReceipt: {
                 create: (args: CapturedCreate) => {
                     mockCaptured.push(args);

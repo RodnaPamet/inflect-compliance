@@ -119,6 +119,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node + Prisma client
         uses: ./.github/actions/setup-node-prisma
@@ -236,7 +238,7 @@ jobs:
         # ("could not scan the target") REGARDLESS of `fail_action`, so
         # continue-on-error was also masking a scan that never ran as a
         # green nightly. A green run now means a scan actually happened.
-        uses: zaproxy/action-baseline@v0.15.0
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
           target: 'http://localhost:3006'
           rules_file_name: '.zap/rules.tsv'

@@ -304,10 +304,10 @@ describe("the token for Inflect's own endpoint", () => {
         expect(document.getElementById('external-write-outbound-token')).toBeNull();
     });
 
-    it('says a connection without one is refused, and issues it without showing it', async () => {
+    it('says a connection without one is refused, and issues it', async () => {
         payload = { ...makePayload(), outboundToken: 'NOT_ISSUED' };
-        answer(200, { token: 'Bearer conn_1.the-secret-half', rotated: false });
-        const { container } = render(<ExternalWriteLadderClient connectionId="conn_1" />);
+        answer(200, { rotated: false });
+        render(<ExternalWriteLadderClient connectionId="conn_1" />);
         expect(screen.getByText(/every call it makes is refused/)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Issue token' }));
@@ -315,7 +315,6 @@ describe("the token for Inflect's own endpoint", () => {
         expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/admin/mcp-server-token/conn_1', {
             method: 'POST',
         });
-        expect(container.textContent).not.toContain('the-secret-half');
     });
 
     it('offers a replacement once one is issued', () => {

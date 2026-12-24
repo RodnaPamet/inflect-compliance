@@ -197,7 +197,9 @@ import {
     type CompactionLedgerStep,
 } from './compaction';
 import { delegateTool, type ChildLoopResult } from './delegate';
+import { tokensOf } from './message-usage';
 import { recordToolRunnerDecision } from './model-decision';
+import { passDeadline } from './pass-deadline';
 import { rememberAfterRun } from './remember';
 import { compactionParams, DEFAULT_TIER, lockedParams, toolDefinitionOf } from './params';
 import { activateSkillTool, skillCatalogueText, type RunSkills } from './skills';
@@ -337,15 +339,6 @@ export function textOf(message: Pick<BetaMessage, 'content'>): string {
         .filter((block): block is Extract<typeof block, { type: 'text' }> => block.type === 'text')
         .map((block) => block.text)
         .join('\n');
-}
-
-/** Every token a call spent, cache reads and writes included. */
-function tokensOf(message: Pick<BetaMessage, 'usage'>): { total: number; tokensIn: number; tokensOut: number } {
-    const u = message.usage;
-    const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
-    const tokensIn = n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens);
-    const tokensOut = n(u.output_tokens);
-    return { total: tokensIn + tokensOut, tokensIn, tokensOut };
 }
 
 /** Will the runner send another request after this reply? The SDK continues on these two. */
@@ -1849,9 +1842,10 @@ async function executeToolRunnerSegment(
     // ── REMEMBER (agent memory, Step 6) ─────────────────────────────────────
     // Only when the loop ended as a COMPLETED run does (every check of the
     // settlement below would pass) and nothing is latched. A version that does
-    // not remember returns at once and reads nothing. The pass's own stops (a
-    // kill read before or after one of its calls) latch like any model call's
-    // and settle below; nothing else it does changes how the run settles.
+    // not remember returns at once and reads nothing. A kill, an Abort or a cap
+    // the pass meets latches like any model call's and settles below; nothing
+    // else it does changes how the run settles. It ends before the run's time
+    // limit does (`passDeadline`).
     if (
         stopped() === null &&
         parent.failure === null &&
@@ -1860,30 +1854,42 @@ async function executeToolRunnerSegment(
         parent.lastStopReason !== 'tool_use' &&
         parent.lastStopReason !== 'pause_turn'
     ) {
-        await rememberAfterRun(
-            {
-                ctx,
-                runId,
-                def,
-                client,
-                guardSource: TOOL_RUNNER_GUARD_SOURCE,
-                recordDecision: (request, usage, model, latencyMs) =>
-                    recordToolRunnerDecision(ctx, runId, def, request, null, usage, model, latencyMs),
-                budget,
-                runner: params,
-                policyCardVersion: invocation.policyCard?.inForce.version ?? null,
-                signal: controller.signal,
-                beforeModelCall: () => stoppedBeforeModelCall(rt),
-                checkKill: () => binding.checkKill(),
-                stopped: () => binding.stopped() !== null,
-                stopAtCap: (halt) => binding.stopAtCap(halt),
-                addTokens: rt.addTokens,
-                nextSeq: () => binding.nextSeq(),
-                sinceActivity: rt.sinceActivity,
-                markActivity: rt.markActivity,
-            },
-            { messages: parent.messages, finalText: parent.lastText },
-        );
+        const deadline = passDeadline(budget.remaining('RUNTIME_MS'), controller.signal);
+        try {
+            await rememberAfterRun(
+                {
+                    ctx,
+                    runId,
+                    def,
+                    client,
+                    guardSource: TOOL_RUNNER_GUARD_SOURCE,
+                    recordDecision: (request, usage, model, latencyMs) =>
+                        recordToolRunnerDecision(ctx, runId, def, request, null, usage, model, latencyMs),
+                    budget,
+                    runner: params,
+                    policyCardVersion: invocation.policyCard?.inForce.version ?? null,
+                    signal: deadline.signal,
+                    beforeModelCall: () => stoppedBeforeModelCall(rt),
+                    checkKill: () => binding.checkKill(),
+                    stopped: () => binding.stopped() !== null,
+                    stopAtCap: (halt) => binding.stopAtCap(halt),
+                    addTokens: rt.addTokens,
+                    nextSeq: () => binding.nextSeq(),
+                    sinceActivity: rt.sinceActivity,
+                    markActivity: rt.markActivity,
+                    recalledTexts: () => recall?.binding.recalledTexts() ?? [],
+                },
+                { messages: parent.messages, finalText: parent.lastText },
+            );
+        } finally {
+            deadline.done();
+        }
+        // The run had finished: an open or unreadable breaker, or a kill switch
+        // that could not be read, ended the PASS and does not fail the run. All
+        // three were clear before it. A real kill and an Abort still settle it.
+        state.killUnreadable = false;
+        state.breakerOpen = false;
+        state.breakerUnreadable = false;
     }
 
     // ── Settlement ──────────────────────────────────────────────────────────

@@ -190,6 +190,7 @@ async function classifyPrincipalFailure(
         if (!membership) return 'principal_not_a_member';
         if (membership.status === 'DEACTIVATED') return 'principal_deactivated';
         if (membership.status === 'REMOVED') return 'principal_removed';
+        if (membership.status !== 'ACTIVE') return 'principal_not_a_member';
         // A live membership that the resolver still refused means the TENANT
         // was the problem (soft-deleted), not the person.
         return 'principal_tenant_unavailable';

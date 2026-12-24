@@ -2,15 +2,18 @@
 
 /**
  * My Work, the PM module's home (Islestone module A3d; Islestone's
- * `MyWorkView.tsx`, same licensor, cut to A2's fields: the "To review" and
- * "Waiting on me" sections arrive with reviews and waiting on). Four sections
- * over the shared list query, one filter toolbar for all of them, the create
- * dialog and the detail sheet.
+ * `MyWorkView.tsx`, same licensor). Six sections over the shared list query,
+ * one filter toolbar for all of them, the create dialog and the detail sheet.
  *
+ *   0. To review       — `reviewerId=me` (A13d; the server reads the caller:
+ *                        items whose open review step still asks them, not
+ *                        yet answered)
  *   1. Assigned to me  — `assigneeId=<me>`
- *   2. Created by me   — `createdById=<me>`
- *   3. Watching        — `watching=me` (the server reads the caller)
- *   4. Due soon        — `assigneeId=<me>&due=soon`: open, overdue or due
+ *   2. Waiting on me   — `waitingOnId=me` (A12a, decision 849; the server
+ *                        reads the caller; open items only, by A10a's CHECK)
+ *   3. Created by me   — `createdById=<me>`
+ *   4. Watching        — `watching=me` (the server reads the caller)
+ *   5. Due soon        — `assigneeId=<me>&due=soon`: open, overdue or due
  *                        within `DUE_SOON_DAYS` (the server's window)
  *
  * An item may sit in several sections. Each section is a `useWorkItemList`
@@ -19,8 +22,10 @@
  * "Load more": stacked sections would keep pushing the next one away under
  * load-on-scroll. Closed categories are hidden unless the category filter
  * names some. Sections are lists only; the board is the work-item pages'.
+ * Above the sections, the person's load in one line (`MyWorkloadLine`, A21c).
  */
 import { Plus, Settings } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
@@ -38,28 +43,34 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
+import { RecentMatchesNote } from './RecentMatchesNote';
 import { useWorkItemList } from './data/use-work-item-list';
 import { NewWorkItemModal } from './NewWorkItemModal';
 import { useWorkItemColumns } from './use-work-item-columns';
 import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-item-filter-context';
 import { WorkItemSheet } from './WorkItemSheet';
 
+const MyWorkloadLine = dynamic(() => import('../workload/MyWorkloadLine').then((m) => m.MyWorkloadLine), { ssr: false });
+
 /** Rows per page in each section. */
 export const MY_WORK_PAGE_SIZE = 25;
 
-export type MyWorkSectionId = 'assigned' | 'created' | 'watching' | 'dueSoon';
+export type MyWorkSectionId = 'toReview' | 'assigned' | 'waitingOn' | 'created' | 'watching' | 'dueSoon';
 
 /** Each section's fixed filters for the person `userId`. */
 export function myWorkSectionFilters(userId: string): Record<MyWorkSectionId, WorkItemListFilters> {
     return {
+        toReview: { reviewerId: 'me' },
         assigned: { assigneeId: userId },
+        waitingOn: { waitingOnId: 'me' },
         created: { createdById: userId },
         watching: { watching: 'me' },
         dueSoon: { assigneeId: userId, due: 'soon' },
     };
 }
 
-const SECTION_ORDER: readonly MyWorkSectionId[] = ['assigned', 'created', 'watching', 'dueSoon'];
+/** "To review" first: the person's move on someone else's work. */
+const SECTION_ORDER: readonly MyWorkSectionId[] = ['toReview', 'assigned', 'waitingOn', 'created', 'watching', 'dueSoon'];
 
 /** The filter scope: My Work fixes the person, so no assignee facet. */
 const FILTER_SCOPE = { fixedAssignee: true } as const;
@@ -71,6 +82,8 @@ export interface MyWorkViewProps {
     description: string;
     /** The filters the server page read from the address. */
     serverFilters?: Record<string, string>;
+    /** The person's load, this week and next (A21c), for a holder of `pm_workload.view` (asked on the server). */
+    showWorkload?: boolean;
     /**
      * The module's settings, for a holder of `pm_admin.view` (asked on the
      * server): a module Admin may hold an inflect role the console landing
@@ -88,7 +101,7 @@ export function MyWorkView(props: MyWorkViewProps) {
     );
 }
 
-function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
+function MyWorkBody({ userId, title, description, showWorkload, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
     const tMyWork = useTranslations('modules.pm.workItems');
     const can = useWorkConfig().affordances;
     const [sheetId, setSheetId] = useState<string | null>(null);
@@ -131,6 +144,7 @@ function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: My
             data-testid="pm-my-work"
         >
             <div className="space-y-tight">
+                {showWorkload && <MyWorkloadLine userId={userId} />}
                 <FilterToolbar filters={filterDefs} searchId="pm-my-work-search" searchPlaceholder={tMyWork('list.searchPlaceholder')} />
                 {!fromContext.stateCategory && <p className="text-xs text-content-muted">{tMyWork('myWork.closedHidden')}</p>}
             </div>
@@ -146,7 +160,8 @@ function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: My
 function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: WorkItemListFilters; onOpen: (row: WorkItemRow) => void }) {
     const tSection = useTranslations('modules.pm.workItems');
     const headingId = useId();
-    const columns = useWorkItemColumns();
+    // Every section shows where an item's review stands (A13d).
+    const columns = useWorkItemColumns({ review: true });
     const list = useWorkItemList(filters, { limit: MY_WORK_PAGE_SIZE });
     const count = list.items.length;
     const days = { days: DUE_SOON_DAYS };
@@ -165,7 +180,9 @@ function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: 
                     </span>
                 )}
             </div>
+            {id === 'toReview' && <p className="text-xs text-content-muted">{tSection('myWork.sections.toReview.description')}</p>}
             {id === 'dueSoon' && <p className="text-xs text-content-muted">{tSection('myWork.sections.dueSoon.description', days)}</p>}
+            {list.contentMatchesBounded && <RecentMatchesNote />}
             <DataTable<WorkItemRow>
                 data={list.items}
                 columns={columns}

@@ -32,6 +32,8 @@ import { codeOf } from '../helpers/source-blocks';
 
 const mockTx = {
     integrationConnection: { findFirst: jest.fn(), update: jest.fn() },
+    // No settings row: both directions of the directory write policy are off.
+    tenantSecuritySettings: { findUnique: async () => null },
 };
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) => fn(mockTx)),
@@ -215,16 +217,14 @@ describe('the flow is REACHABLE, which is the whole of #3595', () => {
         );
         expect(route).toContain('buildWorkdayAuthorizeUrl({');
         expect(route).toContain('workdayConsentTarget(ctx,');
-        expect(route).toContain("res.cookies.set('wd_oauth_state'");
+        expect(route).toContain('flow.bind(res)');
     });
 
-    it('a route completes the exchange, and verifies the state before it does', () => {
+    it('a route completes the exchange, and reads the sealed flow', () => {
         const route = read('src/app/api/integrations/workday/callback/route.ts');
         expect(route).toContain('completeWorkdayConsent(ctx,');
-        expect(route).toContain("req.cookies.get('wd_oauth_state')");
-        expect(route).toContain('getTenantCtx({ tenantSlug })');
-        expect(route).toContain('assertCanAdmin(ctx)');
-        expect(route).toContain('state !== cookieState');
+        // What it refuses is behaviour: connection-consent-callback-authority.
+        expect(route).toContain('workdayConsentFlow.read(req,');
     });
 
     it('POSITIVE CONTROL — the reader finds a string that is NOT there', () => {

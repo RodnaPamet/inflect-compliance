@@ -46,6 +46,7 @@ import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 
 import { env } from '@/env';
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { recordSessionPolicyResolution } from '@/lib/observability/metrics';
@@ -489,6 +490,22 @@ export async function currentSessionIdOf(req: NextRequest): Promise<string | nul
 }
 
 /**
+ * The sign-in session of `userId`'s request, with the `sessionVersion` it was
+ * minted with, or `null` when there is none to name (no cookie, an API key, a
+ * token minted without a row). What a short-lived credential bound to the
+ * session carries, so the process that takes it can ask `sessionIsLive`
+ * (`./session-liveness.ts`) without the cookie (Islestone module A25). A token
+ * that predates `sessionVersion` is bound to the person's present one.
+ */
+export async function boundSessionOf(req: NextRequest, userId: string): Promise<{ userSessionId: string; sessionVersion: number } | null> {
+    const claims = await currentSessionClaimsOf(req);
+    if (!claims?.sessionId) return null;
+    if (claims.sessionVersion !== null) return { userSessionId: claims.sessionId, sessionVersion: claims.sessionVersion };
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
+    return user ? { userSessionId: claims.sessionId, sessionVersion: user.sessionVersion } : null;
+}
+
+/**
  * The same as `currentSessionIdOf`, for a server component that has no
  * request object: the session JWT is read from the request's own cookies.
  */
@@ -564,6 +581,7 @@ export async function revokeSessionById(input: {
         where: { id: existing.id },
         data: { revokedAt: new Date(), revokedReason: input.reason },
     });
+    await announceSessionsRevoked([existing.userId]);
     return { revoked: true, sessionId: input.sessionId, userId: existing.userId };
 }
 

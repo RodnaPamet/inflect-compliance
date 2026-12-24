@@ -126,9 +126,11 @@ on:
     # and the Sunday 05:00 active DAST scan.
     - cron: '40 0 * * 0'
 
+# Read only. The job that installs packages and runs them writes nothing; its
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
 permissions:
   contents: read
-  issues: write
 
 # One share, one meter: a run dispatched while another is going waits for it.
 concurrency:
@@ -140,6 +142,12 @@ jobs:
     name: RAG eval (retrieval figures, Ragas record)
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+      judge_outcome: ${{ steps.judge.outcome }}
+      floors_held: ${{ steps.floors.outputs.held }}
+      distractor_pass: ${{ steps.judge.outputs.distractor_pass }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     services:
       postgres:
@@ -474,7 +482,20 @@ jobs:
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/record.md
           echo "To commit: evals/rag/records/${id}.json (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The reading the hold step makes, kept for the issue job, which runs no
+      # package and so cannot make it. It reports; the hold step below fails.
+      - name: Read the floors for the issue
+        id: floors
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          set -uo pipefail
+          mkdir -p rag-out
+          held=false
+          if npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json > rag-out/floors.txt; then held=true; fi
+          echo "held=${held}" >> "$GITHUB_OUTPUT"
+
       - name: Upload the night's outputs
+        id: upload
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -492,6 +513,7 @@ jobs:
             rag-out/record.json
             rag-out/record.md
             rag-out/record-verdict.json
+            rag-out/floors.txt
             rag-out/sentinels.json
             rag-out/commit/
           if-no-files-found: warn
@@ -516,24 +538,44 @@ jobs:
           echo "::error::the distractor pass gave no valid measurement; see the judge step"
           exit 1
 
-      # ── Auto-issue on a regression (dast.yml's issue_title pattern, by hand) ──
-      # One open issue, updated nightly while a retrieval figure misses its
-      # D-L4-9 floor (two consecutive misses after tuning is the Weaviate
-      # trigger, one miss a tuning task; the same floors gate search_knowledge)
-      # or the judge stage failed.
+  # ── Auto-issue on a regression (dast.yml's issue_title pattern, by hand) ──
+  # One open issue, updated nightly while a retrieval figure misses its
+  # D-L4-9 floor (two consecutive misses after tuning is the Weaviate
+  # trigger, one miss a tuning task; the same floors gate search_knowledge)
+  # or the judge stage failed.
+  # A job of its own because it holds `issues: write`: it receives the figures
+  # as an artifact, checks nothing out and runs no package.
+  issue:
+    name: RAG eval issue
+    needs: rag-eval
+    if: always() && needs.rag-eval.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Fetch the figures
+        if: needs.rag-eval.outputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          # By id: the name carries the evaluation key.
+          artifact-ids: ${{ needs.rag-eval.outputs.artifact }}
+          path: rag-out
+
       - name: Open or update the RAG eval issue
-        if: always() && steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TITLE: 'RAG eval nightly findings (Ragas, retrieval figures)'
-          JUDGE_OUTCOME: ${{ steps.judge.outcome }}
+          FLOORS_HELD: ${{ needs.rag-eval.outputs.floors_held }}
+          JUDGE_OUTCOME: ${{ needs.rag-eval.outputs.judge_outcome }}
           # Empty when the pass was measured, or when there was no record to add it to.
-          DISTRACTOR_PASS: ${{ steps.judge.outputs.distractor_pass }}
+          DISTRACTOR_PASS: ${{ needs.rag-eval.outputs.distractor_pass }}
         run: |
           set -euo pipefail
-          # The same reading the hold step makes: retrieval and answer-quality floors.
-          if held="$(npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json)" && [ "$JUDGE_OUTCOME" = "success" ] && [ "$DISTRACTOR_PASS" != "failed" ]; then echo "Nothing to report tonight."; exit 0; fi
-          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"${held}"$'\n\n'"Judge stage: ${JUDGE_OUTCOME}; distractor pass: ${DISTRACTOR_PASS:-no failure}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ "$FLOORS_HELD" = "true" ] && [ "$JUDGE_OUTCOME" = "success" ] && [ "$DISTRACTOR_PASS" != "failed" ]; then echo "Nothing to report tonight."; exit 0; fi
+          held="$(cat rag-out/floors.txt 2>/dev/null || echo 'The floors were not read.')"
+          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"${held}"$'\n\n'"Judge stage: ${JUDGE_OUTCOME:-unknown}; distractor pass: ${DISTRACTOR_PASS:-no failure}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -n 1)"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"

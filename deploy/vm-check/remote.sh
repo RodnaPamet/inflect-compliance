@@ -70,11 +70,29 @@
 #                        48 hours, summed per workspace kind and endpoint: how
 #                        many responses named the configured Anthropic
 #                        workspace, named none, or named another (#5962)
+#   audit-domain         Infleqt Audit's domain (5a, #6246): the A records
+#                        audit.infleqt.io resolves to from the VM and whether
+#                        they are this VM's address, what HTTPS /api/readyz
+#                        answers on it, and the app's settings for it and for
+#                        client files, each reduced to a shape: the audit
+#                        hosts, the senders' DOMAINS only, the virus-scan mode,
+#                        whether a scanner host is set, the upload size limit
+#                        and how many file types are allowed; plus the
+#                        scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
 #                        not indexed at all; plus passages against vectors.
 #                        Counts only (document parsing, ragflow.md)
+#   backup-sizes         what continuous backup would have to copy: the
+#                        database's size, the uploaded files' size and number,
+#                        and how much of its change log the database writes in
+#                        a day. Sizes and counts only
+#   continuous-backup    whether continuous backup is on. If it is: how old the
+#                        newest change in the bucket is, the last whole copy,
+#                        the last copy of the uploaded files, what waits to be
+#                        sent, and the watch's verdict; fails on a fault. If it
+#                        is off, whether anything of it is left behind
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -600,6 +618,57 @@ END {
 }
 '
 
+# audit-domain's reading of the app's settings, run with `node -e` in the app
+# container. Each named variable is reduced to a shape before it is printed:
+# a host list only when every entry is a plain host name, a sender only as its
+# domain, the scan mode only when it is one of the three it may be, the size
+# only when it is digits, the allowed types only as a count, the scanner host
+# only as set or unset. Nothing else of the environment is read.
+AUDIT_DOMAIN_SHAPES='
+const e = process.env;
+const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+function hosts(v) {
+  if (!v || !v.trim()) return "unset (the default, audit.infleqt.io)";
+  const l = v.split(",").map(function (h) { return h.trim().toLowerCase(); });
+  return l.every(function (h) { return host.test(h); }) ? l.join(" ") : "set, unreadable";
+}
+function sender(v) {
+  if (!v) return "unset";
+  const m = /@([A-Za-z0-9.-]+)\u003e?\s*$/.exec(v);
+  const d = m ? m[1].toLowerCase() : "";
+  return host.test(d) ? "set, domain " + d : "set, unreadable";
+}
+function origin(v) {
+  if (!v) return "unset";
+  try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
+  catch (err) { return "set, unreadable"; }
+}
+function mode(v) {
+  if (!v) return "unset (the default, strict)";
+  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
+}
+function size(v) {
+  if (!v) return "unset (the default applies)";
+  return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
+}
+function types(v) {
+  if (!v) return "unset (the default list)";
+  return v.split(",").filter(function (t) { return t.trim(); }).length + " types";
+}
+const rows = [
+  ["AUDIT_EDITION_HOSTS", hosts(e.AUDIT_EDITION_HOSTS)],
+  ["AUDIT_EDITION_SMTP_FROM", sender(e.AUDIT_EDITION_SMTP_FROM)],
+  ["SMTP_FROM", sender(e.SMTP_FROM)],
+  ["APP_URL", origin(e.APP_URL)],
+  ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
+  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
+  ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
+  ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
+  ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
+];
+rows.forEach(function (r) { console.log("| " + r[0] + " | " + r[1] + " |"); });
+'
+
 case "$CHECK" in
 containers)
     echo "## Containers"
@@ -616,9 +685,9 @@ containers)
         id="$(need "$svc")"
         echo "| $svc | $(docker inspect -f '{{.State.StartedAt}}' "$id") | $(docker inspect -f '{{.Image}}' "$id") |"
     done
-    # The pooler's Compose line names a moving tag, so the table above does not
-    # say which release runs. RepoDigests is the registry's own name for it, the
-    # one a pin is written from; the version is the program's own first line.
+    # The table above names an image; this says which release runs. RepoDigests is
+    # the registry's own name for it, the one the Compose line's pin is written
+    # from; the version is the program's own first line.
     pooler="$(need pgbouncer)"
     img="$(docker inspect -f '{{.Image}}' "$pooler")"
     dig="$(docker inspect -f '{{.RepoDigests}}' "$img" | tr ' []' '\n' | grep -F 'edoburu/pgbouncer@' | head -n 1 | sed 's/.*@//' || true)"
@@ -1166,6 +1235,119 @@ SELECT c."sourceModel" AS source,
     WHERE v."tenantId" = c."tenantId" AND v."chunkId" = c.id AND v."contentHash" = c."contentHash")) AS passages_with_a_vector
 FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
 SQL
+    ;;
+
+audit-domain)
+    # Infleqt Audit 5a (#6246): is the domain served, and are client files
+    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # value that could be a secret (a sender is reduced to its domain, a
+    # scanner host to set or unset).
+    domain="audit.infleqt.io"
+    echo "## The audit domain"
+    echo
+    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
+    # Written without an interval expression: mawk, Debian's awk, has none.
+    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ -z "$addrs" ]; then points="no: the name does not resolve"
+    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
+    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
+    else points="no"
+    fi
+    echo "| Question | Answer |"
+    echo "| --- | --- |"
+    echo "| A records for $domain | ${addrs:-none} |"
+    echo "| This VM's external address | ${vm_ip:-unreadable} |"
+    echo "| Points at this VM | $points |"
+    for origin in "https://$domain" "https://app.inflect.bg"; do
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
+        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
+    done
+    echo
+    echo "## The app's settings for the domain and for client files"
+    echo
+    echo "| Setting | Shape |"
+    echo "| --- | --- |"
+    docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
+    echo
+    echo "## The virus scanner"
+    echo
+    id="$(container clamav)"
+    if [ -z "$id" ]; then echo "no running clamav container"
+    else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
+    ;;
+
+backup-sizes)
+    # What a backup has to hold. `wal_bytes` counts every change the database
+    # wrote to its log since its counters last started, so a day's figure is the
+    # average over that time.
+    echo "## Database"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT pg_database_size(current_database()) / 1048576 AS app_database_mb,
+  (SELECT sum(pg_database_size(oid))::bigint / 1048576 FROM pg_database) AS all_databases_mb,
+  round(extract(epoch FROM now() - stats_reset) / 86400, 1) AS days_counted,
+  (wal_bytes / 1048576)::bigint AS change_log_mb,
+  (wal_bytes / 1048576 / greatest(extract(epoch FROM now() - stats_reset) / 86400, 0.01))::bigint AS change_log_mb_per_day
+FROM pg_stat_wal;
+SQL
+    echo "## Uploaded files"
+    echo
+    echo "| Files | Size (MB) |"
+    echo "| --- | --- |"
+    found=no
+    for dir in /var/lib/docker/volumes/*_app-uploads/_data; do
+        [ -d "$dir" ] || continue
+        found=yes
+        echo "| $(find "$dir" -type f | wc -l) | $(du -sm "$dir" | awk '{ print $1 }') |"
+    done
+    [ "$found" = yes ] || { echo "the uploaded files' volume was not found" >&2; exit 1; }
+    ;;
+
+continuous-backup)
+    # deploy/continuous-backup/. Its own watch leaves the state it found in a
+    # file of ages, counts and fixed sentences, every minute; this prints that
+    # file and how old it is, and asks the database about the slot itself.
+    unit=inflect-continuous-backup
+    state=/var/lib/inflect-continuous-backup
+    slot="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT wal_status || ', ' || CASE WHEN active THEN 'the receiver is connected' ELSE 'no receiver is connected' END
+  || ', ' || coalesce((pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) / 1048576)::bigint::text, 'an unknown number of') || ' MB not taken'
+FROM pg_replication_slots WHERE slot_name = 'continuous_backup';
+SQL
+)"
+    if [ "$(systemctl is-enabled "$unit-receive.service" 2>/dev/null || true)" != enabled ]; then
+        echo "Continuous backup is OFF. The nightly dump is the only backup of the database, and the uploaded files have none."
+        echo "The VM apply action continuous-backup-on turns it on."
+        if [ -n "$slot" ] || [ -d "$state" ]; then
+            echo
+            echo "Part of it is left behind (replication slot: ${slot:-none}). The VM apply action continuous-backup-off removes it."
+            exit 1
+        fi
+        exit 0
+    fi
+    echo "Continuous backup is ON."
+    echo
+    echo "| Unit | Active | Last result |"
+    echo "| --- | --- | --- |"
+    for name in receive.service send.timer files.timer base.timer watch.timer; do
+        echo "| $unit-$name | $(systemctl is-active "$unit-$name" 2>/dev/null || true) | $(systemctl show -p Result --value "$unit-${name%.*}.service" 2>/dev/null || true) |"
+    done
+    echo
+    echo "Replication slot now: ${slot:-MISSING}"
+    echo
+    [ -r "$state/status" ] || { echo "The watch has not run yet."; exit 1; }
+    age=$(($(date -u +%s) - $(date -u -r "$state/status" +%s)))
+    echo "The watch, $age seconds ago:"
+    echo
+    sed 's/^/- /' "$state/status"
+    if [ -z "$slot" ] || [ "$age" -gt 900 ] || ! grep -qx 'verdict: OK' "$state/status"; then
+        echo
+        echo "NOT WELL."
+        exit 1
+    fi
     ;;
 
 *)

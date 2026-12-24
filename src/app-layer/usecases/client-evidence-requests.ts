@@ -65,7 +65,9 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
+import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
 import {
     CLIENT_ITEM_CAP,
@@ -714,32 +716,26 @@ export async function uploadClientRequestFile(
     });
     const title = cleanItemTitle(input.title, file.name || 'File');
     const stored = await storeScannedUploadAlone(ctx, file);
-    let itemId: string;
-    try {
-        itemId = await runInTenantContext(ctx, async (db) => {
-            const row = await lockVisibleRequest(db, ctx, requestId);
-            await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-            assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-            const record = await stored.create(db);
-            const item = await db.auditEvidenceRequestClientItem.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    requestId,
-                    kind: 'FILE',
-                    fileRecordId: record.fileRecordId,
-                    title,
-                    itemDescription: description,
-                    addedByUserId: ctx.userId,
-                },
-                select: { id: true },
-            });
-            await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
-            return item.id;
+    const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
+        const row = await lockVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+        const record = await stored.create(db);
+        const item = await db.auditEvidenceRequestClientItem.create({
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                kind: 'FILE',
+                fileRecordId: record.fileRecordId,
+                title,
+                itemDescription: description,
+                addedByUserId: ctx.userId,
+            },
+            select: { id: true },
         });
-    } catch (err) {
-        await discardScannedWrite(stored.write);
-        throw err;
-    }
+        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+        return item.id;
+    });
     return itemOf(ctx, requestId, itemId);
 }
 
@@ -844,8 +840,8 @@ export async function describeClientRequestItem(
 /**
  * Remove an item the caller added, while the request is Open or Returned and
  * the item is not in the register. A removed upload's file record is marked
- * DELETED and its bytes dropped after the commit, unless another record came
- * to hold it (an identical upload elsewhere reuses a STORED record).
+ * DELETED and its bytes dropped after the commit, unless something else holds
+ * it (an identical upload elsewhere reuses a STORED record).
  */
 export async function removeClientRequestItem(ctx: RequestContext, requestId: string, itemId: string): Promise<void> {
     const dropped = await runInTenantContext(ctx, async (db) => {
@@ -870,33 +866,16 @@ export async function removeClientRequestItem(ctx: RequestContext, requestId: st
             });
         }
         await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED', item.id, item.kind);
-        if (!item.fileRecordId) return null;
-        const fileRecordId = item.fileRecordId;
-        const [evidence, items, templates, nis2Files, nis2Archives, reviews] = await Promise.all([
-            db.evidence.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.auditEvidenceRequestTemplate.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.nis2ExternalAssessmentFile.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.nis2ExternalAssessmentArchive.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
-            db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
-        ]);
-        if (evidence + items + templates + nis2Files + nis2Archives + reviews > 0) return null;
-        const record = await db.fileRecord.findFirst({
-            where: { id: fileRecordId, tenantId: ctx.tenantId, uploadedByUserId: ctx.userId, status: 'STORED' },
-            select: { id: true, pathKey: true, storageProvider: true },
+        return claimUnheldFiles(db, {
+            tenantId: ctx.tenantId,
+            fileRecordIds: [item.fileRecordId],
+            removing: { AuditEvidenceRequestClientItem: [item.id] },
+            storedOnly: true,
+            uploadedByUserId: ctx.userId,
+            deletedByUserId: ctx.userId,
         });
-        if (!record) return null;
-        await db.fileRecord.updateMany({
-            where: { id: record.id, tenantId: ctx.tenantId },
-            data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
-        });
-        return record;
     });
-    if (dropped) {
-        const { getProviderByName } = await import('@/lib/storage/index');
-        const provider = getProviderByName((dropped.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
-        await discardScannedWrite({ pathKey: dropped.pathKey, storage: provider });
-    }
+    await releaseClaimedFiles(dropped);
 }
 
 // ─── Submitting and recalling ───────────────────────────────────────

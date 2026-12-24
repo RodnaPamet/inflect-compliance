@@ -188,9 +188,63 @@ describe('an executor that computes a refusal must report one', () => {
             // refuse nothing: a workspace that no longer holds the module is
             // refused by the registry's admission before the job runs, and a
             // failure throws.
-            callSites: 78,
-            carryingASignal: 15,
-            withoutASignal: 63,
+            // 78 since `pm-cycle-rollover` (Islestone module A6b), which
+            // refuses nothing: a cycle another run closed first is not closed
+            // again, and a failure throws.
+            // 79 since `pm-work-item-recurrence` (Islestone module A7d), which
+            // refuses nothing: a held rule is the job working, counted in
+            // `held` and audited, and a copy that cannot be made is logged and
+            // counted in `failed`.
+            // 81 since `pm-intake-snooze-wake` and `pm-intake-purge` (Islestone
+            // module A8), which refuse nothing: a request another run woke or
+            // deleted first is not counted, and a failure throws.
+            // 83 since `pm-page-purge` and `pm-page-sortkey-rebalance`
+            // (Islestone module A24), which refuse nothing: a page restored
+            // first is not deleted or counted, and a failure throws.
+            // 84 since `pm-work-item-due` (Islestone module A12c), which refuses
+            // nothing: a person who may no longer see an item is not reminded,
+            // a reminder already written is not counted, and a failure throws.
+            // 84 since `pm-intake-email-fetch` (Islestone module A9c), which
+            // refuses nothing silently: an email that makes no request is
+            // settled with its reason and counted as skipped, and a failure
+            // throws.
+            // 87 since `pm-notification-digest` (Islestone module A12e), which
+            // refuses nothing: a person with nothing to read is not mailed, a
+            // digest already sent that day is not counted, and a failure throws.
+            // 88 since `pm-notification-purge` (Islestone module A12g), which
+            // refuses nothing: a row deleted first is not counted, and a
+            // failure throws.
+            // 87 since `pm-goal-purge` (Islestone module A16), which refuses
+            // nothing: a goal restored first is not deleted or counted, and a
+            // failure throws.
+            // 90 since `pm-timesheet-reminder` (Islestone module A20d), which
+            // refuses nothing: on another day than Monday, or where weeks need
+            // no approval, there is nobody to remind, a reminder already
+            // written is not counted, and a failure throws.
+            // 91 since `pm-page-version-compaction` (Islestone module A27a),
+            // which refuses nothing: a page with nothing to thin is not
+            // counted, and a failure throws.
+            // 94 since `module-quarter-hour-dispatch`, `pm-calendar-sync-dispatch`,
+            // `pm-calendar-sync-connection` and `pm-calendar-teardown`
+            // (Islestone module A18a). The run of a connection carries the
+            // provider's refusal as an error that is not retried; the others
+            // refuse nothing: a teardown throttled by the provider is counted
+            // in `remaining` and queued again, and a failure throws.
+            // 98 since `pm-file-check`, `pm-file-sweep` and `pm-attachment-purge`
+            // (Islestone module A31a). The check carries lost bytes and a missing
+            // store as an error that is not retried; the other two refuse
+            // nothing: an object the store would not delete is counted failed
+            // and kept for the next pass, and a failure throws.
+            // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
+            // results: its one refusal (the admin who asked left or lost the
+            // key) is an error that is not retried, and the run refuses nothing.
+            // 101 since `pm-file-thumbnail` (Islestone module A31b), which says
+            // what became of the image and passes: a file gone or not an image
+            // has no copies to make, one that cannot be read is still
+            // downloaded, and a store that does not answer throws.
+            callSites: 101,
+            carryingASignal: 19,
+            withoutASignal: 82,
         });
     });
 

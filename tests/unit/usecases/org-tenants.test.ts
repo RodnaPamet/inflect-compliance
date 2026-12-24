@@ -12,6 +12,9 @@
  *   - other Prisma error → bubble up unmodified
  *   - provisioning throws → warn-log + tenant creation still succeeds
  *   - provisioning throws non-Error → log handles String(err)
+ *   - the module choice (P12.3b): planned first in the tx, applied after the
+ *     tenant row, audited after the commit, and the access review read after
+ *     it (null, with a warn log, when the read fails)
  *
  * The transaction lambda is invoked with a mocked `tx` so we can
  * assert the exact data passed to each table.
@@ -29,6 +32,35 @@ jest.mock('@/app-layer/usecases/org-provisioning', () => ({
     provisionAllOrgAdminsToTenant: jest.fn(async (orgId: string, tenantId: string) => {
         provisionCalls.push({ orgId, tenantId });
         return provisionResult;
+    }),
+}));
+
+// The module grant writer's three new-workspace verbs (P12.3b) and the
+// access reader the review asks.
+const moduleCalls: string[] = [];
+let mockPlan: any = { mode: 'LEGACY', granted: [], kept: [], optedOut: [] };
+let mockPlanThrows: Error | null = null;
+const planInputs: any[] = [];
+jest.mock('@/app-layer/usecases/org-module-grants', () => ({
+    planNewWorkspaceModulesInTx: jest.fn(async (_tx: unknown, input: any) => {
+        moduleCalls.push('plan');
+        planInputs.push(input);
+        if (mockPlanThrows) throw mockPlanThrows;
+        return mockPlan;
+    }),
+    applyNewWorkspaceModulesInTx: jest.fn(async () => {
+        moduleCalls.push('apply');
+    }),
+    auditNewWorkspaceModuleChoice: jest.fn(async () => {
+        moduleCalls.push('audit');
+    }),
+}));
+let mockHeld: any = { full: [], readOnly: [], unseated: [] };
+let mockHeldThrows: Error | null = null;
+jest.mock('@/lib/server/module-grants.server', () => ({
+    readModuleAccess: jest.fn(async () => {
+        if (mockHeldThrows) throw mockHeldThrows;
+        return mockHeld;
     }),
 }));
 
@@ -60,6 +92,7 @@ jest.mock('@/lib/prisma', () => {
             const tx: any = {
                 tenant: {
                     create: jest.fn(async (args: any) => {
+                        moduleCalls.push('tenant');
                         if (txCreateShouldThrow) throw txCreateShouldThrow;
                         const out = { id: 't-1', name: args.data.name, slug: args.data.slug };
                         txCalls.tenantCreate(args);
@@ -115,6 +148,12 @@ beforeEach(() => {
     txCalls.tenantCreate.mockClear();
     txCalls.tenantMembershipCreate.mockClear();
     txCalls.tenantOnboardingCreate.mockClear();
+    moduleCalls.length = 0;
+    planInputs.length = 0;
+    mockPlan = { mode: 'LEGACY', granted: [], kept: [], optedOut: [] };
+    mockPlanThrows = null;
+    mockHeld = { full: [], readOnly: [], unseated: [] };
+    mockHeldThrows = null;
 
     (provisionAllOrgAdminsToTenant as jest.Mock).mockImplementation(
         async (orgId: string, tenantId: string) => {
@@ -189,6 +228,8 @@ describe('createTenantUnderOrg — happy path', () => {
                 userId: 'u-1',
                 role: 'OWNER',
                 status: 'ACTIVE',
+                // The creator joined by their own act.
+                acceptedAt: expect.any(Date),
             },
         });
         expect(txCalls.tenantOnboardingCreate).toHaveBeenCalledWith({
@@ -199,6 +240,7 @@ describe('createTenantUnderOrg — happy path', () => {
         expect(out).toEqual({
             tenant: { id: 't-1', name: 'New Tenant', slug: 'new-slug' },
             provisionedAdmins: 3,
+            access: { mode: 'LEGACY', creatorRole: 'OWNER', provisionedAdmins: 3, modules: [] },
         });
     });
 
@@ -274,5 +316,65 @@ describe('createTenantUnderOrg — best-effort provisioning', () => {
         provisionResult = { created: 0 };
         await createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y' });
         expect(infoCalls[0].fields.provisionedAdmins).toBe(0);
+    });
+});
+
+describe("createTenantUnderOrg — the workspace's modules (P12.3b)", () => {
+    it('with no choice, plans every granted module before the tenant row, and switches nothing off', async () => {
+        await createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y' });
+        expect(planInputs).toEqual([{ organizationId: 'org-1', chosen: null }]);
+        expect(moduleCalls).toEqual(['plan', 'tenant', 'apply', 'audit']);
+    });
+
+    it('passes the chosen modules to the plan, and reviews each granted module as the reader answers', async () => {
+        provisionResult = { created: 1 };
+        mockPlan = {
+            mode: 'EXPLICIT',
+            granted: ['CRM', 'ERP', 'PM'],
+            kept: ['CRM', 'ERP'],
+            optedOut: ['PM'],
+        };
+        mockHeld = { full: ['CRM'], readOnly: [], unseated: ['ERP'] };
+        const out = await createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y', modules: ['CRM', 'ERP'] });
+        expect(planInputs).toEqual([{ organizationId: 'org-1', chosen: ['CRM', 'ERP'] }]);
+        expect(out.access).toEqual({
+            mode: 'EXPLICIT',
+            creatorRole: 'OWNER',
+            provisionedAdmins: 1,
+            modules: [
+                { module: 'CRM', access: 'FULL' },
+                { module: 'ERP', access: 'NEEDS_SEAT' },
+                { module: 'PM', access: 'SWITCHED_OFF' },
+            ],
+        });
+    });
+
+    it('reads a read-only module and one not reachable yet apart', async () => {
+        mockPlan = { mode: 'LEGACY', granted: ['CRM', 'ERP'], kept: ['CRM', 'ERP'], optedOut: [] };
+        mockHeld = { full: [], readOnly: ['CRM'], unseated: [] };
+        const out = await createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y' });
+        expect(out.access?.modules).toEqual([
+            { module: 'CRM', access: 'READ_ONLY' },
+            { module: 'ERP', access: 'NOT_HELD' },
+        ]);
+    });
+
+    it('a refused choice creates nothing and provisions nobody', async () => {
+        mockPlanThrows = new ConflictError('This organization does not hold the ERP module.');
+        await expect(createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y', modules: ['ERP'] })).rejects.toBe(
+            mockPlanThrows,
+        );
+        expect(txCalls.tenantCreate).not.toHaveBeenCalled();
+        expect(moduleCalls).toEqual(['plan']);
+        expect(provisionCalls).toHaveLength(0);
+    });
+
+    it('a review that cannot be read leaves access null, logs a warning, and the workspace stands', async () => {
+        mockHeldThrows = new Error('reader down');
+        const out = await createTenantUnderOrg(orgCtx(), { name: 'X', slug: 'y' });
+        expect(out.tenant.id).toBe('t-1');
+        expect(out.access).toBeNull();
+        expect(warnCalls.map((w) => w.msg)).toEqual(['org-tenants.access_review_failed']);
+        expect(warnCalls[0].fields.error).toBe('reader down');
     });
 });

@@ -25,6 +25,12 @@
  *     for both, never the actor. A failed bell never undoes the step.
  *   • Linking evidence never writes the evidence row.
  *   • A completed or cancelled audit's requests are read-only.
+ *   • The request list, page and form are both products'. My Day, notes,
+ *     template files, tags, primary people, release dates, the per-request
+ *     bell, the restrictions and the Excel export are the audit edition's only
+ *     (owner decision 168): asking for one elsewhere is refused
+ *     (`assertInEdition`), and an answer there leaves it out (`toView`). What
+ *     is already stored stays, and a stored release date still runs.
  *   • In an audit firm's client workspace the firm restricts one request on
  *     the client (Infleqt Audit 4Ul): who sees it, who downloads its files,
  *     whether a client adds colleagues. Set on create, on edit and on the
@@ -74,11 +80,13 @@ import {
     assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
+import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { enqueueEmail } from '../notifications/enqueue';
 import {
     buildEvidenceRequestStepDedupeKey,
     createEvidenceRequestNotifications,
     evidenceRequestRecipients,
+    mayHearOfEvidenceRequest,
     type EvidenceRequestStepKind,
 } from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
@@ -144,6 +152,8 @@ export const EVIDENCE_REQUEST_LINK_CAP = 100;
 /** At most this many requests are opened in one act. */
 export const EVIDENCE_REQUEST_OPEN_BATCH = 500;
 
+const PERSON_SELECT = { id: true, userId: true, isPrimary: true, createdAt: true } as const;
+
 const requestSelect = {
     id: true,
     auditId: true,
@@ -158,6 +168,7 @@ const requestSelect = {
     createdAt: true,
     updatedAt: true,
     openedAt: true,
+    openedByUserId: true,
     submittedAt: true,
     submittedByUserId: true,
     responseNote: true,
@@ -181,8 +192,8 @@ const requestSelect = {
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
     // The primary first (4Ui), then in the order added.
-    requesters: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
-    requestees: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+    requesters: { select: PERSON_SELECT, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+    requestees: { select: PERSON_SELECT, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
     evidenceLinks: {
         select: { evidenceId: true, evidence: { select: { title: true } } },
         orderBy: { createdAt: 'asc' },
@@ -217,6 +228,13 @@ const requestSelect = {
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
 
+export interface EvidenceRequestPersonView {
+    id: string;
+    name: string | null;
+    /** Whether they are their side's primary (4Ui); absent outside the audit edition. */
+    primary?: boolean;
+}
+
 export interface EvidenceRequestView {
     id: string;
     auditId: string;
@@ -230,10 +248,13 @@ export interface EvidenceRequestView {
     dueDate: string | null;
     overdue: boolean;
     status: EvidenceRequestStatus;
-    /** The primary owner first, marked `primary` (4Ui); then in the order added. */
-    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
-    /** The primary requestee first, marked `primary` (4Ui); then in the order added. */
-    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
+    /**
+     * In the audit edition the primary owner first, marked `primary` (4Ui),
+     * then in the order added. Elsewhere in the order added, with no mark.
+     */
+    requesters: EvidenceRequestPersonView[];
+    /** The people asked, ordered and marked as the requesters are. */
+    requestees: EvidenceRequestPersonView[];
     evidence: Array<{ id: string; title: string }>;
     /**
      * What the company provided through the Client namespace (Infleqt Audit
@@ -257,9 +278,10 @@ export interface EvidenceRequestView {
     }>;
     /**
      * Files the firm attached for the client to download (Infleqt Audit 4Uf).
-     * Changed by whoever may edit the request (`actions.edit`).
+     * Changed by whoever may edit the request (`actions.edit`). Absent
+     * outside the audit edition.
      */
-    templates: RequestTemplateView[];
+    templates?: RequestTemplateView[];
     /**
      * The firm's named request fields and this request's value of each
      * (Infleqt Audit 4Ug). Empty outside an audit firm, or while the firm has
@@ -268,16 +290,17 @@ export interface EvidenceRequestView {
     firmFields: RequestFirmField[];
     /**
      * The firm's tags on it (Infleqt Audit 4Uh), oldest first. Firm only: the
-     * client's reads carry none.
+     * client's reads carry none. Absent outside the audit edition.
      */
-    tags: RequestTagView[];
-    /** Whether the caller may put tags on and take them off (fieldwork, audit not closed). */
-    tagsEditable: boolean;
+    tags?: RequestTagView[];
+    /** Whether the caller may put tags on and take them off (fieldwork, audit not closed). With `tags`. */
+    tagsEditable?: boolean;
     createdByUserId: string;
     createdAt: string;
     /** When it last changed: an edit form sends it back as `expectedUpdatedAt`. */
     updatedAt: string;
     openedAt: string | null;
+    openedByUserId: string | null;
     submittedAt: string | null;
     submittedByUserId: string | null;
     responseNote: string | null;
@@ -285,21 +308,28 @@ export interface EvidenceRequestView {
     decidedByUserId: string | null;
     returnReason: string | null;
     cancelledAt: string | null;
+    /**
+     * Everybody the stamps above name, with their names, for the history: the
+     * person who sent a request may since have left it. On a single read.
+     */
+    stampedBy?: Array<{ id: string; name: string | null }>;
     actions: OfferedActions;
     /**
      * How many notes the firm keeps on it (Infleqt Audit 4Ue): set on the list
-     * for someone doing fieldwork, null for anybody else and on a single read.
+     * for someone doing fieldwork, null for anybody else. Absent on a single
+     * read and outside the audit edition.
      */
     noteCount?: number | null;
-    /** Whether the caller may read and write the firm's notes on it (4Ue). */
+    /** Whether the caller may read and write the firm's notes on it (4Ue); never outside the audit edition. */
     notesVisible: boolean;
     /**
      * A draft's release date (Infleqt Audit 4Uj): the day it opens by itself,
-     * as `scheduledBy`, with or without the opening email. Null when none.
+     * as `scheduledBy`, with or without the opening email. Null when none;
+     * absent outside the audit edition, where a stored one still runs.
      */
-    release: { on: string; notifyByEmail: boolean; scheduledBy: { id: string; name: string | null }; scheduledAt: string } | null;
-    /** The last release that could not be done: its day and why (4Uj). Null when none. */
-    releaseFailure: { on: string; reason: ReleaseFailure } | null;
+    release?: { on: string; notifyByEmail: boolean; scheduledBy: { id: string; name: string | null }; scheduledAt: string } | null;
+    /** The last release that could not be done: its day and why (4Uj). Null when none; absent as `release` is. */
+    releaseFailure?: { on: string; reason: ReleaseFailure } | null;
     /**
      * The firm's restrictions on the client (Infleqt Audit 4Ul) and whether
      * the caller may change them. On a single read in an audit firm's client
@@ -310,7 +340,9 @@ export interface EvidenceRequestView {
 }
 
 /** What the request rules read of a request row. */
-type FactsRow = Pick<RequestRow, 'status' | 'requesters' | 'requestees' | 'submittedByUserId'> & {
+type FactsRow = Pick<RequestRow, 'status' | 'submittedByUserId'> & {
+    requesters: ReadonlyArray<{ userId: string }>;
+    requestees: ReadonlyArray<{ userId: string }>;
     audit: Pick<RequestRow['audit'], 'status'>;
 };
 
@@ -333,6 +365,12 @@ function isOverdue(row: Pick<RequestRow, 'dueDate' | 'status'>, now: Date): bool
 
 type NameMap = ReadonlyMap<string, string | null>;
 
+/** The people a request's stamps name: who created, sent, submitted and decided it. */
+function stampedIds(row: Pick<RequestRow, 'createdByUserId' | 'openedByUserId' | 'submittedByUserId' | 'decidedByUserId'>): string[] {
+    const ids = [row.createdByUserId, row.openedByUserId, row.submittedByUserId, row.decidedByUserId];
+    return [...new Set(ids.filter((id): id is string => id !== null))];
+}
+
 /**
  * The names of the people on these requests, in one read. Every id comes from
  * this tenant's own participant rows, which were written only for its members.
@@ -342,6 +380,7 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
         ...new Set(
             rows.flatMap((r) => [
                 ...[...r.requesters, ...r.requestees].map((p) => p.userId),
+                ...stampedIds(r),
                 ...r.clientItems.map((i) => i.addedByUserId),
                 ...r.templates.map((t) => t.addedByUserId),
                 ...(r.releaseScheduledByUserId ? [r.releaseScheduledByUserId] : []),
@@ -353,65 +392,35 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
     return new Map(users.map((u) => [u.id, u.name]));
 }
 
-function toView(
+/** What every request of one answer is worded with, read once for the call. */
+interface ViewContext {
+    names: NameMap;
+    now: Date;
+    firmDefs: readonly FirmFieldDefinition[];
+    /** Whether the workspace is an audit firm's: the only one shown what decision 168 keeps to it. */
+    auditEdition: boolean;
+}
+
+function sideView(people: RequestRow['requesters'], v: ViewContext): EvidenceRequestPersonView[] {
+    if (v.auditEdition) {
+        return people.map((p) => ({ id: p.userId, name: v.names.get(p.userId) ?? null, primary: p.isPrimary }));
+    }
+    // The order the database counts them in (4Ui's triggers): added, then id.
+    return [...people]
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+        .map((p) => ({ id: p.userId, name: v.names.get(p.userId) ?? null }));
+}
+
+/** What a request's answer carries only in the audit edition (owner decision 168). */
+function auditEditionView(
     ctx: RequestContext,
     row: RequestRow,
     names: NameMap,
-    now = new Date(),
-    firmDefs: readonly FirmFieldDefinition[] = [],
-): EvidenceRequestView {
-    const iso = (d: Date | null) => (d ? d.toISOString() : null);
+): Pick<EvidenceRequestView, 'templates' | 'tags' | 'tagsEditable' | 'release' | 'releaseFailure'> {
     return {
-        id: row.id,
-        auditId: row.auditId,
-        auditTitle: row.audit.title,
-        number: row.number,
-        label: evidenceRequestLabel(row.number),
-        title: row.title,
-        description: row.description,
-        control: row.control ? { id: row.control.id, code: row.control.code, name: row.control.name } : null,
-        checklistItem: row.auditChecklistItem
-            ? { id: row.auditChecklistItem.id, prompt: row.auditChecklistItem.prompt }
-            : null,
-        dueDate: iso(row.dueDate),
-        overdue: isOverdue(row, now),
-        status: row.status as EvidenceRequestStatus,
-        requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
-        requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
-        evidence: row.evidenceLinks.map((l) => ({ id: l.evidenceId, title: l.evidence.title })),
-        clientItems: row.clientItems.map((i) => ({
-            id: i.id,
-            kind: i.kind,
-            title: i.title,
-            description: i.itemDescription,
-            url: i.kind === 'LINK' ? i.webAddress : null,
-            fileName: i.fileRecord?.originalName ?? null,
-            sizeBytes: i.fileRecord?.sizeBytes ?? null,
-            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
-            addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
-            createdAt: i.createdAt.toISOString(),
-            promotedEvidenceId: i.promotedEvidenceId,
-        })),
         templates: row.templates.map((t) => templateViewOf(t, names)),
-        firmFields: requestFirmFields(firmDefs, row),
         tags: row.tags.map(tagViewOf),
         tagsEditable: mayDoAuditFieldwork(ctx) && !isAuditReadOnly(row.audit.status),
-        createdByUserId: row.createdByUserId,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-        openedAt: iso(row.openedAt),
-        submittedAt: iso(row.submittedAt),
-        submittedByUserId: row.submittedByUserId,
-        responseNote: row.responseNote,
-        decidedAt: iso(row.decidedAt),
-        decidedByUserId: row.decidedByUserId,
-        returnReason: row.returnReason,
-        cancelledAt: iso(row.cancelledAt),
-        actions: offeredActions(
-            { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions },
-            factsOf(row),
-        ),
-        notesVisible: mayDoAuditFieldwork(ctx),
         release:
             row.releaseOn && row.releaseScheduledByUserId && row.releaseScheduledAt
                 ? {
@@ -431,8 +440,82 @@ function toView(
     };
 }
 
+function toView(ctx: RequestContext, row: RequestRow, v: ViewContext): EvidenceRequestView {
+    const iso = (d: Date | null) => (d ? d.toISOString() : null);
+    const { names } = v;
+    return {
+        id: row.id,
+        auditId: row.auditId,
+        auditTitle: row.audit.title,
+        number: row.number,
+        label: evidenceRequestLabel(row.number),
+        title: row.title,
+        description: row.description,
+        control: row.control ? { id: row.control.id, code: row.control.code, name: row.control.name } : null,
+        checklistItem: row.auditChecklistItem
+            ? { id: row.auditChecklistItem.id, prompt: row.auditChecklistItem.prompt }
+            : null,
+        dueDate: iso(row.dueDate),
+        overdue: isOverdue(row, v.now),
+        status: row.status as EvidenceRequestStatus,
+        requesters: sideView(row.requesters, v),
+        requestees: sideView(row.requestees, v),
+        evidence: row.evidenceLinks.map((l) => ({ id: l.evidenceId, title: l.evidence.title })),
+        clientItems: row.clientItems.map((i) => ({
+            id: i.id,
+            kind: i.kind,
+            title: i.title,
+            description: i.itemDescription,
+            url: i.kind === 'LINK' ? i.webAddress : null,
+            fileName: i.fileRecord?.originalName ?? null,
+            sizeBytes: i.fileRecord?.sizeBytes ?? null,
+            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
+            addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
+            createdAt: i.createdAt.toISOString(),
+            promotedEvidenceId: i.promotedEvidenceId,
+        })),
+        firmFields: requestFirmFields(v.firmDefs, row),
+        createdByUserId: row.createdByUserId,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        openedAt: iso(row.openedAt),
+        openedByUserId: row.openedByUserId,
+        submittedAt: iso(row.submittedAt),
+        submittedByUserId: row.submittedByUserId,
+        responseNote: row.responseNote,
+        decidedAt: iso(row.decidedAt),
+        decidedByUserId: row.decidedByUserId,
+        returnReason: row.returnReason,
+        cancelledAt: iso(row.cancelledAt),
+        actions: offeredActions(
+            { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions },
+            factsOf(row),
+        ),
+        notesVisible: v.auditEdition && mayDoAuditFieldwork(ctx),
+        ...(v.auditEdition ? auditEditionView(ctx, row, names) : {}),
+    };
+}
+
 function viewer(ctx: RequestContext) {
     return { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions };
+}
+
+async function isAuditEdition(ctx: RequestContext): Promise<boolean> {
+    return (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+}
+
+/**
+ * Refuse what is the audit edition's only: decision 168's release dates,
+ * primary people and tags, and the restrictions on the client (4Ul), who
+ * exists nowhere else. Asked in every one of these features' files after the
+ * caller's own permission, so somebody without it reads the refusal they
+ * always did, and before any request is read or input judged, so it says
+ * nothing of either.
+ */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
 }
 
 function cleanText(text: string | null | undefined): string | null {
@@ -453,13 +536,16 @@ function cleanTitle(title: string): string {
  * without the restrictions would show each switch as off.
  */
 async function viewsOf(db: PrismaTx, ctx: RequestContext, rows: readonly RequestRow[]): Promise<EvidenceRequestView[]> {
-    const names = await namesFor(db, rows);
-    const firmDefs = await readFirmRequestFields(ctx.tenantId);
-    const restrictable = (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
-    const now = new Date();
+    const v: ViewContext = {
+        names: await namesFor(db, rows),
+        now: new Date(),
+        firmDefs: await readFirmRequestFields(ctx.tenantId),
+        auditEdition: await isAuditEdition(ctx),
+    };
     return rows.map((row) => ({
-        ...toView(ctx, row, names, now, firmDefs),
-        ...(restrictable
+        ...toView(ctx, row, v),
+        stampedBy: stampedIds(row).map((id) => ({ id, name: v.names.get(id) ?? null })),
+        ...(v.auditEdition
             ? { clientRestrictions: { set: restrictionsOf(row), editable: restrictionRefusal(viewer(ctx), factsOf(row)) === null } }
             : {}),
     }));
@@ -479,6 +565,20 @@ async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string)
         throw notFound('Evidence request not found');
     }
     return row;
+}
+
+/**
+ * The request for a step or a change to its evidence, its row locked until the
+ * transaction ends, as the client's writes lock it (`lockVisibleRequest`): what
+ * is on the request and its status are read together, so nothing lands on a
+ * response somebody is submitting or deciding.
+ */
+async function lockRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    await db.$queryRaw`
+        SELECT "id" FROM "AuditEvidenceRequest"
+        WHERE "id" = ${requestId} AND "tenantId" = ${ctx.tenantId}
+        FOR UPDATE`;
+    return loadRequest(db, ctx, requestId);
 }
 
 /**
@@ -515,7 +615,7 @@ export interface EvidenceRequestListFilters {
     firmField1?: string;
     firmField2?: string;
     firmField3?: string;
-    /** Requests carrying this tag, by key (4Uh). */
+    /** Requests carrying this tag, by key (4Uh). Refused outside the audit edition, which has no tags. */
     tag?: string;
 }
 
@@ -533,6 +633,9 @@ export async function listEvidenceRequests(
     filters: EvidenceRequestListFilters,
 ): Promise<{ requests: EvidenceRequestView[]; truncated: boolean; audits?: Array<{ id: string; title: string }> }> {
     assertCanReadEvidenceRequests(ctx);
+    const auditEdition = await isAuditEdition(ctx);
+    // An empty list would read as "no request carries it".
+    if (filters.tag && !auditEdition) throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
     const seeDrafts = mayDoAuditFieldwork(ctx);
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -566,13 +669,17 @@ export async function listEvidenceRequests(
         });
         const truncated = rows.length > EVIDENCE_REQUEST_READ_CAP;
         const kept = rows.slice(0, EVIDENCE_REQUEST_READ_CAP);
-        const names = await namesFor(db, kept);
-        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        const v: ViewContext = {
+            names: await namesFor(db, kept),
+            now,
+            firmDefs: await readFirmRequestFields(ctx.tenantId),
+            auditEdition,
+        };
         // The firm's notes are counted only for someone who may read them (4Ue).
-        const noteCounts = seeDrafts ? await countRequestNotes(db, ctx, kept.map((r) => r.id)) : null;
+        const noteCounts = auditEdition && seeDrafts ? await countRequestNotes(db, ctx, kept.map((r) => r.id)) : null;
         const requests = kept.map((r) => ({
-            ...toView(ctx, r, names, now, firmDefs),
-            noteCount: noteCounts ? (noteCounts.get(r.id) ?? 0) : null,
+            ...toView(ctx, r, v),
+            ...(auditEdition ? { noteCount: noteCounts ? (noteCounts.get(r.id) ?? 0) : null } : {}),
         }));
         if (!truncated) return { requests, truncated };
         const audits = await db.audit.findMany({
@@ -778,7 +885,7 @@ export interface CreateEvidenceRequestInput {
     /** The creator is always a requester; these are the others. */
     requesterIds?: string[];
     requesteeIds?: string[];
-    /** The primary owner and primary requestee (4Ui); the first of each side when absent. */
+    /** The primary owner and primary requestee (4Ui); the first of each side when absent. Audit edition only. */
     primaryRequesterId?: string | null;
     primaryRequesteeId?: string | null;
     /** Open it now rather than keep it as a draft. */
@@ -791,9 +898,9 @@ export interface CreateEvidenceRequestInput {
     firmValues?: Partial<FirmValueIds>;
     /** As the API sends them; `createEvidenceRequest` resolves them into `firmValues`. */
     firmFields?: FirmFieldInput;
-    /** Tags typed on the form (4Uh); put on by `createEvidenceRequest` for someone doing fieldwork. */
+    /** Tags typed on the form (4Uh); put on by `createEvidenceRequest` for someone doing fieldwork. Audit edition only. */
     tags?: string[];
-    /** A draft's release date (4Uj); refused with `open`. */
+    /** A draft's release date (4Uj); refused with `open`. Audit edition only. */
     release?: ReleaseInput | null;
     /** The firm's restrictions on the client (4Ul); off unless named. Audit edition only. */
     restrictions?: Partial<Record<RequestRestriction, boolean>>;
@@ -1001,11 +1108,44 @@ async function logCreatedTogether(ctx: RequestContext, made: readonly MadeReques
     }
 }
 
+/**
+ * A form opened before decision 168's gates named the first person of each side
+ * as its primary, chosen or not. That is what the database does by itself, so
+ * outside the audit edition it is taken as nothing named; any other choice
+ * stays, and is refused.
+ */
+async function withoutDefaultPrimaries<T extends { primaryRequesterId?: string | null; primaryRequesteeId?: string | null }>(
+    ctx: RequestContext,
+    input: T,
+    first: { requester: string | undefined; requestee: string | undefined },
+): Promise<T> {
+    const names = (id: string | null | undefined, side: string | undefined) => typeof id === 'string' && id === side;
+    const requester = names(input.primaryRequesterId, first.requester);
+    const requestee = names(input.primaryRequesteeId, first.requestee);
+    if ((!requester && !requestee) || (await isAuditEdition(ctx))) return input;
+    return {
+        ...input,
+        ...(requester ? { primaryRequesterId: undefined } : {}),
+        ...(requestee ? { primaryRequesteeId: undefined } : {}),
+    };
+}
+
 export async function createEvidenceRequest(
     ctx: RequestContext,
-    input: CreateEvidenceRequestInput,
+    asked: CreateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
-    await assertCanCreateEvidenceRequest(ctx, input.auditId);
+    await assertCanCreateEvidenceRequest(ctx, asked.auditId);
+    const input = await withoutDefaultPrimaries(ctx, asked, { requester: ctx.userId, requestee: asked.requesteeIds?.[0] });
+    // Asked only when something of the audit edition's is; a plain request is both products'.
+    if (
+        input.release ||
+        input.primaryRequesterId ||
+        input.primaryRequesteeId ||
+        (input.tags ?? []).length > 0 ||
+        anyRestriction(withRestrictions(NO_RESTRICTIONS, input.restrictions))
+    ) {
+        await assertInEdition(ctx);
+    }
     const firmValues = input.firmFields ? await firmValuesFor(ctx, input.firmFields) : undefined;
     const tags = input.tags ?? [];
     if (tags.length > 0) {
@@ -1015,7 +1155,6 @@ export async function createEvidenceRequest(
     if (input.open && input.release) {
         throw badRequest('A request opened now cannot also have a release date.', { reason: 'RELEASE_WITH_OPEN' });
     }
-    if (anyRestriction(withRestrictions(NO_RESTRICTIONS, input.restrictions))) await assertRestrictionsOffered(ctx);
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
         const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
@@ -1047,12 +1186,12 @@ export interface UpdateEvidenceRequestInput {
     dueDate?: string | null;
     requesterIds?: string[];
     requesteeIds?: string[];
-    /** Move a side's primary (4Ui) to one of its people; absent keeps it. */
+    /** Move a side's primary (4Ui) to one of its people; absent keeps it. Audit edition only. */
     primaryRequesterId?: string;
     primaryRequesteeId?: string;
     /** The firm's request fields (4Ug): a value id per slot, null to clear, absent to keep. */
     firmFields?: FirmFieldInput;
-    /** A draft's release date (4Uj): a day to schedule it, null to clear it, absent to keep. */
+    /** A draft's release date (4Uj): a day to schedule it, null to clear it, absent to keep. Audit edition only. */
     release?: ReleaseInput | null;
     /** The firm's restrictions on the client (4Ul): each switch named is set, the rest kept. */
     restrictions?: Partial<Record<RequestRestriction, boolean>>;
@@ -1106,10 +1245,15 @@ function liveFirmValues(defs: readonly FirmFieldDefinition[], row: Partial<FirmV
 export async function updateEvidenceRequest(
     ctx: RequestContext,
     requestId: string,
-    input: UpdateEvidenceRequestInput,
+    asked: UpdateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
-    if (input.restrictions) await assertRestrictionsOffered(ctx);
+    // Only beside the side's own list: a primary sent alone is a choice.
+    const input = await withoutDefaultPrimaries(ctx, asked, { requester: asked.requesterIds?.[0], requestee: asked.requesteeIds?.[0] });
+    // Clearing a date is refused too: elsewhere nobody is shown one to clear.
+    if (input.restrictions || input.release !== undefined || input.primaryRequesterId || input.primaryRequesteeId) {
+        await assertInEdition(ctx);
+    }
     const editedAt = new Date();
     const { view, added } = await runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
@@ -1203,17 +1347,6 @@ function throwChanged(): never {
 // ─── Restrictions on the client (Infleqt Audit 4Ul) ─────────────────
 
 /**
- * A request restricts a client only in an audit firm's client workspace:
- * anywhere else it has no client, and Inflect Compliance behaves as before
- * (roadmap rule 3).
- */
-async function assertRestrictionsOffered(ctx: RequestContext): Promise<void> {
-    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
-        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
-    }
-}
-
-/**
  * Inside a transaction: set the switches `input` names on a request the caller
  * was admitted to, if any changes, and record the change with what it was
  * before and after. A compare-and-set on the status and the switches read, so
@@ -1265,7 +1398,7 @@ export async function setEvidenceRequestRestrictions(
     input: Partial<Record<RequestRestriction, boolean>>,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
-    await assertRestrictionsOffered(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         await assertCanSetEvidenceRequestRestrictions(ctx, requestId, factsOf(row));
@@ -1547,13 +1680,16 @@ export async function recordReleaseFailureInTx(
 /**
  * Schedule, or with `release: null` clear, the release of one or many drafts
  * of one audit (owner decisions 136-142), all or none. Scheduling takes the
- * caller's right to open each draft now; clearing, the right to edit it.
+ * caller's right to open each draft now; clearing, the right to edit it. Audit
+ * edition only (168); the release job reads no edition, so a date already
+ * stored elsewhere still runs.
  */
 export async function setEvidenceRequestRelease(
     ctx: RequestContext,
     input: { requestIds: string[]; release: ReleaseInput | null },
 ): Promise<{ requests: EvidenceRequestView[] }> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     const ids = [...new Set(input.requestIds)];
     if (ids.length === 0) throw badRequest('Choose at least one evidence request.', { reason: 'NOTHING_TO_RELEASE' });
     if (ids.length > EVIDENCE_REQUEST_OPEN_BATCH) {
@@ -1592,6 +1728,26 @@ export interface TransitionInput {
     reason?: string | null;
     /** SUBMIT: the client's note on what they provided. */
     responseNote?: string | null;
+    /**
+     * The `submittedAt` of the response the decision was made on. A client may
+     * take a response back and submit another; its items change only while it
+     * is back with them, so the time names exactly what was read. ACCEPT must
+     * give it when the client provided anything.
+     */
+    expectedSubmittedAt?: string;
+}
+
+/** A decision on another response than the one now on the request is refused. */
+function assertDecidesOnThisSubmission(row: RequestRow, input: TransitionInput): void {
+    if (input.expectedSubmittedAt) {
+        if (new Date(input.expectedSubmittedAt).getTime() !== row.submittedAt?.getTime()) throwChanged();
+        return;
+    }
+    if (input.transition === 'ACCEPT' && row.clientItems.length > 0) {
+        throw badRequest('Reload this evidence request and read what the client provided before you accept it.', {
+            reason: 'SUBMISSION_NOT_NAMED',
+        });
+    }
 }
 
 export async function transitionEvidenceRequest(
@@ -1601,9 +1757,10 @@ export async function transitionEvidenceRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     const view = await runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         const reason = cleanText(input.reason);
         await assertCanTransitionEvidenceRequest(ctx, requestId, factsOf(row), input.transition, reason);
+        assertDecidesOnThisSubmission(row, input);
         const now = new Date();
         let data: Prisma.AuditEvidenceRequestUpdateManyMutationInput;
         switch (input.transition) {
@@ -1634,6 +1791,7 @@ export async function transitionEvidenceRequest(
                 // ACCEPT re-asserts the submitter in the claim, so a re-submission
                 // in between cannot turn an acceptance into accepting your own.
                 ...(input.transition === 'ACCEPT' ? { submittedByUserId: { not: ctx.userId } } : {}),
+                ...(input.expectedSubmittedAt ? { submittedAt: new Date(input.expectedSubmittedAt) } : {}),
             },
             data,
         });
@@ -1782,10 +1940,12 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
  * The bytes of a file the company uploaded, for anybody who reads the request
  * on the auditor side. The item is read beside that read
  * (`assertCanReadEvidenceRequests` and `loadRequest`, which keeps a draft from
- * anybody not doing fieldwork); the serving gates are the Client's own.
+ * anybody not doing fieldwork); the serving gates are the Client's own. The file
+ * is evidence, so the member's own evidence grants decide its download too.
  */
 export async function downloadRequestClientFile(ctx: RequestContext, requestId: string, itemId: string) {
     assertCanReadEvidenceRequests(ctx);
+    assertCanDownloadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         const item = await db.auditEvidenceRequestClientItem.findFirst({
@@ -1805,7 +1965,7 @@ export async function linkEvidenceToRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         await assertCanLinkEvidence(ctx, requestId, factsOf(row));
         const evidence = await db.evidence.findFirst({
             where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
@@ -1848,7 +2008,7 @@ export async function unlinkEvidenceFromRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         await assertCanLinkEvidence(ctx, requestId, factsOf(row));
         const removed = await db.auditEvidenceRequestEvidence.deleteMany({
             where: { tenantId: ctx.tenantId, requestId, evidenceId },
@@ -1905,8 +2065,10 @@ function stepStamp(
  * Ring the bell for a step that has committed (#6040). Its own transaction,
  * after the step's, and it never throws: a bell that fails is logged and never
  * undoes the step. The audience is the kind's (`notifications/evidence-request.ts`),
- * without the actor, and only people still ACTIVE in this tenant. A request
- * never sent rings nobody: a draft, or a draft being cancelled. `onlyUserIds` narrows it (people added by an edit); `actAt` names the
+ * without the actor, and only people still ACTIVE in this tenant whose role
+ * hears of it (`mayHearOfEvidenceRequest`). A request never sent rings nobody:
+ * a draft, or a draft being cancelled. `onlyUserIds` narrows it (people added
+ * by an edit); `actAt` names the
  * act when the step wrote no stamp of its own.
  */
 export async function notifyEvidenceRequestStep(
@@ -1951,10 +2113,10 @@ export async function notifyEvidenceRequestStep(
             if (everyone.length === 0 && !subscribed) return;
             const memberships = await db.tenantMembership.findMany({
                 where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
-                select: { userId: true, evidenceRequestStatusBells: true },
+                select: { userId: true, role: true, evidenceRequestStatusBells: true },
                 take: everyone.length,
             });
-            const active = new Set(memberships.map((m) => m.userId));
+            const roleOf = new Map(memberships.map((m) => [m.userId, m.role]));
             // Infleqt Audit 3c (owner decision 69): in an audit edition
             // workspace an auditor hears a status change only with their own
             // switch on. Somebody asked to answer is always told.
@@ -1964,7 +2126,11 @@ export async function notifyEvidenceRequestStep(
                 const actAt = opts.actAt ?? stepStamp(kind, row) ?? new Date();
                 const askedOf = new Set(row.requestees.map((p) => p.userId));
                 const told = applyRequestBells(
-                    people.filter((id) => active.has(id) && (!auditEdition || askedOf.has(id) || bellsOn.has(id))),
+                    people.filter(
+                        (id) =>
+                            mayHearOfEvidenceRequest(roleOf.get(id), askedOf.has(id)) &&
+                            (!auditEdition || askedOf.has(id) || bellsOn.has(id)),
+                    ),
                     choicesOf(bells, row.id),
                     { subscribersHear: true, actorUserId: ctx.userId },
                 ).filter((id) => !only || only.has(id));
@@ -1991,7 +2157,7 @@ export async function notifyEvidenceRequestStep(
 /**
  * One email per requestee per act, listing every request the act opened for
  * them (an act opens requests of one audit). Addresses are resolved through an ACTIVE membership
- * of this tenant. A failure is logged and never undoes the opening.
+ * of this tenant, never an External auditor's. A failure is logged and never undoes the opening.
  */
 export async function emailOpenedRequests(ctx: RequestContext, requestIds: readonly string[]): Promise<void> {
     if (!ctx.tenantSlug || requestIds.length === 0) return;
@@ -2014,7 +2180,12 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
             const people = [...new Set(rows.flatMap((r) => r.requestees.map((p) => p.userId)))];
             if (people.length === 0) return;
             const memberships = await db.tenantMembership.findMany({
-                where: { tenantId: ctx.tenantId, userId: { in: people }, status: 'ACTIVE' },
+                where: {
+                    tenantId: ctx.tenantId,
+                    userId: { in: people },
+                    status: 'ACTIVE',
+                    role: { not: 'EXTERNAL_AUDITOR' },
+                },
                 select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,
             });

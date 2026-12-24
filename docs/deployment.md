@@ -46,7 +46,7 @@ curl http://localhost:3000/api/health | jq .
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `POSTGRES_PASSWORD` | ✅ | Docker Compose DB password |
-| `AUTH_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32` |
+| `AUTH_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32`. **Production startup exits 1 while it still holds a value published in an `.env*.example` template** (`src/env.ts`, and `src/instrumentation.ts` in the web process). The same refusal covers `JWT_SECRET` and the password inside `REDIS_URL`, `DATABASE_URL`, `DIRECT_DATABASE_URL` and `DATABASE_READ_URL`. The message names the variable and never prints the value. Replacing it has a cost: see [key rotation caveats](encryption-data-protection.md#key-rotation-caveats). |
 | `JWT_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | ✅ | Canonical URL (e.g. `https://app.example.com`) |
 | `AUTH_URL` | ✅ | Same as NEXTAUTH_URL |
@@ -55,7 +55,7 @@ curl http://localhost:3000/api/health | jq .
 | `MICROSOFT_CLIENT_ID` | ✅ | OAuth provider |
 | `MICROSOFT_CLIENT_SECRET` | ✅ | OAuth provider |
 | `UPLOAD_DIR` | ✅ | Set to `/data/uploads` (Docker) |
-| `DATA_ENCRYPTION_KEY` | ✅ **REQUIRED** in production | ≥32 chars, `openssl rand -base64 48`. **Production startup exits 1 if missing, too short, or equal to the documented dev fallback.** Both the Next.js app server and the BullMQ worker enforce this. See [encryption docs](encryption-data-protection.md). |
+| `DATA_ENCRYPTION_KEY` | ✅ **REQUIRED** in production | ≥32 chars, `openssl rand -base64 48`. **Production startup exits 1 if missing, too short, equal to the documented dev fallback, or still the placeholder from an environment template (`CHANGE_ME…`).** Both the Next.js app server and the BullMQ worker enforce this. See [encryption docs](encryption-data-protection.md). |
 | `REDIS_URL` | ✅ **REQUIRED** in production (GAP-13) | Connection string. **Must be AUTHENTICATED in production** — carry a non-empty password (`redis://:PASSWORD@HOST:6379`, `redis://user:pw@host`, or `rediss://:token@host` for TLS). A bare `redis://host:6379` is rejected. **Production startup exits 1 if unset OR unauthenticated under `NODE_ENV=production`** (`src/env.ts` schema check + `src/instrumentation.ts` defense-in-depth). The `/api/readyz` and legacy `/api/health` probes also PING Redis on every check; a missing or broken Redis returns 503 → orchestrator stops routing traffic. Hosts: rate limits (login brute-force, invite redemption, email dispatch), BullMQ job queue, session/cache coordination. |
 | `REDIS_PASSWORD` | ✅ **REQUIRED** for production-like Compose | The password the bundled Redis container enforces via `--requirepass`. `docker-compose.prod.yml`, `docker-compose.staging.yml`, and `deploy/docker-compose.prod.yml` all use `${REDIS_PASSWORD:?…}` — `docker compose up` **aborts** before the container is created if it is unset. `docker-compose.prod.yml` and `docker-compose.staging.yml` also build `REDIS_URL` from it automatically (`redis://:${REDIS_PASSWORD}@redis:6379`); `deploy/docker-compose.prod.yml` does **not** — that stack's `REDIS_URL` comes from the host's `.env.prod` with the credential already embedded, so the two must be kept consistent (see "The production VM's Compose file is repo-canonical"). Generate with `openssl rand -base64 32`. Not needed when connecting to an external managed Redis (set `REDIS_URL` directly instead). |
 | `CORS_ALLOWED_ORIGINS` | Optional | Comma-separated origins |
@@ -202,12 +202,63 @@ host consumer dials the same host as the web tier.
 - `A2A_GRPC_INTERFACE: "1"` on `app` puts the gRPC interface on the A2A card.
   It is set only beside the service: a card naming an interface nothing serves
   sends host consumers to a 502. Remove both together.
-- Limits: 384m and half a core (the heap at 288), sized without a measurement;
-  re-measure from the capacity recorder after a week and tighten as the
-  worker's limit was.
+- Limits: 512m and half a core (the heap at 288), from a measurement off the VM
+  on 2026-12-23: a peak of 396 to 466 MiB, page cache included, at the first
+  database call. It was 384m, which that call could exceed. Re-measure from the
+  capacity recorder after a week.
 - Watchtower updates it with `app` and `worker`. Adding or removing it is a
   structure change: `CONFIRM=1 deploy/apply.sh` (or the `VM apply` workflow's
   `apply` action) for the Compose file, and `CADDY_ONLY=1` for the route.
+
+### The collaboration server (`collab`)
+
+Live editing of the PM module's pages (Islestone module A25) runs in **its own
+container**, `collab` in `deploy/docker-compose.prod.yml`, the same image as
+`app` with the ENTRYPOINT overridden to `node dist/collab.mjs`. Hocuspocus over
+Yjs, documents in memory, so there is **one instance, never two**: a second
+would split a page's editors.
+
+- **Two ports, both on the compose network only.** 1234 takes WebSocket
+  upgrades; Caddy terminates TLS and routes `/collab` to it at the public
+  origin (`deploy/caddy/Caddyfile`). 1235 is private: the app's signed writes
+  (`COLLAB_INTERNAL_URL` on `app` and `worker`) and the healthcheck. Caddy
+  never routes it.
+- **What it admits**: an upgrade whose `Origin` is the app's own (`APP_URL`,
+  `AUTH_URL` or `NEXTAUTH_URL`), at most 30 a minute from one address; then a
+  signed 60-second token for one page or one item's presence room, checked
+  against the session, the workspace's modules, the membership and the page or
+  item, again every 45 seconds. A presence room is never read from or written to
+  the database. Its limits are in `src/lib/pm/collab/limits.ts`.
+- **What it needs**: Postgres, Redis (the module's change notices,
+  `pm:notices:*`) and the same encryption key as `app`, or it refuses to start.
+- **Without it the app serves everything else.** Nothing depends on it at
+  start or in a health check. A page opens read only, with its last stored
+  content and a message, and turns editable by itself when the server answers.
+  "Here now" shows nobody on an item or a page.
+- **A restart loses nothing that was acknowledged.** On SIGTERM it stores every
+  page with pending changes within 12 seconds; the container's
+  `stop_grace_period` is 20. A crash loses at most the last 10 seconds of
+  typing on the server, which each open editor still holds and sends again.
+- Limits: 640m and half a core, the heap at 480. Measured on the bundle
+  (2026-12-22): 205 MiB of live heap before a page is open, 0.5 MiB more for an
+  ordinary open page, about 50 MiB for one at the 4 MB cap. Re-measure from the
+  capacity recorder after a week of use.
+- Metrics: `pm.collab.connections.open` by kind (a page, an item's presence
+  room), `pm.collab.refusals` by reason,
+  `pm.collab.store.duration` and `pm.collab.store.state_bytes` by outcome.
+  A canvas adds `pm.canvas.records_refused` (records the schema does not take)
+  and `pm.canvas.store_refused` by the cap it passed.
+- Watchtower updates it with `app` and `worker`. **First deployment, in this
+  order**: (1) release the image that carries `dist/collab.mjs` and let
+  Watchtower pull it; (2) `CONFIRM=1 deploy/apply.sh` (or the `VM apply`
+  workflow's `apply` action) for the Compose file; (3) check that `collab` is
+  healthy; (4) `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` for the route.
+- **Rolling it back**: revert the Compose file and the Caddyfile in the
+  repository and apply both the same way. Pages turn read only; their content
+  stays in Postgres.
+- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
+  nothing to do first. The pages the later release saved open read only in the
+  older one, saying so, and open for editing again with the later release.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
@@ -345,6 +396,122 @@ kept. On is never enough by itself: an agent also needs the grant and an
 approved profile version naming the tool, and the source-code brake
 `CODE_EXECUTION_ACTIVE` refuses every call until Step 6 turns it on.
 
+### The Islestone module's switches
+
+A part of the PM module that people outside a workspace reach, or that needs
+something set up first, is closed in production until the operator opens it with
+one line in `/opt/inflect/.env.prod`. The services read that file through
+`env_file:`, so no Compose change is needed: add the line and recreate them. To
+close a part again, remove its line and recreate them. What was made while it was
+open is kept. Each switch opens its part for every workspace that has the module;
+what a workspace or a person must then turn on is the last step of each list.
+
+### Public intake forms (`PM_INTAKE_PUBLIC_FORMS`)
+
+Open, a form can be given to anyone who has its link, with no sign-in. Closed,
+its page, its submit and the link that confirms an address are all "not found",
+and no form can be made public.
+
+1. Check that the deployment sends email (`SMTP_HOST`). A person who asks for
+   updates about their request must confirm their address from an email first;
+   without outgoing email the form still takes requests, and nobody is told.
+2. Set `PM_INTAKE_PUBLIC_FORMS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Intake, a form's "Anyone with the link", then
+   publish it. Send one request from a private window and look for it in Intake.
+
+What bounds it is in the code and not in the environment: 200 requests a day for
+a form and 2,000 for a workspace, a proof of work in the browser, and one email a
+day to an address for each form. No other company is asked anything.
+
+### Intake by email (`PM_INTAKE_EMAIL`)
+
+Open, a project can have an address, and an email to it becomes a request.
+Resend receives the mail, so this switch adds a sub-processor.
+
+1. **The agreement.** Sign Resend's data processing agreement and update its row
+   in [`docs/sub-processors.md`](./sub-processors.md), which says that it is not
+   in use. Ask Resend how long it keeps received mail (30 days, as far as is
+   known) and write the answer there.
+2. **The domain.** In Resend, add the domain that receives: `in.islestone.cloud`,
+   or another one that you then name in `PM_INTAKE_EMAIL_DOMAIN`. Use a subdomain
+   that receives no other mail, so the main domain's mail is not touched.
+3. **The MX record.** At the domain's DNS, publish the MX record that Resend shows
+   for it, with the priority it gives, and wait until Resend says it is verified.
+4. **The key.** Create an API key that may read received email (one that may only
+   send is not enough) and set `PM_RESEND_API_KEY`.
+5. **The webhook.** In Resend, add a webhook for the event `email.received` to
+   `https://<the app's host>/api/pm-email/resend`, and set
+   `PM_RESEND_WEBHOOK_SECRET` to its signing secret, which starts with `whsec_`.
+6. **The sender check.** Send one email from an ordinary mailbox to any address at
+   the domain and read the raw message in Resend. If its topmost
+   `Authentication-Results` header was written by Resend's receiving server, set
+   `PM_INTAKE_EMAIL_AUTHSERV_ID` to that header's first word. Left unset, no sender
+   is ever taken as proven: requests arrive, but nobody gets a reply and none is
+   put down to a member.
+7. **Open it.** Set `PM_INTAKE_EMAIL=1` and recreate `app` and `worker`. A
+   production process refuses to start with it when the key or the secret is
+   missing, and says which.
+8. In the workspace: Settings, Intake, "Take requests by email" for a project. Send
+   an email to the address it shows and look for it in Intake.
+
+Closed again, the webhook answers 200 and reads nothing, so an email that arrives
+meanwhile is not taken in later. The projects keep their addresses.
+
+### Calendar sync (`PM_CALENDAR_SYNC`)
+
+Open, a member can have their own open items, and the milestones of their
+projects, in a calendar of its own in their Google or Outlook account. It uses the
+sign-in apps this deployment already has; one of the two is enough.
+
+1. **Google**, in the Cloud project of `GOOGLE_CLIENT_ID`: enable the Google
+   Calendar API, add the redirect URI
+   `https://<the app's host>/api/pm-calendar/callback` to the client, and add the
+   scope `https://www.googleapis.com/auth/calendar.app.created` to the consent
+   screen. Google may want to review the app before people outside your
+   organization can use it.
+2. **Microsoft**, in the app registration of `MICROSOFT_CLIENT_ID`: add the same
+   address as a Web redirect URI, and the delegated permissions
+   `Calendars.ReadWrite` and `offline_access`. An administrator of each workspace
+   then authorizes their organization once, in Admin, Integrations.
+3. Update the module's row in [`docs/sub-processors.md`](./sub-processors.md),
+   which says that it is not in use.
+4. Set `PM_CALENDAR_SYNC=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when neither sign-in app is complete.
+5. In the workspace: Settings, Calendar sync, "Allow members to sync their
+   calendars". Each member then connects their own calendar in their notification
+   preferences.
+
+**Before closing it**, turn it off in each workspace and wait for the events to go:
+that is what takes them out of members' calendars. Once the switch is closed no job
+runs, and the events stay where they are.
+
+### Files (`PM_FILES`)
+
+Open, files can be attached in the module. A file is stored only after its type is
+read from its bytes and the malware scanner has passed it.
+
+1. **The store and the scanner** are the ones evidence uses: `STORAGE_PROVIDER`
+   (with `S3_BUCKET` when it is not `local`) and `CLAMAV_HOST` must be set.
+2. **The staging directory**, where an upload waits for its check, is
+   `PM_FILE_UPLOAD_STAGING_PATH`. The Compose file sets it, on the volume `app` and
+   `worker` share, so apply that file first (`VM apply`, action `preflight`, then
+   `apply`). On another deployment, give every service of this image that reads the
+   environment file the same path.
+3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
+   with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
+   disk is short; never set the first above 100 MB, the most the scanner reads.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
+   production VM nothing copies that volume off its disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
+   before people rely on them.
+4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
+   production process refuses to start with it when one of the three is missing, and
+   says which.
+5. In the workspace: Settings, Files shows the limits and the room used. Attach a
+   file to an item and see that it can be opened after its check.
+
+Closed again, every file is "not found" and none is deleted.
+
 ---
 
 ## The production VM's Compose file is repo-canonical
@@ -366,7 +533,7 @@ a file that had never run.
 | | |
 | --- | --- |
 | `deploy/apply.sh` | Pushes the canonical set to the VM. Preflights first and stops; `CONFIRM=1` applies. `DRY_RUN=1` validates the repo file locally and contacts no VM at all (usable in CI). `HOST_CONFIG_ONLY=1 CONFIRM=1` pushes only the host config set and reloads its service — it recreates no container, so it needs no service window. `ROLLBACK=1` names the newest compose backup whose content differs from the live file (an apply that changes nothing still backs it up) and validates it; with `CONFIRM=1` it restores it, runs `up -d` and health-verifies. `APPLY_PUBLIC_LOG=1` is for a run whose output is a public log (the `VM apply` workflow): what a tool on the VM prints is reduced to shape. |
-| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs — today just the Caddyfile. |
+| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs: a list that is empty today, so a Caddyfile that differs is ordinary drift, exit 1. |
 
 Run `check-drift.sh` on a weekly cadence so a hand-edit on the VM surfaces in
 days rather than during an incident. It runs from an operator's machine or a
@@ -379,9 +546,13 @@ service-account or workload-identity secret first.
 
 `apply.sh` recreates containers, so run it in a service window: expect a short
 502 on `app` and a Redis restart (AOF-persisted, so queued BullMQ jobs
-survive). It health-verifies `/api/readyz` on **both** public origins —
-`app.inflect.bg` and the sslip.io host — because Caddy serves two vhosts and
-checking one would report the other's outage as a clean deploy. It uses
+survive). It health-verifies `/api/readyz` on **every** public origin —
+`app.inflect.bg`, `audit.infleqt.io` (Infleqt Audit, 5a) and the sslip.io
+host — because Caddy serves each as its own vhost and checking one would
+report another's outage as a clean deploy. A Caddy-only apply asks every
+hostname the new file serves, each up to six times ten seconds apart so a
+hostname the push adds can get its certificate, and restores the old file if
+one does not answer. It uses
 `/api/readyz` rather than `/api/livez` deliberately: `livez` is
 dependency-free and stays green straight through a Redis or database outage,
 which is exactly the failure a deploy causes.
@@ -586,9 +757,9 @@ scripts. The preflight checks for the presence of a KEY and prints only
 
 ### Outstanding operator actions
 
-Two things need an operator, and `apply.sh` refuses to proceed past the first.
+One thing needs an operator, and `apply.sh` refuses to proceed past it.
 
-1. **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
+-  **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
    the app embedded inside `REDIS_URL`; the compose file needs the credential
    as a standalone variable for `--requirepass` and `REDISCLI_AUTH`. Add
    `REDIS_PASSWORD=` to `/opt/inflect/.env.prod`, set to the credential already
@@ -597,28 +768,19 @@ Two things need an operator, and `apply.sh` refuses to proceed past the first.
    by design; do it by hand. Until then `apply.sh` stops in preflight having
    changed nothing, which is the fail-fast working.
 
-2. **`deploy/caddy/Caddyfile` — CONTENT reconciled 2026-09-26, push still
-   blocked.** It used to diverge in both directions: the live copy served a
-   second vhost, `app.inflect.bg`, the repo copy did not define, and the repo
-   copy carried work the live copy never received. The repo copy is now the
-   **superset** — it defines both hostnames through one shared `(app_site)`
-   snippet, so a change reaches both names or neither, which is how they drifted
-   in the first place. Validated with `caddy validate`, and both configs adapt
-   to the same two hostnames.
+### How the Caddyfile reaches the VM
 
-   One correction to the old note while it was being acted on: it said the live
-   copy never received the retry settings. It had them — `lb_try_duration 120s`
-   and `lb_try_interval 250ms`. What it genuinely lacked was HTTP/3 and the
-   Cache-Control matchers.
+`deploy/caddy/Caddyfile` is the source of truth for
+`/opt/inflect/caddy/Caddyfile`, and `apply.sh` pushes it: with everything else
+in a full apply, or alone with `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` (the
+`VM apply` workflow's `caddy-apply` action). Do not hand-edit the VM's copy.
 
-   It stays in `UNRECONCILED` and `apply.sh` still does not push it, for a
-   MECHANICAL reason rather than a decision: the push loop stages through
-   `/tmp/${remote_base}.new.${TS}`, which for a nested path becomes
-   `/tmp/caddy/Caddyfile.new.…` — a directory that does not exist on the VM.
-   Pushing needs a flattened staging name first, and `apply.sh` is the push
-   path for every other canonical file, so that change wants its own diff and
-   its own review. Until then the VM keeps its hand-edited copy, which serves
-   both hostnames correctly and lacks only HTTP/3 and the cache headers.
+The preflight validates the file with the running container's own `caddy`, and
+compares the hostnames it serves with those served now. The push keeps a backup,
+places the file and runs `caddy reload`, which recreates no container and keeps
+the listeners and the certificates, so the Caddyfile alone needs no service
+window. It then fetches every hostname over public HTTPS. A reload that fails,
+or a hostname that stops answering, puts the backup back and reloads again.
 
 ### The pipelock overlay
 
@@ -1030,14 +1192,27 @@ image's superuser; if the VM's `.env.prod` names another role, run
 that carries the migration, and its own statement is then a no-op. Check
 which role the URL names before that apply; the repository cannot see it.
 
+**The Bulgarian dictionary.** The image also carries the bgOffice Hunspell
+files the PM module's search configuration `pm.pm_bg_en` is made of (Islestone
+module A11, owner decision 841). The migration
+`20270116100000_pm_search_configuration` refuses a server without them, with a
+message naming the two actions above, and a refused migration keeps `app` from
+starting. So the VM's Postgres must run an image with the dictionary BEFORE the
+release that carries it: run `postgres-refresh-preflight`, then
+`postgres-refresh`, then merge. Afterwards the startup checks of `app` and
+`worker` and the `search` check of `/api/readyz` ask for it only while a
+workspace holds the PM module.
+
 **Rolling back.** Point the line tag at the previous build
 (`docker buildx imagetools create -t ghcr.io/rodnapamet/postgres-pgvector:16-alpine
 ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and run
 `postgres-refresh`, which then sees a registry digest that differs from the
 running one, or revert the reference to `postgres:16-alpine` and apply (a
-changed `image:` line is one `apply` does act on). Either keeps the volume. Once a migration has run `CREATE EXTENSION vector`, the official image
-can still start on the volume, but any query touching a `vector` column fails
-until an image with the extension returns.
+changed `image:` line is one `apply` does act on). Either keeps the volume.
+Once a migration has run `CREATE EXTENSION vector`, the official image can
+still start on the volume, but any query touching a `vector` column fails until
+an image with the extension returns. The same holds for the dictionary: without
+it no PM description or comment can be written or searched.
 
 ### `deploy/.env.prod.example` describes a different deployment
 
@@ -1254,9 +1429,12 @@ and `infra/helm/` and `infra/terraform/` do not exist.
    only on a passing scan pushes it to GHCR as `:latest` and `:sha-<short>`.
    A running publish is never cancelled by the next push (#4280). A push that
    lands while one is building waits, and only the newest waiting push is built.
-3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the `app` and
-   `worker` containers onto a new image. It updates only those two. A change to
-   the stack's structure goes through `deploy/apply.sh`.
+3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the containers
+   that carry its label in `deploy/docker-compose.prod.yml` onto a new image: the
+   four that run this repository's image, `app`, `worker`, `a2a-grpc` and `collab`.
+   It updates no other. It replaces them one after another, so for a short while
+   some run the new image and some the old one. A change to the stack's structure
+   goes through `deploy/apply.sh`.
 4. The `app` container runs `prisma migrate deploy` when it starts
    (`scripts/entrypoint.sh`), so a merged migration applies when the new image
    first starts.
@@ -1267,11 +1445,14 @@ No approval sits between steps 1 and 3. See
 ### Rolling back
 
 - **The image.** Every published image keeps its `:sha-<short>` tag in GHCR. To
-  run a previous image, pin `app` and `worker` to that tag in
-  `deploy/docker-compose.prod.yml` and apply it with `deploy/apply.sh`, as for
-  any structural change. A pinned tag never moves, so Watchtower finds nothing
-  newer for those two services until the pin is removed. Merging a revert also
-  works, but builds a new image.
+  run a previous image, pin `app`, `worker`, `a2a-grpc` and `collab` to that tag
+  in `deploy/docker-compose.prod.yml`, all four to the same one, and apply it with
+  `deploy/apply.sh`, as for any structural change. One left on `:latest` keeps
+  running the release you are leaving. A pinned tag never moves, so Watchtower
+  finds nothing newer for those four services until the pins are removed. An image
+  from before a service existed does not carry its program: when going back that
+  far, take the service and its Caddy route out instead of pinning it. Merging a
+  revert also works, but builds a new image.
 - **The schema does not roll back.** Running an image older than a migration
   runs old code against the new schema, so write migrations
   **expand-and-contract**:
@@ -1285,11 +1466,12 @@ No approval sits between steps 1 and 3. See
 ### Backup, restore and scaling
 
 - **Backup and restore** are a nightly dump of the database to a bucket. It does
-  not hold the evidence uploads or the env file. The recovery point, retention,
+  not hold the evidence uploads or the env file. A continuous backup of the
+  database and the uploads is built and off. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
-- **Scaling** is vertical: one VM, one `app` container and one `worker`
-  container, with no autoscaling. More capacity means a larger machine type.
+- **Scaling** is vertical: one VM and one container of each service (`collab` must
+  never be two), with no autoscaling. More capacity means a larger machine type.
 
 ### Read-only checks without a key
 
@@ -1300,9 +1482,9 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | Workflow | What it does |
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
-| `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). It also starts itself on the 1st of each month, and waits for the same approval. |
+| `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, whose Compose line names a moving tag), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1460,7 +1642,12 @@ owner's to make.
 | `postgres-refresh` | `deploy/vm-apply/remote.sh`: the same report, then, only if the digests differ, `docker compose pull postgres` and `docker compose up -d --no-deps postgres` on the same volume (never `down`, never `-v`); fails unless `postgres` is healthy within 90 s on the digest it pulled. See "Reaching the VM" under the Postgres image |
 | `audit-entity-index-preflight` | `deploy/vm-apply/remote.sh` (decision 846): whether `AuditLog_tenantId_entityId_createdAt_idx` exists and is valid, and `AuditLog`'s estimated row count; changes nothing |
 | `audit-entity-index` | the same report, then, only if the index is missing or invalid, `CREATE INDEX CONCURRENTLY` on `AuditLog("tenantId", "entityId", "createdAt")` (an invalid leftover dropped CONCURRENTLY first), so no audited write waits on it; fails unless the index ends valid. Run it before the release whose migration adds the index with `IF NOT EXISTS` (the Islestone module's item Activity, A2c): on a database where it has not run, that migration builds the index with a plain CREATE INDEX, which blocks audited writes while it builds |
+| `knowledge-backfill-preflight` | `deploy/vm-apply/remote.sh`: `docker compose exec -T worker node dist/knowledge-backfill.mjs --all --totals`: how many approved policy versions and evidence files the knowledge index does not hold, and for the files the outcome code and day of their last run (`QUEUED` when one is waiting, `NONE_ON_RECORD` when the queue remembers none). One line for the whole deployment, no workspace in it; writes nothing |
+| `knowledge-backfill` | the same report, then, only if it was printed, the same command with `--confirm`: one `knowledge-index` job per missing source, files queued for the nightly parser window (00:30 UTC). It removes nothing. See `docs/knowledge-store.md` |
 | `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
+| `continuous-backup-preflight` | `deploy/continuous-backup/continuous-backup.sh preflight`, through `deploy/vm-apply/remote.sh`: read-only. Whether continuous backup is on, and whether everything it needs holds: Postgres's settings, disk, memory, the bucket key, the bucket's expiry rule and the alert path |
+| `continuous-backup-on` | the same preflight, then the switch: two Postgres settings by a reload, a replication slot, and the systemd units. It succeeds only once the first changes, a whole copy of the database and every uploaded file are in the bucket and the alert metric was accepted; otherwise it turns everything off again. Run while on, it repairs. Restarts no service. **Off is the default, and it stays off until this runs** (`docs/disaster-recovery.md`, "Continuous backup") |
+| `continuous-backup-off` | stops and removes the units, the receiver, the slot, both settings (by a reload) and its files on the VM. The bucket's objects stay until they expire. Restarts no service |
 
 Every action that writes runs its preflight first in the same run and writes
 only if it passed. The input is a choice, never a command, a path, a host or a

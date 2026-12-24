@@ -2,10 +2,18 @@
 
 ## Overview
 
-Epic 4 implements tenant-level MFA enforcement, TOTP enrollment, session revocation, and brute-force protections. All features are tenant-scoped with server-side enforcement only.
+Epic 4 implements tenant-level MFA enforcement, two second factors (an authenticator app and a passkey), session revocation, and brute-force protections. All features are tenant-scoped with server-side enforcement only.
+
+**Every sign-in owes one second factor** (owner decision, 2026-12-22), an
+authenticator-app code or a [passkey](#passkeys), whatever the
+method (password, Google, Microsoft or a workspace's SSO) and whatever the
+workspace's policy says. `everySignInOwesACode()` in
+`src/lib/auth/second-factor-floor.ts` is the one reader of that rule, and a
+tenant's `mfaPolicy` only adds to it: it decides whether that workspace also
+asks a person whose session gave its code in another one.
 
 The *policy* is tenant-scoped; the *enforcement* is not. `mfaPending` is set
-from the active tenant's `mfaPolicy` and then rides the session, so the edge
+at sign-in and then rides the session, so the edge
 gate applies it to every authenticated request the user makes — tenant routes,
 the 93 flat API routes, `/api/org/**` and `/api/admin` alike. Until #2223 the
 gate was keyed on the `/t/` URL prefix instead, which left everything outside
@@ -24,17 +32,20 @@ whose primary workspace still waits for its code, and the workspace and
 organization layouts send its pages to the challenge that is owed
 (`src/lib/auth/session-mfa.ts`). The routes that build no context ask for
 themselves: the password change and `/api/org` refuse while ANY workspace's code
-is owed, a name or photo change while the primary's is. The challenge and
-enrolment pages and APIs stay reachable throughout.
+is owed, a name or photo change while the primary's is. The session's claim
+names at most 50 workspaces; when it was cut short, the password change,
+`/api/org` and the two organization gates read the workspaces past it from the
+database and ask those too. The challenge and enrolment pages and APIs stay
+reachable throughout.
 
 ## Architecture
 
 ```
-Login → JWT callback → check tenant MFA policy
- ├─ DISABLED → full access
- ├─ OPTIONAL + enrolled → mfaPending=true → challenge
- ├─ OPTIONAL + not enrolled → full access
- └─ REQUIRED → mfaPending=true → challenge
+Login → JWT callback
+ ├─ primary workspace → mfaPending=true → challenge, or set-up when not enrolled
+ └─ every other workspace, by its own policy
+     ├─ DISABLED, or OPTIONAL + not enrolled there → nothing more
+     └─ OPTIONAL + enrolled there, or REQUIRED → mfaPendingTenantIds
 
 Middleware intercepts EVERY authenticated request when mfaPending=true
  ├─ Pages → redirect to /t/[slug]/auth/mfa   (slug from the URL, else the token)
@@ -45,6 +56,40 @@ Session revocation: sessionVersion bump (all of a person's JWTs) or
 UserSession.revokedAt (one sign-in each, named by the JWT's userSessionId)
  └─ JWT callback detects either → SessionRevokedError → no session
 ```
+
+## Every sign-in owes one code
+
+"Code" below means either factor: a passkey is owed, given and recorded exactly as
+a TOTP code is.
+
+The code is owed in the session's PRIMARY workspace (the oldest membership; an
+SSO session has only its own), so a person in five workspaces that ask for
+nothing themselves gives one code, not five. Somebody not enrolled there is
+sent to set up an authenticator app or a passkey, and completing the set-up is
+that session's pass: nobody enrols and is then asked again.
+
+- **Once per sign-in.** A session lasts 30 days from the sign-in unless the
+  workspace set a shorter maximum age, and nothing asks for the code again
+  before it ends.
+- **A failed policy read does not let anybody through.** The floor is not read
+  from the database, so `mfaFailClosed` now matters only for the other
+  workspaces, and for a deployment with the floor off.
+- **If the primary workspace changes during a session** (the person left it),
+  the new primary asks only when this session has given no code anywhere.
+- **Sessions open when the rule arrived continue** until they end. Revoke All
+  on the security page makes a workspace's members sign in again at once.
+- **An account with no workspace** has nowhere to enrol and reaches no
+  workspace data. It is asked at its first sign-in after it joins one.
+- **`MFA_REQUIRED_FOR_EVERYONE=0` turns the rule off** for the deployment,
+  leaving each workspace's policy. Unset is ON, except under
+  `AUTH_TEST_MODE=1`, whose harnesses sign in with a password and no phone.
+
+Known limits: the first person to sign in with a not-yet-enrolled account's
+password can enrol their own factor, so the rule protects an account
+from its first set-up on. There are no backup codes; an Owner or Admin resets
+a member's enrolment on the Members page, and only another Owner resets an
+Owner's. A second factor held on another device (a passkey beside the app) is
+what keeps a sole Owner from needing the operator.
 
 ## Which workspaces ask, and how a challenge clears
 
@@ -76,6 +121,9 @@ the flag; when both fail, the token keeps the value a previous pass read.
 
 ## MFA Policy Modes
 
+What each policy asks of a workspace that is not the session's primary one (and
+of every workspace when the floor is off):
+
 | Policy | Not Enrolled | Enrolled (verified) | Admin Protection |
 |--------|-------------|-------------------|------------------|
 | **DISABLED** | Full access | Full access | None needed |
@@ -93,14 +141,56 @@ the flag; when both fail, the token keeps the value a previous pass read.
 1. `POST /security/mfa/enroll/start` → generates secret, returns `otpauthUrl` + `secret`
 2. User scans QR or copies setup key into authenticator app
 3. `POST /security/mfa/enroll/verify` → verifies first code, marks enrollment as verified
-4. On next login, if policy requires → challenge page
+   and records this session's pass for the workspace
+4. On every later login → challenge page
 
 A verified enrollment is never started over: `enroll/start` answers 409 until it
 is removed. Removing one's own needs a session that gave this workspace's code
 (its `UserSession` row lists the workspace), so a session opened before the
 authenticator was added passes the challenge first; the refusal names
 `MFA_CHALLENGE_REQUIRED` and the page links to the challenge. Under a DISABLED
-policy, or for an enrollment never finished, no code is asked for.
+policy, or for an enrollment never finished, no code is asked for. With the
+floor on, somebody who removes their authenticator sets one up again at their
+next sign-in, which is how a person moves to a new phone.
+
+## Passkeys
+
+A passkey (WebAuthn) is the other second factor, held in `UserPasskey` and
+handled by `src/app-layer/usecases/passkeys.ts` over `@simplewebauthn/server`.
+It is a second factor only: nobody signs in with a passkey alone. "Does this
+person hold a second factor here?" is asked in one place,
+`src/lib/auth/second-factors.ts`, so no policy counts one kind and misses the
+other.
+
+- **Per person and workspace**, as the authenticator is, because a workspace's own
+  identity provider can sign somebody in to that workspace alone. At most ten.
+- **Tied to a host.** A browser offers a passkey only on the host it was made on
+  (its RP ID). That is the request's host, and only when the deployment itself
+  names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL` or `AUDIT_EDITION_HOSTS`
+  (`src/lib/auth/passkey-host.ts`). Any other host, a plain-http one or an IP
+  address gets no passkeys, and the authenticator works there. Changing the
+  production host name orphans every passkey made on the old one: its owner is
+  pointed to the old host at sign-in, so keep that host answering until people
+  have added another factor.
+- **User verification is required** at both ends: the device asks for a
+  fingerprint, a face or a PIN each time.
+- **The challenge is single use**, lives five minutes and is stored hashed in
+  `VerificationToken`, bound to its purpose, person, workspace, session and host.
+- **Attestation is not asked for**, so any maker's authenticator is accepted.
+- **Attempts are shared with codes**: the challenge spends the same two budgets
+  as a code (see [Brute-Force Protection](#brute-force-protection)).
+
+Adding a factor, of either kind, when the person already holds one needs a
+session that gave it (`assertMayAddSecondFactor`), refused with
+`MFA_CHALLENGE_REQUIRED` otherwise. Only the first set-up is open while a code is
+owed; without this, a stolen password could add a passkey and answer the
+challenge with it. While the primary workspace holds the session, only the
+primary's own set-up is open.
+
+Removing one's own takes the same proof, and under REQUIRED the last factor
+stays. A passkey is removed one at a time. An administrator's reset
+(`DELETE /security/mfa/enroll?userId=…`) removes the member's authenticator and
+every passkey they hold in the workspace.
 
 ## Session Revocation
 
@@ -111,13 +201,15 @@ policy, or for an enrollment never finished, no code is asked for.
 
 A session belongs to the person, not to a tenant, so either mechanism signs the person out of every workspace. Logic lives in `src/app-layer/usecases/session-security.ts`.
 
+An administrator reaches that far only for a member who joined the workspace themselves, or who belongs to no other customer (`docs/epic-1-access-control.md`, "How far an administrator's act reaches"). For anybody else the sign-ins opened for this workspace are revoked (`UserSession.tenantId`), `sessionVersion` is left alone, and the result says so. A sign-in they opened for another workspace stays live, so to end their access here, deactivate the membership.
+
 ### Endpoints
 
 | Endpoint | Access | What it revokes | Audit Event |
 |----------|--------|-----------------|-------------|
 | `POST /security/sessions/revoke-current` | Self | Every session of the caller's except the one making the request. When that session cannot be identified (no live `UserSession` row for the token's `userSessionId`), every session, and the response says `currentSessionKept: false` | `OTHER_SESSIONS_REVOKED`, or `CURRENT_SESSION_REVOKED` when nothing could be kept |
-| `POST /security/sessions/revoke-user` | Admin | Every session of one member | `SESSIONS_REVOKED_FOR_USER` |
-| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above | `ALL_TENANT_SESSIONS_REVOKED` |
+| `POST /security/sessions/revoke-user` | Admin | Every session of one member, or only those opened for this workspace: the response's `reach` is `EVERYWHERE` or `THIS_WORKSPACE`, and `newSessionVersion` is `null` for the second | `SESSIONS_REVOKED_FOR_USER` |
+| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above. `usersLimitedToThisWorkspace` counts the members who lost only the sessions opened for this workspace | `ALL_TENANT_SESSIONS_REVOKED` |
 
 ## Brute-Force Protection
 
@@ -135,7 +227,7 @@ In-memory sliding-window rate limiter (`src/lib/security/rate-limit.ts`). For mu
 ## Anti-Lockout Safeguards
 
 ### REQUIRED Policy Guard
-When enabling REQUIRED MFA policy, the system verifies at least one admin in the tenant has a verified TOTP enrollment. This prevents all admins from being locked out.
+When enabling REQUIRED MFA policy, the system verifies at least one admin in the tenant has a second factor (a verified authenticator or a passkey). This prevents all admins from being locked out.
 
 **Error**: `"Cannot enable REQUIRED MFA: at least one admin must be enrolled in MFA first."`
 
@@ -152,6 +244,9 @@ These are the audit events actually emitted today (via `logEvent`):
 |-------|------|--------------|
 | `MFA_CHALLENGE_PASSED` | Successful login-time MFA challenge | `mfa-challenge.ts` |
 | `MFA_CHALLENGE_FAILED` | Failed login-time MFA challenge | `mfa-challenge.ts` |
+| `MFA_ENROLLMENT_STARTED` | A person starts an authenticator set-up | `mfa-enrollment.ts` |
+| `MFA_ENROLLED` | An authenticator set-up is completed, or a passkey is added | `mfa-enrollment.ts`, `passkeys.ts` |
+| `MFA_REMOVED` | An authenticator or a passkey is removed, by its owner or by an administrator's reset | `mfa-enrollment.ts`, `passkeys.ts` |
 | `OTHER_SESSIONS_REVOKED` | User signs out their other sessions | session-revoke routes |
 | `CURRENT_SESSION_REVOKED` | User revokes all own sessions, the current one included | session-revoke routes |
 | `SESSIONS_REVOKED_FOR_USER` | Admin revokes a user's sessions | session-revoke routes |
@@ -159,13 +254,14 @@ These are the audit events actually emitted today (via `logEvent`):
 | `MFA_POLICY_CHANGED` | The tenant MFA policy changes; `detailsJson.before` / `after` carry the old and new policy | `mfa.ts` |
 | `SESSION_MAX_AGE_CHANGED` | The tenant's maximum session age changes; `before` / `after` carry the old and new minutes (`null` is the default) | `mfa.ts` |
 
-**Safety**: Audit details never contain TOTP codes, secrets, session tokens, or otpauth URIs.
+**Safety**: Audit details never contain TOTP codes, secrets, session tokens, otpauth URIs, or passkey credential ids.
 
 ## Environment Variables
 
 | Variable | Purpose |
 |----------|---------|
 | `AUTH_SECRET` | Used for TOTP secret encryption (AES-256-GCM with HKDF) |
+| `MFA_REQUIRED_FOR_EVERYONE` | `0` leaves MFA to each workspace's policy; unset or `1`, every sign-in owes one second factor |
 | `NODE_ENV` | Controls secure cookie flags |
 
 ## Routes Reference
@@ -189,8 +285,13 @@ These are the audit events actually emitted today (via `logEvent`):
 | POST | `/security/mfa/enroll/start` | Start TOTP enrollment |
 | POST | `/security/mfa/enroll/verify` | Verify enrollment code |
 | GET | `/security/mfa/enroll` | Get enrollment status |
-| DELETE | `/security/mfa/enroll` | Remove enrollment |
+| DELETE | `/security/mfa/enroll` | Remove one's own authenticator, or reset a member's MFA (admin) |
+| POST | `/security/mfa/enroll/passkey/start` | Options for making a passkey |
+| POST | `/security/mfa/enroll/passkey/verify` | Check and keep the passkey |
+| DELETE | `/security/mfa/enroll/passkeys/[passkeyId]` | Remove one of one's own passkeys |
 | POST | `/security/mfa/challenge/verify` | Login-time TOTP challenge |
+| POST | `/security/mfa/challenge/passkey/start` | Options for answering with a passkey |
+| POST | `/security/mfa/challenge/passkey/verify` | Login-time passkey challenge |
 | POST | `/security/sessions/revoke-current` | Revoke own sessions |
 | POST | `/security/sessions/revoke-user` | Revoke user sessions (admin) |
 | POST | `/security/sessions/revoke-all` | Revoke all tenant sessions (admin) |
@@ -199,6 +300,3 @@ These are the audit events actually emitted today (via `logEvent`):
 
 - **Backup codes**: Not implemented. Add as an alternative 2FA method when the user loses their authenticator. Requires schema addition and separate verify flow.
 - **Redis rate limiting**: Current in-memory limiter works for single-instance. For HA/multi-instance, replace with Redis-backed sliding window.
-- **QR code rendering**: Challenge page shows a setup key and QR icon placeholder. Add a real QR code library (e.g., `qrcode`) for better enrollment UX.
-- **Admin MFA enrollment reset**: Let admins reset a user's MFA enrollment (for lost device recovery). Currently users must contact admin to downgrade policy.
-- **Enrollment audit events**: the action names `MFA_ENROLLMENT_STARTED`, `MFA_ENROLLED` and `MFA_ENROLLMENT_VERIFY_FAILED` are reserved but NOT yet emitted — `mfa-enrollment.ts` makes no `logEvent` calls. Wire `logEvent` into the enrollment start/verify/remove paths so these surface in the audit trail alongside the policy, challenge and session-revoke events above.

@@ -8,15 +8,16 @@
  * into navigable links. Mirrors the control→evidence link pattern.
  */
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { canReadEvidence } from '../policies/evidence.policies';
+import { assertCanReadPolicies, assertCanWritePolicies } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 export async function listPolicyEvidenceItems(ctx: RequestContext, policyId: string) {
-    assertCanRead(ctx);
-    return runInTenantContext(ctx, (db) =>
+    assertCanReadPolicies(ctx);
+    const items = await runInTenantContext(ctx, (db) =>
         db.policyEvidenceItem.findMany({
             where: { tenantId: ctx.tenantId, policyId },
             orderBy: { sortOrder: 'asc' },
@@ -24,11 +25,13 @@ export async function listPolicyEvidenceItems(ctx: RequestContext, policyId: str
             take: 200,
         }),
     );
+    // The checklist is the policy's own; the record behind an item is evidence.
+    return canReadEvidence(ctx) ? items : items.map((i) => ({ ...i, evidence: null }));
 }
 
 /** Add a manual evidence-to-retain checklist item to a policy. */
 export async function addPolicyEvidenceItem(ctx: RequestContext, policyId: string, label: string) {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     const clean = sanitizePlainText(label).trim().slice(0, 500);
     if (!clean) throw badRequest('Empty label');
 
@@ -63,7 +66,7 @@ export async function linkPolicyEvidenceItem(
     itemId: string,
     evidenceId: string,
 ) {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     return runInTenantContext(ctx, async (db) => {
         const item = await db.policyEvidenceItem.findFirst({
             where: { id: itemId, policyId, tenantId: ctx.tenantId },
@@ -104,7 +107,7 @@ export async function linkPolicyEvidenceItem(
 
 /** Clear the evidence link on a checklist item (item stays as an open entry). */
 export async function unlinkPolicyEvidenceItem(ctx: RequestContext, policyId: string, itemId: string) {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     return runInTenantContext(ctx, async (db) => {
         const item = await db.policyEvidenceItem.findFirst({
             where: { id: itemId, policyId, tenantId: ctx.tenantId },

@@ -188,6 +188,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PeerAgentInboundCredential: "tests/integration/a2a-peer-messaging.test.ts",
     PeerInvitation: "tests/integration/peer-invitations.test.ts",
     AgentSpendingAuthority: "tests/integration/agent-spending-authority.test.ts",
+    AgentSigningDirectory: "tests/integration/agent-signing-directory.test.ts",
     WorkflowRunDeferral: "tests/integration/workflow-run-deferral.test.ts",
     // #5854 item 3: through the real store with RLS live, B reads none of A's
     // checkpoint and cannot write one for A's run; each tenant's continued
@@ -374,6 +375,95 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PmComment: 'tests/integration/pm-work-core.test.ts',
     WorkItemWatcher: 'tests/integration/pm-work-core.test.ts',
     WorkItemLink: 'tests/integration/pm-work-core.test.ts',
+    // PM A5a — custom fields and saved views: another workspace sees none of
+    // a workspace's rows, a context without PM none, and writes are refused.
+    CustomField: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldOption: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldValue: 'tests/integration/pm-custom-fields.test.ts',
+    SavedView: 'tests/integration/pm-custom-fields.test.ts',
+    // PM A6a — cycles, schedules and the transition record: another workspace
+    // sees none of a workspace's rows, a context without PM none.
+    CycleSchedule: 'tests/integration/pm-cycles.test.ts',
+    Cycle: 'tests/integration/pm-cycles.test.ts',
+    WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
+    // PM A7a — a project's milestones.
+    Milestone: 'tests/integration/pm-milestones.test.ts',
+    // PM A7c1 — a project's item templates and their labels.
+    WorkItemTemplate: 'tests/integration/pm-item-templates.test.ts',
+    WorkItemTemplateLabel: 'tests/integration/pm-item-templates.test.ts',
+    // PM A7c2 — a workspace's project templates.
+    ProjectTemplate: 'tests/integration/pm-project-templates.test.ts',
+    // PM A7d — a work item's repeat.
+    WorkItemRecurrence: 'tests/integration/pm-repeats.test.ts',
+    // PM A10b — a type's field rules.
+    WorkItemTypeField: 'tests/integration/pm-field-sets.test.ts',
+    // PM A8 — a project's intake, its notify list, forms and requests.
+    ProjectIntake: 'tests/integration/pm-intake.test.ts',
+    IntakeNotifyMember: 'tests/integration/pm-intake.test.ts',
+    IntakeForm: 'tests/integration/pm-intake.test.ts',
+    IntakeRequest: 'tests/integration/pm-intake.test.ts',
+    IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
+    IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
+    IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
+    // PM A24 — pages and their content.
+    Page: 'tests/integration/pm-pages.test.ts',
+    PageContent: 'tests/integration/pm-pages.test.ts',
+    // PM A16 — goals and initiatives.
+    Goal: 'tests/integration/pm-goals.test.ts',
+    Initiative: 'tests/integration/pm-goals.test.ts',
+    // PM A14 — the working calendars and their holidays.
+    WorkingCalendar: 'tests/integration/pm-working-calendars.test.ts',
+    WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
+    // PM A19c — time entries.
+    TimeEntry: 'tests/integration/pm-time-entries.test.ts',
+    // PM A20a — submitted weeks and the workspace's time settings.
+    Timesheet: 'tests/integration/pm-timesheets.test.ts',
+    TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
+    // PM A20b — billable rates.
+    BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A18a — calendar sync: the switch, the connections, the pushed events.
+    TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
+    // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
+    StoredFile: 'tests/integration/pm-files.test.ts',
+    Attachment: 'tests/integration/pm-files.test.ts',
+    FileUpload: 'tests/integration/pm-files.test.ts',
+    TenantFileUsage: 'tests/integration/pm-files.test.ts',
+    TenantFileSettings: 'tests/integration/pm-files.test.ts',
+    StoredFileRemoval: 'tests/integration/pm-files.test.ts',
+    // PM A21a — capacity and time off.
+    TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
+    MemberCapacity: 'tests/integration/pm-time-off.test.ts',
+    TimeOff: 'tests/integration/pm-time-off.test.ts',
+    // PM A23b — dashboards and their widgets.
+    Dashboard: 'tests/integration/pm-dashboards.test.ts',
+    DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
+    // PM A13a — a work item's review rounds, steps and reviewers.
+    WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM A13e — the recipient lists a review step names.
+    WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
+    // PM A13b — a type's default review steps and whom each names.
+    WorkItemTypeReviewStep: 'tests/integration/pm-review-defaults.test.ts',
+    WorkItemTypeReviewStepReviewer: 'tests/integration/pm-review-defaults.test.ts',
+    // PM A26a — the work items a page names, and who watches a page.
+    PageItemMention: 'tests/integration/pm-page-mentions.test.ts',
+    PageWatcher: 'tests/integration/pm-page-mentions.test.ts',
+    // PM A27a — a page's versions.
+    PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
+    // PM A11a — the search vectors of descriptions and comments.
+    SearchVector: 'tests/integration/pm-search-vectors.test.ts',
+    // PM A11d — the search vectors of page bodies and page comments.
+    PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A12d — who a comment or a description mentions.
+    Mention: 'tests/integration/pm-mentions.test.ts',
+    // PM A12e — what each member hears about.
+    PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM A12g — recipient lists and their people.
+    RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
+    RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',
 };
 
 /**
@@ -517,6 +607,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "UserCalendarConnection",
     "UserCalendarEventMapping",
     "UserNotificationPreference",
+    "UserPasskey",
     "UserSession",
     "Vendor",
     "VendorAnswerProposal",

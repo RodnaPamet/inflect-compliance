@@ -11,6 +11,7 @@ import { localizedRunSummary, localizedWorkflowDescription, localizedWorkflowNam
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { checkAdminAccess } from '@/lib/auth/guard';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { agentMemoryAffordances } from '@/lib/agentic/agent-register-affordances';
 
 import { AgentRunsClient, type RunRow } from './AgentRunsClient';
 
@@ -163,6 +164,7 @@ export default async function AgentRunsPage({
             canInvestigate={ctx.appPermissions.admin.agent_registry}
             oversightReads={await oversightReadsFor(ctx)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            canReadMemories={agentMemoryAffordances(ctx, tenantSlug, session?.user).canRead}
             canReadReports={mayReadAgentInventory(ctx.appPermissions.admin)}
         />
     );

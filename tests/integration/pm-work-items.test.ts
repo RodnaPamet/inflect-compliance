@@ -119,6 +119,9 @@ describeFn('the PM work items', () => {
         await deleteAuditRowsForTenants(prisma, [A, B]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
@@ -319,8 +322,8 @@ describeFn('the PM work items', () => {
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'COMMENT_MODERATED', entityId: mine.id } })).toBe(1);
         expect((await listComments(member, item.id)).items.map((c) => c.id)).toEqual([theirs.id]);
         // Each comment carries what the reader may do with it, asked on the server.
-        expect((await listComments(member, item.id)).items[0]!.affordances).toEqual({ edit: false, delete: false });
-        expect((await listComments(owner, item.id)).items[0]!.affordances).toEqual({ edit: true, delete: true });
+        expect((await listComments(member, item.id)).items[0]!.affordances).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: false });
+        expect((await listComments(owner, item.id)).items[0]!.affordances).toEqual({ edit: true, delete: true, markAnswer: false, isAnswer: false });
         // The stored text is ciphertext, by the manifest.
         const raw = await prisma.$queryRaw<Array<{ body: string }>>`SELECT "body" FROM pm."PmComment" WHERE "id" = ${theirs.id}`;
         expect(raw[0]!.body).not.toContain('from the owner');
@@ -372,11 +375,13 @@ describeFn('the PM work items', () => {
         expect(config.teams.map((t) => t.id)).toContain(teamId);
         expect(config.states.filter((s) => s.teamId === teamId).map((s) => s.name)).toEqual(expect.arrayContaining(['Todo', 'Done']));
         expect(config.types.length).toBeGreaterThan(0);
+        // A page across projects carries no custom fields (A5c).
+        expect(config.customFields).toEqual([]);
         const roster = (await listPmMembers(viewer)).map((m) => m.id);
         // An AI_ADMIN holds no role in the module, so no picker offers them.
         expect(roster).toEqual(expect.arrayContaining([users.owner, users.member, users.viewer]));
         expect(roster).not.toContain(users.outsider);
-        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false });
+        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false, nameGoals: false, time: { view: true, track: false } });
         expect(workItemAffordances(as('member', 'MEMBER', A, 'EDITOR'))).toMatchObject({ create: true, edit: true, comment: true });
         // A workspace that does not hold the module reads none of it.
         expect(await reason(getPmWorkItemViewConfig(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');

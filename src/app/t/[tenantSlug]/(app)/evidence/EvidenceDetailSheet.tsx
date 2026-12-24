@@ -83,6 +83,8 @@ export interface EvidenceDetailSheetProps {
      * base can lack. Defaults to `canWrite`.
      */
     canEdit?: boolean;
+    /** The custom-role `evidence.download` grant, which the route asserts. */
+    canDownload?: boolean;
     /**
      * The linked-tasks panel's CREATE affordance — `tasks.create`, which is
      * what its POST is gated on. Separate from the key below because the two
@@ -102,8 +104,14 @@ export interface EvidenceDetailSheetProps {
      * Existing parent review pipeline — re-uses the optimistic mutation.
      * `comment` carries a rejection reason (required for REJECTED, threaded
      * from the reject-reason modal); omitted for SUBMITTED / APPROVED.
+     * `reviewMarker` names the content the sheet showed (APPROVED / REJECTED).
      */
-    onReview: (id: string, action: 'SUBMITTED' | 'APPROVED' | 'REJECTED', comment?: string) => void;
+    onReview: (
+        id: string,
+        action: 'SUBMITTED' | 'APPROVED' | 'REJECTED',
+        comment?: string,
+        reviewMarker?: string,
+    ) => void;
 }
 
 /** Linked FileRecord metadata (EP-2 — powers preview + metadata block). */
@@ -141,6 +149,8 @@ interface EvidenceDetailPayload {
     content: string | null;
     type: string;
     status: string;
+    /** Names the content shown here; a review sends it back. */
+    reviewMarker?: string;
     fileName: string | null;
     fileSize: number | null;
     fileRecordId: string | null;
@@ -173,6 +183,8 @@ interface EvidenceDetailPayload {
         assetId: string;
         asset: { id: string; key: string | null; name: string };
     }>;
+    /** Set when the record's file is an agent recertification's and the viewer may not read it. */
+    fileWithheld?: boolean;
     /** #6038 — how many audit evidence requests it answers (download gate). */
     _count?: { evidenceRequestLinks?: number };
     /** EP-3 — the controls this evidence satisfies (many-to-many). */
@@ -211,6 +223,7 @@ export function EvidenceDetailSheet({
     canWrite,
     canEditControlLinks = canWrite,
     canEdit = canWrite,
+    canDownload = true,
     canCreateTasks = canWrite,
     canEditTasks = canWrite,
     canAdmin,
@@ -238,14 +251,14 @@ export function EvidenceDetailSheet({
     const { mutate: mutateDetail } = detailQuery;
     // `downloadEvidenceFile`'s record gates. The preview reads the same
     // route, so it is gated with the download rather than left to 403.
-    const downloadAllowed = evidence
+    const downloadAllowed = evidence && !evidence.fileWithheld
         ? mayDownloadEvidenceFile(
               {
                   isArchived: evidence.isArchived,
                   controlLinkCount: (evidence.evidenceControlLinks ?? []).length,
                   requestLinkCount: evidence._count?.evidenceRequestLinks ?? 0,
               },
-              { canWrite },
+              { canWrite, canDownload },
           )
         : false;
     // What `content` means for this row — note / url / internal pathKey.
@@ -498,9 +511,13 @@ export function EvidenceDetailSheet({
                                     className="text-sm text-content-muted"
                                     id="evidence-sheet-download-refused"
                                 >
-                                    {evidence.isArchived
-                                        ? t('detail.downloadArchived')
-                                        : t('detail.downloadNeedsControl')}
+                                    {!canDownload
+                                        ? t('detail.downloadNotGranted')
+                                        : evidence.fileWithheld
+                                        ? t('detail.downloadAgentCampaign')
+                                        : evidence.isArchived
+                                          ? t('detail.downloadArchived')
+                                          : t('detail.downloadNeedsControl')}
                                 </p>
                             )}
                             {evidence.fileRecordId && downloadAllowed && (
@@ -898,7 +915,7 @@ export function EvidenceDetailSheet({
                                     <Button
                                         variant="primary"
                                         size="sm"
-                                        onClick={() => onReview(evidence.id, 'APPROVED')}
+                                        onClick={() => onReview(evidence.id, 'APPROVED', undefined, evidence.reviewMarker)}
                                         id="evidence-sheet-approve-btn"
                                     >
                                         {t('detail.approve')}
@@ -910,7 +927,7 @@ export function EvidenceDetailSheet({
                     <RejectReasonModal
                         open={rejectOpen}
                         onClose={() => setRejectOpen(false)}
-                        onConfirm={(reason) => onReview(evidence.id, 'REJECTED', reason)}
+                        onConfirm={(reason) => onReview(evidence.id, 'REJECTED', reason, evidence.reviewMarker)}
                     />
                 </>
             )}

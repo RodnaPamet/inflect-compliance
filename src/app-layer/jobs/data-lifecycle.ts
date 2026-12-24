@@ -6,7 +6,8 @@
  *   2. purgeExpiredEvidenceOlderThan — hard-delete archived evidence past grace period
  *   3. runRetentionSweep — cross-model sweep that marks expired records
  *   4. purgeRetiredAgentMemories — agent memories expired or replaced (Step 8)
- *   5. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
+ *   5. finishFileReleases — stored files claimed for deletion whose bytes remain
+ *   6. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -23,7 +24,15 @@ import { prisma as defaultPrisma } from '@/lib/prisma';
 import { SOFT_DELETE_MODELS, withDeleted } from '@/lib/soft-delete';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
-import { purgeEvidenceBlobs } from '../services/evidence-blob-purge';
+import { runWithAuditContext } from '@/lib/audit-context';
+import { failureCode } from '@/lib/errors/failure-code';
+import {
+    claimUnheldFiles,
+    deleteFileBytes,
+    lockFiles,
+    releaseClaimedFiles,
+    type FileReleaseOutcome,
+} from '../services/stored-file-release';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
 import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
 import {
@@ -34,7 +43,7 @@ import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics'
 
 /** Minimal delegate interface for dynamic model access by string key */
 interface ModelDelegate {
-    findMany(args: object): Promise<Array<{ id: string; tenantId: string }>>;
+    findMany(args: object): Promise<Array<{ id: string; tenantId: string; fileRecordId?: string | null }>>;
     update(args: object): Promise<unknown>;
 }
 
@@ -167,6 +176,16 @@ export interface PurgeResult {
     dryRun: boolean;
 }
 
+/** A purge that works row by row, so one row's failure is its own. */
+export interface RowPurgeResult extends PurgeResult {
+    /**
+     * Rows that failed for any reason but a foreign key, or that went without
+     * their audit row. The rest of the run goes on; `data-lifecycle` then ends
+     * as failed.
+     */
+    failed: number;
+}
+
 export interface RetentionSweepResult {
     model: string;
     scanned: number;
@@ -177,6 +196,120 @@ export interface RetentionSweepResult {
 // 1. Purge Soft-Deleted Records (across all models)
 // ═══════════════════════════════════════════════════════════════════
 
+type LifecycleDb = typeof defaultPrisma;
+
+/** One owning-client transaction about one tenant's row. */
+async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return runWithAuditContext({ tenantId, source: 'job' }, () => db.$transaction(fn));
+}
+
+/**
+ * Delete one evidence row and, when nothing else holds them, its stored file
+ * and the versions that file replaced: the row and the claim in one
+ * transaction, the bytes after it. A row a RESTRICT child holds down takes its
+ * claim back with it, and keeps its files.
+ */
+async function purgeEvidenceRow(
+    db: LifecycleDb,
+    row: { id: string; tenantId: string; fileRecordId?: string | null },
+): Promise<FileReleaseOutcome> {
+    const claim = await inTenantTx(db, row.tenantId, async (tx) => {
+        await deleteKnowledgeOfPurgedRow(tx, 'Evidence', row.tenantId, row.id);
+        await tx.$executeRawUnsafe('DELETE FROM "Evidence" WHERE "id" = $1', row.id);
+        return claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.fileRecordId], reader: tx });
+    });
+    return releaseClaimedFiles(claim);
+}
+
+/**
+ * Delete one soft-deleted file record, and its bytes first. False when the row
+ * must stay: something still holds the file, or its bytes could not be deleted
+ * and the row is the only pointer to them. The version it replaced is named by
+ * this row alone, so what can go of it is claimed before the row does.
+ */
+async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: string }): Promise<boolean> {
+    const { file, older } = await inTenantTx(db, row.tenantId, async (tx) => {
+        const { claimed } = await claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.id], reader: tx });
+        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
+        return {
+            file: locked?.status === 'DELETED' ? locked : null,
+            older: claimed.filter((f) => f.id !== row.id),
+        };
+    });
+    await releaseClaimedFiles({ claimed: older, held: 0 });
+    if (!file || !(await deleteFileBytes(file))) return false;
+    await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
+    return true;
+}
+
+/** How long a claimed file is left to the request that claimed it. */
+const FILE_RELEASE_GRACE_MS = 10 * 60_000;
+/** Files one pass finishes. The rest wait for the next day's. */
+const FILE_RELEASE_BATCH = 1_000;
+
+/**
+ * Finish the file deletions a request could not: claimed (`DELETED`) with no
+ * `deletedAt`, because the storage provider refused or the process stopped
+ * between the commit and the delete.
+ */
+export async function finishFileReleases(options: PurgeOptions = {}): Promise<FileReleaseOutcome> {
+    return runJob('finish-file-releases', async () => {
+        const db = options.db ?? defaultPrisma;
+        const now = options.now ?? new Date();
+        const owed = await db.fileRecord.findMany({
+            where: {
+                status: 'DELETED',
+                deletedAt: null,
+                updatedAt: { lt: new Date(now.getTime() - FILE_RELEASE_GRACE_MS) },
+                ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+            },
+            orderBy: { updatedAt: 'asc' },
+            take: FILE_RELEASE_BATCH,
+            select: { id: true, tenantId: true, pathKey: true, storageProvider: true },
+        });
+        if (options.dryRun || owed.length === 0) return { deleted: 0, held: 0, failed: 0 };
+        const outcome = await releaseClaimedFiles({ claimed: owed, held: 0 });
+        logger.info('finish-file-releases', { component: 'job', scanned: owed.length, ...outcome });
+        return outcome;
+    }, { tenantId: options.tenantId });
+}
+
+/**
+ * A foreign key still holds this row. Read from the code alone, and nothing
+ * else is: a wider test would report every failure the purge hits as a row that
+ * is merely held.
+ */
+function isForeignKeyViolation(err: unknown): boolean {
+    const code = failureCode(err);
+    return code === 'P2003' || code === '23503';
+}
+
+/**
+ * One row that did not go through. It holds back none of the rows after it. A
+ * row still in place is tried again on the next run; one already `removed` is
+ * gone and only its audit row is missing. No text from the error, which can
+ * quote the row's values.
+ */
+function rowNotPurged(
+    model: string,
+    row: { id: string; tenantId: string },
+    err: unknown,
+    removed: boolean,
+): 'blocked' | 'failed' {
+    const fields = { component: 'data-lifecycle', model, recordId: row.id, tenantId: row.tenantId };
+    if (!removed && isForeignKeyViolation(err)) {
+        logger.warn('data-lifecycle: row held by a RESTRICT child', fields);
+        return 'blocked';
+    }
+    logger.error(
+        removed
+            ? 'data-lifecycle: row purged, but its audit row could not be written'
+            : 'data-lifecycle: row could not be purged and is tried again on the next run',
+        { ...fields, code: failureCode(err) },
+    );
+    return 'failed';
+}
+
 /**
  * Permanently removes soft-deleted records older than graceDays.
  *
@@ -185,26 +318,11 @@ export interface RetentionSweepResult {
  *   - Hard-deletes via raw SQL to bypass soft-delete middleware
  *   - Emits DATA_PURGED audit event per record
  *   - Tenant-scoped
+ *   - A row that cannot be purged is counted (`blocked`, `failed`) and the rest go on
  */
-/**
- * A foreign-key violation, through either shape Prisma can report it in.
- *
- * `$executeRawUnsafe` does not always surface a typed `P2003`: a raw statement
- * can arrive as the driver's own error carrying Postgres SQLSTATE `23503`. So
- * both are recognised, and nothing else is — a predicate that matched broadly
- * would turn this from "tolerate a known, expected refusal" into "ignore every
- * failure the purge hits", which is a worse bug than the one being fixed.
- */
-function isForeignKeyViolation(err: unknown): boolean {
-    if (typeof err !== 'object' || err === null) return false;
-    const e = err as { code?: unknown; meta?: { code?: unknown } };
-    if (e.code === 'P2003' || e.code === '23503') return true;
-    return e.meta?.code === '23503';
-}
-
 export async function purgeSoftDeletedOlderThan(
     options: PurgeSoftDeletedOptions = {},
-): Promise<PurgeResult[]> {
+): Promise<RowPurgeResult[]> {
     return runJob('purge-soft-deleted', async () => {
         const now = options.now ?? new Date();
         const graceDays = options.graceDays ?? DEFAULT_SOFT_DELETE_GRACE_DAYS;
@@ -212,7 +330,7 @@ export async function purgeSoftDeletedOlderThan(
         const db = options.db ?? defaultPrisma;
         const cutoff = new Date(now.getTime() - graceDays * 86_400_000);
 
-        const results: PurgeResult[] = [];
+        const results: RowPurgeResult[] = [];
 
         for (const model of SOFT_DELETE_MODELS) {
             const key = model.charAt(0).toLowerCase() + model.slice(1);
@@ -243,34 +361,16 @@ export async function purgeSoftDeletedOlderThan(
 
             const candidates = await delegate.findMany(withDeleted({
                 where: whereClause,
-                select: { id: true, tenantId: true },
+                // Evidence is the only other model here with a stored file.
+                select: { id: true, tenantId: true, ...(model === 'Evidence' ? { fileRecordId: true } : {}) },
             }));
 
             const scanned = candidates.length;
             let purged = 0;
             let blocked = 0;
+            let failed = 0;
 
             if (!dryRun) {
-                // Evidence is the only model in this loop whose rows point at
-                // an object in storage, so it is the only one with bytes to
-                // reclaim. Done once for the whole batch rather than per row so
-                // the sibling check sees the entire purge set — otherwise two
-                // deduped rows purged in the same pass would each retain the
-                // blob "for the other one" and neither would ever free it.
-                if (model === 'Evidence') {
-                    const blobs = await purgeEvidenceBlobs(
-                        db,
-                        candidates.map((c) => c.id),
-                    );
-                    if (blobs.failed > 0) {
-                        logger.error('data-lifecycle: evidence blobs survived the sweep', {
-                            component: 'data-lifecycle',
-                            model,
-                            ...blobs,
-                        });
-                    }
-                }
-
                 for (const record of candidates) {
                     // ── ONE BLOCKED ROW USED TO STOP THE WHOLE JOB (#5083) ──
                     //
@@ -295,59 +395,67 @@ export async function purgeSoftDeletedOlderThan(
                     // The row is left soft-deleted and retried next pass: that
                     // is the honest outcome, because what SHOULD happen to the
                     // child is a per-edge product decision, not something to
-                    // guess at inside a sweep.
+                    // guess at inside a sweep. Any other failure is counted
+                    // apart, and ends the job as failed once every later step
+                    // has run.
+                    let removed = false;
                     try {
-                        // The row's knowledge chunks first: they name it
-                        // polymorphically, so no FK takes them, and a policy's
-                        // versions cascade away with it and could not be named
-                        // after. Harmless if the DELETE below is then refused —
-                        // a soft-deleted row is not indexable anyway
-                        // (services/knowledge-purge.ts).
-                        await deleteKnowledgeOfPurgedRow(db, model, record.tenantId, record.id);
-                        await db.$executeRawUnsafe(
-                            `DELETE FROM "${model}" WHERE "id" = $1`,
-                            record.id,
-                        );
-                    } catch (err) {
-                        if (!isForeignKeyViolation(err)) throw err;
-                        blocked++;
-                        logger.warn('data-lifecycle: row held by a RESTRICT child', {
-                            component: 'data-lifecycle',
-                            model,
-                            // No free text from the error: it can name columns
-                            // and values. The constraint is identified by the
-                            // row and model, which is what an operator needs.
-                            recordId: record.id,
-                            tenantId: record.tenantId,
+                        if (model === 'Evidence') {
+                            await purgeEvidenceRow(db, record);
+                        } else if (model === 'FileRecord') {
+                            if (!(await purgeFileRecordRow(db, record))) {
+                                blocked++;
+                                logger.warn('data-lifecycle: stored file still held, or its bytes not deleted', {
+                                    component: 'data-lifecycle',
+                                    model,
+                                    recordId: record.id,
+                                    tenantId: record.tenantId,
+                                });
+                                continue;
+                            }
+                        } else {
+                            // The row's knowledge chunks first: they name it
+                            // polymorphically, so no FK takes them, and a policy's
+                            // versions cascade away with it and could not be named
+                            // after. Harmless if the DELETE below is then refused —
+                            // a soft-deleted row is not indexable anyway
+                            // (services/knowledge-purge.ts).
+                            await deleteKnowledgeOfPurgedRow(db, model, record.tenantId, record.id);
+                            await db.$executeRawUnsafe(
+                                `DELETE FROM "${model}" WHERE "id" = $1`,
+                                record.id,
+                            );
+                        }
+                        removed = true;
+                        purged++;
+
+                        // Emit audit event
+                        await db.auditLog.create({
+                            data: {
+                                tenantId: record.tenantId,
+                                action: 'DATA_PURGED',
+                                entity: model,
+                                entityId: record.id,
+                                details: JSON.stringify({
+                                    reason: 'soft_delete_grace_expired',
+                                    graceDays,
+                                    purgedAt: now.toISOString(),
+                                }),
+                            },
                         });
-                        continue;
+                    } catch (err) {
+                        if (rowNotPurged(model, record, err, removed) === 'blocked') blocked++;
+                        else failed++;
                     }
-
-                    // Emit audit event
-                    await db.auditLog.create({
-                        data: {
-                            tenantId: record.tenantId,
-                            action: 'DATA_PURGED',
-                            entity: model,
-                            entityId: record.id,
-                            details: JSON.stringify({
-                                reason: 'soft_delete_grace_expired',
-                                graceDays,
-                                purgedAt: now.toISOString(),
-                            }),
-                        },
-                    });
-
-                    purged++;
                 }
             }
 
-            results.push({ model, scanned, purged, blocked, dryRun });
+            results.push({ model, scanned, purged, blocked, failed, dryRun });
 
             if (scanned > 0) {
                 logger.info('purge-soft-deleted', {
                     component: 'job',
-                    model, scanned, purged, blocked, dryRun, graceDays,
+                    model, scanned, purged, blocked, failed, dryRun, graceDays,
                 });
             }
         }
@@ -373,7 +481,7 @@ export async function purgeSoftDeletedOlderThan(
  */
 export async function purgeExpiredEvidenceOlderThan(
     options: PurgeExpiredEvidenceOptions = {},
-): Promise<PurgeResult> {
+): Promise<RowPurgeResult> {
     return runJob('purge-expired-evidence', async () => {
         const now = options.now ?? new Date();
         const graceDays = options.graceDays ?? DEFAULT_EVIDENCE_PURGE_DAYS;
@@ -391,63 +499,49 @@ export async function purgeExpiredEvidenceOlderThan(
 
         const candidates = await db.evidence.findMany(withDeleted({
             where,
-            select: { id: true, tenantId: true, title: true },
+            select: { id: true, tenantId: true, title: true, fileRecordId: true },
         }));
 
         const scanned = candidates.length;
         let purged = 0;
+        let blocked = 0;
+        let failed = 0;
 
         if (!dryRun) {
-            // Reclaim the stored bytes BEFORE the rows go. This is the
-            // documented 365-day hard purge, and it deleted rows only — so the
-            // DATA_PURGED entries below attested destructions that had not
-            // happened. Batched across all candidates so the sibling check
-            // (SHA-256 dedup: several Evidence rows can share one FileRecord)
-            // sees the whole purge set and does not retain a blob for a
-            // sibling that is also being purged in this same pass.
-            const blobs = await purgeEvidenceBlobs(db, candidates.map((c) => c.id));
-            if (blobs.failed > 0) {
-                logger.error('data-lifecycle: evidence blobs survived the purge', {
-                    component: 'data-lifecycle',
-                    ...blobs,
-                });
-            }
-
             for (const ev of candidates) {
-                await db.$executeRawUnsafe(
-                    'DELETE FROM "Evidence" WHERE "id" = $1',
-                    ev.id,
-                );
+                let removed = false;
+                try {
+                    const files = await purgeEvidenceRow(db, ev);
+                    removed = true;
+                    purged++;
 
-                await db.auditLog.create({
-                    data: {
-                        tenantId: ev.tenantId,
-                        action: 'DATA_PURGED',
-                        entity: 'Evidence',
-                        entityId: ev.id,
-                        details: JSON.stringify({
-                            title: ev.title,
-                            reason: 'expired_evidence_grace_exceeded',
-                            graceDays,
-                            purgedAt: now.toISOString(),
-                            blobPurge: blobs,
-                        }),
-                    },
-                });
-
-                purged++;
+                    await db.auditLog.create({
+                        data: {
+                            tenantId: ev.tenantId,
+                            action: 'DATA_PURGED',
+                            entity: 'Evidence',
+                            entityId: ev.id,
+                            details: JSON.stringify({
+                                title: ev.title,
+                                reason: 'expired_evidence_grace_exceeded',
+                                graceDays,
+                                purgedAt: now.toISOString(),
+                                files,
+                            }),
+                        },
+                    });
+                } catch (err) {
+                    if (rowNotPurged('Evidence', ev, err, removed) === 'blocked') blocked++;
+                    else failed++;
+                }
             }
         }
 
         logger.info('purge-expired-evidence', {
-            component: 'job', scanned, purged, dryRun, graceDays,
+            component: 'job', scanned, purged, blocked, failed, dryRun, graceDays,
         });
 
-        // `blocked: 0` and not omitted: the field is required so that every
-        // producer states it. This purge deletes Evidence whose retention has
-        // expired and has no RESTRICT child onto it, so the count is a real
-        // zero rather than "not measured".
-        return { model: 'Evidence', scanned, purged, blocked: 0, dryRun };
+        return { model: 'Evidence', scanned, purged, blocked, failed, dryRun };
     }, { tenantId: options.tenantId });
 }
 
@@ -566,6 +660,97 @@ export async function purgeIdentityArtefactsOlderThan(
         });
 
         return results;
+    });
+}
+
+/** How long a verified integration delivery is kept: the operational default. */
+export const DEFAULT_WEBHOOK_EVENT_RETENTION_DAYS = 90;
+
+/**
+ * How long an unverified one is kept: long enough to see that a webhook secret
+ * is wrong, and nothing cites the row after that.
+ */
+export const DEFAULT_UNVERIFIED_WEBHOOK_EVENT_RETENTION_DAYS = 7;
+
+/**
+ * Delete `IntegrationWebhookEvent` rows past their age, on two clocks read off
+ * `receivedAt`. A row that names a tenant was verified against that tenant's
+ * connection. A row that names none was not, and holds only a provider, a hash,
+ * a size and an outcome.
+ *
+ * The attestation is per tenant and counts only, as for the artefacts above. A
+ * row with no tenant has nobody to attest to (`AuditLog.tenantId` is required),
+ * so those are counted in the result and the log line. A run scoped to one
+ * tenant leaves them alone.
+ */
+export async function purgeIntegrationWebhookEventsOlderThan(
+    options: PurgeOptions & { retentionDays?: number; unverifiedRetentionDays?: number } = {},
+): Promise<PurgeResult[]> {
+    return runJob('purge-integration-webhook-events', async () => {
+        const now = options.now ?? new Date();
+        const retentionDays = options.retentionDays ?? DEFAULT_WEBHOOK_EVENT_RETENTION_DAYS;
+        const unverifiedRetentionDays =
+            options.unverifiedRetentionDays ?? DEFAULT_UNVERIFIED_WEBHOOK_EVENT_RETENTION_DAYS;
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const cutoff = new Date(now.getTime() - retentionDays * 86_400_000);
+        const unverified = {
+            tenantId: null,
+            receivedAt: { lt: new Date(now.getTime() - unverifiedRetentionDays * 86_400_000) },
+        };
+
+        const byTenant = await db.integrationWebhookEvent.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: options.tenantId ?? { not: null }, receivedAt: { lt: cutoff } },
+            _count: { _all: true },
+        });
+        const verifiedTotal = byTenant.reduce((n, g) => n + g._count._all, 0);
+        const unverifiedTotal = options.tenantId
+            ? 0
+            : await db.integrationWebhookEvent.count({ where: unverified });
+
+        if (!dryRun) {
+            for (const g of byTenant) {
+                if (g.tenantId === null) continue;
+                await db.integrationWebhookEvent.deleteMany({
+                    where: { tenantId: g.tenantId, receivedAt: { lt: cutoff } },
+                });
+                await writePurgeAttestation(
+                    db, g.tenantId, 'IntegrationWebhookEvent', g._count._all, retentionDays, cutoff,
+                );
+            }
+            if (unverifiedTotal > 0) {
+                await db.integrationWebhookEvent.deleteMany({ where: unverified });
+            }
+        }
+
+        logger.info('integration webhook event retention purge', {
+            component: 'job',
+            dryRun,
+            retentionDays,
+            unverifiedRetentionDays,
+            tenants: byTenant.length,
+            verified: verifiedTotal,
+            unverified: unverifiedTotal,
+        });
+
+        // `blocked: 0`: nothing references a webhook event, so no row is held.
+        return [
+            {
+                model: 'IntegrationWebhookEvent',
+                scanned: verifiedTotal,
+                purged: dryRun ? 0 : verifiedTotal,
+                blocked: 0,
+                dryRun,
+            },
+            {
+                model: 'IntegrationWebhookEvent:UNVERIFIED',
+                scanned: unverifiedTotal,
+                purged: dryRun ? 0 : unverifiedTotal,
+                blocked: 0,
+                dryRun,
+            },
+        ];
     });
 }
 

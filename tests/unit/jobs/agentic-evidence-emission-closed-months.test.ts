@@ -15,6 +15,7 @@
 const emitAgenticEvidence = jest.fn();
 const reconcileClosedHarnessPeriods = jest.fn();
 const reconcileClosedProbePeriods = jest.fn();
+const reconcileClosedSpendingAuthorityPeriods = jest.fn();
 const withdrawStaleAgenticEvidence = jest.fn();
 
 jest.mock('@/app-layer/usecases/agentic-evidence-emission', () => ({
@@ -22,6 +23,7 @@ jest.mock('@/app-layer/usecases/agentic-evidence-emission', () => ({
     emitAgenticEvidence: (...a: unknown[]) => emitAgenticEvidence(...a),
     reconcileClosedHarnessPeriods: (...a: unknown[]) => reconcileClosedHarnessPeriods(...a),
     reconcileClosedProbePeriods: (...a: unknown[]) => reconcileClosedProbePeriods(...a),
+    reconcileClosedSpendingAuthorityPeriods: (...a: unknown[]) => reconcileClosedSpendingAuthorityPeriods(...a),
     withdrawStaleAgenticEvidence: (...a: unknown[]) => withdrawStaleAgenticEvidence(...a),
 }));
 
@@ -54,6 +56,11 @@ beforeEach(() => {
         artefacts: [artefact('created')],
         demotedEvidenceIds: ['ev-2'],
     });
+    reconcileClosedSpendingAuthorityPeriods.mockResolvedValue({
+        periodLabels: ['2026-09'],
+        artefacts: [artefact('created'), artefact('unchanged')],
+        demotedEvidenceIds: ['ev-3', 'ev-4'],
+    });
     withdrawStaleAgenticEvidence.mockResolvedValue([]);
 });
 
@@ -75,7 +82,11 @@ describe('the scheduled tick re-asserts closed harness months', () => {
         expect(reconcileClosedProbePeriods).toHaveBeenCalledTimes(1);
         const [, probeOptions] = reconcileClosedProbePeriods.mock.calls[0] as [unknown, { now: Date }];
         expect(probeOptions.now).toBe(options.now);
-        expect(result).toMatchObject({ unchanged: 1, updated: 2, created: 1, demoted: 2, perAgentRefused: 1, skipped: 0 });
+        // And one agent's spending authority (Agent Pay 3.1), on the same clock.
+        expect(reconcileClosedSpendingAuthorityPeriods).toHaveBeenCalledTimes(1);
+        const [, spendingOptions] = reconcileClosedSpendingAuthorityPeriods.mock.calls[0] as [unknown, { now: Date }];
+        expect(spendingOptions.now).toBe(options.now);
+        expect(result).toMatchObject({ unchanged: 2, updated: 2, created: 2, demoted: 4, perAgentRefused: 1, skipped: 0 });
     });
 
     it('does not reconcile on a backfill of one named month', async () => {
@@ -83,6 +94,7 @@ describe('the scheduled tick re-asserts closed harness months', () => {
         expect(emitAgenticEvidence).toHaveBeenCalledWith(expect.anything(), { asOf: new Date('2026-07-15T00:00:00.000Z') });
         expect(reconcileClosedHarnessPeriods).not.toHaveBeenCalled();
         expect(reconcileClosedProbePeriods).not.toHaveBeenCalled();
+        expect(reconcileClosedSpendingAuthorityPeriods).not.toHaveBeenCalled();
     });
 
     it('counts a tenant whose reconciliation fails as skipped, and does not stop the sweep', async () => {

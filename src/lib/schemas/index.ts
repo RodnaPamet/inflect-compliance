@@ -16,6 +16,7 @@ import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
 import { RECORDABLE_CHECKLIST_RESULTS } from '@/lib/audit-checklist-results';
 import { RISK_IMPORT_MAX_ROWS } from '@/lib/risk-import-limits';
 import { z } from '@/lib/openapi/zod';
+import { httpUrl } from '@/lib/schemas/http-url';
 import { RECORDABLE_VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
 // `AssetType` is a Prisma enum on a NOT NULL column. Declaring it as
 // `z.string()` let any value through Zod and fail at the driver, which
@@ -340,7 +341,7 @@ export const AddContributorSchema = z.object({
 export const LinkEvidenceSchema = z.object({
     kind: z.enum(['FILE', 'LINK', 'INTEGRATION_RESULT']),
     fileId: z.string().optional().nullable(),
-    url: z.string().url().optional().nullable(),
+    url: httpUrl().optional().nullable(),
     note: z.string().optional().nullable(),
 }).strip().openapi('EvidenceLinkRequest', {
     description: 'Attach evidence to a control. LINK kinds carry a URL and create a DRAFT evidence-library record of type LINK, joined to the control and titled by the note, or by the URL when there is none; the response is that record. FILE kinds reference an uploaded FileRecord by `fileId` (required) and are joined to the control as an evidence-library record: the live record that already holds that file when there is one, otherwise a new DRAFT record of type FILE titled by the note, or by the file name when there is none; the response is that record. A file the evidence upload would refuse (type, size, malware scan) or that is not stored is refused. INTEGRATION_RESULT kinds are emitted by automation runs.',
@@ -397,7 +398,7 @@ export const UpdatePolicyMetadataSchema = z.object({
 export const CreatePolicyVersionSchema = z.object({
     contentType: z.enum(['MARKDOWN', 'HTML', 'EXTERNAL_LINK']),
     contentText: z.string().optional().nullable(),
-    externalUrl: z.string().url('Must be a valid URL').optional().nullable(),
+    externalUrl: httpUrl().optional().nullable(),
     changeSummary: z.string().optional().nullable(),
     /**
      * Save as a PROPOSAL rather than demoting the live policy.
@@ -511,8 +512,10 @@ export const UpdateEvidenceSchema = z.object({
 export const EvidenceReviewSchema = z.object({
     action: z.enum(['SUBMITTED', 'APPROVED', 'REJECTED']),
     comment: z.string().optional().nullable(),
+    // `reviewMarker` as the evidence list or record returned it.
+    reviewMarker: z.string().max(128).optional(),
 }).strip().openapi('EvidenceReviewRequest', {
-    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions.',
+    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions. Send the `reviewMarker` the record carried when it was read: a decision on content that has changed since is refused with 409.',
 });
 
 // EP-3 — link/unlink an existing Evidence record to/from a control from the
@@ -759,22 +762,11 @@ export const CreateTaskSchema = z.object({
     description: z.string().max(10000).nullable().optional(),
     severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
     priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
-    // All SEVEN TaskSource members. EVIDENCE_EXPIRY and RISK_MONITOR
-    // were missing, so the schema rejected two sources the usecase and the
-    // repository both accept — the evidence-expiry sweep and the
-    // risk-monitor sensors could not name their own provenance through the
-    // API and their tasks landed as MANUAL.
-    source: z
-        .enum([
-            'MANUAL',
-            'TEMPLATE',
-            'POLICY_REVIEW',
-            'AUDIT',
-            'INTEGRATION',
-            'EVIDENCE_EXPIRY',
-            'RISK_MONITOR',
-        ])
-        .optional(),
+    // Where the task came from. A request says a person or a connected system
+    // raised it; every other `TaskSource` names one of the product's own
+    // producers, which call `createTask` directly, and two of those decide
+    // what completing the task writes (`domain/task-completion-targets.ts`).
+    source: z.enum(['MANUAL', 'INTEGRATION']).optional(),
     dueAt: isoDateOrDateTime.nullable().optional(),
     assigneeUserId: z.string().nullable().optional(),
     reviewerUserId: z.string().nullable().optional(),
@@ -786,7 +778,7 @@ export const CreateTaskSchema = z.object({
     findingId: z.string().nullable().optional(),
     metadataJson: TaskMetadataSchema.optional(),
 }).strip().openapi('TaskCreateRequest', {
-    description: 'Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in.',
+    description: 'Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in. Completing a task closes the finding it points at (findingId) and, for a CONTROL_GAP, stamps its control (controlId) as tested, so setting either also needs the permission to edit that record.',
 });
 
 export const UpdateTaskSchema = z.object({
@@ -800,7 +792,7 @@ export const UpdateTaskSchema = z.object({
     reviewerUserId: z.string().nullable().optional(),
     metadataJson: TaskMetadataSchema.optional(),
 }).strip().openapi('TaskUpdateRequest', {
-    description: 'Partial update for a task. Status changes and assignment go through their own focused endpoints.',
+    description: 'Partial update for a task. Status changes and assignment go through their own focused endpoints. An edit that points the task at a control or finding its completion will change also needs the permission to edit that record.',
 });
 
 export const SetTaskStatusSchema = z.object({
@@ -823,21 +815,21 @@ export const AssignTaskSchema = z.object({
 });
 
 export const LinkTaskEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('TaskEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on a task. File uploads use the multipart /evidence/uploads endpoint with a taskId.',
 });
 
 export const LinkRiskEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('RiskEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on a risk. File uploads use the multipart /evidence/uploads endpoint with a riskId.',
 });
 
 export const LinkAssetEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('AssetEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on an asset. File uploads use the multipart /evidence/uploads endpoint with an assetId.',
@@ -927,6 +919,7 @@ export const EvidenceRequestListQuerySchema = z
         firmField1: z.string().min(1).max(64).optional(),
         firmField2: z.string().min(1).max(64).optional(),
         firmField3: z.string().min(1).max(64).optional(),
+        /** Audit edition only (owner decision 168): refused elsewhere, never an empty list. */
         tag: z.string().min(1).max(80).optional(),
     })
     .strict();
@@ -973,7 +966,7 @@ export const CreateEvidenceRequestSchema = z
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email. In an audit firm\'s client workspace, `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues).',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. The rest is an audit firm\'s client workspace\'s only, refused elsewhere with a 403: `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people (the first of each side when absent); `tags` puts the firm\'s tags on it; `release`, on a draft, is the day (tomorrow or later) it opens by itself as the caller, with or without the opening email; `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues).',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -995,7 +988,7 @@ export const UpdateEvidenceRequestSchema = z
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones. In an audit firm\'s client workspace, and refused elsewhere with a 403: `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order; `release`, on a draft, sets the day it opens by itself (null takes the date off); `restrictions` sets the switches it names on the client and keeps the others. `firmFields` sets the audit firm\'s request fields, a live value of each named field. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -1017,7 +1010,7 @@ export const SetEvidenceRequestReleaseSchema = z
     .strict()
     .openapi('EvidenceRequestReleaseRequest', {
         description:
-            'Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off.',
+            'Audit firm client workspaces only. Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off.',
     });
 
 export const EvidenceRequestTransitionSchema = z
@@ -1025,11 +1018,12 @@ export const EvidenceRequestTransitionSchema = z
         transition: z.enum(['SUBMIT', 'ACCEPT', 'RETURN', 'REOPEN', 'CANCEL']),
         reason: z.string().max(5000).nullish(),
         responseNote: z.string().max(5000).nullish(),
+        expectedSubmittedAt: z.string().datetime().optional(),
     })
     .strict()
     .openapi('EvidenceRequestTransitionRequest', {
         description:
-            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
+            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted. `expectedSubmittedAt` is the `submittedAt` of the response the decision was made on: another response submitted since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`). ACCEPT needs it when the client provided any item (400 `SUBMISSION_NOT_NAMED` without it).',
     });
 
 export const ImportEvidenceRequestsSchema = z
@@ -1086,7 +1080,7 @@ export const LinkEvidenceToRequestSchema = z
 export const EvidenceRequestNoteSchema = z
     .object({ text: z.string().min(1).max(8000) })
     .strict()
-    .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+    .openapi('EvidenceRequestNoteRequest', { description: 'Audit firm client workspaces only. A note the firm keeps on an evidence request; never shown to the client.' });
 
 /** Infleqt Audit 4Ul — change a request's restrictions on the client from its page; at least one switch. */
 export const SetEvidenceRequestRestrictionsSchema = EvidenceRequestRestrictionsSchema.refine(
@@ -1103,14 +1097,14 @@ export const EvidenceRequestBellSchema = z
     .strict()
     .openapi('EvidenceRequestBellRequest', {
         description:
-            "The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules.",
+            "Audit firm client workspaces only. The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules.",
     });
 
 /** Infleqt Audit 4Uh — a tag typed on a request; the usecase trims, bounds and folds it. */
 export const EvidenceRequestTagSchema = z
     .object({ label: z.string().min(1).max(80) })
     .strict()
-    .openapi('EvidenceRequestTagRequest', { description: 'A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
+    .openapi('EvidenceRequestTagRequest', { description: 'Audit firm client workspaces only. A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
 
 /** Infleqt Audit 4Uo — another request of this workspace to relate to one; firm only. */
 export const EvidenceRequestRelationSchema = z
@@ -1293,7 +1287,12 @@ export const BulkTaskDeleteSchema = z.object({ taskIds: z.array(z.string().min(1
 export const BulkTestPlanDeleteSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkTestPlanRestoreSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkEvidenceDeleteSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
-export const BulkEvidenceApproveSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
+export const BulkEvidenceApproveSchema = z.object({
+    evidenceIds: z.array(z.string().min(1)).min(1).max(100),
+    // Evidence id → the `reviewMarker` the list showed for it. A row that has
+    // changed since is skipped, as is one with no marker here.
+    reviewMarkers: z.record(z.string(), z.string().max(128)).optional(),
+}).strip();
 export const BulkPolicyDeleteSchema = z.object({ policyIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkVendorDeleteSchema = z.object({ vendorIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 
@@ -1371,7 +1370,7 @@ export const AddBundleItemSchema = z.object({
 export const CreateVendorSchema = z.object({
     name: z.string().min(1).max(200),
     legalName: z.string().max(300).optional().nullable(),
-    websiteUrl: z.string().url().max(500).optional().nullable(),
+    websiteUrl: httpUrl().max(500).optional().nullable(),
     domain: z.string().max(200).optional().nullable(),
     country: z.string().max(100).optional().nullable(),
     description: z.string().max(5000).optional().nullable(),
@@ -1391,7 +1390,7 @@ export const CreateVendorSchema = z.object({
 export const UpdateVendorSchema = z.object({
     name: z.string().min(1).max(200).optional(),
     legalName: z.string().max(300).optional().nullable(),
-    websiteUrl: z.string().url().max(500).optional().nullable(),
+    websiteUrl: httpUrl().max(500).optional().nullable(),
     domain: z.string().max(200).optional().nullable(),
     country: z.string().max(100).optional().nullable(),
     description: z.string().max(5000).optional().nullable(),
@@ -1415,7 +1414,7 @@ export const CreateVendorDocumentSchema = z.object({
     // take the service-organisation report types out again.
     type: z.enum(RECORDABLE_VENDOR_DOCUMENT_TYPES),
     fileId: z.string().optional().nullable(),
-    externalUrl: z.string().url().max(1000).optional().nullable(),
+    externalUrl: httpUrl().max(1000).optional().nullable(),
     title: z.string().max(300).optional().nullable(),
     validFrom: z.string().optional().nullable(),
     validTo: z.string().optional().nullable(),
@@ -1532,7 +1531,7 @@ export const LinkTestEvidenceSchema = z.object({
     kind: z.enum(['FILE', 'EVIDENCE', 'LINK', 'INTEGRATION_RESULT']),
     fileId: z.string().nullable().optional(),
     evidenceId: z.string().nullable().optional(),
-    url: z.string().url().nullable().optional(),
+    url: httpUrl().nullable().optional(),
     integrationResultId: z.string().nullable().optional(),
     note: z.string().max(2000).nullable().optional(),
 }).strip();

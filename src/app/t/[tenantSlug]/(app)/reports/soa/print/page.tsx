@@ -35,7 +35,7 @@ export default async function SoAPrintPage({
     // lands here without the grant should end up somewhere useful, and the hub
     // already renders the Print affordance conditionally, so arriving here
     // unentitled means the URL was typed or shared.
-    if (!ctx.appPermissions.reports.export) {
+    if (!ctx.appPermissions.reports.export || !ctx.appPermissions.controls.view) {
         redirect(`/t/${tenantSlug}/reports`);
     }
     if (!(await hasFeatureForTenant(ctx.tenantId, FEATURES.PDF_EXPORTS))) {
