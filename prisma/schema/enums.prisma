@@ -689,6 +689,8 @@ enum TaskLinkEntityType {
   /// An ERP payment batch (Inflect Business P21). Written only by ERP's
   /// payment usecases.
   PAYMENT_BATCH
+  /// A line of a cutover's checklist (Inflect Business P27).
+  CUTOVER_ITEM
 
   @@schema("public")
 }
