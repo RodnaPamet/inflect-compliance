@@ -488,9 +488,8 @@ describe('decidePolicyApproval', () => {
         approvals.getById.mockResolvedValue(revisionApproval as any);
         mockDb.policyVersion.findFirst.mockResolvedValue({ createdById: 'author-2' });
         approvals.decide.mockResolvedValue({ id: 'ap-1', policyVersionId: 'v2' } as any);
-        mockDb.user.findUnique
-            .mockResolvedValueOnce({ email: 'req@example.com', name: null })
-            .mockResolvedValueOnce({ name: null });
+        mockDb.tenantMembership.findFirst.mockResolvedValue({ user: { email: 'req@example.com', name: null } });
+        mockDb.user.findUnique.mockResolvedValue({ name: null });
 
         const noSlug = makeRequestContext('ADMIN', { tenantSlug: undefined });
         await decidePolicyApproval(noSlug, 'p1', 'ap-1', { decision: 'APPROVED' });
@@ -518,7 +517,7 @@ describe('decidePolicyApproval', () => {
             policy: { ...revisionApproval.policy, status: 'IN_REVIEW' },
         } as any);
         approvals.decide.mockResolvedValue({ id: 'ap-1', policyVersionId: 'v2' } as any);
-        mockDb.user.findUnique.mockResolvedValue({ email: null, name: 'Nameless' });
+        mockDb.tenantMembership.findFirst.mockResolvedValue({ user: { email: null, name: 'Nameless' } });
 
         await decidePolicyApproval(ctx, 'p1', 'ap-1', { decision: 'REJECTED', comment: '  ' });
 
@@ -563,6 +562,11 @@ describe('publishPolicy', () => {
         mockDb.policyAcknowledgementAssignment.findMany
             .mockResolvedValueOnce(firstPage)
             .mockResolvedValueOnce([{ userId: 'u1000', assignedById: 'assigner-2' }]);
+        // Everybody is still a member but the last person of the first page, so
+        // the walk must go on from them all the same.
+        mockDb.tenantMembership.findMany.mockImplementation(async ({ where }: any) =>
+            where.userId.in.filter((id: string) => id !== 'u0999').map((userId: string) => ({ userId })),
+        );
         mockDb.notification.create.mockRejectedValueOnce(new Error('duplicate'));
         mockPushToSharePoint.mockRejectedValue('sharepoint offline');
 
@@ -574,13 +578,14 @@ describe('publishPolicy', () => {
         expect(pages[1][0].where).toEqual({ policyVersionId: 'v1', userId: { gt: 'u0999' } });
 
         const carried = mockDb.policyAcknowledgementAssignment.createMany.mock.calls[0][0].data;
-        expect(carried).toHaveLength(1001);
+        expect(carried).toHaveLength(1000);
+        expect(carried.map((a: { userId: string }) => a.userId)).not.toContain('u0999');
         expect(carried[0]).toEqual({ policyVersionId: 'v2', userId: 'u0000', assignedById: ctx.userId });
         expect(carried[1].assignedById).toBe('assigner-1');
-        expect(carried[1000]).toEqual({ policyVersionId: 'v2', userId: 'u1000', assignedById: 'assigner-2' });
+        expect(carried[999]).toEqual({ policyVersionId: 'v2', userId: 'u1000', assignedById: 'assigner-2' });
 
         // One refused notification does not stop the others.
-        expect(mockDb.notification.create).toHaveBeenCalledTimes(1001);
+        expect(mockDb.notification.create).toHaveBeenCalledTimes(1000);
         expect(mockEdgeError).toHaveBeenCalledWith('Policy publish: SharePoint push failed', {
             component: 'sharepoint',
             policyId: 'p1',
@@ -672,6 +677,7 @@ describe('rollbackPolicy', () => {
             { userId: 'u1', assignedById: 'a1' },
             { userId: 'u2', assignedById: 'a1' },
         ]);
+        mockDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }]);
         mockDb.notification.create.mockRejectedValueOnce(new Error('duplicate'));
         mockPushToSharePoint.mockRejectedValue('sharepoint offline');
 

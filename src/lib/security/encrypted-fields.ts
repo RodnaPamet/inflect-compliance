@@ -37,7 +37,7 @@
  * -10%: the figure is a difference of two separately-timed runs, so it
  * can go negative, and no floor should be read into the low end of that
  * range. Every row here can be exceeded on a busier machine without
- * anything having regressed. The traversal + per-value guard (`isEncryptedValue`)
+ * anything having regressed. The traversal + per-value guard (`isSealedEnvelope`)
  * fits comfortably inside the headroom of a typical request, and the
  * fast-path early-exit on nodes with no manifest field names means
  * included `User` / `Tenant` / framework-library relations cost
@@ -88,10 +88,13 @@
  *     middleware rewrites them as ciphertext).
  *   - The one-shot backfill migration (later Epic B phase) iterates
  *     every row and `encryptField()`s each listed field in place.
- *   - Detection is idempotent: every ciphertext begins with the
- *     `v1:` version prefix (see `encryption.ts`). The middleware
- *     uses `isEncryptedValue()` before both encrypt and decrypt so
- *     double-encryption and plaintext-during-rollout are both safe.
+ *   - A write always encrypts: what a caller hands over is text,
+ *     also when it begins with an envelope prefix. A writer that has
+ *     ciphertext to store (the rotation sweeps, the backfills) uses
+ *     raw SQL, which the middleware does not see.
+ *   - A read opens a value only when it has the shape of an envelope
+ *     (`isSealedEnvelope()` in `encryption.ts`), so rows that are
+ *     still plaintext are returned as they are.
  *
  * **Fields DELIBERATELY NOT in this manifest:**
  *   - PII fields (email, name, phone, tokens) — already handled by
@@ -193,8 +196,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Automation ────────────────────────────────────
     //  The WEBHOOK HMAC signing key. Previously lived in
     //  `actionConfigJson.secretRef` — a plain JSON column — despite the type
-    //  documenting it as "never the raw secret".
-    AutomationRule: ['webhookSecretEncrypted'],
+    //  documenting it as "never the raw secret". Beside it, the WEBHOOK
+    //  address and header values as one JSON string; `actionConfigJson` holds
+    //  only their masked form (`src/lib/automation/webhook-mask.ts`).
+    AutomationRule: ['webhookSecretEncrypted', 'webhookDestinationEncrypted'],
 
     // ─── Personal calendar connection (#5937) ──────────
     //  The user's Google / Microsoft OAuth payload (access token, refresh
@@ -205,6 +210,19 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  rewritten `v2:` on their next write. `usecases/user-calendar-connection.ts`
     //  is its only reader and writer, and an empty string marks a revoked row.
     UserCalendarConnection: ['tokenEncrypted'],
+
+    // ─── The Islestone module's calendar sync (A18a) ─────
+    //  A member's Google / Microsoft OAuth payload for the module's own
+    //  calendar connection, as ONE JSON string, sealed under the tenant's DEK.
+    //  NULL once the provider refused it; deleted with the row by the teardown.
+    //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
+    CalendarConnection: ['tokenEncrypted'],
+
+    // ─── The Islestone module's files (A31a) ─────
+    //  A file's name is what the person called it, and an allowance's reason is
+    //  free text. Everything else of a file is an id, a size, a hash or a type.
+    StoredFile: ['fileName', 'allowReason'],
+    FileUpload: ['fileName'],
 
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
@@ -451,7 +469,7 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
         Rows written BEFORE this entry were plaintext, and nothing on the read
         or rotation paths changes that: the read path passes a value without a
-        `v1:`/`v2:` envelope through (`isEncryptedValue`), and both rotation
+        `v1:`/`v2:` envelope through (`isSealedEnvelope`), and both rotation
         sweeps select only values that already carry one. The nightly
         `audit-pack-snapshot-encryption` job (#5455) closes them: it encrypts
         every plaintext snapshot under its tenant's own DEK, holding the tenant
@@ -864,6 +882,38 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // (searched, shown in notifications).
     WorkItem: ['description', 'descriptionJson'],
     PmComment: ['body', 'bodyJson'],
+    // A7c: an item template's description, the same pair as an item's.
+    WorkItemTemplate: ['description', 'descriptionJson'],
+    // PM A8 — an intake request's text, answers, decline explanation and internal
+    // remark; A9b: a public form's requester's name and address (matched only
+    // through `requesterAddressHash`).
+    IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark', 'requesterDisplayName', 'requesterAddress'],
+    // A9c: a later email on an emailed request. An emailed request's own text,
+    // sender name and address are `IntakeRequest`'s fields above.
+    IntakeFollowUp: ['followUpBody'],
+    // A7c2: a project template's content, one document encrypted as a whole.
+    ProjectTemplate: ['contentJson'],
+    // A24: a page's body — the encoded Yjs state as base64 text and its two
+    // projections (Islestone's decisions 345 and 346). Written empty by a
+    // create, filled by the collaboration server's store path (A25). Its
+    // `state` is `yjsState` here: a manifest name encrypts by field name, and
+    // `state` is a lookup column of eight other models.
+    PageContent: ['yjsState', 'contentJson', 'plainText'],
+    // A27a: a page as it was at one moment, the same projection; A30b: a canvas's
+    // Yjs state, under the same name as the page's.
+    PageVersion: ['contentJson', 'yjsState'],
+    // A16: a goal's and an initiative's description; the title and name are what lists sort and name them by.
+    Goal: ['description'],
+    Initiative: ['description'],
+    // PM A19c — what a person wrote about the time they recorded.
+    TimeEntry: ['description'],
+    // PM A20a — why an approver returned or reopened a week.
+    Timesheet: ['returnExplanation'],
+    // PM A21a — why a person is away: "Sick" is health data. Padded to one
+    // length first, so no ciphertext tells one type from another.
+    TimeOff: ['offType'],
+    // PM A13a — what a reviewer wrote when they signed off or returned a work item.
+    WorkItemReviewer: ['responseText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */
@@ -883,11 +933,10 @@ export const ENCRYPTED_MODELS: ReadonlySet<string> = new Set(
  * `notes` on four models). The fan-out path does NOT distinguish
  * which model a nested node belongs to — it relies on the flat set
  * to gate whether decryption is even possible on this node. The
- * per-value `isEncryptedValue()` gate then decides whether to actually
- * decrypt. Plaintext fields that happen to share a name with an
- * encrypted field on another model (e.g. `Risk.description` — not in
- * the manifest) are safe: they don't have the `v1:` prefix so the
- * decrypt is skipped.
+ * per-value `isSealedEnvelope()` gate then decides whether to actually
+ * decrypt. A plaintext value in a field that shares its name with an
+ * encrypted field on another model is returned as it is, because it
+ * does not have the shape of an envelope.
  */
 export const ALL_ENCRYPTED_FIELD_NAMES: ReadonlySet<string> = new Set(
     Object.values(ENCRYPTED_FIELDS).flat(),

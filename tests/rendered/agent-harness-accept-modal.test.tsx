@@ -173,6 +173,7 @@ function harnessView(rows: MatrixRow[]): HarnessMatrixView {
 function renderTab(rows: MatrixRow[] = [row({}), RENEWABLE]) {
     return render(
         <ReportsClient
+            canReadMemories={false}
             tab="harness"
             tenantSlug="acme"
             harness={harnessView(rows)}

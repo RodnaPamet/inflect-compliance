@@ -29,6 +29,7 @@ import type { Role, User } from '@prisma/client';
 import { env } from '@/env';
 import { unauthorized, forbidden } from '@/lib/errors/types';
 import type { SignInMethod } from '@/lib/auth/sso-enforcement';
+import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 
 export interface JwtPayload {
     userId: string;
@@ -56,7 +57,13 @@ export interface JwtPayload {
      * Absent only on a payload no real session produces.
      */
     membershipTenantIds?: string[];
+    /** The membership claim was cut short, so it does not name every workspace. */
+    membershipsTruncated?: boolean;
     mfaPendingTenantIds?: string[];
+    /** The primary workspace still wants this session's code, which holds the whole session. */
+    mfaPending?: boolean;
+    /** The workspace whose challenge the session has to pass next, for a page to be sent there. */
+    mfaChallengeSlug?: string | null;
 }
 
 // Legacy JWT secret — used only for reading old cookies during migration
@@ -81,7 +88,10 @@ export async function getSession(): Promise<JwtPayload | null> {
             signInMethod: session.user.signInMethod ?? null,
             entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds ?? [],
             membershipTenantIds: (session.user.memberships ?? []).map((m) => m.tenantId),
+            membershipsTruncated: session.user.membershipsTruncated === true,
             mfaPendingTenantIds: session.user.mfaPendingTenantIds ?? [],
+            mfaPending: session.user.mfaPending === true,
+            mfaChallengeSlug: mfaChallengeSlug(session.user),
         };
     }
 

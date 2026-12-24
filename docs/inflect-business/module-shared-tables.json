@@ -67,6 +67,13 @@
       ],
       "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
     },
+    "Notification": {
+      "kinds": [
+        "read",
+        "write"
+      ],
+      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one repository of the module's own rows (PmInboxRepository: the daily digest reads them; the Inbox, A12f, reads the caller's own and marks them read or Done). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
+    },
     "TenantCustomRole": {
       "kinds": [
         "raw"
@@ -75,15 +82,28 @@
     },
     "TenantMembership": {
       "kinds": [
+        "read",
         "raw"
       ],
-      "reason": "Whether a person a PM write names is an ACTIVE member, read FOR KEY SHARE so a member's removal waits for the write and is then refused (PmMemberRepository.lockActiveUserIds, Islestone's issue #113); member removal's hook clears PM's rows naming the member. As a service, PM would call the identity service's member lookup, and the removal would send PM an event."
+      "reason": "Whether a person a PM write names is an ACTIVE member, read FOR KEY SHARE so a member's removal waits for the write and is then refused (PmMemberRepository.lockActiveUserIds, Islestone's issue #113); the pickers' roster of ACTIVE members holding a module role (GET /pm/members); member removal's hook clears PM's rows naming the member. As a service, PM would call the identity service's member lookup and roster, and the removal would send PM an event."
     },
     "TenantModuleRole": {
       "kinds": [
         "read"
       ],
       "reason": "A member's role in the PM module, read beside their membership to decide whether a write may name them (PmMemberRepository). As a service, the module role would come with the identity service's member lookup."
+    },
+    "TenantNotificationSettings": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The workspace's ceiling over each person's own choices: its emails on or off, and the bells it mutes (src/app-layer/notifications/pm/deliveries.ts, A12e). Read in the writer's transaction, once a batch. As a service, PM would ask the notification service what the workspace allows."
+    },
+    "User": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The names of the people behind Time totals' groups (TimeEntryRepository.peopleOf, A20b), those who left the workspace included: at most the 2,000 ids of an answer, only of people with time recorded in this workspace, and only the name. As a service, PM would ask the identity service for names by id."
     }
   }
 }

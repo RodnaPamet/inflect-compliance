@@ -116,16 +116,16 @@ describe('tenant API context', () => {
 describe('tenant page context (the tenant layout)', () => {
     it('refuses another tenant to a session opened by SSO', async () => {
         await expect(
-            getTenantServerContext({ tenantSlug: 'alpha', userId: 'user-1', ssoTenantId: 'tenant-b', signInMethod: 'sso', entraGateDeniedTenantIds: null }),
+            getTenantServerContext({ tenantSlug: 'alpha', userId: 'user-1', ssoTenantId: 'tenant-b', signInMethod: 'sso', entraGateDeniedTenantIds: null, mfa: {}, pathname: null }),
         ).rejects.toMatchObject({ status: 403 });
     });
 
     it('admits the SSO tenant, and any tenant to a session not opened by SSO', async () => {
         await expect(
-            getTenantServerContext({ tenantSlug: 'beta', userId: 'user-1', ssoTenantId: 'tenant-b', signInMethod: 'sso', entraGateDeniedTenantIds: null }),
+            getTenantServerContext({ tenantSlug: 'beta', userId: 'user-1', ssoTenantId: 'tenant-b', signInMethod: 'sso', entraGateDeniedTenantIds: null, mfa: {}, pathname: null }),
         ).resolves.toMatchObject({ tenant: { id: 'tenant-b' } });
         await expect(
-            getTenantServerContext({ tenantSlug: 'alpha', userId: 'user-1', ssoTenantId: null, signInMethod: 'credentials', entraGateDeniedTenantIds: null }),
+            getTenantServerContext({ tenantSlug: 'alpha', userId: 'user-1', ssoTenantId: null, signInMethod: 'credentials', entraGateDeniedTenantIds: null, mfa: {}, pathname: null }),
         ).resolves.toMatchObject({ tenant: { id: 'tenant-a' } });
     });
 });
@@ -135,7 +135,7 @@ describe('organization context', () => {
         session('tenant-b');
         await expect(getOrgCtx({ orgSlug: 'omega' })).rejects.toMatchObject({ status: 404 });
         await expect(
-            getOrgServerContext({ orgSlug: 'omega', userId: 'user-1', ssoTenantId: 'tenant-b' }),
+            getOrgServerContext({ orgSlug: 'omega', userId: 'user-1', ssoTenantId: 'tenant-b', mfa: {} }),
         ).rejects.toThrow('Organization not found or access not permitted');
     });
 
@@ -143,7 +143,7 @@ describe('organization context', () => {
         session(null);
         await expect(getOrgCtx({ orgSlug: 'omega' })).resolves.toMatchObject({ organizationId: 'org-o' });
         await expect(
-            getOrgServerContext({ orgSlug: 'omega', userId: 'user-1', ssoTenantId: null }),
+            getOrgServerContext({ orgSlug: 'omega', userId: 'user-1', ssoTenantId: null, mfa: {} }),
         ).resolves.toMatchObject({ organization: { id: 'org-o' } });
     });
 });

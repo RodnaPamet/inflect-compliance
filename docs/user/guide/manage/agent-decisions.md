@@ -52,6 +52,9 @@ The newest 100 entries that match the filters, newest first. When there are more
 - **What the output guard found**, when it checked the answer: **{{ui:agents.decisions.guard.CLEAN}}**, **{{ui:agents.decisions.guard.FLAGGED}}**, **{{ui:agents.decisions.guard.QUARANTINED}}** or **{{ui:agents.decisions.guard.MALICIOUS}}**.
 - **When** the call was made.
 - **A short summary** of the answer, when one was recorded. It is a bounded, cleaned summary, not the full model output. For an outside tool call it says **{{ui:agents.decisions.toolSummary.done}}** or **{{ui:agents.decisions.toolSummary.failed}}**.
+
+  Some records belong to one person: a private customer record is its owner's alone, and so are a person's own mail and files. When an answer was written after reading records of that kind, only the person it was written for sees its summary. Everybody else sees: *{{ui:agents.decisions.summaryWithheld}}* The rest of the entry stays visible.
+
 - **Links**: to the run that made the call (**{{ui:agents.decisions.reviewRun}}** while it waits for review, **{{ui:agents.decisions.openRun}}** after), to the proposal queue for a proposal, and to the agent by name, with **{{ui:agents.decisions.onlyThisAgent}}** beside it.
 - **Tokens in and out**, and how long the call took, when they were reported.
 - **A fingerprint** of the input: the first characters of a code computed from what the model was sent. The content itself is never stored here.

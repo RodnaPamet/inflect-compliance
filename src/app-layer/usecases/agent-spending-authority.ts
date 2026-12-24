@@ -69,6 +69,7 @@ import {
     SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
     SPENDING_RAILS,
     SpendingEnvelopeSchema,
+    spendingWidenedRefOf,
     wideningsOf,
     type SpendingAuthorityRefusal,
     type SpendingEnvelopeInput,
@@ -83,6 +84,7 @@ import { TaskRepository } from '../repositories/TaskRepository';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { logEvent } from '../events/audit';
 import { buildTenantSystemJobContext } from '../context-system';
+import { closeSigningDirectoryFindingAfterWithdrawalInTx } from './agent-signing-directory';
 import { createTask } from './task';
 import type { RequestContext } from '../types';
 
@@ -249,9 +251,6 @@ async function findRow(db: PrismaTx, ctx: RequestContext, agentId: string, rail:
     });
 }
 
-/** The widened-on-active finding's key: one per agent and rail. */
-const widenedFindingRef = (agentId: string, rail: AgentSpendingRail) => `${agentId}:${rail}`;
-
 /**
  * The HIGH finding a declaration on an ACTIVE agent raises (1.3): the agent is
  * in service with an envelope nobody else has reviewed. Opened, or reopened if
@@ -269,7 +268,7 @@ async function raiseWidenedOnActiveFinding(
         where: {
             tenantId: ctx.tenantId,
             sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-            sourceRef: widenedFindingRef(agent.id, rail),
+            sourceRef: spendingWidenedRefOf(agent.id, rail),
             deletedAt: null,
         },
         select: { id: true, status: true },
@@ -309,7 +308,7 @@ async function raiseWidenedOnActiveFinding(
         ),
         status: 'OPEN',
         sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-        sourceRef: widenedFindingRef(agent.id, rail),
+        sourceRef: spendingWidenedRefOf(agent.id, rail),
     });
     await logEvent(db, ctx, {
         action: 'SPENDING_AUTHORITY_FINDING_RAISED',
@@ -347,7 +346,7 @@ async function closeWidenedOnActiveFinding(
         where: {
             tenantId: ctx.tenantId,
             sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-            sourceRef: widenedFindingRef(envelope.agentId, envelope.rail),
+            sourceRef: spendingWidenedRefOf(envelope.agentId, envelope.rail),
             status: { not: 'CLOSED' },
             deletedAt: null,
         },
@@ -674,6 +673,9 @@ export async function withdrawAgentSpendingAuthority(
         // Withdrawal ends the authority, reviewed or not, so it ends the
         // finding about unreviewed authority too.
         await closeWidenedOnActiveFinding(db, ctx, row, 'Closed: the spending authority was withdrawn');
+        // And the one about its signing key directory, when it was the last
+        // live envelope (2.4).
+        await closeSigningDirectoryFindingAfterWithdrawalInTx(db, ctx, agentId, new Date());
         return toView(row);
     });
 }
@@ -768,6 +770,7 @@ export async function withdrawSpendingAuthorityForRecertificationInTx(
             prior,
             `Closed: the spending authority was withdrawn by access review ${req.accessReviewId}`,
         );
+        await closeSigningDirectoryFindingAfterWithdrawalInTx(db, ctx, req.agentId, now);
         executionResult = 'ENVELOPE_WITHDRAWN';
     }
 

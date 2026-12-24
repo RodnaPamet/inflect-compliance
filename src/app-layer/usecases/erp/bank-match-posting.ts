@@ -30,7 +30,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
@@ -50,7 +50,7 @@ import { matchView, paidObligation, readBankMatch, type ErpBankMatchRow } from '
 import { settleInstructionsInTx, unsettleInstructionsInTx } from './payment-settlement';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
-function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

@@ -24,7 +24,9 @@
  * intent goes back to its effective reference, or to handed off), with a
  * closed reason (`OTHER` needs a note). Confirming a number another intent's
  * reference from the same issuer still holds is refused: settle that one
- * first. Every act names the version read (409 `CRM_STALE_VERSION`) and a
+ * first; so is replacing an invoice issued through an accounting connection.
+ * ERP's own invoice for the request (`invoice-issued.ts`) waits here too when
+ * the entry was already taken. Every act names the version read (409 `CRM_STALE_VERSION`) and a
  * workspace-unique command id (the same command again answers `replayed`).
  * Everything here is a finance reviewer's: a person holding
  * `crm.finance_review`, never a key.
@@ -63,10 +65,10 @@ export const CRM_INVOICE_LINK_NOTE_MAX = 2000;
 const SOURCE_TIME_SKEW_MS = 5 * 60 * 1000;
 
 /** Why a recorded reference waits in review. A CHECK holds the same list. */
-export const CRM_INVOICE_REVIEW_REASONS = ['REFERENCE_DIFFERS', 'REFERENCE_ON_ANOTHER_INTENT'] as const;
+export const CRM_INVOICE_REVIEW_REASONS = ['REFERENCE_DIFFERS', 'REFERENCE_ON_ANOTHER_INTENT', 'ISSUED_BY_ERP'] as const;
 export type CrmInvoiceReviewReason = (typeof CRM_INVOICE_REVIEW_REASONS)[number];
-/** Why a reference in review is confirmed: the earlier one was wrong, or the two intents really have distinct invoices. */
-export const CRM_INVOICE_CONFIRM_REASONS = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'OTHER'] as const;
+/** Why a reference in review is confirmed: the earlier one was wrong, the two intents really have distinct invoices, or ERP's invoice is the one. */
+export const CRM_INVOICE_CONFIRM_REASONS = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ERP_INVOICE_STANDS', 'OTHER'] as const;
 export type CrmInvoiceConfirmReason = (typeof CRM_INVOICE_CONFIRM_REASONS)[number];
 /** Why a reference in review is dismissed. */
 export const CRM_INVOICE_DISMISS_REASONS = ['ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
@@ -78,6 +80,7 @@ export type CrmInvoiceReviewDecision = (typeof CRM_INVOICE_REVIEW_DECISIONS)[num
 const CONFIRM_FITS: Record<CrmInvoiceReviewReason, CrmInvoiceConfirmReason> = {
     REFERENCE_DIFFERS: 'PRIOR_REFERENCE_WRONG',
     REFERENCE_ON_ANOTHER_INTENT: 'DISTINCT_INVOICES',
+    ISSUED_BY_ERP: 'ERP_INVOICE_STANDS',
 };
 
 export interface RecordCrmInvoiceReferenceInput {
@@ -263,6 +266,9 @@ export async function recordCrmInvoiceReference(
             throw new ConflictError('This entry is issued through an accounting connection: reconcile its attempt instead.', {
                 reason: 'CRM_INVOICE_ISSUER_CONNECTION',
             });
+        }
+        if (intent.issuer === 'ERP') {
+            throw new ConflictError('ERP issued this entry’s invoice: its number comes from ERP.', { reason: 'CRM_INVOICE_ISSUER_ERP' });
         }
         if (intent.version !== expectedVersion || !CRM_INVOICE_REFERENCE_FROM.includes(intent.status)) {
             throw staleOrState(intent, expectedVersion, 'An invoice is named only for a handed-off or linked entry.');
@@ -473,6 +479,13 @@ export async function decideCrmInvoiceReview(
                 throw new ConflictError('Another entry still names this invoice from the same issuer: settle that one first.', {
                     reason: 'CRM_INVOICE_REFERENCE_TAKEN',
                     conflictingIntentId: taken.intentId,
+                });
+            }
+            if (current?.linkSource === 'PROVIDER') {
+                // The book's invoice exists and stays linked (trigger): two real
+                // invoices are settled by cancelling one, not by renaming.
+                throw new ConflictError('This entry’s invoice was issued through an accounting connection and stays: dismiss the other one.', {
+                    reason: 'CRM_INVOICE_ISSUER_CONNECTION',
                 });
             }
             if (current) {

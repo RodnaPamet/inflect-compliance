@@ -50,7 +50,7 @@ jest.mock('@/app-layer/usecases/finding', () => ({
         return f;
     }),
 }));
-jest.mock('@/app-layer/usecases/task', () => ({ createTask: jest.fn(async () => ({ id: 't1' })) }));
+jest.mock('@/app-layer/usecases/task', () => ({ createSourceRemediationTask: jest.fn(async () => ({ id: 't1' })) }));
 
 import { materializeNis2Gaps } from '@/app-layer/usecases/nis2-readiness';
 import { makeRequestContext } from '../helpers/make-context';

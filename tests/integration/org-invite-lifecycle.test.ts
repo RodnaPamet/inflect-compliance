@@ -12,6 +12,7 @@
  */
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { inviteTokenOf } from '../helpers/invite-link';
 import type { PrismaClient } from '@prisma/client';
 import {
     createOrgInviteToken,
@@ -20,6 +21,7 @@ import {
     revokeOrgInvite,
 } from '@/app-layer/usecases/org-invites';
 import type { OrgContext } from '@/app-layer/types';
+import { mintInviteToken } from '@/lib/auth/invite-token';
 import { hashForLookup } from '@/lib/security/encryption';
 import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { listOrgAudit } from '@/app-layer/usecases/org-audit';
@@ -151,17 +153,18 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
 
     it('previewOrgInviteByToken returns null for expired tokens (anti-enumeration)', async () => {
         const expiredEmail = `expired-${Date.now()}@org-invite-test.local`;
+        const { token, tokenHash } = mintInviteToken();
         await prisma.orgInvite.create({
             data: {
                 organizationId,
                 email: expiredEmail,
                 role: 'ORG_READER',
-                token: `expired-token-${Date.now()}`,
+                tokenHash,
                 invitedById: inviterId,
                 expiresAt: new Date(Date.now() - 1000), // already expired
             },
         });
-        const out = await previewOrgInviteByToken(`expired-token-${Date.now()}`, null);
+        const out = await previewOrgInviteByToken(token, null);
         // Either way, null — same response shape as "not found".
         expect(out).toBeNull();
     });
@@ -177,7 +180,7 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
         });
 
         const first = await redeemOrgInvite({
-            token: fresh.invite.token,
+            token: inviteTokenOf(fresh.url),
             userId: inviteeUserId,
             userEmail: inviteeEmail,
         });
@@ -185,7 +188,7 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
 
         await expect(
             redeemOrgInvite({
-                token: fresh.invite.token,
+                token: inviteTokenOf(fresh.url),
                 userId: inviteeUserId,
                 userEmail: inviteeEmail,
             }),
@@ -204,7 +207,7 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
 
         await expect(
             redeemOrgInvite({
-                token: inv.invite.token,
+                token: inviteTokenOf(inv.url),
                 userId: inviteeUserId,
                 userEmail: 'wrong-email@example.com',
             }),
@@ -212,7 +215,7 @@ describeFn('Epic D — org invite lifecycle (integration)', () => {
 
         // Burnt: subsequent legitimate redemption fails.
         const after = await prisma.orgInvite.findUnique({
-            where: { token: inv.invite.token },
+            where: { id: inv.invite.id },
         });
         expect(after?.acceptedAt).not.toBeNull();
     });

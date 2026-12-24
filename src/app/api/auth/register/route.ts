@@ -256,6 +256,7 @@ async function handleRegister(
                     // createTenantWithOwner (the platform-admin path) has always
                     // made this member an OWNER; this path had drifted.
                     role: 'OWNER',
+                    acceptedAt: new Date(),
                 },
             });
             return { tenant, user, membership };

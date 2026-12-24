@@ -31,7 +31,12 @@ export const CRM_INVOICE_ATTEMPT_STATES = [
 ] as const;
 export type CrmInvoiceAttemptStateValue = (typeof CRM_INVOICE_ATTEMPT_STATES)[number];
 
-/** Why an attempt settled REFUSED, NOT_SENT or UNKNOWN. A CHECK holds the shape (upper case and underscores). */
+/**
+ * Why an attempt settled REFUSED, NOT_SENT or UNKNOWN. A CHECK holds the shape
+ * (upper case and underscores). RECOVERED_FROM_BOOK is the one an ACCEPTED
+ * attempt carries: a restore lost it, and finance recorded it again from the
+ * invoice the book holds under its tag.
+ */
 export const CRM_INVOICE_ATTEMPT_OUTCOMES = [
     'NOT_REACHABLE',
     'INVALID_REQUEST',
@@ -49,8 +54,14 @@ export const CRM_INVOICE_ATTEMPT_OUTCOMES = [
     'AMOUNT_MISMATCH',
     'NO_ANSWER',
     'INVOICE_ALREADY_LINKED',
+    'RECOVERED_FROM_BOOK',
 ] as const;
 export type CrmInvoiceAttemptOutcome = (typeof CRM_INVOICE_ATTEMPT_OUTCOMES)[number];
+
+/** What the tag of every attempt starts with, in the book's records. */
+export const CRM_INVOICE_ATTEMPT_TAG_PREFIX = 'inflect:';
+/** A tag as an attempt stores it (the CHECK `CrmInvoiceAttempt_shape`). */
+export const CRM_INVOICE_ATTEMPT_TAG = /^inflect:[a-z0-9]{8,40}$/;
 
 /** How a reconciliation linked an unknown attempt: the book's invoice carries the attempt's tag, or finance matched it. */
 export const CRM_INVOICE_RESOLVE_LINK_REASONS = ['TAGGED_IN_BOOK', 'MATCHED_IN_BOOK'] as const;

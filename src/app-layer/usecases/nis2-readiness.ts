@@ -37,7 +37,7 @@ import { assertCanViewPack } from '../policies/audit-readiness.policies';
 import { Nis2GapAssessmentRepository } from '../repositories/Nis2GapAssessmentRepository';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { createFinding, updateFinding } from './finding';
-import { createTask } from './task';
+import { createSourceRemediationTask } from './task';
 
 export const NIS2_SOURCE_KIND = 'NIS2_SELF_ASSESSMENT';
 /** Distinct from the 'NIS2' framework key so self-assessment snapshots
@@ -372,7 +372,7 @@ export async function materializeNis2Gaps(
         if (createTasks) {
             const dueDays = TIME_TO_FIX_DUE_DAYS[g.timeToFix] ?? 30;
             const dueAt = new Date(Date.now() + dueDays * 24 * 60 * 60 * 1000).toISOString();
-            await createTask(ctx, {
+            await createSourceRemediationTask(ctx, {
                 title: `Remediate: ${plain}`,
                 type: 'CONTROL_GAP',
                 severity: g.criticality,

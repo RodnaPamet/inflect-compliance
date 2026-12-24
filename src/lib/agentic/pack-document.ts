@@ -61,8 +61,11 @@ import {
     AUTONOMY_REQUIRED_BY_CAPABILITY,
     type McpCapabilityClass,
 } from './autonomy-ceiling';
+import { paymentDiscoveryReasonClauses, type PaymentDiscoveryBasis } from './payment-discovery-basis';
 import type { Measure, MeasureBasis } from './report-measures';
 import type { MetricDefinition } from './report-definitions';
+import { SPENDING_RAILS, type SpendingRail } from './spending-authority';
+import { spendingFindingSubject, spendingRailLabel, type SpendingFindingFact } from './spending-authority-evidence';
 
 /** Tenant-controlled text is stripped by the caller; this only bounds length. */
 const MAX_FIELD = 200;
@@ -113,6 +116,12 @@ const BASIS_SENTENCE: Record<MeasureBasis, string> = {
         'Internal audit has concluded no review of a sampled auditor workpaper in ' +
         'the window, so the re-performance rates have no base. This is not 100% ' +
         'agreement: an unreviewed workpaper agrees with nothing.',
+    NO_PAYMENT_DISCOVERY_SCAN:
+        'No trusted scanner reads agent code here, so nobody has looked for an agent ' +
+        'that can pay without a declared limit. This is not a count of none.',
+    PAYMENT_DISCOVERY_INCOMPLETE:
+        'No such agent was found, but a scanner meant to look fell short in the ' +
+        'window, so this is not a count of none.',
 };
 
 /**
@@ -311,6 +320,7 @@ export interface PackDocumentInput {
         incidents: Envelope;
         thirdParty: Envelope;
         workpaperReview: Envelope;
+        spendingAuthority: Envelope;
     };
     /** `requireRegisteredAgent`. FALSE turns every count into a voluntary sample. */
     enforcing: boolean;
@@ -737,6 +747,67 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
     wrLines.push('above, never counted as agreement. Each dissent queued a finding proposal.');
     section("6 — INTERNAL AUDIT'S RE-PERFORMANCE OF THE AUDITOR", pack.workpaperReview, wrLines);
 
+    // ── 7 — agents with spending authority (Agent Pay 3.2) ──────────────────
+    const spend = pack.spendingAuthority.body as {
+        envelopes: {
+            agentId: string;
+            agentName: string;
+            agentStatus: string;
+            rail: SpendingRail;
+            status: string;
+            reviewedAt: Date | null;
+            unreviewed: boolean;
+            openFindings: number;
+        }[];
+        findings: (Pick<SpendingFindingFact, 'id' | 'about' | 'rail' | 'severity' | 'status' | 'raisedAt'> & {
+            agentId: string;
+            agentName: string;
+        })[];
+        discovery: PaymentDiscoveryBasis;
+    };
+    const spendLines: string[] = [];
+    spendLines.push('A spending limit here is a declaration one person makes and another reviews. It is');
+    spendLines.push('not a limit this platform applies to a payment: the card network and the issuer');
+    spendLines.push('enforce a token\'s limits. The amounts are on each agent\'s own page.');
+    spendLines.push('');
+    for (const rail of SPENDING_RAILS) {
+        const onRail = spend.envelopes.filter((e) => e.rail === rail);
+        spendLines.push(`Rail — ${spendingRailLabel(rail)}: ${onRail.length}${onRail.length === 0 ? ' declared in the register' : ''}`);
+        for (const e of onRail.slice(0, DOCUMENT_ROW_CAP)) {
+            spendLines.push(
+                `  ${clip(e.agentName)} [${e.agentId}] — agent ${e.agentStatus} · limit ${e.status} · ` +
+                    `last review: ${iso(e.reviewedAt)}${e.unreviewed ? ' (AWAITING A SECOND PERSON)' : ''} · ` +
+                    `open findings: ${e.openFindings}`,
+            );
+        }
+        if (onRail.length > DOCUMENT_ROW_CAP) {
+            spendLines.push(`  … and ${onRail.length - DOCUMENT_ROW_CAP} more, not enumerated here.`);
+        }
+    }
+    spendLines.push('');
+    spendLines.push(`Open findings about spending: ${spend.findings.length}`);
+    for (const f of spend.findings.slice(0, DOCUMENT_ROW_CAP)) {
+        spendLines.push(
+            `  ${clip(f.agentName)} [${f.agentId}] — ${spendingFindingSubject(f)} · ` +
+                `${f.severity} · ${f.status} · raised ${f.raisedAt} (finding ${f.id})`,
+        );
+    }
+    if (spend.findings.length > DOCUMENT_ROW_CAP) {
+        spendLines.push(`  … and ${spend.findings.length - DOCUMENT_ROW_CAP} more, not enumerated here.`);
+    }
+    spendLines.push('');
+    // What every "none" above rests on. The register can only say what somebody
+    // declared, so without this line a zero would read as "no agent can pay".
+    if (spend.discovery.state === 'COMPLETE') {
+        spendLines.push('WHAT A COUNT OF NONE RESTS ON: every trusted scanner that reads agent code read it');
+        spendLines.push('in full in its latest scan of the window, and looked for payment clients.');
+    } else {
+        spendLines.push('WHAT A COUNT OF NONE RESTS ON: the register alone. Whether an agent can pay without');
+        spendLines.push(`a declared limit is ${spend.discovery.state === 'NOT_RUN' ? 'NOT ASSESSED' : 'INCOMPLETELY ASSESSED'}, because:`);
+        for (const reason of paymentDiscoveryReasonClauses(spend.discovery)) spendLines.push(`  · ${reason}`);
+    }
+    section('7 — AGENTS WITH SPENDING AUTHORITY', pack.spendingAuthority, spendLines);
+
     // ── definitions ─────────────────────────────────────────────────────────
     L.push(RULE);
     L.push('APPENDIX — WHAT EVERY FIGURE COUNTS');
@@ -755,6 +826,7 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
         pack.incidents,
         pack.thirdParty,
         pack.workpaperReview,
+        pack.spendingAuthority,
     ]) {
         for (const d of env.definitions) {
             if (seen.has(d.id)) continue;

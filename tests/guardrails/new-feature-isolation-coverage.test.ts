@@ -44,6 +44,7 @@ const ISOLATION_INTERIM: Readonly<Record<string, string>> = {
     TrustCenter: 'rls-coverage DB-backed policy triple; public read is import-isolated (trust-center-coverage).',
     TrustCenterDocument: 'rls-coverage DB-backed policy triple; public projection never selects fileRecordId.',
     TrustCenterAccessRequest: 'rls-coverage DB-backed policy triple; token hashed/single-use/expiring.',
+    TrustCenterAgentVisitDay: 'rls-coverage DB-backed policy triple; tests/integration/trust-center-agent-visits.test.ts reads it as another workspace; app_user may only SELECT.',
 };
 
 const WAVE_MODELS = [...Object.keys(ISOLATION_TESTED), ...Object.keys(ISOLATION_INTERIM)];

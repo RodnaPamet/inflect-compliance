@@ -95,6 +95,7 @@
  * workspace with no organization is LEGACY with no read.
  */
 import type { NextRequest } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { getBillingMode } from '@/lib/billing/billing-mode';
@@ -703,7 +704,10 @@ export async function tenantSlugMayReadModule(
  * fails to find the row never widens what is reachable.
  */
 export async function readTenantModulePolicy(
-    tenant: { readonly organizationId: string | null | undefined } | { readonly tenantSlug: string },
+    tenant:
+        | { readonly organizationId: string | null | undefined }
+        | { readonly tenantSlug: string }
+        | { readonly tenantId: string },
 ): Promise<ModulePolicyMode> {
     if ('organizationId' in tenant) {
         if (!tenant.organizationId) return 'LEGACY';
@@ -714,7 +718,7 @@ export async function readTenantModulePolicy(
         return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
     }
     const row = await prisma.tenant.findUnique({
-        where: { slug: tenant.tenantSlug },
+        where: 'tenantSlug' in tenant ? { slug: tenant.tenantSlug } : { id: tenant.tenantId },
         select: { organizationId: true, organization: { select: { modulePolicy: true } } },
     });
     if (!row?.organizationId) return 'LEGACY';
@@ -818,3 +822,41 @@ export async function assertTenantHoldsModule(
     });
     if (!row || row.deletedAt || !(await tenantMayReadModule(row, module))) throw refuse();
 }
+
+/** At most this many workspaces a module's nightly jobs are enqueued for in one pass. */
+export const MODULE_WORKSPACES_TAKE = 5000;
+
+/**
+ * The live workspaces that hold `module` now, ids in order (Islestone module
+ * A2d): the organizations with a live grant, their live workspaces, then each
+ * workspace's own answer (the release flag and its opt-out). No read at all
+ * while the release flag names no workspace. Bounded; a pass past the bound
+ * reports `truncated`, never a silent cut.
+ */
+export async function listWorkspacesHoldingModule(module: GrantedModuleId): Promise<{ tenantIds: string[]; truncated: boolean }> {
+    if (!moduleNamesAnyWorkspace(module)) return { tenantIds: [], truncated: false };
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { module, revokedAt: null },
+        select: { organizationId: true },
+        take: MODULE_WORKSPACES_TAKE,
+    });
+    if (grants.length === 0) return { tenantIds: [], truncated: false };
+    const rows = await prisma.tenant.findMany({
+        where: { organizationId: { in: grants.map((g) => g.organizationId) }, deletedAt: null },
+        orderBy: { id: 'asc' },
+        take: MODULE_WORKSPACES_TAKE + 1,
+        select: { id: true },
+    });
+    const truncated = rows.length > MODULE_WORKSPACES_TAKE;
+    const held = await readHeldModulesByTenantIds(rows.slice(0, MODULE_WORKSPACES_TAKE).map((r) => r.id));
+    return { tenantIds: [...held].filter(([, modules]) => modules.includes(module)).map(([id]) => id).sort(), truncated };
+}
+
+/**
+ * The workspaces a scheduled GRC job covers: every one but those whose
+ * organization is in EXPLICIT mode. Spread into a `Tenant` where, or used as
+ * the `tenant` relation's.
+ */
+export const COMPLIANCE_WORKSPACE_WHERE = {
+    OR: [{ organizationId: null }, { organization: { modulePolicy: 'LEGACY' } }],
+} satisfies Prisma.TenantWhereInput;

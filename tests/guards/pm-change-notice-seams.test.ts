@@ -71,6 +71,9 @@ const NOTICED = {
     workItemRelation: 'WorkItemRelation',
     workItemLabel: 'WorkItemLabel',
     project: 'Project',
+    customFieldValue: 'CustomFieldValue',
+    savedView: 'SavedView',
+    page: 'Page',
 } as const;
 
 const WRITE_VERBS = /^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/;
@@ -79,7 +82,21 @@ const SQL_WRITE = new RegExp(`\\b(UPDATE|INSERT\\s+INTO|DELETE\\s+FROM)\\s+"?pm"
 /** `file#function` → why it writes a noticed table without a notice. */
 const EXEMPT: Record<string, string> = {
     'src/app-layer/repositories/pm/WorkItemRepository.ts#rewriteSortKey':
-        "a restore's new place for a row whose kept place a live row took: the restore's own `restoreDeletion` records an upsert notice for every row of the group in the same transaction",
+        "a restore's new place for a row whose kept place a live row took (the restore's own `restoreDeletion` records an upsert notice for every row of the group in the same transaction), and the nightly rebalance's rewrite, which keeps every row's order, so no view shows anything different",
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDelete':
+        'the nightly purge of items deleted more than 30 days ago: no live view shows them, and the Deleted view reads its list again on its next notice or focus',
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDeleteProject':
+        'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#tombstoneProject':
+        'the same purge leaving a tombstone of a deleted project that time entries name (Islestone decision 281): no live view shows it',
+    'src/app-layer/repositories/pm/PageRepository.ts#purge':
+        'the nightly purge of pages deleted more than 30 days ago (A24): no live view shows them, and the Deleted list reads its tree again on its next notice or focus',
+    'src/app-layer/repositories/pm/PageContentRepository.ts#store':
+        "a page's content and `contentUpdatedAt` (A25): the editor's own document carries the change to everyone in it, and the `page` kind names deletes, moves and scope changes only",
+    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearPersonValues':
+        "a member's removal clearing the person values naming them (A5a), in Platform's transaction, which binds no PM collector; as for `unassignAll`, the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
+    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearWaitingOnAll':
+        "a member's removal clearing the items that wait on them (A10a), in the same transaction and for the same reason as `unassignAll`",
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#unassignAll':
         "a member's removal, in Platform's transaction, which binds no PM collector; the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
 };

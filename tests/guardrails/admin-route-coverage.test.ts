@@ -271,6 +271,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/[agentId]/spending-authority/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Where an agent publishes its signing keys (Agent Pay 2.4): the inventory
+    // read reads it; recording, checking and clearing take the register's key.
+    'admin/agents/[agentId]/signing-directory/route.ts',
     // Which agent answers on Ask (#4629) — the register's key,
     // `admin.agent_registry` (owner decision, 2026-10-30): designating the
     // agent that reads the workspace for every person who asks is register
@@ -290,6 +293,9 @@ const ADMIN_ONLY_ROUTES = [
     // Canvas 3.2 (2026-12-10): where the flow's boxes sit, read and saved
     // under the same register key; a layout, never a version.
     'admin/agents/[agentId]/profile/flow-layout/route.ts',
+    // Agent personas, Step 3 (2026-12-21): the personas an agent could adopt, and
+    // adopting one as its first profile version, under the same register key.
+    'admin/agents/[agentId]/profile/personas/route.ts',
     // The versioned runtime policy card (Agentic 5) — its own key,
     // `admin.agent_policy_card`, and the WIDEST of the three: a card declares
     // the permitted tools, the data rung, the autonomy rung and both action
@@ -354,6 +360,10 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
+    // agent_memory.manage.
+    'admin/agents/[agentId]/memories/starting-facts/route.ts',
+    'admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // Filing that pack into the evidence library (#2467). The SAME
     // `admin/agents` subtree rule gates it — the rules are path-only, so they
     // cover this POST exactly as they cover the GET above. Listed separately

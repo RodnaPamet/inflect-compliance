@@ -39,7 +39,9 @@ import {
     updateCrmAccount,
     verifyCrmIdentifier,
 } from '@/app-layer/usecases/crm/accounts';
-import { createCrmPerson, getCrmPerson, listCrmPeople } from '@/app-layer/usecases/crm/people';
+import { createCrmPerson, getCrmPerson, listCrmPeople, updateCrmPerson } from '@/app-layer/usecases/crm/people';
+import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
+import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
 import { addCrmNote, listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -123,6 +125,11 @@ afterAll(async () => {
     else process.env.MODULE_PREVIEW_CRM_TENANTS = saved;
     const inTenants = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
+    await prisma.moduleOutboxEvent.deleteMany(inTenants);
+    await prisma.crmStageChange.deleteMany(inTenants);
+    await prisma.crmDeal.deleteMany(inTenants);
+    await prisma.crmStage.deleteMany(inTenants);
+    await prisma.crmPipeline.deleteMany(inTenants);
     await prisma.crmTimelineEvent.deleteMany(inTenants);
     await prisma.crmLead.deleteMany(inTenants);
     await prisma.crmAccountPerson.deleteMany(inTenants);
@@ -320,6 +327,96 @@ describe('private records', () => {
         const refusal = await convertCrmLead(seller2, lead.id, { version: lead.version }).catch((e) => e);
         expect(refusal.details).toEqual({ reason: 'CRM_VERIFIED_ACCOUNT_EXISTS' });
         expect((await suggestCrmLeadMatches(seller2, lead.id)).accounts).toEqual([]);
+    });
+});
+
+describe('who sees a team record, and who owns it', () => {
+    const denials = (entityId: string) =>
+        prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED', entityId } });
+
+    it('is decided by its owner or a sales manager, never by another seller; everybody keeps editing the rest', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const seller2 = await ctxOf(T1, user.seller2);
+        const account = await createCrmAccount(seller1, { name: 'Shared Harbour Ltd' });
+        const person = await createCrmPerson(seller1, { fullName: 'Shared Contact' });
+
+        for (const change of [
+            { visibility: 'PRIVATE' as const, ownerUserId: user.seller2 },
+            { ownerUserId: user.seller2 },
+            { ownerUserId: null },
+        ]) {
+            await expect(updateCrmAccount(seller2, account.id, { version: account.version, ...change })).rejects.toMatchObject({
+                status: 403,
+                details: { reason: 'CRM_RECORD_NOT_YOURS' },
+            });
+            await expect(updateCrmPerson(seller2, person.id, { version: person.version, ...change })).rejects.toMatchObject({
+                status: 403,
+                details: { reason: 'CRM_RECORD_NOT_YOURS' },
+            });
+        }
+        expect(await denials(account.id)).toBe(3);
+        expect(await denials(person.id)).toBe(3);
+        expect(await getCrmAccount(seller1, account.id)).toMatchObject({ visibility: 'TEAM', ownerUserId: user.seller1, version: account.version });
+        expect(await getCrmPerson(seller1, person.id)).toMatchObject({ visibility: 'TEAM', ownerUserId: user.seller1, version: person.version });
+
+        // A colleague still edits a team record, also when the form repeats its visibility and owner.
+        const renamed = await updateCrmAccount(seller2, account.id, {
+            version: account.version,
+            name: 'Shared Harbour EOOD',
+            visibility: 'TEAM',
+            ownerUserId: user.seller1,
+        });
+        expect(renamed).toMatchObject({ name: 'Shared Harbour EOOD', ownerUserId: user.seller1 });
+
+        // The owner makes it private, and the team's again.
+        const hidden = await updateCrmAccount(seller1, account.id, { version: renamed.version, visibility: 'PRIVATE' });
+        expect(hidden).toMatchObject({ visibility: 'PRIVATE', ownerUserId: user.seller1 });
+        const shared = await updateCrmAccount(seller1, account.id, { version: hidden.version, visibility: 'TEAM' });
+
+        // A sales manager gives it to somebody else.
+        const manager = await ctxOf(T1, user.owner);
+        const given = await updateCrmAccount(manager, account.id, { version: shared.version, ownerUserId: user.seller2 });
+        expect(given.ownerUserId).toBe(user.seller2);
+        const givenPerson = await updateCrmPerson(manager, person.id, { version: person.version, ownerUserId: user.seller2 });
+        expect(givenPerson.ownerUserId).toBe(user.seller2);
+    });
+
+    it('a record nobody owns is given by a sales manager, not claimed', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        const manager = await ctxOf(T1, user.owner);
+        const account = await createCrmAccount(manager, { name: 'Orphaned Works Ltd' });
+        await prisma.crmAccount.update({ where: { id: account.id }, data: { ownerUserId: null } });
+        await expect(
+            updateCrmAccount(seller2, account.id, { version: account.version, visibility: 'PRIVATE' }),
+        ).rejects.toMatchObject({ details: { reason: 'CRM_RECORD_NOT_YOURS' } });
+        await expect(
+            updateCrmAccount(seller2, account.id, { version: account.version, ownerUserId: user.seller2 }),
+        ).rejects.toMatchObject({ details: { reason: 'CRM_RECORD_NOT_YOURS' } });
+        const given = await updateCrmAccount(manager, account.id, { version: account.version, ownerUserId: user.seller2 });
+        expect(given.ownerUserId).toBe(user.seller2);
+    });
+
+    it('an account a colleague has an open deal at stays the team’s, whoever asks', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const seller2 = await ctxOf(T1, user.seller2);
+        const account = await createCrmAccount(seller1, { name: 'Two Sellers Ltd' });
+        await createCrmDeal(seller1, { accountId: account.id, title: 'Mine', amount: '100.00' });
+        const { deal: theirs } = await createCrmDeal(seller2, { accountId: account.id, title: 'Theirs', amount: '100.00' });
+        await expect(
+            updateCrmAccount(seller1, account.id, { version: account.version, visibility: 'PRIVATE' }),
+        ).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_ACCOUNT_HAS_OTHERS_DEALS' } });
+        expect((await getCrmAccount(seller2, account.id)).visibility).toBe('TEAM');
+
+        // Closed, it holds nobody's open work; the owner's own open deal never did.
+        const lost = await prisma.crmStage.findFirstOrThrow({ where: { tenantId: T1, kind: 'LOST', pipelineId: theirs.pipelineId } });
+        await moveCrmDeal(seller2, theirs.id, {
+            toStageId: lost.id,
+            expectedVersion: theirs.version,
+            commandId: randomUUID(),
+            lostReason: 'PRICE',
+        });
+        const hidden = await updateCrmAccount(seller1, account.id, { version: account.version, visibility: 'PRIVATE' });
+        expect(hidden.visibility).toBe('PRIVATE');
     });
 });
 

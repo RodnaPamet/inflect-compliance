@@ -67,16 +67,11 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
-
-            - name: Log in to GHCR
-              uses: docker/login-action@v4
-              with:
-                  registry: ${{ env.REGISTRY }}
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             # The FDW shared library is ~800 MB per provider, so the runner's
             # disk is the binding constraint. Reported rather than assumed:
@@ -88,7 +83,7 @@ jobs:
             # `ghcr.io/...` ref lets a typo scan an image pulled FROM the
             # registry instead of the one just built.
             - name: Build the collector image (load locally, NO push)
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: deploy/collector
                   file: deploy/collector/Dockerfile
@@ -111,7 +106,7 @@ jobs:
             # The same gate as every other image in this repository:
             # CRITICAL,HIGH, blocking, fixed vulnerabilities only.
             - name: "Gate: Trivy scan of the collector image (critical+high)"
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: inflect-collector:publish-${{ matrix.provider }}-${{ github.sha }}
                   format: "table"
@@ -121,6 +116,17 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "20m"
+                  cache: "false" # the default restores the Trivy binary itself
+
+            # After the scan, not before: the build and the smoke test run the
+            # image's own packages, so the runner is not signed in to the
+            # registry while they do.
+            - name: Log in to GHCR
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
             # second build. The tag names the provider, the FDW release, the
@@ -154,6 +160,10 @@ jobs:
                   echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
             - name: Report the digest to pin
+              env:
+                  FDW: ${{ steps.push.outputs.fdw }}
+                  TAG: ${{ steps.push.outputs.tag }}
+                  DIGEST: ${{ steps.push.outputs.digest }}
               run: |
                   {
                     echo "### collector image published — ${{ matrix.provider }}"
@@ -162,14 +172,14 @@ jobs:
                     echo '| --- | --- |'
                     echo "| commit | \`${GITHUB_SHA}\` |"
                     echo "| provider | \`${{ matrix.provider }}\` |"
-                    echo "| FDW release | \`${{ steps.push.outputs.fdw }}\` |"
-                    echo "| tag | \`${{ steps.push.outputs.tag }}\` |"
-                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo "| FDW release | \`${FDW}\` |"
+                    echo "| tag | \`${TAG}\` |"
+                    echo "| digest | \`${DIGEST}\` |"
                     echo
                     echo 'Pin it for the sandbox template in a pull request:'
                     echo
                     echo '```'
-                    echo "    ${REGISTRY}/${IMAGE_NAME}@${{ steps.push.outputs.digest }}"
+                    echo "    ${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
                     echo '```'
                     echo
                     echo 'Nothing is deployed by this workflow, and no sandbox uses it'

@@ -51,7 +51,7 @@ const COVERED_FILES = [
     'src/app/planted/new-page/page.tsx',
 ];
 
-type Resolved = { severity: unknown; projectService: unknown };
+type Resolved = { severity: unknown; project: unknown };
 
 function resolveConfigs(files: readonly string[]): Record<string, Resolved> {
     const program = `
@@ -65,7 +65,7 @@ function resolveConfigs(files: readonly string[]): Record<string, Resolved> {
                 const rule = (c.rules || {})[${JSON.stringify(RULE)}];
                 out[f] = {
                     severity: Array.isArray(rule) ? rule[0] : rule === undefined ? null : rule,
-                    projectService: ((c.languageOptions || {}).parserOptions || {}).projectService ?? null,
+                    project: ((c.languageOptions || {}).parserOptions || {}).project ?? null,
                 };
             });
             process.stdout.write(JSON.stringify(out));
@@ -87,6 +87,6 @@ describe('no-floating-promises is an error across src/ (#4579, #4585)', () => {
 
     it.each(COVERED_FILES)('%s: the rule is an error, with a TypeScript program', (file) => {
         // ESLint normalises severities to 0/1/2 in a resolved config.
-        expect(resolved[file]).toEqual({ severity: 2, projectService: true });
+        expect(resolved[file]).toEqual({ severity: 2, project: './tsconfig.lint.json' });
     });
 });

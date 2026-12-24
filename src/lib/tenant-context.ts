@@ -162,6 +162,11 @@ export async function resolveTenantContext(
     if (memberStatus === 'REMOVED') {
         throw forbidden('You are no longer a member of this tenant.');
     }
+    // Only an ACTIVE membership opens the workspace. The two above are named
+    // for their wording; INVITED, or a status added later, is refused here.
+    if (memberStatus !== 'ACTIVE') {
+        throw forbidden('Not a member of this tenant');
+    }
 
     // Resolve permissions through the one path (`permissionsForMembership`):
     // the custom role over its base when it has one, else the built-in role;

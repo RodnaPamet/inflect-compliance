@@ -12,7 +12,7 @@ import { issueSsoHandoff, ssoHandoffResponse } from '@/lib/auth/sso-handoff';
 import { clearSsoFlow, readBoundSsoFlow } from '@/lib/auth/sso-flow';
 import { spendSsoFlowOnce } from '@/lib/auth/sso-flow-spend';
 import { sanitizeRedirectPath } from '@/lib/auth/guard';
-import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { signInBaseUrl } from '@/lib/auth/sign-in-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     const samlConfig = configResult.data;
 
     // ── Build SAML instance for validation ──
-    const baseUrl = publicBaseUrl(req);
+    const baseUrl = signInBaseUrl(req);
     const callbackUrl = `${baseUrl}/api/auth/sso/saml/callback`;
     const spIssuer = `${baseUrl}/saml/metadata/${tenant.slug}`;
 
@@ -224,10 +224,10 @@ function redirectToLogin(
     errorCode: string,
     errorMessage?: string
 ): NextResponse {
-    // publicBaseUrl, not req.nextUrl.origin: this becomes a Location
+    // signInBaseUrl, not req.nextUrl.origin: this becomes a Location
         // header, and behind the proxy the request origin is the app's
         // internal bind address — the browser cannot follow it.
-        const loginUrl = new URL('/login', publicBaseUrl(req));
+        const loginUrl = new URL('/login', signInBaseUrl(req));
     loginUrl.searchParams.set('error', errorCode);
     if (errorMessage) {
         loginUrl.searchParams.set('error_description', errorMessage);

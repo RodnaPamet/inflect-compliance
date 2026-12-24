@@ -1,10 +1,12 @@
 /**
  * The mobile E2E project's route set, its known defects and its ratchet.
  *
- * Read by `mobile-layout.spec.ts` (seeded tenant, read-only) and
+ * Read by `mobile-layout.spec.ts` (seeded tenant, read-only),
  * `mobile-layout-records.spec.ts` (the P0 pages whose records the seed lacks,
- * created in an isolated tenant). Every metric is defined ONCE, in
- * `scripts/mobile-audit/measure.ts`, which the whole-product audit uses too.
+ * created in an isolated tenant) and `mobile-audit-requests.spec.ts` (the
+ * evidence-request pages, in a client workspace of the seeded audit firm).
+ * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
+ * the whole-product audit uses too.
  *
  * Two kinds of check run on every route below, in both configurations:
  *
@@ -78,6 +80,23 @@ export const RECORD_ROUTES: readonly FixedRoute[] = [
     { route: `${T}/controls/[controlId]/tests/[planId]`, covers: 'P0 #4 test-plan detail (control route)' },
     { route: `${T}/tests/plans/[planId]`, covers: 'P0 #4 test-plan detail (tests route)' },
     { route: `${T}/audits/business-continuity/[id]`, covers: 'P0 #9 BIA detail' },
+];
+
+/**
+ * The evidence-request pages of an audit firm and its client (Infleqt Audit
+ * 4UH, #6460), over a client workspace `mobile-audit-requests.spec.ts` opens
+ * and fills with long names. `[requestId]` is one open request with a file, a
+ * link, a template, tags, a note, restrictions and a related request.
+ */
+export const AUDIT_REQUEST_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/requests`, covers: 'the grouped list, My Day, the header menu' },
+    { route: `${T}/audits/requests/new`, covers: 'the full-page form' },
+    { route: `${T}/audits/requests/[requestId]`, covers: 'the request page: facts, tabs, long file names' },
+    { route: `${T}/audits/requests/[requestId]/edit`, covers: 'the form over a filled request' },
+    { route: `${T}/audits/requests/import`, covers: 'the CSV import' },
+    { route: `${T}/client`, covers: 'the client frame, dashboard and list' },
+    { route: `${T}/client/requests/[requestId]`, covers: 'the client’s request page: upload and link forms' },
+    { route: '/org/[orgSlug]/settings', covers: 'the firm’s request fields' },
 ];
 
 /** The key a route or open state is reported under: `pattern` or `pattern#state`. */
@@ -163,6 +182,12 @@ export const SEED_BASELINE: Baseline = {
 
 /** Routes in `RECORD_ROUTES` failing each metric. */
 export const RECORDS_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `AUDIT_REQUEST_ROUTES` failing each metric. */
+export const AUDIT_REQUESTS_BASELINE: Baseline = {
     '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
     '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
 };

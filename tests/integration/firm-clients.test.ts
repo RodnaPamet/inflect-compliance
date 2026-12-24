@@ -28,7 +28,7 @@ const orgIds: Record<string, string> = {};
 const createdTenants: string[] = [];
 
 async function ctxFor(orgSlug: string, userId: string): Promise<OrgContext> {
-    const server = await getOrgServerContext({ orgSlug, userId, ssoTenantId: null });
+    const server = await getOrgServerContext({ orgSlug, userId, ssoTenantId: null, mfa: {} });
     return {
         requestId: `req-${SUITE}`,
         userId,

@@ -1,0 +1,222 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's custom fields and saved views (Islestone; module map,
+//  A5a; Islestone's sub-phase 2.4, its ADR 0002 §7 and ADR 0006 for the
+//  names), in the Postgres schema `pm` (owner decision 808).
+//
+//  Migration `20261219200000_pm_custom_fields_and_views` holds what Prisma
+//  cannot declare, each with a catalogue test
+//  (tests/integration/pm-custom-fields.test.ts): `COLLATE "C"` on both
+//  `sortKey`s, the one-column CHECK and the text cap on `CustomFieldValue`,
+//  its two partial uniques, row-level security with `module_visibility`, and
+//  the grants. The list's sorts and field filters (the priority rank, the sort
+//  indexes) are A5b's. The field sets (`WorkItemTypeField`) are A10b's:
+//  migration `20261222110100_pm_field_sets` holds its CHECKs, its two partial
+//  uniques, its row-level security and its grant
+//  (tests/integration/pm-field-sets.test.ts).
+// ─────────────────────────────────────────────────────────────────
+
+/// A typed field a project defines ("Field" in the UI). The type never
+/// changes (the value rows' composite FK holds it); a field is archived,
+/// never deleted, and an archived field keeps its values.
+model CustomField {
+  id         String          @id @default(cuid())
+  tenantId   String
+  projectId  String
+  name       String
+  type       CustomFieldType
+  /// Fractional index within the project; `COLLATE "C"` in SQL.
+  sortKey    String
+  archivedAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  tenant  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project             @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  options CustomFieldOption[]
+  values  CustomFieldValue[]
+  /// A10b: the types that require this field or hide it.
+  typeFields WorkItemTypeField[]
+
+  @@unique([id, tenantId])
+  /// Target of the field rule's composite FK (A10b): a rule sits in its field's project.
+  @@unique([id, projectId, tenantId])
+  /// Target of the value's composite FK: a value carries its field's type and
+  /// project, so neither can disagree with the field.
+  @@unique([id, type, projectId, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, sortKey])
+  @@schema("pm")
+}
+
+/// One choice of a SELECT or MULTI_SELECT field. An archived option stays
+/// valid on the items that hold it and in filters; it cannot be newly picked.
+/// A value holding it refuses its delete (FK NO ACTION).
+model CustomFieldOption {
+  id         String    @id @default(cuid())
+  tenantId   String
+  fieldId    String
+  name       String
+  /// A token name or `#RRGGBB`.
+  color      String?
+  /// Fractional index within the field; `COLLATE "C"` in SQL.
+  sortKey    String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  field  CustomField        @relation(fields: [fieldId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  values CustomFieldValue[]
+
+  @@unique([id, tenantId])
+  /// Target of the value's option FK: an option of another field cannot be stored.
+  @@unique([id, fieldId, tenantId])
+  @@unique([tenantId, fieldId, name])
+  @@index([tenantId, fieldId, sortKey])
+  @@schema("pm")
+}
+
+/// One value of one field on one item, in the column of the field's type
+/// (Islestone's ADR 0002 §7): a CHECK requires exactly that column. A
+/// MULTI_SELECT holds one row per chosen option; a CHECKBOX stores only
+/// `true` (unchecked is no row). TEXT and URL values are PLAINTEXT, because
+/// they are filtered and sorted, and capped at 500 characters.
+///
+/// `projectId` is the item's and the field's: both composite FKs carry it, so
+/// a value can never sit on another project's item, and an item cannot change
+/// project while it holds values (`ON UPDATE NO ACTION`): a move deletes them.
+model CustomFieldValue {
+  id          String          @id @default(cuid())
+  tenantId    String
+  projectId   String
+  workItemId  String
+  fieldId     String
+  fieldType   CustomFieldType
+  textValue   String?
+  numberValue Decimal?        @db.Decimal(15, 6)
+  dateValue   DateTime?       @db.Date
+  boolValue   Boolean?
+  optionId    String?
+  /// A PERSON value: a member, FK to `TenantMembership(tenantId, userId)`,
+  /// NO ACTION on delete (the module's member-removal hook clears it first,
+  /// as it unassigns).
+  userId      String?
+  createdAt   DateTime        @default(now())
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem           @relation(fields: [workItemId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  field    CustomField        @relation(fields: [fieldId, fieldType, projectId, tenantId], references: [id, type, projectId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  option   CustomFieldOption? @relation(fields: [optionId, fieldId, tenantId], references: [id, fieldId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  member   TenantMembership?  @relation("PmCustomFieldValuePerson", fields: [tenantId, userId], references: [tenantId, userId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([tenantId, workItemId])
+  @@index([tenantId, projectId])
+  @@index([tenantId, optionId])
+  @@index([tenantId, userId])
+  // Filters and sorts by a field (Islestone's ADR 0002 §13: `[tenantId, fieldId, <value column>]`).
+  @@index([tenantId, fieldId, textValue])
+  @@index([tenantId, fieldId, numberValue])
+  @@index([tenantId, fieldId, dateValue])
+  @@index([tenantId, fieldId, boolValue])
+  @@index([tenantId, fieldId, optionId])
+  @@index([tenantId, fieldId, userId])
+  @@schema("pm")
+}
+
+/// A saved scope, filters, grouping, sorting, layout and visible columns
+/// ("View" in the UI, Islestone's ADR 0006). PERSONAL: its creator's alone.
+/// SHARED: every reader of views who sees its scope. `projectId` NULL is the
+/// workspace's Work items page. `configJson` is validated on every write
+/// (`PmSavedViewConfigSchema`, `src/lib/pm/work-items/saved-view.ts`).
+model SavedView {
+  id              String              @id @default(cuid())
+  tenantId        String
+  name            String
+  visibility      SavedViewVisibility
+  projectId       String?
+  layout          ViewLayout          @default(LIST)
+  configJson      Json
+  createdByUserId String
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project   Project? @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  createdBy User     @relation("PmSavedViewCreator", fields: [createdByUserId], references: [id])
+
+  @@unique([id, tenantId])
+  @@index([tenantId, createdByUserId, projectId])
+  @@index([tenantId, visibility, projectId])
+  @@index([tenantId, projectId])
+  @@schema("pm")
+}
+
+/// One rule of a type's field set (A10b; Islestone's owner decisions 101 and
+/// 108 to 112): whether one field is required, optional or hidden for a type.
+/// A built-in field's rule is the workspace's (`builtInField`, no project); a
+/// custom field's is its project's (`customFieldId` and `projectId`). A field
+/// with no row takes its default: optional, and the answer hidden. The CHECKs
+/// (one field, its scope, the known names, the answer never required) and the
+/// two partial uniques (one rule per type and field) are in SQL.
+model WorkItemTypeField {
+  id            String           @id @default(cuid())
+  tenantId      String
+  typeId        String
+  projectId     String?
+  /// One of `CONFIGURABLE_BUILT_IN_FIELDS` (`src/lib/pm/work-items/field-sets.ts`).
+  builtInField  String?
+  customFieldId String?
+  requirement   FieldRequirement
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type        WorkItemType @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  project     Project?     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  customField CustomField? @relation(fields: [customFieldId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, typeId])
+  @@index([tenantId, projectId, typeId])
+  @@index([tenantId, customFieldId])
+  @@schema("pm")
+}
+
+/// The type of a custom field; it never changes.
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  SELECT
+  MULTI_SELECT
+  DATE
+  PERSON
+  URL
+  CHECKBOX
+
+  @@schema("pm")
+}
+
+/// A saved view's layout (TIMELINE since A15, CALENDAR since A17).
+enum ViewLayout {
+  LIST
+  BOARD
+  TIMELINE
+  CALENDAR
+
+  @@schema("pm")
+}
+
+enum SavedViewVisibility {
+  PERSONAL
+  SHARED
+
+  @@schema("pm")
+}
+
+/// What a type asks of one field (A10b).
+enum FieldRequirement {
+  REQUIRED
+  OPTIONAL
+  HIDDEN
+
+  @@schema("pm")
+}

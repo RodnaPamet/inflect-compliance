@@ -895,6 +895,7 @@ export async function bulkDeleteVendor(ctx: RequestContext, vendorIds: string[])
     // regex could not see it, because the two recoverable verbs in this same
     // file satisfied the check on this one's behalf.
     assertCanAdmin(ctx);
+    assertCanManageVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const rows = await VendorRepository.listByIds(db, ctx, vendorIds);
         if (rows.length === 0) return { deleted: 0 };

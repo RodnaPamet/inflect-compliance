@@ -301,7 +301,10 @@ export function NotificationsBell({ client = false }: NotificationsBellProps = {
     // `/api/notifications/stream`. Each server-side notification
     // create emits an event; the bell prepends it to the list the
     // moment it lands — no 60s wait. The browser's EventSource
-    // handles reconnect automatically after network blips.
+    // reconnects by itself, after a network blip and after the server
+    // ends the stream, which it does from time to time on purpose. A
+    // reader who may no longer listen is refused on the way back, and
+    // EventSource does not retry a refusal.
     //
     // Fallback path: the original 60s REST poll stays in place but
     // throttled to ~5 minutes when SSE is healthy (so a cross-pod
@@ -399,22 +402,20 @@ export function NotificationsBell({ client = false }: NotificationsBellProps = {
          *
          * WHAT THIS CLOSES — the two flat cases, which are the endpoints:
          *   • a stream that repeatedly fails to CONNECT. When the failure is
-         *     network-level the browser retries on its own (~3s by default;
-         *     `/api/notifications/stream` sends no `retry:` field to widen
-         *     it), so `onerror` arrives about twenty times a minute, each one
-         *     asking for 60s again. Without the no-op the 60s poll would never
+         *     network-level the browser retries on its own, every few seconds
+         *     (its own ~3s, or the `retry:` the stream sent when it last
+         *     opened), so `onerror` arrives about twenty times a minute, each
+         *     one asking for 60s again. Without the no-op the 60s poll would never
          *     elapse — the fallback dead in a case it exists to cover.
          *   • a stream that connects and STAYS healthy, where a proxy
          *     recycling the connection re-fires `onopen` and would likewise
          *     restart the 5-minute countdown forever.
          *
-         * WHAT IT DOES NOT CLOSE, stated because the flag-flip will meet it:
-         * a stream that ALTERNATES open→error→open. Each transition is a
-         * genuine cadence change, so it still clears and reinstalls, and if
-         * the drop period sits between the reconnect backoff and 300s the poll
-         * can be starved indefinitely. Fixing that needs the remaining delay
-         * carried across a cadence change, not an equality check. It is pinned
-         * as known behaviour by a test rather than left to be rediscovered.
+         * WHAT IT DOES NOT CLOSE: a stream that ALTERNATES open→error→open.
+         * Each transition is a genuine cadence change, so it still clears and
+         * reinstalls, and a drop period between the reconnect backoff and 300s
+         * keeps the poll itself from firing. The read on every re-open, below,
+         * is what keeps the list current there.
          *
          * Note the asymmetry in the first bullet: only a network-level failure
          * retries. A non-200, or a proxy stripping `text/event-stream`, fails
@@ -436,12 +437,18 @@ export function NotificationsBell({ client = false }: NotificationsBellProps = {
         arm(NOTIFICATIONS_POLL_INTERVAL_MS);
         // Re-arm at the slower cadence once SSE actually reports healthy, and
         // back to 60s if it drops.
-        onSseHealthChange = (healthy: boolean) =>
+        let dropped = false;
+        onSseHealthChange = (healthy: boolean) => {
             arm(
                 healthy
                     ? NOTIFICATIONS_FALLBACK_POLL_INTERVAL_MS
                     : NOTIFICATIONS_POLL_INTERVAL_MS,
             );
+            // A stream replays nothing, so what was published between two of
+            // them reached nobody. Read the list once when it opens again.
+            if (healthy && dropped) poll();
+            dropped = !healthy;
+        };
 
         const onVisibility = () => {
             if (authFailedRef.current) return;
@@ -587,10 +594,11 @@ export function NotificationsBell({ client = false }: NotificationsBellProps = {
                                     </>
                                 );
                                 const rowClasses = `${ROW_CLASS} ${n.read ? '' : ROW_UNREAD_CLASS}`;
-                                return n.linkUrl ? (
+                                const href = resolveNotificationHref(n.linkUrl, currentTenantSlug);
+                                return href ? (
                                     <Link
                                         key={n.id}
-                                        href={resolveNotificationHref(n.linkUrl, currentTenantSlug)}
+                                        href={href}
                                         onClick={() => {
                                             close();
 

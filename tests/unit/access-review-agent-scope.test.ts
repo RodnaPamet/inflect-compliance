@@ -81,7 +81,8 @@ const mockDb = {
     // `findFirst` is the reviewer-membership check every create path asks first.
     tenantMembership: { findMany: jest.fn(), findFirst: jest.fn(async () => ({ id: 'm-rev' })) },
     task: { create: jest.fn() },
-    user: { findUnique: jest.fn() },
+    // `findMany` answers whose account a decided row is: nobody's here.
+    user: { findUnique: jest.fn(), findMany: jest.fn(async () => []) },
     tenant: { findUnique: jest.fn() },
     fileRecord: { create: jest.fn() },
     legacyAccessSnapshot: { findFirst: jest.fn() },

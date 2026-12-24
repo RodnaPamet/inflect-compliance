@@ -7,6 +7,7 @@ import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-
 import { WORK_IQ_TOOL_REVIEW_OUTCOMES, type WorkIqToolReviewOutcome } from '@/app-layer/usecases/agent-365-work-iq-tool-review';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { ExternalToolsClient } from './ExternalToolsClient';
 
@@ -113,6 +114,7 @@ export default async function ExternalToolsPage({
             // The prior-state pairing is Owner-only (#4899).
             canSetPriorState={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            canReadMemories={(await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead}
         />
     );
 }

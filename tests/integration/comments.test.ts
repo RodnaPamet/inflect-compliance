@@ -20,6 +20,7 @@ const prisma: PrismaClient = prismaTestClient();
 const A = 'comments-it-a';
 const B = 'comments-it-b';
 const EMAIL = '@comments-it.test';
+const KEYS = ['auditor', 'auditor2', 'owner', 'admin', 'reader', 'outsider'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -43,7 +44,8 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // By hash: the stored address is ciphertext, so a match on its text removes nobody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function person(key: string, tenantId: string, role: Role) {

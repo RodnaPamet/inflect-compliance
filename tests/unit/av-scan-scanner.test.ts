@@ -27,6 +27,7 @@ import {
     scanStream,
     isClamavAvailable,
 } from '@/lib/storage/av-scan';
+import { LocalClamd } from '../helpers/pm-files-clamd';
 
 beforeEach(() => {
     mockEnv.AV_SCAN_MODE = 'strict';
@@ -133,6 +134,18 @@ describe('isClamavAvailable', () => {
     it('returns false when the host is unreachable', async () => {
         mockEnv.CLAMAV_HOST = '127.0.0.1:1';
         await expect(isClamavAvailable()).resolves.toBe(false);
+    });
+
+    it('answers when the daemon does, and does not wait for one that hangs up (Islestone module A31a)', async () => {
+        const clamd = new LocalClamd();
+        mockEnv.CLAMAV_HOST = `127.0.0.1:${await clamd.start()}`;
+        try {
+            await expect(isClamavAvailable()).resolves.toBe(true);
+            clamd.mute = true;
+            await expect(isClamavAvailable()).resolves.toBe(false);
+        } finally {
+            await clamd.stop();
+        }
     });
 });
 

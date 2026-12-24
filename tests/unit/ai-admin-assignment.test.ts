@@ -124,11 +124,25 @@ describe('the members-page role change — OWNER-only, in both directions', () =
     it('a custom role carrying owner_management on an ADMIN base is what the gate reads, not the built-in role', async () => {
         const db = membershipDb({ role: 'READER' });
         const ctx = admin();
-        ctx.appPermissions = { ...ctx.appPermissions, admin: { ...ctx.appPermissions.admin, owner_management: true } };
+        ctx.appPermissions = {
+            ...ctx.appPermissions,
+            admin: { ...ctx.appPermissions.admin, owner_management: true, agent_ownership: true },
+        };
         await updateTenantMemberRole(ctx, { membershipId: 'm-1', role: 'AI_ADMIN' });
         expect(db.tenantMembership.update).toHaveBeenCalledWith(
             expect.objectContaining({ data: { role: 'AI_ADMIN' } }),
         );
+    });
+
+    it('past the gate, the caller still has to hold what AI_ADMIN gives', async () => {
+        const db = membershipDb({ role: 'READER' });
+        const ctx = admin();
+        ctx.appPermissions = { ...ctx.appPermissions, admin: { ...ctx.appPermissions.admin, owner_management: true } };
+        await expect(updateTenantMemberRole(ctx, { membershipId: 'm-1', role: 'AI_ADMIN' })).rejects.toMatchObject({
+            status: 403,
+            details: { reason: 'CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER', exceeded: ['admin.agent_ownership'] },
+        });
+        expect(db.tenantMembership.update).not.toHaveBeenCalled();
     });
 
     it('an ADMIN’s ordinary role changes are unaffected', async () => {

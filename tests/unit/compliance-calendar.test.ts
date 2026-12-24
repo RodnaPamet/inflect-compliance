@@ -217,6 +217,8 @@ function allPermissions(): unknown {
         personnel: view({ manage: true }),
         frameworks: view({ install: true }),
         audits: view({ manage: true, freeze: true, share: true }),
+        findings: view(),
+        access_reviews: view(),
         reports: view({ export: true }),
         admin: {
             view: true, manage: true, members: true, sso: true, scim: true,
@@ -769,6 +771,23 @@ describe('per-source permission gating', () => {
         for (const d of domains) if (denied[d]) denied[d].view = true;
         return { ...makeCtx(), appPermissions: denied };
     }
+
+    it.each([
+        ['findings', 'finding', 'accessReview'],
+        ['access_reviews', 'accessReview', 'finding'],
+    ] as const)('%s.view, not audits.view, opens the %s source', async (domain, model, other) => {
+        const spies = { finding: mockFindingFindMany, accessReview: mockAccessReviewFindMany };
+
+        const { getComplianceCalendarEvents } = await import(
+            '@/app-layer/usecases/compliance-calendar'
+        );
+        await getComplianceCalendarEvents(ctxWithViews('audits') as never, { from: FROM, to: TO, now: NOW });
+        expect(spies[model]).not.toHaveBeenCalled();
+
+        await getComplianceCalendarEvents(ctxWithViews(domain) as never, { from: FROM, to: TO, now: NOW });
+        expect(spies[model]).toHaveBeenCalled();
+        expect(spies[other]).not.toHaveBeenCalled();
+    });
 
     it('runs ONLY the sources the caller is permitted to see', async () => {
         mockTaskFindMany.mockResolvedValue([
@@ -1430,7 +1449,11 @@ describe('evidence request due dates (#6040)', () => {
         );
 
         const where = (findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
-        expect(where.status).toEqual({ notIn: ['DRAFT', 'CANCELLED'] });
+        // One still waiting only while its audit is live (4UH); an answered one stays, done.
+        expect(where.OR).toEqual([
+            { status: { in: ['SUBMITTED', 'ACCEPTED'] } },
+            { status: { in: ['OPEN', 'RETURNED'] }, audit: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } },
+        ]);
         expect(where.audit).toEqual({ deletedAt: null });
         expect(res.capped).toBe(false);
         expect(

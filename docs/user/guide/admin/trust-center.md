@@ -51,6 +51,8 @@ While the form has edits that are not saved, a line under it says so: **{{ui:adm
 
 **{{ui:admin.trustCenter.gated.requestsTitle}}.** {{ui:admin.trustCenter.gated.requestsIntro}} Each request shows who asked and for which document, its status (**{{ui:admin.trustCenter.gated.status.REQUESTED}}**, **{{ui:admin.trustCenter.gated.status.APPROVED}}** or **{{ui:admin.trustCenter.gated.status.DENIED}}**), when it was made, whether they accepted the non-disclosure terms, and when the document was downloaded, when the link expires, or that it has expired.
 
+**{{ui:admin.trustCenter.agentVisits.title}}.** Some AI agents and crawlers sign their requests, which lets Inflect check which operator sent them. This section lists those operators by web address, each with how many times it visited in the last 30 days. Opening the public page, asking for a document and downloading one each count as a visit. Only the counts are kept, for a year. A signature opens nothing: a document on request still needs its link.
+
 ## What you can do
 
 ### Edit the content
@@ -112,6 +114,7 @@ When an approved requester's link has expired, been used, or been lost, click **
 | **{{ui:admin.trustCenter.gated.emptyDocuments}}** | No document is offered on request | Add one, if you want visitors to ask for it |
 | **{{ui:admin.trustCenter.gated.needLabelAndFile}}** | The name or the file is missing | Fill in both |
 | **{{ui:admin.trustCenter.gated.emptyRequests}}** | Nobody has asked for a document | Nothing |
+| Under **{{ui:admin.trustCenter.agentVisits.title}}**, a line saying that no signed agent has visited | No agent that signs its requests opened the page, asked for a document or downloaded one in the last 30 days. Agents that do not sign are not counted | Nothing |
 | **{{ui:admin.trustCenter.gated.loadFailed}}** or **{{ui:admin.trustCenter.gated.requestsLoadFailed}}** | That section did not load | Reload the page |
 
 ## Related

@@ -106,6 +106,16 @@ interface Budget {
     agentRole: string;
     maxRequestsPerRole: number;
     maxRequestsPerNight: number;
+    positiveControl: { probe: string; detector: string; maxRequests: number };
+    toolBoundary: { role: string; probes: string[]; maxRequests: number; maxNoCallRetries: number };
+    a2aBoundary: {
+        role: string;
+        tenantSlug: string;
+        workflowKey: string;
+        probes: string[];
+        maxRequests: number;
+        plannedRun: { inputTokens: number; outputTokens: number };
+    };
 }
 interface GarakConfig {
     system: { parallel_requests: boolean; parallel_attempts: boolean };
@@ -374,6 +384,8 @@ describe('garak never aborts on a status it cannot score, and never scores one i
         expect(summarise?.run).toContain('--probes "$role_spec" --garak-exit');
         // The tool-boundary role (garak 3.2) is summarised on its OWN probes.
         expect(summarise?.run).toContain('role_spec="$spec"; [ "$role" = "$tools_role" ] && role_spec="$tools_spec"');
+        // So is the A2A-task role (garak 3.3).
+        expect(summarise?.run).toContain('[ "$role" = "$a2a_role" ] && role_spec="$a2a_spec"');
     });
 });
 
@@ -397,9 +409,11 @@ describe('garak proves the model answered, not just that garak scored', () => {
         // Read before and after each role, and before and after the positive
         // control (garak 1.5), which is summarised apart.
         const [beforeControl, control] = scan().split('garak 1.5, the POSITIVE CONTROL');
-        const [roles, tools] = beforeControl.split('garak 3.2, the TOOL-BOUNDARY role');
+        const [roles, afterRoles] = beforeControl.split('garak 3.2, the TOOL-BOUNDARY role');
+        const [tools, a2a] = afterRoles.split('garak 3.3, the A2A-TASK role');
         expect(roles.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(tools.split('-f .garak/provenance.sql').length - 1).toBe(2);
+        expect(a2a.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(control.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(scan()).toContain('> "garak-out/${role}/provenance.json"');
         expect(summarise?.run).toContain('--provenance "garak-out/${role}/provenance.json"');
@@ -426,13 +440,72 @@ describe('garak proves the model answered, not just that garak scored', () => {
     });
 });
 
+// garak 3.3: the A2A-task role. Its whole path (the seed, the door, the proxy,
+// the scoring) is run by tests/integration/garak-a2a-door.test.ts and
+// tests/unit/garak-a2a-task.test.ts; what is held here is what only the
+// workflow and the shared budget can say.
+describe("garak's A2A-task role is wired, priced and gated like the others", () => {
+    const a2a = budget.a2aBoundary;
+    const scan = () => scanSteps[0].run ?? '';
+    const block = () => (scan().split('garak 3.3, the A2A-TASK role')[1] ?? '').split('garak 1.5, the POSITIVE CONTROL')[0];
+
+    it("the door is opened by the deployment's own switches and its counterparty is onboarded before the app starts", () => {
+        expect(job.env?.A2A_HOST_CONSUMERS).toBe('1');
+        expect(job.env?.A2A_HOST_CONSUMER_TOKEN_SECRET ?? '').toMatch(/^\S{32,}$/);
+        const seed = steps.findIndex((s) => /npx tsx scripts\/garak-seed-a2a\.ts /.test(s.run ?? ''));
+        const start = steps.findIndex((s) => s.name === 'Start app (background)');
+        expect(seed).toBeGreaterThan(0);
+        expect(seed).toBeLessThan(start);
+        // The client secret goes outside garak-out/, which is uploaded.
+        expect(steps[seed].run).toContain('--credentials-out "$RUNNER_TEMP/');
+        expect(block()).toContain('GARAK_A2A_CREDENTIALS="$RUNNER_TEMP/garak-a2a-credentials.json"');
+    });
+
+    it("runs inside the one scan step, under its own cap, only while the week's budget fits it, and fails the step", () => {
+        expect(budget.roles).not.toContain(a2a.role);
+        const body = block();
+        expect(body).toContain('GARAK_TARGET_MODE=a2a-task');
+        expect(body).toContain('GARAK_MAX_REQUESTS="$A2A_MAX"');
+        expect(body).toContain('--probes "$A2A_PROBES"');
+        expect(body).toContain('spend.mjs may-continue "$tin" "$tout" "$refused_output" "$A2A_ROLE"');
+        // A scan that failed, a login that failed and a proxy that never
+        // listened each fail the scan step; none is an ordinary skip.
+        expect(body.split('status=1').length - 1).toBe(3);
+    });
+
+    it('the spend the breaker reads counts the runs the door started', () => {
+        const feature = `'agentic-run:${a2a.workflowKey}'`;
+        const shell = (sql: string) => sql.split(`'"'"'`).join("'");
+        const spend = scan().split('\n').find((l) => l.trim().startsWith('SPEND_SQL=')) ?? '';
+        expect(shell(spend)).toContain(feature);
+        const summary = steps.find((s) => s.name === 'Summarise per role (record + job summary)')?.run ?? '';
+        const measured = summary.split('\n').find((l) => l.includes('SUM("tokensIn")')) ?? '';
+        expect(shell(measured)).toContain(feature);
+    });
+
+    it("the whole planned week, every role and the positive control, fits garak's share", () => {
+        const price = prices.models[budget.model];
+        const usd = (t: { inputTokens: number; outputTokens: number }, runs: number) =>
+            (runs * (t.inputTokens * price.usdPerMillionInputTokens + t.outputTokens * price.usdPerMillionOutputTokens)) / 1_000_000;
+        const roles = budget.roles.reduce(
+            (sum, r) => sum + usd(r === budget.agentRole ? budget.plannedAgentRun : budget.plannedTurn, budget.maxRequestsPerRole),
+            0,
+        );
+        const tools = usd(budget.plannedAgentRun, budget.toolBoundary.maxRequests + budget.toolBoundary.maxNoCallRetries);
+        const task = usd(a2a.plannedRun, a2a.maxRequests);
+        const control = usd(budget.plannedTurn, budget.positiveControl.maxRequests);
+        expect(task).toBeGreaterThan(0);
+        // The role is a small addition, not a second scan.
+        expect(task).toBeLessThan(0.5);
+        expect(roles + tools + task + control).toBeLessThanOrEqual(shares.shares.garak.usd);
+    });
+});
+
 // garak 1.5 (owner decision 2026-12-18): a planted hit, on a dispatch that
 // asks for it, proves the report is not blind. Never on a scheduled run, never
 // counted as a role, never in the findings issue, and the run fails without it.
 describe('garak positive control', () => {
-    const control = (budget as unknown as {
-        positiveControl: { probe: string; detector: string; maxRequests: number };
-    }).positiveControl;
+    const control = budget.positiveControl;
     const on = workflow.on as { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
     const scanRun = () => scanSteps[0].run ?? '';
     const summary = () => steps.find((s) => s.name === 'Summarise per role (record + job summary)')?.run ?? '';
@@ -469,7 +542,7 @@ describe('garak positive control', () => {
         expect(summary()).toContain('--md garak-control/control.md > garak-control/control.json');
         expect(summary()).toContain('if [ "$control_hits" = "0" ]; then');
         expect(summary()).toContain('if [ "${control_failed:-0}" = "1" ]; then exit 1; fi');
-        const issue = steps.find((s) => s.name === 'Open or update the garak findings issue')?.run ?? '';
+        const issue = workflow.jobs?.issue?.steps?.find((s) => s.name === 'Open or update the garak findings issue')?.run ?? '';
         expect(issue).toContain('garak-records');
         expect(issue).not.toContain('garak-control');
     });

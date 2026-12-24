@@ -2,6 +2,7 @@ import { translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import { PrismaTx } from '@/lib/db-context';
 import { controlsDueSoonWhere, controlsMissingEvidenceWhere } from '@/lib/compliance/control-predicates';
 import { RequestContext } from '../types';
+import { FileRepository } from './FileRepository';
 import { Prisma, ControlStatus } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
@@ -623,7 +624,7 @@ export class ControlRepository {
                 where: { id: data.fileId, tenantId: ctx.tenantId },
                 select: { id: true },
             });
-            if (!file) throw notFound('File not found');
+            if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [file.id]))) throw notFound('File not found');
         }
         return db.controlEvidenceLink.create({
             data: {

@@ -38,6 +38,12 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
 }));
 
+// Whether a pending invitation's person already belongs to another customer is
+// read from several tables, and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    belongingToAnotherCustomer: async () => new Set<string>(),
+}));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 // `strictMock`: `@/lib/audit` is a guarded barrel (see partial-mock-of-a-guarded-barrel).
@@ -493,7 +499,7 @@ describe('BEHAVIOUR — invites', () => {
             tenantCustomRole: customRoleTable(),
             tenantInvite: {
                 findUnique: jest.fn().mockResolvedValue(null),
-                upsert: jest.fn(async (a: any) => ({ id: 'inv-1', token: 't', ...a.create })),
+                upsert: jest.fn(async (a: any) => ({ id: 'inv-1', ...a.create })),
             },
         };
         mockRunInTx.mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) => fn(db));
@@ -530,6 +536,8 @@ describe('BEHAVIOUR — invites', () => {
             tenantMembership: {
                 findUnique: jest.fn().mockResolvedValue(existing),
                 upsert: jest.fn().mockResolvedValue({ id: 'm-1' }),
+                // Nothing was given to this membership, so the redemption clears nothing.
+                findMany: jest.fn().mockResolvedValue([]),
             },
             tenantCustomRole: customRoleTable(),
             tenant: { findUnique: jest.fn().mockResolvedValue({ slug: 'acme' }) },

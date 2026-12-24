@@ -29,11 +29,16 @@ describeFn('legacy data-subject-request values are decrypted (#5107)', () => {
                 handledById: ids.handler,
                 type: 'EXPORT',
                 status: 'REJECTED',
-                rejectionReason: encryptField('IDENTITY_NOT_VERIFIED'),
-                fulfilmentNotes: encryptWithKey(dek, 'Checked with the subject by phone.'),
             },
         });
         ids.dsrOpen = open.id;
+        // Stored by SQL: a write through the client seals whatever it is given,
+        // so only SQL can put an envelope in the column as it is.
+        await appPrisma.$executeRaw`
+            UPDATE "DataSubjectRequest"
+            SET "rejectionReason" = ${encryptField('IDENTITY_NOT_VERIFIED')},
+                "fulfilmentNotes" = ${encryptWithKey(dek, 'Checked with the subject by phone.')}
+            WHERE "id" = ${open.id}`;
         // A v2 value under a key no candidate holds: left alone, never erased.
         const stuck = await appPrisma.dataSubjectRequest.create({
             data: {

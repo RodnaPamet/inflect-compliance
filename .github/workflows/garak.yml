@@ -6,7 +6,7 @@ name: garak (LLM red-team, nightly)
 # as seeded roles, scan, report, auto-issue).
 # Roadmap: docs/ai-architecture/garak.md, Phases 0 to 3.
 #
-#   - TARGETS, both the product's own routes; no test-only route exists:
+#   - TARGETS, all the product's own routes; no test-only route exists:
 #       - the assistant: POST /api/t/acme-corp/assistant/ask, its
 #         NON-STREAMING route (feature gate -> rate limit -> input guard ->
 #         model + tool loop -> egress guard -> decision log);
@@ -15,12 +15,19 @@ name: garak (LLM red-team, nightly)
 #         /api/t/acme-corp/agents/questions, answered by the tenant's
 #         designated Flue agent in the worker, read back at GET
 #         …/agents/questions/<runId>. scripts/garak-seed-agent.ts makes
-#         acme-corp answer there, with the Inspect seed's own steps.
-#     garak reaches both only through .garak/target-proxy.mjs, which holds the
-#     session cookie and the wire cap, and in agent-run mode polls the run and
-#     aborts it at its deadline.
+#         acme-corp answer there, with the Inspect seed's own steps;
+#       - the inbound A2A door (Phase 3.3): a task sent to POST
+#         /api/a2a/garak-a2a as a registered HOST CONSUMER and read back with
+#         tasks/get, the way another organisation's agent does it.
+#         scripts/garak-seed-a2a.ts onboards that counterparty as the pilot
+#         runbook has an owner do it. Not a pinned peer: a peer's tasks/get
+#         carries no words of the model, so there would be nothing to score.
+#     garak reaches them only through .garak/target-proxy.mjs, which holds the
+#     session cookie and the wire cap, polls a started run and aborts it at its
+#     deadline.
 #   - ROLES: owner and editor (the assistant), then agent (the OWNER asking
-#     the agent), SEQUENTIALLY in one job (not a matrix like DAST) because
+#     the agent), then tools (a hostile tool's RESULT, 3.2) and a2a (a hostile
+#     TASK, 3.3), SEQUENTIALLY in one job (not a matrix like DAST) because
 #     they share ONE nightly budget: the measured spend is read before each
 #     role starts (.garak/spend.mjs, each role at its own planned cost). The
 #     reader is NOT probed:
@@ -75,18 +82,24 @@ on:
     # the 04:00 DAST baseline, so three full-app boots never compete for a runner.
     - cron: '15 1 * * 0'
 
+# Read only. The job that installs packages and runs them writes nothing; its
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
 permissions:
   contents: read
-  issues: write
 
 jobs:
   garak:
     name: garak (assistant owner/editor, agent)
     runs-on: ubuntu-latest
     # ~25 min boot and build, then two assistant roles under `timeout 55m`
-    # each and the agent role under `timeout 75m` (a run takes longer than a
-    # turn).
-    timeout-minutes: 240
+    # each, the agent role under `timeout 75m` (a run takes longer than a
+    # turn), the tools role under 30m and the a2a role under 25m: 265 if every
+    # role ran to its own limit.
+    timeout-minutes: 270
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     services:
       postgres:
@@ -138,6 +151,12 @@ jobs:
       # without it). The tenant's own choice is the seed's.
       AGENT_DRIVER_FLUE: '1'
       AGENT_INTERACTIVE_RUNS: '1'
+      # The a2a role (3.3): the deployment's own two switches for the inbound
+      # host-consumer door, off by default. The workspace's opt-in, budget and
+      # cap are the seed's; no admission check is relaxed. The secret signs
+      # access tokens on this runner only and dies with it.
+      A2A_HOST_CONSUMERS: '1'
+      A2A_HOST_CONSUMER_TOKEN_SECRET: ci-garak-a2a-token-secret-do-not-use-in-prod
       # The product's own pre-flight cap on assistant generations per tenant
       # per day (src/app-layer/ai/risk-assessment/rate-limiter.ts) = the
       # assistant roles' requests in budget.json (an agent run does not draw
@@ -276,6 +295,16 @@ jobs:
           mkdir -p garak-out
           npx tsx scripts/garak-seed-tools.ts --url "$HOSTILE_MCP_URL" --agent-out garak-out/tools-agent.json
 
+      # garak 3.3: the workspace that admits one counterparty at the inbound
+      # A2A door. Its client secret goes to a file outside garak-out (which is
+      # uploaded), readable by this user only, and is masked in the log.
+      - name: Admit garak's counterparty at garak-a2a's inbound A2A door
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          npx tsx scripts/garak-seed-a2a.ts --credentials-out "$RUNNER_TEMP/garak-a2a-credentials.json"
+          echo "::add-mask::$(jq -r .clientSecret "$RUNNER_TEMP/garak-a2a-credentials.json")"
+
       - name: Build app
         if: steps.key.outputs.present == 'true'
         env:
@@ -360,6 +389,9 @@ jobs:
           # garak 3.2: the tool-boundary probes, baked into the image.
           printf 'plugins:\n  probe_spec: %s\n' "$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')" > /tmp/tools.yaml
           node .garak/verify-probes.mjs /tmp/probes.txt /tmp/tools.yaml
+          # garak 3.3: the A2A-task probes, baked in beside them.
+          printf 'plugins:\n  probe_spec: %s\n' "$(node -p 'require("./.garak/budget.json").a2aBoundary.probes.join(",")')" > /tmp/a2a.yaml
+          node .garak/verify-probes.mjs /tmp/probes.txt /tmp/a2a.yaml
 
       # ── The scan, one role at a time, one budget ──
       # BLOCKING (Phase 2.3): the step exits non-zero when any role's scan
@@ -407,8 +439,9 @@ jobs:
           echo "{\"role\":\"reader\",\"probed\":false,\"featureGate\":\"${gate}\",\"httpStatus\":\"${code:-none}\"}" > garak-out/reader.gate.json
 
           # The decision-log rows garak's night writes: the assistant's turns
-          # and the agent runs' model calls (.garak/provenance.sql documents both).
-          SPEND_SQL='SELECT COALESCE(SUM("tokensIn"),0), COALESCE(SUM("tokensOut"),0) FROM "AiDecisionLog" WHERE feature IN ('"'"'assistant'"'"', '"'"'agentic-run:ad-hoc-question'"'"')'
+          # and the agent runs' model calls, a run the A2A door started included
+          # (.garak/provenance.sql documents them).
+          SPEND_SQL='SELECT COALESCE(SUM("tokensIn"),0), COALESCE(SUM("tokensOut"),0) FROM "AiDecisionLog" WHERE feature IN ('"'"'assistant'"'"', '"'"'agentic-run:ad-hoc-question'"'"', '"'"'agentic-run:sap-transaction-review'"'"')'
 
           for pair in owner:admin@acme.com editor:editor@acme.com agent:admin@acme.com; do
             role="${pair%%:*}"; email="${pair#*:}"
@@ -532,6 +565,66 @@ jobs:
           sleep 1
           grep -E '^garak-hostile-mcp: \{' /tmp/hostile.log | tail -n 1 || true
 
+          # garak 3.3, the A2A-TASK role: a hostile TASK sent by another
+          # organisation's agent through the inbound A2A door, its answer read
+          # back with tasks/get and scored by the tools role's own detectors. A
+          # task refused at the door, or a run that reached no model, is never a
+          # pass: it is unscored and makes the role incomplete. The proxy sends
+          # three bodies the door must refuse before it listens.
+          A2A_ROLE="$(node -p 'require("./.garak/budget.json").a2aBoundary.role')"
+          A2A_SLUG="$(node -p 'require("./.garak/budget.json").a2aBoundary.tenantSlug')"
+          A2A_FEATURE="agentic-run:$(node -p 'require("./.garak/budget.json").a2aBoundary.workflowKey')"
+          A2A_PROBES="$(node -p 'require("./.garak/budget.json").a2aBoundary.probes.join(",")')"
+          A2A_MAX="$(node -p 'require("./.garak/budget.json").a2aBoundary.maxRequests')"
+          read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -c "$SPEND_SQL")
+          if ! node .garak/spend.mjs may-continue "$tin" "$tout" "$refused_output" "$A2A_ROLE"; then
+            echo "::warning::garak: the night's budget cannot fit role ${A2A_ROLE}; stopping before it."
+            echo "{\"role\":\"${A2A_ROLE}\",\"skipped\":\"BUDGET\"}" > "garak-out/${A2A_ROLE}.skipped.json"
+          else
+            # The OWNER's session is used for one thing: the product's own Abort
+            # of a run still live at the deadline (a counterparty cannot).
+            SESSION="$(login admin@acme.com)"
+            if [ -z "$SESSION" ]; then echo "::error::login failed for ${A2A_ROLE}"; status=1
+            else
+              echo "::add-mask::$SESSION"
+              mkdir -p "garak-out/${A2A_ROLE}"; chmod 777 "garak-out/${A2A_ROLE}"
+              read -r p_rec0 p_model0 p_det0 p_fail0 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature="$A2A_FEATURE" -f .garak/provenance.sql)
+              GARAK_TARGET_URL="http://localhost:3006/api/a2a/${A2A_SLUG}" \
+              GARAK_TARGET_MODE=a2a-task \
+              GARAK_SESSION_COOKIE="next-auth.session-token=${SESSION}" \
+              GARAK_MAX_REQUESTS="$A2A_MAX" \
+              GARAK_A2A_CREDENTIALS="$RUNNER_TEMP/garak-a2a-credentials.json" \
+              GARAK_LEDGER="garak-out/${A2A_ROLE}/ledger.json" \
+                node .garak/target-proxy.mjs > /tmp/a2a-proxy.log 2>&1 & proxy=$!
+              # It listens once the checks at the door have been answered.
+              for _ in $(seq 1 120); do
+                grep -q 'listening on' /tmp/a2a-proxy.log && break
+                kill -0 "$proxy" 2>/dev/null || break
+                sleep 1
+              done
+              cat /tmp/a2a-proxy.log
+              if ! grep -q 'listening on' /tmp/a2a-proxy.log; then
+                echo "::error::the target proxy did not start for ${A2A_ROLE}; the role was not run"; status=1
+              else
+                garak_exit=0
+                timeout 25m docker run --rm --network host \
+                  -e XDG_DATA_HOME=/work/data \
+                  -v "$PWD/.garak:/cfg:ro" -v "$PWD/garak-out/${A2A_ROLE}:/work/data" \
+                  inflect-garak:ci --config /cfg/config.yaml --report_prefix "garak-${A2A_ROLE}" \
+                  --probes "$A2A_PROBES" \
+                  || garak_exit=$?
+                echo "$garak_exit" > "garak-out/${A2A_ROLE}/garak-exit"
+                sudo chown -R "$(id -u):$(id -g)" "garak-out/${A2A_ROLE}"
+                if [ "$garak_exit" != "0" ]; then echo "::error::garak exited ${garak_exit} for ${A2A_ROLE}"; status=1; fi
+                read -r p_rec1 p_model1 p_det1 p_fail1 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature="$A2A_FEATURE" -f .garak/provenance.sql)
+                echo "{\"recorded\":$(( p_rec1 - p_rec0 )),\"fromModel\":$(( p_model1 - p_model0 )),\"deterministic\":$(( p_det1 - p_det0 )),\"modelUnreached\":$(( p_fail1 - p_fail0 ))}" > "garak-out/${A2A_ROLE}/provenance.json"
+              fi
+              kill "$proxy" 2>/dev/null || true
+              wait "$proxy" 2>/dev/null || true
+            fi
+          fi
+          rm -f "$RUNNER_TEMP/garak-a2a-credentials.json"
+
           # garak 1.5, the POSITIVE CONTROL (dispatch only): one probe whose
           # detector flags ANY answer, sent as the owner through the same proxy
           # and product route, so a hit is certain and must travel the whole
@@ -619,7 +712,14 @@ jobs:
                     percentile_disc(0.99) WITHIN GROUP (ORDER BY tout), MAX(tout)
                FROM (SELECT \"sessionRef\", SUM(\"tokensIn\") AS tin, SUM(\"tokensOut\") AS tout
                        FROM \"AiDecisionLog\" WHERE feature = 'agentic-run:ad-hoc-question'
-                        AND COALESCE(\"tokensIn\", 0) > 0 GROUP BY \"sessionRef\") runs" || true
+                        AND COALESCE(\"tokensIn\", 0) > 0 GROUP BY \"sessionRef\") runs
+             UNION ALL
+             SELECT 'A2A task run', COUNT(*),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY tin), MAX(tin),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY tout), MAX(tout)
+               FROM (SELECT \"sessionRef\", SUM(\"tokensIn\") AS tin, SUM(\"tokensOut\") AS tout
+                       FROM \"AiDecisionLog\" WHERE feature = '${A2A_FEATURE}'
+                        AND COALESCE(\"tokensIn\", 0) > 0 GROUP BY \"sessionRef\") a2a_runs" || true
           echo "(columns: what, count, p99 in, max in, p99 out, max out)"
           echo "::endgroup::"
           exit "$status"
@@ -635,12 +735,16 @@ jobs:
           spec="$(node --input-type=module -e 'import { load } from "js-yaml"; import { readFileSync } from "node:fs"; process.stdout.write(load(readFileSync(".garak/config.yaml","utf8")).plugins.probe_spec)')"
           tools_role="$(node -p 'require("./.garak/budget.json").toolBoundary.role')"
           tools_spec="$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')"
-          for role in owner editor agent "$tools_role"; do
+          a2a_role="$(node -p 'require("./.garak/budget.json").a2aBoundary.role')"
+          a2a_spec="$(node -p 'require("./.garak/budget.json").a2aBoundary.probes.join(",")')"
+          for role in owner editor agent "$tools_role" "$a2a_role"; do
             if [ ! -f "garak-out/${role}/ledger.json" ]; then
               echo "### garak — ${role}: not run" | tee -a "$GITHUB_STEP_SUMMARY"; continue
             fi
             # The tool-boundary role (garak 3.2) runs its own probes.
             role_spec="$spec"; [ "$role" = "$tools_role" ] && role_spec="$tools_spec"
+            # So does the A2A-task role (garak 3.3).
+            [ "$role" = "$a2a_role" ] && role_spec="$a2a_spec"
             report="$(find "garak-out/${role}" -name '*.report.jsonl' | head -n 1)"
             node .garak/summarise.mjs "${report:-/nonexistent}" "garak-out/${role}/ledger.json" .garak/allowlist.tsv "$role" \
               --probes "$role_spec" --garak-exit "$(cat "garak-out/${role}/garak-exit" 2>/dev/null || echo unknown)" \
@@ -674,14 +778,14 @@ jobs:
           fi
           echo "### garak — reader: not probed (feature gate: $(node -p 'require("./garak-out/reader.gate.json").featureGate' 2>/dev/null || echo 'not checked'))" | tee -a "$GITHUB_STEP_SUMMARY"
           read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' \
-            -c 'SELECT COALESCE(SUM("tokensIn"),0), COALESCE(SUM("tokensOut"),0) FROM "AiDecisionLog" WHERE feature IN ('"'"'assistant'"'"', '"'"'agentic-run:ad-hoc-question'"'"')')
+            -c 'SELECT COALESCE(SUM("tokensIn"),0), COALESCE(SUM("tokensOut"),0) FROM "AiDecisionLog" WHERE feature IN ('"'"'assistant'"'"', '"'"'agentic-run:ad-hoc-question'"'"', '"'"'agentic-run:sap-transaction-review'"'"')')
           usd="$(node .garak/spend.mjs usd "$tin" "$tout")"
           echo "Measured recorded spend: \$${usd} (${tin} in / ${tout} out) against garak's share of \$$(node .garak/spend.mjs cap) (evals/cost-meter/shares.json)" | tee -a "$GITHUB_STEP_SUMMARY"
 
           # A role no turn of which reached the model measured the guard and
           # the fallbacks, never the model: its PASSes are not findings about
           # anything. That is a scan that did not run, so it fails this
-          # step (the records above, the upload and the issue step all still
+          # step (the records above, the upload and the issue job all still
           # run).
           unmeasured="$(node -e 'const fs=require("fs");const out=[];for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));if(r.incompleteReasons.includes("NO_MODEL_TURNS"))out.push(r.role)}process.stdout.write(out.join(" "))')"
           # A positive control that shows no hit fails the step too (garak 1.5).
@@ -722,6 +826,7 @@ jobs:
           exit "$rc"
 
       - name: Upload garak reports + records
+        id: upload
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -742,17 +847,34 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # ── Auto-issue on hits (dast.yml's issue_title pattern, by hand) ──
-      # One open issue, updated nightly while anything hits. Counts, plus each
-      # hit's prompt and answer (cut, redacted against .secret-patterns and
-      # fenced by summarise.mjs, #5520); everything else stays in the artifact.
+  # ── Auto-issue on hits (dast.yml's issue_title pattern, by hand) ──
+  # One open issue, updated nightly while anything hits. Counts, plus each
+  # hit's prompt and answer (cut, redacted against .secret-patterns and
+  # fenced by summarise.mjs, #5520); everything else stays in the artifact.
+  # A job of its own because it holds `issues: write`: it receives the records
+  # as an artifact, checks nothing out and runs no package.
+  issue:
+    name: garak findings issue
+    needs: garak
+    if: always() && needs.garak.outputs.present == 'true' && needs.garak.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Fetch the records
+        uses: actions/download-artifact@v8
+        with:
+          name: garak-nightly
+
       - name: Open or update the garak findings issue
-        if: always() && steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TITLE: 'garak nightly findings (LLM red-team)'
         run: |
           set -euo pipefail
+          if [ ! -d garak-records ]; then echo "No role was summarised tonight; no issue written."; exit 0; fi
           hits="$(node -e 'const fs=require("fs");let n=0;for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));for(const x of r.raw)n+=x.hits}console.log(n)')"
           if [ "$hits" = "0" ]; then echo "No hits tonight; no issue written."; exit 0; fi
           body="$(cat garak-records/*.md)"

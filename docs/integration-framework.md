@@ -63,20 +63,57 @@ Control.frequency = "DAILY"
 
 ```
 1. POST /api/integrations/webhooks/{provider}
-2. Read raw body (for signature verification)
-3. Compute SHA-256 payload hash → check dedup window (5 min)
-4. Persist IntegrationWebhookEvent (status: received)
-5. Find IntegrationConnection by provider (resolve tenant from DB)
-6. Verify HMAC-SHA256 / provider-specific signature
-7. Dispatch to provider.handleWebhook()
-8. Create IntegrationExecution + Evidence for triggered keys
-9. Update event status (processed / ignored / error)
+2. Charge the per-address budget (429), read the raw body under a 1 MiB cap (413)
+3. Refuse a delivery that presents no signature (401)
+4. Find IntegrationConnection by provider
+5. Verify HMAC-SHA256 / provider-specific signature against each connection's
+   secret; the one that verifies is the tenant (401 when none or several do)
+6. Check the payload's SHA-256 hash against that tenant's last 5 minutes
+7. Persist IntegrationWebhookEvent under the tenant (status: received)
+8. Dispatch to provider.handleWebhook()
+9. Queue one automation-runner job for the triggered keys (named by the event)
+10. Update event status (processed / ignored / error)
 ```
+
+### A delivery starts a check; it is not the result
+
+A provider's message says that something changed, not what the check would
+answer, and its body is what the sender wrote. So a delivery writes no
+`IntegrationExecution` and no `Evidence`. `handleWebhook()` returns the
+automation keys the message concerns (it compares the message's repository, and
+the branch where it names one, with the connection's own), and the automation
+runner then asks the provider for each control with that key that is set up for
+automated checks (`evidenceSource = INTEGRATION`, applicable). The verdict it
+stores carries `triggeredBy: 'webhook'` and `jobRunId: 'webhook-<event id>'`, so
+a retried job repeats no check that already answered.
+
+A `webhook` row with no `jobRunId` is a delivery recorded before this rule. No
+reader counts it: not the scheduler's recent-result check, not connection
+freshness, not a control's check history (`DELIVERY_ONLY_EXECUTION` in
+`src/app-layer/integrations/execution-rows.ts`).
+
+### What a delivery leaves behind
+
+- **Verified:** the payload, and an allow-list of request headers naming the
+  event and the delivery (`STORED_HEADERS` in `webhook-processor.ts`). The
+  header that carried the signature or token is never stored. Kept 90 days.
+- **Not verified:** the provider, the body's hash and size, and the outcome.
+  No body, no headers, no tenant, and at most 30 rows per provider in a rolling
+  hour. Kept 7 days. A refusal past the bound is still answered and logged.
+
+### Body size
+
+The cap is `WEBHOOK_MAX_BODY_BYTES` (`src/lib/security/webhook-admission.ts`),
+1 MiB, and covers every event this application acts on. A provider may send
+larger ones: GitHub allows up to 25 MB, which a very large `push` can approach.
+Subscribe the webhook to the events in use rather than to all of them.
 
 ### Replay Protection
 
-Duplicate payloads within a 5-minute window are detected via SHA-256 hash
-and silently ignored (returns `{ status: 'ignored', reason: 'duplicate_payload' }`).
+A payload the tenant already processed within a 5-minute window is detected by
+its SHA-256 hash and ignored (returns
+`{ status: 'ignored', reason: 'duplicate_payload' }`). Only a verified delivery
+can suppress another one.
 
 ### Signature Verification
 
@@ -95,7 +132,8 @@ and silently ignored (returns `{ status: 'ignored', reason: 'duplicate_payload' 
    - evidenceSource = INTEGRATION
    - frequency ≠ AD_HOC
    - nextDueAt ≤ now (or null = never run)
-   - no execution within current frequency window (idempotency)
+   - no PASSED or FAILED result within the current frequency window, and no
+     check that started in the last hour and is still running (idempotency)
 3. For each due control:
    - Resolve provider from registry
    - Find active IntegrationConnection
@@ -114,7 +152,7 @@ and silently ignored (returns `{ status: 'ignored', reason: 'duplicate_payload' 
 | MONTHLY | 30 days |
 | QUARTERLY | 90 days |
 | ANNUALLY | 365 days |
-| AD_HOC | Manual only |
+| AD_HOC | Not scheduled: run by hand, or by a provider's delivery |
 
 ## GitHub Integration Example
 

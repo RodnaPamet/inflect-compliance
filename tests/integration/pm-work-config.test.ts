@@ -73,6 +73,9 @@ describeFn('the PM work configuration', () => {
         await deleteAuditRowsForTenants(prisma, [A, B]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
@@ -149,7 +152,7 @@ describeFn('the PM work configuration', () => {
         await deleteProject(owner, project.id);
         expect(await reason(getProject(owner, project.id))).toMatch(/^404/);
         expect((await restoreProject(owner, project.id)).deletedAt).toBeNull();
-        expect(await reason(deleteTeam(owner, project.teamId))).toBe('TEAM_HAS_PROJECTS');
+        expect(await reason(deleteTeam(owner, project.teamId!))).toBe('TEAM_HAS_PROJECTS');
     });
 
     it("a state's delete moves its items to the named state, with the move's timestamps and a version each", async () => {

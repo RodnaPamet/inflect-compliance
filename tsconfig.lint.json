@@ -1,0 +1,12 @@
+{
+    // The program ESLint reads types from (eslint.config.mjs, the typed block): the
+    // source and what it imports. The root config's program also holds the tests,
+    // whose files no typed rule asks about. With them, `eslint .` ran out of its 8 GB
+    // on the finished project management module.
+    //
+    // A linted file that is in no program is an error, so nothing is left out in
+    // silence. `**` does not enter a directory whose name begins with a dot
+    // (`.well-known`), hence the second pair.
+    "extends": "./tsconfig.json",
+    "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", "src/**/.*/**/*.ts", "src/**/.*/**/*.tsx"]
+}

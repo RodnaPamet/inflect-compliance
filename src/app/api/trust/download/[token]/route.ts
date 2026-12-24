@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveDownloadToken, spendDownloadToken } from '@/lib/trust-center/gated';
+import { noteSignedApiVisit } from '@/lib/trust-center/signed-visit';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { prisma } from '@/lib/prisma';
@@ -28,7 +29,7 @@ import { logger } from '@/lib/observability/logger';
 const TRUST_DOWNLOAD_URL_TTL_SECONDS = 300;
 
 /** PR-8 — PUBLIC: download a gated document via a single-use, expiring token. */
-export const GET = withApiErrorHandling(async (_req: NextRequest, { params: p }: { params: Promise<{ token: string }> }) => {
+export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: { params: Promise<{ token: string }> }) => {
     const { token } = await p;
     // RESOLVE, do not spend (#5614). Every gate below is a reason to serve
     // nothing, and none of them is a reason to cost the requester their one
@@ -56,10 +57,12 @@ export const GET = withApiErrorHandling(async (_req: NextRequest, { params: p }:
         },
     });
     if (!file) return jsonResponse({ error: 'not_found' }, { status: 404 });
+    // Only behind a live token, and it decides nothing: a signature is a label.
+    noteSignedApiVisit(req, { surface: 'trust_center_download', center: { tenantId: file.tenantId } });
 
     // ─── Single shared AV + lifecycle gate ───
     // The same three-part predicate the internal serving paths use
-    // (audit-pack-sharepoint-export, downloadEvidenceFile, downloadFile).
+    // (audit-pack-sharepoint-export, downloadEvidenceFile).
     // This is the only UNAUTHENTICATED serving path in the repo, so it is the
     // one that least deserves a weaker gate than its authenticated siblings.
     //
@@ -81,15 +84,14 @@ export const GET = withApiErrorHandling(async (_req: NextRequest, { params: p }:
     // ─── Provider rail ───
     // Read with the provider that WROTE the bytes, not the configured default
     // (#5615) — that is the dual-read `FileRecord.storageProvider` exists for,
-    // and what the authenticated paths do (`usecases/file.ts`, `evidence.ts`,
-    // `av-rescan.ts`, `evidence-blob-purge.ts`).
+    // and what the authenticated paths do (`evidence.ts`, `av-rescan.ts`,
+    // `stored-file-release.ts`).
     //
-    // `local` is refused rather than served, because the local provider's
-    // "signed URL" is `/api/files/<key>`, an AUTHENTICATED route
-    // (`getLegacyCtx`), which an anonymous requester cannot open. Handing it
-    // out would spend the token on a URL that cannot work. 404 and a log line
-    // naming the cause is the honest answer, and the token survives for an
-    // operator who moves the object into the bucket.
+    // `local` is refused rather than served, because the local provider has no
+    // signed URL: its files are streamed by authenticated routes, which an
+    // anonymous requester cannot open. 404 and a log line naming the cause is
+    // the honest answer, and the token survives for an operator who moves the
+    // object into the bucket.
     const recordedProvider = file.storageProvider === 's3' ? 's3' : 'local';
     if (recordedProvider !== 's3') {
         logger.warn('trust-center download has no anonymously readable provider', {

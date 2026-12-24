@@ -74,6 +74,8 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Read the upstream and published base digests
               id: decide
@@ -154,16 +156,11 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
-
-            - name: Log in to GHCR
-              uses: docker/login-action@v4
-              with:
-                  registry: ${{ env.REGISTRY }}
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             # Loaded into this runner's daemon and nowhere else; the registry
             # does not see it until the push step, downstream of the gate.
@@ -171,7 +168,7 @@ jobs:
             # the exact digest `decide` read, so the base-digest label is true.
             # `no-cache` recompiles pgvector against that base every time.
             - name: Build the postgres-pgvector image (load locally, NO push)
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: deploy/postgres
                   file: deploy/postgres/Dockerfile
@@ -195,7 +192,7 @@ jobs:
             # image's: CRITICAL,HIGH, blocking, fixed vulnerabilities only,
             # with the repository's narrow exemptions.
             - name: "Gate: Trivy scan of the postgres-pgvector image (critical+high)"
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: ${{ env.SCAN_REF }}
                   format: "table"
@@ -205,6 +202,17 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
+
+            # After the scan, not before: the build and the smoke test run the
+            # image's own packages, so the runner is not signed in to the
+            # registry while they do.
+            - name: Log in to GHCR
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
             # second build. The immutable tag first, then the moving line tag:
@@ -240,6 +248,12 @@ jobs:
                   echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
             - name: Report what was published
+              env:
+                  UPSTREAM_DIGEST: ${{ needs.decide.outputs.upstream_digest }}
+                  PGVECTOR: ${{ steps.push.outputs.pgvector }}
+                  LINE: ${{ steps.push.outputs.line }}
+                  BUILD_TAG: ${{ steps.push.outputs.build_tag }}
+                  DIGEST: ${{ steps.push.outputs.digest }}
               run: |
                   {
                     echo '### postgres-pgvector image published'
@@ -247,11 +261,11 @@ jobs:
                     echo '| field | value |'
                     echo '| --- | --- |'
                     echo "| commit | \`${GITHUB_SHA}\` |"
-                    echo "| base | \`${UPSTREAM}@${{ needs.decide.outputs.upstream_digest }}\` |"
-                    echo "| pgvector | \`${{ steps.push.outputs.pgvector }}\` |"
-                    echo "| line tag | \`${{ steps.push.outputs.line }}\` |"
-                    echo "| build tag (rollback) | \`${{ steps.push.outputs.build_tag }}\` |"
-                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo "| base | \`${UPSTREAM}@${UPSTREAM_DIGEST}\` |"
+                    echo "| pgvector | \`${PGVECTOR}\` |"
+                    echo "| line tag | \`${LINE}\` |"
+                    echo "| build tag (rollback) | \`${BUILD_TAG}\` |"
+                    echo "| digest | \`${DIGEST}\` |"
                     echo
                     echo 'Nothing is deployed by this workflow. CI pulls the line tag on its next run;'
                     echo 'the production VM pulls it on the next `deploy/apply.sh` (`VM apply`).'

@@ -14,6 +14,8 @@ import type { CrmCampaignDispatchRun } from '@/app-layer/usecases/crm/campaign-d
 import type { CrmOptOutPushOutcome } from '@/app-layer/usecases/crm/marketing-optout-push';
 import type { CrmSinkEventsRun } from '@/app-layer/usecases/crm/campaign-outcomes';
 import type { CrmAutomationSweepOutcome } from '@/app-layer/usecases/crm/automation-sweep';
+import type { CrmInvoiceIssuedOutcome } from '@/app-layer/usecases/crm/invoice-issued';
+import type { CrmInvoiceIssued } from './contract/invoice-issued';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
@@ -58,4 +60,10 @@ export async function runCrmMarketingSinkEvents(payload: ModuleEventJobPayload):
 export async function runCrmAutomationSweep(payload: { tenantId: string }): Promise<CrmAutomationSweepOutcome> {
     const { sweepCrmAutomationRules } = await import('@/app-layer/usecases/crm/automation-sweep');
     return sweepCrmAutomationRules(payload.tenantId);
+}
+
+/** Record the invoice an issuing module answered a CRM invoice request with (`crm-invoice-issued`). */
+export async function runCrmInvoiceIssued(message: CrmInvoiceIssued): Promise<CrmInvoiceIssuedOutcome> {
+    const { applyCrmInvoiceIssued } = await import('@/app-layer/usecases/crm/invoice-issued');
+    return applyCrmInvoiceIssued(message);
 }

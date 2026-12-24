@@ -53,7 +53,11 @@
  *   - Seeded from the current schema so this lands GREEN with zero
  *     behaviour change; it bites only on NEW unclassified columns.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
+import { REPO_ROOT, repoFiles } from '../helpers/repo-files';
 import { TENANT_SCOPED_MODELS } from '@/lib/db/rls-middleware';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
 
@@ -71,6 +75,10 @@ const SENSITIVITY_HEURISTIC =
  * is encrypted or removed.
  */
 const NOT_SENSITIVE: Readonly<Record<string, string>> = {
+    // Islestone module A12g: a recipient list's own sentence about what it is
+    // for, read by whoever reads projects; its people are member ids.
+    'RecipientList.description':
+        'What a PM recipient list is for, written by whoever manages it and read by every reader of projects, as its name is; no record or finding content.',
     'CrmLead.disqualifiedReason':
         'Why a seller closed a lead (Inflect Business P03.1): a fixed CODE from CRM_DISQUALIFY_REASONS ' +
         '(NOT_A_FIT, NO_BUDGET, …), checked by disqualifyCrmLead, never prose.',
@@ -104,6 +112,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'CalendarConnection.revokedReason':
+        'One of two codes (ACCESS_WITHDRAWN, GRANT_INVALID), held to them by the CHECK of Islestone module A18a; ' +
+        "never the provider's text.",
+    'CalendarSyncedEvent.contentHash':
+        'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
+        '(Islestone module A18a); the title itself is not kept here.',
+    'StoredFile.contentType':
+        "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
+        "the browser's or the person's.",
+    'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
     'ErpSalesDocument.contentHash':
         'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
         'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
@@ -351,6 +370,22 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the Finding this vulnerability was converted into (#4465), not content (heuristic matched "finding").',
     'KriReading.remediationTaskId':
         'FK — remediation Task id, not content (heuristic matched "remediation").',
+    'WorkItemReviewRound.endReason':
+        "PM A13a, why a review round of a work item ended (COMPLETED, RETURNED, ITEM_CLOSED, ITEM_DELETED, WITHDRAWN_BY_PERSON): a CHECKed code, never a person's words",
+    'WorkItemReviewStep.skipReason':
+        "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
+    'WorkItemReviewer.withdrawnReason':
+        "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
+    'WorkItem.answerCommentId':
+        'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'PmComment.parentCommentId':
+        'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
+    'PageSearchVector.commentId':
+        'FK — the page PmComment a search vector was built from, NULL for the page\'s body (Islestone module A11d), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'SearchVector.commentId':
+        'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'Mention.commentId':
+        'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 
@@ -458,6 +493,41 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Accepted inbound-questionnaire answer (security-posture disclosure); candidate for encryption, deferred.',
 };
 
+/**
+ * Deliberate PLAINTEXT DERIVATIVES of encrypted fields (Islestone module A11;
+ * Islestone's owner decision 124): columns that hold, readably, what an
+ * encrypted field says (a search vector is the text's stemmed words with
+ * positions). Kept apart from `NOT_SENSITIVE`, whose columns hold nothing
+ * sensitive: these hold something sensitive ON PURPOSE, by a decision the
+ * entry cites. Every `Unsupported("tsvector")` column of a tenant-scoped model
+ * must be here, naming its document and its encrypted sources.
+ */
+const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: string; sources: readonly string[] }>> = {
+    'SearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 124: the stemmed words of a PM work item's description and comments, with positions, are readable in the database and its backups, so they can be searched.",
+        sources: ['WorkItem.description', 'PmComment.body'],
+    },
+    'PageSearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 347: the stemmed words of a PM page's body and of its comments, with positions, are readable in the database and its backups, so they can be searched.",
+        sources: ['PageContent.plainText', 'PmComment.body'],
+    },
+};
+
+/** Every `Unsupported("tsvector")` column of a tenant-scoped model, read from the schema's text (the parser drops an unsupported type's name). */
+function tsvectorColumns(): string[] {
+    const models = new Set(TENANT_SCOPED_MODELS);
+    const out: string[] = [];
+    for (const abs of repoFiles({ under: 'prisma/schema', extensions: ['.prisma'] })) {
+        for (const m of readFileSync(abs, 'utf8').matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            if (!models.has(m[1]!)) continue;
+            for (const f of m[2]!.matchAll(/^\s+(\w+)\s+Unsupported\("tsvector"\)/gm)) out.push(`${m[1]}.${f[1]}`);
+        }
+    }
+    return out.sort();
+}
+
 /** `Model.field` → true if the field is in the encryption manifest. */
 function isEncrypted(model: string, field: string): boolean {
     const list = (ENCRYPTED_FIELDS as Record<string, readonly string[]>)[model];
@@ -542,6 +612,23 @@ describe('encryption-manifest coverage — no sensitive column ships plaintext b
             .filter(([, reason]) => reason.trim().length < 12)
             .map(([key]) => key);
         expect(tooShort).toEqual([]);
+    });
+});
+
+describe('encryption-manifest coverage — plaintext derivatives of encrypted fields', () => {
+    it('every tsvector column is a classified plaintext derivative, and no entry is stale', () => {
+        // A new one is readable in the database and its backups: it needs a
+        // decision, a paragraph in the document it names and an entry here.
+        expect(tsvectorColumns()).toEqual(Object.keys(PLAINTEXT_DERIVATIVES).sort());
+    });
+
+    it('every entry is written up in the document it cites, and its sources are encrypted fields', () => {
+        const entries = Object.entries(PLAINTEXT_DERIVATIVES);
+        expect(entries.filter(([key, e]) => !readFileSync(join(REPO_ROOT, e.doc), 'utf8').includes(key)).map(([key]) => key)).toEqual([]);
+        const sources = entries.flatMap(([, e]) => e.sources);
+        expect(sources.length).toBeGreaterThan(0);
+        expect(sources.filter((s) => !isEncrypted(s.split('.')[0]!, s.split('.')[1]!))).toEqual([]);
+        expect(entries.filter(([key]) => NOT_SENSITIVE[key] !== undefined)).toEqual([]);
     });
 });
 

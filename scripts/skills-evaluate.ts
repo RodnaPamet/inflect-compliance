@@ -47,6 +47,13 @@
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate                      # every skill with a set
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --skill soa-authoring
  *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --model claude-haiku-4-5
+ *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --personas        # the agent personas
+ *   ANTHROPIC_API_KEY=... npm run skills:evaluate -- --persona risk-analysis
+ *
+ * A persona is not a Flue skill: it is asked with the engine's preamble and its
+ * own instructions, on the model the Tool Runner uses for its tier, at its own
+ * effort. `--model` replaces the model for every target. Its set and record live
+ * under `evals/personas/` (`scripts/persona-evaluation.ts`).
  *
  * An organisation-level key also needs `ANTHROPIC_WORKSPACE_ID=wrkspc_...`;
  * a key created inside a workspace does not.
@@ -67,15 +74,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { loadSkillCorpus, skillDirectory, type LoadedSkill } from '../src/lib/agentic/flue/skills';
+import { loadSkillCorpus, skillDirectory } from '../src/lib/agentic/flue/skills';
 import {
     answerPasses,
     checkEvaluationRecord,
     checkEvaluationSet,
     readEvaluationSet,
+    type EvaluationSubject,
 } from '../src/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '../src/lib/agentic/flue/skills/mount-gate';
 import { takesAdaptiveThinking } from '../src/lib/agentic/flue/thinking-shape';
+import { AGENT_PERSONAS } from '../src/lib/agentic/personas';
+import { toolRunnerModelFor } from '../src/lib/agentic/tool-runner/client';
+import { personaRecordPath, personaSubject, personaSystemPrompt, readPersonaSet } from './persona-evaluation';
 import { caseDiagnosisLines, recordLogBlock } from './skills-evaluate-log';
 
 /** Where a run that did not pass leaves its answers for diagnosis. Gitignored. */
@@ -97,18 +108,32 @@ const MAX_ATTEMPTS = 4;
 
 interface Args {
     skill: string | null;
-    model: string;
+    /** Evaluate the agent personas instead of the skills; `--persona <key>` for one. */
+    personas: boolean;
+    persona: string | null;
+    /** `--model`, or null: each target then uses the model its own runs use. */
+    model: string | null;
 }
 
 function parseArgs(argv: readonly string[]): Args {
     let skill: string | null = null;
-    let model = process.env.AGENT_FLUE_MODEL || DEFAULT_MODEL;
+    let personas = false;
+    let persona: string | null = null;
+    let model: string | null = null;
+    // A flag with no value is refused, never read as "all of them": every case
+    // is a paid request, and a full run overwrites committed records.
+    const valueOf = (flag: string, value: string | undefined): string => {
+        if (!value) throw new Error(`${flag} needs a value`);
+        return value;
+    };
     for (let i = 0; i < argv.length; i++) {
-        if (argv[i] === '--skill') skill = argv[++i] ?? null;
-        else if (argv[i] === '--model') model = argv[++i] ?? model;
+        if (argv[i] === '--skill') skill = valueOf('--skill', argv[++i]);
+        else if (argv[i] === '--personas') personas = true;
+        else if (argv[i] === '--persona') persona = valueOf('--persona', argv[++i]);
+        else if (argv[i] === '--model') model = valueOf('--model', argv[++i]);
         else throw new Error(`unknown argument ${argv[i]}`);
     }
-    return { skill, model };
+    return { skill, personas: personas || persona !== null, persona, model };
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,7 +152,7 @@ interface ApiAuth {
 }
 
 /** One case, one request. Returns the text the model gave and the revision the API reported. */
-async function ask(auth: ApiAuth, model: string, system: string, input: string): Promise<{ answer: string; revision: string }> {
+async function ask(auth: ApiAuth, model: string, effort: string, system: string, input: string): Promise<{ answer: string; revision: string }> {
     for (let attempt = 1; ; attempt++) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -145,7 +170,7 @@ async function ask(auth: ApiAuth, model: string, system: string, input: string):
                     model,
                     max_tokens: MAX_TOKENS,
                     ...(takesAdaptiveThinking(model)
-                        ? { thinking: { type: 'adaptive' }, output_config: { effort: RUNTIME_EFFORT } }
+                        ? { thinking: { type: 'adaptive' }, output_config: { effort } }
                         : {}),
                     system,
                     messages: [{ role: 'user', content: input }],
@@ -182,8 +207,20 @@ async function ask(auth: ApiAuth, model: string, system: string, input: string):
     }
 }
 
-async function evaluate(auth: ApiAuth, model: string, skill: LoadedSkill): Promise<boolean> {
-    const rawSet = readEvaluationSet(skill);
+/** A skill or a persona, with what is asked of the model and where its record goes. */
+interface Target {
+    subject: EvaluationSubject;
+    system: string;
+    rawSet: unknown;
+    model: string;
+    effort: string;
+    out: string;
+    /** The record's name in the log block, when it is not a skill's. */
+    logName?: string;
+}
+
+async function evaluate(auth: ApiAuth, target: Target): Promise<boolean> {
+    const { subject: skill, rawSet, out } = target;
     const setCheck = checkEvaluationSet(rawSet, skill);
     if (!setCheck.ok) {
         console.error(`✗ ${skill.name}: the set is not usable (${setCheck.reason}: ${setCheck.detail})`);
@@ -193,7 +230,7 @@ async function evaluate(auth: ApiAuth, model: string, skill: LoadedSkill): Promi
     const answers: Array<{ caseId: string; answer: string }> = [];
     const revisions = new Set<string>();
     for (const c of setCheck.set.cases) {
-        const { answer, revision } = await ask(auth, model, skill.instructions, c.input);
+        const { answer, revision } = await ask(auth, target.model, target.effort, target.system, c.input);
         answers.push({ caseId: c.id, answer });
         revisions.add(revision);
     }
@@ -234,13 +271,13 @@ async function evaluate(auth: ApiAuth, model: string, skill: LoadedSkill): Promi
         for (const line of caseDiagnosisLines(outcomes)) console.error(line);
         return false;
     }
-    const out = path.join(skillDirectory(skill.name), EVALUATION_RECORD_FILE);
     const bytes = Buffer.from(`${JSON.stringify(record, null, 4)}\n`, 'utf8');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, bytes);
     const rates = Object.entries(verdict.rates).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(', ');
     console.log(`✓ ${skill.name} on ${record.model.revision}: ${rates} → ${path.relative(process.cwd(), out)}`);
     // The record as written, so it can be committed from the log byte for byte.
-    for (const line of recordLogBlock(skill.name, bytes)) console.log(line);
+    for (const line of recordLogBlock(skill.name, bytes, target.logName)) console.log(line);
     return true;
 }
 
@@ -252,18 +289,45 @@ async function main(): Promise<void> {
         process.exit(2);
     }
     const auth: ApiAuth = { apiKey, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID?.trim() || null };
-    const { skills, refused } = loadSkillCorpus();
-    for (const r of refused) console.error(`- ${r.name}: refused by the text scan (${r.rules.join(', ')}); not evaluated`);
-    const targets = skills.filter((s) => s.metadata.evaluation !== undefined && (args.skill === null || s.name === args.skill));
+    const targets = args.personas ? personaTargets(args) : skillTargets(args);
     if (targets.length === 0) {
-        console.error(args.skill ? `No evaluable skill named ${args.skill}.` : 'No skill names an evaluation set.');
+        console.error('Nothing to evaluate: no skill or persona of that name has an evaluation set.');
         process.exit(2);
     }
     let failed = 0;
-    for (const skill of targets) {
-        if (!(await evaluate(auth, args.model, skill))) failed += 1;
+    for (const target of targets) {
+        if (!(await evaluate(auth, target))) failed += 1;
     }
     if (failed > 0) process.exit(1);
+}
+
+function personaTargets({ persona: key, model }: Args): Target[] {
+    return AGENT_PERSONAS.filter((p) => key === null || p.key === key).map((p) => ({
+        subject: personaSubject(p),
+        system: personaSystemPrompt(p),
+        rawSet: readPersonaSet(p.key),
+        // The Tool Runner's own model for the persona's tier, and its effort:
+        // a record on another model would describe runs nobody has.
+        model: model ?? toolRunnerModelFor(p.modelTier),
+        effort: p.effort,
+        out: personaRecordPath(p.key),
+        logName: path.relative(process.cwd(), personaRecordPath(p.key)),
+    }));
+}
+
+function skillTargets({ skill: name, model }: Args): Target[] {
+    const { skills, refused } = loadSkillCorpus();
+    for (const r of refused) console.error(`- ${r.name}: refused by the text scan (${r.rules.join(', ')}); not evaluated`);
+    return skills
+        .filter((s) => s.metadata.evaluation !== undefined && (name === null || s.name === name))
+        .map((s) => ({
+            subject: s,
+            system: s.instructions,
+            rawSet: readEvaluationSet(s),
+            model: model ?? (process.env.AGENT_FLUE_MODEL || DEFAULT_MODEL),
+            effort: RUNTIME_EFFORT,
+            out: path.join(skillDirectory(s.name), EVALUATION_RECORD_FILE),
+        }));
 }
 
 main().catch((err) => {

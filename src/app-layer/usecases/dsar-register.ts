@@ -22,28 +22,25 @@
  * evidence in the database only (owner decision 2026-11-25).
  * `tests/guards/dsar-register-writers.test.ts` holds the table to these two.
  *
- * ─── THE TENANT-SCOPING HAZARD (read before editing) ───────────────────
+ * ─── WHOSE REQUESTS A WORKSPACE SEES (read before editing) ─────────────
  *
- * `DataSubjectRequest` has NO `tenantId`, deliberately: a DSAR is
- * user-scoped and spans every tenant the subject belongs to. The
- * consequence is severe and easy to miss:
+ * `DataSubjectRequest` has no `tenantId`, deliberately: a DSAR is about the
+ * person and spans every workspace they belong to. So the ordinary tenant
+ * filter does not exist here, and the model is in no tenant-scoped list a
+ * guardrail walks. `scopedToTenantMembers()` below is the filter: never query
+ * this model without it. The table's `tenant_isolation` policy (forced, for
+ * `app_user`) states the same rule in SQL, so the two change together.
  *
- *   • The model is on NEITHER isolation axis. It is not in
- *     `TENANT_SCOPED_MODELS` (no tenantId) nor `ORG_SCOPED_MODELS`, so no
- *     `tenant_isolation` RLS policy exists for this table.
- *   • `runInTenantContext` still sets `app.tenant_id` and switches to
- *     `app_user`, but NO POLICY CONSULTS IT HERE. The wrapper buys
- *     transaction scoping and audit-context plumbing — not isolation.
- *   • No guardrail covers this. `rls-coverage`, `tenant-isolation-*` and
- *     the forward-lock all iterate tenant-scoped models, so this table is
- *     invisible to them.
+ * A workspace sees a request when its subject is an ACTIVE member AND either
+ * joined this workspace themselves (`TenantMembership.acceptedAt`) or the
+ * request was recorded here (`recordedInTenantId`). A person can hold a
+ * membership they never agreed to, and the requests they made at another
+ * customer are not this workspace's to read. `src/lib/auth/membership-
+ * agreement.ts` states the rule for the other acts that reach a person
+ * beyond the workspace.
  *
- * Therefore `scopedToTenantMembers()` below is the ONLY thing preventing a
- * tenant admin from reading every DSAR on the platform. A `findMany` that
- * omits it returns other tenants' rights requests and **CI stays green**.
- * Never query this model without it. The two-tenant behavioural test in
- * `tests/integration/dsar-register-isolation.test.ts` is the compensating
- * control for the absent DB backstop.
+ * `tests/integration/dsar-register-isolation.test.ts` (this filter) and
+ * `dsar-rls.test.ts` (the policy) hold it with two real workspaces.
  *
  * @module app-layer/usecases/dsar-register
  */
@@ -63,7 +60,8 @@ import {
 
 /**
  * The isolation predicate. Restricts a DSAR query to subjects who are ACTIVE
- * members of the acting tenant.
+ * members of the acting tenant, and, for one who has not joined it themselves,
+ * to the requests recorded there.
  *
  * ACTIVE only — an INVITED user has not accepted, and a DEACTIVATED or
  * REMOVED one has left. Neither should surface a rights request to this
@@ -71,12 +69,14 @@ import {
  * `resolveTenantContext`, which tolerates INVITED for request-gating.
  */
 function scopedToTenantMembers(tenantId: string): Prisma.DataSubjectRequestWhereInput {
+    const member = (agreed: Prisma.TenantMembershipWhereInput): Prisma.DataSubjectRequestWhereInput => ({
+        user: { tenantMemberships: { some: { tenantId, status: 'ACTIVE', ...agreed } } },
+    });
     return {
-        user: {
-            tenantMemberships: {
-                some: { tenantId, status: 'ACTIVE' },
-            },
-        },
+        OR: [
+            member({ acceptedAt: { not: null } }),
+            { recordedInTenantId: tenantId, ...member({}) },
+        ],
     };
 }
 
@@ -184,6 +184,7 @@ export async function recordDsarRequest(
                 type: input.type,
                 status: 'RECEIVED',
                 fulfilmentNotes: sanitizeOptional(input.notes) ?? null,
+                recordedInTenantId: ctx.tenantId,
             },
             select: ROW_SELECT,
         });

@@ -67,6 +67,7 @@ describeFn('Epic G-3 — vendor assessment lifecycle (integration)', () => {
     let vendorId = '';
     let templateId = ''; // doubles as templateVersionId for the G-3 send
     let legacyTemplateId = '';
+    const requesterIds: string[] = [];
 
     beforeAll(async () => {
         const user = await prisma.user.create({
@@ -166,6 +167,7 @@ describeFn('Epic G-3 — vendor assessment lifecycle (integration)', () => {
                     'Vendor',
                     'NotificationOutbox',
                     'Notification',
+                    'TenantMembership',
                 ]) {
                     await tx.$executeRawUnsafe(
                         `DELETE FROM "${table}" WHERE "tenantId" = $1`,
@@ -187,7 +189,7 @@ describeFn('Epic G-3 — vendor assessment lifecycle (integration)', () => {
                 );
                 await tx.$executeRawUnsafe(
                     `DELETE FROM "User" WHERE "id" = ANY($1::text[])`,
-                    [userId, tenantSystemUserId(tenantId)],
+                    [userId, ...requesterIds, tenantSystemUserId(tenantId)],
                 );
             });
         } catch (e) {
@@ -271,6 +273,40 @@ describeFn('Epic G-3 — vendor assessment lifecycle (integration)', () => {
             where: { id: sent.assessmentId },
         });
         expect(afterClose?.status).toBe('CLOSED');
+    });
+
+    test('the submission and the review are emailed to whoever asked, only while they are in the product', async () => {
+        const cases = [
+            { who: 'editor', role: Role.EDITOR, status: 'ACTIVE' },
+            { who: 'departed', role: Role.EDITOR, status: 'DEACTIVATED' },
+            { who: 'external-auditor', role: Role.EXTERNAL_AUDITOR, status: 'ACTIVE' },
+            { who: 'client', role: Role.CLIENT, status: 'ACTIVE', clientLevel: 'MANAGER' },
+        ] as const;
+        for (const { who, ...membership } of cases) {
+            const user = await prisma.user.create({ data: { email: `${who}-${runId}@test.com`, name: who } });
+            requesterIds.push(user.id);
+            await prisma.tenantMembership.create({ data: { tenantId, userId: user.id, ...membership } });
+            // Sent while they held an ordinary role; the assessment keeps naming them.
+            const asRequester = makeRequestContext(Role.ADMIN, { userId: user.id, tenantId });
+            const sent = await sendAssessment(asRequester, vendorId, templateId, {
+                respondentEmail: 'respondent@example.test',
+                respondentName: 'Vendor Team',
+                appOriginOverride: 'http://localhost:3000',
+            });
+            await submitResponse(sent.externalAccessToken, sent.assessmentId, [
+                { questionId, answerJson: { value: 'yes' } },
+            ]);
+            await reviewAssessment(makeRequestContext(Role.ADMIN, { userId, tenantId }), sent.assessmentId, {});
+        }
+        const mail = await prisma.notificationOutbox.findMany({
+            where: { tenantId, type: { in: ['VENDOR_ASSESSMENT_SUBMITTED', 'VENDOR_ASSESSMENT_REVIEWED'] } },
+            select: { type: true, toEmail: true },
+            orderBy: { type: 'asc' },
+        });
+        expect(mail.map((m: { type: string; toEmail: string }) => `${m.type} ${m.toEmail}`).sort()).toEqual([
+            `VENDOR_ASSESSMENT_REVIEWED editor-${runId}@test.com`,
+            `VENDOR_ASSESSMENT_SUBMITTED editor-${runId}@test.com`,
+        ]);
     });
 
     test('review writeback: sets vendor inherentRisk + lastAssessmentReviewedAt, and auto-creates exactly one register Risk on HIGH (idempotent on re-review)', async () => {

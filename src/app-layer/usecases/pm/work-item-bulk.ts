@@ -22,11 +22,19 @@ import { assertCanAssignWorkItems, assertCanDeleteWorkItems, assertCanEditWorkIt
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset } from '@/app-layer/repositories/pm/work-item-locks';
+import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { ringAssigned, ringDue, ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
+import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
-import { assertProjectWritable, assertStartNotAfterDue, keyOf, parseDateOnly } from './work-item-shared';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
+import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
 
 /** At most this many items in one bulk act (Islestone's `BULK_MAX`). */
 export const BULK_MAX = 100;
@@ -51,6 +59,26 @@ function stateRefusalPrefix(item: { title?: string | null }): string {
     return title ? `Cannot change the state of "${title}": ` : 'Cannot change the state of a selected work item: ';
 }
 
+/**
+ * A bulk write's field-set check (A10b; Islestone's decision 109): every item
+ * against its own type's set in its own project, all or nothing, the refusal
+ * naming the item. One read per project of the batch.
+ */
+async function assertBulkFieldWrite(
+    db: PrismaTx,
+    ctx: RequestContext,
+    items: ReadonlyArray<{ number: number; typeId: string; projectId: string; stateCategory: WorkflowStateCategory; project: { keyPrefix: string } }>,
+    named: FieldValues,
+): Promise<void> {
+    const byProject = new Map<string, Array<(typeof items)[number]>>();
+    for (const item of items) byProject.set(item.projectId, [...(byProject.get(item.projectId) ?? []), item]);
+    for (const [projectId, group] of byProject) {
+        // guardrail-allow: n+1 — one field-set read per project of the batch (at most BULK_MAX items).
+        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId, null);
+        for (const item of group) checkWrite(sets.get(item.typeId)!, named, { open: !isClosedCategory(item.stateCategory), subject: { kind: 'item', key: keyOf(item) } });
+    }
+}
+
 export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: readonly string[]) {
     await assertCanDeleteWorkItems(ctx);
     const ids = uniqueIds(workItemIds);
@@ -68,7 +96,10 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         // The live subtrees of the visible roots only, under one deletion.
         const rows = (await WorkItemRepository.liveSubtree(db, ctx, [...roots])).map((r) => r.id);
         const deletionId = randomUUID();
+        // An open review round ends with its item (A13a).
+        await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
+        syncCalendars(db, ctx, { workItemIds: rows });
         for (const item of items) {
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_DELETED',
@@ -93,9 +124,10 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
         const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
         const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
         for (const item of items) assertProjectWritable(item.project);
+        const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
+        await assertBulkFieldWrite(db, ctx, changed, { assigneeId: input.assigneeId });
         // The items' rows first, then the person's membership (a removal's order).
         if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
-        const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, changed.map((i) => i.id)), { assigneeId: input.assigneeId });
         for (const item of changed) {
             await logEvent(db, ctx, {
@@ -106,7 +138,12 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
+            ringAssigned(db, ctx, item.id, input.assigneeId);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
+            ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         }
+        // A person never reviews their own work (A13a).
+        await withdrawNewAssigneeRows(db, ctx, v, changed, input.assigneeId);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
@@ -148,6 +185,8 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             if (err) throw badRequest(stateRefusalPrefix(item) + formatStateTransitionError(err), { reason: err.kind, workItemId: item.id });
             planned.push({ item, from: from!, to });
         }
+        // The type may require its review to finish before Done (A13b): all or nothing.
+        await assertReviewAllowsDone(db, ctx, planned.map((p) => ({ item: p.item, fromCategory: p.from.category, toCategory: p.to.category })));
         const now = new Date();
         for (const p of planned) {
             const effects = stateTransitionEffects(p.from.category, p.to.category, p.item, now);
@@ -155,6 +194,7 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, [p.item.id]), { stateId: p.to.id, stateCategory: p.to.category, ...effects });
             await applyStateAudit(db, ctx, p.item, p.from, p.to);
         }
+        await endOpenRoundsOnClose(db, ctx, planned.filter((p) => isClosedCategory(p.to.category)).map((p) => p.item.id), 'ITEM_CLOSED', now);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
@@ -168,8 +208,9 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
         const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
         const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
         for (const item of items) assertProjectWritable(item.project);
-        const reversed = dueDate ? items.find((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : undefined;
-        if (reversed) assertStartNotAfterDue(reversed.startDate, dueDate);
+        await assertBulkFieldWrite(db, ctx, items, { dueDate });
+        const reversed = dueDate ? items.filter((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : [];
+        if (reversed.length > 0) assertStartNotAfterDue(reversed[0]!.startDate, dueDate, reversed.map((i) => i.id));
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, items.map((i) => i.id)), { dueDate });
         for (const item of items) {
             await logEvent(db, ctx, {
@@ -180,6 +221,10 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
+            if (dateOnly(item.dueDate) === input.dueDate) continue;
+            ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
+            ringDue(db, ctx, item.id, dueDate);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId] });
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });

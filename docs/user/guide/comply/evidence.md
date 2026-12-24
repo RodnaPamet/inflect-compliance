@@ -29,9 +29,9 @@ Click **{{ui:nav.evidence}}** under {{ui:nav.comply}} in the sidebar. The breadc
 
 Readers, Auditors and AI admins see no **{{ui:evidence.addEvidence}}** button and no edit, archive or review buttons, and they cannot tick rows or cards. **{{ui:evidence.list.bulkDelete}}** is for Owners and Admins. Readers, Auditors and AI admins get a download button only on evidence linked to a control; on other evidence the details panel reads **{{ui:evidence.detail.downloadNeedsControl}}**.
 
-Whatever your role, nobody can approve or reject evidence they submitted for review; another Owner or Admin must do it. Only {{ui:evidence.statusLabels.SUBMITTED}} evidence can be approved or rejected, and a rejection needs a reason. Nobody can download archived evidence, so archived evidence shows no download button.
+Whatever your role, nobody can approve or reject evidence they submitted for review; another Owner or Admin must do it. Changing the note, the link address or the file of evidence that is approved or waiting for review counts as submitting it. Only {{ui:evidence.statusLabels.SUBMITTED}} evidence can be approved or rejected, and a rejection needs a reason. If the evidence changes after you opened it, your decision is refused and the page shows the new version to read. Nobody can download archived evidence, so archived evidence shows no download button.
 
-If your workspace uses custom roles, the page shows the add, edit, archive, unarchive, submit and bulk buttons only when both the built-in role your custom role is based on and the evidence permissions the custom role was given allow them. Linking evidence to a control, or unlinking it, also needs permission to edit controls, wherever you do it. Without that permission, the details panel shows no control picker and no cross, the forms that add evidence have no control field, and the edit form shows the linked controls but does not let you change them. A custom role that cannot view controls can still open this page, but the {{ui:evidence.filters.controlId}} filter and the control pickers offer no controls. In the details panel, the **{{ui:panels.linkedTasks.task}}** button needs the **{{ui:admin.resourceLabels.tasks}}** permission **{{ui:admin.roles.actions.create}}**.
+If your workspace uses custom roles, a role without permission to view evidence cannot open this page, and finds no evidence listed on controls, risks, assets and other records; a role that may view evidence but not download it sees no download button. The page shows the add, edit, archive, unarchive, submit and bulk buttons only when both the built-in role your custom role is based on and the evidence permissions the custom role was given allow them. Linking evidence to a control, or unlinking it, also needs permission to edit controls, wherever you do it. Without that permission, the details panel shows no control picker and no cross, the forms that add evidence have no control field, and the edit form shows the linked controls but does not let you change them. A custom role that cannot view controls can still open this page, but the {{ui:evidence.filters.controlId}} filter and the control pickers offer no controls. In the details panel, the **{{ui:panels.linkedTasks.task}}** button needs the **{{ui:admin.resourceLabels.tasks}}** permission **{{ui:admin.roles.actions.create}}**.
 
 ## What it is for
 
@@ -102,7 +102,7 @@ When you save any form on this page, markup such as HTML tags is removed from th
 
 ### Import a ZIP file
 
-Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 100 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped. The form shows the progress and, at the end, how many files were extracted, skipped or failed.
+Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 100 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped, and so is a file larger than one evidence file may be. The form shows the progress and, at the end, how many files were extracted, skipped or failed, with the name of each skipped file (up to 50) and why it was skipped.
 
 ### Edit evidence or replace a file
 
@@ -130,13 +130,15 @@ Click **{{ui:evidence.list.archiveEvidence}}** on a row, and it leaves the {{ui:
 
 In the list view, tick up to 100 rows, choose an action from **{{ui:common.table.chooseAction}}** and click **{{ui:common.table.apply}}**:
 
-- **{{ui:evidence.list.bulkApprove}}**, for Owners and Admins, approves only the {{ui:evidence.statusLabels.SUBMITTED}} evidence you did not submit yourself. A message says how many were approved and skipped.
+- **{{ui:evidence.list.bulkApprove}}**, for Owners and Admins, approves only the {{ui:evidence.statusLabels.SUBMITTED}} evidence you did not submit yourself, and skips any that changed after you opened the list. A message says how many were approved and skipped.
 - **{{ui:evidence.list.bulkAssign}}** gives them all one owner. Leave the owner empty to unassign them.
 - **{{ui:evidence.list.bulkDelete}}**, for Owners and Admins, asks you to confirm, then removes them from the library. There is no undo.
 
 ### Download a file
 
 Click **{{ui:evidence.list.downloadFile}}** on a row, the download button on a gallery card, or **{{ui:evidence.detail.download}}** in the details panel. When the same file is uploaded to several records, Inflect keeps one copy that they share, and it downloads through a record that is still live. Archiving or deleting one of those records does not block the others.
+
+The file an access review of AI agents produces downloads only for that review's reviewer and for people who manage the agent register. Everyone else sees the record, and the details panel says why there is no download.
 
 ### Discuss the evidence
 
@@ -150,7 +152,7 @@ A new comment tells the evidence's owner in the notification bell; a reply also 
 
 - **New evidence** starts as {{ui:evidence.statusLabels.DRAFT}}. Nobody has reviewed it yet.
 - **Approval and rejection** send a notification to the evidence's owner, when a member is set as owner. A rejection's notification carries the reason.
-- **Changing approved evidence**, by editing its note or link address or replacing its file, sends it back to {{ui:evidence.statusLabels.SUBMITTED}}. Other edits leave the approval in place.
+- **Changing approved evidence**, by editing its note or link address or replacing its file, sends it back to {{ui:evidence.statusLabels.SUBMITTED}}, and an Owner or Admin other than the person who changed it approves it. Other edits leave the approval in place.
 - **Review dates.** Once a day, approved evidence whose next review date has passed becomes {{ui:evidence.statusLabels.NEEDS_REVIEW}}. This page has no field for the next review date; evidence that an integration collects automatically carries one.
 - **Retention dates.** Once a day, evidence whose retention date has passed is archived and marked {{ui:evidence.list.retentionExpired}}. Evidence archived that way is deleted for good 365 days after it expired, unless you unarchive it or give it a retention date that has not passed. Evidence you archive yourself is kept.
 - **Deleted evidence** leaves the library at once and is removed for good after 90 days. Until then an Owner or Admin can restore it through the Inflect API; this page has no restore button.
@@ -166,7 +168,7 @@ A new comment tells the evidence's owner in the notification bell; a reply also 
 | **{{ui:evidence.list.emptyFilterTitle}}**, **{{ui:evidence.list.emptyArchivedTitle}}** or **{{ui:evidence.list.emptyExpiringTitle}}** | Nothing matches the search, the filters or the retention view | Click **{{ui:evidence.list.clearFilters}}** |
 | **{{ui:evidence.list.archivedNoticeTitle}}** above the list | You are looking at archived evidence, which should not go into active audit packs | Unarchive what you need |
 | A banner saying only the first 5,000 results are shown | The view holds more evidence than the page loads at once | Narrow it with a filter or the search |
-| A message when you submit, approve or reject evidence | The review was refused, and the message gives the reason: for example, you submitted the evidence yourself, it was reviewed already, or a rejection has no reason. **{{ui:evidence.list.reviewFailed}}** means no reason came back | If you submitted it, ask another Owner or Admin. Otherwise reload the page to see the current status |
+| A message when you submit, approve or reject evidence | The review was refused, and the message gives the reason: for example, you submitted the evidence yourself, it was reviewed already, it changed after you opened it, or a rejection has no reason. **{{ui:evidence.list.reviewFailed}}** means no reason came back | If you submitted it, ask another Owner or Admin. Otherwise reload the page to see the current status |
 | A message after a bulk action, or **{{ui:evidence.list.bulkFailed}}** | A bulk action was refused, for example because more than 100 rows were selected. The message gives the reason when Inflect sends one | Follow the reason, or select fewer rows and try again |
 | A red box in a form, with a reason | Nothing was saved. A file can be refused for its type or size, or because the malware scanner rejected it | Follow the reason given |
 | **{{ui:evidence.upload.spProbeErrorTitle}}** | Inflect could not check the SharePoint connection, so its import is hidden | Reopen the form later, or ask an Admin to check the integration |

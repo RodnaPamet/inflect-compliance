@@ -65,6 +65,7 @@ import type { Role } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { DSAR_REGISTER_PAGE_ROLES } from '@/lib/auth/dsar-register-access';
 import { EDGE_ADMIN_ROLES } from '@/lib/auth/edge-admin-roles';
+import { LAYERED_ADMIN_SECTION_ROLES } from '@/lib/modules/layered-admin-section';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 
 /** A coarse tier from `ctx.permissions`, for a read whose usecase asserts one. */
@@ -143,6 +144,28 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // CRM's idle-deal rules (P11.3a2): every rule route takes `crm.team_manage`, a person only.
     '/admin/crm/automation-rules': { keys: ['admin.view', 'crm.team_manage'] },
     '/admin/crm/rule-templates': { keys: ['admin.view', 'crm.team_manage'] },
+    // The PM module's section (Islestone module A4a; decision 822): its own
+    // Admins', who may hold any product role here, so the row admits every
+    // product role and the module's `pm_admin.view` decides among them. The
+    // section's layout asks the module gate before this; every write route
+    // takes `pm_admin.manage`, and each page offers it only where held.
+    '/admin/pm': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/teams': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/teams/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/work-item-types': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/work-item-types/[typeId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/work-item-types/[typeId]/review-steps': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/labels': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/projects': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/project-templates': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/intake': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/recipient-lists': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/calendar-sync': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/time-tracking': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/working-calendars': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/working-calendars/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/workload': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/files': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // ERP's second approver (P16.H): its route takes the approver's key, held by a person and never a key.
     '/admin/erp': { keys: ['admin.view', 'erp_accounting.accounting_approve'] },
     // `listAgentCredentials` asserts `canAdmin`.

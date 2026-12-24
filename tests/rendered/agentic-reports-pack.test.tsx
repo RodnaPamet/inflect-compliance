@@ -1,5 +1,5 @@
 /**
- * THE ASSESSOR PACK RENDERS ALL FIVE REPORTS, AND CAVEATS ITSELF.
+ * THE ASSESSOR PACK RENDERS ALL SEVEN REPORTS, AND CAVEATS ITSELF.
  *
  * ── THE CAVEAT IS ASSERTED IN BOTH DIRECTIONS ───────────────────────
  *
@@ -154,13 +154,49 @@ function pack(over: Partial<PackView> = {}): PackView {
                 def('assurance.workpaper_reperformance_agreement_rate'),
             ] as never[],
         },
+        spendingAuthority: spending('COMPLETE'),
         ...over,
     } as PackView;
+}
+
+/** Report 7 over one reviewed limit, one awaiting review, and one open finding. */
+function spending(state: PackView['spendingAuthority']['body']['discovery']['state']): PackView['spendingAuthority'] {
+    const undeclared = 'spending.agents_paying_undeclared';
+    return {
+        ...envelope('spending-authority', ['spending.agents_on_agent_pay_token', undeclared], {
+            envelopes: [
+                {
+                    agentId: 'a1', agentName: 'Reconciler', rail: 'AGENT_PAY_TOKEN', status: 'REVIEWED',
+                    reviewedAt: '2026-09-01T08:00:00.000Z', unreviewed: false, openFindings: 0,
+                },
+                {
+                    agentId: 'a2', agentName: 'Supplier bot', rail: 'AP4M', status: 'SUSPENDED_REQUESTED',
+                    reviewedAt: null, unreviewed: true, openFindings: 1,
+                },
+            ],
+            findings: [
+                {
+                    id: 'f1', agentName: 'Supplier bot', about: 'DECLARED_OR_WIDENED_WHILE_ACTIVE' as const,
+                    rail: 'AP4M', raisedAt: '2026-09-02T08:00:00.000Z',
+                },
+            ],
+            discovery: { state },
+        }),
+        window: { days: 90, since: '2026-06-14T09:00:00.000Z' },
+        metrics: {
+            'spending.agents_on_agent_pay_token': { state: 'MEASURED' as const, value: 1, basis: null },
+            [undeclared]:
+                state === 'COMPLETE'
+                    ? { state: 'MEASURED' as const, value: 0, basis: null }
+                    : { state: 'NOT_ASSESSED' as const, value: null, basis: state === 'NOT_RUN' ? 'NO_PAYMENT_DISCOVERY_SCAN' : 'PAYMENT_DISCOVERY_INCOMPLETE' },
+        },
+    } as PackView['spendingAuthority'];
 }
 
 const renderPack = (over: Partial<PackView> = {}, enforcing = true) =>
     render(
         <ReportsClient
+            canReadMemories={false}
             tenantSlug="acme"
             pack={pack(over)}
             enforcing={enforcing}
@@ -170,7 +206,7 @@ const renderPack = (over: Partial<PackView> = {}, enforcing = true) =>
         />,
     );
 
-describe('all six reports render', () => {
+describe('all seven reports render', () => {
     it('each section is present', () => {
         renderPack();
         expect(screen.getByTestId('reports-stamp')).toBeInTheDocument();
@@ -179,6 +215,7 @@ describe('all six reports render', () => {
         expect(screen.getByTestId('reports-third-party')).toBeInTheDocument();
         expect(screen.getByTestId('reports-approvals-unobservable')).toBeInTheDocument();
         expect(screen.getByTestId('reports-workpaper-review-scope')).toBeInTheDocument();
+        expect(screen.getByTestId('reports-spending-discovery')).toBeInTheDocument();
     });
 
     it("report 6 states what the agreement rate leaves out, and shows no rate over nothing concluded (#3677)", () => {
@@ -201,6 +238,42 @@ describe('all six reports render', () => {
         const stamp = screen.queryByTestId('reports-stamp') ?? (renderPack(), screen.getByTestId('reports-stamp'));
         expect(stamp.textContent).toMatch(/acme/);
         expect(stamp.textContent).toMatch(/1 registered agent/);
+    });
+});
+
+describe('report 7 — agents with spending authority, and what a count of none rests on', () => {
+    it('says each limit\'s rail, its last review or that one is awaited, and a requested suspension', () => {
+        renderPack();
+        const reviewed = screen.getByTestId('spending-a1-AGENT_PAY_TOKEN');
+        expect(reviewed.textContent).toMatch(/reviewed /);
+        expect(reviewed.textContent).not.toMatch(/awaiting review/);
+        const waiting = screen.getByTestId('spending-a2-AP4M');
+        expect(waiting.textContent).toMatch(/awaiting review by a second person/);
+        expect(waiting.textContent).toMatch(/Agent Pay for Machines/);
+        expect(waiting.textContent).toMatch(/uspension requested/);
+    });
+
+    it('links each open finding to the findings register, naming the agent', () => {
+        renderPack();
+        const link = screen.getByTestId('reports-spending-findings').querySelector('a');
+        expect(link?.getAttribute('href')).toBe('/t/acme/findings?finding=f1');
+        expect(link?.textContent).toMatch(/^Supplier bot: /);
+    });
+
+    it.each([
+        ['NOT_RUN', 'nobody has looked'],
+        ['INCOMPLETE', 'fell short in the last 90 days'],
+    ] as const)('%s: the notice says so, and the undeclared count is words, not a zero', (state, words) => {
+        renderPack({ spendingAuthority: spending(state) });
+        expect(screen.getByTestId('reports-spending-discovery').textContent).toContain(words);
+        expect(screen.getByTestId('metric-absent-spending.agents_paying_undeclared').textContent).toMatch(/not a count of none/);
+        expect(screen.queryByTestId('metric-value-spending.agents_paying_undeclared')).not.toBeInTheDocument();
+    });
+
+    it('COMPLETE: the zero is a number, and the notice does not cast doubt on it', () => {
+        renderPack();
+        expect(screen.getByTestId('metric-value-spending.agents_paying_undeclared').textContent).toBe('0');
+        expect(screen.getByTestId('reports-spending-discovery').textContent).not.toMatch(/not proof/);
     });
 });
 
@@ -292,6 +365,7 @@ describe('the review-quality link follows that page’s own gate (#4474)', () =>
     const renderWith = (canInvestigate: boolean) =>
         render(
             <ReportsClient
+                canReadMemories={false}
                 tenantSlug="acme"
                 pack={pack()}
                 enforcing

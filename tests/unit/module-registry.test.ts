@@ -103,6 +103,9 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect(manifest.pages).toContain(manifest.home);
         const outside = manifest.navigation.filter((n) => !manifest.pages.includes(n.href)).map((n) => n.href);
         expect(outside).toEqual([]);
+        // A count beside an entry (Islestone module A12f) is read from one of the module's own routes.
+        const apis: readonly string[] = manifest.apis;
+        expect(manifest.navigation.flatMap((n) => (n.count && !apis.includes(n.count.api) ? [n.count.api] : []))).toEqual([]);
     });
 
     it('links a task reminder only to one of its own static pages (P05.3)', () => {

@@ -60,6 +60,18 @@ jest.mock('@/lib/security/permission-middleware', () => ({
         }),
 }));
 
+/**
+ * Whether the reader's authority still stands, as the test says.
+ *
+ * What is ASKED (the session, the membership, the key) is proved against a real
+ * database in `tests/integration/open-stream-authority.test.ts`. Here it is a
+ * switch, so the arms the ANSWER decides can be reached.
+ */
+const stillAllowed = jest.fn<Promise<boolean>, []>();
+jest.mock('@/app-layer/stream-authority', () => ({
+    streamAuthority: async () => () => stillAllowed(),
+}));
+
 import { GET } from '@/app/api/t/[tenantSlug]/agent-runs/[id]/stream/route';
 import {
     openRunStreamCount,
@@ -133,6 +145,7 @@ const endReason = (text: string): string | undefined => {
 
 beforeEach(() => {
     feed.mockReset();
+    stillAllowed.mockReset().mockResolvedValue(true);
     // The registry is process-global. RESET rather than swept: a sweep would
     // CLOSE a leftover stream, and a close that threw in one case would take
     // the next one down with it.
@@ -184,11 +197,12 @@ describe('a run that is already finished', () => {
         feed.mockResolvedValue(page({ live: false, hasMore: true, status: 'COMPLETED' }));
         const { req } = request();
         const res = (await GET(req as never, ARGS as never)) as Response;
+        // Read BEFORE the drain: it cancels its reader, which ends the stream.
+        expect(openRunStreamCount()).toBe(1);
         const text = await drain(res.body as ReadableStream<Uint8Array>);
 
         expect(eventsIn(text)).toEqual(['open']);
         expect(endReason(text)).toBeUndefined();
-        expect(openRunStreamCount()).toBe(1);
     });
 });
 
@@ -340,6 +354,74 @@ describe('the client going away', () => {
         await jest.advanceTimersByTimeAsync(10_000);
         jest.useRealTimers();
         expect(feed.mock.calls.length).toBe(before);
+    });
+
+    it('a reader that is cancelled ends it too, with every timer gone', async () => {
+        // The other way to lose a client: the body is let go while the request
+        // signal never aborts.
+        jest.useFakeTimers();
+        feed.mockResolvedValue(page({ live: true }));
+
+        const { req } = request();
+        const res = (await GET(req as never, ARGS as never)) as Response;
+        expect(openRunStreamCount()).toBe(1);
+
+        await (res.body as ReadableStream<Uint8Array>).cancel();
+
+        expect(openRunStreamCount()).toBe(0);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('a request that was gone before the stream opened leaves nothing behind', async () => {
+        jest.useFakeTimers();
+        feed.mockResolvedValue(page({ live: true }));
+
+        const { req, abort } = request();
+        abort();
+        await GET(req as never, ARGS as never);
+
+        expect(openRunStreamCount()).toBe(0);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+});
+
+describe('the authority the stream was opened with', () => {
+    it('is asked before a step is sent, and a refusal ends the stream without the step', async () => {
+        jest.useFakeTimers();
+        feed
+            .mockResolvedValueOnce(page({ live: true }))
+            // Quiet long enough for the opening verdict to lapse.
+            .mockResolvedValueOnce(page({ live: true }))
+            .mockResolvedValueOnce(page({ live: true }))
+            .mockResolvedValueOnce(
+                page({ live: true, cursor: 1, steps: [{ id: 's1', seq: 1, kind: 'SYNTHESIS' }] }),
+            );
+        stillAllowed.mockResolvedValue(false);
+
+        const { req } = request();
+        const res = (await GET(req as never, ARGS as never)) as Response;
+        await jest.advanceTimersByTimeAsync(6_000);
+        expect(jest.getTimerCount()).toBe(0);
+        jest.useRealTimers();
+        const text = await drain(res.body as ReadableStream<Uint8Array>);
+
+        expect(eventsIn(text)).toEqual(['open', 'end']);
+        expect(endReason(text)).toBe('access');
+        expect(openRunStreamCount()).toBe(0);
+    });
+
+    it('is asked of a quiet run once a minute, and no more', async () => {
+        jest.useFakeTimers();
+        feed.mockResolvedValue(page({ live: true, status: 'AWAITING_APPROVAL' }));
+
+        const { req } = request();
+        await GET(req as never, ARGS as never);
+        await jest.advanceTimersByTimeAsync(5 * 60_000);
+        jest.useRealTimers();
+
+        // 150 polls that found nothing, and five questions.
+        expect(stillAllowed).toHaveBeenCalledTimes(5);
+        expect(openRunStreamCount()).toBe(1);
     });
 });
 

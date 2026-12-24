@@ -1,0 +1,133 @@
+/**
+ * What a member hears about from the PM module, resolved (Islestone module
+ * A12e; Islestone's `tests/unit/notifications/preferences.test.ts`, same
+ * licensor): the types, their defaults, the workspace's ceiling, the choices
+ * that cannot be saved, and what a stored bell says it is about.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+
+import { bellKeys, bellSubject } from '@/app-layer/domain/pm/bell-key';
+import { PM_BELLS } from '@/lib/modules/pm/notification-sentences';
+import { PREFERENCE_RULES, PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, type PreferenceCeiling } from '@/lib/modules/pm/notification-preferences';
+
+const OPEN: PreferenceCeiling = { emailEnabled: true, mutedInAppTypes: [] };
+
+/** The migration that left the CHECK `name` as it is: the newest that adds it. */
+const newestCheck = (name: string) =>
+    readdirSync('prisma/migrations', { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort()
+        .map((dir) => readFileSync(`prisma/migrations/${dir}/migration.sql`, 'utf8'))
+        .filter((text) => text.includes(`ADD CONSTRAINT "${name}"`))
+        .at(-1)!;
+
+describe('the PM notification preferences', () => {
+    it('hold one row for each type the module writes, and no other', () => {
+        expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
+    });
+
+    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due, watched and page comments, none for intake or a completed review or a week to approve', () => {
+        const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
+        expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
+        expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
+            PM_WORK_ITEM_ASSIGNED: 'IMMEDIATE',
+            PM_WORK_ITEM_WAITING_ON: 'IMMEDIATE',
+            PM_WORK_ITEM_MENTIONED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_REQUESTED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_RETURNED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_COMPLETED: 'OFF',
+            PM_WORK_ITEM_REVIEW_DUE: 'DAILY',
+            PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
+            PM_WORK_ITEM_DUE: 'DAILY',
+            PM_PAGE_MENTIONED: 'IMMEDIATE',
+            PM_PAGE_COMMENTED: 'DAILY',
+            PM_INTAKE_REQUEST_RECEIVED: 'OFF',
+            PM_INTAKE_REQUEST_WOKEN: 'OFF',
+            PM_TIMESHEET_SUBMITTED: 'OFF',
+            PM_TIMESHEET_RETURNED: 'IMMEDIATE',
+            PM_TIMESHEET_APPROVED: 'OFF',
+            PM_TIMESHEET_REMINDER: 'OFF',
+            PM_TIME_OFF_CHANGED_BY_OTHER: 'OFF',
+            PM_CALENDAR_CHANGE_NOT_APPLIED: 'OFF',
+            PM_FILE_QUARANTINED: 'OFF',
+            PM_FILE_UNCHECKED: 'OFF',
+        });
+    });
+
+    it('offer "at once" for the types the CHECK allows, and no other', () => {
+        const allowed = /"emailDelivery" <> 'IMMEDIATE' OR "type" IN \(([^)]*)\)/.exec(newestCheck('PmNotificationPreference_immediate_types'))![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+        expect(PREFERENCE_TYPES.filter((t) => PREFERENCE_RULES[t].immediate).sort()).toEqual(allowed.sort());
+        expect(emailChoicesFor('PM_WORK_ITEM_ASSIGNED')).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
+        expect(emailChoicesFor('PM_WORK_ITEM_DUE')).toEqual(['OFF', 'DAILY']);
+    });
+
+    it('offer no email for the types the CHECK keeps in the bell alone, and no other', () => {
+        const kept = /"type" NOT IN \(([^)]*)\) OR "emailDelivery" = 'OFF'/.exec(newestCheck('PmNotificationPreference_in_app_only_types'))![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+        expect(PREFERENCE_TYPES.filter((t) => emailChoicesFor(t).join() === 'OFF').sort()).toEqual(kept.sort());
+        expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, email: 'DAILY' })).toBe('EMAIL_NOT_OFFERED');
+        expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: false, email: 'OFF' })).toBeNull();
+        expect(resolveDelivery('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, emailDelivery: 'DAILY' }, OPEN)).toMatchObject({ inApp: true, email: 'OFF', emailCap: null });
+    });
+
+    it('are capped by the workspace: a muted type rings nobody and its digest is empty, but due dates are read from the items', () => {
+        const muted: PreferenceCeiling = { emailEnabled: true, mutedInAppTypes: ['PM_WORK_ITEM_WATCH_UPDATE', 'PM_WORK_ITEM_DUE', 'PM_WORK_ITEM_ASSIGNED'] };
+        expect(resolveDelivery('PM_WORK_ITEM_WATCH_UPDATE', null, muted)).toMatchObject({ inApp: false, inAppCap: 'WORKSPACE_MUTED', email: 'OFF', emailCap: 'WORKSPACE_MUTED' });
+        expect(resolveDelivery('PM_WORK_ITEM_DUE', null, muted)).toMatchObject({ inApp: false, email: 'DAILY', emailCap: null });
+        expect(resolveDelivery('PM_WORK_ITEM_ASSIGNED', null, muted)).toMatchObject({ inApp: false, email: 'IMMEDIATE' });
+        const quiet: PreferenceCeiling = { emailEnabled: false, mutedInAppTypes: [] };
+        expect(resolveDelivery('PM_WORK_ITEM_ASSIGNED', null, quiet)).toMatchObject({ inApp: true, email: 'OFF', emailCap: 'WORKSPACE_EMAIL_OFF' });
+        // A choice of nothing is not a cap.
+        expect(resolveDelivery('PM_INTAKE_REQUEST_WOKEN', null, quiet)).toMatchObject({ email: 'OFF', emailCap: null });
+    });
+
+    it('never widen: a member who switched a bell off gets no digest of it, and a stale "at once" reads as daily', () => {
+        expect(resolveDelivery('PM_WORK_ITEM_WATCH_UPDATE', { inApp: false, emailDelivery: 'DAILY' }, OPEN)).toMatchObject({ inApp: false, email: 'OFF', emailCap: 'BELL_OFF', isDefault: false });
+        expect(resolveDelivery('PM_WORK_ITEM_DUE', { inApp: true, emailDelivery: 'IMMEDIATE' }, OPEN)).toMatchObject({ email: 'DAILY' });
+        // Resolving never changes the table of defaults.
+        expect(PREFERENCE_RULES.PM_WORK_ITEM_DUE.default).toEqual({ inApp: true, email: 'DAILY' });
+    });
+
+    it('refuse a choice the writers would not honour', () => {
+        expect(choiceRefusal('PM_WORK_ITEM_DUE', { inApp: true, email: 'IMMEDIATE' })).toBe('IMMEDIATE_NOT_OFFERED');
+        expect(choiceRefusal('PM_WORK_ITEM_WATCH_UPDATE', { inApp: false, email: 'DAILY' })).toBe('DAILY_NEEDS_IN_APP');
+        expect(choiceRefusal('PM_WORK_ITEM_DUE', { inApp: false, email: 'DAILY' })).toBeNull();
+        expect(choiceRefusal('PM_WORK_ITEM_MENTIONED', { inApp: false, email: 'IMMEDIATE' })).toBeNull();
+    });
+});
+
+describe("a bell's key", () => {
+    const DAY = '2026-12-22';
+
+    it('says what each kind of bell is about', () => {
+        const about = (type: string, dedupeKey: string) => bellSubject({ type, dedupeKey });
+        const item = { about: 'workItem', id: 'item-1' };
+        const request = { about: 'intakeRequest', id: 'req-1' };
+        expect(about('PM_WORK_ITEM_ASSIGNED', bellKeys.named('t', 'PM_WORK_ITEM_ASSIGNED', 'item-1', 'u', DAY))).toEqual(item);
+        expect(about('PM_WORK_ITEM_WAITING_ON', bellKeys.named('t', 'PM_WORK_ITEM_WAITING_ON', 'item-1', 'u', DAY))).toEqual(item);
+        expect(about('PM_WORK_ITEM_MENTIONED', bellKeys.mentioned('t', 'item-1', 'comment-1', 'u', DAY))).toEqual(item);
+        expect(about('PM_WORK_ITEM_WATCH_UPDATE', bellKeys.watched('t', 'item-1', 'u', 'commented', 'comment-1'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_DUE', bellKeys.due('t', 'WEEK', 'item-1', 'u', DAY))).toEqual(item);
+        // A review's step or round has a place of its own after the item's.
+        expect(about('PM_WORK_ITEM_REVIEW_REQUESTED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_REQUESTED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_STALLED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_RETURNED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_RETURNED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_COMPLETED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_COMPLETED', 'item-1', 'round-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_DUE', bellKeys.reviewDue('t', 'TODAY', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_INTAKE_REQUEST_RECEIVED', bellKeys.intakeReceived('t', 'req-1', 'u'))).toEqual(request);
+        expect(about('PM_INTAKE_REQUEST_WOKEN', bellKeys.intakeWoken('t', 'req-1', 'u', DAY))).toEqual(request);
+        for (const type of ['PM_TIMESHEET_SUBMITTED', 'PM_TIMESHEET_RETURNED', 'PM_TIMESHEET_APPROVED'] as const) {
+            expect(about(type, bellKeys.timesheet('t', type, 'sheet-1', 3, 'u'))).toEqual({ about: type === 'PM_TIMESHEET_SUBMITTED' ? 'timesheet' : 'ownWeek', id: 'sheet-1' });
+        }
+        expect(about('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'))).toEqual({ about: 'ownWeek', id: DAY });
+        expect(about('PM_TIME_OFF_CHANGED_BY_OTHER', bellKeys.timeOffChanged('t', 'u', 'set', 'req-1'))).toEqual({ about: 'ownTimeOff', id: 'u' });
+        expect(about('PM_CALENDAR_CHANGE_NOT_APPLIED', bellKeys.calendarChange('t', 'event-1', 'u', DAY))).toEqual({ about: 'ownCalendar', id: 'event-1' });
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeld('t', 'PM_FILE_QUARANTINED', 'item-1', 'file-1', 'u'))).toEqual(item);
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeld('t', 'PM_FILE_UNCHECKED', 'item-1', 'file-1', 'u'))).toEqual(item);
+    });
+
+    it('says nothing for a row with no key, or of a type the module does not write', () => {
+        expect(bellSubject({ type: 'PM_WORK_ITEM_ASSIGNED', dedupeKey: null })).toBeNull();
+        expect(bellSubject({ type: 'TASK_ASSIGNED', dedupeKey: 't:TASK_ASSIGNED:task-1:u:day' })).toBeNull();
+    });
+});

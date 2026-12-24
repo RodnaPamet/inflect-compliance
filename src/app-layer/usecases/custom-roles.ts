@@ -14,13 +14,20 @@
 import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
 import { RequestContext } from '../types';
 import { assertCanManageMembers } from '../policies/admin.policies';
+import {
+    assertMayGrant,
+    assertMayGrantBuiltInRole,
+    refuseGrantBeyondHolder,
+} from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import {
     validatePermissionsJson,
     parsePermissionsJson,
     permissionsExceeding,
+    type PermissionSet,
 } from '@/lib/permissions';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -35,7 +42,6 @@ import {
     type CustomRoleCarriageRefusal,
     type CustomRoleForCarriage,
 } from '@/lib/roles';
-import { CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER } from '@/lib/custom-role-grant-refusal';
 import { PERMISSION_NEEDS_ADMIN_BASE, grantsNeedingAdminBase } from '@/lib/custom-role-admin-base-rule';
 import type { Role } from '@prisma/client';
 
@@ -405,23 +411,28 @@ export async function deleteCustomRole(ctx: RequestContext, roleId: string) {
             throw notFound('Custom role not found.');
         }
 
-        // Deleting the role clears it from every carrier. On a (legacy) OWNER
-        // carrier that clear restores full OWNER authority, which is an
-        // OWNER's change — the same rule `assignCustomRole` holds for the
-        // direct clear (#3720), so the delete must not be a way round it
-        // (#5317). Refused before anything is written.
-        if (!ctx.appPermissions.admin.owner_management) {
-            // One row per distinct carrier role — the Role enum is small.
-            const carrierRoles = await db.tenantMembership.findMany({
-                where: { tenantId: ctx.tenantId, customRoleId: roleId },
-                select: { role: true },
-                distinct: ['role'],
-                take: 10,
-            });
-            if (carrierRoles.some((m) => clearingCustomRoleIsOwnerTier(m.role))) {
-                throw forbidden(ownerTierClearMessage(), { reason: OWNER_TIER_CLEAR_REFUSAL });
-            }
+        // Deleting the role clears it from every carrier, who falls back to
+        // their built-in role. On a (legacy) OWNER carrier that restores full
+        // OWNER authority, which is an OWNER's change — the same rule
+        // `assignCustomRole` holds for the direct clear (#3720), so the delete
+        // must not be a way round it (#5317). On any other it may give back
+        // what the role withheld, which only somebody holding it may do.
+        // Refused before anything is written.
+        // One row per distinct carrier role — the Role enum is small.
+        const carrierRoles = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, customRoleId: roleId },
+            select: { role: true },
+            distinct: ['role'],
+            take: 10,
+        });
+        if (
+            !ctx.appPermissions.admin.owner_management &&
+            carrierRoles.some((m) => clearingCustomRoleIsOwnerTier(m.role))
+        ) {
+            throw forbidden(ownerTierClearMessage(), { reason: OWNER_TIER_CLEAR_REFUSAL });
         }
+        const carried = parsePermissionsJson(existing.permissionsJson, existing.baseRole);
+        for (const { role } of carrierRoles) assertMayFallBackToBuiltInRole(ctx, role, carried);
 
         // Soft-delete: deactivate the role. A legacy row built on OWNER or
         // AI_ADMIN would fail `TenantCustomRole_base_role_not_built_in_scope`
@@ -482,15 +493,7 @@ function assertGrantWithinOwnAuthority(
     baseRole: Role,
 ): void {
     const granted = parsePermissionsJson(permissionsJson, baseRole);
-    const exceeded = permissionsExceeding(granted, ctx.appPermissions);
-    if (exceeded.length > 0) {
-        // The keys also travel in `details`, under a reason, so the roles
-        // page can name them by their labels rather than show the keys (#4467).
-        throw forbidden(
-            `Cannot grant permissions you do not hold: ${exceeded.join(', ')}.`,
-            { reason: CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER, exceeded },
-        );
-    }
+    refuseGrantBeyondHolder(permissionsExceeding(granted, ctx.appPermissions));
 }
 
 /**
@@ -527,8 +530,12 @@ function assertAdminBaseOnlyPermissions(permissionsJson: unknown, baseRole: Role
  *   - **Clearing** on an OWNER is OWNER-tier (`clearingCustomRoleIsOwnerTier`):
  *     it restores full OWNER authority, so it needs `admin.owner_management`;
  *     an ADMIN gets 403, `CLEARING_OWNER_CUSTOM_ROLE_IS_OWNER_TIER`. Only a
- *     legacy row can have one to clear. Clearing on any other role, AI_ADMIN
- *     included, is unchanged.
+ *     legacy row can have one to clear.
+ *
+ * And one on what the clear gives back, on every role: the built-in role comes
+ * back in force, so a caller who does not hold a permission the custom role
+ * withheld may not clear it, their own included (403,
+ * `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`).
  *
  * The database holds the first rule too (CHECK
  * `TenantMembership_built_in_scope_role_no_custom_role`); the usecase is the
@@ -546,7 +553,7 @@ export async function assignCustomRole(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const assigned = await runInTenantContext(ctx, async (db) => {
         // Verify membership exists in this tenant
         const membership = await db.tenantMembership.findFirst({
             where: {
@@ -561,7 +568,7 @@ export async function assignCustomRole(
             throw notFound('Membership not found or not active.');
         }
 
-        await assertCustomRoleAssignableInTx(db, ctx, membership.role, customRoleId);
+        await assertCustomRoleAssignableInTx(db, ctx, membership.role, customRoleId, membership.customRoleId);
         await assertCustomRoleCarriageInTx(
             db,
             ctx.tenantId,
@@ -573,18 +580,21 @@ export async function assignCustomRole(
         await logCustomRoleChange(db, ctx, { membership, updated, customRoleId });
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [assigned.userId]);
+    return assigned;
 }
 
 /**
  * Every refusal `assignCustomRole` can give, asked of a membership that holds
- * (or, in a combined change, is about to hold) `membershipRole`. Throws the
- * refusal; writes nothing.
+ * (or, in a combined change, is about to hold) `membershipRole` and carries
+ * `carriedCustomRoleId` now. Throws the refusal; writes nothing.
  */
 export async function assertCustomRoleAssignableInTx(
     db: PrismaTx,
     ctx: RequestContext,
     membershipRole: Role,
     customRoleId: string | null,
+    carriedCustomRoleId: string | null,
 ): Promise<void> {
     // An OWNER's or an AI_ADMIN's scope is always the built-in one (#3720,
     // #3699): a custom role would replace it at resolution. Refused for
@@ -597,13 +607,21 @@ export async function assertCustomRoleAssignableInTx(
     // Clearing one from an OWNER (legacy data only) restores full OWNER
     // authority, so it is an OWNER's change (#3720). Refused whether or not
     // there is anything to clear: an ADMIN does not modify an OWNER
-    // membership. Clearing on every other role stays open, AI_ADMIN included.
+    // membership.
     if (
         customRoleId === null &&
         clearingCustomRoleIsOwnerTier(membershipRole) &&
         !ctx.appPermissions.admin.owner_management
     ) {
         throw forbidden(ownerTierClearMessage(), { reason: OWNER_TIER_CLEAR_REFUSAL });
+    }
+    // Clearing one puts the built-in role back in force.
+    if (customRoleId === null && carriedCustomRoleId) {
+        assertMayFallBackToBuiltInRole(
+            ctx,
+            membershipRole,
+            await readCustomRolePermissionsInTx(db, ctx.tenantId, carriedCustomRoleId),
+        );
     }
 
     // If assigning, verify the custom role exists and belongs to this tenant
@@ -632,6 +650,50 @@ export async function assertCustomRoleAssignableInTx(
             customRole.baseRole,
         );
     }
+}
+
+/**
+ * Clearing a custom role that granted `carried` puts the membership's built-in
+ * role back in force, so it is a grant of whatever that role adds.
+ *
+ * AI_ADMIN is not judged: anybody holding `admin.members` may clear one there
+ * (#3699, `clearingCustomRoleIsOwnerTier`), a repair of a row the CHECK
+ * `TenantMembership_built_in_scope_role_no_custom_role` lets nobody write.
+ */
+function assertMayFallBackToBuiltInRole(
+    ctx: RequestContext,
+    role: Role,
+    carried: PermissionSet | undefined,
+): void {
+    if (role === 'AI_ADMIN') return;
+    assertMayGrantBuiltInRole(ctx, role, carried);
+}
+
+/** What a custom role grants, deleted or not; `undefined` (nothing) for an id the tenant does not hold. */
+async function readCustomRolePermissionsInTx(
+    db: CustomRoleReader,
+    tenantId: string,
+    customRoleId: string,
+): Promise<PermissionSet | undefined> {
+    const role = await db.tenantCustomRole.findFirst({
+        where: { id: customRoleId, tenantId },
+        select: { permissionsJson: true, baseRole: true },
+    });
+    return role ? parsePermissionsJson(role.permissionsJson, role.baseRole) : undefined;
+}
+
+/**
+ * Refuse putting the custom role an INACTIVE membership still carries back in
+ * force when it holds a permission the caller does not: reactivating somebody
+ * by invitation hands it to them again, as assigning it would.
+ */
+export async function assertMayRestoreCustomRoleInTx(
+    db: CustomRoleReader,
+    ctx: RequestContext,
+    customRoleId: string,
+): Promise<void> {
+    const restored = await readCustomRolePermissionsInTx(db, ctx.tenantId, customRoleId);
+    if (restored) assertMayGrant(ctx, restored);
 }
 
 /** A membership's built-in role and the id of the custom role it carries. */

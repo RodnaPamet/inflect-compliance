@@ -48,8 +48,11 @@ flowchart LR
 
 ## Current state (true today)
 
-- Same as [`ragas.md`](./ragas.md) § Current state: nothing to evaluate yet;
-  the house eval discipline (sets, records, recompute, mount gates) exists.
+- **Ragas runs weekly and has records to calibrate against**
+  ([`ragas.md`](./ragas.md) Phases 0 to 3, `evals/rag/records/`), so what this
+  roadmap waited on is there. Nothing here is trained yet.
+- **What the operator labels is built, and no label exists**
+  (`evals/rag/labels/seed-triples.json`, 2026-12-24, Phase 0 below).
 - **Human judgements exist in the product, but they are customer data.**
   Proposal approvals/rejections, questionnaire reviewer edits, review-quality
   verdicts (`/agents/review-quality`), Art 14 `humanOutcome` stamps. For the
@@ -69,9 +72,8 @@ inference (PPI). Value over Ragas: much cheaper per evaluation (no large
 judge call per case), and calibrated against *your* labels rather than a
 zero-shot judge's taste.
 
-**D-EV-3, decided by the owner 2026-11-11** (the initials go in the master's
-decision table, not yet updated). The operator labels the
-triples, and only from seed data — never a customer's corpus or a customer's
+**D-EV-3, decided by the owner 2026-11-11** (in the master's
+decision table). The operator labels the triples, and only from seed data — never a customer's corpus or a customer's
 judgements. Nothing is labelled yet; the decision sets who may.
 
 **Adopted.** ARES as the *second* judge: trained once per domain on labelled
@@ -103,11 +105,22 @@ calibrates.
 - [ ] 0.2 `evals/rag/labels/seed-triples.json`: query, passage, answer, three
       human labels (context relevant? answer faithful? answer relevant?),
       labeller id, date; content hash file beside it.
+      *Prepared 2026-12-24
+      ([note](../implementation-notes/2026-12-24-ares-label-set.md)), nothing
+      labelled yet: 180 triples from two committed Ragas records, the rubric, a
+      private page the operator labels on, and the checker. Two files rather
+      than one: `seed-triples.json` is what is labelled, `seed-labels.json` the
+      operator's answers, tied to the first by its hash. The answer half of a
+      triple is one statement of the product's answer, not the whole of it.
+      Open until the operator has accepted the rubric and labelled.*
 - [ ] 0.3 Inter-labeller agreement on a 30-triple overlap, recorded in the
       note — a labelled set with no agreement figure is an opinion. *With one
       labeller (D-EV-3), the overlap is labelled by a second person or, if
       none is named, by the operator again after an interval; the note says
       which, because the second is intra-rater agreement and a weaker claim.*
+      *Prepared with 0.2: 30 triples come back for a second reading after seven
+      days, and `scripts/rag-eval/label-set.ts --check` recomputes the kappa per
+      question from the raw answers.*
 
 **Prompt.**
 ```text
@@ -196,7 +209,6 @@ with human labels (Phase 1) and by agreement with Ragas over time (Phase 2).
 ## Updating the master
 
 Flip the row on the master [Status board](../ai-architecture-roadmap.md#status-board)
-per phase. Outstanding, and the coordinator's (this change does not edit the
-master, whose D-EV-3 row shows only the default-if-undecided): write D-EV-3 as
-"**decided 2026-11-11** (owner): operator, seed data only" in the decision
-table. The status-board row stays at Phase 0 until the labelled set exists.
+per phase. The master's decision table has carried D-EV-3 as "**decided
+2026-11-11** (owner): operator, seed data only" since that day. The status-board
+row stays at Phase 0 until the labelled set exists.

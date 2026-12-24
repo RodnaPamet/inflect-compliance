@@ -7,7 +7,10 @@
  *   • Save as draft sends nobody anything and returns to where the person
  *     started; "Add another" keeps the audit and the people and clears the rest;
  *   • Request with nobody to ask is refused before anything is sent;
- *   • editing fills the form from the request and saves with a PATCH;
+ *   • editing fills the form from the request and saves with a PATCH only what
+ *     the person changed, measured against the request the form was filled from
+ *     (4UH): a colleague's change that arrives meanwhile is never undone, and a
+ *     save the server refuses as stale keeps what was typed;
  *   • the return address is held to this workspace.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -35,10 +38,12 @@ jest.mock('next-intl', () => {
 });
 
 const push = jest.fn();
+/** Asks the router to forget the pages it keeps, so the page gone back to is read again. */
+const refresh = jest.fn();
 jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => push }));
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh, prefetch: jest.fn() }),
     usePathname: () => '/t/acme/audits/requests/new',
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -47,8 +52,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | nu
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
-    // The workspace's edition (4Ul offers restrictions only in an audit firm's client workspace).
-    useStoredEdition: () => undefined,
+    // An audit firm's client workspace; Inflect Compliance's form is request-edition-surfaces.test.tsx's.
+    useStoredEdition: () => 'AUDIT',
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));
@@ -57,8 +62,8 @@ jest.mock('@inflect/ui/components/ui/hooks/use-media-query', () => ({
 }));
 // The people pickers as buttons that pick one fixed person.
 jest.mock('@/components/ui/user-combobox', () => ({
-    UserCombobox: (props: { id: string; onChange: (ids: string[]) => void }) => (
-        <button type="button" data-testid={props.id} onClick={() => props.onChange(['client-1'])} />
+    UserCombobox: (props: { id: string; placeholder?: string; onChange: (ids: string[]) => void }) => (
+        <button type="button" data-testid={props.id} data-placeholder={props.placeholder} onClick={() => props.onChange(['client-1'])} />
     ),
 }));
 // The audit picker as plain buttons, one per offered option, in order.
@@ -76,6 +81,7 @@ jest.mock('@/components/ui/combobox', () => ({
 
 import {
     RequestFormPage,
+    editBody,
     nextRequestForm,
     openAuditChoices,
     requestFormHref,
@@ -169,6 +175,15 @@ describe('a new request', () => {
         expect((document.getElementById('evidence-request-save-draft') as HTMLButtonElement).disabled).toBe(false);
     });
 
+    it('says what to choose in each people field, and never grows past a phone for a long name (4UH)', () => {
+        render(<RequestFormPage tenantSlug="acme" />);
+        // The picker's own words for "nobody" say "Unassigned", which is not what an empty field means here.
+        expect(screen.getByTestId('evidence-request-requesters')).toHaveAttribute('data-placeholder', 'Add more people…');
+        expect(screen.getByTestId('evidence-request-requestees')).toHaveAttribute('data-placeholder', 'Choose people…');
+        // A fieldset is otherwise as wide as its widest one-line content, here the chosen people.
+        expect(title().closest('fieldset')).toHaveClass('min-w-0');
+    });
+
     it('started from an audit, keeps that audit fixed', () => {
         render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" />);
         expect(document.getElementById('evidence-request-audit-fixed')).toHaveTextContent('FY2026');
@@ -190,6 +205,8 @@ describe('a new request', () => {
             open: false,
         });
         expect(push).toHaveBeenCalledWith('/t/acme/audits?selected=a-1');
+        // After the push: the page gone back to may be one kept from before.
+        expect(refresh.mock.invocationCallOrder[0]).toBeGreaterThan(push.mock.invocationCallOrder[0]);
     });
 
     it('with "Add another", stays, keeps the people, and clears the title', async () => {
@@ -230,24 +247,175 @@ describe('editing a request', () => {
         requesters: [{ id: 'auditor-1', name: 'Ana' }],
         requestees: [{ id: 'client-1', name: 'Ben' }],
         checklistItem: null,
+        updatedAt: '2026-12-01T10:00:00.000Z',
         actions: { edit: true, link: false, transitions: [] },
     };
+    const mutate = jest.fn();
+    /** The request as the page reads it; the row object is kept stable, as SWR keeps it. */
+    const reads = (row: Record<string, unknown>) =>
+        swr.mockImplementation((key: string | null) =>
+            key === '/audits/evidence-requests/r-1'
+                ? { data: row, mutate }
+                : { data: key === '/audits/evidence-requests/firm-fields' ? { fields: [] } : key ? { id: 'a-1', title: 'FY2026', checklist: [] } : undefined },
+        );
+    const save = () => act(async () => { fireEvent.click(document.getElementById('evidence-request-save')!); });
+    const loadLatest = () => act(async () => { fireEvent.click(document.getElementById('evidence-request-form-load-latest')!); });
+    const stale = () => document.getElementById('evidence-request-form-stale');
+    const answer = (body: unknown, ok = true) => ({ ok, json: async () => body });
+    const changedMeanwhile = answer({ error: { message: 'changed', details: { reason: 'EVIDENCE_REQUEST_CHANGED' } } }, false);
+    const patches = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => JSON.parse(init.body));
+    beforeEach(() => mutate.mockReset());
 
     it('fills the form from the request and saves with a PATCH, then returns', async () => {
-        swr.mockImplementation((key: string | null) =>
-            key === '/audits/evidence-requests/r-1' ? { data: existing } : { data: key ? { id: 'a-1', title: 'FY2026', checklist: [] } : undefined },
-        );
+        reads(existing);
+        const saved = { ...existing, title: 'Leaver list, Q4', updatedAt: '2026-12-01T11:00:00.000Z' };
+        fetchMock.mockResolvedValueOnce(answer(saved));
         render(<RequestFormPage tenantSlug="acme" requestId="r-1" back="/t/acme/audits/requests/r-1" />);
         await waitFor(() => expect(title().value).toBe('Leaver list'));
         expect(document.getElementById('evidence-request-add-another')).toBeNull();
         fireEvent.change(title(), { target: { value: 'Leaver list, Q4' } });
-        await act(async () => {
-            fireEvent.click(document.getElementById('evidence-request-save')!);
-        });
+        await save();
         expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/audits/evidence-requests/r-1');
-        expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
-        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ title: 'Leaver list, Q4', requesterIds: ['auditor-1'], requesteeIds: ['client-1'] });
+        // Only what changed, and the version it was changed from.
+        expect(patches()).toEqual([{ title: 'Leaver list, Q4', expectedUpdatedAt: '2026-12-01T10:00:00.000Z' }]);
+        // The page's own copy is what was saved, so the next edit starts from it.
+        expect(mutate).toHaveBeenCalledWith(saved, { revalidate: false });
         expect(push).toHaveBeenCalledWith('/t/acme/audits/requests/r-1');
+    });
+
+    it("starts from the newest read, and never undoes a colleague's change that arrived before anything was typed (4UH)", async () => {
+        const restricted = (visibility: boolean) => ({ set: { visibility, downloads: false, colleagues: false }, editable: true });
+        const before = { ...existing, status: 'DRAFT', release: { on: '2027-01-11', notifyByEmail: true }, clientRestrictions: restricted(false) };
+        reads(before);
+        const { rerender } = render(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        // The page's copy was old: the read that follows has a restriction, no date and a second person.
+        reads({
+            ...before,
+            title: 'Leaver list, all sites',
+            updatedAt: '2026-12-01T11:00:00.000Z',
+            release: null,
+            clientRestrictions: restricted(true),
+            requestees: [...existing.requestees, { id: 'client-2', name: 'Cy' }],
+        });
+        rerender(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        expect(title().value).toBe('Leaver list, all sites');
+        expect(stale()).toBeNull();
+        fireEvent.change(title(), { target: { value: 'Leaver list, Q4' } });
+        fetchMock.mockResolvedValueOnce(answer({ ...before, title: 'Leaver list, Q4', updatedAt: '2026-12-01T12:00:00.000Z' }));
+        await save();
+        // This person changed the title alone: no restriction, no date, no people.
+        expect(patches()).toEqual([{ title: 'Leaver list, Q4', expectedUpdatedAt: '2026-12-01T11:00:00.000Z' }]);
+    });
+
+    it('says so at once when the request changes under what was typed, and keeps it', async () => {
+        reads(existing);
+        const { rerender } = render(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        fireEvent.change(title(), { target: { value: 'My wording' } });
+        reads({ ...existing, title: 'Their wording', updatedAt: '2026-12-01T11:00:00.000Z' });
+        rerender(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        expect(stale()).not.toBeNull();
+        expect(title().value).toBe('My wording');
+    });
+
+    it('keeps what was typed when the save is refused as stale, and loads the latest when asked', async () => {
+        reads(existing);
+        const theirs = { ...existing, title: 'Their wording', updatedAt: '2026-12-01T11:00:00.000Z' };
+        fetchMock.mockResolvedValueOnce(changedMeanwhile).mockResolvedValueOnce(answer(theirs));
+        render(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        fireEvent.change(title(), { target: { value: 'My wording' } });
+        await save();
+        expect(stale()).not.toBeNull();
+        expect(document.getElementById('evidence-request-form-error')).toBeNull();
+        expect(title().value).toBe('My wording');
+        expect(push).not.toHaveBeenCalled();
+
+        // The read fails: nothing typed is lost, and the notice stays.
+        fetchMock.mockResolvedValueOnce(answer({}, false));
+        await loadLatest();
+        expect(title().value).toBe('My wording');
+        expect(stale()).not.toBeNull();
+        expect(document.getElementById('evidence-request-form-error')).not.toBeNull();
+
+        fetchMock.mockResolvedValueOnce(answer(theirs));
+        await loadLatest();
+        expect(title().value).toBe('Their wording');
+        expect(stale()).toBeNull();
+        fireEvent.change(title(), { target: { value: 'Agreed wording' } });
+        fetchMock.mockResolvedValueOnce(answer({ ...theirs, title: 'Agreed wording', updatedAt: '2026-12-01T12:00:00.000Z' }));
+        await save();
+        expect(patches()[1]).toEqual({ title: 'Agreed wording', expectedUpdatedAt: '2026-12-01T11:00:00.000Z' });
+    });
+
+    it('a save whose answer was lost is done when it is tried again', async () => {
+        reads(existing);
+        const mine = { ...existing, title: 'My wording', updatedAt: '2026-12-01T11:00:00.000Z' };
+        fetchMock.mockRejectedValueOnce(new Error('offline'));
+        render(<RequestFormPage tenantSlug="acme" requestId="r-1" back="/t/acme/audits/requests/r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        fireEvent.change(title(), { target: { value: 'My wording' } });
+        await save();
+        expect(document.getElementById('evidence-request-form-error')).not.toBeNull();
+        // The first save reached the server after all: the request holds what was typed.
+        fetchMock.mockResolvedValueOnce(changedMeanwhile).mockResolvedValueOnce(answer(mine));
+        await save();
+        expect(stale()).toBeNull();
+        expect(push).toHaveBeenCalledWith('/t/acme/audits/requests/r-1');
+    });
+
+    it('offers the restrictions only as the request it was filled from has them', async () => {
+        // Filled from a copy without them, they would show as off and a tick would be dropped.
+        reads(existing);
+        const { rerender } = render(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        expect(screen.queryByTestId('evidence-request-form-restrictions')).toBeNull();
+        reads({ ...existing, clientRestrictions: { set: { visibility: true, downloads: false, colleagues: false }, editable: true } });
+        rerender(<RequestFormPage tenantSlug="acme" requestId="r-1" />);
+        expect(screen.queryByTestId('evidence-request-form-restrictions')).not.toBeNull();
+    });
+
+    it('sends nothing for the request when nothing about it changed', async () => {
+        reads(existing);
+        render(<RequestFormPage tenantSlug="acme" requestId="r-1" back="/t/acme/audits/requests/r-1" />);
+        await waitFor(() => expect(title().value).toBe('Leaver list'));
+        await save();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(push).toHaveBeenCalledWith('/t/acme/audits/requests/r-1');
+    });
+
+    it('sends the people and a moved primary only when the person moved them', () => {
+        const row = {
+            ...existing,
+            requesters: [{ id: 'auditor-1', name: 'Ana', primary: true }, { id: 'auditor-2', name: 'Di', primary: false }],
+        } as unknown as Parameters<typeof editBody>[1];
+        const form = {
+            title: 'Leaver list',
+            description: 'All of them',
+            dueDate: '2026-12-31',
+            requesterIds: ['auditor-1', 'auditor-2'],
+            requesteeIds: ['client-1'],
+            primaryRequesterId: 'auditor-1',
+            primaryRequesteeId: 'client-1',
+            auditChecklistItemId: '',
+            firmValues: { '1': '', '2': '', '3': '' },
+            tags: [],
+            release: { on: null, notifyByEmail: true },
+            restrictions: { visibility: false, downloads: false, colleagues: false },
+        };
+        const OFFERED = { restrictions: false, primaries: true };
+        expect(editBody(form, row, [], OFFERED)).toBeNull();
+        expect(editBody({ ...form, primaryRequesterId: 'auditor-2' }, row, [], OFFERED)).toMatchObject({ primaryRequesterId: 'auditor-2' });
+        expect(editBody({ ...form, requesteeIds: [] }, row, [], OFFERED)).toEqual({ requesteeIds: [], expectedUpdatedAt: existing.updatedAt });
+        expect(editBody({ ...form, dueDate: '' }, row, [], OFFERED)).toEqual({ dueDate: null, expectedUpdatedAt: existing.updatedAt });
+        // The first person taken off moves the side's primary by itself, sent only by a form that shows primaries (decision 168).
+        const withoutFirst = { ...form, requesterIds: ['auditor-2'] };
+        expect(editBody(withoutFirst, row, [], OFFERED)).toMatchObject({ primaryRequesterId: 'auditor-2' });
+        expect(editBody(withoutFirst, row, [], { ...OFFERED, primaries: false })).toEqual({
+            requesterIds: ['auditor-2'],
+            expectedUpdatedAt: existing.updatedAt,
+        });
     });
 
     it('says so when the request can no longer be edited', () => {

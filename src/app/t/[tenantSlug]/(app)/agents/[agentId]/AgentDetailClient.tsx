@@ -624,6 +624,7 @@ export function AgentDetailClient({
                         refresh();
                         setTab('runs');
                     }}
+                    onOpenTools={() => setTab('tools')}
                 />
             )}
             {tab === 'coverage' && <CoverageTab {...props} />}

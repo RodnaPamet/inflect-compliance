@@ -436,6 +436,32 @@ export function evaluateBranchProtection(
     };
 }
 
+/**
+ * Is a branch protection delivery about the repository and branch this
+ * connection checks?
+ *
+ * An organization's webhook delivers for every repository it has, so the
+ * repository is compared with the configured one (GitHub names are
+ * case-insensitive). The rule's own name is a branch or a pattern: a created or
+ * deleted rule that names another branch outright is not about ours. A pattern
+ * may cover it, and an edited rule may have been moved off it, so both start
+ * the check, which is what reads the branch.
+ */
+function concernsConfiguredBranch(
+    body: Record<string, unknown>,
+    action: string,
+    connectionConfig: Record<string, unknown>,
+): boolean {
+    const { owner, repo } = connectionConfig;
+    const fullName = (body.repository as { full_name?: unknown } | undefined)?.full_name;
+    if (typeof owner !== 'string' || typeof repo !== 'string' || typeof fullName !== 'string') return false;
+    if (fullName.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) return false;
+
+    const ruleName = (body.rule as { name?: unknown } | undefined)?.name;
+    if (action === 'edited' || typeof ruleName !== 'string' || /[*?[\]\\]/.test(ruleName)) return true;
+    return ruleName === ((connectionConfig.branch as string) || 'main');
+}
+
 // ─── Provider Implementation ─────────────────────────────────────────
 
 export class GitHubProvider implements ScheduledCheckProvider, WebhookEventProvider {
@@ -656,7 +682,7 @@ export class GitHubProvider implements ScheduledCheckProvider, WebhookEventProvi
     async handleWebhook(
         _ctx: RequestContext,
         payload: WebhookPayload,
-        _connectionConfig: Record<string, unknown>
+        connectionConfig: Record<string, unknown>
     ): Promise<WebhookProcessResult> {
         const body = payload.body as Record<string, unknown>;
         const action = body.action as string | undefined;
@@ -676,7 +702,11 @@ export class GitHubProvider implements ScheduledCheckProvider, WebhookEventProvi
         // pull_request, label, milestone, release — was recorded as a
         // branch-protection change. On a compliance product that is a false
         // control signal, not just noise.
-        if (eventName === 'branch_protection_rule' && (action === 'edited' || action === 'created' || action === 'deleted')) {
+        if (
+            eventName === 'branch_protection_rule'
+            && (action === 'edited' || action === 'created' || action === 'deleted')
+            && concernsConfiguredBranch(body, action, connectionConfig)
+        ) {
             logger.info('GitHub webhook: branch protection change detected', {
                 component: 'integrations',
                 action,

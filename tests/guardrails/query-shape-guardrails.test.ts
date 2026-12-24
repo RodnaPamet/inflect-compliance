@@ -199,10 +199,6 @@ const KNOWN_N_PLUS_ONE: Record<string, KnownNPlusOne> = {
         reason:
             'audit-pack freeze loop — snapshots each ASSESSMENT bundle item\'s metadata into the frozen item. Same bounded-items loop as the vendorDocument branch above.',
     },
-    'src/app-layer/usecases/webhook-processor.ts:findMany:control': {
-        reason:
-            'webhook-processor loop over the automation keys triggered by one inbound webhook — per-key lookup of the controls carrying that automation key. Loop is over the triggered-keys list, a small bounded set.',
-    },
 };
 
 interface NPlusOneFinding {

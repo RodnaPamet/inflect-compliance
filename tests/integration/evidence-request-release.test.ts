@@ -12,9 +12,10 @@
  *     with the email chosen when it was scheduled (139), one act per audit and
  *     scheduler, so each person asked gets one email;
  *   - a release that cannot be done clears the date, records the day and why,
- *     and rings the requesters and the scheduler (138); one draft that fails
- *     holds back nobody else's; a draft a person re-dated meanwhile is left
- *     alone;
+ *     and rings the requesters and the scheduler (138), a scheduler who is
+ *     still a member but may no longer open it included; one draft that fails
+ *     holds back nobody else's, and the others still go out in one email; a
+ *     draft a person re-dated meanwhile is left alone;
  *   - copying forward never copies a date (142), and the client never sees a
  *     scheduled draft.
  */
@@ -63,6 +64,7 @@ async function clear() {
     await prisma.auditEvidenceRequestSequence.deleteMany({ where: { tenantId: A } });
     await prisma.audit.deleteMany({ where: { tenantId: A } });
     await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
+    await prisma.tenantCustomRole.deleteMany({ where: { tenantId: A } });
     await deleteAuditRowsForTenants(prisma, [A]);
     await prisma.tenant.deleteMany({ where: { id: A } });
     await prisma.user.deleteMany({ where: { id: `sys_${A}` } });
@@ -328,6 +330,76 @@ describe('the release job (decisions 136, 138, 139)', () => {
         await prisma.auditEvidenceRequestRequester.deleteMany({ where: { tenantId: A, requestId: r.id, userId: people.lead } });
         await runOn(day);
         expect((await getEvidenceRequest(ctx.senior, r.id)).releaseFailure).toEqual({ on: day, reason: 'SCHEDULER_MAY_NOT_OPEN' });
+    });
+
+    it.each(['no longer does fieldwork', 'may no longer read audits'])(
+        'a scheduler who is still a member but %s: the date is cleared, the reason says so and the owners hear',
+        async (lost) => {
+            const day = tomorrow();
+            const r = await createEvidenceRequest(ctx.senior, {
+                auditId,
+                title: `Demoted: ${lost}`,
+                requesterIds: [people.lead],
+                requesteeIds: [people.bob],
+                release: { on: day, notifyByEmail: false },
+            });
+            const senior = { tenantId_userId: { tenantId: A, userId: people.senior } };
+            if (lost === 'no longer does fieldwork') {
+                await prisma.tenantMembership.update({ where: senior, data: { role: Role.READER } });
+            } else {
+                const blind = await prisma.tenantCustomRole.create({
+                    data: { tenantId: A, name: 'No audits', baseRole: Role.AUDITOR, permissionsJson: { audits: { view: false } } },
+                });
+                await prisma.tenantMembership.update({ where: senior, data: { customRoleId: blind.id } });
+            }
+            const result = await runOn(day);
+            await prisma.tenantMembership.update({ where: senior, data: { role: Role.AUDITOR, customRoleId: null } });
+
+            expect(result.byFailure).toEqual({ SCHEDULER_MAY_NOT_OPEN: 1 });
+            expect(result.left).toBe(0);
+            const view = await getEvidenceRequest(ctx.lead, r.id);
+            expect(view.status).toBe('DRAFT');
+            expect(view.release).toBeNull();
+            expect(view.releaseFailure).toEqual({ on: day, reason: 'SCHEDULER_MAY_NOT_OPEN' });
+            const bells = await prisma.notification.findMany({
+                where: { tenantId: A, linkUrl: { contains: r.id }, title: 'Evidence request not released' },
+                select: { userId: true },
+            });
+            expect(bells.map((b) => b.userId).sort()).toEqual([people.lead, people.senior].sort());
+            // Not retried: the next hour finds nothing due.
+            expect((await runOn(day)).scanned).toBe(0);
+        },
+    );
+
+    it('one draft that cannot go out leaves the others in one email', async () => {
+        const day = tomorrow();
+        const release = { on: day, notifyByEmail: true };
+        const first = await draft('Loan agreements', { release });
+        const unfit = await draft('Board minutes', { requesteeIds: [people.bob, people.alice], release });
+        const second = await draft('Insurance policies', { release });
+        const alice = { tenantId_userId: { tenantId: A, userId: people.alice } };
+        await prisma.tenantMembership.update({ where: alice, data: { status: 'DEACTIVATED' } });
+        const result = await runOn(day);
+        await prisma.tenantMembership.update({ where: alice, data: { status: 'ACTIVE' } });
+
+        expect(result).toMatchObject({ released: 2, failed: 1, left: 0 });
+        expect((await getEvidenceRequest(ctx.lead, first.id)).status).toBe('OPEN');
+        expect((await getEvidenceRequest(ctx.lead, second.id)).status).toBe('OPEN');
+        expect((await getEvidenceRequest(ctx.lead, unfit.id)).releaseFailure?.reason).toBe('PEOPLE_NOT_ELIGIBLE');
+
+        // Bob is asked for both that opened: one email, not one for each.
+        const emails = await prisma.notificationOutbox.findMany({
+            where: {
+                tenantId: A,
+                type: 'EVIDENCE_REQUESTS_OPENED',
+                OR: [{ bodyText: { contains: 'Loan agreements' } }, { bodyText: { contains: 'Insurance policies' } }],
+            },
+            select: { bodyText: true },
+        });
+        expect(emails).toHaveLength(1);
+        expect(emails[0].bodyText).toContain('Loan agreements');
+        expect(emails[0].bodyText).toContain('Insurance policies');
+        expect(emails[0].bodyText).not.toContain('Board minutes');
     });
 });
 

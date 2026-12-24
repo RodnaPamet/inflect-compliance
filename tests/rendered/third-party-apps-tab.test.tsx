@@ -172,6 +172,7 @@ const view = (over: Partial<ThirdPartyAppInventoryView> = {}): ThirdPartyAppInve
 function renderTab(v: ThirdPartyAppInventoryView) {
     return render(
         <ReportsClient
+            canReadMemories={false}
             tab="integrations"
             tenantSlug="acme"
             integrations={v}

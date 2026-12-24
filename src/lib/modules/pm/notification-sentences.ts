@@ -1,0 +1,226 @@
+/**
+ * The PM module's bells in words (Islestone module A12b to A12d; Islestone's
+ * copy in `src/app-layer/notifications/{assignment,watcher,work-item-due,mention,intake}.ts`,
+ * same licensor): the English each row stores, and how it is read back in the
+ * reader's language. Reached by the platform only through
+ * `src/lib/modules/notification-sentences.ts`; the module's writer
+ * (`src/app-layer/notifications/pm/bells.ts`) fills these same templates.
+ *
+ * Each English template is also the `en` message of its kind, and each phrase
+ * a watched item's bell may carry the `en` message `stock.pmDetail.<phrase>`
+ * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
+ *
+ * A bell names the item's key and title, a state, a date, a cycle, a milestone
+ * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
+ * at rest while a notification row is not. Nor a time off's type.
+ *
+ * Client-safe.
+ */
+import { formatDate } from '@inflect/ui/lib/format-date';
+
+import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
+import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
+
+import type { PreferenceType } from './notification-preferences';
+
+/** A sentence of a type a member can choose about (A12e): a type with no preference has no sentence. */
+type PmSentence = ModuleNotificationSentence & { readonly type: PreferenceType };
+
+const sentences = <K extends string>(m: Record<K, PmSentence>): Readonly<Record<K, PmSentence>> => m;
+
+export const PM_BELLS = sentences({
+    PM_WORK_ITEM_ASSIGNED: { type: 'PM_WORK_ITEM_ASSIGNED', title: 'You were assigned a work item', body: '{label} is now yours.' },
+    PM_WORK_ITEM_WAITING_ON: { type: 'PM_WORK_ITEM_WAITING_ON', title: 'A work item is waiting on you', body: '{label} is waiting on you.' },
+    // The due reminder (A12c): one type, so one switch, in the assignee's words and in those of the person it waits on.
+    PM_WORK_ITEM_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due in one week', body: '{label} is due in one week.' },
+    PM_WORK_ITEM_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due tomorrow', body: '{label} is due tomorrow.' },
+    PM_WORK_ITEM_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due today', body: '{label} is due today.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due in one week', body: '{label} is waiting on you and is due in one week.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due tomorrow', body: '{label} is waiting on you and is due tomorrow.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due today', body: '{label} is waiting on you and is due today.' },
+    // A mention (A12d): who, and where, never the text (Islestone's decision 130).
+    PM_WORK_ITEM_MENTIONED_COMMENT: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in a comment on {label}.' },
+    PM_WORK_ITEM_MENTIONED_DESCRIPTION: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in the description of {label}.' },
+    // Reviews (A13a): who asks or returned, and the step, never a response's text.
+    PM_WORK_ITEM_REVIEW_REQUESTED: { type: 'PM_WORK_ITEM_REVIEW_REQUESTED', title: 'Review requested', body: '{who} asks you to review {label}, step "{step}".' },
+    PM_WORK_ITEM_REVIEW_STALLED: {
+        type: 'PM_WORK_ITEM_REVIEW_REQUESTED',
+        title: 'Review step has no reviewers left',
+        body: 'The review step "{step}" of {label} has nobody left to respond: skip it, add a reviewer or withdraw the round.',
+    },
+    // The review reminder (A13c): one title, so one switch, as in Islestone; the words tell the windows apart.
+    PM_WORK_ITEM_REVIEW_DUE_TODAY: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due today.' },
+    PM_WORK_ITEM_REVIEW_DUE_NEXT: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due on the next working day.' },
+    PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is overdue.' },
+    PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
+    PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
+    PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
+    // A page (A26a): who, and which page, never its text (Islestone's decision 130).
+    PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
+    // A comment on a watched page (A26b): one type, so one switch; the words tell a reply apart.
+    PM_PAGE_COMMENTED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} commented on "{page}".' },
+    PM_PAGE_COMMENT_REPLIED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} replied to a comment on "{page}".' },
+    PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
+    PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
+    // Timesheets (A20a): the week's Monday and who, never the explanation.
+    PM_TIMESHEET_SUBMITTED: { type: 'PM_TIMESHEET_SUBMITTED', title: 'Timesheet submitted', body: '{who} submitted their timesheet for the week of {week}.' },
+    PM_TIMESHEET_RETURNED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet returned', body: '{who} returned your timesheet for the week of {week}. Open it to see why.' },
+    PM_TIMESHEET_REOPENED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet reopened', body: '{who} reopened your approved timesheet for the week of {week}. Open it to see why.' },
+    PM_TIMESHEET_APPROVED: { type: 'PM_TIMESHEET_APPROVED', title: 'Timesheet approved', body: '{who} approved your timesheet for the week of {week}.' },
+    PM_TIMESHEET_REMINDER: { type: 'PM_TIMESHEET_REMINDER', title: 'Timesheet to submit', body: 'You recorded time in the week of {week}. Submit your timesheet for it.' },
+    // Time off another person changed (A21a): who and the dates, NEVER its type, which is health data. The many-date words come first: the few-date ones would read them too.
+    PM_TIME_OFF_SET_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_SET: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {days}.' },
+    PM_TIME_OFF_REMOVED_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_REMOVED: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {days}.' },
+    // A day moved in the person's own calendar and put back (A18b): the item's key or the milestone's name and why, never a title of the item.
+    PM_CALENDAR_CHANGE_STALE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the due date changed in Islestone.' },
+    PM_CALENDAR_CHANGE_NO_EDIT: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: you cannot edit this item.' },
+    PM_CALENDAR_CHANGE_FIELD_HIDDEN: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: "Your calendar change to {label} was not applied: this item's type does not show a due date." },
+    PM_CALENDAR_CHANGE_ITEM_CLOSED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the item is closed.' },
+    PM_CALENDAR_CHANGE_START_AFTER_DUE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the new due date is before its start date.' },
+    PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: its project is archived.' },
+    PM_CALENDAR_CHANGE_MILESTONE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Milestones cannot be moved from your calendar: {label}.' },
+    // A file the malware check holds (A31b): to its uploader, or to the module's Owners once they left; never the file's name.
+    PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+});
+
+export type PmBellKind = keyof typeof PM_BELLS;
+
+/** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
+export const SOMEBODY = 'Someone';
+
+/**
+ * What a watched item's bell says happened (Islestone's `detail` phrases). A
+ * phrase with no placeholder comes before one it could be read as.
+ */
+export const WATCH_PHRASES = {
+    commented: 'new comment',
+    attached: 'new attachment',
+    answered: 'answered',
+    answerCleared: 'answer cleared',
+    reviewSignedOff: 'review signed off',
+    reviewReturned: 'review returned',
+    state: 'state {from} → {to}',
+    assigneeChanged: 'assignee changed',
+    assigneeCleared: 'assignee cleared',
+    waitingOnChanged: 'waiting on changed',
+    waitingOnCleared: 'waiting on cleared',
+    dueDateCleared: 'due date cleared',
+    dueDate: 'due date {date}',
+    startDateCleared: 'start date cleared',
+    startDate: 'start date {date}',
+    nested: 'moved under another work item',
+    unnested: 'moved to the top level',
+    moved: 'moved from {from} to {to}',
+    cycleCleared: 'cycle cleared',
+    cycle: 'cycle {name}',
+    milestoneCleared: 'milestone cleared',
+    milestone: 'milestone {name}',
+    goalCleared: 'goal cleared',
+    goal: 'goal {name}',
+    estimateCleared: 'estimate cleared',
+    estimatePoint: 'estimate 1 point',
+    estimatePoints: 'estimate {points} points',
+    estimateHoursMinutes: 'estimate {hours}h {minutes}m',
+    estimateHours: 'estimate {hours}h',
+    estimateMinutes: 'estimate {minutes}m',
+} as const;
+
+export type WatchPhrase = keyof typeof WATCH_PHRASES;
+
+const PHRASES = Object.keys(WATCH_PHRASES) as WatchPhrase[];
+
+/** One phrase, filled, as the row stores it. */
+export const watchPhrase = (phrase: WatchPhrase, params: Readonly<Record<string, string>> = {}): string => fillSentence(WATCH_PHRASES[phrase], params);
+
+/** The item's new estimate in its team's unit, in words the reader's side can read back (A19d). */
+export function estimatePhrase(unit: 'POINTS' | 'HOURS', value: number | null): string {
+    if (value === null) return watchPhrase('estimateCleared');
+    if (unit === 'POINTS') return value === 1 ? watchPhrase('estimatePoint') : watchPhrase('estimatePoints', { points: String(value) });
+    const hours = String(Math.floor(value / 60));
+    const minutes = String(value % 60);
+    if (value < 60) return watchPhrase('estimateMinutes', { minutes });
+    return minutes === '0' ? watchPhrase('estimateHours', { hours }) : watchPhrase('estimateHoursMinutes', { hours, minutes });
+}
+
+/** Several date changes made in one edit, in one bell. */
+export const DATE_CHANGE_SEPARATOR = ', ';
+
+/** The dates an edit changed, in words, or null when it changed neither. `undefined`: not changed; null: cleared. */
+export function dateChangePhrase(changed: { dueDate?: string | null; startDate?: string | null }): string | null {
+    const parts: string[] = [];
+    if (changed.dueDate !== undefined) parts.push(changed.dueDate ? watchPhrase('dueDate', { date: changed.dueDate }) : watchPhrase('dueDateCleared'));
+    if (changed.startDate !== undefined) parts.push(changed.startDate ? watchPhrase('startDate', { date: changed.startDate }) : watchPhrase('startDateCleared'));
+    return parts.length > 0 ? parts.join(DATE_CHANGE_SEPARATOR) : null;
+}
+
+const DATE_PHRASES: ReadonlySet<WatchPhrase> = new Set(['dueDateCleared', 'dueDate', 'startDateCleared', 'startDate']);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The placeholders that hold a day (`YYYY-MM-DD`), or several with ", " between them. */
+const DAY_PARAMS = ['date', 'week', 'days', 'from', 'to'];
+
+/** The same placeholders with their days as the reader writes a date; a name in one of them stays as it is. */
+function withDays(params: Record<string, string>, day: DayText): Record<string, string> {
+    const out = { ...params };
+    for (const name of DAY_PARAMS) {
+        const days = out[name]?.split(DATE_CHANGE_SEPARATOR);
+        if (days?.every((d) => DAY.test(d))) out[name] = days.map((d) => day(d)).join(DATE_CHANGE_SEPARATOR);
+    }
+    return out;
+}
+
+/** One stored phrase in the reader's language, or null when this module did not write it. */
+function phraseText(value: string, t: StockTranslator, day: DayText, only?: ReadonlySet<WatchPhrase>): string | null {
+    for (const phrase of PHRASES) {
+        if (only && !only.has(phrase)) continue;
+        const params = parseSentence(WATCH_PHRASES[phrase], value);
+        if (!params || (params.date !== undefined && !DAY.test(params.date))) continue;
+        return t(`stock.pmDetail.${phrase}`, withDays(params, day));
+    }
+    return null;
+}
+
+/** What happened, in the reader's language: one phrase, or the date changes of one edit. */
+function detailText(value: string, t: StockTranslator, day: DayText): string | null {
+    const one = phraseText(value, t, day);
+    if (one !== null) return one;
+    const parts = value.split(DATE_CHANGE_SEPARATOR).map((part) => phraseText(part, t, day, DATE_PHRASES));
+    return parts.includes(null) ? null : parts.join(DATE_CHANGE_SEPARATOR);
+}
+
+/**
+ * A watched item's body. A title and a cycle's or milestone's name may hold
+ * `: ` themselves, so every colon is tried, the last first, until what
+ * follows is a phrase this module writes.
+ */
+function watchBody(body: string, t: StockTranslator, day: DayText): string | null {
+    for (let at = body.lastIndexOf(': '); at > 0; at = body.lastIndexOf(': ', at - 1)) {
+        const detail = detailText(body.slice(at + 2), t, day);
+        if (detail !== null) return t('stock.PM_WORK_ITEM_WATCH_UPDATE', { label: body.slice(0, at), detail });
+    }
+    return null;
+}
+
+export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
+    sentences: PM_BELLS,
+    typeTitles: { PM_WORK_ITEM_DUE: { key: 'PM_WORK_ITEM_DUE', title: 'Work item due' } },
+    localize(row, tTitles, tBodies, day = formatDate) {
+        for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
+            const s = PM_BELLS[kind];
+            if (s.type !== row.type || s.title !== row.title) continue;
+            if (kind === 'PM_WORK_ITEM_WATCH_UPDATE') {
+                const message = watchBody(row.message, tBodies, day);
+                return message === null ? undefined : { title: tTitles(`stock.${kind}`), message };
+            }
+            const params = parseSentence(s.body, row.message);
+            if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
+            if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
+        }
+        return undefined;
+    },
+};

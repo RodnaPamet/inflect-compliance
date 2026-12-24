@@ -39,6 +39,7 @@ jest.mock('@/lib/security/sanitize', () => ({
     sanitizePlainText: jest.fn((s: string) => s.trim()),
 }));
 
+import { getPermissionsForRole } from '@/lib/permissions';
 import {
     reviewAssessment,
     closeAssessment,
@@ -59,7 +60,7 @@ function makeCtx(overrides: { canAdmin?: boolean } = {}) {
             canAudit: false,
             canExport: false,
         },
-        appPermissions: {} as never,
+        appPermissions: getPermissionsForRole('ADMIN'),
     };
 }
 

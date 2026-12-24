@@ -11,15 +11,18 @@ import crypto from 'crypto';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { env } from '@/env';
+import { InternalError } from '@/lib/errors/types';
 import type {
     StorageProvider,
     WriteResult,
     WriteOptions,
     HeadResult,
+    PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
 } from './types';
+import { assertTenantPrefix } from './tenant-prefix';
 
 const FILE_STORAGE_ROOT = env.FILE_STORAGE_ROOT || env.UPLOAD_DIR || '/tmp/uploads';
 const DEFAULT_MAX_SIZE = 50 * 1024 * 1024; // 50MB
@@ -34,6 +37,17 @@ function resolveStoragePath(pathKey: string): string {
         throw new Error('Path traversal detected');
     }
     return target;
+}
+
+/** Every file under a directory; none when the directory does not exist. */
+async function filesUnder(dir: string): Promise<string[]> {
+    try {
+        const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+        return entries.filter((e) => !e.isDirectory()).map((e) => path.join(e.parentPath, e.name));
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw err;
+    }
 }
 
 export class LocalStorageProvider implements StorageProvider {
@@ -100,19 +114,15 @@ export class LocalStorageProvider implements StorageProvider {
         return createReadStream(absPath);
     }
 
-    async createSignedDownloadUrl(pathKey: string, _opts?: DownloadUrlOptions): Promise<string> {
-        // Local provider: return a file-serve API path
-        // The actual serving is handled by an API route (e.g., /api/files/[pathKey])
-        return `/api/files/${encodeURIComponent(pathKey)}`;
+    // A file on local disk has no address of its own: it is streamed by the
+    // download of the record that holds it, which is where access is decided.
+    // Callers ask for a URL only when the provider is S3.
+    async createSignedDownloadUrl(_pathKey: string, _opts?: DownloadUrlOptions): Promise<string> {
+        throw new InternalError('The local storage provider has no signed URL; stream the file from its own download route.');
     }
 
-    async createSignedUploadUrl(pathKey: string, _opts?: UploadUrlOptions): Promise<SignedUploadTarget> {
-        // Local provider: direct uploads go through the API, not presigned URLs
-        return {
-            url: `/api/files/upload?key=${encodeURIComponent(pathKey)}`,
-            method: 'PUT',
-            expiresIn: 3600,
-        };
+    async createSignedUploadUrl(_pathKey: string, _opts?: UploadUrlOptions): Promise<SignedUploadTarget> {
+        throw new InternalError('The local storage provider has no signed URL; upload the file through the API.');
     }
 
     async head(pathKey: string): Promise<HeadResult> {
@@ -131,6 +141,23 @@ export class LocalStorageProvider implements StorageProvider {
         } catch (err: unknown) {
             if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         }
+    }
+
+    async deletePrefix(prefix: string): Promise<PrefixDeleteResult> {
+        assertTenantPrefix(prefix);
+        const dir = resolveStoragePath(prefix);
+        const files = await filesUnder(dir);
+        let failed = 0;
+        for (const file of files) {
+            try {
+                await fs.rm(file, { force: true });
+            } catch {
+                failed += 1;
+            }
+        }
+        // The empty folders carry nothing, so a folder left behind is not a failure.
+        if (failed === 0) await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        return { deleted: files.length - failed, failed };
     }
 
     async copy(srcKey: string, destKey: string): Promise<void> {

@@ -3,12 +3,12 @@
 # NAMED CHANGES TO THE PRODUCTION VM — the VM half.
 #
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM apply`
-# workflow runs (.github/workflows/vm-apply.yml). It carries the twelve
+# workflow runs (.github/workflows/vm-apply.yml). It carries the
 # actions `deploy/apply.sh` has no mode for, from the capacity budget C1
 # runbook (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308,
 # the two TEI services' rollbacks, the DSAR erasure (#5940), the image prune
-# (#6178), the Postgres image refresh and the proving server's recreation and
-# retirement:
+# (#6178), the Postgres image refresh, the proving server's recreation and
+# retirement, and the continuous backup's switch:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -86,6 +86,30 @@
 #                                build an index CONCURRENTLY; it runs before
 #                                the release whose migration says CREATE INDEX
 #                                IF NOT EXISTS
+#   continuous-backup-preflight  whether continuous backup could be turned on:
+#                                Postgres's settings and slots, the bucket and
+#                                its key, disk, memory and the alert path;
+#                                changes nothing (deploy/continuous-backup/)
+#   continuous-backup-on         the same, then, only if all of it passed,
+#                                turns it on: a replication slot, two settings
+#                                by a reload, and the host units. It restarts
+#                                nothing, sees a first copy of everything in
+#                                the bucket, and undoes itself if it cannot.
+#                                Run again while on, it repairs
+#   continuous-backup-off        the reverse: its units, its slot, both
+#                                settings and its files on the VM. What is in
+#                                the bucket stays
+#   knowledge-backfill-preflight in the worker container, what the knowledge
+#                                index does not hold and why (`node
+#                                dist/knowledge-backfill.mjs --all --totals`):
+#                                counts, and the outcome code of each missing
+#                                file's last run. Writes nothing
+#   knowledge-backfill           the same report, then, only if it was
+#                                printed, the same command with `--confirm`:
+#                                it queues one `knowledge-index` job per
+#                                missing source, files for the nightly parser
+#                                window. It deletes nothing, and a source the
+#                                index already holds is not touched
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -186,6 +210,30 @@ dsar_erase_present() {
     compose -f docker-compose.prod.yml exec -T app test -f dist/dsar-erase.mjs 2>&1 | shape \
         || { echo "precondition: the running app image has no dist/dsar-erase.mjs (older than #5940). Nothing was changed." >&2; exit 1; }
     echo "precondition: the app container carries dist/dsar-erase.mjs"
+}
+
+# The knowledge backfill's own lines, and nothing else: with `--totals` every
+# line it means to print starts `[knowledge-backfill] ` and carries counts and
+# codes only (scripts/knowledge-backfill.ts); its log lines, a compose warning
+# or a runtime's stack are counted and withheld. No totals line is a failure,
+# whatever the command's exit code: an image older than `--totals` ignores the
+# flag and prints one line per workspace, which is withheld here, and the write
+# action must not go on to `--confirm` after a report nobody could read.
+backfill_lines() {
+    awk '
+        /^\[knowledge-backfill\] / { print; if ($2 == "totals") seen = 1; next }
+        { n++ }
+        END {
+            if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no totals line: the command failed, or the running worker image is older than this action"; exit 1 }
+        }'
+}
+
+# The backfill command, in the running worker container, with fixed arguments:
+# the only word passed is, for the write action, `--confirm`. Its exit code is
+# the command's (pipefail).
+knowledge_backfill() {
+    compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines
 }
 
 retire_tei_service() {
@@ -683,6 +731,30 @@ audit-entity-index)
     audit_index_state
     [ "$AUDIT_INDEX" = valid ] || { echo "the index is $AUDIT_INDEX after the build" >&2; exit 1; }
     echo "AuditLog's entity index is built and valid"
+    ;;
+
+continuous-backup-preflight)
+    bash "$STAGE/continuous-backup.sh" preflight
+    ;;
+
+continuous-backup-on)
+    bash "$STAGE/continuous-backup.sh" on
+    ;;
+
+continuous-backup-off)
+    bash "$STAGE/continuous-backup.sh" off
+    ;;
+
+knowledge-backfill-preflight)
+    knowledge_backfill
+    ;;
+
+knowledge-backfill)
+    # The report, then the write only if the report was printed (set -e). The
+    # plan is read again by the write; a source indexed in between is no
+    # longer a candidate, and one queued twice is parsed twice and stored once.
+    knowledge_backfill
+    knowledge_backfill --confirm
     ;;
 
 *)

@@ -107,6 +107,9 @@ model ErpSupplierBill {
   supplierId         String
   /// Plain id of the stored file (a platform FileRecord).
   fileRecordId       String
+  /// Where the original is stored. Kept on the bill because the tenant purge
+  /// removes the FileRecord and leaves the original with the books.
+  fileStorageKey     String
   /// SHA-256 of the file's bytes; one bill per book and hash.
   fileSha256         String
   mimeType           String

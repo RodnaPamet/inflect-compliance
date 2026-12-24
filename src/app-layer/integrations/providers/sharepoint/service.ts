@@ -14,6 +14,7 @@ import { assertCanAdmin } from '../../../policies/common';
 import { logEvent } from '../../../events/audit';
 import { sealTenantSecret, openTenantSecret } from '@/lib/security/tenant-sealed';
 import { notFound, badRequest } from '@/lib/errors/types';
+import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import { validateProviderConfig } from '../../config-schema';
 import {
     CONNECTION_NAME_INVALID_CHARACTERS,
@@ -44,6 +45,8 @@ export async function completeSharePointConnect(
     deps: { fetchImpl?: typeof fetch } = {},
 ): Promise<{ id: string }> {
     assertCanAdmin(ctx);
+    // The libraries are read into evidence and policies.
+    await assertHoldsRecordKind(ctx, 'EVIDENCE');
     // This path writes `name` without the admin route's schema, so the #5317
     // rule (owner decision 2026-11-15: no control characters, no lone
     // surrogates) is asked here, before the code is exchanged or anything is

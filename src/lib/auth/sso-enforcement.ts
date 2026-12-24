@@ -95,6 +95,27 @@ export async function assertSsoEnforcementAdmits(
     }
 }
 
+/** The memberships whose workspace "Enforce SSO" lets this session reach. */
+export async function membershipsEnforcementAdmits<M extends { tenantId: string; role: Role }>(
+    session: { userId: string; ssoTenantId?: string | null; signInMethod?: SignInMethod | null },
+    memberships: readonly M[],
+): Promise<M[]> {
+    const enforced = await tenantsEnforcingSso(memberships.map((m) => m.tenantId));
+    if (enforced.size === 0) return [...memberships];
+    const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { passwordHash: true } });
+    return memberships.filter(
+        (m) =>
+            !enforced.has(m.tenantId) ||
+            enforcementAdmits({
+                tenantId: m.tenantId,
+                ssoTenantId: session.ssoTenantId,
+                signInMethod: session.signInMethod,
+                role: m.role,
+                hasPassword: !!user?.passwordHash,
+            }),
+    );
+}
+
 /**
  * For a sign-in about to complete WITHOUT this workspace's SSO: the slug of a
  * workspace that requires SSO, when enforcement would leave the person with

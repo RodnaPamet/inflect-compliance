@@ -7,7 +7,7 @@
 // list by a SUBSCRIPTION, which records the contact basis it rested on when it
 // was made (the grant, its form version and the words agreed to). Being on a
 // list is not consent: who may be sent to is decided when it is asked, from
-// the LATEST consent fact for the list's purpose (`CrmConsentEvent`) and the
+// the deciding consent fact for the purpose (`CrmConsentEvent`) and the
 // LATEST suppression of the address, and anything not known is excluded. A
 // SEGMENT narrows a list by saved rules. A SUPPRESSION is the operator's stop
 // on an address (a bounce, a complaint, a request), separate from the
