@@ -18,7 +18,7 @@ export async function readCloseSourceInTx(db: PrismaTx, scope: CloseScope, code:
         case 'PAYABLES': return readSubledgerInTx(db, scope, 'PAYABLE');
         case 'VAT': return readVatInTx(db, scope);
         case 'FIXED_ASSETS': return readFixedAssetsCloseSourceInTx(db, scope.tenantId, scope.bookId, scope.periodCode);
-        case 'BANK':
+        case 'BANK': return readExternalSourceInTx(db, scope, code);
         case 'PAYROLL': return readPayrollSourceInTx(db, scope);
         case 'INVENTORY': return readInventoryInTx(db, scope);
         case 'TRIAL_BALANCE': return readTrialBalance(scope);

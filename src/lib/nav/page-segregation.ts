@@ -184,7 +184,6 @@ export const MAIN_PAGES: readonly string[] = [
     // P26: what the stock is worth, and its check against the ledger with the Audit export.
     '/erp/stock-reconciliation',
     '/erp/stock-value',
-    '/erp/tax',
     // P25.2c: stock and the clerk's warehouse page, rail destinations.
     '/erp/inventory',
     // P25.3d2: the direct sales orders, a rail destination.
