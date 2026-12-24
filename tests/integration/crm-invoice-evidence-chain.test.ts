@@ -8,6 +8,7 @@
  * the queue), and the verdict is held to an ORACLE:
  * the gaps worked out independently from each entry's own detail
  * (`getCrmInvoiceIntent`) at the same instant, with zero mismatches. Also:
+ * an entry refused twice is judged by its latest attempt,
  * another workspace sees nothing of it, a seller is refused, the read writes
  * nothing, a cut read lists nobody (the reconciliation's alone still lists the
  * other gaps), and the statements it sends do not grow
@@ -559,6 +560,31 @@ describe('the evidence chain', () => {
         expect(codesOf(retried.id)).toEqual(['LINKED_NO_RECORD']);
         const now = complete(await getCrmInvoiceEvidenceChain(finance));
         expect(now.gaps.map((g) => g.code).sort()).toEqual(['ATTEMPT_UNRESOLVED', 'IN_REVIEW_OPEN']);
+    });
+
+    it('counts the 14 days from the LATEST attempt: one refused yesterday is not left for lost because an earlier one was', async () => {
+        const finance = await ctxOf(T1, user.manager);
+        const conn = await issuingConnection(finance);
+        const entry = await queued(fixture.officeId);
+        mockFaults.current = { status: { createInvoice: 422 } };
+        const firstTry = await issue(finance, entry, conn.id);
+        const secondTry = await issue(finance, firstTry.intent, conn.id);
+        mockFaults.current = {};
+        expect(secondTry.intent.status).toBe('ISSUING');
+        const attempts = (await getCrmInvoiceIntent(finance, entry.id)).attempts;
+        const [first, second] = [1, 2].map((n) => attempts.find((a) => a.attemptNumber === n)!);
+        expect([first.state, second.state]).toEqual(['REFUSED', 'REFUSED']);
+        const due = (a: { answeredAt: Date | null }) => a.answeredAt!.getTime() + 14 * DAY;
+        // One millisecond short of the second attempt's 14 days, the first's have passed.
+        const between = new Date(due(second) - 1);
+        expect(due(first)).toBeLessThanOrEqual(between.getTime());
+
+        const gapsAt = async (now: Date) =>
+            complete(await getCrmInvoiceEvidenceChain(finance, { now })).gaps
+                .filter((g) => g.intentId === entry.id)
+                .map((g) => [g.code, g.since]);
+        expect(await gapsAt(between)).toEqual([]);
+        expect(await gapsAt(new Date(due(second)))).toEqual([['ISSUING_NO_INVOICE', second.answeredAt!.toISOString()]]);
     });
 
     it('lists nobody when a read is cut, and names the read; only the reconciliation’s cut keeps the list', async () => {
