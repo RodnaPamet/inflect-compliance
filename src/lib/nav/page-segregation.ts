@@ -165,9 +165,12 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/journals',
     '/erp/ledger',
     '/erp/tax',
-    // P22: the employment register, attendance, and leave.
+    // P22: the employment register, attendance, and leave. P23: payroll, and
+    // each person's own payslips.
     '/erp/hr',
     '/erp/hr/attendance',
+    '/erp/hr/payroll',
+    '/erp/hr/payroll/own',
     '/erp/hr/team',
     '/evidence',
     '/findings',
@@ -446,6 +449,8 @@ export const SUBPAGES: readonly string[] = [
     '/pm/work-items/[workItemKey]',
     // P22.1: one employment, opened from the register.
     '/erp/hr/[employmentId]',
+    // P23: one pay run, opened from payroll.
+    '/erp/hr/payroll/[runId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

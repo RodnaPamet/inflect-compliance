@@ -1,0 +1,357 @@
+// ERP's payroll (Inflect Business P23).
+//
+// A pay run freezes what it read (the rules, the employer's values, each
+// person's contract, hours and components) and what it worked out, so any
+// payslip can be calculated again years later from its own row. A run is
+// prepared by one person and approved by another, and is never edited: a
+// wrong one is discarded before approval, and corrected by a DELTA run after.
+//
+// Every wage is encrypted. What stays in clear is a total over the whole run,
+// which only a payroll reader is shown, and a keyed digest of each wage.
+//
+// All of it is a payroll record (U21: fifty years): the tenant purge retains
+// every table, and their foreign keys go only to the Tenant tombstone, the
+// book, the employment, the journal and each other. People and ledger
+// accounts are plain ids. Nothing here pays anybody or files anything.
+
+// ─── Rules, the employer's values and the posting map ──────────────────────
+
+/// A person's verdict on one exact rule set. The latest verdict on a hash
+/// decides, and a run needs an approving one. Written once.
+model ErpPayrollRuleReview {
+  id                String            @id @default(cuid())
+  tenantId          String
+  bookId            String
+  /// `BG-2026-08`.
+  rulesetCode       String
+  /// SHA-256 of the rule set's canonical content. A changed rule needs a new review.
+  rulesetHash       String
+  verdict           ErpPayrollVerdict
+  /// Where the reviewer's evidence is kept.
+  evidenceReference String
+  reviewedByUserId  String
+  reviewedAt        DateTime          @default(now())
+
+  book   ErpBook     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  runs   ErpPayRun[]
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, bookId, rulesetHash, reviewedAt])
+  @@index([bookId])
+  @@schema("public")
+}
+
+/// The employer's own values from a month on: its activity, its accident
+/// rate, its insurance floors and its supplements. Fixed once written, and
+/// decided once by a person other than the one who prepared it.
+model ErpPayrollEmployerProfile {
+  id                String                  @id @default(cuid())
+  tenantId          String
+  bookId            String
+  /// Numbered in order within the book.
+  profileNumber     Int
+  /// `YYYY-MM`: the first service month it applies to.
+  effectiveFrom     String
+  /// The economic activity the floors and the accident rate come from.
+  activityCode      String
+  workAccidentBp    Int
+  /// Floors in cents by occupation group: `{"1": 210000, …}`.
+  floorsJson        Json
+  overtimeBp        Int
+  holidayBp         Int
+  /// Hundredths of a cent for one night hour.
+  nightPerHourMilli Int
+  sourceReference   String
+  contentHash       String
+  profileStatus     ErpPayrollProfileStatus @default(DRAFT)
+  preparedByUserId  String
+  preparedAt        DateTime                @default(now())
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  commandId         String?
+  version           Int                     @default(1)
+
+  book   ErpBook     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  runs   ErpPayRun[]
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, profileNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, profileStatus, effectiveFrom])
+  @@schema("public")
+}
+
+/// Which ledger accounts a run's totals post to. The highest number is the
+/// one in use. Written once. The accounts are ids checked by a trigger.
+model ErpPayrollPostingMap {
+  id                             String   @id @default(cuid())
+  tenantId                       String
+  bookId                         String
+  mapNumber                      Int
+  wagesExpenseAccountId          String
+  contributionsExpenseAccountId  String
+  netPayAccountId                String
+  incomeTaxAccountId             String
+  stateInsuranceAccountId        String
+  supplementaryPensionAccountId  String
+  professionalPensionAccountId   String
+  healthInsuranceAccountId       String
+  netDeductionsAccountId         String
+  preparedByUserId               String
+  preparedAt                     DateTime @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, mapNumber])
+  @@index([tenantId, bookId])
+  @@schema("public")
+}
+
+// ─── What payroll needs about one employment ───────────────────────────────
+
+/// How somebody is insured, from a month on. Written once; the latest that
+/// applies to a month decides.
+model ErpPayTerms {
+  id               String               @id @default(cuid())
+  tenantId         String
+  employmentId     String
+  /// `YYYY-MM`.
+  effectiveFrom    String
+  /// Numbered in order within the employment.
+  termsNumber      Int
+  workerKind       ErpPayrollWorkerKind
+  labourCategory   ErpLabourCategory
+  pensionCohort    ErpPensionCohort
+  sourceReference  String
+  recordedByUserId String
+  recordedAt       DateTime             @default(now())
+
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([employmentId, termsNumber])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}
+
+/// An allowance, bonus, benefit, deduction or relief of one person, for a
+/// month or from a month on. It is only ever ended; ending it before its first
+/// month withdraws it whole.
+model ErpPayComponent {
+  id               String                @id @default(cuid())
+  tenantId         String
+  employmentId     String
+  componentKind    ErpPayComponentKind
+  /// Encrypted.
+  componentLabel   String
+  /// Encrypted decimal text, positive.
+  componentAmount  String
+  /// `YYYY-MM`, both included.
+  fromPeriod       String
+  toPeriod         String?
+  sourceReference  String
+  componentStatus  ErpPayComponentStatus @default(ACTIVE)
+  recordedByUserId String
+  recordedAt       DateTime              @default(now())
+  endedByUserId    String?
+  endedAt          DateTime?
+  commandId        String?
+  version          Int                   @default(1)
+
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, employmentId])
+  @@index([employmentId])
+  @@schema("public")
+}
+
+// ─── The run ───────────────────────────────────────────────────────────────
+
+/// One calculation of one employer's month: the regular run, or a delta that
+/// corrects it. What it read and worked out is fixed when it is written; only
+/// its state moves.
+model ErpPayRun {
+  id                String            @id @default(cuid())
+  tenantId          String
+  bookId            String
+  /// The service month, `YYYY-MM`.
+  periodCode        String
+  runKind           ErpPayRunKind
+  /// Numbered in order within the book.
+  runNumber         Int
+  /// 0 for the regular run, then 1, 2, … for the deltas of the month.
+  sequence          Int
+  /// The regular run a DELTA corrects.
+  originalRunId     String?
+  runStatus         ErpPayRunStatus   @default(PREPARED)
+  /// The day the cost is booked on.
+  accrualOn         DateTime          @db.Date
+  /// The day wages are to be paid.
+  paymentOn         DateTime          @db.Date
+  /// The day income tax is withheld; its month sets the tax's deadline.
+  withholdingOn     DateTime          @db.Date
+  rulesetCode       String
+  rulesetHash       String
+  /// The rule set as it was used.
+  rulesJson         Json
+  ruleReviewId      String
+  profileId         String
+  /// The posting map in use when the run was prepared; null before one is set.
+  /// Stamped by the insert guard, never by the product. An approval is refused
+  /// once another map is in use, so this is the one approved and posted with.
+  postingMapId      String?
+  /// The employer's values as they were used.
+  profileJson       Json
+  /// The approved month it read: its revision and its keyed digest.
+  timeRevision      Int
+  timeContentHash   String
+  engineVersion     String
+  /// Keyed digests over every payslip's input and every payslip's figures.
+  inputsHash        String
+  resultsHash       String
+  /// Payslips in the run, those left out for a specialist included.
+  peopleCount       Int
+  isolatedCount     Int
+  /// Signed totals in cents by liability and by fund; never a person's.
+  totalsJson        Json
+  preparedByUserId  String
+  preparedAt        DateTime          @default(now())
+  submittedByUserId String?
+  submittedAt       DateTime?
+  /// Who approved or discarded it.
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  discardCode       ErpPayRunDiscard?
+  /// Set once, when the ledger holds its journal. A delta whose totals are all
+  /// zero is stamped with no journal.
+  postedJournalId   String?
+  postedAt          DateTime?
+  postedByUserId    String?
+  commandId         String
+  /// Encrypted: the preparer's note.
+  runNote           String?
+  /// Encrypted: what the person moving the run said about the people left out.
+  specialistNote    String?
+  /// Set by the approval, and null until then. The approver had themselves
+  /// recorded, or ended, pay that this run is the first to use.
+  approverEnteredPay     Boolean?
+  /// Whoever approved it confirmed that somebody is left out of it.
+  isolatedAcknowledged   Boolean?
+  /// Whoever approved it confirmed that its totals can show what one person earns.
+  smallGroupAcknowledged Boolean?
+  version           Int               @default(1)
+
+  book         ErpBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  ruleReview   ErpPayrollRuleReview      @relation(fields: [ruleReviewId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profile      ErpPayrollEmployerProfile @relation(fields: [profileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  original     ErpPayRun?                @relation("ErpPayRunDeltas", fields: [originalRunId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  deltas       ErpPayRun[]               @relation("ErpPayRunDeltas")
+  journal      ErpJournal?               @relation(fields: [postedJournalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payslips     ErpPayslip[]
+  obligations  ErpPayrollObligation[]
+  salaryInstructions ErpSalaryInstruction[]
+  tenant       Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([bookId, runNumber])
+  @@unique([postedJournalId])
+  @@index([tenantId, bookId, periodCode, runStatus])
+  @@index([ruleReviewId])
+  @@index([profileId])
+  @@index([originalRunId])
+  @@schema("public")
+}
+
+/// One person's result in one run, with everything it was worked out from.
+/// Written once, while the run is being prepared.
+model ErpPayslip {
+  id             String           @id @default(cuid())
+  tenantId       String
+  runId          String
+  employmentId   String
+  slipStatus     ErpPayslipStatus
+  /// Why the person was left out for a specialist: a `PayrollIsolation` code.
+  isolationCode  String?
+  /// Encrypted JSON: the engine's whole input. Null only when somebody left
+  /// out had no complete input to freeze.
+  frozenInput    String?
+  /// Keyed digest of the input.
+  inputHash      String?
+  /// Encrypted JSON: every line and total. Restated in full on a delta.
+  payslipFigures String?
+  /// Encrypted JSON: what a delta changes against everything approved before.
+  payslipDelta   String?
+  /// Keyed digest of the figures, and of the delta when there is one.
+  figuresHash    String?
+  createdAt      DateTime         @default(now())
+
+  run        ErpPayRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, employmentId])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}
+
+/// What an approved run owes to one body, or to the staff together. A total
+/// over the run, signed on a delta. Written once, at approval.
+model ErpPayrollObligation {
+  id            String              @id @default(cuid())
+  tenantId      String
+  runId         String
+  liability     ErpPayrollLiability
+  /// The nominal last day, with no weekend shift. Null when no law sets one.
+  dueOn         DateTime?           @db.Date
+  employerMinor Int
+  employeeMinor Int
+  /// The two together.
+  amountMinor   Int
+  createdAt     DateTime            @default(now())
+
+  run    ErpPayRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, liability])
+  @@index([tenantId, dueOn])
+  @@schema("public")
+}
+
+/// What to pay one person for one approved run, prepared for the bank payment
+/// a later phase makes (P21). It asks for what the month still owes the person:
+/// the approved net less what already stands. Afterwards it is only withdrawn,
+/// once, by somebody who says it was not paid. It pays nobody.
+model ErpSalaryInstruction {
+  id                String                     @id @default(cuid())
+  tenantId          String
+  runId             String
+  employmentId      String
+  /// `payroll:<runId>:<employmentId>:<n>`, numbered in order and never reused.
+  instructionKey    String
+  instructionStatus ErpSalaryInstructionStatus @default(PREPARED)
+  payOn             DateTime                   @db.Date
+  /// Encrypted decimal text, positive.
+  instructionAmount String
+  /// Encrypted.
+  instructionIban   String
+  /// Encrypted: the name on the account.
+  instructionPayee  String
+  withdrawalCode    ErpSalaryInstructionWithdrawal?
+  withdrawnByUserId String?
+  withdrawnAt       DateTime?
+  version           Int                        @default(1)
+  createdAt         DateTime                   @default(now())
+
+  run        ErpPayRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // One STANDING instruction per run and person: a partial unique in the migration.
+  @@index([runId, employmentId])
+  @@unique([tenantId, instructionKey])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}

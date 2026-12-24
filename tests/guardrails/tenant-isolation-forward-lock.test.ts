@@ -102,6 +102,16 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpLeaveEntry: 'tests/integration/erp-hr-time.test.ts',
     ErpTimeMonthApproval: 'tests/integration/erp-hr-time.test.ts',
     ErpTimeMonthLine: 'tests/integration/erp-hr-time.test.ts',
+    // Inflect Business P23 — payroll.
+    ErpPayrollRuleReview: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollEmployerProfile: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollPostingMap: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayTerms: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayComponent: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayRun: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayslip: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollObligation: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpSalaryInstruction: 'tests/integration/erp-payroll-schema.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

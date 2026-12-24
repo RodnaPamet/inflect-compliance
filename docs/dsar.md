@@ -427,3 +427,8 @@ trigger refuses lifting the restriction. The receipt and the operator command
 report the count (`employmentRecordsRestricted`), never whose records they are.
 An employment that was never linked to an account is not found by the erasure:
 the HR lead restricts it by hand (basis `HR_REQUEST`).
+
+Payroll (Inflect Business P23) is kept by the same rule. Pay terms, pay
+components, payslips and salary instructions name an employment and no account,
+so the erasure changes none of them: restricting the employment is what stops
+anybody but a person holding `erp.payroll_view` from reading them.

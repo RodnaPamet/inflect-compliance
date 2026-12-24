@@ -285,6 +285,10 @@ model ErpBook {
   journals        ErpJournal[]
   employments     ErpEmployment[]
   timeMonths      ErpTimeMonthApproval[]
+  payrollRuleReviews ErpPayrollRuleReview[]
+  payrollProfiles    ErpPayrollEmployerProfile[]
+  payrollPostingMaps ErpPayrollPostingMap[]
+  payRuns            ErpPayRun[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])

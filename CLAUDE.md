@@ -7894,6 +7894,37 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
   under a new master key as well as to the workspace's. The brakes are
   `src/lib/erp/hr/brakes.ts`.
+- **ERP's payroll** (P23, `prisma/schema/erp-payroll.prisma`,
+  `usecases/erp/hr/payroll/`, `src/lib/erp/payroll/`, routes and pages under
+  `erp/hr/payroll`). Preparing takes `erp_hr.payroll_prepare`, approving
+  `erp_hr.payroll_approve`, and every act `erp.payroll_view` beside it
+  (`gate.ts`): a PERSON, never a key, agent or job. Rules are code, dated by
+  the month the work was done in (`rulesets.ts`); a month outside them has no
+  payroll, a changed rule is a new hash and needs a new review, and no
+  accountant has reviewed any of them (U10). The engine is pure: integer
+  cents, each line rounded once (the state insurance funds once TOGETHER for
+  each side, `roundedTogether`, as the declaration states them), and anything
+  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes raises the
+  engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
+  runs. A run freezes its inputs and its posting map when prepared; approval
+  (never the preparer or submitter) rebuilds every input, compares every hash
+  and refuses with codes only. Inputs, payslips, obligations and approved runs
+  are written once: a mistake is corrected by a DELTA run, never by an edit,
+  and a PAY_RUN journal is never reversed by hand. Salary instructions are
+  CUMULATIVE per person and month (approved net less what already stands);
+  the preparer and submitter withdraw none, whoever withdrew one does not
+  write its replacement, and `notPayable` ones are never paid. P21 reads them
+  through `readSalaryInstructionsForPayment` and nothing here pays, files or
+  sends. No amount, account or name goes into an audit row, a refusal, a
+  journal memo or a plain column; hashes over pay are KEYED; totals of a run
+  that paid fewer than three people are withheld from shared reports. The start
+  of a sickness on a payslip takes `erp.medical_view`. Locks:
+  `lockTimeMonthsInTx`, then `lockPayrollInTx`, then rows, the ledger's last.
+  Owner decisions 2026-12-22: people left out do not stop a run (the approver
+  confirms the names); a run of one or two people posts after a warning; an
+  approver may be on the payroll, and it is shown. Kept 50 years (U21). The
+  brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
+  payslips never stops.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

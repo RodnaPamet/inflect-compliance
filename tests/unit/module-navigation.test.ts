@@ -83,8 +83,11 @@ describe('railGroups', () => {
         const hrefs = (keys: string[]) => railGroups(ERP_MANIFEST.navigation, (key) => keys.includes(key)).flatMap((g) => g.items.map((i) => i.href));
         const books = ['erp', 'erp/accounting', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/financial-statements'];
         expect(hrefs([])).toEqual(books);
-        expect(hrefs(['erp_hr.team_view'])).toEqual([...books, 'erp/hr/team']);
-        expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...books, 'erp/hr', 'erp/hr/attendance', 'erp/hr/team']);
+        const leaveAndPayslips = ['erp/hr/team', 'erp/hr/payroll/own'];
+        expect(hrefs(['erp_hr.team_view'])).toEqual([...books, ...leaveAndPayslips]);
+        expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...books, 'erp/hr', 'erp/hr/attendance', ...leaveAndPayslips]);
+        // Payroll is a key held by a person (U20): no employment key opens it.
+        expect(hrefs(['erp.payroll_view'])).toEqual([...books, 'erp/hr/payroll']);
     });
 });
 

@@ -166,6 +166,18 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpShift',
     'ErpTimeMonthApproval',
     'ErpTimeMonthLine',
+    // P23 (U21): the payroll itself, its rules, its results and what it owes.
+    // Foreign keys only to the Tenant tombstone, the retained book, employment
+    // and journal, and each other; people and accounts are plain ids.
+    'ErpPayComponent',
+    'ErpPayRun',
+    'ErpPayTerms',
+    'ErpPayrollEmployerProfile',
+    'ErpPayrollObligation',
+    'ErpPayrollPostingMap',
+    'ErpPayrollRuleReview',
+    'ErpPayslip',
+    'ErpSalaryInstruction',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an

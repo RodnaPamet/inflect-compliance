@@ -488,6 +488,7 @@
     "erp-documents.prisma": "ERP",
     "erp-hr.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
+    "erp-payroll.prisma": "ERP",
     "erp-statements.prisma": "ERP",
     "erp-tax.prisma": "ERP",
     "erp.prisma": "ERP",

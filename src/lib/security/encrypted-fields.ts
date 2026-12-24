@@ -860,6 +860,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpEmploymentContractVersion: ['baseSalary'],
     ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
     ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
+    // P23 — what somebody is paid, and where. A component's label can name a
+    // court or a creditor; the frozen input, the figures and the change are the
+    // whole payslip, and each hash beside them is keyed.
+    ErpPayComponent: ['componentLabel', 'componentAmount'],
+    ErpPayRun: ['runNote', 'specialistNote'],
+    ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
+    ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

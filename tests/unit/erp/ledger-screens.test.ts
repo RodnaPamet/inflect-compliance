@@ -38,7 +38,7 @@ const accountant = () => ctxWith({ accounting_manage: true });
 const approver = () => ctxWith({ accounting_manage: true, accounting_approve: true });
 const viaKey = () => ctxWith({ accounting_manage: true, accounting_approve: true }, { apiKeyId: 'key-1' });
 
-const draft = { status: 'DRAFT', kind: 'MANUAL', restricted: false, draftedByUserId: 'u-2', reversal: null, openingReview: null };
+const draft = { status: 'DRAFT', kind: 'MANUAL', restricted: false, draftedByUserId: 'u-2', reversal: null, openingReview: null, source: null };
 const posted = { ...draft, status: 'POSTED' };
 const openBook = { status: 'OPEN', periodOpen: true };
 
@@ -99,6 +99,9 @@ describe('erpJournalAffordances', () => {
         expect(erpJournalAffordances(accountant(), { ...posted, reversal: { id: 'j-9' } }, openBook).reverse).toBe(false);
         expect(erpJournalAffordances(accountant(), { ...posted, kind: 'REVERSAL' }, openBook).reverse).toBe(false);
         expect(erpJournalAffordances(accountant(), posted, { status: 'ARCHIVED', periodOpen: true }).reverse).toBe(false);
+        // A pay run's journal goes back only by a correction of the pay run.
+        expect(erpJournalAffordances(accountant(), { ...posted, kind: 'SOURCE', source: { documentType: 'PAY_RUN' } }, openBook).reverse).toBe(false);
+        expect(erpJournalAffordances(accountant(), { ...posted, kind: 'SOURCE', source: { documentType: 'SALES_INVOICE' } }, openBook).reverse).toBe(true);
     });
 });
 

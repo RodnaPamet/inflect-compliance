@@ -412,6 +412,21 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
         justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
     },
+    // ── ERP's payroll (Inflect Business P23) ────────────────────────
+    {
+        model: 'ErpPayrollRuleReview',
+        fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
+        justification:
+            "usecases/erp/hr/payroll/rule-reviews.ts reads a book's reviews of the shipped rule sets, the latest first "
+            + '(equality on tenantId and bookId, rulesetHash one or the shipped few).',
+    },
+    {
+        model: 'ErpPayrollEmployerProfile',
+        fields: ['tenantId', 'bookId', 'profileStatus', 'effectiveFrom'],
+        justification:
+            "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
+            + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1034,6 +1049,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpTimeMonthLine:
         'usecases/erp/hr/months.ts reads one approval\'s lines (equality on tenantId and approvalId, bounded), ' +
         'served by the unique [approvalId, employmentId, payCode].',
+    ErpPayComponent:
+        'usecases/erp/hr/payroll/components.ts reads named employments\' pay components (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY recordedAt, bounded), served by [tenantId, employmentId].',
+    ErpPayTerms:
+        'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpPayRun:
+        'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
+        'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
+    ErpPayslip:
+        'usecases/erp/hr/payroll reads one run\'s payslips (equality on tenantId and runId, bounded), served by the unique ' +
+        '[runId, employmentId], and named employments\' payslips by [tenantId, employmentId].',
+    ErpSalaryInstruction:
+        'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
+        'served by the unique [runId, employmentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

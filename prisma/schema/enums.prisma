@@ -4495,3 +4495,139 @@ enum ErpPayCode {
 
   @@schema("public")
 }
+
+/// A person's verdict on a payroll rule set's exact content (P23).
+enum ErpPayrollVerdict {
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// An employer payroll profile's state (P23). Decided once, by another person.
+enum ErpPayrollProfileStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Whether the engine may calculate somebody's pay (P23). Anything but
+/// STANDARD goes to a specialist.
+enum ErpPayrollWorkerKind {
+  STANDARD
+  PENSIONER
+  SPECIALIST
+
+  @@schema("public")
+}
+
+/// The labour category of the work for social insurance (P23).
+enum ErpLabourCategory {
+  I
+  II
+  III
+
+  @@schema("public")
+}
+
+/// Whether somebody pays to a universal pension fund (P23).
+enum ErpPensionCohort {
+  BORN_BEFORE_1960
+  BORN_FROM_1960
+
+  @@schema("public")
+}
+
+/// What a recorded pay component does (P23). Cash or not, insurable or not and
+/// taxable or not follow from the kind.
+enum ErpPayComponentKind {
+  PERMANENT_ALLOWANCE
+  BONUS
+  TAXABLE_BENEFIT
+  TAX_ONLY_BENEFIT
+  EXEMPT_ALLOWANCE
+  NET_DEDUCTION
+  TAX_RELIEF
+  INSURABLE_ELSEWHERE
+
+  @@schema("public")
+}
+
+/// A pay component's state (P23).
+enum ErpPayComponentStatus {
+  ACTIVE
+  ENDED
+
+  @@schema("public")
+}
+
+/// A pay run is the month's regular one, or a delta that corrects it (P23).
+enum ErpPayRunKind {
+  REGULAR
+  DELTA
+
+  @@schema("public")
+}
+
+/// A pay run's state (P23). One way; an approved run is final.
+enum ErpPayRunStatus {
+  PREPARED
+  SUBMITTED
+  APPROVED
+  DISCARDED
+
+  @@schema("public")
+}
+
+/// Why a pay run was discarded (P23).
+enum ErpPayRunDiscard {
+  SOURCE_CHANGED
+  SOURCE_WRONG
+  DATES_WRONG
+  RESULT_REFUSED
+  OTHER
+
+  @@schema("public")
+}
+
+/// Whether a payslip was calculated, or the person left out for a specialist
+/// (P23).
+enum ErpPayslipStatus {
+  CALCULATED
+  ISOLATED
+
+  @@schema("public")
+}
+
+/// Whom an approved pay run owes (P23).
+enum ErpPayrollLiability {
+  NET_PAY
+  INCOME_TAX
+  STATE_INSURANCE
+  SUPPLEMENTARY_PENSION
+  PROFESSIONAL_PENSION
+  HEALTH_INSURANCE
+  NET_DEDUCTIONS
+
+  @@schema("public")
+}
+
+/// A salary instruction's state (P23). Nothing here pays anybody. A WITHDRAWN
+/// one no longer counts as asked for, and makes room for the right one.
+enum ErpSalaryInstructionStatus {
+  PREPARED
+  WITHDRAWN
+
+  @@schema("public")
+}
+
+/// Why a salary instruction was withdrawn before it was paid (P23).
+enum ErpSalaryInstructionWithdrawal {
+  WRONG_ACCOUNT
+  WRONG_AMOUNT
+  OTHER_SPECIALIST
+
+  @@schema("public")
+}
