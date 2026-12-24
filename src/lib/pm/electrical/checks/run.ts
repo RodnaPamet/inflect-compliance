@@ -576,7 +576,7 @@ function acProtectionChecks(graph: ElectricalGraph): ElectricalCheckResult[] {
                 continue;
             }
             if (rcds.length === 0) {
-                results.push(makeResult('rcdType', [inverter.id], { status: 'warning', reason: 'noRcd', inputs }));
+                results.push(makeResult('rcdType', [inverter.id], { status: 'warning', reason: 'rcdNotDrawn', inputs }));
                 continue;
             }
             const types = rcds.map((r) => str(r.values.rcdType));
@@ -649,7 +649,7 @@ function upstreamOf(graph: ElectricalGraph, c: GraphConductor): { side: Set<Term
     if (optimised(a) || optimised(b)) return { reason: 'optimiser' };
     if (feeds(a) && !sinks(a) && sinks(b) && !feeds(b)) return { side: a };
     if (feeds(b) && !sinks(b) && sinks(a) && !feeds(a)) return { side: b };
-    return { reason: 'noSource' };
+    return { reason: 'sourceNotDrawn' };
 }
 
 function voltageDropChecks(graph: ElectricalGraph, basis: DesignBasis): ElectricalCheckResult[] {

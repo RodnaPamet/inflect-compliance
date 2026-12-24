@@ -40,6 +40,7 @@ import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies'
 import { assertCanAllowFiles } from '@/app-layer/policies/pm/file';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError, badRequest, ConflictError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -204,6 +205,7 @@ export async function recheckHeldFile(ctx: RequestContext, attachmentId: string,
             const row = await FileRepository.attachment(db, ctx, attachmentId);
             if (!row) return null;
             if (row.pageId !== null) return filesOfPage(row.pageId);
+            if (row.checklistRecordId !== null) return filesOfChecklistRecord(row.checklistRecordId);
             return row.checkResultId === null ? ITEM_FILES : filesOfChecklistRecord((await ChecklistRecordRepository.recordOfResult(db, ctx, row.checkResultId)) ?? '');
         });
         if (!scope) return 'NOT_HELD';
@@ -243,7 +245,7 @@ async function releaseClean(ctx: RequestContext, held: HeldFile, engine: string,
         await auditRecheck(db, ctx, held, 'CLEAN', engine);
         // The item's watchers hear of the file now, as they do when a check finds one clean.
         const own = (await FileRepository.attachmentsOfFile(db, ctx, held.id)).find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
-        if (own?.workItemId) ringAttached(db, ctx, own.workItemId, held.uploadedByUserId, now);
+        if (own?.workItemId && !(await ImportedEntityRepository.isImported(db, ctx, 'ATTACHMENT', own.id))) ringAttached(db, ctx, own.workItemId, held.uploadedByUserId, now);
         return true;
     });
     if (!released) {

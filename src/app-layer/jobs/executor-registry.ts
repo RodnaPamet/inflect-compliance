@@ -1211,7 +1211,8 @@ executorRegistry.register('pm-search-index-rebuild', async (payload) => {
         // The admin who asked left or lost the key: nothing ran, and a retry would not change it.
         return makeResult('pm-search-index-rebuild', startedAt, startMs, 0, 0, 0, { tenantId, status: run.outcome }, { status: 'ERROR', errorMessage: 'search index rebuild: refused', noRetry: true });
     }
-    const written = run.result.descriptions + run.result.comments;
+    const { descriptions, comments, pageBodies, pageComments, fileNames } = run.result;
+    const written = descriptions + comments + pageBodies + pageComments + fileNames;
     return makeResult('pm-search-index-rebuild', startedAt, startMs, written, written, 0, { tenantId, ...run.result }, { status: 'PASSED' });
 });
 
@@ -1357,13 +1358,25 @@ executorRegistry.register('pm-file-recheck', async (payload) => {
     );
 });
 
+// Islestone module A32f: a completed checklist record's PDF, drawn and filed on the record.
+executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, recordId, rerender } = payload;
+    const { runPmChecklistRecordPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmChecklistRecordPdf({ tenantId, recordId, rerender }))?.outcome ?? 'CLOSED';
+    // A record that has its PDF already, or is gone, needs none: the job did its
+    // work. A store that does not answer throws, and is retried.
+    return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed;
+    const done = r.queued + r.expired + r.removed + r.pdfs;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 
@@ -1441,8 +1454,19 @@ executorRegistry.register('pm-automation-sweep', async (payload) => {
     const { tenantId } = payload;
     const { runPmAutomationSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmAutomationSweep({ tenantId });
-    const done = r.timedOut + r.neverStarted + r.queued;
-    return makeResult('pm-automation-sweep', startedAt, startMs, done + r.notQueued, done, r.notQueued, { tenantId, ...r });
+    const done = r.recurringFired + r.recurringSkipped + r.timedOut + r.neverStarted + r.queued;
+    const failed = r.recurringFailed + r.notQueued;
+    return makeResult('pm-automation-sweep', startedAt, startMs, done + failed, done, failed, { tenantId, ...r });
+});
+
+// Islestone module A36a: a workspace's rules on a date, as the day begins (`nightlyJobTimes`).
+executorRegistry.register('pm-automation-date-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationDateSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationDateSweep({ tenantId });
+    return makeResult('pm-automation-date-sweep', startedAt, startMs, r.rules, r.rules - r.failed, r.failed, { tenantId, ...r }, r.failed > 0 ? { status: 'ERROR', errorMessage: `automation date sweep: ${r.failed} of ${r.rules} rules not fired` } : { status: 'PASSED' });
 });
 
 executorRegistry.register('pm-automation-purge', async (payload) => {
@@ -1536,6 +1560,15 @@ executorRegistry.register('pm-import-staged-purge', async (payload) => {
     const { runPmImportStagedPurge } = await import('@/lib/modules/pm/jobs');
     const r = await runPmImportStagedPurge({ tenantId });
     return makeResult('pm-import-staged-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-import-source-expiry', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportSourceExpiry } = await import('@/lib/modules/pm/jobs');
+    const { removed } = await runPmImportSourceExpiry({ tenantId });
+    return makeResult('pm-import-source-expiry', startedAt, startMs, removed, removed, 0, { tenantId, removed });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {

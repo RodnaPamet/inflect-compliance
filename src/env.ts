@@ -1074,6 +1074,10 @@ export const env = createEnv({
                 const check = checkProductionPmImports({ ...process.env, PM_IMPORTS: val });
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
+        // Jira Cloud beside CSV files (Islestone module A39d): '1' opens it
+        // while PM_IMPORTS is open. Production refuses it without PM_FILES=1
+        // (the check above): attachments go through the files' store and check.
+        PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1299,6 +1303,7 @@ export const env = createEnv({
         PM_FILES: process.env.PM_FILES,
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
         PM_IMPORTS: process.env.PM_IMPORTS,
+        PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

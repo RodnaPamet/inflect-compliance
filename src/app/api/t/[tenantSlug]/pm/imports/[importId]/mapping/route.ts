@@ -7,11 +7,11 @@
  */
 import type { NextRequest } from 'next/server';
 
+import { ImportMappingSchema } from '@/app-layer/schemas/pm/import.schemas';
 import { setImportMapping } from '@/app-layer/usecases/pm/work-import';
 import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { expectedVersionFrom } from '@/lib/pm/if-match';
-import { CsvMappingSchema } from '@/lib/pm/import/csv-mapping';
 import { whenPmImportsOpen } from '@/lib/pm/import/http';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { parseJsonBody } from '@/lib/validation/route';
@@ -19,7 +19,7 @@ import { parseJsonBody } from '@/lib/validation/route';
 export const PUT = withApiErrorHandling(
     whenPmImportsOpen(
         requirePermission<{ tenantSlug: string; importId: string }>('pm_admin.manage', async (req: NextRequest, { params }, ctx) => {
-            const mapping = await parseJsonBody(req, CsvMappingSchema);
+            const mapping = await parseJsonBody(req, ImportMappingSchema);
             return jsonResponse(await setImportMapping(ctx, params.importId, mapping, expectedVersionFrom(req)));
         }),
     ),

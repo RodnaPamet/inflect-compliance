@@ -1,7 +1,7 @@
 /**
- * The rule builder's draft (Islestone module A35e; Islestone's
- * `lib/automation/rule-draft.ts`, sub-phase 5.1b, same licensor, without its
- * schedules, review steps, webhooks and chat channels, which are later areas):
+ * The rule builder's draft (Islestone modules A35e, A36b and A36c; Islestone's
+ * `lib/automation/rule-draft.ts`, sub-phases 5.1b and 5.1d, same licensor,
+ * without its chat channels, which are a later area):
  * what the form holds, read from a saved rule and turned back into the body the
  * routes take. Pure and client-safe; the server parses the body against its own
  * schemas, so nothing here is trusted.
@@ -16,11 +16,13 @@ import {
     type AutomationActionConfig,
     type AutomationActionTypeName,
     type NotifyRole,
+    type REVIEW_STEP_MODES,
     type WORK_ITEM_PRIORITIES,
 } from './action-config';
-import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor, type AutomationKey } from './action-keys';
+import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor, saveKeysFor, type AutomationKey } from './action-keys';
 import { isKnownAutomationEvent, type AutomationEventName } from './events';
 import { isFilterGroup, type FilterCondition, type FilterOperator } from './filters';
+import { parseScheduleConfig, scheduleKindFor, type RecurringFrequency, type ScheduleConfig } from './schedule';
 import { triggerHasItem } from './trigger-item';
 import type { AutomationRuleData, SavableRuleStatus } from './types';
 
@@ -45,6 +47,19 @@ export interface DateDraft {
     offsetDays: string;
 }
 
+/** A rule's own date or schedule, as the form holds it: the parts of the kinds not chosen keep what they were. */
+export interface ScheduleDraft {
+    when: 'before' | 'on' | 'after';
+    /** Days before or after the date, as typed. */
+    days: string;
+    frequency: RecurringFrequency;
+    time: string;
+    /** 1 is Monday, 7 Sunday. */
+    weekdays: number[];
+    /** 1 to 28, or `LAST`. */
+    dayOfMonth: string;
+}
+
 export interface RuleDraft {
     name: string;
     description: string;
@@ -53,6 +68,7 @@ export interface RuleDraft {
     filterRows: FilterRow[];
     /** A saved filter the form does not edit (an OR or a nested group), sent back unchanged. */
     filterKept: unknown;
+    schedule: ScheduleDraft;
     conditions: Record<string, string[]>;
     actionType: AutomationActionTypeName;
     notify: { words: string; userIds: string[]; recipientListIds: string[]; roles: NotifyRole[] };
@@ -83,6 +99,8 @@ export interface RuleDraft {
     };
     assign: { kind: 'member' | 'creator' | 'nobody'; userId: string };
     comment: { body: string };
+    reviewStep: { name: string; mode: (typeof REVIEW_STEP_MODES)[number]; dueInWorkingDays: string; memberIds: string[]; recipientListIds: string[] };
+    webhook: { webhookId: string };
     nextRuleId: string;
     elseRuleId: string;
     nextRuleDelayMinutes: string;
@@ -99,6 +117,7 @@ export function emptyDraft(): RuleDraft {
         triggerEvent: '',
         filterRows: [],
         filterKept: null,
+        schedule: { when: 'before', days: '1', frequency: 'WEEKLY', time: '09:00', weekdays: [1], dayOfMonth: '1' },
         conditions: {},
         actionType: 'NOTIFY',
         notify: { words: '', userIds: [], recipientListIds: [], roles: [] },
@@ -106,6 +125,8 @@ export function emptyDraft(): RuleDraft {
         setField: { field: 'state', stateId: '', priority: 'MEDIUM', date: { mode: 'offset', date: '', offsetDays: '0' }, add: [], remove: [], targetId: '', fieldId: '', fieldValue: null },
         assign: { kind: 'member', userId: '' },
         comment: { body: '' },
+        reviewStep: { name: '', mode: 'ALL', dueInWorkingDays: '3', memberIds: [], recipientListIds: [] },
+        webhook: { webhookId: '' },
         nextRuleId: '',
         elseRuleId: '',
         nextRuleDelayMinutes: '0',
@@ -132,6 +153,15 @@ function dateDraftOf(v: { date?: string | null; offsetDays?: number }): DateDraf
     return { mode: 'date', date: v.date ?? '', offsetDays: '0' };
 }
 
+function scheduleDraftOf(before: ScheduleDraft, schedule: ScheduleConfig): ScheduleDraft {
+    if (schedule.kind === 'DATE') {
+        const { offsetDays: n } = schedule;
+        return { ...before, when: n === 0 ? 'on' : n < 0 ? 'before' : 'after', days: String(Math.abs(n) || 1) };
+    }
+    const { frequency, time, weekdays, dayOfMonth } = schedule;
+    return { ...before, frequency, time, weekdays: weekdays ? [...weekdays] : before.weekdays, dayOfMonth: dayOfMonth === undefined ? before.dayOfMonth : String(dayOfMonth) };
+}
+
 export function draftFromRule(rule: AutomationRuleData): RuleDraft {
     const d = emptyDraft();
     d.name = rule.name;
@@ -144,6 +174,7 @@ export function draftFromRule(rule: AutomationRuleData): RuleDraft {
         else d.filterKept = rule.triggerFilter;
     }
     d.conditions = Object.fromEntries(Object.entries(rule.conditions ?? {}).map(([k, v]) => [k, [...v]]));
+    if (rule.scheduleConfig) d.schedule = scheduleDraftOf(d.schedule, rule.scheduleConfig);
     d.actionType = rule.actionType;
     const action = parseActionConfig(rule.actionType, rule.actionConfig);
     if (action) applyAction(d, action);
@@ -207,6 +238,14 @@ function applyAction(d: RuleDraft, action: AutomationActionConfig): void {
         case 'ADD_COMMENT':
             d.comment = { body: action.config.body };
             return;
+        case 'ADD_REVIEW_STEP': {
+            const { name, mode, dueInWorkingDays, memberIds, recipientListIds } = action.config;
+            d.reviewStep = { name, mode, dueInWorkingDays: String(dueInWorkingDays), memberIds: [...memberIds], recipientListIds: [...recipientListIds] };
+            return;
+        }
+        case 'WEBHOOK':
+            d.webhook = { webhookId: action.config.webhookId };
+            return;
     }
 }
 
@@ -232,6 +271,32 @@ function intOr(raw: string, otherwise: number): number {
 function dateTarget(d: DateDraft): { date?: string | null; offsetDays?: number } {
     if (d.mode === 'clear') return { date: null };
     return d.mode === 'date' ? { date: d.date } : { offsetDays: intOr(d.offsetDays, 0) };
+}
+
+/** The schedule the draft's trigger takes, as the server does: `null` for a change, which takes none. */
+export function scheduleConfigOf(d: RuleDraft): ScheduleConfig | null {
+    const s = d.schedule;
+    const kind = scheduleKindFor(d.triggerEvent);
+    if (kind === null) return null;
+    if (kind === 'DATE') {
+        const days = Math.abs(intOr(s.days, 0));
+        return { kind, offsetDays: s.when === 'on' ? 0 : s.when === 'before' ? -days : days };
+    }
+    return {
+        kind,
+        frequency: s.frequency,
+        time: s.time,
+        ...(s.frequency === 'WEEKLY' ? { weekdays: [...new Set(s.weekdays)].sort((a, b) => a - b) } : {}),
+        ...(s.frequency === 'MONTHLY' ? { dayOfMonth: s.dayOfMonth === 'LAST' ? ('LAST' as const) : intOr(s.dayOfMonth, 1) } : {}),
+    };
+}
+
+/** Would the schedule be taken? Days before or after a date left empty, or 0, are never read as "on the day". */
+function scheduleHolds(d: RuleDraft): boolean {
+    const schedule = scheduleConfigOf(d);
+    if (schedule === null) return true;
+    if (schedule.kind === 'DATE' && d.schedule.when !== 'on' && schedule.offsetDays === 0) return false;
+    return parseScheduleConfig(schedule) !== null;
 }
 
 function setFieldConfig(s: RuleDraft['setField']): unknown {
@@ -285,6 +350,10 @@ export function actionConfigOf(d: RuleDraft): unknown {
             return { assignee: d.assign.kind === 'member' ? { kind: 'member', userId: d.assign.userId } : { kind: d.assign.kind } };
         case 'ADD_COMMENT':
             return { body: d.comment.body.trim() };
+        case 'ADD_REVIEW_STEP':
+            return { ...d.reviewStep, name: d.reviewStep.name.trim(), dueInWorkingDays: intOr(d.reviewStep.dueInWorkingDays, 0) };
+        case 'WEBHOOK':
+            return { webhookId: d.webhook.webhookId };
     }
 }
 
@@ -299,12 +368,13 @@ export const keyName = ([domain, action]: AutomationKey): string => `${domain}.$
 /**
  * The keys the rule's action acts with, and those the saver lacks (its owner
  * decision 617): the save asks the action's keys, the reads every execution
- * makes and those its conditions name, so all three are asked here.
+ * makes and those its conditions name, so all three are asked here, and of
+ * whoever points a rule at a webhook the right to manage webhooks.
  */
 export function draftKeys(d: RuleDraft, held: readonly string[]): { needs: string[]; missing: string[] } {
     const action = draftAction(d);
     const needs = action ? actionKeysFor(action).map(keyName) : [];
-    const asked = [...needs, ...[...AUTOMATION_READ_KEYS, ...conditionKeysFor(usedConditions(d))].map(keyName)];
+    const asked = [...(action ? saveKeysFor(action).map(keyName) : []), ...[...AUTOMATION_READ_KEYS, ...conditionKeysFor(usedConditions(d))].map(keyName)];
     return { needs, missing: [...new Set(asked)].filter((k) => !held.includes(k)) };
 }
 
@@ -317,6 +387,7 @@ export interface RuleSaveBody {
     triggerEvent: string;
     triggerFilter: unknown;
     conditions: Record<string, string[]> | null;
+    scheduleConfig: ScheduleConfig | null;
     actionType: AutomationActionTypeName;
     actionConfig: unknown;
     nextRuleId: string | null;
@@ -337,6 +408,7 @@ export function draftToBody(d: RuleDraft, opts: { includeProject: boolean }): Ru
         triggerEvent: d.triggerEvent,
         triggerFilter: d.filterKept ?? (rows.length > 0 ? { logic: 'AND', conditions: rows.map((r) => ({ field: r.field.trim(), operator: r.operator, value: filterValue(r) })) } : null),
         conditions: Object.keys(conditions).length > 0 ? conditions : null,
+        scheduleConfig: scheduleConfigOf(d),
         actionType: d.actionType,
         actionConfig: actionConfigOf(d),
         nextRuleId: d.nextRuleId || null,
@@ -348,15 +420,18 @@ export function draftToBody(d: RuleDraft, opts: { includeProject: boolean }): Ru
     };
 }
 
-export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere';
+/** A cycle is a team's, so only the workspace's rules hear one start or end. */
+export const triggerIsWorkspaceOnly = (event: string): boolean => event === 'CYCLE_STARTED' || event === 'CYCLE_COMPLETED';
+
+export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'schedule' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere';
 
 /** What stops the form from saving, by its message key under `builder.problems`. */
 export function draftProblems(d: RuleDraft): DraftProblem[] {
     const out: DraftProblem[] = [];
     if (!d.name.trim()) out.push('name');
     if (!d.triggerEvent) out.push('trigger');
-    // A cycle is a team's, so only the workspace's rules hear one end.
-    if (d.triggerEvent === 'CYCLE_COMPLETED' && d.projectId) out.push('triggerNeedsWorkspace');
+    if (triggerIsWorkspaceOnly(d.triggerEvent) && d.projectId) out.push('triggerNeedsWorkspace');
+    if (!scheduleHolds(d)) out.push('schedule');
     if (!draftAction(d)) out.push('action');
     if (d.actionType === 'CREATE_WORK_ITEM' && d.projectId && d.createItem.projectId && d.createItem.projectId !== d.projectId) out.push('createElsewhere');
     if (d.triggerEvent && !triggerHasItem(d.triggerEvent)) {

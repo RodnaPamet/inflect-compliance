@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * A rule's sheet (Islestone module A35e; Islestone's `RuleSheet.tsx`, sub-phase
- * 5.1b, same licensor): its configuration in words, its hold and why, "Turn on
+ * A rule's sheet (Islestone modules A35e and A36c; Islestone's `RuleSheet.tsx`,
+ * sub-phases 5.1b and 5.1d, same licensor): its configuration in words, when a rule
+ * of its own schedule runs next, its hold and why, "Turn on
  * again", its Next and Otherwise rules, what it runs as, who made and last
  * changed it, and its newest executions. "Test", which writes nothing, is every
  * reader's. Edit, turning on and off, "Run now" on a work item and Archive
@@ -30,9 +31,9 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import { ExecutionStatusBadge, RuleStatusBadge, useReasonWords } from './automation-parts';
-import { actionWords, conditionCount, filterWords, keyWords, statusKey, triggerWords } from './rule-words';
+import { actionWords, conditionCount, filterWords, keyWords, scheduleWords, statusKey, triggerWords } from './rule-words';
 import { automationRefusal, useAutomationRule, useAutomationWrites, useRecentExecutions } from './use-automations';
-import { useRuleNames } from './use-rule-names';
+import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
 
 export interface RuleSheetProps {
     ruleId: string;
@@ -85,12 +86,13 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
     const t = useTranslations('modules.pm.automations');
     const toast = useToast();
     const writes = useAutomationWrites();
-    const names = useRuleNames(rules);
+    const names = useRuleNames(rules, affordances.heldKeys.includes(MANAGES_WEBHOOKS));
     const [busy, setBusy] = useState(false);
     const action = parseActionConfig(rule.actionType, rule.actionConfig);
     const keys = action ? actionKeysFor(action).map(keyName) : [];
     const filters = filterWords(t, rule.triggerFilter, names);
     const conditions = conditionCount(rule.conditions);
+    const schedule = scheduleWords(t, rule);
     const mayChange = affordances.manage && rule.status !== 'ARCHIVED';
     const on = rule.status === 'ENABLED';
 
@@ -130,6 +132,9 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
                 <dl className="grid grid-cols-1 gap-tight text-sm sm:grid-cols-[max-content_1fr] sm:gap-x-default">
                     <Fact label={t('sheet.when')}>
                         <p>{triggerWords(t, rule.triggerEvent)}</p>
+                        {schedule && <p>{schedule}</p>}
+                        {/* A held rule runs nothing, so it has no next time to name. */}
+                        {rule.nextFireAt && on && !rule.held && <p className="text-content-muted">{t('sheet.nextFire', { at: formatDateTime(rule.nextFireAt) })}</p>}
                         {filters.length > 0 && (
                             <ul className="list-disc pl-5 text-content-muted" aria-label={t('sheet.filter')}>
                                 {filters.map((words, i) => (

@@ -1,6 +1,6 @@
 /**
- * A rule's configuration in words (Islestone module A35e; Islestone's
- * `rule-words.ts`, sub-phase 5.1b, same licensor): the trigger, its filter, the
+ * A rule's configuration in words (Islestone modules A35e, A36b and A36c; Islestone's
+ * `rule-words.ts`, sub-phases 5.1b and 5.1d, same licensor): the trigger, its filter, the
  * conditions and the action, as a person reads them. Pure: the translator (of
  * `modules.pm.automations`) and the names come in, so a unit test reads every
  * sentence. Beyond Islestone, a filter's condition names its field and its value
@@ -14,7 +14,7 @@ import type { AutomationRuleData } from '@/lib/pm/automation/types';
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a rule may name by id. */
-export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule';
+export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook';
 /** Names by id, for whatever the rule names; an unknown id has none. */
 export type RuleNames = Readonly<Record<NamedRecord, (id: string) => string | undefined>>;
 
@@ -68,6 +68,26 @@ export function filterWords(t: Translate, filter: unknown, names: RuleNames): st
         const value = (Array.isArray(c.value) ? c.value : [c.value]).map((v) => valueWords(t, names, c.field, v)).join(', ');
         return [t('words.filterCondition', { field: t(`fields.${c.field}`), operator: t(`operators.${c.operator}`), value })];
     });
+}
+
+/** A rule's own date or schedule in one sentence ("3 days before", "Every Monday, Friday at 08:30"); `null` for a change, which has none. */
+export function scheduleWords(t: Translate, { scheduleConfig: s }: Pick<AutomationRuleData, 'scheduleConfig'>): string | null {
+    if (!s) return null;
+    if (s.kind === 'DATE') {
+        if (s.offsetDays === 0) return t('schedule.words.onTheDay');
+        return t(s.offsetDays < 0 ? 'schedule.words.daysBefore' : 'schedule.words.daysAfter', { days: Math.abs(s.offsetDays) });
+    }
+    const { time } = s;
+    switch (s.frequency) {
+        case 'DAILY':
+            return t('schedule.words.daily', { time });
+        case 'WORKING_DAYS':
+            return t('schedule.words.workingDays', { time });
+        case 'WEEKLY':
+            return t('schedule.words.weekly', { days: (s.weekdays ?? []).map((d) => t(`schedule.everyWeekday.${d}`)).join(', '), time });
+        case 'MONTHLY':
+            return s.dayOfMonth === 'LAST' ? t('schedule.words.monthlyLast', { time }) : t('schedule.words.monthly', { day: s.dayOfMonth ?? 1, time });
+    }
 }
 
 /** How many conditions on the item the rule has. */
@@ -128,6 +148,16 @@ export function actionWords(t: Translate, rule: Pick<AutomationRuleData, 'action
         }
         case 'ADD_COMMENT':
             return t('words.addComment');
+        case 'ADD_REVIEW_STEP': {
+            const { name, dueInWorkingDays, memberIds, recipientListIds } = action.config;
+            const who = [...memberIds.map((id) => nameOf('person', id)), ...recipientListIds.map((id) => nameOf('list', id))];
+            return t('words.addReviewStep', { name, who: who.join(', '), days: dueInWorkingDays });
+        }
+        case 'WEBHOOK': {
+            // Its name is for those who manage webhooks; to the rest it is "a webhook", which is not to say it is gone.
+            const name = names.webhook(action.config.webhookId);
+            return name ? t('words.callWebhook', { name }) : t('words.callAWebhook');
+        }
     }
 }
 
