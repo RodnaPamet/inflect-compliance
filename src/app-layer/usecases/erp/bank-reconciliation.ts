@@ -92,7 +92,7 @@ export interface ErpBankReconciliationQuery {
     closingRate?: string;
 }
 
-async function reconcileAccount(db: PrismaTx, ctx: RequestContext, account: ErpBankAccountRow, query: ErpBankReconciliationQuery, listItems: boolean) {
+export async function reconcileAccount(db: PrismaTx, ctx: RequestContext, account: ErpBankAccountRow, query: ErpBankReconciliationQuery, listItems: boolean) {
     const select = { id: true, periodFrom: true, periodTo: true, openingMinor: true, closingMinor: true } as const;
     const where = { tenantId: ctx.tenantId, bankAccountId: account.id };
     const [statement, first] = await Promise.all([
