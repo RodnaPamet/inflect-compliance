@@ -68,6 +68,9 @@ def build_record(
         # The meter's settled sum, rounded to the micro-dollar it counts in.
         "spendUsd": round(float(spend_usd), 6),
         "probeCorpus": retrieval["probeCorpus"],
+        # Which index sources the corpus held: the mount gate opens the search
+        # for these and no others. Absent from a probe older than the member.
+        **({"corpusSources": list(retrieval["corpusSources"])} if retrieval.get("corpusSources") else {}),
         **({"corpusHash": corpus_hash} if corpus_hash else {}),
         "cases": out_cases,
     }

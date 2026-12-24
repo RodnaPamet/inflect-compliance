@@ -4,8 +4,8 @@
  * contract). This file resolves the tenants and prints the result.
  *
  * Without `--confirm` it only plans: it reads ids and writes nothing. With it,
- * it enqueues the `knowledge-index` job the write paths enqueue; policy
- * versions run at once, files in the nightly parser window.
+ * it enqueues the `knowledge-index` job the write paths enqueue; files run in
+ * the nightly parser window, every other source at once.
  *
  * It prints ids of tenants (slugs), counts, and for the files the index does
  * not hold how their last run ended (codes, `knowledge-index-last-runs.ts`):
@@ -22,7 +22,7 @@
  *   node dist/knowledge-backfill.mjs --all [--totals] [--confirm]
  */
 import { prisma } from '@/lib/prisma';
-import { backfillTenantKnowledge, type KnowledgeBackfillResult } from '@/app-layer/services/knowledge-backfill';
+import { backfillTenantKnowledge, type KnowledgeBackfillCounts, type KnowledgeBackfillResult } from '@/app-layer/services/knowledge-backfill';
 import {
     describeUnindexedFiles,
     mergeUnindexedFiles,
@@ -62,19 +62,28 @@ const DEFAULT_DEPS: BackfillDeps = {
     err: (line) => console.error(line),
 };
 
-interface Counts {
-    readonly policyVersions: number;
-    readonly files: number;
-}
-const add = (a: Counts, b: Counts): Counts => ({ policyVersions: a.policyVersions + b.policyVersions, files: a.files + b.files });
-const NONE: Counts = { policyVersions: 0, files: 0 };
+type Counts = KnowledgeBackfillCounts;
+/** One value per source, so a source added to the counts is added to every line here or `tsc` fails. */
+const perSource = <T>(of: (source: keyof Counts) => T): Record<keyof Counts, T> => ({
+    policyVersions: of('policyVersions'),
+    controls: of('controls'),
+    questionnaireAnswers: of('questionnaireAnswers'),
+    files: of('files'),
+});
+const add = (a: Counts, b: Counts): Counts => perSource((s) => a[s] + b[s]);
+const NONE: Counts = perSource(() => 0);
 
 /** One tenant's result as counts and codes. */
 function reportOf(r: KnowledgeBackfillResult, unindexedFiles: UnindexedFiles[]) {
     return {
         outcome: r.outcome,
         ...(r.outcome === 'REFUSED' ? { reason: r.reason } : {}),
-        candidates: { policyVersions: r.plan.policyVersionIds.length, files: r.plan.fileRecordIds.length },
+        candidates: {
+            policyVersions: r.plan.policyVersionIds.length,
+            controls: r.plan.controlIds.length,
+            questionnaireAnswers: r.plan.answerIds.length,
+            files: r.plan.fileRecordIds.length,
+        },
         unindexedFiles,
         alreadyIndexed: r.plan.alreadyIndexed,
         truncated: r.plan.truncated,
@@ -92,7 +101,7 @@ function totalsOf(reports: readonly Report[], confirm: boolean) {
         candidates: reports.map((r) => r.candidates).reduce(add, NONE),
         unindexedFiles: mergeUnindexedFiles(reports.flatMap((r) => r.unindexedFiles)),
         alreadyIndexed: reports.map((r) => r.alreadyIndexed).reduce(add, NONE),
-        truncated: { policyVersions: reports.some((r) => r.truncated.policyVersions), files: reports.some((r) => r.truncated.files) },
+        truncated: perSource((s) => reports.some((r) => r.truncated[s])),
         ...(confirm ? { enqueued: reports.map((r) => r.enqueued ?? NONE).reduce(add, NONE) } : {}),
     };
 }

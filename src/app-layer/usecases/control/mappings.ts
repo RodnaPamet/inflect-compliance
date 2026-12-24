@@ -1,5 +1,6 @@
 import { RequestContext } from '../../types';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
+import { enqueueKnowledgeIndexForControls } from '../../jobs/knowledge-index-enqueue';
 import { ControlTemplateRepository } from '../../repositories/ControlTemplateRepository';
 import { ControlRepository } from '../../repositories/ControlRepository';
 import { FrameworkRepository } from '../../repositories/FrameworkRepository';
@@ -203,6 +204,7 @@ export async function installControlsFromTemplate(ctx: RequestContext, templateI
     // right after an install).
     await bumpEntityCacheVersion(ctx, 'control');
     await bumpEntityCacheVersion(ctx, 'task');
+    await enqueueKnowledgeIndexForControls(ctx, result.filter((r) => !r.skipped).map((r) => r.controlId));
     return result;
 }
 

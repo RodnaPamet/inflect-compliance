@@ -47,6 +47,9 @@ const CHUNKS_OF_DELETED: Readonly<Record<string, string>> = {
     // the purge reclaims its bytes (`stored-file-release.ts`), and its parsed
     // chunks go first, their vectors with them by cascade.
     FileRecord: `"sourceModel" = 'FileRecord' AND "sourceId" = $2`,
+    Control: `"sourceModel" = 'Control' AND "sourceId" = $2`,
+    // No path deletes one row of the answer library today; one that does is covered.
+    QuestionnaireAnswerLibrary: `"sourceModel" = 'QuestionnaireAnswerLibrary' AND "sourceId" = $2`,
 };
 
 /** True when a hard delete of `model` can leave chunks behind unless this is called. */

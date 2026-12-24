@@ -37,6 +37,9 @@
     "tableChunks": 20047,
     "tenants": 6
   },
+  "corpusSources": [
+    "PolicyVersion"
+  ],
   "corpusHash": "sha256:5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de",
   "cases": [
     {

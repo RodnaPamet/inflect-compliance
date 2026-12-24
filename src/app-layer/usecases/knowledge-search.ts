@@ -36,6 +36,11 @@
  * `k` hits the caller may see. With no admitted model the call is refused by
  * the first policy's own error.
  *
+ * Of the sources the caller may read, only the ones the mounted record
+ * MEASURED are searched (`searchableSources`, vector store Phase 2.5): a source
+ * the index has gained since is left out until a committed record vouches for
+ * the search with it in.
+ *
  * ── What can be wrong, and what it returns ─────────────────────────────────
  *
  * A hit is dropped when its chunk no longer reads under RLS, when the chunk's
@@ -60,10 +65,11 @@ import {
     type VectorSearchQuery,
 } from '@/app-layer/repositories/VectorRepository';
 import { KnowledgeChunkRepository } from '@/app-layer/repositories/KnowledgeChunkRepository';
+import { assertCanReadControls } from '@/app-layer/policies/control.policies';
 import { assertCanReadPolicies } from '@/app-layer/policies/policy.policies';
 import { assertCanSearchEvidenceFileText } from '@/app-layer/policies/evidence.policies';
 import { readResidency } from '@/app-layer/services/knowledge-index';
-import { getKnowledgeSearchMount, type KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
+import { getKnowledgeSearchMount, searchableSources, type KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
 import {
     KNOWLEDGE_RETRIEVAL_K,
     KNOWLEDGE_SEARCH_DEFAULT_K,
@@ -102,6 +108,9 @@ export const MAX_KNOWLEDGE_QUERY_CHARS = 1_000;
 export const KNOWLEDGE_SOURCE_READ_POLICY: Readonly<Record<KnowledgeSourceModel, (ctx: RequestContext) => void>> = {
     PolicyVersion: assertCanReadPolicies,
     FileRecord: assertCanSearchEvidenceFileText,
+    Control: assertCanReadControls,
+    // The questionnaire pages show the library's answers under `controls.view`.
+    QuestionnaireAnswerLibrary: assertCanReadControls,
 };
 
 export interface KnowledgeSearchInput {
@@ -164,11 +173,14 @@ export interface KnowledgeSearchDeps {
     readonly mount?: KnowledgeSearchMount;
 }
 
-/** The source models this caller may read, in index order; throws the first refusal when none. */
-export function readableSourceModels(ctx: RequestContext): KnowledgeSourceModel[] {
+/** Of the source models offered, the ones this caller may read, in index order; throws the first refusal when none. */
+export function readableSourceModels(
+    ctx: RequestContext,
+    offered: readonly KnowledgeSourceModel[] = KNOWLEDGE_SOURCE_MODELS,
+): KnowledgeSourceModel[] {
     const admitted: KnowledgeSourceModel[] = [];
     let firstRefusal: unknown = null;
-    for (const model of KNOWLEDGE_SOURCE_MODELS) {
+    for (const model of offered) {
         try {
             KNOWLEDGE_SOURCE_READ_POLICY[model](ctx);
             admitted.push(model);
@@ -184,7 +196,9 @@ export function readableSourceModels(ctx: RequestContext): KnowledgeSourceModel[
  * THE store query `searchKnowledge` issues for a caller: the revision's depth
  * (`knowledgeRetrievalDepth`: `KNOWLEDGE_RETRIEVAL_K` without a reranker, the
  * rerank pool with one, whatever `k` the caller asked for) over the source
- * models the caller may read, on the store's default strategy. The
+ * models the caller may read among those `offered` — the mounted record's own
+ * for the product, every source for the run that measures them — on the
+ * store's default strategy. The
  * Ragas probe builds its ANN arm from this function
  * (`scripts/rag-eval/search-seam.ts`), so the figures a record carries are
  * measured on the product's own call; `tests/unit/rag-eval-gate-agreement.test.ts`
@@ -195,8 +209,9 @@ export function knowledgeVectorQuery(
     embeddingRevision: string,
     embedding: readonly number[],
     rerankModel: string | null,
+    offered: readonly KnowledgeSourceModel[],
 ): VectorSearchQuery & { readonly sourceModels: readonly KnowledgeSourceModel[] } {
-    return { embeddingRevision, embedding, k: knowledgeRetrievalDepth(rerankModel), sourceModels: readableSourceModels(ctx) };
+    return { embeddingRevision, embedding, k: knowledgeRetrievalDepth(rerankModel), sourceModels: readableSourceModels(ctx, offered) };
 }
 
 export async function searchKnowledge(
@@ -204,7 +219,8 @@ export async function searchKnowledge(
     input: KnowledgeSearchInput,
     deps: KnowledgeSearchDeps = {},
 ): Promise<KnowledgeSearchResult> {
-    const sourceModels = readableSourceModels(ctx);
+    // A caller who may read no source at all is refused before anything else.
+    readableSourceModels(ctx);
     const k = Math.min(Math.max(1, Math.trunc(input.k ?? KNOWLEDGE_SEARCH_DEFAULT_K)), KNOWLEDGE_SEARCH_MAX_K);
     const query = input.query.trim().slice(0, MAX_KNOWLEDGE_QUERY_CHARS);
 
@@ -219,6 +235,11 @@ export async function searchKnowledge(
     if (mount.evaluation !== undefined && mount.evaluation.tenantId !== ctx.tenantId) {
         return { available: false, reason: 'NOT_EVALUATED', detail: 'EVALUATION_SCOPE_OTHER_TENANT' };
     }
+
+    // What the record measured, and of that what the caller may read.
+    const offered = searchableSources(mount);
+    if (offered.length === 0) return { available: false, reason: 'NOT_EVALUATED', detail: 'NO_SOURCE_MEASURED' };
+    const sourceModels = readableSourceModels(ctx, offered);
 
     const vectors = deps.vectors === undefined ? getVectorRepository() : deps.vectors;
     if (!vectors) return { available: false, reason: 'VECTOR_STORE_DISABLED' };
@@ -239,7 +260,7 @@ export async function searchKnowledge(
     let matches: VectorMatch[];
     const rerankModel = mount.revision.rerankModel;
     try {
-        matches = await vectors.search(ctx, knowledgeVectorQuery(ctx, provider.model, embedded.vectors[0], rerankModel));
+        matches = await vectors.search(ctx, knowledgeVectorQuery(ctx, provider.model, embedded.vectors[0], rerankModel, offered));
     } catch (err) {
         if (!(err instanceof VectorStoreError)) throw err;
         return { available: false, reason: 'STORE_REFUSED', detail: err.reason };
