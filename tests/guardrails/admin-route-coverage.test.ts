@@ -122,6 +122,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
     'admin/crm/order-settings/route.ts',
+    // ERP's bank match rule (P20): the approver's key, a person.
+    'admin/erp/bank-match-approval/route.ts',
     // CRM's accounting connections (P07.2), the same section on finance's key,
     // `crm.finance_review` (OWNER and ADMIN by default, never an API key).
     'admin/crm/accounting-connections/route.ts',

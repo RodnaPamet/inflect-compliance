@@ -350,7 +350,10 @@ async function assertBuilderAgent(ctx: RequestContext, agentId: string): Promise
 export async function getAgentBuilder(ctx: RequestContext) {
     await assertMayManageProfiles(ctx);
     const tools = builderToolsFor(ctx.heldModules);
-    const templates = agentTemplatesFor(ctx.heldModules).map((t) => ({
+    // A template naming a tool that is not offered (the propose tools while
+    // their brake is set) could not be built, so it is not shown.
+    const offered = new Set(tools.map((t) => t.name));
+    const templates = agentTemplatesFor(ctx.heldModules).filter((t) => t.toolNames.every((n) => offered.has(n))).map((t) => ({
         key: t.key,
         module: t.module,
         name: t.name,

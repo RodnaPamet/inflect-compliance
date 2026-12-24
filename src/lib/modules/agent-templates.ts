@@ -11,12 +11,13 @@
  * browser, and templates are server data.
  */
 import { CRM_AGENT_TEMPLATES } from './crm/agent-templates';
+import { ERP_AGENT_TEMPLATES } from './erp/agent-templates';
 import type { GrantedModuleId } from './gate';
 import type { ModuleAgentTemplate } from './agent-template-types';
 
 export const MODULE_AGENT_TEMPLATES: Readonly<Record<GrantedModuleId, readonly ModuleAgentTemplate[]>> = {
     CRM: CRM_AGENT_TEMPLATES,
-    ERP: [],
+    ERP: ERP_AGENT_TEMPLATES,
     PM: [],
 };
 

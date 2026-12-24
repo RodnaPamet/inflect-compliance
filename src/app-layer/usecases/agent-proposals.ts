@@ -80,6 +80,7 @@ import {
     prepareEvidenceApproval,
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
+import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
 import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import {
@@ -101,6 +102,7 @@ import {
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
+import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
 
 /**
@@ -120,10 +122,36 @@ export const MODULE_PROPOSAL_UNREADABLE = 'MODULE_PROPOSAL_UNREADABLE';
 export { MODULE_PROPOSAL_APPROVER_NEEDS_KEY } from '@/app-layer/usecases/proposal-kind-approval';
 
 /**
+ * The key reading a module's proposals takes beside reading its task rows,
+ * where the module names one. ERP's task rows carry no key of their own, and
+ * its proposals name open items and amounts of the books, so they are read by
+ * whoever may read the books. A proposal stores nothing a holder of this key
+ * may not read, which is why the restricted bank key is not asked here.
+ */
+const MODULE_QUEUE_KEY: Partial<Record<GrantedModuleId, PermissionKey>> = {
+    ERP: 'erp_accounting.view',
+};
+
+/**
+ * The modules whose proposals somebody holding `permissions` may read and make.
+ * It takes what `modulesReadableBy` takes, and not the context, so that each
+ * refusal still reads the permissions where it is written.
+ */
+function proposalModulesReadableBy(
+    held: RequestContext['heldModules'],
+    permissions: RequestContext['appPermissions'],
+): GrantedModuleId[] {
+    return modulesReadableBy(held, permissions).filter((id) => {
+        const key = MODULE_QUEUE_KEY[id];
+        return key === undefined || hasPermission(permissions, key);
+    });
+}
+
+/**
  * Which proposal rows a context may read: every legacy row (no module), and a
  * module's rows only where the workspace holds the module and the person may
- * read it (`modulesReadableBy`, the binding the task engine's row policy
- * reads). The review surfaces add it to every query of the queue, so a person
+ * read it (`proposalModulesReadableBy`: the binding the task engine's row
+ * policy reads, and the module's own proposal read key). The review surfaces add it to every query of the queue, so a person
  * without CRM never sees, counts, approves or rejects a CRM proposal, however
  * they ask. It is a filter and not a row policy on purpose: the platform's own
  * passes over the table (expiry, the retirement cascade, the breaker counts)
@@ -135,7 +163,7 @@ export function visibleProposalWhere(ctx: RequestContext): {
     return {
         OR: [
             { sourceModule: null },
-            { sourceModule: { in: modulesReadableBy(ctx.heldModules, ctx.appPermissions) } },
+            { sourceModule: { in: proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions) } },
         ],
     };
 }
@@ -982,7 +1010,7 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
-        if (!modulesReadableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
+        if (!proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
     } else if (input.moduleAction) {
@@ -1066,7 +1094,9 @@ async function prepareProposalState(
         }
         sanitized = canonicaliseProposedProcessMap(reparsed.data);
     }
-    const rationale = input.rationale ? sanitizePlainText(input.rationale) : null;
+    // A module action whose agent reads data the queue's readers may not keeps
+    // no rationale: it is free text written from that data.
+    const rationale = input.rationale && !moduleAction?.withholdsRationale ? sanitizePlainText(input.rationale) : null;
 
     // 2b. AI Guard — external-agent output is the highest-risk untrusted
     // content entering IC. Scan the proposed content for prompt-injection and
@@ -2192,7 +2222,9 @@ export async function approveAgentProposal(
     // needs the key a person creating that record needs. Same place, same
     // reason: a refusal here leaves the row PENDING with no signature.
     if (preparedModule) {
-        await assertMayApproveModuleProposal(ctx, proposal.id, preparedModule.action.permissionKey);
+        await assertMayApproveModuleProposal(ctx, proposal.id, moduleProposalKeys(preparedModule.action));
+        // The module's own last look, while a refusal still leaves the row PENDING.
+        await preparedModule.action.beforeApprove?.(ctx, preparedModule.stored);
     }
     // ═══ AN EVIDENCE FILE'S APPROVER UPLOADS IT, AND CAN OPEN IT (Step 5) ═══
     //

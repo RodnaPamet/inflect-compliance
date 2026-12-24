@@ -63,6 +63,7 @@ export const PROPOSE_RESULT_FIELDS = [
 
 type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] };
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
 import { MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
 import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
@@ -143,7 +144,7 @@ export function proposedItemCount(rawArgs: unknown): number {
     return Array.isArray(items) ? items.length : 1;
 }
 
-function proposeInputSchema(itemNoun: string): Record<string, unknown> {
+function proposeInputSchema(itemNoun: string, takesRationale = true): Record<string, unknown> {
     return {
         type: 'object',
         properties: {
@@ -154,7 +155,9 @@ function proposeInputSchema(itemNoun: string): Record<string, unknown> {
                 description: `The candidate ${itemNoun}(s) to propose. Each is validated against the ${itemNoun} create-schema; malformed items are rejected, never queued.`,
                 items: { type: 'object' },
             },
-            rationale: { type: 'string', maxLength: 4000, description: 'The agent\'s reasoning (stored encrypted, shown to the human reviewer).' },
+            ...(takesRationale
+                ? { rationale: { type: 'string', maxLength: 4000, description: 'The agent\'s reasoning (stored encrypted, shown to the human reviewer).' } }
+                : {}),
         },
         required: ['items'],
         additionalProperties: false,
@@ -276,10 +279,10 @@ function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): 
     return {
         name: a.toolName,
         description: a.description,
-        inputSchema: proposeInputSchema(a.itemNoun),
+        inputSchema: proposeInputSchema(a.itemNoun, !a.withholdsRationale),
         kind: 'MODULE',
         resourceScope: { resource: a.resourceScope.resource, action: a.resourceScope.action },
-        authorize: { keys: [a.permissionKey], basis: 'principal', mirrors: a.mirrors },
+        authorize: { keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors },
         moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun },
     };
 }

@@ -33,6 +33,8 @@ describe('the error dictionary', () => {
         // A walk that found nothing would pass every rule below.
         expect(sources.length).toBeGreaterThan(500);
         expect(sourceSet.has('Control not found')).toBe(true);
+        // Raised through a local helper that takes the field first.
+        expect(sourceSet.has('That is not a valid IBAN.')).toBe(true);
     });
 
     it('holds no translation whose sentence is no longer raised', () => {

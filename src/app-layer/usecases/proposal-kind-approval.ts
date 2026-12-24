@@ -108,7 +108,8 @@ export const MODULE_PROPOSAL_APPROVER_NEEDS_KEY = 'MODULE_PROPOSAL_APPROVER_NEED
 /**
  * Refuse an approver of a MODULE proposal (Inflect Business P11.3c3) who lacks
  * the key the module's own usecase asks when a person creates that record
- * (`ModuleProposalAction.permissionKey`, e.g. `crm.accounts_manage`). Approval
+ * (`ModuleProposalAction.permissionKey`, e.g. `crm.accounts_manage`) or a key it
+ * asks beside it (`alsoRequires`). Approval
  * runs that usecase as the approver, so it would refuse anyway, but only after
  * the claim; asked here, a refusal leaves the row PENDING with no signature.
  * The key is switched off where the workspace no longer holds the module
@@ -117,10 +118,10 @@ export const MODULE_PROPOSAL_APPROVER_NEEDS_KEY = 'MODULE_PROPOSAL_APPROVER_NEED
 export async function assertMayApproveModuleProposal(
     ctx: RequestContext,
     proposalId: string,
-    permissionKey: PermissionKey,
+    keys: PermissionKey[],
 ): Promise<void> {
     try {
-        await assertPermission(ctx, permissionKey, {
+        await assertPermission(ctx, { keys, mode: 'all' }, {
             method: 'POST',
             path: `/api/t/:slug/agent-proposals/${proposalId}/approve`,
         });

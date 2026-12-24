@@ -168,7 +168,8 @@ describe('what the builder offers', () => {
         expect(builderToolsFor(['CRM']).map((t) => t.name)).toEqual(CRM_TOOLS);
         expect(builderToolsFor(['CRM']).every((t) => t.module === 'CRM')).toBe(true);
         expect(builderToolsFor(['CRM']).every((t) => t.capability === 'read')).toBe(true);
-        expect(builderToolsFor(['ERP'])).toEqual([]);
+        expect(builderToolsFor(['ERP']).map((t) => t.name)).toEqual([...MCP_MODULE_READ_TOOL_NAMES.ERP]);
+        expect(builderToolsFor(['PM'])).toEqual([]);
     });
 
     it("offers a module's propose tools only once the MODULE proposal brake is released", () => {
@@ -187,6 +188,7 @@ describe('what the builder offers', () => {
     it('offers templates only of a held module, by their key', () => {
         expect(agentTemplatesFor([])).toEqual([]);
         expect(agentTemplatesFor(['CRM']).map((t) => t.key)).toEqual(['CRM:pipelineReview', 'CRM:salesBrief']);
+        expect(agentTemplatesFor(['ERP']).map((t) => t.key)).toEqual(['ERP:bankMatching']);
         expect(agentTemplateFor([], 'CRM:pipelineReview')).toBeNull();
         expect(agentTemplateFor(['CRM'], 'CRM:pipelineReview')?.module).toBe('CRM');
     });
@@ -200,7 +202,7 @@ describe('every module template is a version the profile save accepts', () => {
     });
 
     it.each(templates.map((t) => [t.key, t] as const))('%s', (_key, t) => {
-        const own: readonly string[] = MCP_MODULE_READ_TOOL_NAMES[t.module];
+        const own: readonly string[] = [...MCP_MODULE_READ_TOOL_NAMES[t.module], ...MCP_MODULE_PROPOSE_TOOL_NAMES[t.module]];
         expect(t.toolNames.length).toBeGreaterThan(0);
         expect(t.toolNames.filter((n) => !own.includes(n))).toEqual([]);
         expect(t.allowedTriggers.length).toBeGreaterThan(0);
@@ -417,5 +419,14 @@ describe('getAgentBuilder', () => {
         expect(page.tools.map((t) => t.name)).toEqual(CRM_TOOLS);
         expect(page.templates.map((t) => t.key)).toEqual(['CRM:pipelineReview', 'CRM:salesBrief']);
         expect(page.truncated).toBe(false);
+    });
+
+    it('leaves out a template naming a tool it does not offer', async () => {
+        const erpCtx = makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['ERP'] });
+        withDb({ agents: [] });
+        mockModuleProposals = false;
+        expect((await getAgentBuilder(erpCtx)).templates).toEqual([]);
+        mockModuleProposals = true;
+        expect((await getAgentBuilder(erpCtx)).templates.map((t) => t.key)).toEqual(['ERP:bankMatching']);
     });
 });

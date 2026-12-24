@@ -26,6 +26,7 @@ import {
     MODULE_PROPOSAL_ACTION_ENTRIES,
     moduleProposalActionId,
     moduleProposalEntry,
+    moduleProposalKeys,
 } from '@/lib/agentic/module-proposal-catalogue';
 import { PROPOSAL_FIELD_NAMES } from '@/lib/agentic/proposal-labels';
 import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
@@ -56,6 +57,7 @@ describe('the module proposal catalogue', () => {
             action: a.action,
             toolName: a.toolName,
             permissionKey: a.permissionKey,
+            ...(a.alsoRequires ? { alsoRequires: a.alsoRequires } : {}),
         }));
         expect(registry.length).toBeGreaterThan(0);
         expect([...MODULE_PROPOSAL_ACTION_ENTRIES].map((e) => ({ ...e }))).toEqual(registry);
@@ -93,14 +95,23 @@ describe('the module proposal catalogue', () => {
 });
 
 describe('the module propose tools', () => {
-    it('each queues kind MODULE under its action’s own key, scope and module', () => {
+    it('each queues kind MODULE under its action’s own keys, scope and module', () => {
         for (const a of moduleProposalActions()) {
             const tool = MODULE_PROPOSE_TOOLS[a.module].find((t) => t.name === a.toolName)!;
             expect(tool.kind).toBe('MODULE');
-            expect(tool.authorize).toEqual({ keys: [a.permissionKey], basis: 'principal', mirrors: a.mirrors });
+            expect(tool.authorize).toEqual({ keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors });
             expect(tool.resourceScope).toEqual(a.resourceScope);
             expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun });
         }
+    });
+
+    it('takes a rationale unless its action withholds one', () => {
+        for (const a of moduleProposalActions()) {
+            const tool = MODULE_PROPOSE_TOOLS[a.module].find((t) => t.name === a.toolName)!;
+            const members = Object.keys((tool.inputSchema as { properties: Record<string, unknown> }).properties);
+            expect(members.includes('rationale')).toBe(!a.withholdsRationale);
+        }
+        expect(moduleProposalAction('ERP', 'bank_match')!.withholdsRationale).toBe(true);
     });
 
     it('resolve only for a workspace holding the module, and never join the legacy set', () => {
@@ -129,6 +140,24 @@ describe('the review surfaces read a MODULE row fail-closed', () => {
         expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE')).toBe(false);
         expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE', { sourceModule: 'CRM', moduleAction: 'nope' })).toBe(false);
         expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE', { sourceModule: null, moduleAction: null })).toBe(false);
+    });
+
+    it('asks every key an action names: ERP’s bank match needs the restricted bank key too', () => {
+        const erp = makeRequestContext('OWNER', { tenantId: 't1', heldModules: ['ERP'] });
+        const set = erp.appPermissions as never as { erp: object; erp_accounting: object };
+        const viewer = (manage: boolean, bank: boolean) =>
+            ({
+                ...erp,
+                appPermissions: {
+                    ...erp.appPermissions,
+                    erp: { ...set.erp, bank_view: bank },
+                    erp_accounting: { ...set.erp_accounting, accounting_manage: manage },
+                },
+            }) as typeof erp;
+        const row = { sourceModule: 'ERP', moduleAction: 'bank_match' };
+        expect(viewerMayApproveProposal(viewer(true, true), 'MODULE', 'CREATE', row)).toBe(true);
+        expect(viewerMayApproveProposal(viewer(true, false), 'MODULE', 'CREATE', row)).toBe(false);
+        expect(viewerMayApproveProposal(viewer(false, true), 'MODULE', 'CREATE', row)).toBe(false);
     });
 
     it.each([

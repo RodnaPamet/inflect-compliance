@@ -30,14 +30,28 @@ export interface ModuleProposalActionEntry {
     readonly toolName: string;
     /** The key the module's usecase asks: of the proposer's principal and of the approver. */
     readonly permissionKey: PermissionKey;
+    /** Further keys the usecase asks beside it, of both. */
+    readonly alsoRequires?: readonly PermissionKey[];
 }
 
 export const MODULE_PROPOSAL_ACTION_ENTRIES = [
     { module: 'CRM', action: 'task', toolName: 'crm_propose_task', permissionKey: 'crm.accounts_manage' },
+    {
+        module: 'ERP',
+        action: 'bank_match',
+        toolName: 'erp_propose_bank_match',
+        permissionKey: 'erp_accounting.accounting_manage',
+        alsoRequires: ['erp.bank_view'],
+    },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */
 export type ModuleProposalActionId = `${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['module']}_${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['action']}`;
+
+/** Every key a module proposal asks of its proposer and its approver. */
+export function moduleProposalKeys(entry: Pick<ModuleProposalActionEntry, 'permissionKey' | 'alsoRequires'>): PermissionKey[] {
+    return [entry.permissionKey, ...(entry.alsoRequires ?? [])];
+}
 
 /** The entry a stored row names, or `null` for a row this build does not know. */
 export function moduleProposalEntry(

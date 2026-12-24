@@ -78,19 +78,13 @@
       "kinds": [
         "read"
       ],
-      "reason": "The workspace's slug, which every webhook delivery's body names (WebhookRepository.workspaceSlug, A37c): a delivery is built by a job, whose context has no slug. As a service, the slug would come with the job's context."
+      "reason": "The workspace's name, printed on a checklist record's PDF (ChecklistRecordRepository.workspaceNameOf, A33d). As a service, PM would call the identity service's workspace lookup."
     },
     "TenantApiKey": {
       "kinds": [
         "read"
       ],
       "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three."
-    },
-    "Tenant": {
-      "kinds": [
-        "read"
-      ],
-      "reason": "The workspace's name, printed on a checklist record's PDF (ChecklistRecordRepository.workspaceNameOf, A33d). As a service, PM would call the identity service's workspace lookup."
     },
     "TenantCustomRole": {
       "kinds": [

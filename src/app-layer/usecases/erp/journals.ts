@@ -402,6 +402,10 @@ async function insertDraft(
     head: {
         id?: string; kind: 'MANUAL' | 'OPENING' | 'SOURCE' | 'REVERSAL'; commandKey: string; commandHash: string;
         reversesJournalId?: string | null; correctsJournalId?: string | null; controlTotalsJson?: Prisma.InputJsonValue;
+        /** Who asked for it, when that is not the caller. */
+        draftedByUserId?: string;
+        /** A bank match one person undid, as the workspace allowed (P20). */
+        approvedAlone?: boolean;
     },
     source: (journalId: string) => SourceKey,
 ): Promise<string> {
@@ -414,7 +418,7 @@ async function insertDraft(
                 totalMinor: plan.totalMinor, lineCount: plan.lines.length, commandKey: head.commandKey, commandHash: head.commandHash,
                 reversesJournalId: head.reversesJournalId ?? null, correctsJournalId: head.correctsJournalId ?? null,
                 ...(head.controlTotalsJson !== undefined ? { controlTotalsJson: head.controlTotalsJson } : {}),
-                draftedByUserId: ctx.userId ?? null,
+                draftedByUserId: head.draftedByUserId ?? ctx.userId ?? null, approvedAlone: head.approvedAlone ?? false,
             },
             select: { id: true },
         });
@@ -608,6 +612,74 @@ export async function discardErpJournal(ctx: RequestContext, journalId: string, 
     return { ...outcome.view, replayed: outcome.replayed };
 }
 
+/** The source system a bank match's journal is posted under (P20.3). */
+export const ERP_BANK_SOURCE_SYSTEM = 'ERP_BANK';
+
+/** Insert the reversal of a posted journal as a draft: the same lines, sides swapped. */
+async function insertReversal(
+    db: PrismaTx,
+    ctx: RequestContext,
+    original: JournalRow,
+    periodId: string,
+    head: { commandKey: string; commandHash: string; entryDate: string; memo: string | null; draftedByUserId?: string; approvedAlone?: boolean },
+): Promise<string> {
+    const lines = await readLines(db, ctx, original.id);
+    // Each reversal draft of the journal is its own revision, so a
+    // discarded draft does not hold the reversal's key.
+    const earlier = await db.erpJournal.count({ where: { tenantId: ctx.tenantId, reversesJournalId: original.id } });
+    const plan: PlannedJournal = {
+        periodId, entryDate: head.entryDate, documentDate: head.entryDate, currency: original.currency,
+        memo: head.memo, restricted: true, totalMinor: original.totalMinor,
+        lines: lines.map((l) => ({
+            lineNo: l.lineNo, accountId: l.accountId, accountCode: l.account.code, controlKind: l.account.controlKind, restricted: true,
+            debitMinor: l.creditMinor, creditMinor: l.debitMinor, amountMinor: l.amountMinor, lineCurrency: l.lineCurrency, rate: l.rate,
+            costCenterId: l.costCenterId, projectId: l.projectId, departmentId: l.departmentId,
+            counterpartyKind: l.counterpartyKind, customerId: l.customerId, supplierId: l.supplierId, documentRef: l.documentRef, memo: l.memo,
+        })),
+    };
+    return insertDraft(db, ctx, original.bookId, plan, {
+        kind: 'REVERSAL', commandKey: head.commandKey, commandHash: head.commandHash, reversesJournalId: original.id, draftedByUserId: head.draftedByUserId,
+        approvedAlone: head.approvedAlone,
+    }, (rid) => ({
+        eventId: `reversal:${rid}`, sourceSystem: 'REVERSAL', documentType: 'JOURNAL', sourceId: original.id,
+        revision: earlier + 1, effectType: 'REVERSE', subledger: 'NONE', payloadHash: head.commandHash,
+    }));
+}
+
+/**
+ * Reverse a bank match's journal and post the reversal at once (P20.3): one
+ * person asked for it (its drafter) and the caller, another, approves it, or
+ * the same one where the workspace lets one person do both (`alone`). The
+ * caller holds the book's lock and settles the open items in the same
+ * transaction. Not a usecase: `bank-match-posting.ts` alone calls it.
+ */
+export async function postBankReversalInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    journalId: string,
+    input: { matchId: string; entryDate: string; requestedByUserId: string; alone: boolean },
+): Promise<string> {
+    if (!ERP_POSTING_ACTIVE) postingPaused();
+    const original = await readJournal(db, ctx, journalId);
+    if (original.status !== 'POSTED' || original.source?.sourceSystem !== ERP_BANK_SOURCE_SYSTEM || original.source.sourceId !== input.matchId) {
+        throw new ConflictError('That is not this match\'s journal.', { reason: 'ERP_JOURNAL_REVERSAL_INVALID' });
+    }
+    if (input.requestedByUserId === ctx.userId && !input.alone) throw forbidden('A restricted journal is posted by somebody other than its drafter.', { reason: 'ERP_JOURNAL_SELF_APPROVAL' });
+    const period = await readOpenPeriodOn(db, ctx, original.bookId, input.entryDate);
+    if (period.currency !== original.currency) {
+        throw new ConflictError('The reversal\'s period keeps another currency.', { reason: 'ERP_JOURNAL_PERIOD_MISMATCH' });
+    }
+    const id = await insertReversal(db, ctx, original, period.id, {
+        commandKey: `bank-unmatch:${input.matchId}`, commandHash: erpFingerprint({ reverses: journalId, matchId: input.matchId, entryDate: input.entryDate }),
+        entryDate: input.entryDate, memo: 'Bank match undone', draftedByUserId: input.requestedByUserId, approvedAlone: input.alone,
+    });
+    await postDraftInTx(db, ctx, await readJournal(db, ctx, id), ctx.userId as string);
+    await logEvent(db, ctx, { action: 'ERP_JOURNAL_POSTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_posted', {
+        bookId: original.bookId, kind: 'REVERSAL', reversesJournalId: journalId, total: minorAsText(original.totalMinor), currency: original.currency, restricted: true, approvedByUserId: ctx.userId, approvedAlone: input.alone,
+    }) });
+    return id;
+}
+
 /**
  * Draft the reversal of a posted journal: the same lines, sides swapped, on
  * a day in an open period not before the original. A reversal is always
@@ -636,6 +708,10 @@ export async function reverseErpJournal(
         if (original.status !== 'POSTED' || original.kind === 'REVERSAL') {
             throw new ConflictError('Only a posted journal that is not itself a reversal is reversed.', { reason: 'ERP_JOURNAL_REVERSAL_INVALID' });
         }
+        // Its reversal must also reopen what the match settled (P20.3).
+        if (original.source?.sourceSystem === ERP_BANK_SOURCE_SYSTEM) {
+            throw new ConflictError('This journal records a bank match. Unmatch it instead, which reverses it and reopens what it settled.', { reason: 'ERP_BANK_JOURNAL_UNMATCH', matchId: original.source.sourceId });
+        }
         if (input.entryDate < dateAsDay(original.entryDate)) invalid('entryDate', 'A reversal is booked on or after the original\'s day.', 'ERP_JOURNAL_REVERSAL_INVALID');
         const live = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, reversesJournalId: journalId, status: { not: 'DISCARDED' } }, select: { id: true } });
         if (live) throw new ConflictError('This journal already has a reversal.', { reason: 'ERP_JOURNAL_ALREADY_REVERSED', reversalId: live.id });
@@ -643,25 +719,7 @@ export async function reverseErpJournal(
         if (period.currency !== original.currency) {
             throw new ConflictError('The reversal\'s period keeps another currency.', { reason: 'ERP_JOURNAL_PERIOD_MISMATCH' });
         }
-        const lines = await readLines(db, ctx, journalId);
-        // Each reversal draft of the journal is its own revision, so a
-        // discarded draft does not hold the reversal's key.
-        const earlier = await db.erpJournal.count({ where: { tenantId: ctx.tenantId, reversesJournalId: journalId } });
-        const plan: PlannedJournal = {
-            periodId: period.id, entryDate: input.entryDate, documentDate: input.entryDate, currency: original.currency,
-            memo: cleanText(input.memo, 'memo', 500), restricted: true, totalMinor: original.totalMinor,
-            lines: lines.map((l) => ({
-                lineNo: l.lineNo, accountId: l.accountId, accountCode: l.account.code, controlKind: l.account.controlKind, restricted: true,
-                debitMinor: l.creditMinor, creditMinor: l.debitMinor, amountMinor: l.amountMinor, lineCurrency: l.lineCurrency, rate: l.rate,
-                costCenterId: l.costCenterId, projectId: l.projectId, departmentId: l.departmentId,
-                counterpartyKind: l.counterpartyKind, customerId: l.customerId, supplierId: l.supplierId, documentRef: l.documentRef, memo: l.memo,
-            })),
-        };
-        const id = await insertDraft(db, ctx, original.bookId, plan, { kind: 'REVERSAL', commandKey, commandHash, reversesJournalId: journalId },
-            (rid) => ({
-                eventId: `reversal:${rid}`, sourceSystem: 'REVERSAL', documentType: 'JOURNAL', sourceId: journalId,
-                revision: earlier + 1, effectType: 'REVERSE', subledger: 'NONE', payloadHash: commandHash,
-            }));
+        const id = await insertReversal(db, ctx, original, period.id, { commandKey, commandHash, entryDate: input.entryDate, memo: cleanText(input.memo, 'memo', 500) });
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_REVERSAL_DRAFTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_reversal_drafted', {
             bookId: original.bookId, reversesJournalId: journalId, total: minorAsText(original.totalMinor), currency: original.currency,
         }) });
@@ -769,11 +827,12 @@ export interface ErpSourcePostingInput extends ErpJournalContent {
     /** The control accounts this effect keeps (`NONE`: it keeps none). */
     subledger?: ErpControlKindValue;
     /**
-     * The VAT control accounts a sales or purchase document also keeps
-     * (P16.3): its output or recoverable tax is the VAT register's source.
-     * Only `VAT`; absent or empty leaves a P15 event's fingerprint as it was.
+     * The control accounts this effect also keeps: the VAT account of a sales
+     * or purchase document (P16.3), or the receivables and payables a bank
+     * match settles (P20.3), only beside the BANK subledger. Absent or empty
+     * leaves a P15 event's fingerprint as it was.
      */
-    alsoKeeps?: readonly 'VAT'[];
+    alsoKeeps?: readonly ErpAlsoKept[];
     /**
      * Asked under the book's lock before a NEW journal is written (never on a
      * replay): the calling usecase refuses there when its document moved, so
@@ -781,7 +840,18 @@ export interface ErpSourcePostingInput extends ErpJournalContent {
      * fingerprint.
      */
     precondition?: (db: PrismaTx) => Promise<void>;
+    /**
+     * Runs in the same transaction once a NEW journal is posted, never on a
+     * replay: what must commit with it or not at all (P20.3: a bank match's
+     * allocations and its approval). A journal that would stay a draft for a
+     * second person is refused instead (`ERP_SOURCE_NEEDS_SECOND_PERSON`).
+     * Not part of the fingerprint.
+     */
+    settle?: (db: PrismaTx, journalId: string) => Promise<void>;
 }
+
+/** What a source effect may keep beside its own subledger. */
+export type ErpAlsoKept = 'VAT' | 'RECEIVABLE' | 'PAYABLE';
 
 /**
  * Post a document's effect (P15.2a's posting service; no route: other ERP
@@ -807,7 +877,9 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
     const subledger = input.subledger ?? 'NONE';
     if (!(ERP_CONTROL_KINDS as readonly unknown[]).includes(subledger)) invalid('subledger', 'Unknown subledger.');
     const alsoKeeps = [...new Set(input.alsoKeeps ?? [])].sort();
-    if (alsoKeeps.some((k) => k !== 'VAT')) invalid('alsoKeeps', 'A document also keeps only VAT control accounts.');
+    if (alsoKeeps.some((k) => k !== 'VAT' && !(subledger === 'BANK' && (k === 'RECEIVABLE' || k === 'PAYABLE')))) {
+        invalid('alsoKeeps', 'A document also keeps only VAT control accounts, and a bank match the receivables and payables it settles.');
+    }
     if (alsoKeeps.length > 0 && (subledger === 'NONE' || subledger === 'VAT')) {
         invalid('alsoKeeps', 'Only a document kept by a subledger also keeps VAT.');
     }
@@ -864,11 +936,15 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
         if (!ERP_POSTING_ACTIVE) postingPaused();
         if (input.precondition) await input.precondition(db);
         const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger || (alsoKeeps as readonly string[]).includes(k) });
+        if (plan.restricted && input.settle) {
+            throw new ConflictError('This touches a restricted account, which a second person posts on its own.', { reason: 'ERP_SOURCE_NEEDS_SECOND_PERSON' });
+        }
         const id = await insertDraft(db, ctx, bookId, plan, { kind: 'SOURCE', commandKey: `source:${eventId}`, commandHash: payloadHash },
             () => ({ eventId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId, revision: input.revision, effectType: input.effectType, subledger, alsoKeeps: [...alsoKeeps], payloadHash }));
         if (!plan.restricted) {
             const draft = await readJournal(db, ctx, id);
             await postDraftInTx(db, ctx, draft, null);
+            if (input.settle) await input.settle(db, id);
         }
         const view = await fullView(db, ctx, id);
         const sourceAudit = { bookId, kind: 'SOURCE', number: view.number, total: view.total, currency: view.currency, restricted: view.restricted, ...sourceDetails };

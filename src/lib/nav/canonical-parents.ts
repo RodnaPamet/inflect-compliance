@@ -66,6 +66,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpBank',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -424,7 +425,11 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // ERP (Inflect Business P15.3b): an account's ledger is reached from the
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    // P20.3: the bank's transactions and matches are reached from the bank overview.
+    '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

@@ -56,6 +56,9 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpStal
 /** The most open items one read considers; more is refused, never cut. */
 export const ERP_OPEN_ITEMS_MAX = 2000;
 
+/** The source of an allocation a bank match made (P20.3). */
+export const ERP_BANK_ALLOCATION_SOURCE = 'BANK';
+
 /** The most reminders one run writes. */
 export const ERP_REMINDERS_PER_RUN = 200;
 
@@ -151,7 +154,7 @@ export interface KeptItem {
 }
 
 /** The due days of the documents whose billing journals wrote these items. */
-async function dueDaysOf(db: PrismaTx, ctx: RequestContext, journalIds: readonly string[]): Promise<Map<string, string | null>> {
+export async function dueDaysOf(db: PrismaTx, ctx: RequestContext, journalIds: readonly string[]): Promise<Map<string, string | null>> {
     const due = new Map<string, string | null>();
     if (journalIds.length === 0) return due;
     const sources = await db.erpSourceEvent.findMany({
@@ -482,6 +485,10 @@ export async function reverseErpAllocation(
         if (a.reversedAt) {
             if (a.reversalCode === input.reversalCode) return a as AllocationRow;
             throw new ConflictError('This allocation was already reversed.', { reason: 'ERP_ALLOCATION_REVERSED' });
+        }
+        // Undone with the match that made it, which also reverses its journal (P20.3).
+        if (a.allocationSource === ERP_BANK_ALLOCATION_SOURCE) {
+            throw new ConflictError('A bank match made this. Unmatch it instead, which reverses it and reopens what it settled.', { reason: 'ERP_ALLOCATION_BANK' });
         }
         if (a.version !== input.expectedVersion) throw erpStaleVersion('allocation', allocationView(a as AllocationRow));
         try {

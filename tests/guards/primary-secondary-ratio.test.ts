@@ -755,7 +755,19 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 //
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
-const MAX_PRIMARY_COUNT = 244;
+//
+// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
+// 244 -> 251. Seven primaries are earned: "Bank account" on the overview, the
+// page's one create; "Statement" and "Bank feed", each the one create of its
+// own tab; and the commit of each of the four dialogs (connect an account,
+// check then import a file, save a reading profile, connect a feed).
+// 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
+// 251 -> 254. Three primaries are earned: "Propose match" on the first
+// suggestion a person can act on (every later one is secondary), "Propose
+// match" in the match-by-hand dialog, and the step dialog's confirm, its one
+// commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
+// unmatch decisions are secondary; each opens its dialog.
+const MAX_PRIMARY_COUNT = 254;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
