@@ -1090,9 +1090,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ImportPersonMatch:
         "repositories/pm/ImportRepository.ts lists one import's people (equality on tenantId and workImportId, ORDER BY sourceUserId, take 5,000), served by the "
         + 'unique [tenantId, workImportId, sourceUserId] (A39a).',
-    StoredFile:
-        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
-        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
     Attachment:
         "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
         + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
