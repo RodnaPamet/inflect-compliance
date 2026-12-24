@@ -386,9 +386,9 @@ export const cutoverRefusalKey = (reason: string | null | undefined): CutoverRef
 export type RefusalNames = { of: 'items' | 'sections' | 'services' | 'missing' | 'warehouses' | 'month' | 'effect'; codes: string[] } | null;
 export function cutoverRefusalNames(details: Readonly<Record<string, unknown>> | null): RefusalNames {
     const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 20) : []);
-    for (const of of ['items', 'sections', 'services', 'missing', 'warehouses'] as const) {
-        const codes = strings(details?.[of]);
-        if (codes.length > 0) return { of, codes };
+    for (const named of ['items', 'sections', 'services', 'missing', 'warehouses'] as const) {
+        const codes = strings(details?.[named]);
+        if (codes.length > 0) return { of: named, codes };
     }
     if (typeof details?.periodCode === 'string') return { of: 'month', codes: [details.periodCode] };
     if (typeof details?.effect === 'string') return { of: 'effect', codes: [details.effect] };
