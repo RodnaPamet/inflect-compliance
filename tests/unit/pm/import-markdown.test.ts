@@ -38,6 +38,8 @@ describe("Linear's Markdown as item text", () => {
         ['a quote with a list in it', '> said\n>\n> * a', ['blockquote(paragraph(said)|bulletList(listItem(paragraph(a))))']],
         ['code as it is, and a fence nobody closes', '```ts\nconst a = "**b**";\n```\n\n~~~\nopen', ['codeBlock{"language":"ts"}(const a = "**b**";)', 'codeBlock(open)']],
         ['a rule and a table', '---\n\n| A | B |\n| --- | --- |\n| 1 | **2** |', ['horizontalRule()', 'paragraph(A | B)', 'paragraph(1 | |bold:2)']],
+        ['a heading of marks alone, one with more space, and marks that belong to the word', '# ##\n\n#    Far   ##  \n\n# C#', ['heading{"level":1}(##)', 'heading{"level":1}(Far)', 'heading{"level":1}(C#)']],
+        ['a fence with more after its language, and an item far from its mark', '~~~  js  title=x\na\n~~~\n\n-    far', ['codeBlock{"language":"js"}(a)', 'bulletList(listItem(paragraph(far)))']],
         ['HTML as text', '<b onload=x>hi</b>', ['paragraph(<b onload=x>hi</b>)']],
         ['nothing', '  \n\n', []],
     ])('reads %s', (_name, input, want) => {
@@ -96,5 +98,29 @@ describe('the Markdown converter, on any input', () => {
             return [piece, Math.round(bestTimeMs(() => check(input)))] as const;
         });
         expect(slow.filter(([, ms]) => ms > 1_500)).toEqual([]);
+    });
+
+    it('one very long run between a start and an end is read in bounded time', () => {
+        // The shape a pattern fails on last: each place in the run is a place to try the end again from.
+        const shapes: Record<string, [string, string, string]> = {
+            'a heading whose spaces lead nowhere': ['# ', ' ', '\u2028x'],
+            'spaces inside a heading': ['# a', ' ', 'b'],
+            'closing marks that close nothing': ['# a ', '#', 'b'],
+            'an item whose spaces lead nowhere': ['- ', ' ', '\u2028x'],
+            'a fence of tildes with a backtick after it': ['', '~', '`'],
+            'spaces after a fence, then a backtick': ['~~~', ' ', 'a`'],
+            'a word after a fence, then a backtick': ['~~~', 'a', '`'],
+            'an address that is mostly punctuation': ['https://a.test/', '.', 'a'],
+            'a row whose last cell never ends': ['|', '|', 'a'],
+            'a rule that is not one': ['', '* ', 'a'],
+        };
+        const slow = Object.entries(shapes).map(([name, [start, run, end]]) => {
+            const input = start + run.repeat((200_000 - start.length - end.length) / run.length) + end;
+            return [name, Math.round(bestTimeMs(() => check(input)))] as const;
+        });
+        expect(slow.filter(([, ms]) => ms > 500)).toEqual([]);
+        // Many addresses, each at its longest and nearly all punctuation.
+        const address = `https://a.test/${'.'.repeat(2_000)}a `;
+        expect(bestTimeMs(() => check(address.repeat(90)))).toBeLessThan(500);
     });
 });
