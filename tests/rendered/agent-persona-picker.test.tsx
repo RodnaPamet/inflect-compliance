@@ -196,9 +196,68 @@ describe('the persona picker', () => {
         const all = [...new Set(AGENT_PERSONAS.flatMap((p) => [...p.toolNames]))];
         renderTab(emptyView(all), options(all), jest.fn());
         await openPicker();
-        expect(screen.getByTestId('behaviour-persona-privacy-assessment-unavailable').textContent).toContain('search_knowledge');
+        expect(screen.getByTestId('behaviour-persona-risk-analysis-unavailable').textContent).toBe(`${EN.persona.unavailable} search_knowledge`);
         expect(screen.queryByTestId('behaviour-persona-privacy-assessment-ungranted')).toBeNull();
         expect(screen.queryByTestId('behaviour-persona-evidence-collection-unavailable')).toBeNull();
+    });
+
+    it.each(['en', 'bg'] as const)('says in %s that a persona with no other source of its subject has nothing to review, never that it works without', async (locale) => {
+        mockLocale = locale;
+        const copy = (locale === 'en' ? EN : BG).persona;
+        renderTab(emptyView([]), options([]));
+        await openPicker();
+        const lines = Object.fromEntries(
+            AGENT_PERSONAS.map((p) => [p.key, screen.queryByTestId(`behaviour-persona-${p.key}-unavailable`)?.textContent ?? null]),
+        );
+        const withoutSearch = `${copy.unavailable} search_knowledge`;
+        expect(lines).toEqual({
+            'control-drafting': withoutSearch,
+            'evidence-collection': null,
+            'risk-analysis': withoutSearch,
+            'compliance-monitoring': null,
+            'privacy-assessment': copy.unavailableSubject,
+            'ai-governance': copy.unavailableSubject,
+            'third-party-risk': copy.unavailableSubject,
+            'audit-evidence': withoutSearch,
+        });
+        expect((screen.getByTestId('behaviour-persona-ai-governance-use') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('says nothing of the kind where document search is offered', async () => {
+        const all = options([]);
+        renderTab(emptyView([]), { ...all, personas: all.personas.map((p) => ({ ...p, unavailableTools: [] })) });
+        const list = await openPicker();
+        expect(list.innerHTML).not.toContain('-unavailable');
+        expect(list.textContent).not.toContain(EN.persona.unavailableSubject);
+    });
+
+    it.each(['en', 'bg'] as const)('says a persona reading only documents has nothing to review until search is granted (%s)', async (locale) => {
+        mockLocale = locale;
+        const copy = (locale === 'en' ? EN : BG).persona;
+        const offered = (tools: readonly string[]) => {
+            const all = options(tools);
+            return { ...all, personas: all.personas.map((p) => ({ ...p, unavailableTools: [] })) };
+        };
+        const lines = () =>
+            AGENT_PERSONAS.flatMap((p) => {
+                const line = screen.queryByTestId(`behaviour-persona-${p.key}-ungranted-subject`);
+                return line ? [[p.key, line.textContent]] : [];
+            });
+
+        renderTab(emptyView([]), offered([]));
+        await openPicker();
+        expect(lines()).toEqual(['privacy-assessment', 'ai-governance', 'third-party-risk'].map((key) => [key, copy.ungrantedSubject]));
+        cleanup();
+
+        renderTab(emptyView(['search_knowledge']), offered(['search_knowledge']));
+        await openPicker();
+        expect(lines()).toEqual([]);
+        cleanup();
+
+        // Not offered at all: a grant would not help, so only that is said.
+        renderTab(emptyView([]), options([]));
+        await openPicker();
+        expect(lines()).toEqual([]);
     });
 
     it('says when saving files a purpose, and in Bulgarian shows the English sentence that is filed', async () => {
@@ -343,6 +402,26 @@ describe('a version that started from a persona', () => {
             'Risk analysis, version 1, edited',
             null,
         ]);
+    });
+
+    it('says the catalogue has a newer version only while the version in force is still the older persona', () => {
+        const mark = { key: 'risk-analysis', version: 1, edited: false, catalogueVersion: 2 };
+        const note = (persona: ProfileVersionView['persona'], status: ProfileVersionView['status'] = 'APPROVED') => {
+            renderTab(emptyView(['list_risks'], { versions: [{ ...version(persona), status }], personasOffered: false }));
+            const text = screen.queryByTestId('behaviour-in-force-persona-newer')?.textContent ?? null;
+            cleanup();
+            return text;
+        };
+        expect(note(mark)).toBe(EN.persona.newerVersion);
+        expect([
+            note({ ...mark, version: 2 }),
+            note({ ...mark, catalogueVersion: null }),
+            note({ ...mark, edited: true }),
+            note(null),
+            note(mark, 'DRAFT'),
+        ]).toEqual([null, null, null, null, null]);
+        mockLocale = 'bg';
+        expect(note(mark)).toBe(BG.persona.newerVersion);
     });
 });
 
