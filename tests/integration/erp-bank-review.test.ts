@@ -337,7 +337,7 @@ describe('boundaries', () => {
         for (const refused of [() => getErpBankReconciliation(off, b.bankAccountId), () => listErpBankMovements(off, b.bookId), () => readErpBankFeed(off, feed.id)]) {
             expect(await reasonOf(refused())).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         }
-        expect([ERP_MANIFEST.jobs, ERP_MANIFEST.search, ERP_MANIFEST.apis.filter((a) => /bank/i.test(a) && /export|download|csv/i.test(a))]).toEqual([[], [], []]);
+        expect([ERP_MANIFEST.jobs.filter((job) => /bank/i.test(job)), ERP_MANIFEST.search, ERP_MANIFEST.apis.filter((a) => /bank/i.test(a) && /export|download|csv/i.test(a))]).toEqual([[], [], []]);
         // Another workspace that holds ERP and the bank key sees nothing of this one.
         const other = await w.ctxOf(w.T2, 'owner2');
         for (const refused of [() => getErpBankReconciliation(other, b.bankAccountId), () => getErpBankMatch(other, m.id), () => readErpBankFeed(other, feed.id)]) {

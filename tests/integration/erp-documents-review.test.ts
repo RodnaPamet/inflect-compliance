@@ -589,7 +589,8 @@ describe('boundaries', () => {
         const owner3 = await w.ctxOf(w.T3, 'owner3');
         expect(await reasonOf(listErpSalesDocuments(owner3))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
-        expect(ERP_MANIFEST.jobs).toEqual([]);
+        // Only P27's two watchers, which read and open a task: no job issues or sends a document.
+        expect(ERP_MANIFEST.jobs).toEqual(['erp-unconfirmed-effect-watch', 'erp-authority-check']);
         expect(ERP_MANIFEST.search).toEqual([]);
         expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([
             'erp/books/[bookId]/assets/export',

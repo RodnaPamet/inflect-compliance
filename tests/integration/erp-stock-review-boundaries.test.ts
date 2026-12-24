@@ -563,7 +563,8 @@ describe('nobody without the key changes stock or an order', () => {
             .filter((f) => /^(?:src\/app-layer\/(?:jobs|automation|ai)|src\/lib\/(?:mcp|agentic|modules)|scripts)\/.*\.tsx?$/.test(f))
             .filter((f) => /from '[^']*usecases\/erp\/(?:stock|warehouse|purchase|sales-order|reorder|bill-match|delivery|outlets|supplier-terms)[^']*'/.test(codeOf(fs.readFileSync(path.join(process.cwd(), f), 'utf8'))));
         expect(reaching).toEqual([]);
-        expect(ERP_MANIFEST.jobs).toEqual([]);
+        // Only P27's two watchers, which read and open a task: no job moves stock.
+        expect(ERP_MANIFEST.jobs).toEqual(['erp-unconfirmed-effect-watch', 'erp-authority-check']);
 
         const job = await buildTenantSystemJobContext({ tenantId: T1, tenantSlug: T1, job: 'stock-review' });
         const { itemId, w } = await ten();
