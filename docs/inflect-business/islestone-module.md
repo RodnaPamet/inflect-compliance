@@ -6092,9 +6092,9 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 - A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
   their own, so axe's name rule, off by default, still lists the day; its visible label is
   the number, which the name holds.
-- **Platform's, not touched:** a table's row on a phone is a button that holds links and
-  a checkbox (`DataTable`'s cards: Goals, Initiatives, a cycle); links in those cards under
-  24 px; the account menu's name without its initials; no "skip to content" link.
+- **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
+  (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
+  "skip to content" link. The links such a card held are mended (HP, below).
 - **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
   mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
   The schedule table beside each chart is still the better way for a screen reader.
@@ -6145,7 +6145,7 @@ seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.
   a page a spider never finds.
 - **The release flag names it** (`MODULE_PREVIEW_PM_TENANTS`) in both scan workflows, the E2E
   job and `.env.e2e.example`. The seed asks it too, since its records pass the module's gate:
-  a run without it (a load test, the mobile audit) makes the workspace without records.
+  a run without it (a load test) makes the workspace without records.
 - **The nightly baseline** has two more roles, `pm-owner` and `pm-reader` (the widest and the
   narrowest; a member's pages are among the owner's). **The weekly full scan** has a second
   job, `pm-owner`, with an hour of its own. Each starts at `/t/acme-projects/pm`: from `/` a
@@ -6200,6 +6200,35 @@ As built (HN, the module in the browser suite):
   did, SWR dropped the page (a change overlapped its read) and the column stayed one card
   short: two of seven runs of the virtualised test. A list now asks again for a page that was
   dropped so (`use-work-item-list.ts`, `pm-work-item-list-paging`). Islestone has the same code.
+
+As built (HP, the module in the nightly phone audit, 2026-12-24):
+
+`npm run mobile:audit` ([docs/mobile-audit.md](../mobile-audit.md)) resolves every page of the
+product from the seed. It could open none of the module's 73, so its night was red on them
+from the day they merged (#6295).
+
+- **It opens them now, in `acme-projects` and `acme-pm`, as their owner.** The workflow names
+  the workspace in `MODULE_PREVIEW_PM_TENANTS` and opens two switches, public forms and
+  imports. What the seed lacks the setup makes through the module's own API: two request
+  forms, a request, a checklist record, a webhook that is off (to a name that never
+  resolves) and an import. `pm-seeded-workspace` holds the names and the flags equal.
+- **A page that is not the module's is not measured as one.** A 404, or a redirect out of the
+  page's own address, is listed as not captured.
+- **A workspace's own words are data**: its states, types, checklist sections and checks, and
+  widget titles, on the module's pages only. "In progress" elsewhere is still a leak.
+- **What the first run found, all mended:** 19 pages with a link under 24 px (names in lists and
+  cards, and links on a line of their own: they are the Platform's `TableTitleCell`,
+  `TextLink` and `TextButton` now, with a 44 px target on a touch screen and the look the other
+  modules have); a goal's picker past the edge of the screen (`Combobox` cuts a long choice
+  inside its button, for every module); six to eight buttons on three or four lines (`RowActions` and
+  a page's actions keep two or three and put the rest behind "⋯"); the notification choices,
+  a table of 408 px (on a phone each kind is a line with its two choices under it); the time tabs on
+  three lines at 360 px.
+- **Two were the audit's own:** a public form's trap field, read as clipped (it is
+  `aria-hidden` now, so a screen reader does not meet it either), and a chart's figures in a
+  box only a screen reader reaches, counted as a wide table.
+- **Left:** targets between 24 and 44 px on about 20 pages (tab strips, date fields), an
+  advisory count, as on the Platform's pages; only a rise of it fails a night.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
