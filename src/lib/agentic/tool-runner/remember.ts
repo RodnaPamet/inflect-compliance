@@ -305,8 +305,13 @@ export async function rememberAfterRun(
         ].join('\n'), { materialResults: material.results, materialResultsDropped: material.resultsDropped, compacted: material.compacted });
         if (extraction.kind === 'STOPPED') return await settle(result('skipped', { reason: 'RUN_STOPPED' }));
         if (extraction.kind === 'FAILED') return await settle(result('failed', { reason: extraction.reason }));
-        const facts = parseExtractionAnswer(extraction.text);
-        if (facts === null) return await settle(result('failed', { reason: 'EXTRACTION_UNREADABLE' }));
+        const answer = parseExtractionAnswer(extraction.text);
+        if (answer === null) return await settle(result('failed', { reason: 'EXTRACTION_UNREADABLE' }));
+        // Every check below reads the text the store will keep: markup is taken
+        // out first, or an order or an address split by a tag would pass them.
+        const facts = answer
+            .map((f) => ({ ...f, text: sanitizePlainText(f.text).trim() }))
+            .filter((f) => f.text.length > 0);
 
         // ── 2. Kinds, the guards, people ───────────────────────────────────
         const allowed = new Set<string>(memory.categories);
@@ -330,7 +335,7 @@ export async function rememberAfterRun(
                 droppedDirective += 1;
                 continue;
             }
-            if (recalled.size > 0 && recalled.has(normaliseMemoryText(sanitizePlainText(fact.text).trim()))) {
+            if (recalled.size > 0 && recalled.has(normaliseMemoryText(fact.text))) {
                 droppedRecalled += 1;
                 continue;
             }
