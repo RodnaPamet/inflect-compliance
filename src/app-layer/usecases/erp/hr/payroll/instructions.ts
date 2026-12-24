@@ -125,7 +125,7 @@ export async function completeErpSalaryInstructions(ctx: RequestContext, runId: 
         }
         if (rows.length === 0) return { id: run.id, written: false };
         if (withdrawnBy.has(actorId(ctx))) return null;
-        await assertErpEffectsOpenInTx(db, ctx, { bookId: bookId, domain: 'PAYROLL', act: 'ISSUE' });
+        await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'PAYROLL', act: 'ISSUE' });
         // Nested, so the trail holds that it happened and never an amount or an account.
         await db.erpPayRun.update({ where: { id: run.id }, data: { salaryInstructions: { createMany: { data: rows.map((r) => ({ ...r, createdAt: afterApproval(run) })) } } }, select: { id: true } });
         await logEvent(db, ctx, {
