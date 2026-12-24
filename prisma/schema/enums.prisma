@@ -674,6 +674,12 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// An ERP purchase order (Inflect Business P25). Written only by ERP's purchasing usecases.
+  PURCHASE_ORDER
+  /// An ERP stock exception (Inflect Business P25). Written only by ERP's stock usecases.
+  STOCK_EXCEPTION
+  /// An ERP reorder proposal (Inflect Business P25). Written only by ERP's purchasing usecases.
+  REORDER_PROPOSAL
 
   @@schema("public")
 }
@@ -3460,10 +3466,12 @@ enum CrmSalesOrderEventKind {
 }
 
 /// Where CRM reads stock (P10.2). SYNTHETIC answers in process from CRM's own
-/// fixture tables; a real warehouse provider, or ERP's own stock when both
-/// modules are held (P25), is a later step and a new value here.
+/// fixture tables. ERP_INVENTORY (P25.3c) reads ERP's inventory, read-only and
+/// only while the workspace holds both modules. A real warehouse provider is a
+/// later step and a new value here.
 enum CrmStockProvider {
   SYNTHETIC
+  ERP_INVENTORY
 
   @@schema("public")
 }
