@@ -31,6 +31,7 @@ import {
     getExternalWritePolicy,
     setExternalWriteMode,
 } from '@/app-layer/usecases/external-write-policy';
+import { readOutboundTokenState } from '@/app-layer/usecases/mcp-server-token';
 import {
     EXTERNAL_MAX_MODE,
     LADDER,
@@ -68,6 +69,10 @@ const getHandler = requirePermission<PolicyParams>(
 
         return jsonResponse({
             ...policy,
+            // Null unless the connection calls one of Inflect's own endpoints,
+            // which accept only a token Inflect issued: at any rung, a connection
+            // without one is refused there.
+            outboundToken: await readOutboundTokenState(requestCtx, connectionId),
             // WHAT THE RUNTIME WILL ACTUALLY HONOUR, which is not the same as what
             // the ladder can express — and the difference is invisible without it.
             //

@@ -35,6 +35,12 @@ jest.mock('@/lib/storage', () => ({
     getProviderByName: jest.fn(() => mockProvider),
 }));
 
+let mockHeld = new Set<string>();
+jest.mock('@/app-layer/services/stored-file-release', () => ({
+    lockFiles: jest.fn(async () => []),
+    heldFileIds: jest.fn(async () => mockHeld),
+}));
+
 const mockAppendAuditEntry = jest.fn();
 jest.mock('@/lib/audit/audit-writer', () => ({
     appendAuditEntry: mockAppendAuditEntry,
@@ -143,6 +149,21 @@ describe('cleanupFailedOrPendingUploads', () => {
 
         expect(res.cleaned).toBe(1);
         expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a file another record still points at', async () => {
+        mockHeld = new Set(['fr-1']);
+        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
+            { id: 'fr-1', pathKey: 'a/x.pdf', storageProvider: 'local' },
+            { id: 'fr-2', pathKey: 'b/y.pdf', storageProvider: 'local' },
+        ]);
+
+        const res = await cleanupFailedOrPendingUploads('tenant-1');
+
+        expect(res.cleaned).toBe(1);
+        expect(mockProvider.delete.mock.calls).toEqual([['b/y.pdf']]);
+        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
+        mockHeld = new Set();
     });
 
     it('falls back to "local" storage provider when none recorded', async () => {

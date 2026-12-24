@@ -51,6 +51,8 @@ The message **{{ui:account.security.passwordChangedRedirect}}** confirms it, and
 | **{{ui:account.security.currentIncorrect}}** | The current password you typed is wrong | Type it again. If you have forgotten it, sign out and use the forgotten-password link on the sign-in page |
 | **{{ui:account.security.breached}}** | The new password is one attackers already know | Choose another |
 | **{{ui:account.security.withoutPassword}}** | You sign in through Google, Microsoft or single sign-on | Nothing to change here |
+| **{{ui:account.security.mfaFirst}}** | A workspace you belong to asks for a sign-in code, and you have not entered it since you signed in | Open that workspace, enter the code, and change your password again. If you cannot enter it, sign out and use the forgotten-password link on the sign-in page |
+| A message that the change applies to your account in every workspace | You signed in through one workspace's single sign-on, and you belong to other workspaces or an organization | Sign in with your password, or with Google or Microsoft, and make the change again |
 | **{{ui:account.security.couldNotChange}}**, or another reason the server gave | The password was not changed | Follow the reason given, or try again |
 
 ## Related

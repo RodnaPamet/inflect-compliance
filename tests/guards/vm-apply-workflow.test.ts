@@ -58,6 +58,9 @@ const APPLY_SH = 'deploy/apply.sh';
 const IAP_SH = 'deploy/lib/iap.sh';
 const SCRIPTS = [VM_SH, REMOTE_SH];
 
+/** The knowledge backfill's one compose call, with no variable but the action's own literal word. */
+const BACKFILL_RUN = 'compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines';
+
 /** Code lines: comments and blank lines dropped. */
 const code = (rel: string) =>
     read(rel)
@@ -161,7 +164,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -307,7 +310,8 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
         expect(branch('dsar-erase')).toEqual(['dsar_erase_present', 'dsar_erase --due --check', 'dsar_erase --due --confirm']);
         // `--confirm` is written nowhere else in remote.sh, and the stamping
         // form (`--due` alone) only in the preflight.
-        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm'))).toEqual(['    dsar_erase --due --confirm']);
+        // (the knowledge backfill's own `--confirm` is held with its action).
+        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm'))).toEqual(['    dsar_erase --due --confirm', '    knowledge_backfill --confirm']);
         expect(code(REMOTE_SH).filter((l) => l.trim() === 'dsar_erase --due')).toHaveLength(1);
     });
 
@@ -346,6 +350,67 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
             '[dsar-erase] workspaces where the subject held a membership: 2',
             '  [3 line(s) withheld: this log is public]',
         ]);
+    });
+});
+
+describe('the knowledge backfill reports what is missing, and queues it only on the write action', () => {
+    /** remote.sh's branch for `action`, to its `;;`, trimmed. */
+    const branch = (action: string) => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${action})`);
+        const end = lines.findIndex((l, i) => i > start && l.trim() === ';;');
+        if (start < 0 || end < 0) throw new Error(`remote.sh has no ${action} branch`);
+        return lines.slice(start + 1, end).map((l) => l.trim());
+    };
+
+    it('the preflight only reports; the write reports first, then confirms', () => {
+        expect(branch('knowledge-backfill-preflight')).toEqual(['knowledge_backfill']);
+        expect(branch('knowledge-backfill')).toEqual(['knowledge_backfill', 'knowledge_backfill --confirm']);
+    });
+
+    it('runs the bundled command in the worker container with --totals, passing nothing but --confirm', () => {
+        const body = shellFunction(REMOTE_SH, 'knowledge_backfill').split('\n').slice(1, -1).map((l) => l.trim());
+        expect(body).toEqual([BACKFILL_RUN]);
+        const callers = code(REMOTE_SH).map((l) => l.trim()).filter((l) => /^knowledge_backfill(\s|$)/.test(l));
+        expect(callers.sort()).toEqual(['knowledge_backfill', 'knowledge_backfill', 'knowledge_backfill --confirm']);
+    });
+
+    it('the build ships the command the actions run', () => {
+        const calls = allCallExpressionsOf(read('scripts/build-worker.mjs'), 'build').filter((c) =>
+            c.includes("outfile: 'dist/knowledge-backfill.mjs'"),
+        );
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toContain("entryPoints: ['scripts/knowledge-backfill-main.ts'],");
+    });
+
+    // The filter, RUN: `rc` is its exit code, which is what stops the write.
+    const filter = (lines: string[]) => {
+        const r = spawnSync('bash', ['-c', `${shellFunction(REMOTE_SH, 'backfill_lines')}\nbackfill_lines`], { input: `${lines.join('\n')}\n`, encoding: 'utf8' });
+        return { rc: r.status, out: r.stdout.split('\n').filter(Boolean) };
+    };
+    const TOTALS = '[knowledge-backfill] totals {"outcome":"PLANNED","candidates":{"policyVersions":0,"files":1}}';
+
+    it('keeps the command\'s own lines, and withholds every other', () => {
+        const SECRET = 'sekret';
+        const { rc, out } = filter([
+            `{"level":30,"msg":"BullMQ queue initialized","url":"redis://:${SECRET}@redis"}`,
+            `WARN[0000] The "PW=${SECRET}" variable is not set. Defaulting to a blank string.`,
+            TOTALS,
+            ` [knowledge-backfill] an indented line is not the command's ${SECRET}`,
+        ]);
+        expect(rc).toBe(0);
+        expect(out).toEqual([TOTALS, '  [3 line(s) withheld: this log is public]']);
+    });
+
+    it('an image older than --totals prints a line per workspace: withheld, and a failure, so no write follows', () => {
+        const { rc, out } = filter(['{"tenant":"a-customer","outcome":"PLANNED"}']);
+        expect(rc).not.toBe(0);
+        expect(out).toEqual([
+            '  [1 line(s) withheld: this log is public]',
+            'no totals line: the command failed, or the running worker image is older than this action',
+        ]);
+        // A named refusal alone is no report either.
+        expect(filter(['[knowledge-backfill] REFUSED TENANT_NOT_FOUND: no live tenant matches']).rc).not.toBe(0);
     });
 });
 
@@ -491,12 +556,14 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(9);
-        // One exception, the DSAR erasure command (#5940), whose own lines are
-        // the report and which `dsar_lines` keeps by their prefix: held below.
+        expect(calls.length).toBe(10);
+        // Two exceptions, the DSAR erasure command (#5940), whose own lines are
+        // the report and which `dsar_lines` keeps by their prefix, and the
+        // knowledge backfill, kept by `backfill_lines` the same way: held below.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
-        expect(calls.filter((l) => l.trim() === DSAR_RUN)).toHaveLength(1);
-        expect(calls.filter((l) => l.trim() !== DSAR_RUN && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
+        const own = [DSAR_RUN, BACKFILL_RUN];
+        expect(calls.map((l) => l.trim()).filter((l) => own.includes(l)).sort()).toEqual([...own].sort());
+        expect(calls.filter((l) => !own.includes(l.trim()) && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });
 
     it('remote.sh calls docker only to list, inspect named fields, remove containers and unused images, and run compose', () => {
@@ -1222,6 +1289,8 @@ describe('refresh-env-prod-example replaces the VM copy of the public template, 
         expect(staged).toEqual([
             'files+=("$HERE/../docker-compose.legacy-mcp-proving.yml")',
             'files+=("$HERE/../.env.prod.example")',
+            // Only for its own three actions: tests/guards/continuous-backup.test.ts.
+            'files+=("$HERE/../continuous-backup/continuous-backup.sh" "$HERE/../continuous-backup/"*.service "$HERE/../continuous-backup/"*.timer)',
         ]);
         const installs = branch().filter((l) => /^\s*install\s/.test(l)).map((l) => l.trim());
         expect(installs).toEqual(['install -m 0644 -o root -g root "$STAGE/$FILE" "$NEW"']);

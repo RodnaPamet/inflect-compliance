@@ -14,6 +14,11 @@
  *   - the writer's command has exactly one caller, the restricted-access
  *     route, which carries a literal `requirePermission('admin.owner_management')`.
  *
+ * The file's second write, `clearRestrictedAccessInTx`, can only empty the
+ * column: what was given ends with the membership
+ * (`tests/guards/ended-membership-clears-its-standing.test.ts` holds what it
+ * writes and who calls it).
+ *
  * The behaviour is in `tests/integration/membership-restricted-access.test.ts`.
  */
 import { repoFiles, repoRelative } from '../helpers/repo-files';

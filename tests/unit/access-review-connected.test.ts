@@ -27,7 +27,9 @@ const mockDb = {
     // Step 5a — HR context is READ from IdentityAccountLink (never written),
     // and the close path resolves the closing user's email for the PDF.
     identityAccountLink: { findMany: jest.fn() },
-    user: { findUnique: jest.fn() },
+    // `findMany` answers whose account a decided row is: nobody's here.
+    user: { findUnique: jest.fn(), findMany: jest.fn(async () => []) },
+    legacyIdentityAlias: { findMany: jest.fn(async () => []) },
     fileRecord: { create: jest.fn() },
     // The reviewer-membership check every create path asks first.
     tenantMembership: { findFirst: jest.fn() },

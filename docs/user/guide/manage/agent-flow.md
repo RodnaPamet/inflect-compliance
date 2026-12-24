@@ -30,7 +30,9 @@ Use it when the order an agent works in is easier to draw than to write. The flo
 
 A **{{ui:agentFlow.kind.checkpoint}}** step stops the run there until a person approves it. The steps after a checkpoint cannot be reached before then: the run is not offered their tools until somebody clicks **{{ui:agents.runs.resume}}** on the run's page. {{ui:agentFlow.diagnostic.FLOW_CHECKPOINTS_UNORDERED}} {{ui:agentFlow.diagnostic.FLOW_CHECKPOINT_BEFORE_ANY_TOOL}}
 
-**The canvas**, with the steps and the connections between them.
+**The canvas**, with the steps and the connections between them. Every connection is dashed, because the order is guidance. Point at the help mark on a connection, or move to it with the Tab key, and it says why: {{ui:agentFlow.connection.advisory}} A connection that leaves a checkpoint says what the checkpoint holds back.
+
+**{{ui:agents.behaviour.history.heading}}**, beside the canvas: every version of the agent's behaviour, the newest first, with its status, who wrote it and when, and who decided it. The one marked **{{ui:agents.behaviour.status.APPROVED}}** is the version the agent runs.
 
 **The inspector**, for the selected step: **{{ui:agentFlow.field.label}}**; the **{{ui:agentFlow.field.tool}}** a read or propose step uses, chosen from the tools the agent is granted of that kind; the **{{ui:agentFlow.field.subagent}}** a sub-agent step hands work to, chosen from this version's own sub-agents, which you write on the agent's Behaviour tab (every sub-agent must be named by a step, and each uses only tools the flow's steps use); and **{{ui:agentFlow.field.next}}**. **{{ui:agentFlow.removeStep}}** takes the step away.
 
@@ -51,12 +53,22 @@ A **{{ui:agentFlow.kind.checkpoint}}** step stops the run there until a person a
 
 Click the compare button. The canvas shows what changed, step by step: **{{ui:agentFlow.change.added}}**, **{{ui:agentFlow.change.removed}}**, **{{ui:agentFlow.change.changed}}**, **{{ui:agentFlow.change.edgeAdded}}** or **{{ui:agentFlow.change.edgeRemoved}}**. **{{ui:agentFlow.backToEdit}}** returns to the editor.
 
+### Read an older version
+
+1. Click a version under **{{ui:agents.behaviour.history.heading}}**. The canvas draws that version, for reading only, with what changed between it and the version in force.
+2. Click **Show version … on its own** to see it without the comparison.
+3. Click **Open version …, the newest** to go back to editing. Changes you had not saved are still there.
+
+An older version is never put back into force from here. To return to it, draw the same steps on the newest version and send that for approval.
+
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | {{ui:agentFlow.noVersionBody}} | A flow is drawn on top of an existing version | Click **{{ui:agentFlow.openBehaviour}}** and write the first version |
 | **{{ui:agentFlow.forbiddenTitle}}** | Your role cannot edit the agent register | Ask an Owner, Admin or AI admin |
+| {{ui:agentFlow.history.withoutFlow}} | The version you opened was written on the Behaviour tab and draws no steps | Read it on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab |
+| {{ui:agentFlow.history.olderNotListed}} | The list holds the newest 50 versions and the one in force | Nothing to do |
 | {{ui:agentFlow.diffSame}} | Nothing in the flow differs from the version in force | Nothing to do |
 | **{{ui:agentFlow.saveFailed}}** or **{{ui:agentFlow.submitFailed}}** | The change did not go through; a reason from the server is shown when there is one | Correct it and try again |
 

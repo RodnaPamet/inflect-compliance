@@ -25,7 +25,7 @@
  */
 import { readRiskMatrixAxes, largerAxis } from './risk-matrix-axes';
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanReadRisk, assertCanUpdateRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
@@ -159,7 +159,7 @@ export async function getResidualSuggestion(
     ctx: RequestContext,
     riskId: string,
 ): Promise<ResidualSuggestionPayload> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const { risk, combined, suggestion } = await loadResidualSuggestion(db, ctx.tenantId, riskId);
         return {
@@ -182,7 +182,7 @@ export async function acceptResidualSuggestion(
     riskId: string,
     options: { justification?: string | null } = {},
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const accepted = await runInTenantContext(ctx, async (db) => {
         // Server-side recompute — the accepted values are whatever the
         // controls justify NOW, never what a client asserted.

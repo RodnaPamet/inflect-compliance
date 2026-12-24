@@ -9,7 +9,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { ATTACHED_COMPONENTS, type AttachedComponent, type ProfileComponent } from '@/lib/erp/statements/profile';
@@ -54,7 +54,7 @@ async function readPackageInTx(db: PrismaTx, ctx: RequestContext, bookId: string
     return row;
 }
 
-function audit(event: string, p: PackageRow, more: Record<string, unknown> = {}) {
+function audit(event: string, p: PackageRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: p.bookId, fiscalYear: p.fiscalYear, setId: p.setId, packageNo: p.packageNo, packageStatus: p.packageStatus, manifestHash: p.manifestHash, ...more,
     };

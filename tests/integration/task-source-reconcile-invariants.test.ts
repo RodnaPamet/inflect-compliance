@@ -64,6 +64,15 @@ function reconcile(taskId: string, status = 'CLOSED'): Promise<ReconcileOutcome>
     return runInTenantContext(ctx, (tx) => reconcileTaskSource(tx, ctx, taskId, status));
 }
 
+/** The warnings the reconciler wrote. The database client logs through the same
+ *  logger, and one statement over its slow-query threshold on a busy runner
+ *  would otherwise be counted as a reconciler warning. */
+function reconcileWarnings(warn: { mock: { calls: unknown[][] } }): unknown[][] {
+    return warn.mock.calls.filter(
+        ([, fields]) => (fields as Record<string, unknown> | undefined)?.reconciler !== undefined,
+    );
+}
+
 describeFn('task→source reconciliation invariants (integration)', () => {
     beforeAll(async () => {
         await db.tenant.upsert({
@@ -223,7 +232,7 @@ describeFn('task→source reconciliation invariants (integration)', () => {
 
         // Routine probes must not drown the real MISSING_TARGET warnings.
         expect(debug).toHaveBeenCalledTimes(3);
-        expect(warn).not.toHaveBeenCalled();
+        expect(reconcileWarnings(warn)).toEqual([]);
     });
 
     it('reports the non-terminal-status exit instead of returning blind', async () => {
@@ -245,7 +254,7 @@ describeFn('task→source reconciliation invariants (integration)', () => {
             { reconciler: 'dispatch', reason: 'task_not_found', severity: 'MISSING_TARGET' },
         ]);
         expect(readReconcileTally()['skip:dispatch:task_not_found']).toBe(1);
-        expect(warn).toHaveBeenCalledTimes(1);
+        expect(reconcileWarnings(warn)).toHaveLength(1);
     });
 
     // ═══ 3. Dispatch is pointer-driven ════════════════════════════════

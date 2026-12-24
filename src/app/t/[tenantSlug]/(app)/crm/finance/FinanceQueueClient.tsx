@@ -10,7 +10,9 @@
  * made, and attaches the invoice each entry became. Nothing here issues an
  * invoice or sends a message: finance invoices outside Inflect. The
  * evidence chain sheet (roadmap F5) lists, read-only, the entries whose
- * record has a gap since finance took them.
+ * record has a gap since finance took them. While CRM is held after a
+ * database restore, a notice offers to record again the attempt of an
+ * invoice a book holds and the restored database does not.
  */
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -37,6 +39,7 @@ import { HandoffModal } from './HandoffModal';
 import { HandoffsSheet } from './HandoffsSheet';
 import { EvidenceChainSheet } from './EvidenceChainSheet';
 import { IntentSheet } from './IntentSheet';
+import { LostInvoices } from './LostInvoices';
 
 interface Props {
     initial: CrmPage<IntentWire>;
@@ -180,11 +183,19 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
             }}
             filters={{ defs: filterDefs }}
             banner={
-                list.failed ? (
-                    <InlineNotice variant="error" id="crm-finance-error">
-                        {t('crm.common.loadFailed')}
-                    </InlineNotice>
-                ) : undefined
+                <>
+                    {list.failed && (
+                        <InlineNotice variant="error" id="crm-finance-error">
+                            {t('crm.common.loadFailed')}
+                        </InlineNotice>
+                    )}
+                    <LostInvoices
+                        onRecorded={(intentId) => {
+                            list.reload();
+                            open(intentId);
+                        }}
+                    />
+                </>
             }
             table={{
                 data: list.rows,

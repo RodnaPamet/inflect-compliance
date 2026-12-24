@@ -29,6 +29,7 @@ import {
     createEvidenceRequest,
     getEvidenceRequest,
     openEvidenceRequests,
+    transitionEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
 import {
     REQUEST_TEMPLATE_CAP,
@@ -124,7 +125,7 @@ beforeAll(async () => {
     // An audit firm's client workspace: copying forward is the audit edition's.
     await prisma.organization.create({ data: { id: ORG, name: 'Audit firm', slug: ORG, productEdition: 'AUDIT' } });
     await prisma.tenant.create({ data: { id: A, name: A, slug: A, organizationId: ORG } });
-    await prisma.tenant.create({ data: { id: B, name: B, slug: B } });
+    await prisma.tenant.create({ data: { id: B, name: B, slug: B, organizationId: ORG } });
     await member('lead', A, Role.AUDITOR);
     await member('colleague', A, Role.AUDITOR);
     await member('reader', A, Role.READER);
@@ -148,13 +149,22 @@ describe('who adds a template', () => {
         const open = await newRequest('Open with a template', true);
         await cleared(await addRequestTemplate(ctx.lead, open, file('stock-count.csv', 'item,qty\n')));
         const view = await getEvidenceRequest(ctx.lead, open);
-        expect(view.templates.map((t) => t.fileName)).toEqual(['stock-count.csv']);
+        expect(view.templates?.map((t) => t.fileName)).toEqual(['stock-count.csv']);
         expect((await listRequestTemplates(ctx.reader, open)).map((t) => t.fileName)).toEqual(['stock-count.csv']);
 
         const client = await getClientEvidenceRequest(ctx.client, open);
         expect(client.templates).toEqual([
-            { id: view.templates[0].id, fileName: 'stock-count.csv', sizeBytes: 9, safety: 'AVAILABLE' },
+            { id: view.templates?.[0].id, fileName: 'stock-count.csv', sizeBytes: 9, safety: 'AVAILABLE' },
         ]);
+    });
+
+    it('a draft’s templates stay the auditors’ own once the draft is cancelled', async () => {
+        const draft = await newRequest('Dropped before sending', false);
+        const t = await cleared(await addRequestTemplate(ctx.lead, draft, file('dropped.csv', 'a,b\n')));
+        await transitionEvidenceRequest(ctx.lead, draft, { transition: 'CANCEL' });
+        await expect(listRequestTemplates(ctx.reader, draft)).rejects.toMatchObject({ status: 404 });
+        await expect(downloadRequestTemplate(ctx.reader, draft, t.id)).rejects.toMatchObject({ status: 404 });
+        expect((await listRequestTemplates(ctx.colleague, draft)).map((x) => x.fileName)).toEqual(['dropped.csv']);
     });
 
     it('refuses anybody who may not edit the request', async () => {
@@ -238,7 +248,7 @@ describe('copying forward', () => {
         });
         expect(copy.templatesCopied).toBe(1);
         const copied = await getEvidenceRequest(ctx.lead, copy.createdIds[0]);
-        expect(copied.templates.map((x) => x.fileName)).toEqual(['yearly.csv']);
+        expect(copied.templates?.map((x) => x.fileName)).toEqual(['yearly.csv']);
 
         await removeRequestTemplate(ctx.lead, source, t.id);
         const rows = await prisma.auditEvidenceRequestTemplate.findMany({ where: { requestId: copy.createdIds[0] } });

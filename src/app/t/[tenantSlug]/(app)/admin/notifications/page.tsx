@@ -5,6 +5,7 @@ import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { apiErrorMessage } from '@/lib/api-error';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -20,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@inflect/ui/lib/cn';
 import { SettingRow } from '@/components/layout/SettingRow';
+import { moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
 import { localizedNotificationTitle } from '@/lib/notifications/agentic-titles';
 
 interface NotificationSettings {
@@ -85,6 +87,8 @@ export default function NotificationSettingsPage() {
     const toast = useToast();
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // The daily sweep checks evidence, which an EXPLICIT module workspace has none of.
+    const offersEvidence = useOffersPage()('/evidence');
     const [tab, setTab] = useState<'settings' | 'stats'>('settings');
     // `settings` is the form; `savedSettings` is what the server last confirmed.
     // The header badge reads the second, so it never reports an unsaved switch.
@@ -283,7 +287,7 @@ export default function NotificationSettingsPage() {
                     >
                         {runningJob === 'processOutbox' ? t('notifications.sending') : t('notifications.processOutbox')}
                     </Button>
-                    <Button
+                    {offersEvidence && <Button
                         variant="secondary"
                         size="sm"
                         onClick={() => askToRunJob('dailySweep')}
@@ -292,7 +296,7 @@ export default function NotificationSettingsPage() {
                         className="rounded-full"
                     >
                         {runningJob === 'dailySweep' ? t('notifications.running') : t('notifications.dailySweep')}
-                    </Button>
+                    </Button>}
                 </>}
             />
 
@@ -410,12 +414,15 @@ export default function NotificationSettingsPage() {
                                     // toggle correct after a save.
                                     const muted = settings.mutedInAppTypes.includes(info.type);
                                     const switchId = `in-app-type-switch-${info.type}`;
+                                    // A module's own title comes from its sentences, any other from the agentic catalogue.
+                                    const moduleTitle = moduleNotificationTitleKey(info.type, info.title);
+                                    const title = moduleTitle ? tTitles(moduleTitle) : localizedNotificationTitle(info.type, info.title, tTitles);
                                     return (
                                         <div key={info.type} className="flex items-center gap-compact">
                                             <Switch
                                                 id={switchId}
                                                 checked={!muted}
-                                                aria-label={t('notifications.inAppToggleAria', { type: localizedNotificationTitle(info.type, info.title, tTitles) })}
+                                                aria-label={t('notifications.inAppToggleAria', { type: title })}
                                                 data-testid={`in-app-type-${info.type}`}
                                                 onCheckedChange={(on) => setSettings({
                                                     ...settings,
@@ -424,7 +431,7 @@ export default function NotificationSettingsPage() {
                                                         : [...settings.mutedInAppTypes, info.type],
                                                 })}
                                             />
-                                            <Label htmlFor={switchId} className="text-sm font-normal">{localizedNotificationTitle(info.type, info.title, tTitles)}</Label>
+                                            <Label htmlFor={switchId} className="text-sm font-normal">{title}</Label>
                                         </div>
                                     );
                                 })}

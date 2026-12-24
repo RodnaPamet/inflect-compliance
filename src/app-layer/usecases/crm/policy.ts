@@ -10,6 +10,9 @@
  * Record scope is the second half:
  * - a PRIVATE account or person is its owner's alone: never in another
  *   person's list, search, profile or match suggestions;
+ * - whether a TEAM account or person becomes private, and whose it is, is
+ *   decided by its owner or a holder of `crm.team_manage` (`mayPlaceRecord`);
+ *   its other fields are any `crm.accounts_manage` holder's to change;
  * - a lead is its owner's, and every lead (the unassigned review queue
  *   included) is visible to a holder of `crm.team_manage`;
  * - a deal is seen exactly where its account is seen (P04), and worked by its
@@ -443,6 +446,38 @@ export async function assertMayEditRecord(
         await recordDenial(ctx, entity, record.id, 'CRM_PRIVATE_RECORD');
         throw forbidden('Only the owner of a private record can change it.', { reason: 'CRM_PRIVATE_RECORD' });
     }
+}
+
+/**
+ * Whether the caller decides a record's place: who sees it and who owns it.
+ * A private record's owner does. A TEAM record's owner does, and so does a
+ * sales manager; one that nobody owns is a sales manager's to give.
+ */
+export function mayPlaceRecord(ctx: RequestContext, record: { visibility: string; ownerUserId: string | null }): boolean {
+    if (!!ctx.userId && record.ownerUserId === ctx.userId) return true;
+    return record.visibility === 'TEAM' && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse, recorded, changing a record's visibility or owner to anybody else. */
+export async function assertMayPlaceRecord(
+    ctx: RequestContext,
+    entity: 'CrmAccount' | 'CrmPerson',
+    record: { id: string; visibility: string; ownerUserId: string | null },
+): Promise<void> {
+    if (mayPlaceRecord(ctx, record)) return;
+    await recordDenial(ctx, entity, record.id, 'CRM_RECORD_NOT_YOURS');
+    throw forbidden('Only the owner of a record or a sales manager can change who sees it or who owns it.', { reason: 'CRM_RECORD_NOT_YOURS' });
+}
+
+/**
+ * Whether the caller could switch a record between the team and themselves
+ * without naming another owner, as the edit window does: the rule above, on a
+ * record that is not somebody else's (a private record is its keeper's).
+ */
+export function maySwitchRecordVisibility(ctx: RequestContext, record: { visibility: string; ownerUserId: string | null }): boolean {
+    return holdsCrmKey(ctx, 'accounts_manage')
+        && mayPlaceRecord(ctx, record)
+        && (record.ownerUserId === null || record.ownerUserId === ctx.userId);
 }
 
 /**

@@ -46,4 +46,6 @@ your rights to Inflect's own code. Reused third-party content (mappings,
 identifiers) is tracked in [`docs/attributions.md`](./docs/attributions.md).
 A CI gate (`npm run license:check`) fails the build if a network-copyleft or
 non-compete dependency license (AGPL, SSPL, BUSL, Commons Clause) is ever
-introduced.
+introduced. The tool it downloads is one exact version, resolved as the registry
+stood on the date in the script, so the packages that run in CI change only when
+that line does.

@@ -8,8 +8,10 @@
  *   productQuery       the store query `searchKnowledge` issues for the
  *                      probe's context: `knowledgeVectorQuery`, the product's
  *                      own function — the revision's depth
- *                      (`KNOWLEDGE_RETRIEVAL_K`, 20) over the source models
- *                      the caller may read. The probe times that 20-deep call,
+ *                      (`KNOWLEDGE_RETRIEVAL_K`, 20) over every source model
+ *                      the caller may read, measured by a record already or
+ *                      not (the run is what measures them; the record states
+ *                      the ones its corpus held as `corpusSources`). The probe times that 20-deep call,
  *                      keeps its first 10 (recall@10, D-L4-9 as amended
  *                      2026-11-16) and compares them with the exact top 10 of
  *                      the same tenant under the same filter.
@@ -48,6 +50,7 @@ import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
+import { KNOWLEDGE_SOURCE_MODELS } from '@/app-layer/services/knowledge-sources';
 import type { RequestContext } from '@/app-layer/types';
 import { knowledgeVectorQuery } from '@/app-layer/usecases/knowledge-search';
 import type { RagEvaluationRecord } from '@/lib/ai/evals/rag-record';
@@ -74,7 +77,7 @@ export function productQuery(
     embedding: readonly number[],
     rerankModel: string | null,
 ): VectorSearchQuery {
-    return knowledgeVectorQuery(ctx, embeddingRevision, embedding, rerankModel);
+    return knowledgeVectorQuery(ctx, embeddingRevision, embedding, rerankModel, KNOWLEDGE_SOURCE_MODELS);
 }
 
 /** The ANN arm's query: the product's, on the index path, never an exact shortcut. */

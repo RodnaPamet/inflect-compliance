@@ -23,6 +23,8 @@ export interface DecisionRow {
     model: string | null;
     inputDigest: string;
     outputSummary: string | null;
+    /** `outputSummary` is null because it is kept back from this reader. Optional for a caller that predates it. */
+    outputWithheld?: boolean;
     guardVerdict: string | null;
     humanOutcome: string;
     tokensIn: number | null;
@@ -144,6 +146,7 @@ export function DecisionsClient({
     canInvestigate,
     oversightReads,
     canSetOrphanPass = false,
+    canReadMemories,
 }: {
     tenantSlug: string;
     decisions: readonly DecisionRow[];
@@ -164,6 +167,8 @@ export function DecisionsClient({
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
 }) {
     const t = useTranslations('agents');
     const router = useRouter();
@@ -228,6 +233,7 @@ export function DecisionsClient({
                         canInvestigate={canInvestigate}
                         oversightReads={oversightReads}
                         canSetOrphanPass={canSetOrphanPass}
+                        canReadMemories={canReadMemories}
                     />
                 }
             />
@@ -339,6 +345,11 @@ export function DecisionsClient({
                             {d.outputSummary && (
                                 <p className="text-sm text-content-muted">
                                     {toolSummary ? t(toolSummary) : d.outputSummary}
+                                </p>
+                            )}
+                            {d.outputWithheld && (
+                                <p className="text-sm text-content-subtle" data-testid={`decision-withheld-${d.id}`}>
+                                    {t('decisions.summaryWithheld')}
                                 </p>
                             )}
 

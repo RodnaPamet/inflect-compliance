@@ -24,6 +24,19 @@
  *      `verifyHmacSha256` helper expects — tenants can plug it into a
  *      receiver they wrote against any other Inflect webhook.
  *
+ * Reading the settings
+ * --------------------
+ *   A flush runs from a timer, and a timer keeps the async context of the
+ *   event that armed it: a request, a job, a sign-in with no tenant yet.
+ *   The settings are therefore read in a context of the flush's own, naming
+ *   the tenant the buffer belongs to; the signing secret is sealed under
+ *   that tenant's key and reads as nothing anywhere else.
+ *
+ *   When they cannot be read, or name a URL and no secret, the batch is
+ *   counted as a failed delivery, logged, and put back for a later flush.
+ *   Nothing was sent, so no receiver sees an event twice. Only a tenant with
+ *   no URL has its events dropped without a record: it streams nothing.
+ *
  * Privacy + payload shape
  * -----------------------
  *   - Free-text `details` is dropped from the payload — that field
@@ -44,6 +57,8 @@
 
 import { computeHmacSha256 } from '@/app-layer/integrations/webhook-crypto';
 import { safeFetch, SsrfBlockedError, RedirectNotAllowedError } from '@/app-layer/automation/webhook-safety';
+import { runWithAuditContext } from '@/lib/audit-context';
+import { configurationError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { buildOutboundHeaders, computeBatchId } from '@/app-layer/events/webhook-headers';
 import {
@@ -106,6 +121,10 @@ const FLUSH_INTERVAL_MS = 5_000;
 const POST_TIMEOUT_MS = 10_000;
 /** Hard cap on buffered events per tenant — drops oldest above this. */
 const BUFFER_HARD_CAP = 1_000;
+/** Longest wait between flushes while a tenant's settings cannot be read. */
+const UNREADABLE_RETRY_MAX_MS = 5 * 60_000;
+/** Audit-context `source` of the settings read. Not a KEK-bypass source. */
+const STREAM_SOURCE = 'audit-stream';
 
 const USER_AGENT = 'Inflect-Audit-Stream/1';
 const SCHEMA_VERSION = 1;
@@ -119,9 +138,9 @@ export interface TenantStreamConfig {
 
 /**
  * Resolve a tenant's audit-stream config. Returns null when streaming
- * is disabled for this tenant. Lazy-imports prisma + the tenant
- * key-manager so a unit test can stub the resolver without dragging
- * the whole DB layer in.
+ * is disabled for this tenant, and throws when it is on and cannot be
+ * used. Lazy-imports prisma + the tenant key-manager so a unit test can
+ * stub the resolver without dragging the whole DB layer in.
  */
 async function defaultResolveTenantStreamConfig(
     tenantId: string,
@@ -134,8 +153,11 @@ async function defaultResolveTenantStreamConfig(
             auditStreamSecretEncrypted: true,
         },
     });
-    if (!settings?.auditStreamUrl || !settings.auditStreamSecretEncrypted) {
-        return null;
+    if (!settings?.auditStreamUrl) return null;
+    // The settings page refuses a URL without a secret, so this is a secret
+    // that was not read back, not a tenant that streams nothing.
+    if (!settings.auditStreamSecretEncrypted) {
+        throw configurationError('audit stream: a URL is set and no signing secret could be read');
     }
     // Field-encryption middleware decrypts on read, so the value here
     // is already plaintext. (See `encrypted-fields.ts` manifest.)
@@ -241,6 +263,8 @@ interface TenantBuffer {
     events: StreamedAuditEvent[];
     timer: NodeJS.Timeout | null;
     flushInFlight: Promise<void> | null;
+    /** Flushes in a row that could not read the tenant's settings. */
+    unreadable: number;
 }
 
 const buffers = new Map<string, TenantBuffer>();
@@ -248,7 +272,7 @@ const buffers = new Map<string, TenantBuffer>();
 function getBuffer(tenantId: string): TenantBuffer {
     let buf = buffers.get(tenantId);
     if (!buf) {
-        buf = { events: [], timer: null, flushInFlight: null };
+        buf = { events: [], timer: null, flushInFlight: null, unreadable: 0 };
         buffers.set(tenantId, buf);
     }
     return buf;
@@ -287,23 +311,15 @@ export function streamAuditEvent(event: StreamedAuditEvent): void {
     try {
         const buf = getBuffer(event.tenantId);
 
-        // Hard-cap defence: drop the oldest event when over cap. The
-        // alternative (block / throw) would propagate back into the
-        // audit writer.
-        if (buf.events.length >= BUFFER_HARD_CAP) {
-            buf.events.shift();
-            recordAuditStreamBufferOverflow();
-            logger.warn('audit-stream buffer overflow — dropped oldest event', {
-                component: 'audit-stream',
-                tenantId: event.tenantId,
-            });
-        }
         buf.events.push(event);
+        shedOverflow(event.tenantId, buf);
 
         // Schedule the periodic flush on first event.
         scheduleFlush(event.tenantId, buf);
 
-        if (buf.events.length >= FLUSH_AT_COUNT) {
+        // A full batch goes at once, unless the settings could not be read:
+        // then every event would ask for them again.
+        if (buf.events.length >= FLUSH_AT_COUNT && buf.unreadable === 0) {
             void flushTenant(event.tenantId);
         }
     } catch (err) {
@@ -315,7 +331,24 @@ export function streamAuditEvent(event: StreamedAuditEvent): void {
 }
 
 /**
- * Arm the periodic flush for a tenant's buffer, unless one is armed.
+ * Hard-cap defence: drop the oldest events above the cap, each one counted.
+ * The alternative (block / throw) would propagate back into the audit writer.
+ */
+function shedOverflow(tenantId: string, buf: TenantBuffer): void {
+    const dropped = buf.events.length - BUFFER_HARD_CAP;
+    if (dropped <= 0) return;
+    buf.events.splice(0, dropped);
+    for (let i = 0; i < dropped; i++) recordAuditStreamBufferOverflow();
+    logger.warn('audit-stream buffer overflow — dropped oldest event', {
+        component: 'audit-stream',
+        tenantId,
+        dropped,
+    });
+}
+
+/**
+ * Arm the periodic flush for a tenant's buffer, unless one is armed. While the
+ * tenant's settings cannot be read the wait doubles, up to a bound.
  *
  * The callback clears `buf.timer` FIRST (#5247). A timer that fired while a
  * flush was in flight used to join that flush and leave `buf.timer` set,
@@ -327,7 +360,7 @@ function scheduleFlush(tenantId: string, buf: TenantBuffer): void {
     buf.timer = setTimeout(() => {
         buf.timer = null;
         void flushTenant(tenantId);
-    }, FLUSH_INTERVAL_MS);
+    }, Math.min(FLUSH_INTERVAL_MS * 2 ** buf.unreadable, UNREADABLE_RETRY_MAX_MS));
     // Don't keep the Node event loop alive just for the flush —
     // graceful shutdown should still happen on SIGTERM.
     buf.timer.unref?.();
@@ -378,6 +411,8 @@ async function flushTenant(tenantId: string): Promise<void> {
     }
 
     buf.flushInFlight = (async () => {
+        const startedAt = Date.now();
+        let batch: StreamedAuditEvent[] = [];
         try {
             // Snapshot + clear the buffer atomically (single-threaded JS).
             // Future events accumulate against the empty buffer.
@@ -385,11 +420,25 @@ async function flushTenant(tenantId: string): Promise<void> {
                 clearTimeout(buf.timer);
                 buf.timer = null;
             }
-            const batch = buf.events;
+            batch = buf.events;
             buf.events = [];
             if (batch.length === 0) return;
 
-            const config = await resolveTenantStreamConfig(tenantId);
+            let config: TenantStreamConfig | null;
+            try {
+                config = await runWithAuditContext({ tenantId, source: STREAM_SOURCE }, () =>
+                    resolveTenantStreamConfig(tenantId),
+                );
+            } catch (err) {
+                // Nothing was sent: the batch goes back in front of what
+                // arrived meanwhile, and a later flush asks again.
+                buf.unreadable++;
+                buf.events = [...batch, ...buf.events];
+                shedOverflow(tenantId, buf);
+                recordUndelivered(tenantId, batch.length, startedAt, err, { kept: true });
+                return;
+            }
+            buf.unreadable = 0;
             if (!config) {
                 // Streaming disabled for this tenant — events are
                 // silently dropped (still in the audit table; not lost).
@@ -398,17 +447,15 @@ async function flushTenant(tenantId: string): Promise<void> {
 
             await deliverBatch(tenantId, config, batch);
         } catch (err) {
-            logger.warn('audit-stream flush failed', {
-                component: 'audit-stream',
-                tenantId,
-                error: err instanceof Error ? err.message : String(err),
-            });
+            // `deliverBatch` records every outcome of a request itself, so
+            // this is a batch no request could be made of.
+            recordUndelivered(tenantId, batch.length, startedAt, err, { kept: false });
         } finally {
             buf.flushInFlight = null;
             // Events that arrived during the flush are not in this batch.
             // Re-arm for them, or flush now if they already fill one
             // (#5247); otherwise nothing would ever send them.
-            if (buf.events.length >= FLUSH_AT_COUNT) {
+            if (buf.events.length >= FLUSH_AT_COUNT && buf.unreadable === 0) {
                 void flushTenant(tenantId);
             } else if (buf.events.length > 0) {
                 scheduleFlush(tenantId, buf);
@@ -417,6 +464,29 @@ async function flushTenant(tenantId: string): Promise<void> {
     })();
 
     return buf.flushInFlight;
+}
+
+/** A batch for which no request was made: `attempts: 0`, and no HTTP status. */
+function recordUndelivered(
+    tenantId: string,
+    count: number,
+    startedAt: number,
+    err: unknown,
+    { kept }: { kept: boolean },
+): void {
+    recordAuditStreamDelivery({
+        outcome: 'failure',
+        status: 0,
+        attempts: 0,
+        durationMs: Date.now() - startedAt,
+    });
+    logger.warn('audit-stream flush failed', {
+        component: 'audit-stream',
+        tenantId,
+        count,
+        kept,
+        error: err instanceof Error ? err.message : String(err),
+    });
 }
 
 async function deliverBatch(

@@ -27,7 +27,8 @@ export const POST = withApiErrorHandling(
             const params = await paramsPromise;
             const ctx = await getTenantCtx(params, req);
             const result = await ingestReceipt(ctx, body);
-            return jsonResponse(result, { status: 201 });
+            // 200 for a receipt already held: nothing was created.
+            return jsonResponse(result, { status: result.replayed ? 200 : 201 });
         },
     ),
 );

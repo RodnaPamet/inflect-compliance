@@ -45,6 +45,7 @@ import {
 import { logEvent } from '../events/audit';
 import { assertCanAdmin } from '../policies/common';
 import type { RequestContext } from '../types';
+import { assertMayAuthorizeHrisFeed } from './identity-connection-trust';
 
 /** The provider id, spelled once. */
 const WORKDAY_PROVIDER = 'workday';
@@ -110,6 +111,7 @@ export async function workdayConsentTarget(
 ): Promise<{ host: string; tenant: string; clientId: string }> {
     assertCanAdmin(ctx);
     const { client } = await workdayCredentialsFor(ctx, connectionId);
+    await runInTenantContext(ctx, (db) => assertMayAuthorizeHrisFeed(db, ctx, connectionId));
     return { host: client.host, tenant: client.tenant, clientId: client.clientId };
 }
 
@@ -129,6 +131,8 @@ export async function completeWorkdayConsent(
     if (!ctx.userId) throw badRequest('An authorizing user is required');
 
     const creds = await workdayCredentialsFor(ctx, input.connectionId);
+    // Before the code is spent.
+    await runInTenantContext(ctx, (db) => assertMayAuthorizeHrisFeed(db, ctx, input.connectionId));
 
     const secret = await exchangeCodeForWorkdayToken({
         client: creds.client,

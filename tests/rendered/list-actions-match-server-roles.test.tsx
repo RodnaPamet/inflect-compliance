@@ -257,6 +257,7 @@ describe('bulk Delete is offered only to the roles the server lets delete', () =
                 grants={{
                     evidenceEdit: getPermissionsForRole(role).evidence.edit,
                     evidenceUpload: getPermissionsForRole(role).evidence.upload,
+                    evidenceDownload: getPermissionsForRole(role).evidence.download,
                     adminManage: getPermissionsForRole(role).admin.manage,
                     controlsEdit: getPermissionsForRole(role).controls.edit, tasksCreate: true, tasksEdit: true }}
                 translations={{}}

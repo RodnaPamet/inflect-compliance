@@ -32,6 +32,15 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
 }));
 
+// How far a SCIM act reaches a person is read from several tables, and proven
+// against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everybody, so each case below is about its own rule.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
+    belongingToAnotherCustomer: async () => new Set(),
+}));
+
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -44,8 +53,31 @@ jest.mock('@/lib/prisma', () => ({
             update: jest.fn(),
             count: jest.fn(),
         },
+        // Nobody here was invited through SCIM, unless a case says so.
+        tenantInvite: {
+            findFirst: jest.fn(async () => null),
+            findMany: jest.fn(async () => []),
+            findUnique: jest.fn(async () => null),
+        },
+        tenant: { findUnique: jest.fn(async () => ({ organizationId: 'org-1' })) },
         $transaction: jest.fn(),
     },
+}));
+
+// A status change runs in a transaction of its own workspace, which also clears
+// what was given to the membership. That is proven against the database in
+// tests/integration/owner-grants-end-with-the-membership.test.ts; here nobody
+// was given anything, and the status write is the same spied delegate.
+jest.mock('@/lib/db-context', () => ({
+    ...jest.requireActual('@/lib/db-context'),
+    runInTenantContext: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
+        fn({
+            $executeRawUnsafe: async () => 0,
+            tenantMembership: {
+                update: jest.requireMock('@/lib/prisma').default.tenantMembership.update,
+                findMany: async () => [],
+            },
+        }),
 }));
 
 jest.mock('@/lib/audit/audit-writer', () => ({
@@ -364,7 +396,7 @@ describe('scimPatchUser — root-level replace (op.path undefined)', () => {
 describe('scimPutUser — status-change + role-apply branches', () => {
     it('changes status when current differs (ACTIVE → DEACTIVATED) + role apply', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -391,7 +423,7 @@ describe('scimPutUser — status-change + role-apply branches', () => {
 
     it('skips status update when status already matches (no membership.update for status)', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -407,7 +439,7 @@ describe('scimPutUser — status-change + role-apply branches', () => {
 
     it('blocked role on PUT does NOT apply role update', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -422,7 +454,7 @@ describe('scimPutUser — status-change + role-apply branches', () => {
 
     it('displayName derives from name.formatted when displayName absent', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -437,7 +469,7 @@ describe('scimPutUser — status-change + role-apply branches', () => {
 
     it('displayName derives from given+family when formatted absent', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -452,7 +484,7 @@ describe('scimPutUser — status-change + role-apply branches', () => {
 
     it('displayName falls back to userName local-part when no name fields', async () => {
         mockMembershipFindFirst
-            .mockResolvedValueOnce({ id: 'm1', role: 'READER', status: 'ACTIVE' } as never)
+            .mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'READER', status: 'ACTIVE' } as never)
             .mockResolvedValueOnce(null);
 
         await scimPutUser(scimCtx(), 'u1', {
@@ -546,9 +578,11 @@ describe('scimCreateUser — displayName fall-through chain', () => {
 
 // ─── Remaining edge branches ─────────────────────────────────────────
 describe('residual branch edges', () => {
-    it('scimCreateUser: existing user, no membership, active=false → DEACTIVATED membership', async () => {
+    it('scimCreateUser: an account the organization has, active=false → DEACTIVATED membership', async () => {
         mockUserFindUnique.mockResolvedValueOnce(userRow({ id: 'shared' }) as never);
         mockMembershipFindUnique.mockResolvedValueOnce(null);
+        // A member of another workspace of the same organization.
+        mockMembershipFindFirst.mockResolvedValueOnce({ acceptedAt: null } as never);
         let observedStatus: string | undefined;
         (prisma.tenantMembership.create as jest.MockedFunction<any>)
             .mockImplementationOnce((args: any) => {

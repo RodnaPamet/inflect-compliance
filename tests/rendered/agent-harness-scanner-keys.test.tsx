@@ -134,6 +134,7 @@ const keysView = (over: Partial<HarnessScannerKeysView> = {}): HarnessScannerKey
 const renderTab = (scannerKeys: HarnessScannerKeysView = keysView()) =>
     render(
         <ReportsClient
+            canReadMemories={false}
             tab="harness"
             tenantSlug="acme"
             harness={NO_SCANS}

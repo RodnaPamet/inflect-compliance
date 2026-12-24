@@ -17,7 +17,7 @@ production.
 
 | Pillar | What it guarantees | Enforced by |
 |--------|--------------------|-------------|
-| **Deterministic installs** | Every install path runs `npm ci` against a locked tree, on a pinned Node major. Two runs of one commit produce an identical `node_modules`. | `tests/guards/deterministic-install.test.ts` |
+| **Deterministic installs** | Every install path runs `npm ci` against a locked tree, on a pinned Node major. Two runs of one commit produce an identical `node_modules`, because every package in a lockfile carries the SHA-512 and the address of its own release. | `tests/guards/deterministic-install.test.ts`, `tests/guards/lockfile-packages-are-hashed.test.ts` |
 | **Strict peer resolution** | No `--legacy-peer-deps` anywhere. npm validates the peer graph on every install; an incompatible package fails fast. Accepted mismatches are named individually in the `overrides` block. | `tests/guards/no-legacy-peer-deps.test.ts` |
 | **Framework version coherence** | `next` owns its own `@next/swc-*` platform binaries — the consumer never pins them. Every `@next/swc-*` lockfile entry tracks the resolved `next` version, so all platforms build with matching SWC. | `tests/guards/swc-version-coherence.test.ts` |
 | **Reviewed runtime risk** | Dependencies with CVE-active history or a large blast radius are reviewed package-by-package; the review verdict (section + major floor) is locked. | `tests/guards/dependency-risk-review.test.ts` |
@@ -68,6 +68,15 @@ the deploy mechanism. A digest there would stop deployments rather than secure
 them.
 
 So the baseline holds what exists and the rule binds what comes next.
+
+The connection pooler left the baseline on 2026-12-22. `edoburu/pgbouncer` is a
+community image with no maintained line tag to follow, so `:latest` said nothing
+about which release a machine held: `docker compose up -d` keeps the image it
+already has. Every Compose file now names one release and its digest, and
+Dependabot's `docker-compose` entry proposes the next release for all of them in
+one pull request. Merging that pull request changes the repository only; the
+production VM moves through `VM apply` → `apply`, because the `image:` line
+changed, and `VM check` → `containers` prints the release that is running.
 
 ### What the baseline key is, and what that buys
 

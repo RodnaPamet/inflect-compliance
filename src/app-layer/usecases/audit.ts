@@ -1,6 +1,7 @@
 import { RequestContext } from '../types';
 import { AuditRepository } from '../repositories/AuditRepository';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanReadAudits, assertCanWriteAudits } from '../policies/audit.policies';
+import { canReadFindings } from '../policies/finding.policies';
 import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
@@ -98,14 +99,14 @@ export async function listAudits(
     ctx: RequestContext,
     options: { take?: number; auditCycleId?: string } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadAudits(ctx);
     return runInTenantContext(ctx, (db) =>
         AuditRepository.list(db, ctx, options)
     );
 }
 
 export async function getAudit(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadAudits(ctx);
     return runInTenantContext(ctx, async (db) => {
         const audit = await AuditRepository.getById(db, ctx, id);
         if (!audit) throw notFound('Audit not found');
@@ -118,6 +119,8 @@ export async function getAudit(ctx: RequestContext, id: string) {
         );
         return {
             ...audit,
+            // Left out, not empty: an empty list would say the audit found nothing.
+            findings: canReadFindings(ctx) ? audit.findings : undefined,
             checklist: (audit.checklist ?? []).map((item) => ({ ...item, commentCount: threads.get(item.id) ?? 0 })),
         };
     });
@@ -137,7 +140,7 @@ export async function getAudit(ctx: RequestContext, id: string) {
  * was already present in this very file, applied to the other half of the pair.
  */
 export async function createAudit(ctx: RequestContext, data: z.infer<typeof CreateAuditSchema>) {
-    assertCanWrite(ctx);
+    assertCanWriteAudits(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         // feat/audit-cycle-unify — validate the cycle ref belongs to the
@@ -255,7 +258,9 @@ export async function updateAudit(ctx: RequestContext, id: string, data: z.infer
     // #6035 — recording checklist results and notes is audit fieldwork, which
     // the Auditor role does through `audits.fieldwork`. Any other field (the
     // title, the status, the scope, the dates) is still the audit's own write.
-    if (changesAuditFields(data)) assertCanWrite(ctx);
+    // Either way the audit has to be one the caller may see.
+    assertCanReadAudits(ctx);
+    if (changesAuditFields(data)) assertCanWriteAudits(ctx);
     else assertCanDoAuditFieldwork(ctx);
 
     return runInTenantContext(ctx, async (db) => {
@@ -321,22 +326,18 @@ export async function updateAudit(ctx: RequestContext, id: string, data: z.infer
             // re-saved must not re-cascade.
             const itemIds = data.checklistUpdates.map((u) => u.id);
             const priorItems = await db.auditChecklistItem.findMany({
-                where: { id: { in: itemIds }, tenantId: ctx.tenantId },
-                // `auditId` is load-bearing here: it is the ONLY trustworthy
-                // source of the owning audit. The request's `id` (the URL
-                // audit) must never be used to stamp the write or the
-                // cascaded finding — a foreign checklist id would otherwise
-                // mis-attribute the item's Finding to the wrong audit.
+                // Bound to THIS audit: its status is the one judged above, so
+                // it says nothing about an item of another audit, which may
+                // be closed.
+                where: { id: { in: itemIds }, tenantId: ctx.tenantId, auditId: id },
                 select: { id: true, prompt: true, result: true, auditId: true },
             });
             const priorMap = new Map(priorItems.map((p) => [p.id, p]));
 
             for (const item of data.checklistUpdates) {
                 const prior = priorMap.get(item.id);
-                // Reconcile every attacker-supplied id against the
-                // tenant-filtered priorMap. An id that isn't a known item
-                // for this tenant (foreign / nonexistent) is skipped — never
-                // blindly written.
+                // An id that is not an item of this audit (another audit's,
+                // another tenant's, or none at all) is skipped, never written.
                 if (!prior) continue;
 
                 await AuditRepository.updateChecklistItem(db, ctx, item.id, prior.auditId, {
@@ -350,8 +351,7 @@ export async function updateAudit(ctx: RequestContext, id: string, data: z.infer
                 });
 
                 // FAIL cascade: only on a real transition INTO FAIL. The
-                // finding is stamped with the item's OWN auditId (from the
-                // prior row), never the request's `id`.
+                // finding is stamped with the item's own auditId.
                 if (
                     item.result === 'FAIL' &&
                     prior.result !== 'FAIL'

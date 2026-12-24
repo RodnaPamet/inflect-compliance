@@ -72,9 +72,31 @@ const fns = (prefix: RegExp) => exportedFns.filter((e) => prefix.test(e.name) &&
 
 /** Exports that decide about a record too, each with its own cases below (`file name`). */
 const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
+    'analytics.ts maySaveDashboard',
+    'analytics.ts mayChangeDashboard',
+    'analytics.ts dashboardDeleteBasis',
+    'analytics.ts dashboardAffordances',
+    'calendar-sync.ts calendarFeedIsReadOnly',
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
+    'comment.ts isMarkedAnswer',
+    'file.ts assertCanAttach',
+    'file.ts mayChangeItemFiles',
+    'file.ts mayAttachToComment',
+    'file.ts mayRemoveCommentFile',
+    'recipient-list.ts assertCanManageListsOf',
+    'review.ts reviewStandingBasis',
+    'review.ts isOwnWork',
+    'review.ts mayRespondToReview',
+    'review.ts reviewAffordances',
+    'saved-view.ts maySaveSavedView',
+    'saved-view.ts mayChangeSavedView',
+    'saved-view.ts savedViewDeleteBasis',
+    'goal.ts assertCanSetHealth',
+    'time.ts assertCanDecideTime',
+    'workload.ts mayReadTimeOffType',
+    'workload.ts assertCanWriteTimeOff',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -82,6 +104,7 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts resolveProjectVisibility': 'The visibility, tested by case below.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
+    'project-visibility.ts projectVisibilityArgs': "The visibility as the search functions' arguments (A11); tests/integration/pm-search-definer.test.ts holds it by case.",
 };
 
 beforeEach(() => {
@@ -125,10 +148,164 @@ describe("the PM module's policies", () => {
     });
 });
 
+describe("the PM module's recipient lists", () => {
+    const { assertCanManageListsOf } = jest.requireActual('@/app-layer/policies/pm/recipient-list') as typeof import('@/app-layer/policies/pm/recipient-list');
+
+    it("a workspace list takes the administration key, a project's the key that edits projects", async () => {
+        for (const role of ['OWNER', 'ADMIN']) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).resolves.toBeUndefined();
+        await expect(assertCanManageListsOf(ctxOf('MEMBER'), 'p-1')).resolves.toBeUndefined();
+        await expect(assertCanManageListsOf(ctxOf('MEMBER'), null)).rejects.toMatchObject({ status: 403 });
+        for (const role of ['VIEWER', null]) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe("the PM module's time rules", () => {
+    const time = jest.requireActual('@/app-layer/policies/pm/time') as typeof import('@/app-layer/policies/pm/time');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who sees, records and decides time, and who changes the settings', () => {
+        expect(holders(time.mayViewTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders(time.mayRecordTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        expect(holders(time.mayDecideTime)).toEqual(['OWNER', 'ADMIN']);
+        expect(holders(time.mayManageTimeSettings)).toEqual(['OWNER', 'ADMIN']);
+    });
+
+    it.each([
+        ['OWNER', true],
+        ['ADMIN', true],
+        ['MEMBER', false],
+        ['VIEWER', false],
+        ['GUEST', false],
+        [null, false],
+    ] as const)('rates and amounts, role %s: %s (A20b; decision 274)', async (role, reads) => {
+        expect(time.mayManageRates(ctxOf(role))).toBe(reads);
+        const asked = time.assertCanManageRates(ctxOf(role));
+        if (reads) return expect(asked).resolves.toBeUndefined();
+        await expect(asked).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(1);
+    });
+
+    it("an API key, an agent or a job never records time nor decides a week, whatever its owner's role", async () => {
+        for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }]) {
+            const ctx = { ...OWNER, ...over };
+            expect([time.mayRecordTime(ctx), time.mayDecideTime(ctx)]).toEqual([false, false]);
+            await expect(time.assertCanDecideTime(ctx, 'sheet-1')).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+        }
+        await expect(time.assertCanDecideTime(OWNER, 'sheet-1')).resolves.toBeUndefined();
+        await expect(time.assertCanDecideTime(ctxOf('MEMBER'), 'sheet-1')).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(4);
+    });
+});
+
+describe("the PM module's calendar sync (A18a; Islestone's decisions 234 and 235)", () => {
+    const calendar = jest.requireActual('@/app-layer/policies/pm/calendar-sync') as typeof import('@/app-layer/policies/pm/calendar-sync');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who turns it on, who connects a calendar, and whose is a read-only feed', () => {
+        expect(holders(calendar.mayManageCalendarSync)).toEqual(['OWNER', 'ADMIN']);
+        expect(holders(calendar.mayConnectCalendar)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders((ctx) => calendar.mayConnectCalendar(ctx) && calendar.calendarFeedIsReadOnly(ctx))).toEqual(['VIEWER']);
+    });
+
+    it("a calendar is a person's: an API key, an agent and a job are refused, audited", async () => {
+        const refused = await Promise.all(
+            [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }].map((over) =>
+                calendar.assertCanConnectCalendar({ ...OWNER, ...over }).catch((e: { details?: { reason?: string } }) => e.details?.reason),
+            ),
+        );
+        expect(refused).toEqual(['NOT_A_PERSON', 'NOT_A_PERSON', 'NOT_A_PERSON']);
+        expect(mockAudit).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("the PM module's files (A31; Islestone's decisions 453 and 456)", () => {
+    const file = jest.requireActual('@/app-layer/policies/pm/file') as typeof import('@/app-layer/policies/pm/file');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = async (assert: (ctx: ReturnType<typeof ctxOf>) => Promise<void>) => {
+        const asked = await Promise.all(ROLES.map((role) => assert(ctxOf(role)).then(() => role, () => 'refused')));
+        return asked.filter((r) => r !== 'refused');
+    };
+
+    it("attaching to an item takes the item's edit key, attaching to a comment being written the comment's", async () => {
+        expect(await holders((ctx) => file.assertCanAttach(ctx, 'WORK_ITEM', 'item-1'))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const comment = await holders((ctx) => file.assertCanAttach(ctx, 'COMMENT', 'item-1'));
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(comment).toEqual(mayComment);
+        expect(mockAudit).toHaveBeenCalledTimes(ROLES.length * 2 - 3 - mayComment.length);
+    });
+
+    it("an item's files are changed by its editors, a comment's by its author, neither in an archived project nor under the marked answer", () => {
+        const live = { answerCommentId: null, project: { archivedAt: null } };
+        const archived = { answerCommentId: null, project: { archivedAt: new Date() } };
+        const may = (ask: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((role) => ask(ctxOf(role)));
+        expect(may((ctx) => file.mayChangeItemFiles(ctx, live))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(may((ctx) => file.mayAttachToComment(ctx, live))).toEqual(mayComment);
+        expect([may((ctx) => file.mayChangeItemFiles(ctx, archived)), may((ctx) => file.mayAttachToComment(ctx, archived))]).toEqual([[], []]);
+        const own = (ctx: ReturnType<typeof ctxOf>) => ({ id: 'c1', authorUserId: ctx.userId });
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), live))).toEqual(mayComment);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, { id: 'c1', authorUserId: 'someone-else' }, live))).toEqual([]);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), { ...live, answerCommentId: 'c1' }))).toEqual([]);
+    });
+
+    it('the limits and the usage are an administrator’s', async () => {
+        expect(await holders(file.assertCanManageFileSettings)).toEqual(['OWNER', 'ADMIN']);
+        expect(await holders(file.assertCanReadFileSettings)).toEqual(ROLES.filter((role) => ctxOf(role).appPermissions.pm_admin?.view === true));
+    });
+});
+
+describe("what a PM canvas offers (A30a, A30c; Islestone's decisions 381, 384 and 392 to 394)", () => {
+    const { canvasAffordances } = jest.requireActual('@/app-layer/policies/pm/canvas') as typeof import('@/app-layer/policies/pm/canvas');
+
+    it('follows the keys the routes ask: a viewer is offered the export alone', () => {
+        expect(canvasAffordances(ctxOf('MEMBER'))).toEqual({ placeItems: true, createWorkItems: true, addDependencies: true, tidyUp: true, export: true });
+        expect(canvasAffordances(ctxOf('VIEWER'))).toEqual({ placeItems: false, createWorkItems: false, addDependencies: false, tidyUp: false, export: true });
+    });
+
+    it("an archived project's canvas takes no write, and a dependency is the items' own", () => {
+        expect(canvasAffordances(ctxOf('MEMBER'), { archived: true })).toEqual({ placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: true });
+    });
+});
+
+describe("the PM module's capacity and time off", () => {
+    const workload = jest.requireActual('@/app-layer/policies/pm/workload') as typeof import('@/app-layer/policies/pm/workload');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who sees the page, records their own time off and manages everybody', () => {
+        expect(holders(workload.mayViewWorkload)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders(workload.mayRecordOwnTimeOff)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders(workload.mayManageWorkload)).toEqual(['OWNER', 'ADMIN']);
+        expect(workload.workloadAffordances(ctxOf('VIEWER'))).toEqual({ view: true, recordOwnTimeOff: true, manage: false });
+    });
+
+    it('the type is read by the person and by who manages workload, never by anyone else, a key or an agent', () => {
+        expect(holders((ctx) => workload.mayReadTimeOffType(ctx, 'u-2'))).toEqual(['OWNER', 'ADMIN']);
+        expect(workload.mayReadTimeOffType(ctxOf('VIEWER'), 'u-1')).toBe(true);
+        expect(workload.mayReadTimeOffType({ ...OWNER, apiKeyId: 'key-1' }, 'u-1')).toBe(false);
+        expect(workload.mayReadTimeOffType({ ...OWNER, agentId: 'agent-1' }, 'u-2')).toBe(false);
+    });
+
+    it("one's own time off asks the key, another's asks to manage; neither is a key's, an agent's or a job's", async () => {
+        await expect(workload.assertCanWriteTimeOff(ctxOf('VIEWER'), 'u-1')).resolves.toBeUndefined();
+        await expect(workload.assertCanWriteTimeOff(OWNER, 'u-2')).resolves.toBeUndefined();
+        expect(mockAudit).not.toHaveBeenCalled();
+        await expect(workload.assertCanWriteTimeOff(ctxOf('GUEST'), 'u-1')).rejects.toMatchObject({ status: 403, details: { reason: 'PM_WORKLOAD_TIME_OFF_REQUIRED' } });
+        await expect(workload.assertCanWriteTimeOff(ctxOf('MEMBER'), 'u-2')).rejects.toMatchObject({ status: 403, details: { reason: 'PM_WORKLOAD_MANAGE_REQUIRED' } });
+        const refused = await Promise.all([{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }].map((over) => workload.assertCanWriteTimeOff({ ...OWNER, ...over }, 'u-1').catch((e: { details?: { reason?: string } }) => e.details?.reason)));
+        expect(refused).toEqual(['NOT_A_PERSON', 'NOT_A_PERSON', 'NOT_A_PERSON']);
+        expect(mockAudit).toHaveBeenCalledTimes(5);
+    });
+});
+
 describe("the PM module's comment rules", () => {
-    const { commentAffordances, commentDeleteBasis, mayEditComment } = jest.requireActual('@/app-layer/policies/pm/comment') as typeof import('@/app-layer/policies/pm/comment');
-    const own = { authorUserId: 'u-1' };
-    const other = { authorUserId: 'u-2' };
+    const { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } = jest.requireActual('@/app-layer/policies/pm/comment') as typeof import('@/app-layer/policies/pm/comment');
+    const own = { id: 'c-own', authorUserId: 'u-1' };
+    const other = { id: 'c-other', authorUserId: 'u-2' };
+    const noAnswer = { answerCommentId: null, mayMark: true };
 
     it('only the author edits, whatever their role', () => {
         expect(mayEditComment(OWNER, own)).toBe(true);
@@ -145,9 +322,130 @@ describe("the PM module's comment rules", () => {
     });
 
     it('the buttons follow the same rules', () => {
-        expect(commentAffordances(OWNER, other)).toEqual({ edit: false, delete: true });
-        expect(commentAffordances(ctxOf('MEMBER'), own)).toEqual({ edit: true, delete: true });
-        expect(commentAffordances(ctxOf('MEMBER'), other)).toEqual({ edit: false, delete: false });
+        expect(commentAffordances(OWNER, other, noAnswer)).toEqual({ edit: false, delete: true, markAnswer: true, isAnswer: false });
+        expect(commentAffordances(ctxOf('MEMBER'), own, noAnswer)).toEqual({ edit: true, delete: true, markAnswer: true, isAnswer: false });
+        expect(commentAffordances(ctxOf('MEMBER'), other, { answerCommentId: null, mayMark: false })).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: false });
+    });
+
+    it('the marked answer is locked for its author and for an admin; the other comments are not (A10c)', () => {
+        const marked = { answerCommentId: 'c-own', mayMark: true };
+        expect(isMarkedAnswer(own, marked)).toBe(true);
+        expect(isMarkedAnswer(other, marked)).toBe(false);
+        expect(isMarkedAnswer(own, noAnswer)).toBe(false);
+        expect(commentAffordances(OWNER, own, marked)).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: true });
+        expect(commentAffordances(OWNER, other, marked)).toEqual({ edit: false, delete: true, markAnswer: true, isAnswer: false });
+    });
+});
+
+describe("the PM module's saved-view rules", () => {
+    const { mayChangeSavedView, maySaveSavedView, savedViewDeleteBasis } = jest.requireActual('@/app-layer/policies/pm/saved-view') as typeof import('@/app-layer/policies/pm/saved-view');
+    const mine = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-1', visibility });
+    const theirs = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-2', visibility });
+    const VIEWER = ctxOf('VIEWER');
+
+    it("saves a personal view with the create key, a shared one with the share key too; a Viewer saves personal views only", () => {
+        expect(maySaveSavedView(OWNER, 'SHARED')).toBe(true);
+        expect(maySaveSavedView(VIEWER, 'PERSONAL')).toBe(true);
+        expect(maySaveSavedView(VIEWER, 'SHARED')).toBe(false);
+        expect(maySaveSavedView(NOBODY, 'PERSONAL')).toBe(false);
+    });
+
+    it('only the creator changes a view, and a shared one (or making one shared) needs the share key', () => {
+        expect(mayChangeSavedView(OWNER, mine('SHARED'))).toBe(true);
+        expect(mayChangeSavedView(OWNER, theirs('SHARED'))).toBe(false);
+        expect(mayChangeSavedView(VIEWER, mine('PERSONAL'))).toBe(true);
+        expect(mayChangeSavedView(VIEWER, mine('PERSONAL'), 'SHARED')).toBe(false);
+        expect(mayChangeSavedView(VIEWER, mine('SHARED'))).toBe(false);
+        expect(mayChangeSavedView(NOBODY, mine('PERSONAL'))).toBe(false);
+    });
+
+    it("the creator deletes; the module's admins moderate another's shared view, never a personal one", () => {
+        expect(savedViewDeleteBasis(VIEWER, mine('PERSONAL'))).toBe('creator');
+        expect(savedViewDeleteBasis(OWNER, theirs('SHARED'))).toBe('moderation');
+        expect(savedViewDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
+        expect(savedViewDeleteBasis(ctxOf('MEMBER'), theirs('SHARED'))).toBeNull();
+    });
+});
+
+describe("the PM module's review rules (A13a)", () => {
+    const { isOwnWork, mayRespondToReview, reviewAffordances, reviewStandingBasis } = jest.requireActual('@/app-layer/policies/pm/review') as typeof import('@/app-layer/policies/pm/review');
+    const item = (assigneeId: string | null = 'u-mia') => ({ assigneeId, closed: false, projectArchived: false });
+    const round = (status: string, over: Partial<{ startedByUserId: string | null; stepCount: number; openStep: { id: string; namesViewer: boolean } | null }> = {}) => ({
+        status,
+        startedByUserId: 'u-sender',
+        stepCount: 2,
+        openStep: null,
+        ...over,
+    });
+    const MEMBER = ctxOf('MEMBER');
+    const VIEWER = ctxOf('VIEWER');
+
+    it('the assignee, the sender or an admin may skip, and each only with the edit key; nobody else', () => {
+        expect(reviewStandingBasis(MEMBER, item('u-1'), round('OPEN'))).toBe('assignee');
+        expect(reviewStandingBasis(MEMBER, item(), round('OPEN', { startedByUserId: 'u-1' }))).toBe('sender');
+        expect(reviewStandingBasis(ctxOf('ADMIN'), item(), round('OPEN'))).toBe('admin');
+        expect(reviewStandingBasis(MEMBER, item(), round('OPEN'))).toBeNull();
+        expect(reviewStandingBasis(MEMBER, item(null), null)).toBeNull();
+        expect(reviewStandingBasis(VIEWER, item('u-1'), round('OPEN'))).toBeNull();
+        expect(reviewAffordances(MEMBER, item('u-1'), round('OPEN')).skip).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('OPEN')).skip).toBe(false);
+    });
+
+    it('a named person answers for themselves, a Viewer included; never the assignee, a key, or a person with no role', () => {
+        expect(isOwnWork('u-1', item('u-1'))).toBe(true);
+        expect(isOwnWork('u-1', item(null))).toBe(false);
+        expect(mayRespondToReview(VIEWER, item(), true)).toBe(true);
+        expect(mayRespondToReview(VIEWER, item(), false)).toBe(false);
+        expect(mayRespondToReview(OWNER, item('u-1'), true)).toBe(false);
+        expect(mayRespondToReview({ ...OWNER, apiKeyId: 'k-1' }, item(), true)).toBe(false);
+        expect(mayRespondToReview(NOBODY, item(), true)).toBe(false);
+        expect(reviewAffordances(VIEWER, item(), round('OPEN', { openStep: { id: 'st-1', namesViewer: true } })).respondStepId).toBe('st-1');
+        expect(reviewAffordances(VIEWER, item(), round('OPEN', { openStep: { id: 'st-1', namesViewer: false } })).respondStepId).toBeNull();
+        expect(reviewAffordances(MEMBER, item('u-1'), round('OPEN', { openStep: { id: 'st-1', namesViewer: true } })).respondStepId).toBeNull();
+    });
+
+    it('anyone who edits plans steps, with a live round, none, or a new one after one ended', () => {
+        for (const r of [null, round('PLANNED'), round('OPEN'), round('COMPLETED'), round('RETURNED'), round('WITHDRAWN')]) {
+            expect(reviewAffordances(MEMBER, item(), r).editSteps).toBe(true);
+            expect(reviewAffordances(VIEWER, item(), r).editSteps).toBe(false);
+        }
+    });
+
+    it('sends a planned round with steps on an open item only, and withdraws an open one', () => {
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED')).send).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED', { stepCount: 0 })).send).toBe(false);
+        expect(reviewAffordances(MEMBER, { ...item(), closed: true }, round('PLANNED')).send).toBe(false);
+        expect(reviewAffordances(MEMBER, item(), round('OPEN')).withdraw).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED')).withdraw).toBe(false);
+    });
+
+    it('offers nothing to a person with no role, or on an archived project', () => {
+        const opened = round('OPEN', { startedByUserId: 'u-1', openStep: { id: 'st-1', namesViewer: true } });
+        const nothing = { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null };
+        expect(reviewAffordances(NOBODY, item(), opened)).toEqual(nothing);
+        expect(reviewAffordances(OWNER, { ...item(), projectArchived: true }, opened)).toEqual(nothing);
+    });
+});
+
+describe("the PM module's goal rules", () => {
+    const { assertCanSetHealth, goalAffordances, maySetHealth } = jest.requireActual('@/app-layer/policies/pm/goal') as typeof import('@/app-layer/policies/pm/goal');
+
+    it('a Viewer reads goals and changes nothing; a Member manages them and links projects and items', () => {
+        expect(goalAffordances(ctxOf('VIEWER'))).toEqual({ view: true, manage: false, setHealth: false, linkProject: false, setItemGoal: false });
+        expect(goalAffordances(ctxOf('MEMBER'))).toEqual({ view: true, manage: true, setHealth: true, linkProject: true, setItemGoal: true });
+        expect(goalAffordances(ctxOf('GUEST'))).toEqual({ view: false, manage: false, setHealth: false, linkProject: false, setItemGoal: false });
+    });
+
+    it('health is set by a person holding the key; an API key, an agent and a job are refused, audited', async () => {
+        await expect(assertCanSetHealth(OWNER, 'Goal', 'g-1')).resolves.toBeUndefined();
+        for (const extra of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) {
+            const actor = { ...OWNER, ...extra };
+            mockAudit.mockClear();
+            expect(maySetHealth(actor)).toBe(false);
+            await expect(assertCanSetHealth(actor, 'Goal', 'g-1')).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+            expect(mockAudit).toHaveBeenCalledTimes(1);
+        }
+        await expect(assertCanSetHealth(ctxOf('VIEWER'), 'Initiative', 'i-1')).rejects.toMatchObject({ status: 403 });
     });
 });
 
@@ -165,5 +463,56 @@ describe("the PM module's project visibility", () => {
         expect(projectVisibilityWhere({ kind: 'ALL' })).toEqual({ project: { deletedAt: null, archivedAt: null } });
         expect(projectVisibilityWhere({ kind: 'GRANTED', projectIds: [] }, { includeArchived: true })).toEqual({ project: { deletedAt: null }, projectId: { in: [] } });
         expect(JOB_PROJECT_VISIBILITY_WHERE).toEqual({ project: { deletedAt: null, archivedAt: null } });
+    });
+});
+
+describe("the PM module's analytics", () => {
+    const analytics = jest.requireActual('@/app-layer/policies/pm/analytics') as typeof import('@/app-layer/policies/pm/analytics');
+
+    it.each([
+        ['OWNER', { view: true, share: true, people: true }],
+        ['ADMIN', { view: true, share: true, people: true }],
+        ['MEMBER', { view: true, share: true, people: false }],
+        ['VIEWER', { view: true, share: false, people: false }],
+        ['GUEST', { view: false, share: false, people: false }],
+        [null, { view: false, share: false, people: false }],
+    ] as const)("role %s: %o (A22; the people key is the workspace's administrators')", (role, held) => {
+        expect(analytics.analyticsAffordances(ctxOf(role))).toEqual(held);
+    });
+});
+
+describe("the PM module's dashboard rules (A23b)", () => {
+    const { dashboardAffordances, dashboardDeleteBasis, dashboardPageAffordances, mayChangeDashboard, maySaveDashboard } = jest.requireActual('@/app-layer/policies/pm/analytics') as typeof import('@/app-layer/policies/pm/analytics');
+    const mine = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-1', visibility });
+    const theirs = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-2', visibility });
+    const MEMBER = ctxOf('MEMBER');
+    const VIEWER = ctxOf('VIEWER');
+
+    it.each([
+        ['OWNER', true, true, 'moderation'],
+        ['ADMIN', true, true, 'moderation'],
+        ['MEMBER', true, true, null],
+        ['VIEWER', true, false, null],
+        ['GUEST', false, false, null],
+        [null, false, false, null],
+    ] as const)("role %s: saves a personal one %s, a shared one %s; deletes another's shared one as %s", (role, createPersonal, createShared, basis) => {
+        expect(dashboardPageAffordances(ctxOf(role))).toEqual({ createPersonal, createShared });
+        expect(dashboardDeleteBasis(ctxOf(role), theirs('SHARED'))).toBe(basis);
+        expect(mayChangeDashboard(ctxOf(role), theirs('SHARED'))).toBe(false);
+    });
+
+    it('only the creator changes one, and a shared one (or making one shared) needs the share key', () => {
+        expect(mayChangeDashboard(MEMBER, mine('SHARED'))).toBe(true);
+        expect(mayChangeDashboard(VIEWER, mine('PERSONAL'))).toBe(true);
+        expect(mayChangeDashboard(VIEWER, mine('PERSONAL'), 'SHARED')).toBe(false);
+        expect(mayChangeDashboard(VIEWER, mine('SHARED'))).toBe(false);
+        expect(mayChangeDashboard(NOBODY, mine('PERSONAL'))).toBe(false);
+    });
+
+    it("the creator deletes; the module's admins moderate a shared one, never a personal one", () => {
+        expect(dashboardDeleteBasis(VIEWER, mine('PERSONAL'))).toBe('creator');
+        expect(dashboardDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
+        expect(dashboardAffordances(OWNER, theirs('SHARED'))).toEqual({ change: false, delete: true, share: true });
+        expect(maySaveDashboard(VIEWER, 'SHARED')).toBe(false);
     });
 });

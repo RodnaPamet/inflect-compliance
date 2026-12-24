@@ -542,10 +542,17 @@ describe('the database refuses it without the application', () => {
             const [{ text }] = await prisma.$queryRawUnsafe<Array<{ text: string }>>(`SELECT "${column}" AS text FROM "${table}" WHERE ${where}`);
             expect([table, text]).toEqual([table, expect.stringMatching(/^v[12]:/)]);
             const set = (value: string, more = '') => raw(`UPDATE "${table}" SET "${column}" = $1${more} WHERE ${where}`, value);
-            for (const wrap of ['v2:rewrapped', 'v1:rewrapped', 'v2:again', text]) expect([table, wrap.slice(0, 12), await set(wrap)]).toEqual([table, wrap.slice(0, 12), 'admitted']);
+            for (const wrap of [...(text.startsWith('v1:') ? ['v1:rewrapped'] : []), 'v2:rewrapped', 'v2:again']) expect([table, wrap, await set(wrap)]).toEqual([table, wrap, 'admitted']);
+            // Never back from the workspace's own key to the master key.
+            expect([table, await set('v1:rewrapped')]).toEqual([table, expect.stringContaining('ERP_TAX_WRITTEN_ONCE')]);
             expect([table, await set('plain text')]).toEqual([table, expect.stringContaining('ERP_TAX_WRITTEN_ONCE')]);
             expect([table, await set('')]).toEqual([table, expect.stringContaining('ERP_TAX_WRITTEN_ONCE')]);
             expect([table, await set('v2:moved', `, "createdAt" = "createdAt" + interval '1 day'`)]).toEqual([table, expect.stringContaining('ERP_TAX_WRITTEN_ONCE')]);
+            // The stored text goes back past the trigger, so the later tests still read it.
+            await prisma.$transaction([
+                prisma.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`),
+                prisma.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = $1 WHERE ${where}`, text),
+            ]);
         }
     });
 

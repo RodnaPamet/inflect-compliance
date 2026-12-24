@@ -35,7 +35,7 @@
  *   unresolvable     REFUSED            allowed, no agent-keyed control applies
  *   draft            REFUSED            allowed — unreachable by any supported
  *                                       path, so unchanged deliberately
- *   suspended        REFUSED            EVERY TOOL REFUSED (`agent_suspended`),
+ *   suspended        REFUSED            EVERY CALL REFUSED (`agent_suspended`),
  *                                       and its kill switch, breaker, autonomy
  *                                       ceiling and policy card all apply
  *   retired          REFUSED            allowed — the open asymmetry, recorded
@@ -44,14 +44,11 @@
  *
  * ── What "suspended" now means, stated exactly ───────────────────────
  *
- * Every TOOL call is refused. The resources door is NARROWED, not closed: a
- * suspended agent that is scored, unkilled, unlatched and inside its card is
- * still served `inflect://frameworks` and this tenant's framework coverage.
- * At `/api/t/**` the key is refused outright: since #4481 a key bound to an
- * agent that is not ACTIVE, or under a kill switch, stops at the REST door
- * (`assertAgentKeyMayActAtRest`). The MCP door is the narrowed one, not
- * "deny-all", and no assertion in this file may be read as saying so; the
- * 200 on the resources door below is here to keep that impossible.
+ * Every door of `/api/mcp` is refused: tools, resources, their templates and
+ * completions, and prompts, each with reason `agent_suspended`. At `/api/t/**`
+ * the key is refused too: since #4481 a key bound to an agent that is not
+ * ACTIVE, or under a kill switch, stops at the REST door
+ * (`assertAgentKeyMayActAtRest`).
  *
  * The vouched rows are what keep the others honest: a gate that refused
  * everything would satisfy every refusal assertion in this file.
@@ -448,7 +445,7 @@ describeFn('the agent-registration gate', () => {
      *     applied" is a claim about a WRITE landing, and a double asserts the
      *     call, not the row.
      */
-    describe('flag OFF — a SUSPENDED agent is stopped at the TOOL boundary', () => {
+    describe('flag OFF — a SUSPENDED agent is stopped at every door', () => {
         beforeEach(() => setEnforcement(false));
 
         it('refuses `tools/call` with reason `agent_suspended` and ONE hash-chained row', async () => {
@@ -505,30 +502,40 @@ describeFn('the agent-registration gate', () => {
             expect(body.error?.message).toMatch(/tool grants are unchanged/i);
         });
 
-        it('THE HONEST NEGATIVE — `resources/read` on the framework catalogue is still SERVED', async () => {
-            // The cell that keeps the copy on this PR truthful, and the reason
-            // the changelog may never say "deny-all".
-            //
-            // This fix denies TOOLS. The resources door is narrowed — kill,
-            // breaker, autonomy ceiling and policy card all apply to it again —
-            // and it is not closed: `read` requires rung 1, even CRITICAL caps
-            // at 1, so no SCORED tier is refused by the ceiling, and the
-            // exposure allowlist has nothing to apply here because
-            // `RegisteredAgentTool` names catalogue TOOLS and resources have no
-            // entries in it.
-            //
-            // A suite that proved only refusals would licence a claim the code
-            // does not support. Deleting this test is how that happens.
-            const { status, body } = await callRpc(keySuspendedWide, 'resources/read', {
-                uri: 'inflect://frameworks',
-            });
+        it.each([
+            ['resources/read', { uri: 'inflect://frameworks' }],
+            ['resources/list', {}],
+            ['resources/templates/list', {}],
+            [
+                'completion/complete',
+                {
+                    ref: { type: 'ref/resource', uri: 'inflect://frameworks/{key}/requirements' },
+                    argument: { name: 'key', value: '' },
+                },
+            ],
+        ])('refuses `%s` too, with the same reason and nothing returned', async (method, params) => {
+            const { status, body } = await callRpc(keySuspendedWide, method, params);
 
             expect(status).toBe(200);
-            expect(body.error).toBeUndefined();
-            // Not merely "not an error" — real contents came back, so the read
-            // went all the way through to the usecase.
-            expect(body.result?.contents?.[0].uri).toBe('inflect://frameworks');
-            expect(await denialRows()).toHaveLength(0);
+            expect(body.result).toBeUndefined();
+            expect(body.error?.message).toMatch(/suspended in the register/i);
+            expect(await theDenial()).toMatchObject({
+                gate: 'mcp_tool_invocation',
+                reason: 'agent_suspended',
+                tool: MCP_RESOURCES_AUDIENCE,
+                agentId: suspendedAgentId,
+                standing: 'suspended',
+            });
+        });
+
+        it('refuses `prompts/get`, whose tools it is offered none of', async () => {
+            const { body } = await callRpc(keySuspendedWide, 'prompts/get', {
+                name: 'review_control_evidence',
+                arguments: { control: 'A.5.1' },
+            });
+            expect(body.result).toBeUndefined();
+            expect(body.error).toBeDefined();
+            expect(await denialRows()).toHaveLength(1);
         });
 
         it('an AGENT-scope kill engaged and THEN suspended refuses, and writes `agent_killed`', async () => {
@@ -656,16 +663,14 @@ describeFn('the agent-registration gate', () => {
             }
         });
 
-        it("a suspended agent's resource read SPENDS its policy card's daily budget", async () => {
-            // A real write, which is the only way to make this claim. The card
-            // was authored, it existed, and for a suspended agent it was
-            // silently not applied — while `WorkflowRun` still pinned its
-            // version into a write-once hash-chained column. Now it applies, and
-            // a resource read spends the agent's day like any other call.
+        it("an ACTIVE agent's resource read SPENDS its policy card's daily budget", async () => {
+            const keyActiveReader = await mintKey(activeAgentId, ['mcp:read', 'frameworks:read'], 'active-reader');
+            // A real write, which is the only way to make this claim: a resource
+            // read spends the agent's day like any other call.
             const card = await prisma.agentPolicyCard.create({
                 data: {
                     tenantId: TENANT,
-                    agentId: suspendedAgentId,
+                    agentId: activeAgentId,
                     currentVersion: 1,
                     createdByUserId: USER,
                 },
@@ -690,7 +695,7 @@ describeFn('the agent-registration gate', () => {
                 },
             });
             try {
-                const { status } = await callRpc(keySuspendedWide, 'resources/read', {
+                const { status } = await callRpc(keyActiveReader, 'resources/read', {
                     uri: 'inflect://frameworks',
                 });
                 expect(status).toBe(200);
@@ -712,12 +717,13 @@ describeFn('the agent-registration gate', () => {
         });
 
         it("refuses the read once that card's daily budget is exhausted", async () => {
+            const keyActiveReader = await mintKey(activeAgentId, ['mcp:read', 'frameworks:read'], 'active-reader-2');
             // The other direction of the same write. Without this, "the card is
             // applied" is satisfied by a reservation whose result nothing reads.
             const card = await prisma.agentPolicyCard.create({
                 data: {
                     tenantId: TENANT,
-                    agentId: suspendedAgentId,
+                    agentId: activeAgentId,
                     currentVersion: 1,
                     createdByUserId: USER,
                     // Already at the cap for today, so the reservation returns
@@ -743,7 +749,7 @@ describeFn('the agent-registration gate', () => {
                 },
             });
             try {
-                const { body } = await callRpc(keySuspendedWide, 'resources/read', {
+                const { body } = await callRpc(keyActiveReader, 'resources/read', {
                     uri: 'inflect://frameworks',
                 });
 
@@ -752,7 +758,7 @@ describeFn('the agent-registration gate', () => {
                     reason: 'policy_card_denied',
                     policyCardRule: 'DAILY_ACTION_CAP_EXCEEDED',
                     policyCardVersion: 1,
-                    agentId: suspendedAgentId,
+                    agentId: activeAgentId,
                 });
             } finally {
                 await prisma.agentPolicyCardVersion.deleteMany({ where: { cardId: card.id } });

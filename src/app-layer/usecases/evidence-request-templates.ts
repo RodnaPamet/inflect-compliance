@@ -16,11 +16,15 @@
  *     writes (decision 123): no audit row, and nobody is shown who downloaded.
  *   - The client reads templates through its own scope
  *     (`client-evidence-requests.ts`); this module is the firm's side.
+ *   - Audit edition only (decision 168): refused `NOT_IN_EDITION` elsewhere,
+ *     where a template already stored stays, hidden.
  */
 import { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
     evidenceRequestLabel,
@@ -32,7 +36,9 @@ import {
     assertCanEditEvidenceRequest,
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
-import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
+import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { SERVABLE_FILE_SELECT, serveTemplateFile } from '../services/client-request-files';
 import { logEvent } from '../events/audit';
@@ -92,11 +98,19 @@ export function clientTemplateViewOf(row: TemplateRow): ClientRequestTemplateVie
 
 // ─── The request ────────────────────────────────────────────────────
 
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
 const requestFactsSelect = {
     id: true,
     number: true,
     auditId: true,
     status: true,
+    openedAt: true,
     submittedByUserId: true,
     audit: { select: { status: true } },
     requesters: { select: { userId: true } },
@@ -105,13 +119,13 @@ const requestFactsSelect = {
 
 type RequestFactsRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestFactsSelect }>;
 
-/** The request as the firm's side reads it: a draft the caller may not see reads as missing. */
+/** The request as the firm's side reads it: one never sent that the caller may not see reads as missing. */
 async function readRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestFactsRow> {
     const row = await db.auditEvidenceRequest.findFirst({
         where: { id: requestId, tenantId: ctx.tenantId, audit: { deletedAt: null } },
         select: requestFactsSelect,
     });
-    if (!row || !maySeeEvidenceRequest(ctx, row.status as EvidenceRequestStatus)) {
+    if (!row || !maySeeEvidenceRequest(ctx, row)) {
         throw notFound('Evidence request not found');
     }
     return row;
@@ -181,6 +195,7 @@ async function namesOf(db: PrismaTx, ids: readonly string[]): Promise<Map<string
 /** A request's templates, oldest first, for anybody on the firm's side who sees the request. */
 export async function listRequestTemplates(ctx: RequestContext, requestId: string): Promise<RequestTemplateView[]> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         await readRequest(db, ctx, requestId);
         const rows = await db.auditEvidenceRequestTemplate.findMany({
@@ -197,6 +212,7 @@ export async function listRequestTemplates(ctx: RequestContext, requestId: strin
 /** The bytes of a template, for anybody on the firm's side who sees the request. */
 export async function downloadRequestTemplate(ctx: RequestContext, requestId: string, templateId: string) {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         await readRequest(db, ctx, requestId);
         const template = await db.auditEvidenceRequestTemplate.findFirst({
@@ -221,66 +237,43 @@ export async function addRequestTemplate(
     file: File,
 ): Promise<RequestTemplateView> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     await runInTenantContext(ctx, async (db) => {
         await readEditableRequest(db, ctx, requestId);
         await assertRoom(db, ctx, requestId);
     });
     const stored = await storeScannedUploadAlone(ctx, file);
-    try {
-        return await runInTenantContext(ctx, async (db) => {
-            const row = await readEditableRequest(db, ctx, requestId);
-            await assertRoom(db, ctx, requestId);
-            const record = await stored.create(db);
-            const template = await db.auditEvidenceRequestTemplate.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    requestId,
-                    fileRecordId: record.fileRecordId,
-                    addedByUserId: ctx.userId,
-                },
-                select: TEMPLATE_SELECT,
-            });
-            await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
-            return templateViewOf(template, await namesOf(db, [ctx.userId]));
+    return runWithWrittenFile(ctx, stored.write, async (db) => {
+        const row = await readEditableRequest(db, ctx, requestId);
+        await assertRoom(db, ctx, requestId);
+        const record = await stored.create(db);
+        const template = await db.auditEvidenceRequestTemplate.create({
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                fileRecordId: record.fileRecordId,
+                addedByUserId: ctx.userId,
+            },
+            select: TEMPLATE_SELECT,
         });
-    } catch (err) {
-        await discardScannedWrite(stored.write);
-        throw err;
-    }
+        await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+        return templateViewOf(template, await namesOf(db, [ctx.userId]));
+    });
 }
 
 // ─── Removing ───────────────────────────────────────────────────────
 
-/**
- * How many rows still hold a file record. Read after the record is locked
- * `FOR UPDATE`, so a copy-forward taking it `FOR SHARE` either committed its
- * holders first or finds the record DELETED.
- */
-async function holdersOf(db: PrismaTx, ctx: RequestContext, fileRecordId: string): Promise<number> {
-    const where = { tenantId: ctx.tenantId, fileRecordId };
-    const [templates, items, evidence, nis2Files, nis2Archives, reviews] = await Promise.all([
-        db.auditEvidenceRequestTemplate.count({ where }),
-        db.auditEvidenceRequestClientItem.count({ where }),
-        db.evidence.count({ where }),
-        db.nis2ExternalAssessmentFile.count({ where }),
-        db.nis2ExternalAssessmentArchive.count({ where }),
-        db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
-    ]);
-    return templates + items + evidence + nis2Files + nis2Archives + reviews;
-}
-
 /** Remove a template; its file goes too when nothing else holds it. */
 export async function removeRequestTemplate(ctx: RequestContext, requestId: string, templateId: string): Promise<void> {
     assertCanReadEvidenceRequests(ctx);
-    const dropped = await runInTenantContext(ctx, async (db) => {
+    await assertInEdition(ctx);
+    const files = await runInTenantContext(ctx, async (db) => {
         const row = await readEditableRequest(db, ctx, requestId);
         const template = await db.auditEvidenceRequestTemplate.findFirst({
             where: { id: templateId, tenantId: ctx.tenantId, requestId },
             select: { id: true, fileRecordId: true },
         });
         if (!template) throw notFound('Template not found');
-        // Lock the record before the delete, so the count below cannot race a copy-forward.
-        await db.$queryRaw`SELECT "id" FROM "FileRecord" WHERE "id" = ${template.fileRecordId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
         const removed = await db.auditEvidenceRequestTemplate.deleteMany({
             where: { id: template.id, tenantId: ctx.tenantId, requestId },
         });
@@ -290,23 +283,15 @@ export async function removeRequestTemplate(ctx: RequestContext, requestId: stri
             });
         }
         await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_REMOVED', template.id);
-        if ((await holdersOf(db, ctx, template.fileRecordId)) > 0) return null;
-        const record = await db.fileRecord.findFirst({
-            where: { id: template.fileRecordId, tenantId: ctx.tenantId, status: 'STORED' },
-            select: { id: true, pathKey: true, storageProvider: true },
+        return claimUnheldFiles(db, {
+            tenantId: ctx.tenantId,
+            fileRecordIds: [template.fileRecordId],
+            removing: { AuditEvidenceRequestTemplate: [template.id] },
+            storedOnly: true,
+            deletedByUserId: ctx.userId,
         });
-        if (!record) return null;
-        await db.fileRecord.updateMany({
-            where: { id: record.id, tenantId: ctx.tenantId },
-            data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
-        });
-        return record;
     });
-    if (dropped) {
-        const { getProviderByName } = await import('@/lib/storage/index');
-        const provider = getProviderByName((dropped.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
-        await discardScannedWrite({ pathKey: dropped.pathKey, storage: provider });
-    }
+    await releaseClaimedFiles(files);
 }
 
 // ─── Copying forward ────────────────────────────────────────────────

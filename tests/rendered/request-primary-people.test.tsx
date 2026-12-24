@@ -7,7 +7,7 @@
  *     "Make primary" is offered beside the others only where a handler is
  *     given (the firm's page, to whoever may edit), never on the client's;
  *   - the form offers each side's primary once there is a choice, sends the
- *     one chosen, and keeps the request's own when editing;
+ *     one chosen, and leaves the request's own alone when editing;
  *   - the list filters by primary owner and primary requestee.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -47,8 +47,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | nu
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
-    // The workspace's edition (4Ul offers restrictions only in an audit firm's client workspace).
-    useStoredEdition: () => undefined,
+    // An audit firm's client workspace; Inflect Compliance's form is request-edition-surfaces.test.tsx's.
+    useStoredEdition: () => 'AUDIT',
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));
@@ -142,9 +142,9 @@ describe('the form', () => {
 
     function renderEdit() {
         swr.mockImplementation((key: string | null) =>
-            key === '/audits/evidence-requests/r-1' ? { data: existing } : { data: key ? { id: 'a-1', title: 'FY2026', checklist: [] } : undefined },
+            key === '/audits/evidence-requests/r-1' ? { data: existing, mutate: jest.fn() } : { data: key ? { id: 'a-1', title: 'FY2026', checklist: [] } : undefined },
         );
-        const fetchMock: jest.Mock = jest.fn(async () => ({ ok: true, json: async () => ({ id: 'r-1', label: 'R-1' }) }));
+        const fetchMock: jest.Mock = jest.fn(async () => ({ ok: true, json: async () => existing }));
         (global as unknown as { fetch: unknown }).fetch = fetchMock;
         render(<RequestFormPage tenantSlug="acme" requestId="r-1" back="/t/acme/audits/requests/r-1" />);
         return fetchMock;
@@ -161,12 +161,10 @@ describe('the form', () => {
         // One requester: no choice to make there; two requestees: a choice.
         expect(screen.queryByTestId('evidence-request-primary-requester')).toBeNull();
         expect(screen.getByTestId('evidence-request-primary-requestee')).toBeTruthy();
+        fireEvent.change(document.getElementById('evidence-request-title')!, { target: { value: 'Leaver list 2026' } });
         await save();
-        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
-            requesteeIds: ['client-2', 'client-1'],
-            primaryRequesterId: 'auditor-1',
-            primaryRequesteeId: 'client-2',
-        });
+        // An edit sends what changed (4UH), so a primary nobody moved is not sent.
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: 'Leaver list 2026' });
     });
 
     it('sends the primary chosen in the form', async () => {

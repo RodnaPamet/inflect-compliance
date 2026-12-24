@@ -59,6 +59,11 @@ All logs produced by the structured logger include:
 | `component` | Developer | ✅ Convention |
 | `route` | ALS auto-enrich | ✅ (in request context) |
 
+A value that works as a link credential is recorded as `[token]` in `route`, in the
+span and metric `http.route`, and in URLs sent to Sentry. A new route with a
+`[token]` segment registers its parent in `CAPABILITY_PARENTS`
+(`src/lib/observability/vital-route.ts`).
+
 ### Component Convention
 
 | Value | Meaning |
@@ -107,12 +112,28 @@ key names, plus the values of an allowlist of opaque ids
 `runId`, `ruleId`), flat at the root of the line. Adding a key there is a
 decision about what reaches centralised logs.
 
-Route labels are the third case. The page-load and navigation lines and the
-web-vitals beacon carry a route label from `normalizeVitalRoute`, and the
-public paths that carry a bearer capability in the URL — `/audit/shared/<token>`,
-`/invite/<token>`, `/invite/org/<token>` — are collapsed to their templates, so a
-share or invite token is never written to a log line or a metric attribute
-(#5430).
+Route labels are the third case. A public link opens its page by its address,
+so the secret in that address is written nowhere. `CAPABILITY_PARENTS` in
+`src/lib/observability/vital-route.ts` is the one list of link paths (audit
+shares, invitations, organization invitations, bookings, quote documents and
+trust downloads, pages and APIs), and `maskCapabilitySegments` replaces the
+secret with `[token]`. Everything that records a request asks it:
+
+- the API wrapper, once, before it opens the request context, so the log line,
+  the span, the metric label and the error report share that one name;
+- the page-load and navigation lines and the web-vitals beacon, through
+  `normalizeVitalRoute`;
+- `urlRedactingSpanProcessor`, which runs before the exporter, for the spans
+  the framework and an outgoing request make;
+- the error-report hooks in `sentry.ts`;
+- the content-security-policy reports, which name the page they came from.
+
+The last three hold a whole URL, so they ask `redactUrl` (`redact-url.ts`),
+which also redacts the parameters that carry a secret.
+
+A new public link path is added to that list.
+`tests/unit/observability/link-secrets-never-recorded.test.ts` finds the public
+routes on disk and fails for one that is missing.
 
 `redactDirectoryIdentifiers` is shared with the leaver notification path deliberately. The rule
 is the same in both places, and a log is the weaker surface, not the stronger

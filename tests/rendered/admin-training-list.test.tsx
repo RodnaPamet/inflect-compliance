@@ -130,8 +130,20 @@ describe("the filters are the server's", () => {
         );
         fireEvent.click(document.querySelector('[data-filter-trigger]') as HTMLElement);
         await waitFor(() => expect(document.querySelector('#training-search input')).not.toBeNull());
-        fireEvent.change(document.querySelector('#training-search input') as HTMLInputElement, { target: { value: 'secure' } });
-        await waitFor(() => expect(lastReplacedUrl().searchParams.get('q')).toBe('secure'));
+        // The search waits 250 ms after the last key. The test moves that clock
+        // itself: against the real one, a runner that stalls for a second lets
+        // `waitFor` give up in the same turn as the search is due.
+        jest.useFakeTimers();
+        try {
+            fireEvent.change(document.querySelector('#training-search input') as HTMLInputElement, { target: { value: 'secure' } });
+            expect(routerReplace).not.toHaveBeenCalled();
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(250);
+            });
+        } finally {
+            jest.useRealTimers();
+        }
+        expect(lastReplacedUrl().searchParams.get('q')).toBe('secure');
         // Nothing filters in the browser any more: until the server answers
         // with the matching first page, the list is the page it rendered.
         expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();

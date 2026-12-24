@@ -322,6 +322,8 @@ export async function submitCrmIntake(publicId: string, body: unknown): Promise<
             });
         }
 
+        // Recorded as given. For an address somebody withdrew it is evidence only:
+        // a withdrawal outranks every grant (`consentEligibility`).
         const grants: Prisma.CrmConsentEventCreateManyInput[] = [];
         for (const key of Object.keys(submission.consents).sort()) {
             const consent = version.consents.find((c) => c.key === key);

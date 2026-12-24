@@ -2,6 +2,7 @@
  * Control Test usecases — test plan lifecycle, test run execution, evidence linking.
  */
 import { RequestContext } from '../../types';
+import { FileRepository } from '../../repositories/FileRepository';
 import { TestPlanRepository } from '../../repositories/TestPlanRepository';
 import { TestRunRepository } from '../../repositories/TestRunRepository';
 import { TestEvidenceRepository } from '../../repositories/TestEvidenceRepository';
@@ -12,6 +13,7 @@ import {
     assertCanLinkTestEvidence,
     assertCanBulkManageTestPlans,
 } from '../../policies/test.policies';
+import { canReadEvidence } from '../../policies/evidence.policies';
 import {
     emitTestPlanCreated,
     emitTestPlanUpdated,
@@ -30,7 +32,7 @@ import { withDeleted } from '@/lib/soft-delete';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { computeNextDueAt } from '../../utils/cadence';
 import { computeNextRunFromCron } from '../../jobs/control-test-scheduler';
-import { createTask } from '../task';
+import { createSourceRemediationTask } from '../task';
 import { TERMINAL_TASK_STATUSES } from '../../domain/task-status';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { assertAuditorOwnerMayChangeProcedurePlans } from '../audit-procedure-plans';
@@ -124,15 +126,21 @@ export async function getTestRun(ctx: RequestContext, runId: string) {
     return runInTenantContext(ctx, async (db) => {
         const run = await TestRunRepository.getById(db, ctx, runId);
         if (!run) throw notFound('Test run not found');
-        return run;
+        return canReadEvidence(ctx) ? run : { ...run, evidence: withoutEvidenceRecords(run.evidence) };
     });
 }
 
 export async function listRunEvidence(ctx: RequestContext, runId: string) {
     assertCanReadTests(ctx);
-    return runInTenantContext(ctx, (db) =>
+    const links = await runInTenantContext(ctx, (db) =>
         TestEvidenceRepository.listByRun(db, ctx, runId)
     );
+    return canReadEvidence(ctx) ? links : withoutEvidenceRecords(links);
+}
+
+/** A run's own attachments stay (a URL, a file, a note); the register's record is not named. */
+function withoutEvidenceRecords<T extends { evidence: unknown }>(links: T[]) {
+    return links.map((l) => ({ ...l, evidence: null }));
 }
 
 // ─── Control effectiveness ─────────────────────────────────────────
@@ -726,7 +734,7 @@ async function spawnControlGapTask(ctx: RequestContext, runId: string, spec: Gap
             hasOpenGapTask(db, ctx, spec.controlId, spec.testPlanId),
         );
         if (alreadyOpen) return;
-        await createTask(ctx, {
+        await createSourceRemediationTask(ctx, {
             title: `${spec.automated ? 'Automated test failed' : 'Test failed'}: ${spec.planName || 'Unknown plan'}`,
             type: 'CONTROL_GAP',
             description: spec.description,
@@ -865,7 +873,7 @@ export async function linkEvidenceToRun(ctx: RequestContext, runId: string, inpu
                 where: { id: input.fileId, tenantId: ctx.tenantId },
                 select: { sha256: true },
             });
-            if (!file) {
+            if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [input.fileId]))) {
                 throw badRequest('The referenced file does not exist in this tenant.');
             }
             sha256Hash = file.sha256 ?? null;
@@ -1010,6 +1018,9 @@ export async function createAutomatedTestRun(
                   })
                 : [];
             const fileById = new Map(files.map((f) => [f.id, f]));
+            if (!(await FileRepository.holdForAttach(db, ctx.tenantId, fileIds))) {
+                throw badRequest('The referenced file does not exist in this tenant.');
+            }
             for (const ev of input.evidenceLinks) {
                 let sha256Hash: string | null = null;
                 if (ev.kind === 'FILE') {

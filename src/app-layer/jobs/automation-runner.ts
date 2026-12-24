@@ -17,6 +17,10 @@
  *   6. No successful execution exists within the current frequency window
  *      (idempotency / duplicate-run protection)
  *
+ * A verified provider delivery (webhook) starts the same checks early: rules
+ * 1 to 4 decide which controls, and 5 and 6 do not apply. The check that runs
+ * is the ordinary one, so its result is the only thing a delivery can lead to.
+ *
  * ═══════════════════════════════════════════════════════════════════════
  * FREQUENCY → INTERVAL MAPPING
  * ═══════════════════════════════════════════════════════════════════════
@@ -57,6 +61,7 @@ import { isScheduledCheckProvider, parseAutomationKey } from '../integrations/ty
 import { recordCheckOutcome } from '@/lib/observability/integration-metrics';
 import type { CheckInput, CheckResult } from '../integrations/types';
 import { integrationEvidenceText } from '../integrations/evidence-text';
+import { DELIVERY_ONLY_EXECUTION, deliveryRunId } from '../integrations/execution-rows';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 
@@ -66,6 +71,8 @@ export interface AutomationRunnerOptions {
     tenantId?: string;
     now?: Date;
     dryRun?: boolean;
+    /** Checks a verified delivery starts, due or not. Needs `tenantId`. */
+    delivery?: { eventId: string; automationKeys: string[] };
 }
 
 export interface AutomationRunnerResult {
@@ -88,6 +95,22 @@ interface DueControl {
     nextDueAt: Date | null;
     name: string;
 }
+
+/** The controls automation may check: a key, and the opt-in that lets it. */
+const AUTOMATED_CONTROL: Prisma.ControlWhereInput = {
+    evidenceSource: 'INTEGRATION',
+    deletedAt: null,
+    applicability: 'APPLICABLE',
+};
+
+/** Controls read in one run, whatever started it. */
+const BATCH_SIZE = 500;
+
+/**
+ * How long a RUNNING row is taken for a check in progress. A worker that died
+ * leaves one behind for good, and that row holds no result.
+ */
+const RUNNING_ROW_LIVE_MS = 60 * 60 * 1000;
 
 // ─── Frequency → Interval Mapping ────────────────────────────────────
 
@@ -165,10 +188,8 @@ export async function findDueAutomationControls(
     tenantId?: string
 ): Promise<DueControl[]> {
     const where: Prisma.ControlWhereInput = {
+        ...AUTOMATED_CONTROL,
         automationKey: { not: null },
-        evidenceSource: 'INTEGRATION',
-        deletedAt: null,
-        applicability: 'APPLICABLE',
         frequency: { not: null, notIn: ['AD_HOC'] },
         OR: [
             { nextDueAt: { lte: now } },
@@ -194,7 +215,7 @@ export async function findDueAutomationControls(
             name: true,
         },
         orderBy: { nextDueAt: 'asc' },
-        take: 500, // bounded batch size
+        take: BATCH_SIZE,
     });
 
     // Filter: skip controls where a recent execution already exists within the window
@@ -213,8 +234,11 @@ export async function findDueAutomationControls(
                 controlId: ctrl.id,
                 tenantId: ctrl.tenantId,
                 automationKey: ctrl.automationKey,
-                status: { in: ['PASSED', 'FAILED', 'RUNNING'] },
-                executedAt: { gte: windowStart },
+                NOT: DELIVERY_ONLY_EXECUTION,
+                OR: [
+                    { status: { in: ['PASSED', 'FAILED'] }, executedAt: { gte: windowStart } },
+                    { status: 'RUNNING', executedAt: { gte: new Date(now.getTime() - RUNNING_ROW_LIVE_MS) } },
+                ],
             },
             select: { id: true },
         });
@@ -274,6 +298,37 @@ export async function findDueAutomationControls(
     return dueControls;
 }
 
+/**
+ * The controls a delivery's automation keys name, less those this delivery has
+ * already been answered for, so a retried job repeats no check. Which controls
+ * is the scheduler's own opt-in; a control with no schedule (AD_HOC) is
+ * included, because a delivery is the occasion it waits for.
+ */
+async function findControlsForDelivery(
+    tenantId: string,
+    delivery: { eventId: string; automationKeys: string[] },
+): Promise<DueControl[]> {
+    const controls = await prisma.control.findMany({
+        where: { ...AUTOMATED_CONTROL, tenantId, automationKey: { in: delivery.automationKeys } },
+        select: { id: true, automationKey: true, frequency: true, nextDueAt: true, name: true },
+        orderBy: { id: 'asc' },
+        take: BATCH_SIZE,
+    });
+    const answered = await prisma.integrationExecution.findMany({
+        where: {
+            tenantId,
+            jobRunId: deliveryRunId(delivery.eventId),
+            status: { in: ['PASSED', 'FAILED', 'NOT_APPLICABLE'] },
+        },
+        select: { controlId: true },
+        take: BATCH_SIZE,
+    });
+    const done = new Set(answered.map((row) => row.controlId));
+    return controls.flatMap((c) =>
+        c.automationKey && !done.has(c.id) ? [{ ...c, tenantId, automationKey: c.automationKey }] : [],
+    );
+}
+
 // ─── Single Control Execution ────────────────────────────────────────
 
 /**
@@ -295,7 +350,8 @@ async function decryptSecrets(tenantId: string, secretEncrypted: string | null):
 export async function executeControlAutomation(
     control: DueControl,
     jobRunId: string,
-    now: Date
+    now: Date,
+    triggeredBy: 'scheduled' | 'webhook' = 'scheduled',
 ): Promise<{ status: CheckResult['status']; executionId: string }> {
     const parsed = parseAutomationKey(control.automationKey);
     if (!parsed) {
@@ -353,7 +409,7 @@ export async function executeControlAutomation(
             automationKey: control.automationKey,
             controlId: control.id,
             status: 'RUNNING',
-            triggeredBy: 'scheduled',
+            triggeredBy,
             jobRunId,
         },
     });
@@ -373,7 +429,7 @@ export async function executeControlAutomation(
                 ...(connection.configJson as Record<string, unknown>),
                 ...secrets,
             },
-            triggeredBy: 'scheduled',
+            triggeredBy,
             jobRunId,
         };
 
@@ -406,7 +462,7 @@ export async function executeControlAutomation(
             tenantId: control.tenantId,
             controlId: control.id,
             connectionConfig: {},
-            triggeredBy: 'scheduled',
+            triggeredBy,
             jobRunId,
         },
         result
@@ -613,10 +669,14 @@ export async function runScheduledAutomations(
     return runJob('automation-runner', async () => {
         const now = options.now ?? new Date();
         const dryRun = options.dryRun ?? false;
-        const jobRunId = crypto.randomUUID();
+        const { tenantId, delivery } = options;
+        if (delivery && !tenantId) throw new Error('automation-runner: a delivery names its workspace');
+        const jobRunId = delivery ? deliveryRunId(delivery.eventId) : crypto.randomUUID();
 
-        // 1. Find due controls
-        const dueControls = await findDueAutomationControls(now, options.tenantId);
+        // 1. Find due controls, or the ones a delivery is about
+        const dueControls = delivery && tenantId
+            ? await findControlsForDelivery(tenantId, delivery)
+            : await findDueAutomationControls(now, tenantId);
 
         logger.info('Automation runner: due controls found', {
             component: 'automation-runner',
@@ -660,8 +720,10 @@ export async function runScheduledAutomations(
         // It covers every outcome, which is the point: the verdicts, the four
         // ERROR paths that write no execution row, a provider that throws, and
         // the `skipped` controls below whose provider is not registered at all.
-        // `dryRun` returns above, so a dry run stamps nothing.
-        if (dueControls.length > 0) {
+        // `dryRun` returns above, so a dry run stamps nothing. A delivery's run
+        // stamps nothing either: it is not the schedule's attempt, and one that
+        // could not read the provider must not put the scheduled check off.
+        if (dueControls.length > 0 && !delivery) {
             await prisma.control.updateMany({
                 where: { id: { in: dueControls.map((c) => c.id) } },
                 data: { automationLastAttemptAt: now },
@@ -689,7 +751,7 @@ export async function runScheduledAutomations(
             }
 
             try {
-                const result = await executeControlAutomation(control, jobRunId, now);
+                const result = await executeControlAutomation(control, jobRunId, now, delivery ? 'webhook' : 'scheduled');
                 executed++;
 
                 switch (result.status) {

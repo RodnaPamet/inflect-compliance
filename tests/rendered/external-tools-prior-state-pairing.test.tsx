@@ -137,6 +137,7 @@ function mockFetch(
 const renderPage = async () => {
     render(
         <ExternalToolsClient
+            canReadMemories={false}
             tenantSlug="acme"
             connections={[{ id: CONN, name: 'HRM', lastTestStatus: null }]}
             canReviewProposals

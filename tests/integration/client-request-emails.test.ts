@@ -12,6 +12,10 @@
  *     a re-run the same day sends nothing twice;
  *   - the switch is the caller's own, and nothing without a Client authority
  *     reads or writes it;
+ *   - the firm's daily deadline digest goes to the auditor and never to a
+ *     Client (4UH);
+ *   - nobody is reminded of a request in a completed or cancelled audit, by the
+ *     due scan, the Monday summary or the digest, in either product (4UH);
  *   - two tenants: a tenant-scoped run touches only its own tenant
  *     (`tests/guardrails/tenant-isolation-forward-lock.test.ts`).
  */
@@ -26,6 +30,8 @@ import { submitClientEvidenceRequest } from '@/app-layer/usecases/client-evidenc
 import { getClientWeeklySummary, setClientWeeklySummary } from '@/app-layer/usecases/client-weekly-summary';
 import { processEvidenceRequestDueNotifications } from '@/app-layer/jobs/evidence-request-due-notification';
 import { processClientRequestDigest } from '@/app-layer/jobs/client-request-digest';
+import { runCalendarDeadlineMonitor } from '@/app-layer/jobs/calendar-deadlines';
+import { dispatchDigest } from '@/app-layer/notifications/digest-dispatcher';
 import type { ClientLevel } from '@/lib/client/scope-rules';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -213,6 +219,77 @@ describe('the Monday summary', () => {
         }
         const r = await processClientRequestDigest(prisma, { tenantId: B, now: MONDAY, tz: 'UTC' });
         expect(r.sent).toBe(1);
+    });
+});
+
+describe("the firm's daily deadline digest", () => {
+    it('tells the auditor of a request past its date, and never the Client asked', async () => {
+        const now = new Date('2027-02-01T07:00:00Z');
+        const id = await openOne(A, 'auditor', ['client'], 'Tax returns');
+        await prisma.auditEvidenceRequest.update({ where: { id }, data: { dueDate: new Date('2027-01-22T00:00:00Z') } });
+
+        const { items } = await runCalendarDeadlineMonitor({ tenantId: A, now });
+        await dispatchDigest({ category: 'DEADLINE_DIGEST', items, now });
+
+        const [mail] = await mailTo(A, 'auditor', 'DEADLINE_DIGEST');
+        expect(mail.bodyText).toContain('Tax returns');
+        expect(await mailTo(A, 'client', 'DEADLINE_DIGEST')).toEqual([]);
+    });
+});
+
+describe('a completed or cancelled audit reminds nobody', () => {
+    // The day itself, a Monday: every one of the three would speak of the request.
+    const DUE = new Date('2027-03-15T00:00:00Z');
+    const DAY = new Date('2027-03-15T08:10:00Z');
+
+    /** Everything said about a request on its due day: bells, emails, and digest lines. */
+    async function heardOf(tenantId: string, requestId: string, title: string) {
+        await processEvidenceRequestDueNotifications(prisma, { tenantId, now: DAY, tz: 'UTC' });
+        await processClientRequestDigest(prisma, { tenantId, now: DAY, tz: 'UTC' });
+        const { items } = await runCalendarDeadlineMonitor({ tenantId, now: DAY });
+        const mail = await prisma.notificationOutbox.findMany({
+            where: { tenantId, bodyText: { contains: title } },
+            select: { type: true },
+        });
+        return {
+            // The dedupe key names the reminder; a step's bell carries its own.
+            bells: await prisma.notification.count({ where: { tenantId, dedupeKey: { contains: `EVIDENCE_REQUEST_DUE:today:${requestId}` } } }),
+            emails: mail.map((m) => m.type).sort(),
+            digestItems: items.filter((i) => i.entityId === requestId).length,
+        };
+    }
+
+    async function closeAuditOf(requestId: string, status: 'COMPLETED' | 'CANCELLED') {
+        await prisma.auditEvidenceRequest.update({ where: { id: requestId }, data: { dueDate: DUE } });
+        const { auditId } = await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { auditId: true } });
+        await prisma.audit.update({ where: { id: auditId }, data: { status } });
+    }
+
+    beforeEach(async () => {
+        // One summary and one digest a day per person: each case starts its day clean.
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, C] } } });
+    });
+
+    it.each(['COMPLETED', 'CANCELLED'] as const)('%s, in an audit firm: no bell, no due email, no summary line, no digest', async (status) => {
+        const live = await openOne(A, 'auditor', ['client'], `Live beside ${status}`);
+        await prisma.auditEvidenceRequest.update({ where: { id: live }, data: { dueDate: DUE } });
+        const closed = await openOne(A, 'auditor', ['client'], `Left open, ${status}`);
+        await closeAuditOf(closed, status);
+
+        // The same day, a request in a live audit is said by all three.
+        expect(await heardOf(A, live, `Live beside ${status}`)).toEqual({
+            bells: 2,
+            emails: ['CLIENT_REQUEST_DIGEST', 'EVIDENCE_REQUEST_DUE'],
+            digestItems: 2,
+        });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
+        expect(await heardOf(A, closed, `Left open, ${status}`)).toEqual({ bells: 0, emails: [], digestItems: 0 });
+    });
+
+    it.each(['COMPLETED', 'CANCELLED'] as const)('%s, in Inflect Compliance: no bell and no digest either', async (status) => {
+        const closed = await openOne(C, 'cAuditor', ['cAnswer'], `Compliance, ${status}`);
+        await closeAuditOf(closed, status);
+        expect(await heardOf(C, closed, `Compliance, ${status}`)).toEqual({ bells: 0, emails: [], digestItems: 0 });
     });
 });
 

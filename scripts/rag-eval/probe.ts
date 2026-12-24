@@ -53,6 +53,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { buildSearchQuery } from '@/app-layer/repositories/vector/pgvector-store';
 import type { VectorMatch, VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { knowledgeRetrievalDepth } from '@/app-layer/services/knowledge-search-revision';
+import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
 import { indexContext, readResidency, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
 import { deploymentRerankModel, getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import {
@@ -82,9 +83,21 @@ export interface ProbeOutput {
     readonly ranAt: string;
     readonly retrieverRevision: RetrieverRevision;
     readonly probeCorpus: RagProbeCorpus;
+    /** The index sources the run's corpus held (`corpusSourcesOf`): the record's `corpusSources`. */
+    readonly corpusSources: readonly KnowledgeSourceModel[];
     /** Questions whose ANN statement was planned on an HNSW index, and the rest (a B-tree and a sort: exact). */
     readonly annPlans: { readonly hnsw: number; readonly other: number };
     readonly cases: ReadonlyArray<{ readonly caseId: string; readonly retrievalProbe: RetrievalProbe }>;
+}
+
+/**
+ * The index sources the run's corpus held, in index order: the answers' tenant
+ * (where the evidence PDF is) and the probes'. What the corpus did not hold
+ * the run did not measure, whatever its searches would have admitted.
+ */
+export function corpusSourcesOf(manifest: Pick<CorpusManifest, 'answerTenant' | 'probeTenant'>): KnowledgeSourceModel[] {
+    const held = new Set<string>([...manifest.answerTenant.sources, ...manifest.probeTenant.sources].map((s) => s.sourceModel));
+    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m));
 }
 
 export class ProbeRefusal extends Error {
@@ -403,6 +416,7 @@ export async function runRetrievalProbe(opts: ProbeOptions): Promise<ProbeOutput
         ranAt: (opts.now ?? (() => new Date()))().toISOString(),
         retrieverRevision: revision,
         probeCorpus,
+        corpusSources: corpusSourcesOf(opts.manifest),
         annPlans: { hnsw: plans.filter((p) => p.hnswIndex).length, other: plans.filter((p) => !p.hnswIndex).length },
         cases: out,
     };

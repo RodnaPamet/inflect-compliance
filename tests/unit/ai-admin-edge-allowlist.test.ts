@@ -34,6 +34,7 @@ import {
     checkAdminAccess,
     isAiAdminAdminPath,
 } from '@/lib/auth/guard';
+import { layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 const mockGetToken = getToken as jest.Mock;
@@ -184,12 +185,23 @@ describe('the real middleware, for an AI_ADMIN in the URL tenant, on every admin
 });
 
 describe('admin PAGES on disk, judged by the same gate', () => {
+    // Decision 822: a role-layered module's admin section (`admin/pm…`) is its
+    // own Admins', who may hold any product role, AI_ADMIN included, so the
+    // edge leaves it to the page's module key. It is not on the allowlist.
+    const deferredToModuleKey = (url: string) => layeredModuleAdminSectionOf(url) !== null;
+
     it.each(adminPages.map((r) => [r, pageUrlOf(r)] as const))('%s', (_rel, url) => {
         const memberships = tokenFor('AI_ADMIN').memberships;
         expect({ url, verdict: checkAdminAccess(url, 'AI_ADMIN', memberships) }).toEqual({
             url,
-            verdict: insideAllowlist(url) ? 'allow' : 'deny',
+            verdict: insideAllowlist(url) || deferredToModuleKey(url) ? 'allow' : 'deny',
         });
+    });
+
+    it('the deferral reaches only the layered sections on disk', () => {
+        const deferred = adminPages.map(pageUrlOf).filter(deferredToModuleKey);
+        expect(deferred.length).toBeGreaterThan(0);
+        expect(deferred.filter((url) => !/^\/t\/acme\/admin\/pm(\/|$)/.test(url))).toEqual([]);
     });
 });
 

@@ -3,7 +3,7 @@
     "roadmap": "docs/ai-architecture/web-bot-auth.md Phase 2 (sub-phase 1.4 request half)",
     "oracle": {
         "package": "web-bot-auth",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "role": "independent verifier; devDependency only"
     },
     "wireFormat": "docs/implementation-notes/2026-11-11-web-bot-auth-decisions.md",

@@ -32,8 +32,18 @@ jest.mock('@/lib/prisma', () => ({
             update: jest.fn(),
             count: jest.fn(),
         },
+        // No invitation stands for this person: they are a member already.
+        tenantInvite: { findFirst: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn(),
     },
+}));
+
+// How far an act of this workspace reaches the person is its own rule, read
+// from several tables and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everywhere, so what these tests observe is the rule under test.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
 }));
 
 jest.mock('@/lib/audit/audit-writer', () => ({

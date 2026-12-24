@@ -9,7 +9,9 @@
  * WHO MAY READ IT (owner decision, 2026-10-21)
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * The requester reads their own; an inventory reader reads any. Existing
+ * The requester reads their own; an inventory reader reads any, without the
+ * answer where the run read a person's own data (`services/personal-run-text.ts`:
+ * `answerWithheld` says so). Existing
  * agent-run routes are gated on `['admin.view', 'admin.agent_registry_view']`,
  * which a READER or EDITOR does not hold — so under that precedent alone the
  * person who asked could not read their own answer, and the feature would be
@@ -53,6 +55,7 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { mayReadAgentInventory } from '@/lib/permissions';
+import { runsWithheldFrom } from '../services/personal-run-text';
 import { settledRunAnswerText } from './a2a-run-answer';
 import { EMPTY_TOOLSET_MESSAGE } from '@/lib/agentic/flue/empty-toolset-message';
 import type { RequestContext } from '../types';
@@ -81,6 +84,11 @@ export interface AdHocQuestionResult {
     readonly status: string;
     /** Null while the run is in flight, or when it settled without one. */
     readonly answer: string | null;
+    /**
+     * The run read a person's own data and the reader is not that person, so
+     * `answer` is null because it is kept back, not because there was none.
+     */
+    readonly answerWithheld: boolean;
     /** The model that RAN, not the one the agent declares. */
     readonly model: string | null;
     readonly costTokens: number;
@@ -161,8 +169,11 @@ export async function readAdHocQuestionResult(
         );
     }
 
+    const answerWithheld = await runInTenantContext(ctx, async (db) =>
+        (await runsWithheldFrom(db, ctx, [run.id])).has(run.id),
+    );
     const [answer, steps, decision] = await Promise.all([
-        settledRunAnswerText(ctx, run.id),
+        answerWithheld ? null : settledRunAnswerText(ctx, run.id),
         runInTenantContext(ctx, (db) =>
             db.workflowStep.findMany({
                 where: { runId: run.id, tenantId: ctx.tenantId, kind: 'TOOL_CALL' },
@@ -190,6 +201,7 @@ export async function readAdHocQuestionResult(
         runId: run.id,
         status: run.status,
         answer,
+        answerWithheld,
         model: decision?.model ?? null,
         costTokens: run.costTokens,
         catalogueWasEmpty: run.status === 'EMPTY_CATALOGUE' || run.errorMessage === EMPTY_TOOLSET_MESSAGE,

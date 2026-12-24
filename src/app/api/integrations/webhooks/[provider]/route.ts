@@ -5,24 +5,26 @@
  * Routes incoming webhooks to the correct provider handler.
  *
  * Security:
+ *   - Per-address budget (429), then the body is read under a cap (413)
  *   - Reads raw body for signature verification (not parsed JSON)
  *   - Resolves tenant from IntegrationConnection (never from caller)
- *   - Validates signature before processing
+ *   - Validates signature before anything of the delivery is stored
  *   - Returns 200 for valid events (even if processing fails) to prevent retries
  *   - Never exposes internal errors in responses
  *
  * Flow:
  *   1. Extract provider from URL params
- *   2. Read raw body and headers
- *   3. Persist raw event as IntegrationWebhookEvent (status: received)
- *   4. Resolve IntegrationConnection → tenant
- *   5. Verify signature using connection's webhook secret
- *   6. Dispatch to provider-specific handler
- *   7. Update event status (processed/ignored/error)
+ *   2. Charge the per-address budget, read the capped body and the headers
+ *   3. Verify the signature with each connection's webhook secret, which
+ *      resolves IntegrationConnection → tenant
+ *   4. Persist the event as IntegrationWebhookEvent (status: received)
+ *   5. Dispatch to provider-specific handler
+ *   6. Update event status (processed/ignored/error)
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { processIncomingWebhook } from '@/app-layer/usecases/webhook-processor';
 import { logger } from '@/lib/observability/logger';
+import { admitWebhook } from '@/lib/security/webhook-admission';
 import { jsonResponse } from '@/lib/api-response';
 
 interface RouteParams {
@@ -38,8 +40,10 @@ export async function POST(req: NextRequest, props: RouteParams): Promise<NextRe
     }
 
     try {
-        // Read raw body BEFORE parsing — needed for signature verification
-        const rawBody = await req.text();
+        // The raw body, never parsed here — needed for signature verification
+        const admission = await admitWebhook(req, 'integration-webhook');
+        if (!admission.ok) return admission.response;
+        const { rawBody } = admission;
 
         // Collect relevant headers (lowercase keys)
         const headers: Record<string, string> = {};

@@ -112,3 +112,29 @@ model TrustCenterAccessRequest {
   @@index([tenantId, documentId])
   @@schema("public")
 }
+
+/// Signed AI-agent visits to a trust center, COUNTED (web-bot-auth 3.3): one
+/// row per (tenant, UTC day, operator), never a row per visit. An operator is
+/// the origin of the key directory whose signature verified (`https://<host>`),
+/// a claim about a machine and never about a person; no address, no user agent,
+/// no key and no path is kept. A count grants nothing (D-L1-7).
+///
+/// `other` holds the visits of every operator past the day's limit of named
+/// ones (`MAX_OPERATORS_PER_DAY`, src/lib/trust-center/agent-visits.ts), so an
+/// outsider who signs from many domains adds at most one more row.
+///
+/// Written only by that module, as the table owner; `app_user` reads. Rows
+/// older than a year go with the daily `data-lifecycle` job.
+model TrustCenterAgentVisitDay {
+  tenantId       String
+  /// The UTC day the visits fell on.
+  day            DateTime @db.Date
+  operatorOrigin String
+  visits         Int      @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// The counter's identity, and the index the admin page's read uses.
+  @@id([tenantId, day, operatorOrigin])
+  @@schema("public")
+}

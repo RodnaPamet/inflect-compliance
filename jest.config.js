@@ -88,11 +88,25 @@
 // pdfkit. TEST-HARNESS break only: plain Node 24 loads pdfkit through native
 // `require(esm)`, and `pdfkit` is in `serverExternalPackages`, so production
 // requires it exactly that way.
+//
+// The upload cluster (2026-12, Islestone module A31a). `file-type` with the
+// tokenizers it reads through, and `@tus/server` with its file store and its
+// request adapter (`srvx`), are ESM only. The product loads both by a dynamic
+// import; compiled for Jest that is a `require`.
 const ESM_TRANSFORM_ALLOW_LIST =
     'jose|preact|preact-render-to-string|marked' +
     '|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities' +
     '|@tanstack/(?:react-table|table-core)' +
-    '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)';
+    '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)' +
+    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx';
+
+/**
+ * Where the `@svar-ui/*` packages are installed, for the jsdom project's
+ * mapping. Resolved by Node from a file the package does export (never spelled
+ * `<rootDir>/node_modules/…`: a worktree checkout has none of its own; see the
+ * react-grid-layout note), up from `react-gantt/dist/index.css` to the scope.
+ */
+const SVAR_SCOPE_DIR = require('node:path').resolve(require.resolve('@svar-ui/react-gantt/style.css'), '../../..');
 
 // ─── Coverage thresholds ─────────────────────────────────────────────
 //
@@ -471,6 +485,10 @@ const jsdomProject = {
         // stub keeps them decoupled. Re-evaluate when Vaul ships a
         // React 19 fix.
         '^vaul$': '<rootDir>/tests/rendered/vaul-mock.tsx',
+        // The PM timeline's chart widget (Islestone module A15): the package's
+        // `require` condition names `dist/index.cjs.js`, a file it does not
+        // ship, so its React packages map to the ES build (see SVAR_SCOPE_DIR).
+        '^@svar-ui/(react-[a-z]+)$': `${SVAR_SCOPE_DIR}/$1/dist/index.es.js`,
         // CSS and static asset stubs for jsdom.
         '\\.(css|less|scss|sass)$': '<rootDir>/tests/rendered/style-mock.ts',
         // Epic 61 — `@number-flow/react` ships a custom-element + Web
@@ -561,6 +579,8 @@ const jsdomProject = {
             // on ESM_TRANSFORM_ALLOW_LIST above for the symptom and for why
             // @tanstack/react-store and @tanstack/store are NOT listed.
             '@tanstack/(?:react-table|table-core)|' +
+            // The PM timeline's chart widget: ES builds only that load (above).
+            '@svar-ui/[^/]+|' +
             // NextAuth v5 ships as ESM. The edge/node auth split
             // makes middleware.ts directly `import NextAuth from
             // "next-auth"`, so any unit/integration test that

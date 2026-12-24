@@ -64,7 +64,7 @@ jest.mock('@/app-layer/utils/cadence', () => ({
 }));
 
 jest.mock('@/app-layer/usecases/task', () => ({
-    createTask: jest.fn().mockResolvedValue({ id: 'task-1' }),
+    createSourceRemediationTask: jest.fn().mockResolvedValue({ id: 'task-1' }),
 }));
 
 jest.mock('@/app-layer/events/test.events', () => ({
@@ -97,7 +97,7 @@ import { TestPlanRepository } from '@/app-layer/repositories/TestPlanRepository'
 import { TestRunRepository } from '@/app-layer/repositories/TestRunRepository';
 import { TestEvidenceRepository } from '@/app-layer/repositories/TestEvidenceRepository';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { createTask } from '@/app-layer/usecases/task';
+import { createSourceRemediationTask } from '@/app-layer/usecases/task';
 import {
     emitTestRunCompleted,
     emitTestRunFailed,
@@ -115,7 +115,7 @@ const mockRunGetById = TestRunRepository.getById as jest.MockedFunction<typeof T
 const mockRunComplete = TestRunRepository.complete as jest.MockedFunction<typeof TestRunRepository.complete>;
 const mockEvidenceLink = TestEvidenceRepository.link as jest.MockedFunction<typeof TestEvidenceRepository.link>;
 const mockSanitize = sanitizePlainText as jest.MockedFunction<typeof sanitizePlainText>;
-const mockCreateTask = createTask as jest.MockedFunction<typeof createTask>;
+const mockCreateTask = createSourceRemediationTask as jest.MockedFunction<typeof createSourceRemediationTask>;
 const mockEmitRunCompleted = emitTestRunCompleted as jest.MockedFunction<typeof emitTestRunCompleted>;
 const mockEmitRunFailed = emitTestRunFailed as jest.MockedFunction<typeof emitTestRunFailed>;
 const mockEmitPlanStatusChanged = emitTestPlanStatusChanged as jest.MockedFunction<typeof emitTestPlanStatusChanged>;

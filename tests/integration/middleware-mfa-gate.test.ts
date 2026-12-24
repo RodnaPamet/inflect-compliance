@@ -124,6 +124,47 @@ describe('MFA gate — class 1b: an admin page the edge role check refuses', () 
     });
 });
 
+// ── Class 1c — a path whose last segment ends like a file ────────────
+
+describe('MFA gate — class 1c: a path ending in a file extension', () => {
+    it.each([
+        '/api/t/acme/processes/p1/snapshots/3.json',
+        '/api/t/acme/risks/a.png',
+        '/api/evidence/ev-1.css',
+        '/api/org/acme.js',
+    ])('holds the API path %s like any other', async (path) => {
+        const res = await middleware(req('GET', path), {} as any);
+        expect(res.status).toBe(403);
+        await expect(res.json()).resolves.toEqual({ error: 'MFA verification required' });
+    });
+
+    it.each(['/t/acme/risks/a.json', '/org/acme/clients.svg', '/account/security.png'])(
+        'sends the page path %s to the challenge',
+        async (path) => {
+            const res = await middleware(req('GET', path), {} as any);
+            expect(res.status).toBe(307);
+            expect(new URL(res.headers.get('location')!).pathname).toBe('/t/primary/auth/mfa');
+        },
+    );
+
+    it('refuses such a path without a session, as every other path', async () => {
+        mockGetToken.mockResolvedValue(null);
+        const api = await middleware(req('GET', '/api/t/acme/risks/a.png'), {} as any);
+        expect(api.status).toBe(401);
+        const page = await middleware(req('GET', '/t/acme/risks/a.json'), {} as any);
+        expect(new URL(page.headers.get('location')!).pathname).toBe('/login');
+    });
+
+    it.each(['/logo.png', '/icon.svg', '/openapi.json', '/swagger-ui/swagger-ui.css'])(
+        'still serves the static file %s to anybody',
+        async (path) => {
+            const res = await middleware(req('GET', path), {} as any);
+            expect(res.status).toBe(200);
+            expect(mockGetToken).not.toHaveBeenCalled();
+        },
+    );
+});
+
 // ── Class 2 — flat authenticated paths (the bug) ─────────────────────
 
 describe('MFA gate — class 2: flat authenticated API paths', () => {

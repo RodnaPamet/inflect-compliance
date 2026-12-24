@@ -127,7 +127,12 @@ export default function NotificationsPage() {
                 ) : optimisticList.length === 0 ? (
                     <div className={cn(cardVariants({ density: 'spacious' }), 'text-center text-content-subtle')}>{t('noNotifications')}</div>
                 ) : (
-                    optimisticList.map(n => (
+                    optimisticList.map(n => {
+                        // Resolved the way the bell resolves it, so an old link
+                        // without the workspace prefix opens in this workspace,
+                        // and a link that may not be followed is not offered.
+                        const href = resolveNotificationHref(n.linkUrl, tenantSlug);
+                        return (
                         <div key={n.id} data-testid={`inbox-notification-${n.id}`} className={cn(cardVariants({ density: 'compact' }), 'flex flex-wrap items-start gap-compact', !n.read ? 'border-l-2 border-[var(--brand-default)]' : 'opacity-60')}>
                             <span className="text-lg"><AppIcon name={n.type === 'EVIDENCE' ? 'evidence' : n.type === 'FINDING' ? 'bug' : 'bell'} size={18} /></span>
                             {/* The text keeps at least 12rem; on a phone the actions wrap below it. */}
@@ -137,16 +142,14 @@ export default function NotificationsPage() {
                                 <p className="text-xs text-content-subtle mt-1">{formatDateTime(n.createdAt)}</p>
                             </div>
                             <div className="ml-auto flex items-center gap-compact" data-testid={`inbox-notification-actions-${n.id}`}>
-                            {n.linkUrl && (
-                                // Resolved the way the bell resolves it, so an
-                                // old link without the workspace prefix opens in
-                                // this workspace. Opening it marks it read, as a
-                                // click in the bell does.
+                            {href && (
+                                // Opening it marks it read, as a click in the
+                                // bell does.
                                 // A stand-alone link, so it takes the touch
                                 // square: as tall as its 12px text it was
                                 // under 24px on a phone (#5924).
                                 <TextLink
-                                    href={resolveNotificationHref(n.linkUrl, tenantSlug)}
+                                    href={href}
                                     onClick={() => { if (!n.read) void markRead(n.id); }}
                                     tone="link"
                                     className="text-xs font-medium"
@@ -158,7 +161,8 @@ export default function NotificationsPage() {
                             {!n.read && <Button variant="ghost" size="sm" className="text-xs" onClick={() => markRead(n.id)}>{t('markRead')}</Button>}
                             </div>
                         </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
         </div>

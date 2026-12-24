@@ -46,7 +46,7 @@ describe('the evidence-requests-opened email', () => {
 
     it('is written in Bulgarian for a Bulgarian workspace', async () => {
         const mail = buildEvidenceRequestsOpenedEmail(payload, await emailWording('bg'));
-        expect(mail.subject).toBe('2 искания за доказателства за Q4 access audit');
-        expect(mail.bodyText).toContain('Boris поиска от вас доказателства за Q4 access audit:');
+        expect(mail.subject).toBe('2 заявки за доказателства по Q4 access audit');
+        expect(mail.bodyText).toContain('Boris поиска от вас доказателства по Q4 access audit:');
     });
 });

@@ -33,7 +33,15 @@
  * `sonner` names the close button "Close toast" and the region
  * "Notifications" in English unless told otherwise; both come from the
  * catalog (#5828).
+ *
+ * ═══ THE PRODUCT'S TEXT COLOURS ═══
+ *
+ * On its light tints `sonner`'s own text is under the 4.5:1 that WCAG 2.2 AA
+ * asks (an error 4.36, a success 4.29, an information 4.35, a warning 3.07).
+ * The tints stay; the words take the product's status colours, which are made
+ * for a tint in each theme.
  */
+import type { CSSProperties } from 'react';
 import { useTranslations } from 'next-intl';
 import { Toaster } from 'sonner';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
@@ -43,6 +51,14 @@ import { useTheme } from './ThemeProvider';
 
 /** Tailwind's `md`. Below it the shell is the phone layout. */
 const MD_BREAKPOINT_PX = 768;
+
+/** The names are `sonner`'s, read by its `richColors` styles; the values are tokens (src/styles/tokens.css). */
+const TEXT_COLOURS = {
+    '--success-text': 'var(--content-success)',
+    '--info-text': 'var(--content-info)',
+    '--warning-text': 'var(--content-warning)',
+    '--error-text': 'var(--content-error)',
+} as CSSProperties;
 
 export function AppToaster() {
     const t = useTranslations('toaster');
@@ -56,6 +72,7 @@ export function AppToaster() {
             position={phone ? 'bottom-center' : 'top-right'}
             mobileOffset={{ bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }}
             richColors
+            style={TEXT_COLOURS}
             closeButton
             duration={3000}
             containerAriaLabel={t('region')}

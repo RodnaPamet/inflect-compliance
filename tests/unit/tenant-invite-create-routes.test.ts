@@ -77,7 +77,6 @@ beforeEach(() => {
             id: 'inv-1',
             email: 'new.person@example.com',
             role: 'EDITOR',
-            token: 'tok-abc',
             expiresAt: new Date(Date.now() + 7 * 86_400_000),
             createdAt: new Date(),
         },

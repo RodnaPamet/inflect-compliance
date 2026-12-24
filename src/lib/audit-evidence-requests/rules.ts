@@ -79,10 +79,30 @@ export function isRequestee(viewer: EvidenceRequestViewer, r: Pick<EvidenceReque
     return r.requesteeIds.includes(viewer.userId) && viewer.appPermissions?.evidence?.upload === true;
 }
 
-/** A draft is seen only by fieldwork holders; every other status by every audit reader. */
-export function maySeeEvidenceRequest(viewer: EvidenceRequestViewer, status: EvidenceRequestStatus): boolean {
+/** What decides whether a request was ever sent. */
+export interface SentFacts {
+    status: EvidenceRequestStatus | string;
+    openedAt: Date | string | null;
+}
+
+/**
+ * A request nobody was ever asked: a draft, or a draft that was cancelled.
+ * Cancelling a draft does not publish it (4UH): it stays the auditors' working
+ * copy, seen by whom a draft is seen and announced to nobody.
+ */
+export function neverSent(r: SentFacts): boolean {
+    return r.status === 'DRAFT' || (r.status === 'CANCELLED' && r.openedAt === null);
+}
+
+/** `neverSent` as a Prisma where, for the reads that leave such requests out: `NOT: NEVER_SENT_WHERE`. */
+export const NEVER_SENT_WHERE = {
+    OR: [{ status: 'DRAFT' as const }, { status: 'CANCELLED' as const, openedAt: null }],
+};
+
+/** A request never sent is seen only by fieldwork holders; every other one by every audit reader. */
+export function maySeeEvidenceRequest(viewer: EvidenceRequestViewer, r: SentFacts): boolean {
     if (viewer.appPermissions?.audits?.view !== true) return false;
-    return status !== 'DRAFT' || mayDoAuditFieldwork(viewer);
+    return !neverSent(r) || mayDoAuditFieldwork(viewer);
 }
 
 export type EvidenceRequestRefusal =

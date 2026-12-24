@@ -129,6 +129,13 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // reported them (the sender's keyed hash is the same address), and the
     // synthetic mailbox's. Listed voluntarily: none is named like an address.
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
+    // Islestone module A9b — a PM public form's requester, as they gave
+    // themselves: the name, the address and the address's keyed hash.
+    IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
+    // A9c: a blocked sender and an inbound email's sender, each only the
+    // address's keyed hash.
+    IntakeBlockedSender: ['addressHash'],
+    IntakeInboundEmail: ['senderAddressHash'],
     CrmChannelFixtureMessage: ['fixtureSender', 'fixtureRecipients'],
     // P08.2 — the address a reply is sent to, taken from the conversation's
     // latest inbound message, and its keyed hash (the same address).
@@ -257,9 +264,31 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Project.name': "A PM module project's name.",
     'WorkItemType.name': "A PM module work item type's name.",
     'Label.name': "A PM module label's name.",
+    'CustomField.name': "A PM module project's custom field's name.",
+    'CustomFieldOption.name': "A PM module custom field option's name.",
+    'SavedView.name': "A PM module saved view's name, chosen by the person who saved it.",
+    'Dashboard.name': "A PM module dashboard's name, chosen by the person who saved it.",
+    'Cycle.name': "A PM module cycle's optional name.",
+    'Milestone.name': "A PM module project milestone's name.",
+    'PageVersion.name': "The name a person gave a saved version of a PM module page.",
+    'WorkItemTemplate.name': "A PM module project item template's name.",
+    'WorkItemReviewStep.name': "A PM module work item's review step's name (A13a).",
+    'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
+    'IntakeForm.name': "A PM module project intake form's name.",
+    'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
+    'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
+    'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
+    'Initiative.name': "A PM module initiative's name.",
+    'ProjectTemplate.name': "A PM module project template's name.",
+    'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
+    'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
+    'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
+    'PageSearchVector.configName': "The name of the text-search configuration a PM module page's vector was computed with (A11d).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
+    'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
+    'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',

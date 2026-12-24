@@ -17,6 +17,8 @@ import { Prisma } from '@prisma/client';
 import { uploadEvidenceFile } from '../../../usecases/evidence';
 import { assertMayChangeEvidenceControlLinks } from '../../../usecases/evidence-control-links';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import { getSharePointClient } from './service';
 import { encodeRemoteId } from './client';
 import type { SharePointClient } from './client';
@@ -212,7 +214,7 @@ async function downloadAndStore(
     const item = await client.getItem(sel.driveId, sel.itemId);
     const name = sel.name ?? item.name ?? 'sharepoint-file';
     const mimeType = item.file?.mimeType ?? 'application/octet-stream';
-    const ab = await client.downloadItemContent(sel.driveId, sel.itemId);
+    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, FILE_MAX_SIZE_BYTES);
     const file = new File([ab], name, { type: mimeType });
 
     const evidence = await uploadEvidenceFile(ctx, file, {
@@ -385,6 +387,8 @@ export async function importSharePointItems(
     if (input.items.length > SP_IMPORT_MAX_ITEMS) {
         throw new Error(`Too many items — import at most ${SP_IMPORT_MAX_ITEMS} at a time`);
     }
+    // The route is a shared one; the evidence it writes is not every workspace's.
+    await assertHoldsRecordKind(ctx, 'EVIDENCE');
     // A chosen control links every imported record to it, which takes the
     // control side's rule as well (#4326). `uploadEvidenceFile` asks it per
     // file; asking it once here refuses the whole import before anything is

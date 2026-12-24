@@ -12,7 +12,8 @@
  *   │ Asked of     │ │                                            │
  *   └──────────────┘ └────────────────────────────────────────────┘
  *
- * On a phone the facts stack above. The page header (status, title, the next
+ * On a phone the facts stack above, and tabs that do not fit scroll sideways
+ * under a cue. The page header (status, title, the next
  * step) stays the page's own, through `EntityDetailLayout`. A tab can be named
  * in the address (`?tab=discussion`), so a link to a comment can open the
  * discussion; the page keeps the choice in state from there on.
@@ -24,6 +25,7 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevronDown } from 'lucide-react';
 
+import { ScrollCueStrip } from '@/components/ui/scroll-cue-strip';
 import { TabSelect } from '@/components/ui/tab-select';
 import { Heading } from '@/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -62,6 +64,8 @@ export function RequestPageBody({
     description,
     besideDescription,
     tabs,
+    tab,
+    onTabChange,
 }: {
     /** `evidence-request` or `client-request`: every id below starts with it. */
     idPrefix: string;
@@ -74,12 +78,20 @@ export function RequestPageBody({
     /** Beside the description on a wide screen, under it otherwise: the firm's notes (4Ue). */
     besideDescription?: ReactNode;
     tabs: RequestTab[];
+    /** The chosen tab, for a page that opens one itself; absent, the choice stays here. */
+    tab?: RequestTabKey;
+    onTabChange?: (tab: RequestTabKey) => void;
 }) {
     const t = useTranslations('requestPage');
     const params = useSearchParams();
-    const [active, setActive] = useState<RequestTabKey>(() => initialRequestTab(params?.get('tab') ?? null, tabs));
+    const [chosen, setChosen] = useState<RequestTabKey>(() => initialRequestTab(params?.get('tab') ?? null, tabs));
+    const active = tab ?? chosen;
+    const setActive = (next: RequestTabKey) => {
+        setChosen(next);
+        onTabChange?.(next);
+    };
     const [descriptionOpen, setDescriptionOpen] = useState(true);
-    const current = tabs.find((tab) => tab.key === active) ?? tabs[0];
+    const current = tabs.find((candidate) => candidate.key === active) ?? tabs[0];
 
     return (
         <div className="grid grid-cols-1 gap-section md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]" data-testid={`${idPrefix}-detail`}>
@@ -91,7 +103,8 @@ export function RequestPageBody({
                     {facts.map((f) => (
                         <div key={f.key} className="space-y-tight">
                             <dt className="text-xs font-medium uppercase tracking-wide text-content-subtle">{f.label}</dt>
-                            <dd className="text-content-default wrap-anywhere" id={`${idPrefix}-${f.key}`}>
+                            {/* `-fact-`: a fact's own control is often named for it (its people, its tags). */}
+                            <dd className="text-content-default wrap-anywhere" id={`${idPrefix}-fact-${f.key}`}>
                                 {f.value}
                             </dd>
                         </div>
@@ -110,7 +123,7 @@ export function RequestPageBody({
                                 aria-expanded={descriptionOpen}
                                 aria-controls={`${idPrefix}-description`}
                                 onClick={() => setDescriptionOpen((v) => !v)}
-                                className="flex items-center gap-compact rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-6 items-center gap-compact rounded-sm text-left pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <ChevronDown
                                     aria-hidden
@@ -129,22 +142,27 @@ export function RequestPageBody({
                 </div>
 
                 <div className="space-y-default">
-                    <TabSelect<RequestTabKey>
-                        ariaLabel={t('tabsAria')}
-                        idPrefix={`${idPrefix}-tab-`}
-                        selected={active}
-                        onSelect={setActive}
-                        options={tabs.map((tab) => ({
-                            id: tab.key,
-                            label: tab.label,
-                            badge:
-                                tab.count !== undefined ? (
-                                    <span className="ml-tight rounded-full bg-bg-muted px-tight text-xs tabular-nums text-content-muted">
-                                        {tab.count}
-                                    </span>
-                                ) : undefined,
-                        }))}
-                    />
+                    {/* The scroller is only that: the tablist inside keeps its role and its arrow keys. */}
+                    {/* `p-1` is the room the tab's focus ring needs inside a scroller; the margins put the tabs back in line. */}
+                    <ScrollCueStrip role="presentation" activeKey={active} listClassName="p-1" className="-mx-1 -mt-1">
+                        <TabSelect<RequestTabKey>
+                            ariaLabel={t('tabsAria')}
+                            className="shrink-0 whitespace-nowrap"
+                            idPrefix={`${idPrefix}-tab-`}
+                            selected={active}
+                            onSelect={setActive}
+                            options={tabs.map((option) => ({
+                                id: option.key,
+                                label: option.label,
+                                badge:
+                                    option.count !== undefined ? (
+                                        <span className="ml-tight rounded-full bg-bg-muted px-tight text-xs tabular-nums text-content-muted">
+                                            {option.count}
+                                        </span>
+                                    ) : undefined,
+                            }))}
+                        />
+                    </ScrollCueStrip>
                     <div role="tabpanel" aria-labelledby={`${idPrefix}-tab-${current?.key}`} id={`${idPrefix}-panel`}>
                         {current?.content}
                     </div>

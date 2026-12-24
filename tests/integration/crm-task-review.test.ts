@@ -31,6 +31,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { nextSofiaClockChangePair } from '../helpers/sofia-clock-change';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
@@ -585,34 +586,35 @@ describe('a private task reassigned and its first owner revoked while delivery i
 
 describe('both Sofia daylight-saving days, through the real command', () => {
     it('an all-day deadline is reminded at 09:00 local on the day either side of each change, and is due at that local day’s end', async () => {
+        const change = nextSofiaClockChangePair();
         const sellerB = await ctxOf('sellerB');
         const account = (await createCrmAccount(sellerB, { name: 'Avocet Mills' })).id;
-        const spring = (await createCrmTask(sellerB, { accountId: account, title: 'Spring visit', deadline: { kind: 'DATE', on: '2027-03-27' } })).task;
-        const autumn = (await createCrmTask(sellerB, { accountId: account, title: 'Autumn visit', deadline: { kind: 'DATE', on: '2027-10-30' } })).task;
+        const spring = (await createCrmTask(sellerB, { accountId: account, title: 'Spring visit', deadline: { kind: 'DATE', on: change.spring(-1) } })).task;
+        const autumn = (await createCrmTask(sellerB, { accountId: account, title: 'Autumn visit', deadline: { kind: 'DATE', on: change.autumn(-1) } })).task;
         // The day before each change: winter time (UTC+2) in March, summer time (UTC+3) in October.
-        expect((await remindersOf(spring.id))[0].fireAt.toISOString()).toBe('2027-03-27T07:00:00.000Z');
-        expect((await remindersOf(autumn.id))[0].fireAt.toISOString()).toBe('2027-10-30T06:00:00.000Z');
+        expect((await remindersOf(spring.id))[0].fireAt.toISOString()).toBe(`${change.spring(-1)}T07:00:00.000Z`);
+        expect((await remindersOf(autumn.id))[0].fireAt.toISOString()).toBe(`${change.autumn(-1)}T06:00:00.000Z`);
 
         // Moved onto the change day itself, the plan follows the wall clock, not a 24-hour shift.
-        const springMoved = await rescheduleCrmTask(sellerB, spring.id, { expectedVersion: spring.version, deadline: { kind: 'DATE', on: '2027-03-28' } });
-        const autumnMoved = await rescheduleCrmTask(sellerB, autumn.id, { expectedVersion: autumn.version, deadline: { kind: 'DATE', on: '2027-10-31' } });
+        const springMoved = await rescheduleCrmTask(sellerB, spring.id, { expectedVersion: spring.version, deadline: { kind: 'DATE', on: change.spring(0) } });
+        const autumnMoved = await rescheduleCrmTask(sellerB, autumn.id, { expectedVersion: autumn.version, deadline: { kind: 'DATE', on: change.autumn(0) } });
         const springRow = (await remindersOf(spring.id)).find((r) => r.dueVersion === springMoved.task.dueVersion)!;
         const autumnRow = (await remindersOf(autumn.id)).find((r) => r.dueVersion === autumnMoved.task.dueVersion)!;
-        expect(springRow.fireAt.toISOString()).toBe('2027-03-28T06:00:00.000Z');
-        expect(autumnRow.fireAt.toISOString()).toBe('2027-10-31T07:00:00.000Z');
-        expect(sofiaClock(springRow.fireAt)).toBe('2027-03-28 09:00');
-        expect(sofiaClock(autumnRow.fireAt)).toBe('2027-10-31 09:00');
+        expect(springRow.fireAt.toISOString()).toBe(`${change.spring(0)}T06:00:00.000Z`);
+        expect(autumnRow.fireAt.toISOString()).toBe(`${change.autumn(0)}T07:00:00.000Z`);
+        expect(sofiaClock(springRow.fireAt)).toBe(`${change.spring(0)} 09:00`);
+        expect(sofiaClock(autumnRow.fireAt)).toBe(`${change.autumn(0)} 09:00`);
         // Due at the last instant of the local day: 23:59:59.999 summer time, then winter time.
         const stored = await prisma.task.findMany({ where: { id: { in: [spring.id, autumn.id] } }, select: { id: true, dueAt: true } });
         const dueAt = new Map(stored.map((t) => [t.id, t.dueAt?.toISOString()]));
-        expect(dueAt.get(spring.id)).toBe('2027-03-28T20:59:59.999Z');
-        expect(dueAt.get(autumn.id)).toBe('2027-10-31T21:59:59.999Z');
+        expect(dueAt.get(spring.id)).toBe(`${change.spring(0)}T20:59:59.999Z`);
+        expect(dueAt.get(autumn.id)).toBe(`${change.autumn(0)}T21:59:59.999Z`);
 
         // A timed deadline inside the skipped hour and inside the repeated hour: an hour before, in absolute time.
-        const gap = (await createCrmTask(sellerB, { accountId: account, title: 'In the skipped hour', deadline: { kind: 'TIME', at: '2027-03-28T01:30:00.000Z', timeZone: SOFIA } })).task;
-        const twice = (await createCrmTask(sellerB, { accountId: account, title: 'In the repeated hour', deadline: { kind: 'TIME', at: '2027-10-31T00:30:00.000Z', timeZone: SOFIA } })).task;
-        expect((await remindersOf(gap.id))[0].fireAt.toISOString()).toBe('2027-03-28T00:30:00.000Z');
-        expect((await remindersOf(twice.id))[0].fireAt.toISOString()).toBe('2027-10-30T23:30:00.000Z');
+        const gap = (await createCrmTask(sellerB, { accountId: account, title: 'In the skipped hour', deadline: { kind: 'TIME', at: `${change.spring(0)}T01:30:00.000Z`, timeZone: SOFIA } })).task;
+        const twice = (await createCrmTask(sellerB, { accountId: account, title: 'In the repeated hour', deadline: { kind: 'TIME', at: `${change.autumn(0)}T00:30:00.000Z`, timeZone: SOFIA } })).task;
+        expect((await remindersOf(gap.id))[0].fireAt.toISOString()).toBe(`${change.spring(0)}T00:30:00.000Z`);
+        expect((await remindersOf(twice.id))[0].fireAt.toISOString()).toBe(`${change.autumn(-1)}T23:30:00.000Z`);
 
         // The pass sends each at its own minute and not a minute before.
         const sentFor = async (now: string) => {
@@ -622,14 +624,14 @@ describe('both Sofia daylight-saving days, through the real command', () => {
                 .filter((id) => [spring.id, autumn.id, gap.id, twice.id].includes(id))
                 .sort();
         };
-        expect(await sentFor('2027-03-28T00:29:30.000Z')).toEqual([]);
-        expect(await sentFor('2027-03-28T00:30:30.000Z')).toEqual([gap.id]);
-        expect(await sentFor('2027-03-28T05:59:30.000Z')).toEqual([gap.id]);
-        expect(await sentFor('2027-03-28T06:00:30.000Z')).toEqual([gap.id, spring.id].sort());
-        expect(await sentFor('2027-10-30T23:29:30.000Z')).toEqual([gap.id, spring.id].sort());
-        expect(await sentFor('2027-10-30T23:30:30.000Z')).toEqual([gap.id, spring.id, twice.id].sort());
-        expect(await sentFor('2027-10-31T06:59:30.000Z')).toEqual([gap.id, spring.id, twice.id].sort());
-        expect(await sentFor('2027-10-31T07:00:30.000Z')).toEqual([autumn.id, gap.id, spring.id, twice.id].sort());
+        expect(await sentFor(`${change.spring(0)}T00:29:30.000Z`)).toEqual([]);
+        expect(await sentFor(`${change.spring(0)}T00:30:30.000Z`)).toEqual([gap.id]);
+        expect(await sentFor(`${change.spring(0)}T05:59:30.000Z`)).toEqual([gap.id]);
+        expect(await sentFor(`${change.spring(0)}T06:00:30.000Z`)).toEqual([gap.id, spring.id].sort());
+        expect(await sentFor(`${change.autumn(-1)}T23:29:30.000Z`)).toEqual([gap.id, spring.id].sort());
+        expect(await sentFor(`${change.autumn(-1)}T23:30:30.000Z`)).toEqual([gap.id, spring.id, twice.id].sort());
+        expect(await sentFor(`${change.autumn(0)}T06:59:30.000Z`)).toEqual([gap.id, spring.id, twice.id].sort());
+        expect(await sentFor(`${change.autumn(0)}T07:00:30.000Z`)).toEqual([autumn.id, gap.id, spring.id, twice.id].sort());
         await settle('sellerB', [spring.id, autumn.id, gap.id, twice.id]);
     });
 });

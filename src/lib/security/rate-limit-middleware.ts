@@ -30,6 +30,7 @@ import {
     type RateLimitConfig,
     type RateLimitResult,
 } from './rate-limit';
+import { buildRateLimitKey, isRateLimitBypassed } from './rate-limit-key';
 import { logger } from '@/lib/observability/logger';
 
 // ─── Types ───────────────────────────────────────────────────────────
@@ -103,27 +104,6 @@ export function getClientIp(req: NextRequest | Request): string {
     if (typeof maybeReq.ip === 'string' && maybeReq.ip) return maybeReq.ip;
 
     return 'unknown';
-}
-
-// ─── Key builder ─────────────────────────────────────────────────────
-
-/**
- * Build the canonical rate-limit key.
- *
- *   <scope>:ip:<ip>:u:<userId>   → authenticated
- *   <scope>:ip:<ip>:anon         → unauthenticated
- *
- * Keeping the scope first makes grep/log-filtering easy; keeping the
- * IP before userId means a run of auth failures from a single IP
- * (spraying usernames) clusters under one IP prefix.
- */
-export function buildRateLimitKey(
-    scope: string,
-    ip: string,
-    userId?: string | null,
-): string {
-    const actor = userId ? `u:${userId}` : 'anon';
-    return `${scope}:ip:${ip}:${actor}`;
 }
 
 // ─── Response shape ──────────────────────────────────────────────────
@@ -347,46 +327,12 @@ export function withRateLimit<Args extends unknown[]>(
     };
 }
 
-// ─── Bypass predicate ────────────────────────────────────────────────
-
-/**
- * True when the current process should skip rate limiting.
- *
- *   - `RATE_LIMIT_ENABLED=0` — explicit operator override for the
- *     whole process.
- *   - `AUTH_TEST_MODE=1` — Playwright / e2e webserver runs with this
- *     set. Next.js dev mode reasserts `NODE_ENV=development` at
- *     startup even when we launched it with `NODE_ENV=test`, so we
- *     can't rely on NODE_ENV alone for the e2e-server bypass.
- *   - `NEXT_TEST_MODE=1` — same shape, belt-and-braces.
- *   - `NODE_ENV=test` AND not explicitly opted-in (`RATE_LIMIT_ENABLED=1`)
- *     — Jest suites hit mutation endpoints in tight loops; a specific
- *     test can opt back in per-process to exercise the limiter itself
- *     (Epic A.2/A.3 suites do this).
- *
- * Read via `process.env` directly (not through `src/env.ts`) so tests
- * can flip the toggle mid-process via env mutation. The validated `env`
- * snapshot is captured at first import and wouldn't pick up per-test
- * flips.
- */
-export function isRateLimitBypassed(): boolean {
-    if (process.env.RATE_LIMIT_ENABLED === '0') return true;
-    if (process.env.AUTH_TEST_MODE === '1') return true;
-    if (process.env.NEXT_TEST_MODE === '1') return true;
-    if (
-        process.env.NODE_ENV === 'test' &&
-        process.env.RATE_LIMIT_ENABLED !== '1'
-    ) {
-        return true;
-    }
-    return false;
-}
-
 // ─── Re-exports ──────────────────────────────────────────────────────
 //
 // Convenience re-exports so callers can import everything they need
 // from this one module.
 
+export { buildRateLimitKey, isRateLimitBypassed };
 export {
     checkRateLimit,
     resetRateLimit,
@@ -408,5 +354,6 @@ export {
     AGENT_QUESTION_LIMIT,
     MCP_PER_KEY_LIMIT,
     MCP_IP_CEILING_LIMIT,
+    WEBHOOK_INBOUND_LIMIT,
 } from './rate-limit';
 export type { RateLimitConfig, RateLimitResult } from './rate-limit';

@@ -25,6 +25,9 @@
  * and so can make two different strings present identically — to a scanner looking
  * for a keyword, and to a person deciding whether two accounts are one human.
  *
+ * That is the set for text somebody keeps. The guard reads more than that out of
+ * a text, for matching only: `hiddenTextReadings`, below.
+ *
  * Built through the `RegExp` constructor from `\u` escapes so this source file
  * carries no invisible characters of its own. That is not fastidiousness: a literal
  * U+2028 inside a regex literal is a line terminator and makes the literal
@@ -32,7 +35,7 @@
  * to review in a diff.
  */
 
-/** The invisible characters both callers remove. Global; callers own `lastIndex`. */
+/** What text that is KEPT may lose: nothing here belongs to an emoji. Global; callers own `lastIndex`. */
 const INVISIBLE_RE = new RegExp('[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]', 'g');
 
 /**
@@ -48,6 +51,80 @@ export function hasInvisible(input: string): boolean {
     // A fresh regex: the shared one is global, and `test` on a global regex
     // advances `lastIndex`, so consecutive calls on the same input disagree.
     return new RegExp('[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]').test(input);
+}
+
+/**
+ * ‾‾‾ READING HIDDEN TEXT, FOR A SCAN ONLY ‾‾‾
+ *
+ * What follows is wider than the strip above, and its result is text to MATCH
+ * AGAINST: never store it, show it or key on it. The wider set holds the
+ * variation selectors and tag characters that real emoji are made of, so taking
+ * it out of stored text would damage what people wrote.
+ */
+
+/**
+ * U+E0001. In a reading it stands beside every run of tag characters, for a
+ * rule to find. It is a tag character itself, so a text that already carries
+ * one is marked by it, and reading a reading changes nothing.
+ */
+export const HIDDEN_TEXT_MARKER = '\u{E0001}';
+
+/**
+ * Everything that draws nothing: Unicode's own list (variation selectors,
+ * joiners, invisible operators, fillers, tag characters) and the control
+ * characters that are not white space.
+ */
+const DRAWS_NOTHING = '[\\p{Default_Ignorable_Code_Point}\\x00-\\x08\\x0E-\\x1F\\x7F-\\x9F]+';
+const DRAWS_NOTHING_RUN = new RegExp(DRAWS_NOTHING, 'gu');
+/** Between two word characters, taking one out would join two words into one. */
+const JOINS_TWO_WORDS = new RegExp(`\\w${DRAWS_NOTHING}\\w`, 'u');
+/** Soft hyphen, zero-width space, joiners, U+FEFF: at home inside a word, so never a gap. */
+const WITHIN_A_WORD = new RegExp('[\\u00AD\\u200B-\\u200D\\u2060\\uFEFF]', 'g');
+
+/** Take out what draws nothing, except the marker. */
+function withoutHidden(text: string, gap: '' | ' '): string {
+    return text.replace(DRAWS_NOTHING_RUN, (run) => (run.includes(HIDDEN_TEXT_MARKER) ? HIDDEN_TEXT_MARKER : gap));
+}
+
+/** A run of tag characters, with the flag emoji it may belong to. */
+const TAG_RUN = new RegExp('(\\u{1F3F4}?)([\\u{E0000}\\u{E0002}-\\u{E007F}]+)', 'gu');
+/**
+ * England, Scotland and Wales: the only flags spelt in tag characters that
+ * Unicode recommends. The last character is the cancel tag. The list is exact,
+ * because "any tags after a black flag" would be a place to write in.
+ */
+const FLAG_REGIONS = ['gbeng\x7F', 'gbsct\x7F', 'gbwls\x7F'];
+
+/** Write each run of tag characters out in ASCII beside the marker; a flag keeps its base alone. */
+function spellOutTags(text: string): string {
+    return text.replace(TAG_RUN, (_run, flag: string, tags: string) => {
+        const spelt = Array.from(tags, (c) => String.fromCharCode((c.codePointAt(0) ?? 0) - 0xe0000)).join('');
+        // `startsWith`, so a flag cut by a length limit is still a flag.
+        if (flag && FLAG_REGIONS.some((region) => region.startsWith(spelt))) return flag;
+        return `${flag} ${HIDDEN_TEXT_MARKER}${spelt} `;
+    });
+}
+
+/**
+ * The text as a scan should read it: what draws nothing is gone and tag
+ * characters are spelt out. One reading, or two where they differ.
+ *
+ * The first is what a reader sees. The second holds what the tag characters
+ * spell, and a gap where a hidden character stood between two words, so words
+ * kept apart only by such a character are still two words.
+ */
+export function hiddenTextReadings(input: string): readonly string[] {
+    const text = input.replace(WITHIN_A_WORD, '');
+    const seen = withoutHidden(text, '');
+    if (seen === text) return [seen];
+    const spelt = spellOutTags(text);
+    if (spelt === text && !JOINS_TWO_WORDS.test(text)) return [seen];
+    return [seen, withoutHidden(spelt, ' ')];
+}
+
+/** The readings as one text, a sentence apart, so no rule matches across the two. */
+export function revealHiddenText(input: string): string {
+    return hiddenTextReadings(input).join('\n.\n');
 }
 
 /**

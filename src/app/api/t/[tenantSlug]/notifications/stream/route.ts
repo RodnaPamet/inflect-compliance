@@ -11,22 +11,23 @@
  * `getTenantCtx` refuses a caller who is not a member of `:slug`, and the
  * subscription is keyed on that workspace and the caller, so a stream only
  * ever carries the caller's own notifications in the workspace named.
+ * `streamMyNotifications` refuses an API key and an agent, and keeps asking,
+ * while the stream is open, whether the caller may still read them.
  */
 import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
-import { assertCanRead } from '@/app-layer/policies/common';
-import { notificationStreamResponse } from '@/lib/notifications/notification-sse';
+import { streamMyNotifications } from '@/app-layer/usecases/notification';
+import { withApiErrorHandling } from '@/lib/errors/api';
 
 // Node, not Edge, and never cached: a long-lived stream on the same process
 // as the bus publishers. See `/api/notifications/stream`.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+export const GET = withApiErrorHandling(async (
     req: NextRequest,
     { params }: { params: Promise<{ tenantSlug: string }> },
-): Promise<Response> {
+) => {
     const ctx = await getTenantCtx(await params, req);
-    assertCanRead(ctx);
-    return notificationStreamResponse(ctx, req.signal);
-}
+    return streamMyNotifications(ctx, req);
+});

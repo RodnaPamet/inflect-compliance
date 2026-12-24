@@ -209,6 +209,7 @@ describe('removeOrgMember — org audit emission', () => {
         transactionMock.mockImplementation(async (cb: (tx: unknown) => unknown) =>
             cb({
                 $executeRawUnsafe: async () => 0,
+                tenantMembership: { findMany: async () => [] },
                 orgMembership: {
                     delete: (...a: unknown[]) => orgMembershipDeleteMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),
@@ -280,6 +281,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
         transactionMock.mockImplementation(async (cb: (tx: unknown) => unknown) =>
             cb({
                 $executeRawUnsafe: async () => 0,
+                tenantMembership: { findMany: async () => [] },
                 orgMembership: {
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),
@@ -305,6 +307,7 @@ describe('changeOrgMemberRole — org audit emission', () => {
         transactionMock.mockImplementation(async (cb: (tx: unknown) => unknown) =>
             cb({
                 $executeRawUnsafe: async () => 0,
+                tenantMembership: { findMany: async () => [] },
                 orgMembership: {
                     update: (...a: unknown[]) => orgMembershipUpdateMock(...a),
                     count: (...a: unknown[]) => orgMembershipCountMock(...a),

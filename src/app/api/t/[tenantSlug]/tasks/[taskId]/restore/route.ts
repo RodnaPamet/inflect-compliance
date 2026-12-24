@@ -5,15 +5,15 @@ import { jsonResponse } from '@/lib/api-response';
 
 type TaskRestoreParams = { tenantSlug: string; taskId: string };
 
-// Restore reverses a soft-delete. Gated on `admin.manage`, the key the task
-// DELETE it undoes takes, and the predicate `restoreEntity`'s `assertCanAdmin`
+// Restore reverses a soft-delete. Gated on `admin.manage` and `tasks.edit`, the
+// keys the task DELETE it undoes takes; the first is the predicate `restoreEntity`'s `assertCanAdmin`
 // applies underneath (same shape as the asset / risk / policy restore
 // routes), so a denial audits cleanly through the Epic C.1 permission guard.
-// It was `tasks.edit`, which an EDITOR holds: the route admitted them, the
+// It was `tasks.edit` alone, which an EDITOR holds: the route admitted them, the
 // usecase refused them, and the refusal wrote no AUTHZ_DENIED row (#5303).
 export const POST = withApiErrorHandling(
     requirePermission<TaskRestoreParams>(
-        'admin.manage',
+        ['admin.manage', 'tasks.edit'],
         async (_req, { params }, ctx) => {
             const { taskId } = await params;
             const result = await restoreTask(ctx, taskId);

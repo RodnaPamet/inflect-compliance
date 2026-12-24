@@ -47,6 +47,17 @@
  * answer-quality floors (`evals/rag/floors.json`), the retrieval floors are
  * the only ones the gate checks; Phase 2's join it then.
  *
+ * ── WHICH SOURCES IT OPENS ──────────────────────────────────────────────────
+ *
+ * A passing record opens the gate for the sources IT measured and no others
+ * (`measuredSources`; vector store Phase 2.5). A source is measured when the
+ * record says the corpus it searched held it (`corpusSources`) and the set it
+ * answers asks about it. So a source added to the index is indexed at once and
+ * searched by nobody until a run has measured the search with it in, and the
+ * record that is already committed keeps the sources it was measured with. It
+ * is not part of the revision key: a new source changes no vector already
+ * stored, so it must not close the gate on the sources that passed.
+ *
  * Both figures are RECOMPUTED by `checkRagEvaluationRecord` from each case's
  * raw probe; a `null` figure (nothing to compute it over) never passes.
  *
@@ -62,7 +73,10 @@ import {
     checkRagEvaluationRecord,
     checkRagEvaluationSet,
     RagEvaluationRecordSchema,
+    type RagEvaluationRecord,
     type RagEvaluationRefusal,
+    type RagEvaluationSet,
+    type RagGroundTruthModel,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
 import { describeAnswerFloorReading, readAnswerFloors } from '@/lib/ai/evals/rag-answer-floors';
@@ -70,6 +84,7 @@ import { readRetrievalFloors } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { knowledgeRetrieverRevision } from './knowledge-search-revision';
+import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from './knowledge-sources';
 import { ragEvaluationMountInScope, type RagEvaluationMount } from './rag-evaluation-mount';
 
 export const RAG_RECORDS_DIR = path.join('evals', 'rag', 'records');
@@ -107,6 +122,8 @@ export type KnowledgeSearchMount =
           readonly revision: RetrieverRevision;
           readonly record: { readonly file: string; readonly ranAt: string };
           readonly figures: RetrievalFloorFigures;
+          /** The index sources this record measured, in index order: the only ones a search may read. */
+          readonly sources: readonly KnowledgeSourceModel[];
           readonly evaluation?: never;
       }
     /**
@@ -114,7 +131,43 @@ export type KnowledgeSearchMount =
      * record (`rag-evaluation-mount.ts`): no record yet, one tenant only, and
      * never in a production process.
      */
-    | (RagEvaluationMount & { readonly record?: never; readonly figures?: never });
+    | (RagEvaluationMount & { readonly record?: never; readonly figures?: never; readonly sources?: never });
+
+/**
+ * The index sources a question about each kind of ground truth is answered
+ * from. A policy question covers both of the first two: the seed's evidence
+ * PDF is a policy's own text, rendered to a file and parsed back.
+ */
+const SOURCES_ASKED_ABOUT: Readonly<Record<RagGroundTruthModel, readonly KnowledgeSourceModel[]>> = {
+    Policy: ['PolicyVersion', 'FileRecord'],
+    Control: ['Control'],
+    QuestionnaireAnswerLibrary: ['QuestionnaireAnswerLibrary'],
+};
+
+/**
+ * What a record that names no `corpusSources` was measured over: the member
+ * was added with the third and fourth sources, so an older record's searches
+ * ran over the first two, which were all there were.
+ */
+const SOURCES_BEFORE_THEY_WERE_STATED: readonly KnowledgeSourceModel[] = ['PolicyVersion', 'FileRecord'];
+
+/** The sources a record measured: held by its corpus AND asked about by its set. Pure. */
+export function measuredSources(
+    record: Pick<RagEvaluationRecord, 'corpusSources'>,
+    set: Pick<RagEvaluationSet, 'cases'>,
+): KnowledgeSourceModel[] {
+    const held = new Set<string>(record.corpusSources ?? SOURCES_BEFORE_THEY_WERE_STATED);
+    const asked = new Set<string>(set.cases.flatMap((c) => c.groundTruth.refs.flatMap((g) => SOURCES_ASKED_ABOUT[g.sourceModel])));
+    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m) && asked.has(m));
+}
+
+/**
+ * The sources a mounted search may read. The evaluation's own mount reads every
+ * source, because measuring a source nobody may search yet is its purpose.
+ */
+export function searchableSources(mount: Extract<KnowledgeSearchMount, { state: 'MOUNTED' }>): readonly KnowledgeSourceModel[] {
+    return mount.evaluation !== undefined ? KNOWLEDGE_SOURCE_MODELS : mount.sources;
+}
 
 /** Test seams. Production passes nothing: the env decides the route and the working directory holds the files. */
 export interface ResolveKnowledgeSearchMountOptions {
@@ -288,7 +341,8 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
         const missed = answers.underFloor.some((x) => x.meets === false);
         return unmounted(missed ? 'ANSWER_QUALITY_BELOW_FLOOR' : 'ANSWER_QUALITY_NOT_MEASURED', detail);
     }
-    return { state: 'MOUNTED', revision, record: { file: newest.file, ranAt: newest.ranAt }, figures };
+    const sources = measuredSources(check.record, set.check.set);
+    return { state: 'MOUNTED', revision, record: { file: newest.file, ranAt: newest.ranAt }, figures, sources };
 }
 
 let cached: KnowledgeSearchMount | null = null;

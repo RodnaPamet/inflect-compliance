@@ -224,6 +224,18 @@ model IntegrationConnection {
   /// rung cannot be re-entered to inherit an old window's elapsed days.
   externalWriteModeSince DateTime?
 
+  /// The digest of the token Inflect ISSUED for this connection to call one of
+  /// our own outbound endpoints (`/api/mcp/entra-grant`,
+  /// `/api/mcp/entra-service-principal`): SHA-256 over the endpoint path and the
+  /// secret half, `outboundTokenHash` in `lib/integrations/outbound-endpoint.ts`.
+  ///
+  /// It is what tells an issued token from one typed into the connection form,
+  /// so it has ONE writer, `mintMcpServerToken`
+  /// (`tests/guards/outbound-token-hash-single-writer.test.ts`). NULL means no
+  /// token was issued, and those endpoints refuse the connection by name. Rows
+  /// from before the column stay NULL: nothing in them says who wrote the value.
+  outboundTokenHash String?
+
   /// #3864 — does this connection reach a third-party BUSINESS SYSTEM (an ERP,
   /// a finance or HR system of record) rather than a tool or directory?
   ///
@@ -405,7 +417,9 @@ model AutomationRule {
   ///   NOTIFY_USER       → { userIds: string[], message: string }
   ///   CREATE_TASK       → { title, severity, assigneeUserId? }
   ///   UPDATE_STATUS     → { entityType, field, toStatus }
-  ///   WEBHOOK           → { url, method, headers? }
+  ///   WEBHOOK           → { url, method, headers? }, MASKED: the address's
+  ///                       origin and the header names. The real values are in
+  ///                       `webhookDestinationEncrypted`.
   ///
   /// NEVER put a secret here. `actionConfigJson` is NOT in the Epic B
   /// encrypted-field manifest, so anything stored in it sits in clear in the
@@ -421,6 +435,12 @@ model AutomationRule {
   /// DIRECTLY as the HMAC key — so the raw secret sat in plaintext
   /// `actionConfigJson`. Null means the outbound webhook is unsigned.
   webhookSecretEncrypted String?
+  /// WEBHOOK address and header values, `{ url, headers? }` as one JSON string,
+  /// encrypted at rest via the Epic B field manifest. NULL on a WEBHOOK rule
+  /// means a row written before this column, whose values are still in
+  /// `actionConfigJson`: it fires as before, is masked on every read, and is
+  /// sealed by its next edit or by the daily `data-lifecycle` job.
+  webhookDestinationEncrypted String?
   status                 AutomationRuleStatus  @default(DRAFT)
   /// Higher priority runs first when multiple rules match the same
   /// event. Ties broken by `createdAt`.
@@ -470,6 +490,11 @@ model AutomationRule {
   /// owning client names this column.
   sourceModule           GrantedModule?
   createdByUserId        String?
+  /// The person who last decided WHAT this rule does: changed its trigger,
+  /// conditions, action or action settings, or turned it on. The rule acts as
+  /// them; NULL means its author, `createdByUserId`, which never moves. Not
+  /// used for a module's rule. Set only by the generic rule repository.
+  decidedByUserId        String?
   updatedByUserId        String?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
@@ -573,7 +598,8 @@ model AgentActionReceipt {
   tenantId        String
   /// The TenantApiKey / MCP key the agent authenticated with (if known).
   mcpKeyId        String?
-  /// pipelock's agent/run identifier from the receipt (if present).
+  /// The agent identifier the receipt's SIGNED record names (if any). Never the
+  /// envelope's run nonce, which the signature does not cover.
   agentId         String?
   /// The MCP tool / action the receipt attests to.
   toolName        String
@@ -590,6 +616,11 @@ model AgentActionReceipt {
   /// The mediator's Ed25519 signature over the canonical receipt (verbatim,
   /// e.g. `ed25519:<hex>`), retained so an external auditor can re-verify.
   signature       String
+  /// SHA-256 (hex) of the signature's bytes, on a VERIFIED row only (CHECK
+  /// `AgentActionReceipt_signature_digest_verified`): what makes one receipt one
+  /// row in a workspace. NULL on an unverified row, and on a verified row stored
+  /// before the column that repeats an earlier one.
+  signatureDigest String?
   /// The signer key identifier / public key material from the receipt.
   signingKeyId    String
   /// When the mediated action occurred (from the receipt).
@@ -641,6 +672,7 @@ model AgentActionReceipt {
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   auditLog AuditLog? @relation(fields: [auditLogId, tenantId], references: [id, tenantId])
 
+  @@unique([tenantId, signatureDigest])
   @@index([tenantId, occurredAt])
   @@index([tenantId, mcpKeyId])
   @@index([auditLogId])
@@ -708,6 +740,13 @@ model AiDecisionLog {
   /// onto a different proposal. NO foreign key, for the reason `agentId` has
   /// none: this table survives a tenant purge and is never DML'd by it.
   agentProposalId String?
+  /// Did this assistant turn read data that is a person's own (a module's
+  /// record, or an earlier turn that may have)? Written at insert and frozen by
+  /// the immutability trigger. While it is not FALSE the summary is shown only
+  /// to whoever asked. NULL on a run's rows, which are judged by their run
+  /// (`WorkflowRun.readPersonalData`), and on every row written before
+  /// migration 20261222150000: "not recorded", never "no".
+  readPersonalData Boolean?
   createdAt       DateTime       @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

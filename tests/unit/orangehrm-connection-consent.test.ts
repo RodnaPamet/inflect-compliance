@@ -29,6 +29,8 @@ import { codeOf } from '../helpers/source-blocks';
 
 const mockTx = {
     integrationConnection: { findFirst: jest.fn(), update: jest.fn() },
+    // No settings row: both directions of the directory write policy are off.
+    tenantSecuritySettings: { findUnique: async () => null },
 };
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) => fn(mockTx)),
@@ -212,7 +214,7 @@ describe('the flow is REACHABLE, which is the half #3595 is missing elsewhere', 
      * literals kept, offsets preserved.
      *
      * It is not a formality here. Every assertion below names a CONSTRUCT —
-     * `buildOrangeHrmAuthorizeUrl`, `state !== cookieState`, `assertCanAdmin` —
+     * `buildOrangeHrmAuthorizeUrl`, `completeOrangeHrmConsent`, `assertCanAdmin` —
      * and an unmasked read would be satisfied by a comment mentioning any of
      * them. "Delete the call, keep the note explaining it" would be a green
      * diff, which is the precise failure these three tests exist to prevent.
@@ -240,21 +242,16 @@ describe('the flow is REACHABLE, which is the half #3595 is missing elsewhere', 
         );
         expect(route).toContain('buildOrangeHrmAuthorizeUrl({');
         expect(route).toContain('orangeHrmConsentTarget(ctx,');
-        // The state cookie is what makes the tenant-agnostic callback safe, and
-        // this needle asserts it is SET rather than merely mentioned.
-        expect(route).toContain("res.cookies.set('ohrm_oauth_state'");
+        // The sealed cookie is what makes the tenant-agnostic callback safe, and
+        // this needle asserts it is SET rather than merely prepared.
+        expect(route).toContain('flow.bind(res)');
     });
 
-    it('a route completes the exchange, and verifies the state before it does', () => {
+    it('a route completes the exchange, and reads the sealed flow', () => {
         const route = read('src/app/api/integrations/orangehrm/callback/route.ts');
         expect(route).toContain('completeOrangeHrmConsent(ctx,');
-        expect(route).toContain("req.cookies.get('ohrm_oauth_state')");
-        // Re-authorised from the session, never from the URL.
-        expect(route).toContain('getTenantCtx({ tenantSlug })');
-        expect(route).toContain('assertCanAdmin(ctx)');
-        // The CSRF check itself. Without this comparison the callback would act
-        // on any code delivered to it.
-        expect(route).toContain('state !== cookieState');
+        // What it refuses is behaviour: connection-consent-callback-authority.
+        expect(route).toContain('orangeHrmConsentFlow.read(req,');
     });
 
     it('POSITIVE CONTROL — the reader finds a string that is NOT there', () => {

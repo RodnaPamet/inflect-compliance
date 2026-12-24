@@ -246,7 +246,7 @@ async function ensureTenantAndPeople(plan: SeedTenantPlan, log: Log): Promise<Te
             createInviteToken(owner, { email: plan.approverEmail, role: 'ADMIN' }),
         );
         await step(where, 'redeem the approver invite', () =>
-            redeemInvite({ token: invite.invite.token, userId: approverId, userEmail: plan.approverEmail }),
+            redeemInvite({ token: invite.url.slice('/invite/'.length), userId: approverId, userEmail: plan.approverEmail }),
         );
         log(`${where}: approver joined as ADMIN`);
     }

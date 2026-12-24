@@ -63,3 +63,37 @@ export type KnowledgeIndexOutcome = KnowledgeIndexOkOutcome | KnowledgeIndexFail
 export function isKnowledgeIndexSuccess(outcome: KnowledgeIndexOutcome): outcome is KnowledgeIndexOkOutcome {
     return (KNOWLEDGE_INDEX_OK_OUTCOMES as readonly string[]).includes(outcome);
 }
+
+/** What a failed run says about itself: its outcome, then codes. Never text of the source. */
+export interface KnowledgeIndexFailure {
+    readonly outcome: KnowledgeIndexOutcome;
+    readonly embedFailure?: string | null;
+    readonly storeRefusal?: string | null;
+    readonly parse?: { readonly reason?: string; readonly guardRules?: readonly string[] };
+}
+
+/**
+ * The message a failed run leaves on its job: the outcome, then each code it
+ * has in parentheses. A file the guard withheld names the guard's RULE IDS, so
+ * the reason a document is missing from the index can be read afterwards
+ * without the document; the matched text is never here.
+ */
+export function knowledgeIndexFailureMessage(r: KnowledgeIndexFailure): string {
+    const codes = [r.embedFailure, r.storeRefusal, r.parse?.reason, r.parse?.guardRules?.join(',')];
+    return `knowledge-index: ${r.outcome}${codes.map((c) => (c ? ` (${c})` : '')).join('')}`;
+}
+
+const FAILURE_MESSAGE = /^knowledge-index: ([A-Z_]+)((?: \([A-Za-z][A-Za-z0-9_.,]*\))*)$/;
+
+/**
+ * The label for a stored failure message, for a surface that must print codes
+ * and nothing else. Only a message {@link knowledgeIndexFailureMessage} could
+ * have written, naming an outcome of this file, is repeated. BullMQ's own
+ * message for a job whose worker died is `STALLED`, and anything else (a
+ * thrown error, whose text could carry anything) is `UNNAMED`.
+ */
+export function knowledgeIndexFailureLabel(message: string | undefined): string {
+    const m = FAILURE_MESSAGE.exec(message ?? '');
+    if (m && (KNOWLEDGE_INDEX_FAILED_OUTCOMES as readonly string[]).includes(m[1]!)) return `${m[1]}${m[2]}`;
+    return /^job stalled more than allowable limit$/.test(message ?? '') ? 'STALLED' : 'UNNAMED';
+}

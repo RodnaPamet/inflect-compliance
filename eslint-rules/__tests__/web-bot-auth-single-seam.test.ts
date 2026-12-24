@@ -97,7 +97,7 @@ describe('local/web-bot-auth-single-seam', () => {
                 const eslint = new ESLint({
                     cwd: ${JSON.stringify(ROOT)},
                     ruleFilter: ({ ruleId }) => ruleId === 'local/web-bot-auth-single-seam',
-                    overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+                    overrideConfig: { languageOptions: { parserOptions: { project: null } } },
                 });
                 const out = [];
                 for (const filePath of ${JSON.stringify([...sites, ...exempt])}) {

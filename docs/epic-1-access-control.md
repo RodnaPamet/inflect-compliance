@@ -32,7 +32,9 @@
 │         new account its OWNER. NOT AUTH_TEST_MODE-gated: open in      │
 │         every environment, throttled by TENANT_CREATE_LIMIT (5/hour). │
 │    d. SSO JIT provisioning (sso.ts)                                   │
-│    e. SCIM user provisioning (scim-users.ts)                          │
+│    e. SCIM user provisioning (scim-users.ts). A person who already    │
+│         has an account and no tie to the workspace is invited         │
+│         instead, and joins through (a).                               │
 │    f. org provisioning — ADMIN rows fanned into an org's tenants      │
 │         for an org admin (org-provisioning.ts)                        │
 │    g. createTenantUnderOrg — the OWNER row (org-tenants.ts)           │
@@ -50,6 +52,40 @@
 │                                                                       │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+## How far an administrator's act reaches
+
+One account can belong to several customers, and some of what an administrator
+does to a member lands on the account rather than on the workspace: ending all
+of their sessions (`User.sessionVersion`), writing the name every workspace
+shows (`User.name`), and reading their data-subject requests. A membership alone
+does not say those are this administrator's to do, because a workspace can hold a
+membership of a person who never agreed to it.
+
+`TenantMembership.acceptedAt` records that the person joined by their own act.
+`src/lib/auth/membership-agreement.ts` is the one reader: an act may reach the
+whole account when the person's ACTIVE membership carries it, or when the person
+belongs to no other customer (no live workspace outside this workspace's
+organization, and no other organization). Otherwise it is limited:
+
+| Act | Limited to |
+|---|---|
+| Revoke a member's sessions, or everybody's | The sign-ins opened for this workspace (`UserSession.tenantId`). The result says so (`reach: THIS_WORKSPACE`, `usersLimitedToThisWorkspace`) |
+| Delete a workspace from its organization | The same |
+| A SCIM name change | Nothing is written to the account |
+| The data-subject request register | Requests recorded in this workspace (`DataSubjectRequest.recordedInTenantId`) |
+
+| How the person became a member | `acceptedAt` |
+|---|---|
+| Opened an invitation link and accepted | Set. An ACTIVE member without it who accepts an invitation gains it |
+| Created the workspace, or signed up with it | Set |
+| An invitation redeemed at sign-in, without its link | Set only when the person belongs to no other customer |
+| Org fan-out, or SCIM for a member of a sibling workspace | Copied from the organization membership, or the sibling's |
+| Added to an organization directly, SSO JIT, SCIM creating the account | Not set. The second half of the rule covers a person who belongs nowhere else |
+| Every row from before migration `20261222110000` | Set, to the time of the migration |
+
+An account whose address nobody had proved loses the record on all of its
+memberships when the address's owner claims it (`docs/auth.md`).
 
 ## Role model
 
@@ -90,8 +126,11 @@ Both explicitly `false` for ADMIN and below.
 Admin clicks "Invite" in /admin/members
     → POST /api/t/:slug/admin/invites { email, role }
     → createInviteToken generates 256-bit base64url token
-    → TenantInvite row: { email, role, token, expiresAt = +7d,
-                           invitedById, acceptedAt:null, revokedAt:null }
+    → TenantInvite row: { email, role, tokenHash = SHA-256(token),
+                           expiresAt = +7d, invitedById,
+                           acceptedAt:null, revokedAt:null }
+    → Response: { invite, url } — the link is shown here once and emailed;
+      the listing never returns it, and inviting again makes a new one
     → Audit: MEMBER_INVITED
 
 Invitee opens email, clicks /invite/<token>
@@ -108,7 +147,8 @@ User completes OAuth
     → redeemInvite runs in two steps:
          Step 1 (standalone commit): atomic claim —
            UPDATE TenantInvite SET acceptedAt = now()
-           WHERE token = X AND acceptedAt IS NULL AND revokedAt IS NULL
+           WHERE tokenHash = SHA-256(X) AND acceptedAt IS NULL
+             AND revokedAt IS NULL
              AND expiresAt > now()
            Count 0? → fetch to produce 404/410 error.
            Count 1? → invite is now claimed.
@@ -277,7 +317,10 @@ allowlisted files. If you're adding a legitimate new path:
    - What authz gates this path? (Permission? API key? Token?)
    - What is the "source of truth" for the role assignment?
    - Is email binding enforced?
-3. Run the guardrail to confirm.
+3. Set `acceptedAt` only if the person themselves joins by this path (they
+   opened a link, or created the workspace). A row made for them by somebody
+   else, or by a directory, leaves it NULL.
+4. Run the guardrail to confirm.
 
 ## Adding a new legitimate OWNER-aware route
 

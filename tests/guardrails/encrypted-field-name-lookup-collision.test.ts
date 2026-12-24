@@ -11,9 +11,9 @@
  *
  * It happened once, caught only by the integration shards: the push PR
  * encrypted `A2aPushSubscription.token`, and every SSO hand-off
- * (`VerificationToken.token`) and every invitation (`TenantInvite.token`,
- * `OrgInvite.token`) was then stored encrypted and could not be redeemed. The
- * column is `notificationToken` now.
+ * (`VerificationToken.token`) and every invitation (whose field was `token`
+ * then, `tokenHash` now) was stored encrypted and could not be redeemed. The
+ * push column is `notificationToken` now.
  *
  * So: a column carrying a manifest field name that its own model does not
  * encrypt must not be an id, unique or index column. No allowlist: a hit is
@@ -58,10 +58,10 @@ describe('a manifest field name never names a lookup column on another model', (
         expect(collisions(models, ALL_ENCRYPTED_FIELD_NAMES)).toEqual([]);
     });
 
-    it('would have caught the push token: `token` names three lookup columns', () => {
+    it('would have caught the push token: `token` names a lookup column', () => {
         const withToken = new Set([...ALL_ENCRYPTED_FIELD_NAMES, 'token']);
         expect(collisions(models, withToken)).toEqual(
-            expect.arrayContaining(['OrgInvite.token', 'TenantInvite.token', 'VerificationToken.token']),
+            expect.arrayContaining(['VerificationToken.token']),
         );
     });
 });

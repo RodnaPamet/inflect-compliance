@@ -1,0 +1,80 @@
+/*
+ * How a PM page's body looks, being written and being read alike (Islestone
+ * module A25; Islestone's `page-editor.css`, sub-phase 4.1b, same licensor),
+ * on the design tokens, so both themes follow `src/styles/tokens.css`. Loaded
+ * with the editor, never with a view. Every rule is scoped under
+ * `.pm-page-text`, the editor's own element.
+ */
+@layer components {
+    .pm-page-text {
+        min-height: 16rem;
+        padding: 1rem;
+        outline: none;
+        overflow-wrap: break-word;
+        color: var(--content-default);
+        line-height: 1.6;
+    }
+    .pm-page-text > * + * { margin-top: 0.75em; }
+    .pm-page-text :is(h1, h2, h3) { font-weight: 600; color: var(--content-emphasis); }
+    .pm-page-text h1 { font-size: 1.5rem; }
+    .pm-page-text h2 { font-size: 1.25rem; }
+    .pm-page-text h3 { font-size: 1.1rem; }
+    .pm-page-text ul { list-style: disc; padding-left: 1.5rem; }
+    .pm-page-text ol { list-style: decimal; padding-left: 1.5rem; }
+    .pm-page-text blockquote { border-left: 3px solid var(--border-default); padding-left: 0.75rem; color: var(--content-muted); }
+    .pm-page-text pre { background: var(--bg-muted); border-radius: 0.375rem; padding: 0.75rem; font-family: ui-monospace, monospace; font-size: 0.85em; white-space: pre-wrap; }
+    .pm-page-text code { background: var(--bg-muted); border-radius: 0.25rem; padding: 0 0.25rem; font-family: ui-monospace, monospace; font-size: 0.9em; }
+    .pm-page-text pre code { padding: 0; font-size: 1em; }
+    .pm-page-text hr { border: 0; border-top: 1px solid var(--border-default); margin: 1rem 0; }
+    .pm-page-text a { text-decoration: underline; color: var(--content-info); }
+
+    /* What the text names (A26c): a chip in a line, an embed on its own. */
+    .pm-page-text .pm-page-ref { border-radius: 0.25rem; padding: 0 0.25rem; background: var(--bg-muted); color: var(--content-info); text-decoration: none; }
+    /* A link in a line of text is not told by its colour alone. */
+    .pm-page-text a.pm-page-ref { text-decoration: underline; }
+    .pm-page-text .pm-page-ref-none { color: var(--content-muted); }
+    .pm-page-text .pm-page-embed { display: grid; gap: 0.25rem; border: 1px solid var(--border-subtle); border-radius: 0.375rem; padding: 0.5rem 0.75rem; }
+
+    /* The text an open conversation is on (A26d): a decoration, never in the document. */
+    .pm-page-text .pm-page-comment-anchor { border-bottom: 2px solid var(--border-warning); cursor: pointer; }
+    .pm-page-text .pm-page-comment-anchor-active { background: var(--bg-warning); }
+
+    .pm-page-text .tableWrapper { overflow-x: auto; }
+    .pm-page-text table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    .pm-page-text :is(td, th) { border: 1px solid var(--border-subtle); padding: 0.25rem 0.5rem; vertical-align: top; text-align: left; }
+    .pm-page-text th { font-weight: 600; background: var(--bg-muted); }
+    .pm-page-text .selectedCell { background: var(--bg-subtle); }
+
+    .pm-page-text [data-callout] { border-left: 4px solid var(--border-info); border-radius: 0.375rem; padding: 0.5rem 0.75rem; background: var(--bg-info); }
+    .pm-page-text [data-callout][data-tone='success'] { border-left-color: var(--border-success); background: var(--bg-success); }
+    .pm-page-text [data-callout][data-tone='warning'] { border-left-color: var(--border-warning); background: var(--bg-warning); }
+    .pm-page-text [data-callout][data-tone='danger'] { border-left-color: var(--border-error); background: var(--bg-error); }
+
+    .pm-page-text [data-type='details'] { display: flex; gap: 0.25rem; }
+    .pm-page-text [data-type='details'] > button { flex: none; width: 1.25rem; cursor: pointer; }
+    .pm-page-text [data-type='details'] > button::before { content: '▸'; }
+    .pm-page-text [data-type='details'].is-open > button::before { content: '▾'; }
+    .pm-page-text [data-type='details'] > div { flex: 1; min-width: 0; }
+    .pm-page-text [data-type='details'] summary { font-weight: 600; list-style: none; }
+
+    .pm-page-text p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--content-subtle); }
+
+    /* Another person's caret: its colour is the server's, set on the element. */
+    .pm-page-caret { position: relative; margin: 0 -1px; border-left: 1px solid; border-right: 1px solid; word-break: normal; pointer-events: none; }
+    .pm-page-caret-label { position: absolute; top: -1.4em; left: -1px; padding: 0 0.25rem; border: 1px solid; border-radius: 0.25rem 0.25rem 0.25rem 0; background: var(--bg-elevated); color: var(--content-emphasis); font-size: 0.7rem; font-weight: 600; line-height: 1.2; white-space: nowrap; user-select: none; }
+
+    @media (pointer: coarse) {
+        .pm-page-text [data-type='details'] > button { width: 2.75rem; min-height: 2.75rem; }
+    }
+
+    /* The print view (A27c): the app prints tables on landscape paper, a text on portrait. */
+    .pm-page-print { page: pm-page-text; }
+    .pm-page-print .pm-page-text { min-height: 0; padding: 0; }
+    .pm-page-print [data-type='details'] > button { display: none; }
+    @media print {
+        .pm-page-print :is(h1, h2, h3) { break-after: avoid; }
+        .pm-page-print :is(tr, .pm-page-embed, [data-callout]) { break-inside: avoid; }
+    }
+}
+
+@page pm-page-text { size: A4 portrait; margin: 18mm 16mm; }

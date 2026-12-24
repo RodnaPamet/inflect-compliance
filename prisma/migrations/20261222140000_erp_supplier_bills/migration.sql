@@ -10,6 +10,7 @@ CREATE TABLE "ErpSupplierBill" (
     "bookId" TEXT NOT NULL,
     "supplierId" TEXT NOT NULL,
     "fileRecordId" TEXT NOT NULL,
+    "fileStorageKey" TEXT NOT NULL,
     "fileSha256" TEXT NOT NULL,
     "mimeType" TEXT NOT NULL,
     "sizeBytes" INTEGER NOT NULL,
@@ -67,6 +68,7 @@ CREATE UNIQUE INDEX "ErpSupplierBill_approved_number_key" ON "ErpSupplierBill"("
 -- ─── Shapes ────────────────────────────────────────────────────────────────
 ALTER TABLE "ErpSupplierBill" ADD CONSTRAINT "ErpSupplierBill_shape"
     CHECK ("fileSha256" ~ '^[0-9a-f]{64}$'
+       AND starts_with("fileStorageKey", 'statutory/' || "tenantId" || '/')
        AND "commandHash" ~ '^[0-9a-f]{64}$'
        AND char_length("commandId") BETWEEN 8 AND 200
        AND "sizeBytes" BETWEEN 1 AND 10485760
@@ -103,11 +105,11 @@ ALTER TABLE "ErpSupplierBill" ADD CONSTRAINT "ErpSupplierBill_shape"
 -- What was uploaded and read never changes. A CAPTURED bill is APPROVED or
 -- REJECTED once; an APPROVED bill gains its journal once and nothing else.
 -- The book, the supplier and the stored file are this workspace's, and the
--- file's hash is the bill's.
+-- file's hash and storage key are the bill's.
 CREATE OR REPLACE FUNCTION erp_supplier_bill_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    frozen text[] := ARRAY['id', 'tenantId', 'bookId', 'supplierId', 'fileRecordId', 'fileSha256', 'mimeType', 'sizeBytes',
+    frozen text[] := ARRAY['id', 'tenantId', 'bookId', 'supplierId', 'fileRecordId', 'fileStorageKey', 'fileSha256', 'mimeType', 'sizeBytes',
                            'ocrProvider', 'readingJson', 'captureFlags', 'duplicateOfBillId', 'uploadedByUserId',
                            'commandId', 'commandHash', 'createdAt'];
 BEGIN
@@ -119,7 +121,8 @@ BEGIN
             RAISE EXCEPTION 'ERP_SUPPLIER_BILL_FIXED: the supplier is not this workspace''s';
         END IF;
         IF NOT EXISTS (SELECT 1 FROM "FileRecord" f
-                        WHERE f."id" = NEW."fileRecordId" AND f."tenantId" = NEW."tenantId" AND f."sha256" = NEW."fileSha256") THEN
+                        WHERE f."id" = NEW."fileRecordId" AND f."tenantId" = NEW."tenantId" AND f."sha256" = NEW."fileSha256"
+                          AND f."pathKey" = NEW."fileStorageKey") THEN
             RAISE EXCEPTION 'ERP_SUPPLIER_BILL_FIXED: the stored file is not this bill''s';
         END IF;
         IF NEW."status" <> 'CAPTURED' OR NEW."journalId" IS NOT NULL OR NEW."version" <> 1 THEN

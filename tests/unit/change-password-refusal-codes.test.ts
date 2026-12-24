@@ -20,6 +20,15 @@ jest.mock('@/lib/auth/password-management', () => ({
     changePassword: (...a: unknown[]) => mockChange(...a),
 }));
 
+const otherWorkspaces = jest.fn();
+jest.mock('@/lib/prisma', () => ({
+    __esModule: true,
+    default: {
+        tenantMembership: { count: (a: unknown) => otherWorkspaces(a) },
+        orgMembership: { count: jest.fn(async () => 0) },
+    },
+}));
+
 import { POST } from '@/app/api/auth/change-password/route';
 import { CHANGE_PASSWORD_REFUSALS } from '@/lib/auth/change-password-refusals';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth/passwords';
@@ -51,7 +60,8 @@ async function refusal(body: Record<string, unknown>) {
 beforeEach(() => {
     mockAuth.mockResolvedValue({ user: { id: 'u-1' } });
     mockHibp.mockResolvedValue({ breached: false });
-    mockChange.mockResolvedValue({ ok: true });
+    mockChange.mockReset().mockResolvedValue({ ok: true });
+    otherWorkspaces.mockReset().mockResolvedValue(0);
 });
 
 describe('POST /api/auth/change-password refusal codes', () => {
@@ -77,10 +87,50 @@ describe('POST /api/auth/change-password refusal codes', () => {
     });
 });
 
+describe('a session that still owes an MFA code', () => {
+    const memberships = [
+        { slug: 'one', tenantId: 't-1', role: 'EDITOR' },
+        { slug: 'two', tenantId: 't-2', role: 'EDITOR' },
+    ];
+
+    it.each([
+        ['to its primary workspace', { mfaPending: true, mfaPendingTenantIds: [] }],
+        ['to another workspace', { mfaPending: false, mfaPendingTenantIds: ['t-2'] }],
+    ])('is refused before anything is checked, owing it %s', async (_name, owes) => {
+        mockAuth.mockResolvedValue({ user: { id: 'u-1', tenantId: 't-1', memberships, ...owes } });
+        const res = await post({ currentPassword: 'old-password', newPassword: 'new-password-1' });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ code: 'MFA_REQUIRED', error: expect.any(String) });
+        expect(mockChange).not.toHaveBeenCalled();
+    });
+
+    it('changes the password once every code is given', async () => {
+        mockAuth.mockResolvedValue({
+            user: { id: 'u-1', tenantId: 't-1', memberships, mfaPending: false, mfaPendingTenantIds: [] },
+        });
+        expect((await post({ currentPassword: 'old-password', newPassword: 'new-password-1' })).status).toBe(200);
+    });
+});
+
+describe("a session opened by one workspace's single sign-on", () => {
+    beforeEach(() => mockAuth.mockResolvedValue({ user: { id: 'u-1', ssoTenantId: 't-sso' } }));
+
+    it('is refused while the account belongs to another workspace', async () => {
+        otherWorkspaces.mockResolvedValue(1);
+        const res = await post({ currentPassword: 'old-password', newPassword: 'new-password-1' });
+        expect(res.status).toBe(403);
+        expect(mockChange).not.toHaveBeenCalled();
+    });
+
+    it('changes the password when the account belongs to nothing else', async () => {
+        expect((await post({ currentPassword: 'old-password', newPassword: 'new-password-1' })).status).toBe(200);
+    });
+});
+
 describe('the page can say every refusal', () => {
     it('has a label for each code in en and bg', () => {
         // The form's REFUSAL_LABEL is exhaustive by type; this pins the keys it names.
-        const labels = ['mustDiffer', 'fillAllThree', 'tooShort', 'tooLong', 'breached', 'withoutPassword', 'currentIncorrect'];
+        const labels = ['mustDiffer', 'fillAllThree', 'tooShort', 'tooLong', 'breached', 'withoutPassword', 'currentIncorrect', 'mfaFirst'];
         expect(labels).toHaveLength(CHANGE_PASSWORD_REFUSALS.length);
         for (const catalogue of [en, bg]) {
             for (const key of labels) expect(typeof catalogue.account.security[key]).toBe('string');

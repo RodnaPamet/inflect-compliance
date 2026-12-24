@@ -36,6 +36,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { applyStateAudit } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
 export async function listWorkItemRelations(ctx: RequestContext, workItemId: string) {
@@ -70,6 +71,7 @@ async function markDuplicateCancelled(db: PrismaTx, ctx: RequestContext, v: Proj
         ...stateTransitionEffects(from!.category, to.category, item),
     });
     await applyStateAudit(db, ctx, item, from!, to);
+    await endOpenRoundsOnClose(db, ctx, [item.id], 'ITEM_CLOSED');
 }
 
 export async function addWorkItemRelation(ctx: RequestContext, workItemId: string, input: { type: WorkItemRelationType; toId: string }) {

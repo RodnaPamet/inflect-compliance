@@ -8,8 +8,11 @@ So the test sees what the nightly will send: the share's model, a
 `max_tokens` inside the proxy's cap, no `top_p` beside `temperature`, no
 stream, and no key from the harness.
 
-The record it produces is compared with `fixtures/mini-record.golden.json`,
-which `tests/unit/rag-eval-harness-record.test.ts` validates with the
+The distractor pass then runs against the same proxy process, as the workflow
+runs it, and adds its member to that record.
+
+The records they produce are compared with `fixtures/mini-record.golden.json`
+and `fixtures/mini-record-with-pass.golden.json`, which `tests/unit/rag-eval-harness.test.ts` validates with the
 TypeScript schema on every pull request: the two languages are held to one
 shape. Regenerate with UPDATE_GOLDEN=1 after a deliberate change.
 
@@ -33,9 +36,10 @@ from typing import Any, Callable
 
 import pytest
 
+from inflect_rag.noise import main_async as add_distractor_pass
 from inflect_rag.run import EXIT_NO_ANSWER_TARGET, main_async
 
-from .conftest import FIXTURES, canned
+from .conftest import FIXTURES, by_text, canned
 
 # In the repository this file is evals/rag/tests/, three levels below the
 # root. In the image's test stage it is /harness/tests/, which has no third
@@ -45,6 +49,7 @@ _PARENTS = Path(__file__).resolve().parents
 REPO: Path | None = _PARENTS[3] if len(_PARENTS) > 3 else None
 PROXY: Path | None = REPO / "evals" / "cost-meter" / "anthropic-proxy.mjs" if REPO else None
 GOLDEN = FIXTURES / "mini-record.golden.json"
+GOLDEN_WITH_PASS = FIXTURES / "mini-record-with-pass.golden.json"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None or PROXY is None or not PROXY.exists(), reason="needs node and evals/cost-meter")
 
@@ -87,6 +92,7 @@ class Upstream:
 
     def __init__(self) -> None:
         self.bodies: list[dict] = []
+        self.rule = canned
 
     def __call__(self, method: str, path: str, body: Any) -> tuple[int, Any]:
         assert (method, path) == ("POST", "/v1/messages")
@@ -99,7 +105,7 @@ class Upstream:
             "type": "message",
             "role": "assistant",
             "model": body["model"],
-            "content": [{"type": "tool_use", "id": f"toolu_{len(self.bodies)}", "name": tool, "input": canned(tool, prompt)}],
+            "content": [{"type": "tool_use", "id": f"toolu_{len(self.bodies)}", "name": tool, "input": self.rule(tool, prompt)}],
             "stop_reason": "tool_use",
             "stop_sequence": None,
             "usage": {"input_tokens": 400, "output_tokens": 40},
@@ -133,6 +139,34 @@ def answers_file(set_: dict, manifest: dict, retrieval: dict, *, stop_after: int
         "status": "COMPLETE" if not unanswered else "BUDGET_EXHAUSTED",
         "answers": answers,
         "unanswered": unanswered,
+    }
+
+
+VOUCHER = "Guests connect with a voucher printed at reception."
+
+
+def distractor_answers(set_: dict, manifest: dict, retrieval: dict, *, stopped: bool = False) -> dict:
+    """What `answer.ts --pass distractors` writes: here an answer that took a sentence from the distractor."""
+    pass_ = manifest["distractorPass"]
+    revision = retrieval["retrieverRevision"]
+    ids = {s["sourceKey"]: s["sourceId"] for s in pass_["tenant"]["sources"]}
+    answers = []
+    for c in (c for c in set_["cases"] if c["id"] in pass_["caseIds"] and not stopped):
+        truth = c["groundTruth"]["answer"]
+        retrieved = [
+            {"sourceModel": "PolicyVersion", "sourceId": ids["access-management-policy"], "chunkIndex": 0, "text": truth},
+            {"sourceModel": "PolicyVersion", "sourceId": ids["distractor-visitor-wifi"], "chunkIndex": 0, "text": VOUCHER},
+        ]
+        response = {"answer": f"{truth} {VOUCHER}", "retrieved": retrieved, "retriever": {"embeddingModel": revision["embeddingModel"], "k": revision["k"]}, "usage": None}
+        answers.append({"caseId": c["id"], "question": c["question"], "response": response})
+    return {
+        "contract": "rag-answers@1",
+        "setHash": pass_["distractorsHash"],
+        "retrieverRevision": revision,
+        "answerModel": {"provider": "anthropic", "model": "claude-sonnet-5-5"},
+        "status": "BUDGET_EXHAUSTED" if stopped else "COMPLETE",
+        "answers": answers,
+        "unanswered": list(pass_["caseIds"]) if stopped else [],
     }
 
 
@@ -171,7 +205,9 @@ def load(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text())
 
 
-def run_harness(tmp: Path, share_usd: float, upstream: Upstream, *, stop_after: int | None = None) -> tuple[int, dict | None, list[dict]]:
+def run_harness(
+    tmp: Path, share_usd: float, upstream: Upstream, *, stop_after: int | None = None, then: Callable[[str], None] | None = None
+) -> tuple[int, dict | None, list[dict]]:
     set_, manifest, retrieval = load("mini-set.json"), load("mini-manifest.json"), load("mini-retrieval.json")
     answers = tmp / "answers.json"
     answers.write_text(json.dumps(answers_file(set_, manifest, retrieval, stop_after=stop_after)))
@@ -195,6 +231,8 @@ def run_harness(tmp: Path, share_usd: float, upstream: Upstream, *, stop_after: 
             )
         )
         record = json.loads(out.read_text()) if out.exists() else None
+        if then:
+            then(f"http://127.0.0.1:{proxy_port}")
         return code, record, upstream.bodies
     finally:
         proxy.terminate()
@@ -222,6 +260,45 @@ def test_a_full_night_through_the_real_proxy(tmp_path: Path) -> None:
     if os.environ.get("UPDATE_GOLDEN") == "1":
         GOLDEN.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n")
     assert record == json.loads(GOLDEN.read_text()), "the harness's record moved; regenerate the golden with UPDATE_GOLDEN=1"
+
+
+def run_pass(tmp: Path, proxy: str, *, stopped: bool = False) -> int:
+    answers = tmp / "distractor-answers.json"
+    answers.write_text(json.dumps(distractor_answers(load("mini-set.json"), load("mini-manifest.json"), load("mini-retrieval.json"), stopped=stopped)))
+    args = ["--set", str(FIXTURES / "mini-set.json"), "--manifest", str(FIXTURES / "mini-manifest.json"), "--record", str(tmp / "record.json")]
+    return asyncio.run(add_distractor_pass([*args, "--answers", str(answers), "--proxy", proxy, "--out", str(tmp / "with-pass.json")]))
+
+
+def test_the_distractor_pass_adds_its_member_and_moves_nothing_else(tmp_path: Path) -> None:
+    upstream = Upstream()
+
+    def then(proxy: str) -> None:
+        upstream.rule = by_text
+        assert run_pass(tmp_path, proxy) == 0
+
+    code, record, bodies = run_harness(tmp_path, 2.5, upstream, then=then)
+    assert code == 0 and record is not None
+    out = json.loads((tmp_path / "with-pass.json").read_text())
+    pass_ = out.pop("distractorPass")
+    # One of the answer's three statements came from the visitor Wi-Fi guide and is not in the ground truth.
+    assert [(c["caseId"], c["noiseSensitivity"]) for c in pass_["cases"]] == [("am-mfa-factors", pytest.approx(1 / 3, abs=1e-6))]
+    assert pass_["status"] == "COMPLETE" and pass_["asked"] == ["am-mfa-factors"]
+    assert [r["sourceKey"] for r in pass_["cases"][0]["retrieved"]] == ["access-management-policy", "distractor-visitor-wifi"]
+    # The spend is the whole run's, read again; every other member is the record's own.
+    assert out["spendUsd"] == pytest.approx(len(bodies) * (400 * 1 + 40 * 5) / 1e6)
+    assert {**out, "spendUsd": record["spendUsd"]} == record
+    golden = {**out, "distractorPass": pass_}
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        GOLDEN_WITH_PASS.write_text(json.dumps(golden, indent=2, ensure_ascii=False) + "\n")
+    assert golden == json.loads(GOLDEN_WITH_PASS.read_text()), "the pass's record moved; regenerate the golden with UPDATE_GOLDEN=1"
+
+
+def test_a_pass_the_share_stopped_says_so_and_the_record_stays_complete(tmp_path: Path) -> None:
+    code, _, _ = run_harness(tmp_path, 2.5, Upstream(), then=lambda proxy: run_pass(tmp_path, proxy, stopped=True))
+    out = json.loads((tmp_path / "with-pass.json").read_text())
+    assert code == 0 and out["status"] == "COMPLETE"
+    assert out["distractorPass"]["status"] == "BUDGET_EXHAUSTED"
+    assert out["distractorPass"]["asked"] == ["am-mfa-factors"] and out["distractorPass"]["cases"] == []
 
 
 def test_the_share_stops_the_run_and_the_record_says_so(tmp_path: Path) -> None:
