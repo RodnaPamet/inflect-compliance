@@ -270,8 +270,10 @@ describe('an executor that computes a refusal must report one', () => {
             // dry run and an undo that stopped are the import's own FAILED row,
             // with its code and a bell, and count as skipped here with the
             // outcome; the watchdog and the purge refuse nothing.
-            callSites: 116,
-            carryingASignal: 23,
+            // 117 since `notes-index`, which carries its outcome as `status` and
+            // reports ERROR for a run that could not cover the notes.
+            callSites: 117,
+            carryingASignal: 24,
             withoutASignal: 93,
         });
     });

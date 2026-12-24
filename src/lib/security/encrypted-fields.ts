@@ -792,6 +792,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // parsed file's chunk sits under: headings are the document's own text,
     // so it is encrypted like the chunk. Read with the chunk, never filtered.
     KnowledgeChunk: ['text', 'sectionPath'],
+    // The notes vault: the folders an administrator chose, and each note's path
+    // and text. A folder or file name often names a person, so paths are
+    // encrypted too and matched by keyed digest. The column names are this
+    // vault's own, because a manifest field NAME is encrypted on every model
+    // outside the manifest.
+    KnowledgeVault: ['vaultFolders'],
+    KnowledgeNote: ['vaultNotePath', 'vaultNoteText'],
     // #6286 — a chunk of a client's evidence document uploaded into an
     // external NIS2 assessment. The text and its headings are the document's
     // own words, encrypted like a knowledge chunk.
