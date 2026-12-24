@@ -20,7 +20,6 @@
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -35,6 +34,7 @@ import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { GoalAffordances } from '@/lib/pm/goals/types';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
@@ -42,6 +42,7 @@ import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { ProjectCreateDialog } from './ProjectCreateDialog';
+import { MoreRowAction, RowAction, RowActions } from './RowActions';
 import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsProject, useInitiatives, useProjects, useSettingsApi, useTeams } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 import { TypedConfirmModal } from './TypedConfirmModal';
@@ -106,9 +107,9 @@ export function ProjectsSettings({
                 id: 'name',
                 header: t('projects.col.name'),
                 cell: ({ row }) => (
-                    <Link href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)} className="text-content-emphasis hover:underline">
+                    <TableTitleCell href={tenantHref(`/pm/projects/${row.original.keyPrefix}`)}>
                         {row.original.name}
-                    </Link>
+                    </TableTitleCell>
                 ),
             },
             { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
@@ -134,13 +135,11 @@ export function ProjectsSettings({
                           cell: ({ row }: { row: { original: SettingsProject } }) => {
                               const project = row.original;
                               return (
-                                  <div className="flex flex-wrap gap-tight">
+                                  <RowActions>
                                       {affordances.editProject && (
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('common.rename')}
-                                              aria-label={t('common.renameNamed', { name: project.name })}
+                                          <RowAction
+                                              label={t('common.rename')}
+                                              named={t('common.renameNamed', { name: project.name })}
                                               onClick={() => {
                                                   setName(project.name);
                                                   setRenaming(project);
@@ -148,11 +147,9 @@ export function ProjectsSettings({
                                           />
                                       )}
                                       {affordances.editProject && !project.archivedAt && (
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('projects.editDueDate')}
-                                              aria-label={t('projects.editDueDateNamed', { name: project.name })}
+                                          <MoreRowAction
+                                              label={t('projects.editDueDate')}
+                                              named={t('projects.editDueDateNamed', { name: project.name })}
                                               onClick={() => {
                                                   setDueDate(project.dueDate ?? null);
                                                   setDueDateOf(project);
@@ -160,11 +157,9 @@ export function ProjectsSettings({
                                           />
                                       )}
                                       {goals.linkProject && (
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('projects.changeInitiative')}
-                                              aria-label={t('projects.changeInitiativeNamed', { name: project.name })}
+                                          <MoreRowAction
+                                              label={t('projects.changeInitiative')}
+                                              named={t('projects.changeInitiativeNamed', { name: project.name })}
                                               onClick={() => {
                                                   setInitiativeId(project.initiativeId ?? '');
                                                   setLinking(project);
@@ -172,21 +167,13 @@ export function ProjectsSettings({
                                           />
                                       )}
                                       {affordances.manageCustomFields && !project.archivedAt && (
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('projects.fields')}
-                                              aria-label={t('projects.fieldsNamed', { name: project.name })}
-                                              onClick={() => setFieldsOf(project)}
-                                          />
+                                          <MoreRowAction label={t('projects.fields')} named={t('projects.fieldsNamed', { name: project.name })} onClick={() => setFieldsOf(project)} />
                                       )}
-                                      {rates && <Button variant="ghost" size="sm" text={t('projects.time')} aria-label={t('projects.timeNamed', { name: project.name })} onClick={() => setTimeOf(project)} />}
+                                      {rates && <MoreRowAction label={t('projects.time')} named={t('projects.timeNamed', { name: project.name })} onClick={() => setTimeOf(project)} />}
                                       {templates.manageProjectTemplates && (
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('projects.saveAsTemplate')}
-                                              aria-label={t('projects.saveAsTemplateNamed', { name: project.name })}
+                                          <MoreRowAction
+                                              label={t('projects.saveAsTemplate')}
+                                              named={t('projects.saveAsTemplateNamed', { name: project.name })}
                                               onClick={() => {
                                                   setTemplateName(project.name);
                                                   setIncludeItems(false);
@@ -196,23 +183,11 @@ export function ProjectsSettings({
                                       )}
                                       {affordances.archiveProject &&
                                           (project.archivedAt ? (
-                                              <Button
-                                                  variant="ghost"
-                                                  size="sm"
-                                                  text={t('common.unarchive')}
-                                                  aria-label={t('common.unarchiveNamed', { name: project.name })}
-                                                  onClick={() => void unarchive(project)}
-                                              />
+                                              <RowAction label={t('common.unarchive')} named={t('common.unarchiveNamed', { name: project.name })} onClick={() => void unarchive(project)} />
                                           ) : (
-                                              <Button
-                                                  variant="ghost"
-                                                  size="sm"
-                                                  text={t('common.archive')}
-                                                  aria-label={t('common.archiveNamed', { name: project.name })}
-                                                  onClick={() => setArchiving(project)}
-                                              />
+                                              <RowAction label={t('common.archive')} named={t('common.archiveNamed', { name: project.name })} onClick={() => setArchiving(project)} />
                                           ))}
-                                  </div>
+                                  </RowActions>
                               );
                           },
                       },
