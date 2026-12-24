@@ -7798,6 +7798,52 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's fixed assets, month close and annual statements (P18)**
+  (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
+  `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the
+  book's lock (`erp-book:<id>`, `lockTaxBook`) before it reads what it decides
+  on, and four eyes are a refusal AND a CHECK.
+  The one-person setting is P18's own (`close/approver.ts`,
+  `ErpCloseApproverSetting`, per book, the workspace OWNER's alone, two people
+  by default; P17's `tax-approver.ts` does not reach here). Every self-approval
+  site asks `approvedAloneInTx` under the book's lock: `null` refuses, `true`
+  marks the record `approvedAlone` for good. The CHECK is an equality with the
+  mark, and `erp_close_one_person_guard` refuses the mark without the setting.
+  - `closeErpFiscalPeriod` closes only an EMPTY month; any other goes through
+    its `ErpCloseRun` (freeze by one person, lock by another), and
+    `erp_fiscal_period_guard` refuses the rest for every writer. Widen
+    `erp_period_needs_close_run` with every new kind of unposted document.
+  - A checklist signature holds the `watermark` of the reading it was given
+    on. A line that moved is STALE until a person signs again, even when the
+    figures move back. A source is a reading in `close/sources/`; it agrees
+    only with no blocker and every difference zero, and a source with no ERP
+    subledger (bank, payroll, stock) needs balances one person stated and
+    another approved once its accounts hold anything; it is never assumed.
+  - A refusal commits what it found: the lock stales lines, a depreciation
+    batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
+    AFTER the transaction. Never throw inside it.
+  - An asset, batch or closing entry posts through `postErpSourceEvent` in the
+    ledger's own transaction and is stamped after. Approving again finishes a
+    half-done one (`journalToFinishInTx`); never post under a new event id.
+  - Charges are CUMULATIVE (due to date less charged), so a rerun is due
+    nothing and a late asset catches up. Tax charges are stored, never posted;
+    a rate above its cap is refused, never lowered.
+  - A freeze stops no posting. A changed freeze or a reopening calls
+    `invalidateStatementsInTx` for that year and EVERY later one: open sets go
+    back, an approved set is kept and marked `correctionRequiredAt`. Approved
+    statements and VAT packages are never edited; a correction is a revision.
+  - A set is prepared from `inputHash` and read again at submit and approval;
+    an unmapped balance or failed check blocks both. A signature and a
+    publication package name the exact `contentHash`. A signature stores a
+    reference and a SHA-256, never the signatory's name.
+  - Only the latest closed month reopens, on another person's approval; the
+    old run stays, REOPENED. P19 reads a frozen month through
+    `readProvisionalCloseInTx`, never the live ledger.
+  - `ASSET_TAX_RULESET`, the statement catalogue and the omission rules are
+    NOT_REVIEWED, the publication facts TO_BE_CONFIRMED: only an accountant's
+    recorded answer changes that. Nothing is sent to the Registry Agency;
+    `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
+    these journals with every other. No table has a DELETE for `app_user`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

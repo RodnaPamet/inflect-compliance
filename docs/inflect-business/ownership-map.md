@@ -156,7 +156,7 @@ the ones with a route root.
 | Audits | GRC, shared with Audit | A Compliance workspace runs audits on itself, an audit firm on its clients |
 | `Employee` | GRC | Its status has one write seam (HRIS sync) and drives the JML leaver pass |
 | `Vendor` | GRC | The plan maps ERP suppliers onto it (P15 bills); its GRC fields (risk, assessments) must stay GRC's |
-| Financial year end (`admin/financial-year-end`) | GRC, shared with Audit | ERP periods (P14) and the year-end close (P17) need one fiscal-year definition, not a second one |
+| Financial year end (`admin/financial-year-end`) | GRC, shared with Audit | ERP's close and annual statements (P18) take the calendar year as the accounting year and do not read this setting; an accountant has to confirm that, and a book with another year end would need one definition for both |
 
 ### Outside the map
 

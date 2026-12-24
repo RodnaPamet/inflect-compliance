@@ -196,6 +196,25 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is the inner lines sub-table of one ERP journal',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
         "detail page — DataTable is the inner posted-lines sub-table of one ERP account's ledger",
+    // Inflect Business P18 — the tables inside an asset, a close and a statement set.
+    'erp/assets/BatchSheet.tsx':
+        'sheet — DataTable is an inner sub-table: the lines of one depreciation batch',
+    'erp/assets/[assetId]/AssetSchedule.tsx':
+        'detail page — DataTable is an inner sub-table: the months of one component\'s depreciation',
+    'erp/close/[runId]/RunEntries.tsx':
+        'detail page — DataTable is an inner sub-table: the closing entries of one month',
+    'erp/close/[runId]/SnapshotSheet.tsx':
+        'sheet — DataTable is an inner sub-table: the frozen trial balance of one close',
+    'erp/financial-statements/[setId]/BridgePanel.tsx':
+        'detail page — DataTable is an inner sub-table: the bridge of one year\'s prior figures',
+    'erp/financial-statements/[setId]/ChecksPanel.tsx':
+        'detail page — DataTable is an inner sub-table: the accounts no statement line takes',
+    'erp/financial-statements/[setId]/DifferencesPanel.tsx':
+        'detail page — DataTable is an inner sub-table: what one statement revision changed',
+    'erp/financial-statements/[setId]/EquityTable.tsx':
+        'detail page — DataTable is an inner sub-table: the changes in equity of one statement set',
+    'erp/financial-statements/[setId]/StatementTable.tsx':
+        'detail page — DataTable is an inner sub-table: the lines of one statement',
     // Inflect Business P06.3c — the lines of one CRM quote revision.
     'crm/quotes/QuoteLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one CRM quote revision',

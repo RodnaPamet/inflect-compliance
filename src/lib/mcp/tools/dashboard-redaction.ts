@@ -357,7 +357,8 @@ export const UNLISTED_ACTIVITY_KEY = 'admin.view' satisfies PermissionKey;
  * module key would admit too much, and the row is left out. The module's own
  * tools and pages are where its records are read, under its own rule.
  *
- * CRM and ERP models are named for their module; PM's are listed.
+ * CRM and ERP models are named for their module; PM's, and ERP's fixed asset
+ * register, are listed.
  * `tests/unit/mcp-activity-entity-domain.test.ts` holds every model of a
  * module's schema files to this rule.
  */
@@ -384,6 +385,8 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet', 'TenantTimeSettings', 'BillableRate',
     'Webhook', 'WebhookDelivery', 'WebhookDeliveryAttempt', 'Mention', 'SearchVector',
     'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
+    // ERP's fixed asset register, the one part of ERP not named for it.
+    'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

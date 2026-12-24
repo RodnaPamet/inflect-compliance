@@ -513,6 +513,36 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/erp/assets/depreciation.ts': {
+        sites: 1,
+        codes: ['ERP_DEPRECIATION_POSTED', 'ERP_DEPRECIATION_DISCARDED'],
+        why: 'the one run writer’s parameter: a month’s depreciation posted or discarded (P18.1)',
+    },
+    'src/app-layer/usecases/erp/assets/events.ts': {
+        sites: 1,
+        codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
+        why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
+    },
+    'src/app-layer/usecases/erp/statements/comparatives.ts': {
+        sites: 1,
+        codes: ['ERP_STATEMENT_COMPARATIVE_APPROVED', 'ERP_STATEMENT_COMPARATIVE_REJECTED'],
+        why: 'ERP_STATEMENT_COMPARATIVE_<status>, the decision’s two outcomes (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/profiles.ts': {
+        sites: 1,
+        codes: ['ERP_REPORTING_PROFILE_APPROVED', 'ERP_REPORTING_PROFILE_REJECTED'],
+        why: 'ERP_REPORTING_PROFILE_<status>, the decision’s two outcomes (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/publication.ts': {
+        sites: 1,
+        codes: ['ERP_PUBLICATION_PACKAGE_FILED', 'ERP_PUBLICATION_PACKAGE_WITHDRAWN'],
+        why: 'ERP_PUBLICATION_PACKAGE_<to>, a package filed or withdrawn (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/sets.ts': {
+        sites: 1,
+        codes: ['ERP_STATEMENTS_RETURNED', 'ERP_STATEMENTS_WITHDRAWN'],
+        why: 'the one closing step’s parameter: a set returned or withdrawn (P18.3)',
+    },
     'src/app-layer/usecases/erp/tax-packages.ts': {
         sites: 1,
         codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
