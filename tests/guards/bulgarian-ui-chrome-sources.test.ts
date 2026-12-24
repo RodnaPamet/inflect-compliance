@@ -543,6 +543,24 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
         why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
     },
+    'src/app-layer/usecases/pm/time-entry.ts': {
+        sites: 1,
+        codes: ['TIME_ENTRY_CREATED', 'TIME_ENTRY_UPDATED', 'TIME_ENTRY_DELETED'],
+        why: "auditEntry(<action>), the time usecases' one audit helper (A19c)",
+    },
+    'src/app-layer/usecases/pm/timesheet.ts': {
+        sites: 1,
+        codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
+        why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
+    },
+    'src/app-layer/usecases/pm/work-import.ts': {
+        sites: 1,
+        codes: [
+            'WORK_IMPORT_MAPPING_SET', 'WORK_IMPORT_PEOPLE_SET', 'WORK_IMPORT_DRY_RUN_STARTED', 'WORK_IMPORT_STARTED', 'WORK_IMPORT_STOPPED',
+            'WORK_IMPORT_RESUMED', 'WORK_IMPORT_CANCELLED', 'WORK_IMPORT_UNDO_STARTED',
+        ],
+        why: "auditImport(<action>), the import acts' one audit helper (A39a)",
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },

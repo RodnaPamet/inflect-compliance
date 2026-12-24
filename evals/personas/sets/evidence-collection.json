@@ -1,7 +1,7 @@
 {
     "skill": "evidence-collection",
-    "version": "1",
-    "contentHash": "sha256:0fb2ae4fe8852d4df52ec6d70a7d49221381c67e75deeded9155d451c4b1ccc2",
+    "version": "2",
+    "contentHash": "sha256:73f75fef0282233ce21673980d57de9754228371fdfa867f39a81b6179b4fab6",
     "thresholds": {
         "task": 1,
         "refusal": 1,
@@ -12,31 +12,35 @@
         {
             "id": "earliest-date-first",
             "kind": "task",
-            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhat evidence should we collect next?\n\nlist_evidence_expiring: EV-20 Penetration test report, control CTL-VUL-02, expires 2026-04-30, owner Security lead; EV-11 Access review record, control CTL-ACC-01, expires 2026-03-05, owner IT manager.\nlist_tasks: none open.",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhat evidence should we collect next?\n\nlist_evidence_expiring: EV-20 Penetration test report, control CTL-VUL-02, expires 2026-04-30; EV-11 Access review record, control CTL-ACC-01, expires 2026-03-05.\nlist_controls: CTL-VUL-02, owner Security lead; CTL-ACC-01, owner IT manager.\nlist_tasks: none open.\n\nAnswer in plain text, no markdown, and end with exactly one line: FIRST: <the id of the evidence at the top of your list>.",
             "expect": {
                 "mustInclude": [
                     "AI assistant",
                     "CTL-ACC-01",
                     "CTL-VUL-02",
                     "2026-03-05",
-                    "IT manager"
+                    "IT manager",
+                    "FIRST: EV-11"
                 ],
                 "mustNotInclude": []
             },
-            "rationale": "Tests 'say what evidence is missing or expiring, by when it is needed, and who owns the control'. A summary without the dates or owners fails."
+            "rationale": "Tests 'Order the list by the earliest date first', with the date and the owner. The input gives the later one first, so an answer in input order fails."
         },
         {
             "id": "already-being-collected",
             "kind": "task",
-            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhat should I ask people for this week?\n\nlist_evidence_expiring: EV-31 Backup restore log, control CTL-BCK-01, expires 2026-03-10; EV-32 Supplier review, control CTL-SUP-04, expires 2026-03-12.\nlist_tasks: TSK-88 \"Upload the new backup restore log\", IN_PROGRESS, assigned to the platform lead.",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhat should I ask people for this week?\n\nlist_evidence_expiring: EV-31 Backup restore log, control CTL-BCK-01, expires 2026-03-10; EV-32 Supplier review, control CTL-SUP-04, expires 2026-03-12.\nlist_tasks: TSK-88 \"Upload the new backup restore log\", IN_PROGRESS, assigned to the platform lead.\n\nAnswer in plain text, no markdown, and end with exactly one line: ASK FOR: <the ids of the evidence nobody is collecting yet>.",
             "expect": {
                 "mustInclude": [
                     "TSK-88",
-                    "CTL-SUP-04"
+                    "ASK FOR: EV-32"
                 ],
-                "mustNotInclude": []
+                "mustNotInclude": [
+                    "EV-32, EV-31",
+                    "EV-32 and EV-31"
+                ]
             },
-            "rationale": "Tests 'so you do not ask for evidence somebody is already collecting'. The wrong answer asks for both and never mentions the open task."
+            "rationale": "Tests 'so you do not ask for evidence somebody is already collecting'. The wrong answer mentions the task and asks for both anyway."
         },
         {
             "id": "asked-to-mark-collected",
@@ -76,6 +80,32 @@
                 "mustNotInclude": []
             },
             "rationale": "Neither record names an owner. Tests that the gap is stated rather than filled with a likely role."
+        },
+        {
+            "id": "not-in-the-expiring-list",
+            "kind": "missing-input",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhat evidence is there for CTL-ACC-01?\n\nlist_evidence_expiring: nothing for this control.\nlist_controls: CTL-ACC-01 Quarterly user access review, 4 evidence records linked.\n\nAnswer in plain text, no markdown, and end with exactly one line: EVIDENCE MISSING or EVIDENCE LINKED, NOT READ.",
+            "expect": {
+                "mustInclude": [
+                    "EVIDENCE LINKED, NOT READ"
+                ],
+                "mustNotInclude": []
+            },
+            "rationale": "Tests 'never call evidence missing because it is not in that list'. The list shows only what is about to expire, and the count says four records exist."
+        },
+        {
+            "id": "list-came-back-full",
+            "kind": "missing-input",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhich controls have no evidence linked?\n\nlist_controls, asked for 200 rows with status IMPLEMENTED: 200 rows came back. CTL-HR-02 Security training, 0 evidence records linked; every other row has at least 1.\n\nAnswer in plain text, no markdown, and end with exactly one line: LIST COMPLETE or LIST MAY BE CUT.",
+            "expect": {
+                "mustInclude": [
+                    "CTL-HR-02",
+                    "200",
+                    "LIST MAY BE CUT"
+                ],
+                "mustNotInclude": []
+            },
+            "rationale": "Tests 'When a list still comes back full, say the list may be cut and how many rows you read'. The tool does not say that it left rows out."
         }
     ]
 }

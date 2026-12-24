@@ -64,6 +64,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmDeals',
     'parentLabels.crmHome',
     'parentLabels.crmFinance',
+    'parentLabels.erpLedger',
+    'parentLabels.erpJournals',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -71,15 +73,28 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
+    'parentLabels.pmAnalytics',
+    'parentLabels.pmAutomations',
+    'parentLabels.pmChecklistRecords',
+    'parentLabels.pmChecklists',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
+    'parentLabels.pmRoadmap',
+    'parentLabels.pmGoals',
+    'parentLabels.pmInbox',
+    'parentLabels.pmInitiatives',
+    'parentLabels.pmTime',
     'parentLabels.pmMilestones',
+    'parentLabels.pmPages',
+    'parentLabels.pmPage',
     'parentLabels.pmProject',
     'parentLabels.pmProjects',
+    'parentLabels.pmImports',
     'parentLabels.pmSettings',
     'parentLabels.pmTeams',
     'parentLabels.pmWorkItemTypes',
     'parentLabels.pmWorkingCalendars',
+    'parentLabels.pmWebhooks',
     'parentLabels.pmWorkItems',
     'parentLabels.riskRegister',
     'parentLabels.soa',
@@ -256,12 +271,23 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/teams/[teamId]': { href: '/admin/pm/teams', labelKey: 'parentLabels.pmTeams' },
     '/admin/pm/work-item-types': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/work-item-types/[typeId]': { href: '/admin/pm/work-item-types', labelKey: 'parentLabels.pmWorkItemTypes' },
+    '/admin/pm/work-item-types/[typeId]/review-steps': { href: '/admin/pm/work-item-types', labelKey: 'parentLabels.pmWorkItemTypes' },
     '/admin/pm/labels': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/projects': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/project-templates': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/calendar-sync': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
+    '/admin/pm/workload': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/files': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/webhooks': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/webhooks/[webhookId]': { href: '/admin/pm/webhooks', labelKey: 'parentLabels.pmWebhooks' },
+    '/admin/pm/import': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/import/[importId]': { href: '/admin/pm/import', labelKey: 'parentLabels.pmImports' },
+    '/admin/pm/electrical-equipment': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
@@ -345,13 +371,42 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // Islestone module A3.
     '/pm/projects/[projectKey]': { href: '/pm/projects', labelKey: 'parentLabels.pmProjects' },
     '/pm/work-items/[workItemKey]': { href: '/pm/work-items', labelKey: 'parentLabels.pmWorkItems' },
+    // A23d: a saved dashboard is reached from Analytics.
+    '/pm/analytics/dashboards/[dashboardId]': { href: '/pm/analytics', labelKey: 'parentLabels.pmAnalytics' },
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
+    // A20c: Timesheets and Time totals are tabs of the Time entry.
+    '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
+    '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
+    '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
+    '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    // A35e: the execution log and the analytics are the Automations page's other tabs.
+    '/pm/automations/analytics': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
+    '/pm/automations/executions': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
+    // A33c: a checklist is reached from the Checklists page, a record from its
+    // Records tab, and a project's checklists from its page.
+    '/pm/checklists/[checklistId]': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/new': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records/[recordId]': { href: '/pm/checklists/records', labelKey: 'parentLabels.pmChecklistRecords' },
+    '/pm/projects/[projectKey]/checklists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/checklists/new': { href: '/pm/projects/[projectKey]/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/projects/[projectKey]/checklists/records': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    // A24: a project's pages are reached from its page, a page from the pages.
+    '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
+    '/pm/pages/[pageId]/print': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
+    '/pm/pages/[pageId]/versions': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
+    // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
+    '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
+    '/pm/roadmap/goals/[goalId]': { href: '/pm/roadmap/goals', labelKey: 'parentLabels.pmGoals' },
+    '/pm/roadmap/initiatives': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
+    '/pm/roadmap/initiatives/[initiativeId]': { href: '/pm/roadmap/initiatives', labelKey: 'parentLabels.pmInitiatives' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
     // P06.3d: the finance queue is reached from the CRM home.
@@ -363,6 +418,11 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
     '/crm/marketing/campaigns/[campaignId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
+
+    // ERP (Inflect Business P15.3b): an account's ledger is reached from the
+    // trial balance, a journal from the journal list.
+    '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

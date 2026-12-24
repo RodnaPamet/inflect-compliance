@@ -3615,7 +3615,9 @@ model AgentRunCodeArtefact {
 /// one-time stamp that a later memory replaced this one (`supersededAt`, never
 /// cleared or moved), and the key-rotation sweeps' re-wrap of the two encrypted
 /// columns. A change of fact is a NEW row naming the one it replaces
-/// (`supersedesId`). A person deletes a row outright; nothing else does.
+/// (`supersedesId`). A row is deleted outright by a person, by the daily sweep
+/// (past `expiresAt`, or once the tenant's keep period for a replaced one has
+/// passed) and by a DSAR erasure of the person it names (Step 8, D-MEM-10).
 ///
 /// ## Encrypted, and named for this model only
 ///
@@ -3628,9 +3630,10 @@ model AgentRunCodeArtefact {
 ///
 /// ## Plain ids, no foreign keys, for the run and the person
 ///
-/// `sourceRunId` and `subjectUserId` carry no FK. A run is deleted only with its
-/// agent or tenant, both of which delete its memories by cascade first; and a
-/// memory names a person by id only, for the DSAR scan (Step 8).
+/// `sourceRunId`, `subjectUserId` and `addedByUserId` carry no FK. A run is
+/// deleted only with its agent or tenant, both of which delete its memories by
+/// cascade first; a memory names a person by id for the DSAR erasure (Step 8);
+/// and a fact outlives the account of the person who added it.
 ///
 /// Written only by `AgentMemoryRepository` (`tests/guards/agent-memory-single-write-seam.test.ts`);
 /// `app_user` holds no UPDATE but through the trigger's admitted changes.
@@ -3644,6 +3647,10 @@ model AgentMemory {
   profileVersion    Int?
   /// The run whose results it was drawn from. A plain id (see the header).
   sourceRunId       String?
+  /// The person who gave the agent this fact (a starting fact, D-MEM-12), or
+  /// NULL for one its own run learned. Set exactly when `provenance` is
+  /// TENANT_AUTHORED, never beside a run (CHECK). A plain id (see the header).
+  addedByUserId     String?
   /// The fact, sanitised. ENCRYPTED (Epic B).
   memoryText        String
   /// The vector, as a JSON array of numbers. ENCRYPTED (Epic B).
@@ -3660,13 +3667,15 @@ model AgentMemory {
   /// One of `AGENT_MEMORY_CATEGORIES` (CHECK). Personal and health categories
   /// are not on the list at all.
   category          String
+  /// TENANT_AUTHORED for a fact a person added, THIRD_PARTY_INGESTED for one a
+  /// run learned. Neither is trusted: recall labels both as data.
   provenance        AgentContentProvenance @default(THIRD_PARTY_INGESTED)
-  /// What the input guard said about the fact: CLEAN, or REDACTED when the
-  /// output guard stripped part of it (CHECK). A flagged fact is never written.
+  /// CLEAN is the only verdict written: a fact either guard flags is dropped.
+  /// The CHECK also admits REDACTED, which nothing writes.
   guardVerdict      String
   guardRuleIds      String[]               @default([])
-  /// The person the fact is about, by id, only when a structured owner or
-  /// assignee id in the source row named them. A plain id (see the header).
+  /// The ACTIVE member whose e-mail address the fact names (D-MEM-8), whose
+  /// address `memoryText` can therefore hold. A plain id (see the header).
   subjectUserId     String?
   /// The memory this one replaced, in the same agent. Set at insert only.
   supersedesId      String?
@@ -3681,8 +3690,10 @@ model AgentMemory {
 
   /// Recall and the operator list: one agent's live rows.
   @@index([tenantId, agentId, supersededAt, expiresAt])
+  /// The write's once-per-run read.
   @@index([tenantId, sourceRunId])
-  @@index([tenantId, subjectUserId])
+  /// The DSAR erasure's delete, which names a person and no tenant.
+  @@index([subjectUserId])
   @@schema("public")
 }
 

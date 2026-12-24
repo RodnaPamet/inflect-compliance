@@ -61,6 +61,10 @@ const isDeadlineName = (n: string) =>
 const EXCLUSIONS: Record<string, string> = {
     'Agent365WorkIqToken.expiresAt':
         'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
+    'FileUpload.expiresAt':
+        'When an upload nobody finished is ended, a day after it started (Islestone module A31a, `pm` schema): housekeeping the sweep does by itself, with nothing for anybody to do by then.',
+    'ApiIdempotentRequest.expiresAt':
+        'When an API key may use an `Idempotency-Key` again, 24 hours after it first did (Islestone module A37b, `pm` schema): housekeeping the nightly purge does by itself, with nothing for anybody to do by then.',
     'AgentMemory.expiresAt':
         'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
@@ -106,6 +110,12 @@ const EXCLUSIONS: Record<string, string> = {
         'Share-link lifetime — a bounded exposure window on an unauthenticated URL; the pack detail lists its shares.',
     'CrmQuoteDocumentLink.expiresAt':
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
+    'ErpTaxRegistration.validTo':
+        'The last day a customer\'s or supplier\'s VAT or company registration is recorded as in force (Inflect Business P14.1a), a fact about the counterparty taken from the register, not a date this workspace must act by. Ending it is the recorded outcome, and the next registration starts the day after; nobody is asked to renew another company\'s registration, so a calendar entry would be noise. The record page shows each registration with its dates.',
+    'ErpNapAuthority.validTo':
+        'The last day a НАП filing authority is valid (Inflect Business P14.2b). The compliance calendar is the GRC product\'s and an ERP-only workspace does not reach it, so ERP reads the renewal where the authorities are kept: every authority read carries `remindersDue`, the nearest of the 30, 14 and 7 day thresholds crossed (`expiryRemindersDue`), and the authority reads EXPIRED from the day after, refusing every handoff. Renewal is a new authority, requested and activated by two people.',
+    'ErpNapAuthority.activationCodeExpiresAt':
+        'Lifetime of a one-time activation code for a requested НАП authority (Inflect Business P14.2b), a bounded window like a link expiry. Lapsing IS the designed outcome: the authority stays requested and the remedy is a new request. Nobody is asked to act by it.',
     'CrmBookingLink.expiresAt':
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':
@@ -114,6 +124,12 @@ const EXCLUSIONS: Record<string, string> = {
         "A PM module project milestone's due date (Islestone module A7a, `pm` schema). Like a work item's, it belongs to the module's own surfaces (the milestone's page, its \"late\" flag, and later the module's calendar and timeline views), not to the GRC product's compliance calendar.",
     'Project.dueDate':
         "A PM module project's due date (Islestone module A14, `pm` schema): a deadline for the module's own schedule and nothing else (Islestone's decision 188), shown on the project and later in the module's timeline and calendar views, not in the GRC product's compliance calendar.",
+    'CalendarSyncedEvent.pushedDueDate':
+        "The day last pushed for a work item or milestone to the member's own Google or Microsoft calendar (Islestone module A18a, `pm` schema): a copy of `WorkItem.dueDate` or `Milestone.dueDate` kept to tell whether the member moved the event, never a deadline of its own, and shown nowhere.",
+    'Goal.dueDate':
+        "A PM module goal's due date (Islestone module A16a, `pm` schema): a target for the module's own planning, shown on the goal, its lists and the roadmap (A16d, A16e). Like a project's, it does not belong to the GRC product's compliance calendar.",
+    'Initiative.dueDate':
+        "A PM module initiative's due date (Islestone module A16a, `pm` schema), shown on the initiative, its lists and the roadmap (A16d, A16e), for the reason `Goal.dueDate` is excluded.",
     'CrmBooking.holdExpiresAt':
         'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
     'TrustCenterAccessRequest.expiresAt':

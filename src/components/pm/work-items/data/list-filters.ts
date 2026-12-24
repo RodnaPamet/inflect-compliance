@@ -8,7 +8,7 @@
  * The server owns filtering: a list is always what the API answered for its
  * query. `rowBelongs` only decides where an optimistic row goes until the
  * server's answer replaces it, and answers `unknown` for the facets it cannot
- * decide on the client (free text, due windows, watching), in which case the
+ * decide on the client (free text, due windows, watching, reviewers), in which case the
  * row keeps its place and the next revalidation settles it.
  */
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
@@ -28,8 +28,14 @@ export interface WorkItemListFilters {
     cycleId?: string;
     /** Milestone ids and `none` (A7b). */
     milestoneId?: string;
-    /** Member ids an item waits on and `none` (nobody) (A10a). */
+    /** Goal ids (A16c): the server resolves each goal's subtree, through projects and items' own goals. */
+    goalId?: string;
+    /** Initiative ids (A16c): the server resolves their projects. */
+    initiativeId?: string;
+    /** Member ids an item waits on, `none` (nobody) (A10a) and `me` (the caller, A12a). */
     waitingOnId?: string;
+    /** Member ids and `me` (A13d): items whose open review step still asks them. Reviewers are not on the row, so the client never decides it. */
+    reviewerId?: string;
     /** `me` only: the server reads the caller from the request context. */
     watching?: 'me';
     parentId?: string;
@@ -54,7 +60,10 @@ export const LIST_FILTER_KEYS = [
     'createdById',
     'cycleId',
     'milestoneId',
+    'goalId',
+    'initiativeId',
     'waitingOnId',
+    'reviewerId',
     'watching',
     'parentId',
     'due',
@@ -95,6 +104,16 @@ function inList(raw: string | undefined, value: string | null): boolean | undefi
     return values.includes(value);
 }
 
+/** Does the list name the caller as the person items wait on (`waitingOnId=me`, A12a)? */
+export function waitsOnMe(filters: WorkItemListFilters): boolean {
+    return !!filters.waitingOnId?.split(',').some((v) => v.trim() === 'me');
+}
+
+/** Does the list filter by reviewers (A13d)? A review write reads those lists again. */
+export function filtersByReviewer(filters: WorkItemListFilters): boolean {
+    return !!filters.reviewerId?.trim();
+}
+
 /** Does `row` belong in a list loaded with `filters`? `unknown` when a facet the client cannot evaluate is set. */
 export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes' | 'no' | 'unknown' {
     const f = normaliseFilters(filters);
@@ -111,13 +130,16 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         // `current` names cycles only the server resolves: undecided here.
         f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
         inList(f.milestoneId, row.milestoneId ?? null),
-        inList(f.waitingOnId, row.waitingOnUserId ?? null),
+        f.waitingOnId && !waitsOnMe(f) ? inList(f.waitingOnId, row.waitingOnUserId ?? null) : undefined,
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
     if (checks.some((c) => c === false)) return 'no';
     // The watcher set is not on the row: a watch or unwatch revalidates the lists.
+    // `waitingOnId=me` names the caller only the server knows: a waiting-on write revalidates those lists.
+    // `reviewerId` reads reviewer rows the row does not carry: a review write revalidates those lists.
     // A field condition is the server's to decide (A5c).
-    if (f.q || f.due || f.watching || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
+    // `goalId` and `initiativeId` resolve through the goal tree and projects only the server reads (A16c).
+    if (f.q || f.due || f.watching || f.reviewerId || f.goalId || f.initiativeId || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
     return 'yes';
 }
 

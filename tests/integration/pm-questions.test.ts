@@ -19,7 +19,7 @@
  *   - an answered item is purged with its comments; the audit chain verifies.
  *
  * Islestone's `tests/integration/questions.test.ts`, same licensor, on the
- * module's tables, keys and contexts. Its bells arrive with A12.
+ * module's tables, keys and contexts. Its bells are `pm-bells.test.ts`'s.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -110,6 +110,9 @@ describeFn('questions and the marked answer', () => {
         await deleteAuditRowsForTenants(prisma, [A]);
         await prisma.tenant.updateMany({ where: { id: A }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: A }, data: { assigneeId: null, waitingOnUserId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: A } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         // Deleting the workspace takes answered items and their comments together (the key is NO ACTION).
         await prisma.tenant.deleteMany({ where: { id: A } });

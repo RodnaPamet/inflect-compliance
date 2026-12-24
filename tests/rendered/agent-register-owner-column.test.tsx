@@ -124,6 +124,7 @@ function makeRow(overrides: Partial<AgentRow> = {}): AgentRow {
 function renderRegister(rows: AgentRow[]) {
     return render(
         <AgentsClient
+            canReadMemories={false}
             initialRows={rows}
             tenantSlug="acme"
             owners={[{ id: 'user-1', label: 'Dana Iveagh' }]}

@@ -674,6 +674,12 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// An ERP purchase order (Inflect Business P25). Written only by ERP's purchasing usecases.
+  PURCHASE_ORDER
+  /// An ERP stock exception (Inflect Business P25). Written only by ERP's stock usecases.
+  STOCK_EXCEPTION
+  /// An ERP reorder proposal (Inflect Business P25). Written only by ERP's purchasing usecases.
+  REORDER_PROPOSAL
 
   @@schema("public")
 }
@@ -1040,6 +1046,28 @@ enum NotificationType {
   PM_PAGE_COMMENTED
   PM_FILE_QUARANTINED
   PM_FILE_UNCHECKED
+  // The later parts, readers first: each value shipped a release before its writer (decisions 812, 842).
+  // A33b: a sign-off asked of a person, and a completed record.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, and three about rules, to those who manage them.
+  PM_AUTOMATION_NOTICE
+  PM_AUTOMATION_RULE_HELD
+  PM_AUTOMATION_LIMIT_REACHED
+  PM_AUTOMATION_AUTHOR_LEFT
+  // A37d: a webhook put on hold, to those who manage them.
+  PM_WEBHOOK_HELD
+  // A39a: an import finished, or stopped with a failure. Bell only.
+  PM_IMPORT_COMPLETED
+  PM_IMPORT_FAILED
+  // A38a: a comment on a watched item, for whoever asks for it, and a reply by
+  // email that was not posted (bell only).
+  PM_WORK_ITEM_COMMENTED
+  PM_EMAIL_COMMENT_NOT_POSTED
+  // A38b: Slack stopped the workspace's connection. Bell only.
+  PM_CHAT_CONNECTION_STOPPED
+  // A38e: a Slack channel takes no more posts from rules. Bell only.
+  PM_CHAT_CHANNEL_REMOVED
 
   @@schema("public")
 }
@@ -1141,6 +1169,14 @@ enum EmailNotificationType {
   PM_WORK_ITEM_REVIEW_RETURNED
   PM_TIMESHEET_RETURNED
   PM_PAGE_MENTIONED
+  // The later parts, readers first (decisions 812, 842).
+  // A33b: the same two.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, to whoever takes it at once.
+  PM_AUTOMATION_NOTICE
+  // A38a: a comment on a watched item, with its text.
+  PM_WORK_ITEM_COMMENTED
 
   @@schema("public")
 }
@@ -3430,10 +3466,12 @@ enum CrmSalesOrderEventKind {
 }
 
 /// Where CRM reads stock (P10.2). SYNTHETIC answers in process from CRM's own
-/// fixture tables; a real warehouse provider, or ERP's own stock when both
-/// modules are held (P25), is a later step and a new value here.
+/// fixture tables. ERP_INVENTORY (P25.3c) reads ERP's inventory, read-only and
+/// only while the workspace holds both modules. A real warehouse provider is a
+/// later step and a new value here.
 enum CrmStockProvider {
   SYNTHETIC
+  ERP_INVENTORY
 
   @@schema("public")
 }
@@ -3973,6 +4011,253 @@ enum CrmMarketingEventKind {
   HARD_BOUNCE
   COMPLAINT
   UNSUBSCRIBED
+
+  @@schema("public")
+}
+
+/// Whether an ERP master record is in use (P14.1). An archived record stays
+/// readable and keeps every document that names it; it is offered for nothing new.
+enum ErpRecordStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// How an ERP master record was written (P14.1): typed, or by an import batch.
+enum ErpRecordSource {
+  DIRECT
+  IMPORT
+
+  @@schema("public")
+}
+
+/// Whether an ERP customer or supplier is a company or a natural person (P14.1).
+enum ErpPartyKind {
+  COMPANY
+  PERSON
+
+  @@schema("public")
+}
+
+/// A registration an ERP party carries (P14.1): a VAT registration, or a
+/// company registration (the Bulgarian ЕИК / БУЛСТАТ).
+enum ErpTaxRegistrationKind {
+  VAT
+  COMPANY
+
+  @@schema("public")
+}
+
+/// Whether an ERP item is goods or a service (P14.1).
+enum ErpItemKind {
+  GOODS
+  SERVICE
+
+  @@schema("public")
+}
+
+/// The CRM record an ERP mapping names (P14.1): a CRM account maps to an ERP
+/// customer, a CRM product to an ERP item.
+enum ErpCrmMappingEntity {
+  CRM_ACCOUNT
+  CRM_PRODUCT
+
+  @@schema("public")
+}
+
+/// An ERP-to-CRM mapping's state (P14.1): in force, replaced by a newer one,
+/// or ended with nothing in its place.
+enum ErpCrmMappingState {
+  EFFECTIVE
+  REPLACED
+  UNLINKED
+
+  @@schema("public")
+}
+
+/// What an ERP import batch writes (P14.1).
+enum ErpImportKind {
+  CUSTOMERS
+  SUPPLIERS
+  ITEMS
+
+  @@schema("public")
+}
+
+/// An ERP book's state (P14.2): open for entries, or archived (read only).
+enum ErpBookStatus {
+  OPEN
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// An ERP fiscal period's state (P14.2). A closed period never reopens.
+enum ErpPeriodStatus {
+  OPEN
+  CLOSED
+
+  @@schema("public")
+}
+
+/// A book's VAT status under an accounting policy (P14.2).
+enum ErpVatStatus {
+  REGISTERED
+  NOT_REGISTERED
+
+  @@schema("public")
+}
+
+/// An accounting policy revision's state (P14.2). Drafted by one person and
+/// approved or rejected by another; an approved revision is never changed.
+enum ErpPolicyStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Which side increases an ERP account's balance (P15.1).
+enum ErpAccountNature {
+  DEBIT
+  CREDIT
+
+  @@schema("public")
+}
+
+/// An ERP account's kind (P15.1): a POSTING account takes lines, a PARENT
+/// account only groups others.
+enum ErpAccountKind {
+  POSTING
+  PARENT
+
+  @@schema("public")
+}
+
+/// The subledger an ERP control account belongs to (P15.1). A control
+/// account is posted only by its own subledger or an opening, never by a
+/// manual journal.
+enum ErpControlKind {
+  NONE
+  RECEIVABLE
+  PAYABLE
+  VAT
+  PAYROLL
+  INVENTORY
+  BANK
+
+  @@schema("public")
+}
+
+/// A dimension an ERP journal line may carry (P15.1).
+enum ErpDimension {
+  COST_CENTER
+  PROJECT
+  DEPARTMENT
+
+  @@schema("public")
+}
+
+/// How an ERP journal came to be (P15.2): a person's manual entry, the
+/// book's opening, a source document's posting, or a reversal of another
+/// journal.
+enum ErpJournalKind {
+  MANUAL
+  OPENING
+  SOURCE
+  REVERSAL
+
+  @@schema("public")
+}
+
+/// An ERP journal's state (P15.2). A draft is posted or discarded, once; a
+/// posted journal is never changed, only reversed by another.
+enum ErpJournalStatus {
+  DRAFT
+  POSTED
+  DISCARDED
+
+  @@schema("public")
+}
+
+/// Whom an open item of a receivable or payable control account is owed by
+/// or to (P15.2).
+enum ErpCounterpartyKind {
+  CUSTOMER
+  SUPPLIER
+
+  @@schema("public")
+}
+
+/// A НАП service ERP's filing register tracks (P14.2b).
+enum ErpFilingService {
+  VAT_RETURN
+  VIES_RETURN
+  CIT_ANNUAL_RETURN
+  SOCIAL_INSURANCE_DECLARATION
+  SAF_T
+
+  @@schema("public")
+}
+
+/// How a filing reaches НАП (P14.2b). Direct submission stays off until a
+/// service's channel is independently verified (U17).
+enum ErpFilingChannel {
+  PORTAL_HANDOFF
+  NAP_DIRECT
+
+  @@schema("public")
+}
+
+/// A filing obligation's state (P14.2b): open, handed off through the
+/// portal under a live authority, filed with its receipt, or found not
+/// required. One way.
+enum ErpFilingStatus {
+  OPEN
+  HANDED_OFF
+  FILED
+  NOT_REQUIRED
+
+  @@schema("public")
+}
+
+/// A НАП authority's stored state (P14.2b). Expiry is read from `validTo`,
+/// never swept.
+enum ErpNapAuthorityStatus {
+  REQUESTED
+  ACTIVE
+  REVOKED
+
+  @@schema("public")
+}
+
+/// Who issues a book's sales documents from a cutover day on (Inflect
+/// Business P14.3): the external route (CRM's handoff or external books) or
+/// ERP itself.
+enum ErpIssuer {
+  EXTERNAL_HANDOFF
+  NATIVE_ERP
+
+  @@schema("public")
+}
+
+/// What kind of source a routed document comes from (P14.3).
+enum ErpSourceKind {
+  NATIVE_ORDER
+  MANUAL_ENTRY
+  CRM_INVOICE_REQUEST
+
+  @@schema("public")
+}
+
+/// Where a routed source stands (P14.3).
+enum ErpRoutingStatus {
+  ROUTED
+  EXTERNAL_CONFIRMED
+  HELD_FOR_REVIEW
+  REVIEWED
 
   @@schema("public")
 }

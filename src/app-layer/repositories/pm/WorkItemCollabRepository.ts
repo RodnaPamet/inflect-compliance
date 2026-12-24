@@ -17,6 +17,9 @@ import { itemPartNotices } from './work-item-notices';
 /** Watchers and links listed on an item's detail. */
 export const DETAIL_COLLAB_TAKE = 50;
 
+/** Watchers of one item a bell reaches (Islestone's bound). */
+const WATCHERS_RUNG_PER_ITEM = 200;
+
 export const COMMENT_ORDER: KeysetOrder = { column: 'createdAt', direction: 'desc', kind: 'date' };
 
 const commentSelect = { id: true, workItemId: true, authorUserId: true, body: true, bodyJson: true, editedAt: true, createdAt: true } as const;
@@ -49,10 +52,20 @@ export class CommentRepository {
         return db.pmComment.findFirst({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, select: commentSelect });
     }
 
-    /** A new comment by the caller: its item-text document and its projection, together. */
-    static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }) {
+    /**
+     * A new comment by the caller: its item-text document and its projection,
+     * together. An import's names its author and the source's time (A39a).
+     */
+    static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }, imported?: { authorUserId: string; createdAt?: Date }) {
         const row = await db.pmComment.create({
-            data: { tenantId: ctx.tenantId, workItemId, authorUserId: ctx.userId, body: text.body, bodyJson: text.bodyJson },
+            data: {
+                tenantId: ctx.tenantId,
+                workItemId,
+                authorUserId: imported?.authorUserId ?? ctx.userId,
+                body: text.body,
+                bodyJson: text.bodyJson,
+                ...(imported?.createdAt ? { createdAt: imported.createdAt } : {}),
+            },
             select: commentSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
@@ -86,10 +99,38 @@ export class WorkItemWatcherRepository {
         });
     }
 
+    /** The watchers of several items, for the bells of one write (A12b); the caller checks each person. */
+    static async listByWorkItemIds(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]) {
+        if (workItemIds.length === 0) return [];
+        return db.workItemWatcher.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] } },
+            take: workItemIds.length * WATCHERS_RUNG_PER_ITEM,
+            select: { workItemId: true, userId: true },
+        });
+    }
+
     static async add(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string) {
         const result = await db.workItemWatcher.createMany({ data: [{ tenantId: ctx.tenantId, workItemId, userId }], skipDuplicates: true });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
         return result;
+    }
+
+    /** Several people watch the item from now on (A12d: whom a text newly mentions). Answers those who did not before. */
+    static async addMany(db: PrismaTx, ctx: RequestContext, workItemId: string, userIds: readonly string[]): Promise<string[]> {
+        const ids = [...new Set(userIds)];
+        if (ids.length === 0) return [];
+        const already = await db.workItemWatcher.findMany({
+            where: { tenantId: ctx.tenantId, workItemId, userId: { in: ids } },
+            take: ids.length,
+            select: { userId: true },
+        });
+        const watching = new Set(already.map((w) => w.userId));
+        const added = ids.filter((id) => !watching.has(id));
+        if (added.length > 0) {
+            await db.workItemWatcher.createMany({ data: added.map((userId) => ({ tenantId: ctx.tenantId, workItemId, userId })), skipDuplicates: true });
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
+        }
+        return added;
     }
 
     static async remove(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string) {
@@ -109,6 +150,11 @@ export class WorkItemLinkRepository {
             take: DETAIL_COLLAB_TAKE,
             select: linkSelect,
         });
+    }
+
+    /** The item's link to a page, if it has one (A26a). */
+    static async pageLink(db: PrismaTx, ctx: RequestContext, workItemId: string, pageId: string) {
+        return db.workItemLink.findFirst({ where: { tenantId: ctx.tenantId, workItemId, type: 'PAGE', location: pageId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: linkSelect });
     }
 
     static async link(db: PrismaTx, ctx: RequestContext, workItemId: string, data: { type: string; location: string; title: string | null }) {

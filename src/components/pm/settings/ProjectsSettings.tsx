@@ -8,11 +8,15 @@
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
- * cut to A2's project (no initiative or rates yet). A5c adds each
+ * cut to A2's project. A5c adds each
  * project's custom fields (`CustomFieldsManager`, offered on
  * `manageCustomFields`); A7c3b "Save as template" (offered on
  * `manageProjectTemplates`, asked on the server), its open items when asked;
- * A14c the due date: its column, and "Change due date" on `editProject`.
+ * A14c the due date: its column, and "Change due date" on `editProject`;
+ * A16d the initiative a project serves: its column for a reader of goals, and
+ * "Change initiative" on `linkProject`; A20c "Time", the project's billable
+ * default and rates, for a person who may see rates (`rates`, asked on the
+ * server).
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -23,6 +27,7 @@ import { useMemo, useState } from 'react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
@@ -31,19 +36,37 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import type { GoalAffordances } from '@/lib/pm/goals/types';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { ProjectCreateDialog } from './ProjectCreateDialog';
-import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsProject, useProjects, useSettingsApi, useTeams } from './settings-data';
+import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsProject, useInitiatives, useProjects, useSettingsApi, useTeams } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 import { TypedConfirmModal } from './TypedConfirmModal';
 
 // Loaded when a person who may define fields opens them (A5c).
 const CustomFieldsManager = dynamic(() => import('@/components/pm/work-items/fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
+const ProjectTimeDialog = dynamic(() => import('@/components/pm/time/ProjectTimeDialog').then((m) => m.ProjectTimeDialog), { ssr: false });
 
-export function ProjectsSettings({ affordances, templates, back }: { affordances: PmSettingsAffordances; templates: TemplateAffordances; back?: PageHeaderBack }) {
+const NO_GOALS = { view: false, linkProject: false };
+
+export function ProjectsSettings({
+    affordances,
+    templates,
+    goals = NO_GOALS,
+    rates = false,
+    back,
+}: {
+    affordances: PmSettingsAffordances;
+    templates: TemplateAffordances;
+    /** A project's initiative (A16d): shown with `view`, changed with `linkProject`, asked on the server. */
+    goals?: Pick<GoalAffordances, 'view' | 'linkProject'>;
+    /** "Time" (A20c): the project's billable default and rates, asked on the server. */
+    rates?: boolean;
+    back?: PageHeaderBack;
+}) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
     const tenantHref = useTenantHref();
@@ -54,12 +77,17 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
     const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
+    const [timeOf, setTimeOf] = useState<SettingsProject | null>(null);
     const [savingAsTemplate, setSavingAsTemplate] = useState<SettingsProject | null>(null);
     const [templateName, setTemplateName] = useState('');
     const [includeItems, setIncludeItems] = useState(false);
     const [name, setName] = useState('');
     const [dueDateOf, setDueDateOf] = useState<SettingsProject | null>(null);
     const [dueDate, setDueDate] = useState<string | null>(null);
+    const [linking, setLinking] = useState<SettingsProject | null>(null);
+    const [initiativeId, setInitiativeId] = useState('');
+    const { data: initiativeList } = useInitiatives(goals.view);
+    const initiativeName = useMemo(() => new Map((initiativeList?.initiatives ?? []).map((x) => [x.id, x.name])), [initiativeList]);
     const teamName = useMemo(() => new Map((teams ?? []).map((x) => [x.id, x.name])), [teams]);
 
     const columns = useMemo(() => {
@@ -72,7 +100,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                 toast.error(refusalText(err, t('common.failed')));
             }
         };
-        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields || templates.manageProjectTemplates;
+        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields || templates.manageProjectTemplates || goals.linkProject || rates;
         return createColumns<SettingsProject>([
             {
                 id: 'name',
@@ -86,6 +114,17 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
             { id: 'team', header: t('projects.col.team'), cell: ({ row }) => teamName.get(row.original.teamId) ?? '' },
             { id: 'dueDate', header: t('projects.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.dueDate, '')}</span> },
+            ...(goals.view
+                ? [
+                      {
+                          // The initiative the project serves; a deleted or archived one is not listed by name.
+                          id: 'initiative',
+                          header: t('projects.col.initiative'),
+                          cell: ({ row }: { row: { original: SettingsProject } }) =>
+                              row.original.initiativeId ? (initiativeName.get(row.original.initiativeId) ?? t('projects.initiativeUnavailable')) : '',
+                      },
+                  ]
+                : []),
             { id: 'status', header: t('projects.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
             ...(showActions
                 ? [
@@ -120,6 +159,18 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                                               }}
                                           />
                                       )}
+                                      {goals.linkProject && (
+                                          <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              text={t('projects.changeInitiative')}
+                                              aria-label={t('projects.changeInitiativeNamed', { name: project.name })}
+                                              onClick={() => {
+                                                  setInitiativeId(project.initiativeId ?? '');
+                                                  setLinking(project);
+                                              }}
+                                          />
+                                      )}
                                       {affordances.manageCustomFields && !project.archivedAt && (
                                           <Button
                                               variant="ghost"
@@ -129,6 +180,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                                               onClick={() => setFieldsOf(project)}
                                           />
                                       )}
+                                      {rates && <Button variant="ghost" size="sm" text={t('projects.time')} aria-label={t('projects.timeNamed', { name: project.name })} onClick={() => setTimeOf(project)} />}
                                       {templates.manageProjectTemplates && (
                                           <Button
                                               variant="ghost"
@@ -167,7 +219,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                   ]
                 : []),
         ]);
-    }, [t, tenantHref, teamName, affordances, templates, send, revalidate, toast]);
+    }, [t, tenantHref, teamName, initiativeName, affordances, templates, goals, rates, send, revalidate, toast]);
 
     const saveAsTemplate = async (): Promise<string | null> => {
         const project = savingAsTemplate;
@@ -209,6 +261,24 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             return refusalText(err, t('common.failed'));
         }
     };
+    const saveInitiative = async (): Promise<string | null> => {
+        const project = linking;
+        if (!project) return null;
+        try {
+            await send('PUT', `${SETTINGS_PATHS.project(project.id)}/initiative`, { initiativeId: initiativeId || null });
+            await revalidate(SETTINGS_PATHS.projects);
+            toast.success(t('projects.initiativeSaved', { name: project.name }));
+            return null;
+        } catch (err) {
+            return refusalText(err, t('common.failed'));
+        }
+    };
+    const initiativeOptions: ComboboxOption[] = [
+        { value: '', label: t('projects.noInitiative') },
+        ...(initiativeList?.initiatives ?? []).map((x) => ({ value: x.id, label: x.name })),
+        // Archived or deleted since: shown as the project's choice, never offered to another.
+        ...(linking?.initiativeId && !initiativeName.has(linking.initiativeId) ? [{ value: linking.initiativeId, label: t('projects.initiativeUnavailable') }] : []),
+    ];
     const archive = async (): Promise<string | null> => {
         const project = archiving;
         if (!project) return null;
@@ -244,10 +314,12 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                 'data-testid': 'pm-settings-projects-table',
             }}
         >
+            {timeOf && <ProjectTimeDialog projectId={timeOf.id} projectName={timeOf.name} onClose={() => setTimeOf(null)} />}
             <ProjectCreateDialog
                 open={creating}
                 onOpenChange={setCreating}
                 teamsHref={tenantHref(PM_SETTINGS_PAGES.teams)}
+                offerInitiative={goals.view}
                 onCreated={async () => {
                     await revalidate(SETTINGS_PATHS.projects);
                 }}
@@ -287,6 +359,23 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             >
                 <FormField label={t('projects.dueDate')} description={t('projects.dueDateHint')}>
                     <DatePicker id="pm-project-due-date-edit" value={parseYMD(dueDate)} onChange={(d) => setDueDate(toYMD(d))} clearable />
+                </FormField>
+            </SettingsFormModal>
+            <SettingsFormModal
+                open={linking !== null}
+                onOpenChange={(v) => !v && setLinking(null)}
+                title={t('projects.changeInitiativeTitle', { name: linking?.name ?? '' })}
+                submitLabel={t('common.save')}
+                onSubmit={saveInitiative}
+            >
+                <FormField label={t('projects.initiative')} description={t('projects.initiativeHint')}>
+                    <Combobox
+                        id="pm-project-change-initiative-input"
+                        selected={initiativeOptions.find((o) => o.value === initiativeId) ?? null}
+                        setSelected={(o) => o && setInitiativeId(o.value)}
+                        options={initiativeOptions}
+                        caret
+                    />
                 </FormField>
             </SettingsFormModal>
             <TypedConfirmModal

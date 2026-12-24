@@ -264,6 +264,8 @@ model Tenant {
   probeRunOutcomes                     ProbeRunOutcome[]
   knowledgeChunks                      KnowledgeChunk[]
   knowledgeChunkEmbeddings             KnowledgeChunkEmbedding[]
+  knowledgeVault                       KnowledgeVault?
+  knowledgeNotes                       KnowledgeNote[]
   discoveredAgents                     DiscoveredAgent[]
   agentHarnessAcceptances              AgentHarnessAcceptance[]
   agentHarnessEstates                  AgentHarnessEstate[]
@@ -425,7 +427,28 @@ model Tenant {
   /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
   moduleOptOuts                 TenantModuleOptOut[]
   moduleOutboxEvents            ModuleOutboxEvent[]
+  moduleDispatchHolds           ModuleDispatchHold[]
   crmAccounts                   CrmAccount[]
+  erpCustomers                  ErpCustomer[]
+  erpSuppliers                  ErpSupplier[]
+  erpTaxRegistrations           ErpTaxRegistration[]
+  erpUnits                      ErpUnit[]
+  erpItems                      ErpItem[]
+  erpCrmMappings                ErpCrmMapping[]
+  erpImportBatches              ErpImportBatch[]
+  erpBooks                      ErpBook[]
+  erpFiscalPeriods              ErpFiscalPeriod[]
+  erpAccountingPolicies         ErpAccountingPolicy[]
+  erpFilingObligations          ErpFilingObligation[]
+  erpNapAuthorities             ErpNapAuthority[]
+  erpIssuerRoutes               ErpIssuerRoute[]
+  erpRoutedSources              ErpRoutedSource[]
+  erpAccounts                   ErpAccount[]
+  erpDimensionValues            ErpDimensionValue[]
+  erpJournals                   ErpJournal[]
+  erpJournalLines               ErpJournalLine[]
+  erpSourceEvents               ErpSourceEvent[]
+  erpOpenItems                  ErpOpenItem[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]
@@ -547,9 +570,91 @@ model Tenant {
   pmIntakeNotifyMembers  IntakeNotifyMember[]
   pmIntakeForms          IntakeForm[]
   pmIntakeRequests       IntakeRequest[]
+  // A9c: inbound email and blocked senders.
+  pmIntakeFollowUps      IntakeFollowUp[]
+  pmIntakeBlockedSenders IntakeBlockedSender[]
+  pmIntakeInboundEmails  IntakeInboundEmail[]
   // A14: working calendars.
   pmWorkingCalendars        WorkingCalendar[]
   pmWorkingCalendarHolidays WorkingCalendarHoliday[]
+  // A24: pages and their content.
+  pmPages        Page[]
+  pmPageContents PageContent[]
+  pmPageWatchers     PageWatcher[]
+  pmPageItemMentions PageItemMention[]
+  // A27a: a page's versions.
+  pmPageVersions     PageVersion[]
+  pmSearchVectors    SearchVector[]
+  pmPageSearchVectors PageSearchVector[]
+  // A16: goals and initiatives.
+  pmGoals        Goal[]
+  pmInitiatives  Initiative[]
+  // A19c: time.
+  pmTimeEntries             TimeEntry[]
+  // A20a: timesheets and the workspace's time tracking settings.
+  pmTimesheets              Timesheet[]
+  pmTimeSettings            TenantTimeSettings?
+  /// Islestone module A20b: the workspace's billable rates.
+  pmBillableRates           BillableRate[]
+  // A21a: the default capacity, members' capacity and their time off.
+  pmWorkloadSettings        TenantWorkloadSettings?
+  pmMemberCapacities        MemberCapacity[]
+  pmTimeOff                 TimeOff[]
+  // A23b: dashboards and their widgets.
+  pmDashboards              Dashboard[]
+  pmDashboardWidgets        DashboardWidget[]
+  // A18: calendar sync.
+  pmCalendarSettings        TenantCalendarSettings?
+  pmCalendarConnections     CalendarConnection[]
+  pmCalendarSyncedEvents    CalendarSyncedEvent[]
+  // A31: files and attachments.
+  pmStoredFiles             StoredFile[]
+  pmAttachments             Attachment[]
+  pmFileUploads             FileUpload[]
+  pmFileUsage               TenantFileUsage?
+  pmFileSettings            TenantFileSettings?
+  // A35: automation rules and the events waiting for them.
+  pmAutomationRules         PmAutomationRule[]
+  pmAutomationEvents        AutomationEvent[]
+  pmAutomationExecutions    PmAutomationExecution[]
+  pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationSettings      TenantAutomationSettings?
+  pmAutomationUsage         TenantAutomationUsage[]
+  pmApiKeyProjectLimits     ApiKeyProjectLimit[]
+  pmApiIdempotentRequests ApiIdempotentRequest[]
+  pmWebhooks                Webhook[]
+  pmWebhookDeliveries       WebhookDelivery[]
+  pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
+  // A39: imports.
+  pmImports                 WorkImport[]
+  pmImportStagedEntities    ImportStagedEntity[]
+  pmImportedEntities        ImportedEntity[]
+  pmImportPersonMatches     ImportPersonMatch[]
+  // A12d: mentions.
+  pmMentions                Mention[]
+  // A12e: each member's notification preferences.
+  pmNotificationPreferences PmNotificationPreference[]
+  // A12g: recipient lists.
+  pmRecipientLists          RecipientList[]
+  pmRecipientListMembers    RecipientListMember[]
+  // A13: reviews.
+  pmReviewRounds            WorkItemReviewRound[]
+  pmReviewSteps             WorkItemReviewStep[]
+  pmReviewStepLists         WorkItemReviewStepList[]
+  pmReviewers               WorkItemReviewer[]
+  pmTypeReviewSteps         WorkItemTypeReviewStep[]
+  pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
+  // A33: checklists and their versions.
+  pmChecklists              Checklist[]
+  pmChecklistVersions       ChecklistVersion[]
+  pmChecklistSections       ChecklistSection[]
+  pmChecklistChecks         ChecklistCheck[]
+  pmChecklistRecords        ChecklistRecord[]
+  pmCheckResults            CheckResult[]
+  pmChecklistSignOffs       ChecklistSignOff[]
+  // A34: electrical design's setting and equipment library.
+  pmElectricalDesignSettings TenantElectricalDesignSettings?
+  pmElectricalEquipment     ElectricalEquipment[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1021,6 +1126,9 @@ model TenantApiKey {
   tenant                Tenant           @relation(fields: [tenantId], references: [id])
   createdBy             User             @relation("ApiKeyCreator", fields: [createdById], references: [id])
   agent                 RegisteredAgent? @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  /// The PM module's limit on this key, its projects (Islestone module A37).
+  pmProjectLimit        ApiKeyProjectLimit?
+  pmIdempotentRequests ApiIdempotentRequest[]
 
   @@unique([keyHash])
   @@index([tenantId])
@@ -1234,6 +1342,21 @@ model TenantMembership {
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
+  // A12d: the PM comments and descriptions that mention this member.
+  pmMentions          Mention[]            @relation("PmMentionMember")
+  pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
+  // A12e: this member's choices of what the PM module tells them.
+  pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A21a: this member's hours a week and time off in the PM module.
+  pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
+  pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
+  // A12g: the PM recipient lists this member is on.
+  pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
+  // A13b: the PM types' default review steps that name this member.
+  pmTypeReviewSteps   WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
+  // A16: the PM goals and initiatives this member leads (the removal hook clears both).
+  pmLedGoals          Goal[]               @relation("PmGoalLead")
+  pmLedInitiatives    Initiative[]         @relation("PmInitiativeLead")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
@@ -1581,6 +1704,8 @@ model User {
   /// DSARs this user has handled as staff (distinct from ones they filed).
   dsarRequestsHandled           DataSubjectRequest[]            @relation("DsarHandler")
   calendarConnections           UserCalendarConnection[]
+  /// PM A18 — the calendars this user connected to a workspace's PM module.
+  pmCalendarConnections         CalendarConnection[]            @relation("PmCalendarConnectionUser")
   calendarEventMappings         UserCalendarEventMapping[]
   calendarConsentsGranted       TenantCalendarConsent[]         @relation("CalendarConsentGrantedBy")
   /// Epic Agentic — agents this user is the accountable owner of. The FK is
@@ -1608,6 +1733,13 @@ model User {
   pmComments                 PmComment[]        @relation("PmCommentAuthor")
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
+  pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
+  pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A33b: the checklist sections the person is named to sign.
+  pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
+  /// Islestone module A20b: the person's own billable rates.
+  pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
+  pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")
 }

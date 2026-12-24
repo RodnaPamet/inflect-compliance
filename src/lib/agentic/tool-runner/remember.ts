@@ -8,26 +8,32 @@
  * and writes them as its agent's memories. mem0's two-call shape, with every
  * rule that needs no I/O in `memory/remember-rules.ts`:
  *
- *   1. EXTRACT: the run's material (the task, the tool results the guard let
- *      through, the final answer: `buildRememberMaterial`), fenced as data, to
- *      the run's own model through the run's own client. A strict JSON answer.
- *   2. Each fact of a kind the version names is dropped when it is an order to
- *      the agent (`memoryDirectiveOf`, Step 10, D-MEM-11), then scanned by BOTH
- *      guards and dropped on any verdict but CLEAN; a fact naming a person is kept only
- *      with the one workspace member its address belongs to (`subjectUserId`).
+ *   1. EXTRACT: the run's material (the task, the run's own summary of any
+ *      compacted turns, the tool results the guard let through, the final
+ *      answer: `buildRememberMaterial`), fenced as data, to the run's own model
+ *      through the run's own client. A strict JSON answer.
+ *   2. Each fact passes the checks a person's starting facts pass
+ *      (`screenMemoryFacts`): dropped when its kind is not the version's, when it
+ *      is an order to the agent (Step 10, D-MEM-11), when it repeats a memory
+ *      this run recalled, or when either guard says anything but CLEAN; a fact
+ *      naming a person is kept only with the one workspace member its address
+ *      belongs to (`subjectUserId`).
  *   3. The facts' neighbours: the agent's live memories each fact resembles.
  *   4. DECIDE, only when a fact has neighbours: ADD, SUPERSEDE or NONE.
- *   5. WRITE through `writeExtractedMemories`, the one writer.
+ *   5. WRITE through `writeExtractedMemories`, the one writer, after the kill
+ *      switch and the lease are read once more. A run writes once.
  *
  * Remember is a part of the run like compaction is: each call is preceded by
  * the kill switch, the breaker and one STEPS charge (`beforeModelCall`), its
  * tokens are the run's, it is a MODEL_CALL step (`purpose: 'memory-extraction'`
  * / `'memory-decision'`) with its own Art 12 row, and a kill read before or
  * after it settles the run as a kill. It never makes a COMPLETED run fail: it
- * starts only with the run's worst case left in its budget, and every other
- * failure (an answer that will not read, an embedding or a write refusal, a
- * throw) skips the write, is metered and logged by its code, and the run
- * settles as it would have.
+ * starts only with the budget for the extraction and a decision call, asks the
+ * decision's real size again before sending it, and every other failure (an
+ * open or unreadable breaker, a kill switch that could not be read, an answer
+ * that will not read, an embedding or a write refusal, a throw) skips the
+ * write, is metered and logged by its code, and the run settles as it would
+ * have: the engine clears those stops after the pass.
  *
  * NEVER IN A SINK: a fact's text reaches no step, decision row summary, log
  * line, metric or audit row. The decision rows carry no output summary,
@@ -38,16 +44,20 @@ import type { BetaToolRunnerParams } from '@anthropic-ai/sdk/lib/tools/BetaToolR
 import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 
 import { computeInputDigest } from '@/app-layer/ai/decision-log';
-import { guardEgress, guardUntrustedInput, resolveGuardMode } from '@/app-layer/ai/guard';
+import { resolveGuardMode } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
-import { membersByEmail } from '@/app-layer/services/agent-memory-people';
+import { screenMemoryFacts } from '@/app-layer/services/agent-memory-fact-checks';
 import { runsWithPersonalData } from '@/app-layer/services/personal-run-text';
 import type { MemoryEmbedder } from '@/app-layer/services/agent-memory-embedding';
-import { readRememberNeighbours, writeExtractedMemories } from '@/app-layer/usecases/agent-memory';
+import {
+    AGENT_MEMORY_MAX_TEXT,
+    normaliseMemoryText,
+    readRememberNeighbours,
+    writeExtractedMemories,
+} from '@/app-layer/usecases/agent-memory';
 import { readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { parseProfileRunKey, remembers } from '@/lib/agentic/agent-profile';
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
-import { stepVerdictOf } from '@/lib/agentic/engine-tools';
 import { AGENT_MEMORY_REMEMBER_ACTIVE } from '@/lib/agentic/memory/remember-brake';
 import {
     REMEMBER_MAX_TOKENS,
@@ -55,16 +65,17 @@ import {
     REMEMBER_NEIGHBOUR_SCORE_FLOOR,
     applyDecisions,
     buildRememberMaterial,
+    insideFence,
     parseDecisionAnswer,
     parseExtractionAnswer,
-    memoryDirectiveOf,
-    personRuleOf,
+    rememberCallReserve,
     rememberRefusal,
     rememberTokenReserve,
     type ConversationMessage,
     type FactForDecision,
 } from '@/lib/agentic/memory/remember-rules';
 import { effectiveProfileMemory } from '@/lib/agentic/memory/profile-memory';
+import type { MemoryFactRefusal } from '@/lib/agentic/memory/starting-facts';
 import type { RunBudget, RunCapHalt } from '@/lib/agentic/run-caps';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 import { runInTenantContext } from '@/lib/db-context';
@@ -73,6 +84,8 @@ import { recordAgentMemoryRemember } from '@/lib/observability/integration-metri
 import { logger } from '@/lib/observability/logger';
 
 import { lastRequestShape } from './client';
+import { runSummaryOf } from './compaction';
+import { tokensOf } from './message-usage';
 import { MEMORY_DECISION_INSTRUCTION, MEMORY_EXTRACTION_INSTRUCTION, rememberParams } from './params';
 
 /**
@@ -114,6 +127,8 @@ export interface RememberRuntime {
     nextSeq(): number;
     sinceActivity(): number;
     markActivity(): void;
+    /** The texts of the memories this segment recalled: a fact repeating one is not kept. */
+    recalledTexts?(): readonly string[];
 }
 
 export interface RememberDeps {
@@ -127,6 +142,8 @@ export interface RememberDropped {
     readonly category: number;
     /** Facts phrased as an order to the agent (Step 10, D-MEM-11). */
     readonly directive: number;
+    /** Facts repeating, word for word, a memory this run recalled. */
+    readonly recalled: number;
     readonly guard: number;
     readonly person: number;
 }
@@ -139,26 +156,41 @@ export interface RememberResult {
     readonly written: number;
     readonly duplicates: number;
     readonly none: number;
+    /** Facts the writer left out because the agent's memory is full. */
+    readonly leftOutFull: number;
     readonly dropped: RememberDropped;
 }
 
-const NO_DROPS: RememberDropped = { category: 0, directive: 0, guard: 0, person: 0 };
+/** Which count a refused fact goes to. A blank one was never a fact. */
+const DROPPED_AS: Readonly<Record<Exclude<MemoryFactRefusal, 'EMPTY'>, keyof RememberDropped>> = {
+    KIND_NOT_USED: 'category',
+    READS_AS_ORDER: 'directive',
+    ALREADY_KNOWN: 'recalled',
+    // Not reached: an extracted fact is at most 300 characters, and only a
+    // person's fact is refused for the words it would lose.
+    TOO_LONG: 'guard',
+    TEXT_WOULD_BE_LOST: 'guard',
+    LOOKS_LIKE_ATTACK: 'guard',
+    LOOKS_LIKE_SECRET: 'guard',
+    PERSONAL_NUMBER: 'person',
+    SEVERAL_PEOPLE: 'person',
+    PERSON_WITHOUT_ADDRESS: 'person',
+    NOT_A_MEMBER: 'person',
+};
+
+const NO_DROPS: RememberDropped = { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 };
 
 function result(outcome: RememberOutcome, partial: Partial<Omit<RememberResult, 'outcome'>> = {}): RememberResult {
-    return { outcome, extracted: 0, written: 0, duplicates: 0, none: 0, dropped: NO_DROPS, ...partial };
+    return { outcome, extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: NO_DROPS, ...partial };
 }
 
+/** Joined with nothing between the blocks: a newline inside a JSON string would break the answer. */
 function textOf(message: Pick<BetaMessage, 'content'>): string {
     return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
 }
 
-function tokensOf(message: Pick<BetaMessage, 'usage'>): { total: number; tokensIn: number; tokensOut: number } {
-    const u = message.usage as unknown as Record<string, unknown> | undefined;
-    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-    const tokensIn = n(u?.input_tokens) + n(u?.cache_creation_input_tokens) + n(u?.cache_read_input_tokens);
-    const tokensOut = n(u?.output_tokens);
-    return { total: tokensIn + tokensOut, tokensIn, tokensOut };
-}
+/** Refusals that say the write is not this execution's to make: a skip, not a failure. */
+const WRITE_SKIPS: ReadonlySet<string> = new Set(['RUN_ALREADY_REMEMBERED', 'RUN_LEASE_LOST']);
 
 /** One model call of the pass: what its step records, once the pass knows. */
 interface PassCall {
@@ -212,6 +244,7 @@ export async function rememberAfterRun(
                               written: summary.written,
                               duplicates: summary.duplicates,
                               none: summary.none,
+                              leftOutFull: summary.leftOutFull,
                               dropped: summary.dropped,
                           },
                       }
@@ -241,8 +274,10 @@ export async function rememberAfterRun(
                 written: summary.written,
                 duplicates: summary.duplicates,
                 none: summary.none,
+                leftOutFull: summary.leftOutFull,
                 droppedCategory: summary.dropped.category,
                 droppedDirective: summary.dropped.directive,
+                droppedRecalled: summary.dropped.recalled,
                 droppedGuard: summary.dropped.guard,
                 droppedPerson: summary.dropped.person,
             });
@@ -252,7 +287,11 @@ export async function rememberAfterRun(
 
     try {
         // ── Whether this run remembers ─────────────────────────────────────
-        const material = buildRememberMaterial({ messages: conversation.messages, finalText: conversation.finalText });
+        const material = buildRememberMaterial({
+            messages: conversation.messages,
+            finalText: conversation.finalText,
+            runSummary: runSummaryOf(conversation.messages),
+        });
         const workspaceEnabled = (await readAgentOversightSettings(rt.ctx)).agentMemoryEnabled;
         const guardMode = resolveGuardMode(
             await runInTenantContext(rt.ctx, (db) =>
@@ -283,62 +322,34 @@ export async function rememberAfterRun(
             `The kinds of fact this agent keeps: ${memory.categories.join(', ')}.`,
             '',
             material.text,
-        ].join('\n'), { materialResults: material.results, materialResultsDropped: material.resultsDropped });
+        ].join('\n'), { materialResults: material.results, materialResultsDropped: material.resultsDropped, compacted: material.compacted });
         if (extraction.kind === 'STOPPED') return await settle(result('skipped', { reason: 'RUN_STOPPED' }));
         if (extraction.kind === 'FAILED') return await settle(result('failed', { reason: extraction.reason }));
-        const facts = parseExtractionAnswer(extraction.text);
-        if (facts === null) return await settle(result('failed', { reason: 'EXTRACTION_UNREADABLE' }));
+        const answer = parseExtractionAnswer(extraction.text);
+        if (answer === null) return await settle(result('failed', { reason: 'EXTRACTION_UNREADABLE' }));
 
-        // ── 2. Kinds, the guards, people ───────────────────────────────────
-        const allowed = new Set<string>(memory.categories);
-        let droppedCategory = 0;
-        let droppedDirective = 0;
-        let droppedGuard = 0;
-        let droppedPerson = 0;
-        const scanned: { text: string; category: FactForDecision['category']; namesPerson: boolean }[] = [];
-        for (const [i, fact] of facts.entries()) {
-            if (!allowed.has(fact.category)) {
-                droppedCategory += 1;
-                continue;
-            }
-            // An order to the agent is never a memory, whatever the guard says
-            // (Step 10, D-MEM-11). Only the count is kept, never the rule or the text.
-            if (memoryDirectiveOf(fact.text) !== null) {
-                droppedDirective += 1;
-                continue;
-            }
-            const source = `${rt.guardSource}-memory-fact:${rt.runId}:${i}`;
-            const [injection, egress] = await Promise.all([
-                guardUntrustedInput(rt.ctx, fact.text, { source }),
-                guardEgress(rt.ctx, fact.text, { source }),
-            ]);
-            if (stepVerdictOf(injection) !== 'CLEAN' || stepVerdictOf(egress) !== 'CLEAN') {
-                droppedGuard += 1;
-                continue;
-            }
-            scanned.push(fact);
-        }
-        const rules = scanned.map((f) => personRuleOf(f));
-        const members = await membersByEmail(
-            rt.ctx,
-            rules.flatMap((r) => (r.kind === 'LINK' ? [r.email] : [])),
-        );
-        const kept: FactForDecision[] = [];
-        scanned.forEach((fact, i) => {
-            const rule = rules[i];
-            if (rule.kind === 'KEEP') {
-                kept.push({ text: fact.text, category: fact.category, subjectUserId: null });
-                return;
-            }
-            const member = rule.kind === 'LINK' ? members.get(rule.email) : undefined;
-            if (member === undefined) {
-                droppedPerson += 1;
-                return;
-            }
-            kept.push({ text: fact.text, category: fact.category, subjectUserId: member });
+        // ── 2. Kinds, orders, the guards, people ───────────────────────────
+        // One service with a person's starting facts (`agent-memory-fact-checks`),
+        // reading the text the store will keep. As the store compares facts: a
+        // memory this run recalled may have been deleted since, and must not come
+        // back; a live one is held already.
+        const recalled = new Set((rt.recalledTexts?.() ?? []).map((t) => normaliseMemoryText(t)));
+        const screened = await screenMemoryFacts(rt.ctx, answer, {
+            categories: memory.categories,
+            source: `${rt.guardSource}-memory-fact:${rt.runId}`,
+            maxChars: AGENT_MEMORY_MAX_TEXT,
+            known: (text) => recalled.has(normaliseMemoryText(text)),
         });
-        const dropped: RememberDropped = { category: droppedCategory, directive: droppedDirective, guard: droppedGuard, person: droppedPerson };
-        const counts = { extracted: facts.length, dropped };
+        const kept: FactForDecision[] = [];
+        // Only counts are kept, never a rule or a text.
+        const dropped = { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 };
+        let blank = 0;
+        for (const fact of screened) {
+            if (fact.ok) kept.push({ text: fact.text, category: fact.category, subjectUserId: fact.subjectUserId });
+            else if (fact.reason === 'EMPTY') blank += 1;
+            else dropped[DROPPED_AS[fact.reason]] += 1;
+        }
+        const counts = { extracted: screened.length - blank, dropped };
         if (kept.length === 0) return await settle(result('nothing', counts));
 
         // ── 3. Neighbours ──────────────────────────────────────────────────
@@ -360,16 +371,21 @@ export async function rememberAfterRun(
         if (neighbourIds.some((ids) => ids.length > 0)) {
             const shown = kept.map((fact, i) => ({
                 fact: i,
-                text: fact.text,
+                text: insideFence(fact.text),
                 category: fact.category,
-                memories: near.neighbours[i].map((m) => ({ memoryId: m.id, text: m.text, category: m.category })),
+                memories: near.neighbours[i].map((m) => ({ memoryId: m.id, text: insideFence(m.text), category: m.category })),
             }));
+            const body = ['<new_facts source="model">', JSON.stringify(shown), '</new_facts>'].join('\n');
+            // Asked again with the real size, so this call does not cross the run's token cap.
+            if (rememberCallReserve(body.length) > rt.budget.remaining('TOKENS')) {
+                return await settle(result('skipped', { ...counts, reason: 'BUDGET_SPENT' }));
+            }
             const decided = await call(
                 rt,
                 pending,
                 'memory-decision',
                 MEMORY_DECISION_INSTRUCTION,
-                ['<new_facts source="model">', JSON.stringify(shown), '</new_facts>'].join('\n'),
+                body,
                 { facts: kept.length, withNeighbours: neighbourIds.filter((ids) => ids.length > 0).length },
             );
             if (decided.kind === 'STOPPED') return await settle(result('skipped', { ...counts, reason: 'RUN_STOPPED' }));
@@ -382,6 +398,11 @@ export async function rememberAfterRun(
         if (applied.items.length === 0) return await settle(result('nothing', { ...counts, none: applied.none }));
 
         // ── 5. Write ───────────────────────────────────────────────────────
+        // The guards, the neighbours and the embeddings took time: a kill, an
+        // Abort or a lost lease since the last call writes nothing.
+        if ((await rt.checkKill()) || rt.stopped()) {
+            return await settle(result('skipped', { ...counts, none: applied.none, reason: 'RUN_STOPPED' }));
+        }
         try {
             const written = await writeExtractedMemories(
                 rt.ctx,
@@ -407,14 +428,20 @@ export async function rememberAfterRun(
                     none: applied.none,
                     written: written.written,
                     duplicates: written.duplicates,
-                    ...(applied.supersedeOutsideNeighbours > 0 ? { reason: 'SUPERSEDE_OUTSIDE_NEIGHBOURS' } : {}),
+                    leftOutFull: written.leftOutFull,
+                    ...(written.leftOutFull > 0
+                        ? { reason: 'LEFT_OUT_FULL' }
+                        : applied.supersedeOutsideNeighbours > 0
+                          ? { reason: 'SUPERSEDE_OUTSIDE_NEIGHBOURS' }
+                          : {}),
                 }),
             );
         } catch (err) {
             if (!(err instanceof AppError)) throw err;
             const reason = (err.details as { reason?: unknown } | undefined)?.reason;
+            const code = typeof reason === 'string' ? reason : 'WRITE_REFUSED';
             return await settle(
-                result('failed', { ...counts, none: applied.none, reason: typeof reason === 'string' ? reason : 'WRITE_REFUSED' }),
+                result(WRITE_SKIPS.has(code) ? 'skipped' : 'failed', { ...counts, none: applied.none, reason: code }),
             );
         }
     } catch (err) {

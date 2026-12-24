@@ -31,24 +31,39 @@ describe('the saved-view configuration', () => {
         expect(parsed.filters).toEqual({ priority: ['HIGH'], 'cf.abc123': ['set'] });
         expect(PmSavedViewConfigSchema.parse({ laneBy: 'cf:abc123' }).laneBy).toBe('cf:abc123');
         // A10a: the waiting-on filter and lanes are saved like the assignee's.
+        // A13d: and the reviewer filter; its people are never a lane.
+        expect(PmSavedViewConfigSchema.parse({ filters: { reviewerId: ['u1', 'me'] } }).filters).toEqual({ reviewerId: ['u1', 'me'] });
         const waiting = PmSavedViewConfigSchema.parse({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
         expect(waiting).toMatchObject({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
     });
 
     it('refuses an unknown filter, order, lane or member', () => {
-        expect(PmSavedViewConfigSchema.safeParse({ filters: { goalId: ['x'] } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ filters: { reviewStepId: ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'goal' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cf:a b' }).success).toBe(false);
-        expect(PmSavedViewConfigSchema.safeParse({ timeline: { zoom: 'week' } }).success).toBe(false);
     });
 
-    it('takes the list and board layouts only, until the timeline and calendar arrive', () => {
+    it("takes the timeline's settings whole or not at all (A15)", () => {
+        const timeline = { zoom: 'month', showCriticalPath: false, showNoDates: true };
+        expect(PmSavedViewConfigSchema.parse({ timeline }).timeline).toEqual(timeline);
+        expect(PmSavedViewConfigSchema.safeParse({ timeline: { zoom: 'week' } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ timeline: { ...timeline, zoom: 'year' } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ timeline: { ...timeline, markers: [] } }).success).toBe(false);
+    });
+
+    it("takes the calendar's settings whole or not at all (A17)", () => {
+        const calendar = { showCycles: false, showMilestones: true };
+        expect(PmSavedViewConfigSchema.parse({ calendar }).calendar).toEqual(calendar);
+        expect(PmSavedViewConfigSchema.safeParse({ calendar: { showCycles: true } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ calendar: { ...calendar, month: '2026-03' } }).success).toBe(false);
+    });
+
+    it('takes the list, board, timeline and calendar layouts, and no other', () => {
         const base = { name: 'Mine', config: {} };
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'BOARD' }).success).toBe(true);
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'TIMELINE' }).success).toBe(false);
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'CALENDAR' }).success).toBe(false);
+        for (const layout of ['LIST', 'BOARD', 'TIMELINE', 'CALENDAR']) expect(CreateSavedViewSchema.safeParse({ ...base, layout }).success).toBe(true);
+        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'CANVAS' }).success).toBe(false);
     });
 });
 

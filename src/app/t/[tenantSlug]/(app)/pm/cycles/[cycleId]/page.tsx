@@ -11,10 +11,10 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmCyclePage({ params }: { params: Promise<{ tenantSlug: string; cycleId: string }> }) {
     const { tenantSlug, cycleId } = await params;
-    const { cycle, teamName, config, workItemAffordances, affordances, savedViews } = await cyclePageContext(tenantSlug, decodeURIComponent(cycleId));
+    const { cycle, teamName, config, workItemAffordances, affordances, savedViews, forecast } = await cyclePageContext(tenantSlug, decodeURIComponent(cycleId));
     return (
-        <WorkConfigProvider config={config} affordances={workItemAffordances}>
-            <CycleView initialCycle={cycle} teamName={teamName} affordances={affordances} savedViews={savedViews} back={{ smart: true }} />
+        <WorkConfigProvider config={config} affordances={workItemAffordances} live>
+            <CycleView initialCycle={cycle} teamName={teamName} affordances={affordances} savedViews={savedViews} forecast={forecast} back={{ smart: true }} />
         </WorkConfigProvider>
     );
 }

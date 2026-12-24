@@ -93,6 +93,51 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker fetches the PM module's inbound email (Islestone module
+        // A9c): refuse the switch without the provider's credentials.
+        const { checkProductionPmIntakeEmail } = await import('../src/lib/security/startup-pm-intake-email-check');
+        const inboundEmail = checkProductionPmIntakeEmail(process.env);
+        if (!inboundEmail.ok) {
+            log.fatal('[startup] FATAL: ' + inboundEmail.reason);
+            process.exit(1);
+        }
+
+        // The worker runs the PM module's calendar sync (Islestone module
+        // A18a): refuse the switch without a provider's credentials.
+        const { checkProductionPmCalendarSync } = await import('../src/lib/security/startup-pm-calendar-sync-check');
+        const calendarSync = checkProductionPmCalendarSync(process.env);
+        if (!calendarSync.ok) {
+            log.fatal('[startup] FATAL: ' + calendarSync.reason);
+            process.exit(1);
+        }
+
+        // The worker checks the PM module's files (Islestone module A31a):
+        // refuse the switch without a store, a scanner or a staging directory.
+        const { checkProductionPmFiles } = await import('../src/lib/security/startup-pm-files-check');
+        const pmFiles = checkProductionPmFiles(process.env);
+        if (!pmFiles.ok) {
+            log.fatal('[startup] FATAL: ' + pmFiles.reason);
+            process.exit(1);
+        }
+
+        // The worker reads the files imports wait on (Islestone module A39a).
+        const { checkProductionPmImports } = await import('../src/lib/security/startup-pm-imports-check');
+        const pmImports = checkProductionPmImports(process.env);
+        if (!pmImports.ok) {
+            log.fatal('[startup] FATAL: ' + pmImports.reason);
+            process.exit(1);
+        }
+
+        // The worker rebuilds the PM module's search vectors (Islestone module
+        // A11a): refuse a database without their configuration, only while a
+        // workspace holds the module.
+        const { checkProductionPmSearch } = await import('../src/lib/security/startup-pm-search-check');
+        const pmSearch = await checkProductionPmSearch(process.env);
+        if (!pmSearch.ok) {
+            log.fatal('[startup] FATAL: ' + pmSearch.reason);
+            process.exit(1);
+        }
+
         log.info('encryption key check passed (presence + sentinel round-trip)');
     })();
 }

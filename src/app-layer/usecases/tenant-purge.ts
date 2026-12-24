@@ -61,6 +61,7 @@
  */
 import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app-layer/usecases/managed-agents-cleanup';
 import { deleteTenantStoredFiles } from '@/app-layer/services/tenant-stored-files';
+import { runTenantPurgeHooks, TENANT_PURGE_DRAINED } from '@/app-layer/usecases/tenant-purge-hooks';
 import { runInGlobalContext } from '@/lib/db-context';
 import { TENANT_TX_MAX_WAIT_MS } from '@/lib/db/concurrency-limits';
 import { failureCode } from '@/lib/errors/failure-code';
@@ -132,6 +133,33 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'AuditWorkpaperFinding',
     'AuditWorkpaperNarrative',
     'AuditWorkpaperSampleReview',
+    // Inflect Business P14.2 (U21): an ERP book, its fiscal periods and its
+    // accounting policy revisions are statutory accounting records, kept ten
+    // years (`ERP_STATUTORY_RETENTION_YEARS`). The periods and policies
+    // cascade only from the book, which is retained with them; people are
+    // plain ids, so nothing the purge deletes reaches them.
+    'ErpAccountingPolicy',
+    'ErpBook',
+    'ErpFiscalPeriod',
+    // P15.1a: a book's chart of accounts and dimension values are what its
+    // ledger lines name; they cascade only from the retained book.
+    'ErpAccount',
+    'ErpDimensionValue',
+    'ErpJournal',
+    'ErpJournalLine',
+    'ErpSourceEvent',
+    'ErpOpenItem',
+    // P14.2b: the НАП filing register and the authorities a filing was
+    // handed off under are the record of what was filed, when and by whose
+    // mandate. An obligation cascades only from its retained book; an
+    // authority from nothing but the Tenant tombstone.
+    'ErpFilingObligation',
+    // P14.3: the issuer authority timeline and the source bindings record
+    // which issuer issued each tax document; both cascade only from the
+    // retained book.
+    'ErpIssuerRoute',
+    'ErpNapAuthority',
+    'ErpRoutedSource',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',
@@ -399,7 +427,9 @@ export async function purgeSoftDeletedTenants(
         if (tenants.length === 0) return [];
 
         const order = deletionOrder(await tenantScopedTables(raw)).filter(
-            (t) => !TENANT_PURGE_RETAINED.has(t),
+            // A drained table is emptied by its module's hook once the bytes its
+            // rows name are gone: a DELETE here would lose the only record of them.
+            (t) => !TENANT_PURGE_RETAINED.has(t) && !TENANT_PURGE_DRAINED.has(t),
         );
 
         const txTimeoutMs = options.txTimeoutMs ?? TENANT_PURGE_TX_TIMEOUT_MS;
@@ -418,6 +448,9 @@ export async function purgeSoftDeletedTenants(
             // an alert. Bounded by a deadline and never throws: a provider that
             // does not answer does not block the purge.
             const managedAgents = dryRun ? undefined : await cleanUpManagedAgentsBeforePurge(tenant.id, { now });
+
+            // What a module's rows name outside the database, read while they stand.
+            if (!dryRun) await runTenantPurgeHooks('beforePurge', tenant.id);
 
             // ONE TRANSACTION PER TENANT, and the first real run is why.
             //
@@ -467,6 +500,7 @@ export async function purgeSoftDeletedTenants(
             // lock may wait on a storage provider. The tombstone is selected
             // again every day, so what fails here is tried again tomorrow.
             const storage = dryRun ? undefined : await deleteTenantStoredFiles(tenant.id);
+            if (!dryRun) await runTenantPurgeHooks('afterPurge', tenant.id);
             results.push({
                 tenantId: tenant.id,
                 slug: tenant.slug,

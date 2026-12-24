@@ -131,6 +131,38 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-work-item-recurrence': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-intake-snooze-wake': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-intake-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-work-item-due': 'enqueued nightly by module-maintenance-dispatch, delayed until 08:00 in NOTIFICATIONS_TZ, once per live workspace holding PM',
+    'pm-intake-email-fetch': 'enqueued by the PM inbound email webhook (receiveInboundEmailEvent), one job per accepted delivery',
+    'pm-notification-digest': 'enqueued nightly by module-maintenance-dispatch, delayed until 08:10 in NOTIFICATIONS_TZ, once per live workspace holding PM',
+    'pm-notification-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-page-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-page-sortkey-rebalance': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-page-version-compaction': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-search-index-rebuild': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM, and when a module Admin asks for a rebuild (requestSearchIndexRebuild)',
+    'pm-timesheet-reminder': 'enqueued nightly by module-maintenance-dispatch, delayed until 09:20 in NOTIFICATIONS_TZ, once per live workspace holding PM',
+    'pm-calendar-sync-dispatch': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_CALENDAR_SYNC is 1',
+    'pm-calendar-sync-connection': "enqueued per connected calendar by pm-calendar-sync-dispatch, by a connection made and after a change its member's calendar shows",
+    'pm-calendar-teardown': 'enqueued per calendar being disconnected by pm-calendar-sync-dispatch, and at once when a member disconnects or the workspace turns sync off',
+    'pm-file-check': "enqueued when an upload's last byte arrives, by its own next attempt and by pm-file-sweep",
+    'pm-file-thumbnail': 'enqueued by pm-file-check once an image it found clean is stored',
+    'pm-file-recheck': 'enqueued when a person asks for a held file to be scanned again (requestFileRecheck)',
+    'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
+    'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-automation-event-dispatch': 'enqueued after the commit of a change a PM automation rule listens to (recordAutomationEvent), and by pm-automation-sweep',
+    'pm-automation-rule-chain-dispatch': "enqueued when an execution ends and its rule names a Next or an Otherwise rule (enqueueChainedRule)",
+    'pm-automation-execution-run': 'enqueued when a person runs an automation rule again or on a work item (runAutomationRuleByHand)',
+    'pm-automation-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-automation-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-api-idempotency-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-webhook-delivery': 'enqueued when a delivery is made, for its next attempt, and by pm-webhook-upkeep',
+    'pm-webhook-upkeep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-webhook-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-import-dry-run': 'enqueued when a person starts a dry run (requestDryRun), and by pm-import-watchdog',
+    'pm-import-write': 'enqueued when a person starts or resumes an import, by each chunk for the next, and by pm-import-watchdog',
+    'pm-import-undo': 'enqueued when a person undoes an import (undoImport) or resumes an undo, and by pm-import-watchdog',
+    'pm-import-watchdog': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_IMPORTS is 1',
+    'pm-import-staged-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
     'crm-mail-reply-send': 'published from the CRM outbox by module-outbox-dispatch, one job per inbox reply a member queues',
@@ -169,6 +201,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '
         + 'and restore); it enqueues nothing while the vector store or the embedding route is off.',
+    'notes-index': 'dispatched by enqueueNotesIndex (app-layer/jobs/knowledge-index-enqueue.ts) after a '
+        + 'notes import finishes or the vault is deleted (usecases/notes-vault.ts), by the knowledge '
+        + 'backfill, and by the job itself while notes remain; nothing changes a note between imports.',
 };
 
 function registeredExecutorJobs(): string[] {

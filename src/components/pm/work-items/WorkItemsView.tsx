@@ -3,10 +3,12 @@
 /**
  * The PM work-item view (Islestone module A3; Islestone's `WorkItemsView.tsx`,
  * same licensor, cut to A2's surface: saved views arrive with their area):
- * the list or the board (A3c) on `EntityListPage` over ONE set of filters
- * synced to the URL, a row or card opening the item's detail in a sheet, the
- * create dialog, the bulk actions and the Deleted view with restore. The
- * layout and the board's swimlanes are remembered per view in the browser.
+ * the list, the board (A3c), the timeline (A15) or the calendar (A17) on
+ * `EntityListPage` over ONE set of filters synced to the URL, a row, card, bar
+ * or chip opening the item's detail in a sheet, the create dialog, the bulk
+ * actions and the Deleted view with restore. The layout, the board's swimlanes
+ * and the timeline's and calendar's settings are remembered per view in the
+ * browser, the timeline's Chart or Table per person.
  * Used by the
  * workspace's list (`/pm/work-items`) and a project's (`/pm/projects/<key>`).
  *
@@ -21,6 +23,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { ForecastAction } from '@/components/pm/analytics/forecast';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FilterProvider, useFilters } from '@/components/ui/filter';
@@ -33,14 +36,18 @@ import { LIST_SORTS, type ListOrder } from '@/lib/pm/work-items/list-sorts';
 import { WORKFLOW_STATE_CATEGORIES, type SavedViewAffordances, type SavedViewData, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
+import { DEFAULT_CALENDAR_SETTINGS, type CalendarSettings } from './calendar/calendar-settings';
 import type { WorkItemListFilters } from './data/list-filters';
+import { useLiveWorkItems } from './data/use-live-work-items';
 import { useWorkConfig } from './data/use-work-config';
+import { RecentMatchesNote } from './RecentMatchesNote';
 import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import { useSavedView } from './data/use-saved-views';
 import type { buildWorkItemFilterDefs } from './filter-defs';
 import { NewWorkItemModal } from './NewWorkItemModal';
 import { SavedViewsMenu } from './SavedViewsMenu';
+import { DEFAULT_TIMELINE_SETTINGS, type TimelineMode, type TimelineSettings } from './timeline/timeline-settings';
 import { WorkItemSheet } from './WorkItemSheet';
 import { AssigneePicker } from './pickers';
 import { useWorkItemColumnChoices, useWorkItemColumns } from './use-work-item-columns';
@@ -51,6 +58,14 @@ import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-
 // A5c: loaded when a person who may define the project's fields opens them.
 const CustomFieldsManager = dynamic(() => import('./fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
 const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => m.WorkItemBoard), { ssr: false });
+// The timeline, the scheduling engine it runs and (behind it, in a chunk of its own) the chart widget.
+const TimelineView = dynamic(() => import('./timeline/TimelineView').then((m) => m.TimelineView), { ssr: false });
+// The calendar, with the timeline's "Change dates" behind a move.
+const CalendarView = dynamic(() => import('./calendar/CalendarView').then((m) => m.CalendarView), { ssr: false });
+
+const SAVED_LAYOUT = { list: 'LIST', board: 'BOARD', timeline: 'TIMELINE', calendar: 'CALENDAR' } as const;
+type WorkItemLayout = keyof typeof SAVED_LAYOUT;
+const layoutOf = (stored: string): WorkItemLayout => (Object.hasOwn(SAVED_LAYOUT, stored) ? (stored as WorkItemLayout) : 'list');
 
 export interface WorkItemsViewProps {
     /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
@@ -65,7 +80,9 @@ export interface WorkItemsViewProps {
     back?: { smart: true };
     /** What the views menu offers (A5c4), asked on the server; absent or `null` shows no menu. */
     savedViews?: SavedViewAffordances | null;
-    /** Above the filters: a cycle's figures and burn-up (A6c). */
+    /** The Forecast action for the current filters (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
+    /** Above the filters: a cycle's figures and burn-up (A6c), a project's forecast (A23c). */
     summary?: ReactNode;
     /** Links in the header beside the views menu (a project's milestones, A7b). */
     links?: ReactNode;
@@ -134,6 +151,7 @@ function DeletedView({ onBack }: { onBack: () => void }) {
     const tDeleted = useTranslations('modules.pm.workItems');
     const mutations = useWorkItemMutations();
     const { data, error, isLoading } = useTenantSWR<{ rows: DeletedRow[]; truncated: boolean }>('/pm/work-items/deleted');
+    useLiveWorkItems();
     const columns = useMemo(
         () =>
             createColumns<DeletedRow>([
@@ -189,7 +207,7 @@ export function WorkItemsView(props: WorkItemsViewProps) {
     );
 }
 
-function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, summary, links }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, forecast = false, summary, links }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
@@ -202,6 +220,13 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const [storedLayout, setLayout] = useLocalStorage<string>(`inflect:pm:work-items:layout:${viewKey}`, 'list');
     const [storedLaneBy, setLaneBy] = useLocalStorage<string>(`inflect:pm:work-items:lanes:${viewKey}`, 'none');
     const [storedSort, setSort] = useLocalStorage<string>(`inflect:pm:work-items:sort:${viewKey}`, 'manual');
+    // A15: the timeline's settings per view, and Chart or Table per person.
+    const [storedTimeline, setTimelineSettings] = useLocalStorage<TimelineSettings>(`inflect:pm:work-items:timeline:${viewKey}`, DEFAULT_TIMELINE_SETTINGS);
+    const [storedTimelineMode, setTimelineMode] = useLocalStorage<TimelineMode>('inflect:pm:work-items:timeline-mode', 'chart');
+    const timelineSettings = useMemo(() => ({ ...DEFAULT_TIMELINE_SETTINGS, ...storedTimeline }), [storedTimeline]);
+    // A17: whether the calendar shows cycles, and milestones and due dates, per view.
+    const [storedCalendar, setCalendarSettings] = useLocalStorage<CalendarSettings>(`inflect:pm:work-items:calendar:${viewKey}`, DEFAULT_CALENDAR_SETTINGS);
+    const calendarSettings = useMemo(() => ({ ...DEFAULT_CALENDAR_SETTINGS, ...storedCalendar }), [storedCalendar]);
     // The remembered layout and sort are read from storage after the first render (the hook's effect, which runs
     // before this one); no rows are read until they are known, so a view never reads a list it will not show.
     // Until then the list is loading, never empty: the server's page would else say "No work items yet".
@@ -220,7 +245,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         : (LIST_SORTS as readonly string[]).includes(storedSort)
           ? (storedSort as ListOrder)
           : 'manual';
-    const layout = storedLayout === 'board' ? 'board' : 'list';
+    const layout = layoutOf(storedLayout);
     const laneBy = laneByOf(storedLaneBy, config.customFields);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
@@ -233,23 +258,27 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     // A5c4: the current state as a view stores it, and a view applied over it.
     const snapshot = useCallback(
         () => ({
-            layout: layout === 'board' ? ('BOARD' as const) : ('LIST' as const),
+            layout: SAVED_LAYOUT[layout],
             config: {
                 filters: Object.fromEntries(Object.entries(filterApi.state).filter(([, v]) => v.length > 0)),
                 ...(filterApi.search ? { q: filterApi.search } : {}),
                 sort,
                 laneBy,
                 columns: columnChoices.filter((c) => columnsGear.columnVisibility[c.id] !== false).map((c) => c.id),
+                timeline: timelineSettings,
+                calendar: calendarSettings,
             },
         }),
-        [layout, filterApi.state, filterApi.search, sort, laneBy, columnChoices, columnsGear.columnVisibility],
+        [layout, filterApi.state, filterApi.search, sort, laneBy, columnChoices, columnsGear.columnVisibility, timelineSettings, calendarSettings],
     );
     const applyView = useCallback(
         (view: SavedViewData) => {
             filterApi.clearAll();
             for (const [key, values] of Object.entries(view.config.filters ?? {})) if (values.length) filterApi.add(key, values);
             filterApi.setSearch(view.config.q ?? '');
-            setLayout(view.layout === 'BOARD' ? 'board' : 'list');
+            setLayout(layoutOf(view.layout.toLowerCase()));
+            if (view.config.timeline) setTimelineSettings(view.config.timeline);
+            if (view.config.calendar) setCalendarSettings(view.config.calendar);
             setLaneBy(view.config.laneBy || 'none');
             setSort(view.config.sort || 'manual');
             if (view.config.columns) {
@@ -259,7 +288,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 columnsGear.setColumnVisibility(map);
             }
         },
-        [filterApi, setLayout, setLaneBy, setSort, columnChoices, columnsGear],
+        [filterApi, setLayout, setLaneBy, setSort, setTimelineSettings, setCalendarSettings, columnChoices, columnsGear],
     );
     // `?view=<id>` (the Views page's links) applies that view once it has loaded.
     const deepLinkId = savedViews ? (searchParams?.get('view') ?? null) : null;
@@ -272,6 +301,11 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         setActiveViewId(deepLinked.id);
         applyView(deepLinked);
     }, [deepLinked, appliedDeepLink, applyView]);
+    // `?layout=timeline` (a roadmap bar, A16e) opens that layout, and is remembered as a choice is.
+    const deepLayout = searchParams?.get('layout') ?? null;
+    useEffect(() => {
+        if (deepLayout === 'timeline' || deepLayout === 'board' || deepLayout === 'list') setLayout(deepLayout);
+    }, [deepLayout, setLayout]);
     const filters = useMemo<WorkItemListFilters>(
         () => ({
             ...fromContext,
@@ -284,10 +318,15 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         }),
         [fromContext, scope.projectId, scope.cycleId, scope.milestoneId, scope.teamId, sort],
     );
-    // The board reads one list per column; the list's own read is off while it shows.
+    // The board reads one list per column, the timeline its whole scope and the calendar its month; the list's own read is off while one of them shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
     const baseColumns = useWorkItemColumns({ extended: true });
     const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
+    // A15: a cycle's page shades the cycle's days on the timeline.
+    const cycleRange = useMemo(() => {
+        const cycle = scope.cycleId ? config.cycles.find((c) => c.id === scope.cycleId) : undefined;
+        return cycle ? { start: cycle.startsOn, end: cycle.endsOn } : undefined;
+    }, [config, scope.cycleId]);
     const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
     const laneOptions: ComboboxOption[] = [
         ...LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) })),
@@ -315,14 +354,17 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                     onActiveChange={setActiveViewId}
                 />
             )}
+            {forecast && <ForecastAction filters={filters} />}
             <ToggleGroup
                 ariaLabel={tBody('layout.label')}
                 options={[
                     { value: 'list', label: tBody('layout.list') },
                     { value: 'board', label: tBody('layout.board') },
+                    { value: 'timeline', label: tBody('layout.timeline') },
+                    { value: 'calendar', label: tBody('layout.calendar') },
                 ]}
                 selected={layout}
-                selectAction={(v) => setLayout(v === 'board' ? 'board' : 'list')}
+                selectAction={(v) => setLayout(layoutOf(v))}
             />
             {layout === 'list' && (
                 <Combobox
@@ -376,6 +418,42 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             )}
         </>
     );
+    if (layout === 'timeline') {
+        return (
+            <EntityListPage<WorkItemRow>
+                header={header}
+                kpis={summary}
+                filters={filterBar}
+                body={
+                    <TimelineView
+                        filters={filters}
+                        scopeProjectId={scope.projectId}
+                        settings={timelineSettings}
+                        onSettingsChange={setTimelineSettings}
+                        mode={storedTimelineMode === 'table' ? 'table' : 'chart'}
+                        onModeChange={setTimelineMode}
+                        onOpen={setSheetId}
+                        highlightRange={cycleRange}
+                        canEdit={can.edit}
+                    />
+                }
+            >
+                {overlays}
+            </EntityListPage>
+        );
+    }
+    if (layout === 'calendar') {
+        return (
+            <EntityListPage<WorkItemRow>
+                header={header}
+                kpis={summary}
+                filters={filterBar}
+                body={<CalendarView filters={filters} settings={calendarSettings} onSettingsChange={setCalendarSettings} onOpen={setSheetId} canEdit={can.edit} />}
+            >
+                {overlays}
+            </EntityListPage>
+        );
+    }
     if (layout === 'board') {
         return (
             <EntityListPage<WorkItemRow>
@@ -403,6 +481,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             header={header}
             kpis={summary}
             filters={filterBar}
+            banner={list.contentMatchesBounded ? <RecentMatchesNote /> : undefined}
             table={{
                 data: list.items,
                 columns,

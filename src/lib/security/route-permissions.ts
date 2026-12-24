@@ -1077,12 +1077,30 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'AGENT_MEMORIES_READ with ids and a count, never the text.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/export$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'Download one agent\'s memories in use as a CSV file. The key that ' +
+            'reads them. A person only: the usecase refuses a key, an agent and ' +
+            'a job, and audits AGENT_MEMORIES_EXPORTED with a count.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories(\\/[^/]+)?$`),
         methods: ['DELETE'],
         permission: 'agent_memory.manage',
         note:
             'Delete one memory, or every memory of an agent (Step 9). A person ' +
             'only: the usecase refuses a key, an agent and a job.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/starting-facts(\\/preview)?$`),
+        methods: ['POST'],
+        permission: 'agent_memory.manage',
+        note:
+            'Give one agent starting facts, and preview them first (D-MEM-12). ' +
+            'The key that deletes a memory, not the register\'s. A person only: ' +
+            'the usecase refuses a key, an agent and a job.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents(\\/.*)?$`),

@@ -187,6 +187,8 @@ describe('the PM board', () => {
             .map((r) => r.getAttribute('aria-label'));
         expect(names).toEqual(['Todo', 'In progress', 'Done']);
         expect(within(column('Todo')).getByText('Write the brief')).toBeInTheDocument();
+        // A card is the containing block of its words for screen readers: outside one they widened the page past a phone's screen.
+        for (const card of document.querySelectorAll('[data-work-item-card]')) expect(card).toHaveClass('relative');
         const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
         expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-todo&order=manual&limit=50');
         expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-doing&order=manual&limit=50');

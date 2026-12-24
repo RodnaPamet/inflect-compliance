@@ -507,6 +507,92 @@ export const CRM_INTAKE_READ_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * A request through a PM public intake form (Islestone module A9b; its
+ * decision 88): 5 a minute and 30 an hour per IP and form, beside the form's
+ * own daily caps counted in the database.
+ */
+export const PM_INTAKE_PUBLIC_SUBMIT_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 60 * 1000,
+};
+
+export const PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 60 * 1000,
+};
+
+/** A PM public form's requester confirming their address: 10 a minute per IP. */
+export const PM_INTAKE_CONFIRM_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's inbound email webhook (Islestone module A9c): 300 a minute
+ * per IP. An abuse bound in front of the signature check, not a business
+ * limit: every delivery comes from the provider's few addresses, and each
+ * address's and sender's own throttle is counted in the database.
+ */
+export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Minting a PM page's collaboration token (Islestone module A25): 120 a
+ * minute per person and IP, in its own scope. An open page asks for one every
+ * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
+ * minute per IP) would be spent by one office's open pages alone; 120 is 90
+ * open pages for one person, three times what the collaboration server admits.
+ */
+export const PM_COLLAB_TOKEN_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Starting an upload in the PM module (Islestone module A31a, its owner
+ * decision 453): 60 an hour per person and IP. Each start reserves bytes of the
+ * workspace's total and a day of staging space, so it is bounded on its own.
+ */
+export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 60 * 1000,
+};
+
+/**
+ * One chunk of an upload in the PM module (Islestone module A31a): 600 a minute
+ * per person and IP, in its own scope. A 100 MB file is twenty chunks and
+ * several files go at once, so the shared mutation budget (60 a minute) would
+ * end an ordinary upload and every other save with it.
+ */
+export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's public API (Islestone module A37b, its owner decision 650),
+ * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
+ * minute per key, and 1,200 requests a minute across a workspace's keys. The
+ * edge's meters (per key and per address) run first.
+ */
+export const PM_API_KEY_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WRITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
+    maxAttempts: 1_200,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too

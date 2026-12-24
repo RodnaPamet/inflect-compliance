@@ -1,13 +1,14 @@
 /**
  * The PM module's intake (Islestone module A8; Islestone's
  * `IntakeRepository.ts`, sub-phase 2.6a, same licensor): a project's intake,
- * its notify list, its forms and (A8b) its requests. Every query filters by
- * `tenantId` (row-level security also scopes it), and every request read
- * carries the caller's project visibility explicitly, as the work-item reads
+ * its notify list, its forms and its requests, a public form's (A9b)
+ * and an email's (A9c) included; the inbound email rows are
+ * `IntakeEmailRepository.ts`'s. Every query filters by `tenantId` (row-level
+ * security also scopes it), and every request read carries the caller's project visibility explicitly, as the work-item reads
  * do. The status claim of a triage write is the `WHERE` of one `updateMany`,
  * never a read then a write.
  */
-import type { IntakeChannel, IntakeDeclineReason, IntakeFormAccess, IntakeRequestStatus, Prisma } from '@prisma/client';
+import type { IntakeChannel, IntakeDeclineReason, IntakeFormAccess, IntakeRequestStatus, IntakeSenderCheck, Prisma } from '@prisma/client';
 
 import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
@@ -81,6 +82,15 @@ export const intakeRequestDetailSelect = {
     decidedByUserId: true,
     declineExplanation: true,
     internalRemark: true,
+    /** An outside request's requester (A9b, A9c), decrypted by the manifest; the hash is what a block names. */
+    requesterDisplayName: true,
+    requesterAddress: true,
+    requesterAddressHash: true,
+    updatesRequested: true,
+    updatesConfirmedAt: true,
+    /** An emailed request's sender check and files not kept (A9c). */
+    senderCheck: true,
+    attachmentsDropped: true,
 } satisfies Prisma.IntakeRequestSelect;
 
 export type IntakeRequestDetailRow = Prisma.IntakeRequestGetPayload<{ select: typeof intakeRequestDetailSelect }>;
@@ -118,12 +128,12 @@ export class IntakeRepository {
         return db.projectIntake.findMany({
             where: { tenantId: ctx.tenantId, projectId: { in: [...projectIds] } },
             take: PROJECT_INTAKE_TAKE,
-            select: { projectId: true, enabled: true },
+            select: { projectId: true, enabled: true, recipientListId: true },
         });
     }
 
     static async getProjectIntake(db: PrismaTx, ctx: Ctx, projectId: string) {
-        return db.projectIntake.findFirst({ where: { tenantId: ctx.tenantId, projectId }, select: { projectId: true, enabled: true } });
+        return db.projectIntake.findFirst({ where: { tenantId: ctx.tenantId, projectId }, select: { projectId: true, enabled: true, recipientListId: true } });
     }
 
     static async upsertProjectIntake(db: PrismaTx, ctx: Ctx, projectId: string, enabled: boolean) {
@@ -131,8 +141,13 @@ export class IntakeRepository {
             where: { projectId_tenantId: { projectId, tenantId: ctx.tenantId } },
             create: { tenantId: ctx.tenantId, projectId, enabled },
             update: { enabled },
-            select: { projectId: true, enabled: true },
+            select: { projectId: true, enabled: true, recipientListId: true },
         });
+    }
+
+    /** The recipient list the project's intake names beside its notify list, or none (A12g). */
+    static async setRecipientList(db: PrismaTx, ctx: Ctx, projectId: string, recipientListId: string | null) {
+        await db.projectIntake.updateMany({ where: { tenantId: ctx.tenantId, projectId }, data: { recipientListId } });
     }
 
     static async listNotifyMembers(db: PrismaTx, ctx: Ctx, projectIds: readonly string[]) {
@@ -234,9 +249,109 @@ export class IntakeRepository {
             requestBody: string | null;
             answersJson: string | null;
             requesterUserId: string | null;
+            /** A public request's requester (A9b): the manifest encrypts both; the hash is what an address is matched by. */
+            requesterDisplayName?: string | null;
+            requesterAddress?: string | null;
+            requesterAddressHash?: string | null;
+            updatesRequested?: boolean;
+            updatesConfirmedAt?: Date | null;
+            confirmTokenHash?: string | null;
+            formTokenNonce?: string | null;
+            /** An emailed request's (A9c): the sender check, its reply address's token, its message's hash, its files not kept. */
+            senderCheck?: IntakeSenderCheck | null;
+            replyToken?: string | null;
+            sourceDedupeHash?: string | null;
+            attachmentsDropped?: number;
         },
     ) {
         return db.intakeRequest.create({ data: { tenantId: ctx.tenantId, ...data }, select: intakeRequestListSelect });
+    }
+
+    // ─── Public forms (A9b) ─────────────────────────────────────────────
+
+    /**
+     * Lock a form's row for the rest of the transaction, so two public
+     * submits count its daily cap one after the other (`FOR UPDATE`).
+     */
+    static async lockForm(db: PrismaTx, ctx: Ctx, formId: string): Promise<boolean> {
+        const rows = await db.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "pm"."IntakeForm" WHERE "id" = ${formId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+        return rows.length === 1;
+    }
+
+    /** Requests a form took since `since` (its daily cap, Islestone's decision 88). */
+    static async countFormRequestsSince(db: PrismaTx, ctx: Ctx, formId: string, since: Date): Promise<number> {
+        return db.intakeRequest.count({ where: { tenantId: ctx.tenantId, formId, createdAt: { gte: since } } });
+    }
+
+    /** Requests of one channel the workspace took since `since` (the workspace's daily cap on public requests). */
+    static async countChannelSince(db: PrismaTx, ctx: Ctx, channel: IntakeChannel, since: Date): Promise<number> {
+        return db.intakeRequest.count({ where: { tenantId: ctx.tenantId, channel, createdAt: { gte: since } } });
+    }
+
+    /** Whether an address already confirmed updates on this form (an address is confirmed once per form). */
+    static async addressConfirmedOnForm(db: PrismaTx, ctx: Ctx, formId: string, addressHash: string): Promise<boolean> {
+        const row = await db.intakeRequest.findFirst({
+            where: { tenantId: ctx.tenantId, formId, requesterAddressHash: addressHash, updatesConfirmedAt: { not: null } },
+            select: { id: true },
+        });
+        return row !== null;
+    }
+
+    /** The request a confirmation token names, in this workspace (its token hash is global and unique). */
+    static async getByConfirmToken(db: PrismaTx, ctx: Ctx, tokenHash: string) {
+        return db.intakeRequest.findFirst({
+            where: { tenantId: ctx.tenantId, confirmTokenHash: tokenHash },
+            select: { id: true, formId: true, requesterAddressHash: true },
+        });
+    }
+
+    /**
+     * Confirm an address on a form: every request of the workspace sent
+     * through `formId` from that address with updates asked for and not yet
+     * confirmed, the one whose link was used included. Each spends its link.
+     * Returns the ids confirmed.
+     */
+    static async confirmAddressOnForm(db: PrismaTx, ctx: Ctx, formId: string, addressHash: string, at: Date): Promise<string[]> {
+        const rows = await db.intakeRequest.findMany({
+            where: { tenantId: ctx.tenantId, formId, requesterAddressHash: addressHash, updatesRequested: true, updatesConfirmedAt: null },
+            orderBy: { id: 'asc' },
+            take: INTAKE_JOB_BATCH,
+            select: { id: true },
+        });
+        if (rows.length === 0) return [];
+        const ids = rows.map((r) => r.id);
+        await db.intakeRequest.updateMany({
+            where: { tenantId: ctx.tenantId, id: { in: ids }, updatesConfirmedAt: null },
+            data: { updatesConfirmedAt: at, confirmTokenHash: null },
+        });
+        return ids;
+    }
+
+    /** Of `ids`, the decided ones, with what a late notice needs (an address confirmed after the decision). */
+    static async listDecidedForNotice(db: PrismaTx, ctx: Ctx, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.intakeRequest.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, status: { in: ['ACCEPTED', 'DECLINED', 'MERGED'] } },
+            orderBy: { id: 'asc' },
+            take: INTAKE_JOB_BATCH,
+            select: { id: true, status: true, declineReason: true, declineExplanation: true },
+        });
+    }
+
+    /**
+     * The outside requests that should hear about a decision: `ids` that asked
+     * for updates and confirmed their address (a verified email sender counts
+     * as both, A9c), with the address (decrypted) and the form's name.
+     */
+    static async listConfirmedRequesters(db: PrismaTx, ctx: Ctx, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.intakeRequest.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, channel: { in: ['PUBLIC_FORM', 'EMAIL'] }, updatesRequested: true, updatesConfirmedAt: { not: null } },
+            orderBy: { id: 'asc' },
+            take: INTAKE_JOB_BATCH,
+            select: { id: true, requesterAddress: true, form: { select: { name: true } } },
+        });
     }
 
     static async listRequests(
@@ -349,26 +464,31 @@ export class IntakeRepository {
         return rows.map((r) => r.id);
     }
 
-    /** Hard-delete one batch of decided requests decided before the cutoff. */
+    /**
+     * Hard-delete one batch of decided requests decided before the cutoff. The
+     * delete asks for the decision again, so a request reopened since the batch
+     * was read is kept.
+     */
     static async purgeDecided(
         db: PrismaTx,
         ctx: Ctx,
         where: { statuses: readonly IntakeRequestStatus[]; before: Date; spam?: boolean },
     ): Promise<number> {
+        const due: Prisma.IntakeRequestWhereInput = {
+            tenantId: ctx.tenantId,
+            status: { in: [...where.statuses] },
+            decidedAt: { lt: where.before },
+            ...(where.spam === true ? { declineReason: 'SPAM' } : {}),
+            ...(where.spam === false ? { OR: [{ declineReason: null }, { declineReason: { not: 'SPAM' } }] } : {}),
+        };
         const ids = await db.intakeRequest.findMany({
-            where: {
-                tenantId: ctx.tenantId,
-                status: { in: [...where.statuses] },
-                decidedAt: { lt: where.before },
-                ...(where.spam === true ? { declineReason: 'SPAM' } : {}),
-                ...(where.spam === false ? { OR: [{ declineReason: null }, { declineReason: { not: 'SPAM' } }] } : {}),
-            },
+            where: due,
             orderBy: { id: 'asc' },
             take: INTAKE_JOB_BATCH,
             select: { id: true },
         });
         if (ids.length === 0) return 0;
-        const r = await db.intakeRequest.deleteMany({ where: { tenantId: ctx.tenantId, id: { in: ids.map((x) => x.id) } } });
+        const r = await db.intakeRequest.deleteMany({ where: { ...due, id: { in: ids.map((x) => x.id) } } });
         return r.count;
     }
 

@@ -2,11 +2,11 @@
 
 /**
  * The PM Intake page's triage dialogs (Islestone module A8; Islestone's
- * `IntakeDialogs.tsx`, same licensor, without "Block this sender", which
- * comes with A9): accept (the item's project, type, state, priority and
+ * `IntakeDialogs.tsx`, same licensor): accept (the item's project, type, state, priority and
  * assignee, read from the server's view configuration, and what the chosen
  * type requires beyond them, A10b), decline (a reason, an explanation
- * and an internal remark), merge (into a work item by its key, or into
+ * and an internal remark; as spam, "Block this sender" for a person who may
+ * manage intake, when the request has an address, A9c), merge (into a work item by its key, or into
  * another open request), snooze (until a date after today) and move. Each
  * sends the version the person read; the server's refusal is shown in the
  * dialog.
@@ -14,6 +14,7 @@
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
+import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
@@ -24,9 +25,11 @@ import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
+import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
+import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
 import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow } from '@/lib/pm/intake/types';
+import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -62,8 +65,12 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const [labelIds, setLabelIds] = useState<string[]>([]);
     const [cycleId, setCycleId] = useState<string | null>(null);
     const [milestoneId, setMilestoneId] = useState<string | null>(null);
+    const [goalId, setGoalId] = useState<string | null>(null);
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [startDate, setStartDate] = useState<string | null>(null);
+    // The estimate (A19b), in the target project's team's unit.
+    const [estimate, setEstimate] = useState<number | null>(null);
+    const estimateUnit = config.estimateUnitOfProject(projectId) ?? null;
     const refusalText = useRefusalText();
     const projectFields = useProjectCustomFields(projectId);
     const fieldSet = useFieldSet(typeId || undefined, projectId, projectFields.filter((f) => !f.archived).map((f) => f.id));
@@ -71,6 +78,8 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const isRequired = (key: FieldKey) => requirementOf(fieldSet, key) === 'REQUIRED';
     const changeProject = (next: string) => {
         setProjectId(next);
+        // An estimate is in the team's unit.
+        if (config.estimateUnitOfProject(next) !== estimateUnit) setEstimate(null);
         // Labels and a cycle are the team's, a milestone the project's.
         setLabelIds([]);
         setCycleId(null);
@@ -102,8 +111,10 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                             ...(labelIds.length > 0 && isRequired('labels') ? { labelIds } : {}),
                             ...(cycleId && isRequired('cycle') ? { cycleId } : {}),
                             ...(milestoneId && isRequired('milestone') ? { milestoneId } : {}),
+                            ...(goalId && isRequired('goal') ? { goalId } : {}),
                             ...(dueDate && isRequired('dueDate') ? { dueDate } : {}),
                             ...(startDate && isRequired('startDate') ? { startDate } : {}),
+                            ...(estimate !== null && estimateUnit && isRequired('estimate') ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
                         },
                         request.version,
                     );
@@ -160,6 +171,16 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                     <MilestonePicker id="pm-intake-accept-milestone" projectId={projectId} value={milestoneId} onChange={setMilestoneId} />
                 </FormField>
             )}
+            {isRequired('goal') && (
+                <FormField label={tAccept('goal')} required>
+                    <GoalPicker id="pm-intake-accept-goal" value={goalId} onChange={setGoalId} />
+                </FormField>
+            )}
+            {estimateUnit && isRequired('estimate') && (
+                <FormField label={tAccept('estimate')} required>
+                    <EstimateInput id="pm-intake-accept-estimate" unit={estimateUnit} value={estimate} live onChange={setEstimate} />
+                </FormField>
+            )}
             {isRequired('dueDate') && (
                 <FormField label={tAccept('dueDate')} required>
                     <DatePicker id="pm-intake-accept-due" value={parseYMD(dueDate)} onChange={(d) => setDueDate(toYMD(d))} clearable />
@@ -174,13 +195,16 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     );
 }
 
-function DeclineDialog({ request, open, onOpenChange, onDone }: DialogProps) {
+function DeclineDialog({ request, open, onOpenChange, onDone, mayBlockSender }: DialogProps & { mayBlockSender: boolean }) {
     const tDecline = useTranslations('modules.pm.intake.decline');
     const tReason = useTranslations('modules.pm.intake.reason');
     const { send } = useIntakeApi();
     const [reason, setReason] = useState<IntakeDeclineReason>('NOT_PLANNED');
     const [explanation, setExplanation] = useState('');
     const [remark, setRemark] = useState('');
+    const [blockSender, setBlockSender] = useState(false);
+    // "Block this sender" (A9c): a spam decline of a request with an address, offered under `pm_intake.manage`.
+    const offerBlock = reason === 'SPAM' && mayBlockSender && request.senderBlockable;
     const options = INTAKE_DECLINE_REASONS.map((r) => ({ value: r, label: tReason(r) }));
     return (
         <SettingsFormModal
@@ -194,7 +218,12 @@ function DeclineDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                     const next = await send<IntakeRequestDetail>(
                         'POST',
                         `${INTAKE_PATHS.request(request.id)}/decline`,
-                        { reason, explanation: reason === 'SPAM' ? null : explanation.trim() || null, remark: remark.trim() || null },
+                        {
+                            reason,
+                            explanation: reason === 'SPAM' ? null : explanation.trim() || null,
+                            remark: remark.trim() || null,
+                            ...(offerBlock && blockSender ? { blockSender: true } : {}),
+                        },
                         request.version,
                     );
                     onDone(next);
@@ -222,6 +251,19 @@ function DeclineDialog({ request, open, onOpenChange, onDone }: DialogProps) {
             <FormField label={tDecline('remark')} description={tDecline('remarkHint')}>
                 <Textarea id="pm-intake-decline-remark" rows={2} maxLength={2000} value={remark} onChange={(e) => setRemark(e.target.value)} />
             </FormField>
+            {offerBlock && (
+                <div className="flex items-start gap-tight">
+                    <Checkbox id="pm-intake-decline-block" checked={blockSender} onCheckedChange={(v) => setBlockSender(v === true)} aria-describedby="pm-intake-decline-block-hint" />
+                    <div className="space-y-tight">
+                        <label htmlFor="pm-intake-decline-block" className="text-sm text-content-emphasis">
+                            {tDecline('blockSender')}
+                        </label>
+                        <p id="pm-intake-decline-block-hint" className="text-xs text-content-muted">
+                            {tDecline('blockSenderHint')}
+                        </p>
+                    </div>
+                </div>
+            )}
         </SettingsFormModal>
     );
 }
@@ -350,12 +392,17 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     );
 }
 
-export function IntakeDialog({ kind, openRequests, ...props }: DialogProps & { kind: IntakeDialogKind; openRequests: IntakeRequestRow[] }) {
+export function IntakeDialog({
+    kind,
+    openRequests,
+    mayBlockSender,
+    ...props
+}: DialogProps & { kind: IntakeDialogKind; openRequests: IntakeRequestRow[]; mayBlockSender: boolean }) {
     switch (kind) {
         case 'accept':
             return <AcceptDialog {...props} />;
         case 'decline':
-            return <DeclineDialog {...props} />;
+            return <DeclineDialog {...props} mayBlockSender={mayBlockSender} />;
         case 'merge':
             return <MergeDialog {...props} openRequests={openRequests} />;
         case 'snooze':

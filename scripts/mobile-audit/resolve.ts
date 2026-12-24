@@ -147,6 +147,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM import' }),
     [`${T}/crm/quotes/[quoteId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
+    [`${T}/erp/journals/[journalId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP journal' }),
+    [`${T}/erp/ledger/accounts/[accountId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP account ledger' }),
     [`${T}/crm/marketing/lists/[listId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing list' }),
     [`${T}/crm/marketing/campaigns/[campaignId]`]: async () =>
@@ -162,6 +166,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM cycle' }),
     [`${T}/pm/projects/[projectKey]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/recipient-lists`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/pm/projects/[projectKey]/milestones`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async () =>
@@ -172,12 +178,48 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
     [`${T}/pm/forms/[formId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
+    // A public intake form (A9b2) opens only in a workspace that holds PM, and
+    // its confirmation token is stored hashed.
+    ['/pm-forms/[publicId]']: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
+    ['/pm-forms/confirm/[token]']: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake request' }),
+    [`${T}/pm/pages/[pageId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
+    [`${T}/pm/analytics/dashboards/[dashboardId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM dashboard' }),
+    [`${T}/pm/pages/[pageId]/print`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
+    [`${T}/pm/pages/[pageId]/versions`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
+    [`${T}/pm/roadmap/goals/[goalId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM goal' }),
+    [`${T}/pm/roadmap/initiatives/[initiativeId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM initiative' }),
+    [`${T}/pm/projects/[projectKey]/pages`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/checklists/[checklistId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist' }),
+    [`${T}/pm/checklists/records/[recordId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist record' }),
+    [`${T}/pm/projects/[projectKey]/checklists`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/checklists/new`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/checklists/records`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/admin/pm/import/[importId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM import' }),
     [`${T}/admin/pm/teams/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
     [`${T}/admin/pm/work-item-types/[typeId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
+    [`${T}/admin/pm/work-item-types/[typeId]/review-steps`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
     [`${T}/admin/pm/working-calendars/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team working calendar' }),
+    [`${T}/admin/pm/webhooks/[webhookId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM webhook' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

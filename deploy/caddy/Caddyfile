@@ -65,7 +65,7 @@
     # rather than "everything but the uploads": a new upload route is then never
     # held to it by accident. tests/guards/edge-body-cap-public-routes.test.ts
     # reads this list against the routes on disk, both ways.
-    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
+    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/pm-intake/* /api/pm-email/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
     request_body @publicApi {
         max_size 2MB
     }
@@ -111,6 +111,32 @@
         header_up X-Real-IP {remote_host}
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto {scheme}
+    }
+
+    # The PM module's collaboration server (Islestone module A25): its own
+    # container, `collab`, plaintext on the compose network. Only a WebSocket
+    # upgrade under /collab goes to it; anything else there is a 404, and never
+    # reaches the app. The app's middleware does not see these requests: the
+    # server's own checks stand in for it (the Origin, a limit of upgrades per
+    # address, which reads the X-Forwarded-For set here from the connection,
+    # and a signed token). While the service is down the upgrade answers 502
+    # and the page opens read only; nothing else on the site notices.
+    @collabUpgrade {
+        path /collab /collab/*
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    handle @collabUpgrade {
+        reverse_proxy collab:1234 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+    @collabOther path /collab /collab/*
+    handle @collabOther {
+        respond 404
     }
 
     reverse_proxy app:3000 {

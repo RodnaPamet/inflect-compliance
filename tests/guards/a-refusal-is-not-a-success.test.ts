@@ -198,9 +198,83 @@ describe('an executor that computes a refusal must report one', () => {
             // 81 since `pm-intake-snooze-wake` and `pm-intake-purge` (Islestone
             // module A8), which refuse nothing: a request another run woke or
             // deleted first is not counted, and a failure throws.
-            callSites: 82,
-            carryingASignal: 15,
-            withoutASignal: 67,
+            // 83 since `pm-page-purge` and `pm-page-sortkey-rebalance`
+            // (Islestone module A24), which refuse nothing: a page restored
+            // first is not deleted or counted, and a failure throws.
+            // 84 since `pm-work-item-due` (Islestone module A12c), which refuses
+            // nothing: a person who may no longer see an item is not reminded,
+            // a reminder already written is not counted, and a failure throws.
+            // 84 since `pm-intake-email-fetch` (Islestone module A9c), which
+            // refuses nothing silently: an email that makes no request is
+            // settled with its reason and counted as skipped, and a failure
+            // throws.
+            // 87 since `pm-notification-digest` (Islestone module A12e), which
+            // refuses nothing: a person with nothing to read is not mailed, a
+            // digest already sent that day is not counted, and a failure throws.
+            // 88 since `pm-notification-purge` (Islestone module A12g), which
+            // refuses nothing: a row deleted first is not counted, and a
+            // failure throws.
+            // 87 since `pm-goal-purge` (Islestone module A16), which refuses
+            // nothing: a goal restored first is not deleted or counted, and a
+            // failure throws.
+            // 90 since `pm-timesheet-reminder` (Islestone module A20d), which
+            // refuses nothing: on another day than Monday, or where weeks need
+            // no approval, there is nobody to remind, a reminder already
+            // written is not counted, and a failure throws.
+            // 91 since `pm-page-version-compaction` (Islestone module A27a),
+            // which refuses nothing: a page with nothing to thin is not
+            // counted, and a failure throws.
+            // 94 since `module-quarter-hour-dispatch`, `pm-calendar-sync-dispatch`,
+            // `pm-calendar-sync-connection` and `pm-calendar-teardown`
+            // (Islestone module A18a). The run of a connection carries the
+            // provider's refusal as an error that is not retried; the others
+            // refuse nothing: a teardown throttled by the provider is counted
+            // in `remaining` and queued again, and a failure throws.
+            // 98 since `pm-file-check`, `pm-file-sweep` and `pm-attachment-purge`
+            // (Islestone module A31a). The check carries lost bytes and a missing
+            // store as an error that is not retried; the other two refuse
+            // nothing: an object the store would not delete is counted failed
+            // and kept for the next pass, and a failure throws.
+            // 101 since `pm-api-idempotency-purge` (Islestone module A37b),
+            // which refuses nothing: a row deleted first is not counted, and
+            // a failure throws.
+            // 103 since `pm-webhook-delivery` and `pm-webhook-upkeep` (Islestone
+            // module A37c). An attempt that was not sent counts as skipped and
+            // says why; one that failed is the delivery's own row, tried again
+            // on its schedule. The upkeep refuses nothing.
+            // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
+            // results: its one refusal (the admin who asked left or lost the
+            // key) is an error that is not retried, and the run refuses nothing.
+            // 101 since `pm-file-thumbnail` (Islestone module A31b), which says
+            // what became of the image and passes: a file gone or not an image
+            // has no copies to make, one that cannot be read is still
+            // downloaded, and a store that does not answer throws.
+            // 104 since `pm-automation-event-dispatch`,
+            // `pm-automation-rule-chain-dispatch`, `pm-automation-sweep` and
+            // `pm-automation-purge` (Islestone module A35b). The first carries an
+            // event given up as an error that is not retried. The second says it
+            // passed: an action its usecase refused is the rule's own FAILED
+            // execution, counted failed here. The sweep and the purge refuse
+            // nothing: an event the queue would not take is counted failed and
+            // kept for the next sweep; a failure throws.
+            // 109 since `pm-automation-execution-run` (Islestone module A35d),
+            // which carries how the execution ended and says it passed, as a rule
+            // that follows another does: a refused action is the execution's own
+            // FAILED row, counted failed here.
+            // 109 since `pm-webhook-purge` (Islestone module A37d), which refuses
+            // nothing: a row deleted first is not counted, and a failure throws.
+            // 109 since `pm-file-recheck` (Islestone module A32b), whose refusal (the
+            // person who asked left), missing scanner, unanswered scan and changed
+            // bytes are an error that is not retried; a file left held passes.
+            // 113 since the five of the imports (Islestone module A39a). A chunk, a
+            // dry run and an undo that stopped are the import's own FAILED row,
+            // with its code and a bell, and count as skipped here with the
+            // outcome; the watchdog and the purge refuse nothing.
+            // 117 since `notes-index`, which carries its outcome as `status` and
+            // reports ERROR for a run that could not cover the notes.
+            callSites: 117,
+            carryingASignal: 24,
+            withoutASignal: 93,
         });
     });
 

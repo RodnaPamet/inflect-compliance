@@ -619,7 +619,8 @@ export async function keepRowsOfHeldModules<T extends { readonly tenantId: strin
  * `MODULE_POLICY_REVISION` is refused first, as `NEWER_POLICY`: the work was
  * written under rules this worker does not know, so a newer worker runs it.
  * A module the workspace holds only read-only is refused as
- * `MODULE_READ_ONLY` (P12.1b).
+ * `MODULE_READ_ONLY` (P12.1b), and one whose dispatch is held after a
+ * restore as `DISPATCH_HELD` (P13.2a).
  */
 export async function readModuleJobAdmission(owner: GrantedModuleId, payload: unknown): Promise<ModuleJobAdmission> {
     const fields = payload && typeof payload === 'object' ? (payload as Readonly<Record<string, unknown>>) : {};
@@ -633,7 +634,17 @@ export async function readModuleJobAdmission(owner: GrantedModuleId, payload: un
     const tenantId = fields.tenantId;
     if (typeof tenantId !== 'string' || tenantId.trim() === '') return { admitted: false, reason: 'NO_TENANT' };
     const access = await readModuleAccessById(tenantId);
-    if (access.full.includes(owner)) return { admitted: true, heldModules: access.full };
+    if (access.full.includes(owner)) {
+        // A module held after a database restore does nothing until its checks
+        // release it (P13.2a): the job is paused and its event stays
+        // unconsumed, so the release queues it again.
+        const held = await prisma.moduleDispatchHold.findFirst({
+            where: { tenantId, module: owner, releasedAt: null },
+            select: { id: true },
+        });
+        if (held) return { admitted: false, reason: 'DISPATCH_HELD' };
+        return { admitted: true, heldModules: access.full };
+    }
     // A read-only module's work waits (P12.1b): a job acts, and nothing acts
     // on a module the workspace may only read.
     return { admitted: false, reason: access.readOnly.includes(owner) ? 'MODULE_READ_ONLY' : 'MODULE_NOT_HELD' };

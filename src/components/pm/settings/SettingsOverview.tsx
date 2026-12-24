@@ -7,7 +7,10 @@
  *
  * Islestone module A4a: Islestone's `SettingsOverview.tsx`, same licensor, cut
  * to A2's sections; Project templates joined with A7c3b, Intake with A8b,
- * Working calendars with A14c.
+ * Working calendars with A14c, Recipient lists with A12g2, Time tracking with
+ * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c, Webhooks
+ * with A37d, Equipment library
+ * with A34c.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -19,7 +22,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'workingCalendars'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files', 'webhooks', 'import', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -29,7 +32,15 @@ const SECTION_PATH: Record<SectionKey, string> = {
     projects: PM_SETTINGS_PAGES.projects,
     projectTemplates: PM_SETTINGS_PAGES.projectTemplates,
     intake: PM_SETTINGS_PAGES.intake,
+    recipientLists: PM_SETTINGS_PAGES.recipientLists,
     workingCalendars: PM_SETTINGS_PAGES.workingCalendars,
+    calendarSync: PM_SETTINGS_PAGES.calendarSync,
+    timeTracking: PM_SETTINGS_PAGES.timeTracking,
+    workload: PM_SETTINGS_PAGES.workload,
+    files: PM_SETTINGS_PAGES.files,
+    webhooks: PM_SETTINGS_PAGES.webhooks,
+    import: PM_SETTINGS_PAGES.import,
+    electricalEquipment: PM_SETTINGS_PAGES.electricalEquipment,
 };
 
 export function SettingsOverview({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
@@ -49,8 +60,23 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
         projectTemplates: projectTemplates.data?.filter((x) => !x.archived).length,
         // Which projects take requests is read under pm_intake.manage, on the page itself.
         intake: undefined,
+        // Counted on its own page, with each list's people.
+        recipientLists: undefined,
         // Not a list: the workspace always counts on one calendar.
         workingCalendars: undefined,
+        // Not lists either: one switch, and one set of settings.
+        calendarSync: undefined,
+        timeTracking: undefined,
+        // Nor a list: the default hours, and each member's on the page itself.
+        workload: undefined,
+        // The storage used is on the page itself.
+        files: undefined,
+        // Read under pm_integrations.manage, on the page itself.
+        webhooks: undefined,
+        // The imports run are read under pm_admin.manage, on the page itself.
+        import: undefined,
+        // Counted on its own page.
+        electricalEquipment: undefined,
     };
     const readOnly = !affordances.manageWorkConfig && !affordances.createProject;
 

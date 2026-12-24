@@ -2,14 +2,15 @@
  * Request schemas for the PM module's teams, workflow states, projects, work
  * item types and labels (Islestone module A2; Islestone's
  * `src/lib/schemas/work-config.ts`, same licensor; the field-set rules joined
- * with A10b and a project's due date with A14, and estimate units and
- * initiatives arrive with their areas). Every body is strict: a field the
+ * with A10b, a project's due date with A14 and a team's estimate unit with
+ * A19a; initiatives arrive with their area). Every body is strict: a field the
  * route does not take is a 400.
  */
 import { z } from 'zod';
 
 import { WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { COLOR_PATTERN, WORK_ITEM_TYPE_ICONS } from '@/app-layer/domain/pm/work-item-type-icons';
+import { ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { CONFIGURABLE_BUILT_IN_FIELDS, FIELD_REQUIREMENTS } from '@/lib/pm/work-items/field-sets';
 
 import { DateOnly } from './date-only.schemas';
@@ -25,7 +26,11 @@ export const PositionSchema = z
     .refine((p) => !(p.afterId && p.beforeId), 'Give either afterId or beforeId, not both.');
 
 export const CreateTeamSchema = z.object({ name: Name }).strict();
-export const UpdateTeamSchema = z.object({ name: Name }).strict();
+/** Rename a team, set its estimate unit (A19a; `null` stops estimating), or both. Changing the unit moves no value. */
+export const UpdateTeamSchema = z
+    .object({ name: Name.optional(), estimateUnit: z.enum(ESTIMATE_UNITS).nullable().optional() })
+    .strict()
+    .refine((b) => b.name !== undefined || b.estimateUnit !== undefined, 'Give a name or an estimate unit.');
 
 export const CreateWorkflowStateSchema = z
     .object({ name: Name, category: z.enum(WORKFLOW_STATE_CATEGORIES), isDefault: z.boolean().optional(), position: PositionSchema.optional() })
@@ -42,7 +47,7 @@ const KeyPrefix = z.string().trim().min(2).max(10);
 
 /** A project, optionally from a project template of the workspace (A7c2) and with a due date (A14). */
 export const CreateProjectSchema = z
-    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional() })
+    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional(), initiativeId: Id.nullable().optional() })
     .strict();
 export const UpdateProjectSchema = z
     .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })

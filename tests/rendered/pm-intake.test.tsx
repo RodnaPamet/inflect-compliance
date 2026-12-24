@@ -2,8 +2,10 @@
  * The PM module's Intake page (Islestone module A8d), rendered: the requests
  * of a view with the first one selected and shown (its text, its answers, its
  * decision); the triage actions the server offers, each sending the version
- * read; the accept, decline and snooze dialogs' bodies; and no action for a
- * reader the server says may not triage. Queries by role and label; jest-axe
+ * read; the accept, decline and snooze dialogs' bodies; an emailed request's
+ * sender check, follow-ups and files not kept, and "Block this sender" for a
+ * person who may manage intake (A9c); and no action for a reader the server
+ * says may not triage. Queries by role and label; jest-axe
  * on the page.
  */
 import userEvent from '@testing-library/user-event';
@@ -159,6 +161,13 @@ const detail = (r: IntakeRequestRow, extra: Partial<IntakeRequestDetail> = {}): 
     workItemKey: null,
     mergedIntoWorkItemKey: null,
     mergedRequestCount: 0,
+    requesterName: null,
+    requesterEmail: null,
+    requesterUpdates: 'NONE',
+    senderCheck: null,
+    attachmentsDropped: 0,
+    followUps: [],
+    senderBlockable: false,
     ...extra,
 });
 const CRASH = row('r-1', 'Crash on save');
@@ -204,6 +213,25 @@ describe('Intake', () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('names a public request\'s requester as they gave themselves, with their address and whether they get updates', async () => {
+        const PUBLIC: Partial<IntakeRequestRow> = { channel: 'PUBLIC_FORM', requesterUserId: null };
+        reads(detail(row('r-1', 'Crash on save', PUBLIC), { requesterName: 'Ada Lovelace', requesterEmail: 'ada@example.com', requesterUpdates: 'ASKED' }));
+        const { unmount } = renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        let shown = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(shown).getByText('Ada Lovelace')).toBeInTheDocument();
+        expect(within(shown).getByText('ada@example.com')).toBeInTheDocument();
+        expect(within(shown).getByText('Asked for; the address is not confirmed yet')).toBeInTheDocument();
+        unmount();
+
+        // Somebody who gave neither is said to be from outside, not unknown.
+        reads(detail(row('r-1', 'Crash on save', PUBLIC)));
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        shown = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(shown).getByText('Someone outside the workspace')).toBeInTheDocument();
+        expect(within(shown).getByText('Not asked for')).toBeInTheDocument();
+        expect(within(shown).queryByText('Email address')).toBeNull();
+    });
+
     it('accepts a request on its version, into the default open status', async () => {
         reads();
         mockSend.mockResolvedValue(detail(CRASH, { status: 'ACCEPTED', workItemId: 'w-1', workItemKey: 'ISL-7' }));
@@ -232,6 +260,80 @@ describe('Intake', () => {
                 'POST',
                 '/api/t/acme/pm/intake/requests/r-1/decline',
                 { reason: 'NOT_PLANNED', explanation: 'Not this quarter.', remark: 'Revisit in Q3.' },
+                { ifMatch: 3 },
+            ),
+        );
+    });
+
+    it("shows an emailed request's sender, its check, its follow-ups and the files not kept, with no axe violations", async () => {
+        const EMAIL: Partial<IntakeRequestRow> = { channel: 'EMAIL', requesterUserId: null, formId: null, formName: null };
+        reads(
+            detail(row('r-1', 'Crash on save', EMAIL), {
+                answers: [],
+                requesterName: 'Ada Lovelace',
+                requesterEmail: 'ada@example.com',
+                requesterUpdates: 'CONFIRMED',
+                senderCheck: 'VERIFIED',
+                attachmentsDropped: 2,
+                followUps: [{ id: 'fu-1', body: 'It happens on every page.', attachmentsDropped: 0, createdAt: '2026-12-18T10:30:00.000Z' }],
+                senderBlockable: true,
+            }),
+        );
+        const { container, unmount } = renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        const shown = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(shown).getByText('Email')).toBeInTheDocument();
+        expect(within(shown).getByText('ada@example.com')).toBeInTheDocument();
+        expect(within(shown).getByText('Verified: the sender’s domain vouched for it')).toBeInTheDocument();
+        expect(within(shown).getByText(/attachments were not kept/)).toBeInTheDocument();
+        const followUps = within(shown).getByRole('region', { name: /follow-up/ });
+        expect(within(followUps).getByText('It happens on every page.')).toBeInTheDocument();
+        expect(await axe(container)).toHaveNoViolations();
+        unmount();
+
+        // An email whose sender could not be read is from outside, not unknown.
+        reads(detail(row('r-1', 'Crash on save', EMAIL), { answers: [], senderCheck: 'NONE' }));
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        const other = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(other).getByText('Someone outside the workspace')).toBeInTheDocument();
+        expect(within(other).getByText('Not checked: the sender could not be verified')).toBeInTheDocument();
+        expect(within(other).queryByRole('region', { name: /follow-up/ })).toBeNull();
+    });
+
+    it('offers to block the sender with a spam decline only, to a person who may manage intake, when there is an address', async () => {
+        const EMAILED = detail(row('r-1', 'Crash on save', { channel: 'EMAIL', requesterUserId: null }), { senderCheck: 'NONE', senderBlockable: true });
+        const openDecline = async (request: IntakeRequestDetail, affordances: IntakeAffordances) => {
+            reads(request);
+            const page = renderPage(<IntakeView title="Intake" affordances={affordances} />);
+            await userEvent.click(within(await screen.findByRole('group', { name: 'Triage' })).getByRole('button', { name: 'Decline' }));
+            return { page, dialog: await screen.findByRole('dialog', { name: 'Decline the request' }) };
+        };
+        const chooseSpam = async (dialog: HTMLElement) => {
+            await userEvent.click(within(dialog).getByRole('combobox', { name: 'Reason' }));
+            await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+        };
+        const MANAGE: IntakeAffordances = { ...TRIAGE, manage: true };
+
+        // Neither to a person who may only triage, nor for a colleague's request, which has no address.
+        for (const [request, affordances] of [[EMAILED, TRIAGE], [detail(CRASH), MANAGE]] as const) {
+            const { page, dialog } = await openDecline(request, affordances);
+            await chooseSpam(dialog);
+            expect(within(dialog).queryByRole('checkbox', { name: 'Block this sender' })).toBeNull();
+            page.unmount();
+        }
+
+        mockSend.mockResolvedValue(detail(CRASH, { status: 'DECLINED', declineReason: 'SPAM' }));
+        const { dialog } = await openDecline(EMAILED, MANAGE);
+        expect(within(dialog).queryByRole('checkbox', { name: 'Block this sender' })).toBeNull();
+        await chooseSpam(dialog);
+        const block = within(dialog).getByRole('checkbox', { name: 'Block this sender' });
+        expect(block).not.toBeChecked();
+        await userEvent.click(block);
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Decline' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith(
+                'POST',
+                '/api/t/acme/pm/intake/requests/r-1/decline',
+                { reason: 'SPAM', explanation: null, remark: null, blockSender: true },
                 { ifMatch: 3 },
             ),
         );

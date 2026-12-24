@@ -10,6 +10,10 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
+import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
@@ -826,6 +830,17 @@ export const env = createEnv({
         // `flueEnvEnabled`, as `A2A_HOST_CONSUMERS` is: a typo is "off".
         A2A_GRPC_PORT: z.string().regex(/^\d{2,5}$/).optional(),
         A2A_GRPC_INTERFACE: z.string().optional(),
+        // THE PM COLLABORATION SERVER (Islestone module A25; Islestone's
+        // decisions 357 to 361), its own container, `collab`.
+        // `COLLAB_PORT` is the WebSocket port Caddy routes `/collab` to and
+        // `COLLAB_INTERNAL_PORT` the private one (the app's signed writes and
+        // the healthcheck), which nothing routes. `COLLAB_INTERNAL_URL` is
+        // where the app and the worker reach that private port; unset, a
+        // server-side write of a page's content answers 503. A browser that
+        // cannot reach the server shows the page read only.
+        COLLAB_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        COLLAB_INTERNAL_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        COLLAB_INTERNAL_URL: z.string().url().optional(),
         // The model the Flue agent runtime's EXTERNAL provider names, and the
         // default `npm run skills:evaluate` records skills against (owner
         // decision, 2026-10-18). Its own variable on purpose: the agent
@@ -978,6 +993,93 @@ export const env = createEnv({
         // air-gapped deployments that cannot reach services.nvd.nist.gov.
         // Anything else (or unset) keeps it on.
         NVD_SYNC_ENABLED: z.enum(['0', '1']).optional(),
+
+        // The PM module's public intake forms (Islestone module A9b; its
+        // decision 86): '1' opens them, '0' closes them, unset closes them in
+        // production and opens them elsewhere. Closed, every public form page,
+        // its submit and the confirmation link answer the one 404 an unknown
+        // form answers, and no form can be made public.
+        PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
+
+        // The PM module's inbound email (Islestone module A9c; its decisions
+        // 120 to 123): '1' opens it, '0' closes it, unset closes it in
+        // production and opens it elsewhere. Closed, the webhook answers 200
+        // and reads nothing, and no project's address can be turned on.
+        // Production refuses '1' without the two Resend values below
+        // (`src/lib/security/startup-pm-intake-email-check.ts`, which the
+        // web and worker startups ask again).
+        PM_INTAKE_EMAIL: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        // The domain of every project's intake address, whose MX record names
+        // the provider's receiving servers. Unset: in.islestone.cloud.
+        PM_INTAKE_EMAIL_DOMAIN: emptyToUndefined(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'PM_INTAKE_EMAIL_DOMAIN must be a domain name').optional()),
+        // The authserv-id of the receiving server whose
+        // `Authentication-Results` header is believed. Unset, no sender is
+        // ever verified: requests arrive, none is acknowledged.
+        PM_INTAKE_EMAIL_AUTHSERV_ID: emptyToUndefined(z.string().optional()),
+        // Resend: the key that retrieves a received email, and the webhook's
+        // signing secret (`whsec_…`).
+        PM_RESEND_API_KEY: emptyToUndefined(z.string().optional()),
+        PM_RESEND_WEBHOOK_SECRET: emptyToUndefined(z.string().optional()),
+
+        // The PM module's calendar sync (Islestone module A18; its decisions
+        // 234 and 236): '1' opens it, anything else keeps it closed, in every
+        // environment. Closed, its routes are a 404, no job runs, nothing is
+        // enqueued and no calendar provider is called. Open, a workspace still
+        // has to turn it on and each member connects their own calendar, with
+        // the sign-in apps above. Production refuses '1' without one complete
+        // pair (`src/lib/security/startup-pm-calendar-sync-check.ts`, which the
+        // web and worker startups ask again).
+        PM_CALENDAR_SYNC: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmCalendarSync({ ...process.env, PM_CALENDAR_SYNC: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+
+        // The PM module's files (Islestone module A31): '1' opens uploads and
+        // attachments, anything else keeps them closed, in every environment.
+        // Closed, the routes are a 404 and no job runs. The store and the
+        // scanner are the ones above (STORAGE_PROVIDER, CLAMAV_HOST);
+        // PM_FILE_UPLOAD_STAGING_PATH is a directory the app and the worker
+        // SHARE, where an upload's chunks wait for the malware check.
+        // Production refuses '1' without all three
+        // (`src/lib/security/startup-pm-files-check.ts`, which the web and
+        // worker startups ask again).
+        PM_FILES: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmFiles({ ...process.env, PM_FILES: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        PM_FILE_UPLOAD_STAGING_PATH: emptyToUndefined(z.string().optional()),
+        // The PM module's imports (Islestone module A39; its decision 719): '1'
+        // opens them, anything else keeps them closed, in every environment.
+        // Closed, the routes are a 404 and a running import waits where it is.
+        // An uploaded CSV file waits for its dry run in the staging directory
+        // above, so production refuses '1' without it
+        // (`src/lib/security/startup-pm-imports-check.ts`, which the web and
+        // worker startups ask again).
+        PM_IMPORTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmImports({ ...process.env, PM_IMPORTS: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        // The deployment's ceilings: a workspace may lower its own limits,
+        // never raise them past these. Unset: 100 MB a file (clamd's own
+        // stream limit, so never set it higher than that) and 10 GB a workspace.
+        PM_FILE_MAX_BYTES: emptyToUndefined(z.coerce.number().int().min(1).optional()),
+        PM_FILE_WORKSPACE_MAX_BYTES: emptyToUndefined(z.coerce.number().int().min(1).optional()),
+
         // Optional NVD API key. Without it NVD throttles to ~5 req / 30s;
         // with it, ~50 req / 30s. The sync paces itself to respect both.
         NVD_API_KEY: z.string().optional(),
@@ -1134,6 +1236,9 @@ export const env = createEnv({
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
         A2A_GRPC_INTERFACE: process.env.A2A_GRPC_INTERFACE,
+        COLLAB_PORT: process.env.COLLAB_PORT,
+        COLLAB_INTERNAL_PORT: process.env.COLLAB_INTERNAL_PORT,
+        COLLAB_INTERNAL_URL: process.env.COLLAB_INTERNAL_URL,
         AGENT_DRIVER_FLUE: process.env.AGENT_DRIVER_FLUE,
         AGENT_DRIVER_TOOL_RUNNER: process.env.AGENT_DRIVER_TOOL_RUNNER,
         VECTOR_STORE_BACKEND: process.env.VECTOR_STORE_BACKEND,
@@ -1184,6 +1289,18 @@ export const env = createEnv({
         VENDOR_MONITOR_BREACH_PROVIDER: process.env.VENDOR_MONITOR_BREACH_PROVIDER,
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
+        PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
+        PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
+        PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
+        PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
+        PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
+        PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
+        PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
+        PM_FILES: process.env.PM_FILES,
+        PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
+        PM_IMPORTS: process.env.PM_IMPORTS,
+        PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
+        PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
         PLATFORM_ADMIN_API_KEY: process.env.PLATFORM_ADMIN_API_KEY,
         PLATFORM_ADMIN_API_KEY_PREVIOUS: process.env.PLATFORM_ADMIN_API_KEY_PREVIOUS,

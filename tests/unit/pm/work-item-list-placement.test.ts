@@ -4,7 +4,7 @@
  * where `placeRow` puts it. Pure, so the optimistic views agree with the
  * server's answer that replaces them.
  */
-import { clientOrdered, compareRows, listQueryString, normaliseFilters, rowBelongs } from '@/components/pm/work-items/data/list-filters';
+import { clientOrdered, compareRows, filtersByReviewer, listQueryString, normaliseFilters, rowBelongs, waitsOnMe } from '@/components/pm/work-items/data/list-filters';
 import { placeRow, removeRowFromPages } from '@/components/pm/work-items/data/work-item-cache';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
@@ -68,6 +68,18 @@ describe('the PM list filters', () => {
         expect(rowBelongs({ waitingOnId: 'none' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('no');
         expect(rowBelongs({ waitingOnId: 'u-ana' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('no');
         expect(listQueryString({ waitingOnId: 'u-bob,none', projectId: 'p' })).toBe('projectId=p&waitingOnId=u-bob%2Cnone');
+        // A12a: `me` names the caller only the server knows, so the row keeps its place.
+        expect(rowBelongs({ waitingOnId: 'me' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('unknown');
+        expect(rowBelongs({ waitingOnId: 'me', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
+        expect(waitsOnMe({ waitingOnId: 'u-ada,me' })).toBe(true);
+        expect(waitsOnMe({ waitingOnId: 'u-ada' })).toBe(false);
+        expect(waitsOnMe({})).toBe(false);
+        // A13d: reviewers are not on the row, so the server decides; the row keeps its place.
+        expect(rowBelongs({ reviewerId: 'me' }, row('a', 'a0'))).toBe('unknown');
+        expect(rowBelongs({ reviewerId: 'u-bob', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
+        expect(listQueryString({ reviewerId: 'u-bob,me', projectId: 'p' })).toBe('projectId=p&reviewerId=u-bob%2Cme');
+        expect(filtersByReviewer({ reviewerId: 'me' })).toBe(true);
+        expect(filtersByReviewer({ waitingOnId: 'me' })).toBe(false);
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });
@@ -130,6 +142,12 @@ describe('placeRow', () => {
         const placed = placeRow(held, {}, row('a', 'a0', { title: 'renamed' }));
         expect(placed[0]?.items[0]?.title).toBe('renamed');
         expect(placed[0]?.items[0]?.customFields).toEqual({ f1: 'x' });
+    });
+
+    it("keeps the count of an item's files a write answer does not carry, and takes one it does", () => {
+        const held: WorkItemPage[] = [{ items: [row('a', 'a0', { attachmentCount: 2 })], pageInfo: { hasNextPage: false } }];
+        expect(placeRow(held, {}, row('a', 'a0', { title: 'renamed' }))[0]?.items[0]).toMatchObject({ title: 'renamed', attachmentCount: 2 });
+        expect(placeRow(held, {}, row('a', 'a0', { attachmentCount: 0 }))[0]?.items[0]?.attachmentCount).toBe(0);
     });
 
     it('removes a row from every page', () => {

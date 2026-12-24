@@ -197,6 +197,119 @@ esac`,
     });
 });
 
+/**
+ * The schema comparison, run through the whole drill. Each database is a file of
+ * the lines the drill's queries would list; a migration's SQL is the line it
+ * adds, and "applying" it appends that line to the copy.
+ */
+describe('the schema comparison', () => {
+    const BEFORE = ['20260101_first'];
+    const LATER = '20260102_second';
+    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean }) {
+        const object = `gs://b/inflect/2026/12/21/inflect-${stampHoursAgo(6)}.dump`;
+        const s = sandbox({
+            docker: `echo "docker $*" >> "$LOG"
+db() { # the answer to the query on stdin, from database $1
+    q="$(cat)"
+    case "$q" in
+    *pg_database_size*) echo 1 ;;
+    *'FROM pg_tables WHERE tablename'*) echo owner_role ;;
+    *'FROM _prisma_migrations'*) cat "$DIR/$1.migrations" ;;
+    *'FROM pg_extension'*) echo vector ;;
+    *"relkind IN"*) cat "$DIR/$1.tables" ;;
+    *'FROM pg_policies'* | *relforcerowsecurity* | *role_table_grants* | *pg_trigger*) echo same ;;
+    *'FROM pg_roles'*) echo 1 ;;
+    *'SET LOCAL ROLE app_user'*) echo t t t t ;;
+    *'count(*) > 0 FROM "Tenant"'*) echo 't|t' ;;
+    *'count(*) FROM "AuditLog"'*) echo 5 ;;
+    *encryptedDek*) echo v1:x ;;
+    esac
+}
+case "$*" in
+"ps -qf "*) echo id ;;
+"ps -aqf "*) ;;
+"info -f "*) echo / ;;
+"inspect "*) echo 'running healthy' ;;
+"run "* | "rm "* | *pg_isready* | *createdb* | *pg_restore*) ;;
+*printenv*) echo value ;;
+*"psql -X -q -U postgres -d postgres"*) ;;
+*'node -e'*) echo current ;;
+*" cat prisma/migrations/${LATER}/migration.sql") ${o.later === null ? 'exit 1' : `echo '${o.later ?? ''}'`} ;;
+*"-U owner_role -d restored") ${o.applies === false ? 'echo "ERROR: secret-detail" >&2; exit 3' : 'cat >> "$DIR/copy.tables"'} ;;
+*"-d restored") db copy ;;
+*default_transaction_read_only*) db live ;;
+*) exit 9 ;;
+esac`,
+            gcloud: `case "$2 $3" in
+"ls "*) echo ${object} ;;
+"objects describe") echo 5 ;;
+"cp --quiet") printf 12345 > "$5" ;;
+esac`,
+            systemctl: '[ "$1" = is-enabled ] && echo enabled || echo active',
+            df: 'printf "h\\nx 1 1 90000 1 /\\n"',
+        });
+        const put = (name: string, lines: string[]) => fs.writeFileSync(path.join(s.dir, name), lines.map((l) => `${l}\n`).join(''));
+        put('live.migrations', o.later === undefined ? BEFORE : [...BEFORE, LATER]);
+        put('copy.migrations', BEFORE);
+        put('live.tables', o.live);
+        put('copy.tables', o.copy);
+        put('key', []);
+        put('meminfo', ['MemAvailable: 9000000 kB']);
+        const p = spawnSync('bash', [path.join(REPO_ROOT, REMOTE), 'drill'], {
+            encoding: 'utf8',
+            env: {
+                ...process.env, PATH: s.PATH, LOG: s.log, DIR: s.dir, DRILL_KEY_FILE: path.join(s.dir, 'key'),
+                DRILL_WORK_ROOT: path.join(s.dir, 'work'), DRILL_MEMINFO: path.join(s.dir, 'meminfo'), DRILL_LOCK_FILE: path.join(s.dir, 'lock'),
+            },
+        });
+        return { status: p.status, out: p.stdout + p.stderr, docker: fs.readFileSync(s.log, 'utf8') };
+    }
+
+    it('passes when nothing was deployed since the backup and both match', () => {
+        const r = drill({ live: ['public.A', 'public.B'], copy: ['public.A', 'public.B'] });
+        expect(r.out).toContain('PASS  tables: all 2 match the live database');
+        expect(r.out).toContain('RESTORE DRILL PASSED');
+        expect(r.status).toBe(0);
+    });
+
+    it('applies a migration deployed since the backup to the copy, as the owner of the live tables, and still compares', () => {
+        const r = drill({ live: ['public.A', 'public.New'], copy: ['public.A'], later: 'public.New' });
+        expect(r.out).toContain('PASS  migrations: the 1 deployed since the backup apply to the copy');
+        expect(r.out).toContain('PASS  tables: all 2 match the live database');
+        expect(r.status).toBe(0);
+        // Only the copy is ever written to.
+        expect(r.docker.split('\n').filter((l) => l.includes('-U owner_role'))).toEqual([
+            'docker exec -i restore-drill-pg psql -X -q -v ON_ERROR_STOP=1 -U owner_role -d restored',
+        ]);
+    });
+
+    it('fails on a table the backup lost, whatever was deployed since', () => {
+        for (const later of [undefined, 'public.New']) {
+            const live = ['public.A', 'public.Lost', ...(later ? [later] : [])];
+            const r = drill({ live, copy: ['public.A'], later });
+            expect(r.out).toContain('FAIL  tables: 1 missing from the restored copy');
+            expect(r.out).toContain('public.Lost');
+            expect(r.out).not.toContain('RESTORE DRILL PASSED');
+            expect(r.status).toBe(1);
+        }
+    });
+
+    it('fails when a later migration does not apply to the copy, naming it and hiding the error', () => {
+        const r = drill({ live: ['public.A'], copy: ['public.A'], later: 'public.New', applies: false });
+        expect(r.out).toContain(`FAIL  migrations: ${LATER}, deployed since the backup, does not apply to the copy`);
+        expect(r.out).not.toContain('secret-detail');
+        expect(r.status).toBe(1);
+    });
+
+    it('says the comparison was not made when a later migration cannot be read', () => {
+        const r = drill({ live: ['public.A', 'public.New'], copy: ['public.A'], later: null });
+        expect(r.out).toContain('were NOT compared');
+        expect(r.out).not.toMatch(/(PASS|FAIL) {2}tables/);
+        expect(r.docker).not.toContain('-U owner_role');
+        expect(r.status).toBe(0);
+    });
+});
+
 describe('the runner half', () => {
     function vm(mode: string, o: { preflight?: number; drill?: number; continuous?: number; snapshots?: string } = {}) {
         const s = sandbox({

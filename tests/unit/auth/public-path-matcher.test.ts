@@ -13,6 +13,9 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/t/tenant-123/devices/report',
         '/api/trust/acme/access-request',
         '/api/trust/download/abcDEF123token',
+        '/api/pm-intake/forms/AbCdEfGhIjKlMnOpQrStUv',
+        '/api/pm-intake/confirm',
+        '/api/pm-email/resend',
     ])('matches public token/slug-authed route: %s', (p) => {
         expect(isPublicPath(p)).toBe(true);
         expect(PUBLIC_API_REGEXES.some((re) => re.test(p))).toBe(true);
@@ -28,6 +31,15 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/trust/download',
         '/api/trust/',
         '/api/t/acme/devices/reportx',
+        '/api/pm-intake',
+        '/api/pm-intake/forms',
+        '/api/pm-intake/forms/AbCdEfGhIjKlMnOpQrStUv/extra',
+        '/api/pm-intake/confirm/extra',
+        '/api/pm-email',
+        '/api/pm-email/resend/extra',
+        '/api/pm-email/other',
+        '/api/pm-intake-admin/confirm',
+        '/api/t/acme/pm/intake/requests',
     ])('does NOT match non-public route: %s', (p) => {
         expect(PUBLIC_API_REGEXES.some((re) => re.test(p))).toBe(false);
     });

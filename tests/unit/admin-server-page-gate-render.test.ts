@@ -137,6 +137,7 @@ const reads = {
     listCrmRuleTemplatesForWorkspace: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
     agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
     getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
+    getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -245,6 +246,10 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient', (
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
     getCrmOrderSettings: () => reads.getCrmOrderSettings(),
+}));
+jest.mock('@/app-layer/usecases/pm/workload', () => ({
+    __esModule: true,
+    getWorkloadToday: (ctx: unknown) => reads.getWorkloadToday(ctx),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -370,10 +375,21 @@ import PmTeamsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/page'
 import PmTeamWorkflowSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page';
 import PmTypesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/page';
 import PmTypeFieldsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page';
+import PmTypeReviewStepsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/review-steps/page';
 import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/page';
 import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
 import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
+import PmCalendarSyncSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/calendar-sync/page';
+import PmTimeTrackingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/time-tracking/page';
+import PmFileSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/files/page';
+import PmWebhooksSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/page';
+import PmWebhookDeliveriesPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page';
+import PmImportSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/page';
+import PmImportPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page';
+import PmElectricalEquipmentSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/electrical-equipment/page';
+import PmWorkloadSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/workload/page';
+import PmRecipientListsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/recipient-lists/page';
 import PmWorkingCalendarsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/page';
 import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
@@ -435,12 +451,23 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/teams/[teamId]': PmTeamWorkflowSettingsPage,
     '/admin/pm/work-item-types': PmTypesSettingsPage,
     '/admin/pm/work-item-types/[typeId]': PmTypeFieldsSettingsPage,
+    '/admin/pm/work-item-types/[typeId]/review-steps': PmTypeReviewStepsSettingsPage,
     '/admin/pm/labels': PmLabelsSettingsPage,
     '/admin/pm/projects': PmProjectsSettingsPage,
     '/admin/pm/project-templates': PmProjectTemplatesSettingsPage,
     '/admin/pm/intake': PmIntakeSettingsPage,
+    '/admin/pm/recipient-lists': PmRecipientListsSettingsPage,
+    '/admin/pm/calendar-sync': PmCalendarSyncSettingsPage,
+    '/admin/pm/time-tracking': PmTimeTrackingSettingsPage,
     '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
     '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
+    '/admin/pm/workload': PmWorkloadSettingsPage,
+    '/admin/pm/files': PmFileSettingsPage,
+    '/admin/pm/webhooks': PmWebhooksSettingsPage,
+    '/admin/pm/webhooks/[webhookId]': PmWebhookDeliveriesPage,
+    '/admin/pm/import': PmImportSettingsPage,
+    '/admin/pm/import/[importId]': PmImportPage,
+    '/admin/pm/electrical-equipment': PmElectricalEquipmentSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -658,7 +685,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-equipment'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -669,7 +696,7 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
     const renderAs = (route: (typeof PM_PAGES)[number], ctx: RequestContext) => {
         currentCtx = ctx;
         return (PAGES[route] as PageFn)({
-            params: Promise.resolve({ tenantSlug: 'acme', teamId: 'team-1', typeId: 'type-1' }),
+            params: Promise.resolve({ tenantSlug: 'acme', teamId: 'team-1', typeId: 'type-1', webhookId: 'webhook-1', importId: 'import-1' }),
             searchParams: Promise.resolve({}),
         });
     };
@@ -681,13 +708,44 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             expect(el.type).not.toBe(ForbiddenPage);
             if (route === '/admin/pm/intake') {
                 expect(el.props.affordances).toEqual({ view: true, triage: true, createItems: true, manage: true });
+            } else if (route === '/admin/pm/recipient-lists') {
+                // The workspace's lists, changed under `pm_admin.manage` (A12g2).
+                expect(el.props).toMatchObject({ project: null, canManage: true });
+            } else if (route === '/admin/pm/calendar-sync') {
+                // `pm_integrations.manage` is the module's; Admin, Integrations is Platform's administrators' (A18c). Closed until the deployment opens it.
+                expect(el.props).toMatchObject({ canManage: true, open: false, integrations: false });
+            } else if (route === '/admin/pm/files') {
+                // The limits and the switch are `pm_admin.manage` (A31c). Closed until the deployment opens attachments.
+                expect(el.props).toMatchObject({ canManage: true, open: false });
+            } else if (route === '/admin/pm/webhooks') {
+                // `pm_integrations.manage`, which the module's Admins hold (A37d).
+                expect(el.props).toMatchObject({ canManage: true });
+            } else if (route === '/admin/pm/webhooks/[webhookId]') {
+                expect(el.props).toMatchObject({ canManage: true, webhookId: 'webhook-1' });
+            } else if (route === '/admin/pm/import') {
+                // Running an import is `pm_admin.manage` and a person's (A39b). Closed until the deployment opens imports.
+                expect(el.props).toMatchObject({ canImport: true, open: false });
+            } else if (route === '/admin/pm/import/[importId]') {
+                // What may be done to the import is asked where it is read (A39b).
+                expect(el.props).toMatchObject({ importId: 'import-1', open: false });
+            } else if (route === '/admin/pm/electrical-equipment') {
+                // Adding, changing, importing and deleting are `pm_admin.manage` (A34c).
+                expect(el.props.canManage).toBe(true);
+            } else if (route === '/admin/pm/time-tracking') {
+                // The rates' section is `pm_time.rates`, which the module's Admins hold (A20c).
+                expect(el.props.rates).toBe(true);
+            } else if (route === '/admin/pm/workload') {
+                // The default, anyone's capacity and time off: `pm_workload.manage`, which the module's Admins hold (A21c).
+                expect(el.props).toMatchObject({ affordances: { view: true, recordOwnTimeOff: true, manage: true }, today: '2026-12-22' });
             } else if (route === '/admin/pm/project-templates') {
                 expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
             } else {
                 expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true });
             }
+            if (route === '/admin/pm/projects') expect(el.props.rates).toBe(true);
             if (route === '/admin/pm/projects') expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
-            expect(readsStarted()).toEqual([]);
+            // Workload's calendar opens on today in the workspace's zone, the one thing read on the server.
+            expect(readsStarted()).toEqual(route === '/admin/pm/workload' ? ['getWorkloadToday'] : []);
         },
     );
 
@@ -695,6 +753,7 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         "%s: an inflect %s whose module role is MEMBER is refused: the module's role decides, never inflect's",
         async (route, role) => {
             expectAdminForbidden(await renderAs(route, withPmRole(role, 'MEMBER')));
+            expect(readsStarted()).toEqual([]);
         },
     );
 
@@ -708,8 +767,8 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         expect(el.props.teamId).toBe('team-1');
     });
 
-    test("a type's fields page names the type in the URL", async () => {
-        const el = await renderAs('/admin/pm/work-item-types/[typeId]', withPmRole('READER', 'ADMIN'));
+    test.each(['/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps'] as const)("%s: a type's page names the type in the URL", async (route) => {
+        const el = await renderAs(route, withPmRole('READER', 'ADMIN'));
         expect(el.props.typeId).toBe('type-1');
     });
 });

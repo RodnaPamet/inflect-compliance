@@ -1,0 +1,104 @@
+// ─────────────────────────────────────────────────────────────────
+//  What each member hears about from the PM module (Islestone; module map,
+//  A12e; Islestone's sub-phase 2.7c, same licensor; its owner decision 132),
+//  in the `pm` schema. The bell rows and the outbox are Platform's (owner
+//  decision 812); only the person's own choice per type is the module's.
+//
+//  What Prisma cannot declare (the CHECKs, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20261229100000_pm_notification_preferences`, and for the recipient lists
+//  (A12g) in `20261229110000_pm_recipient_lists`.
+// ─────────────────────────────────────────────────────────────────
+
+/// How a member takes a type of notification by email: not at all, when it
+/// happens, or in the daily digest.
+enum EmailDelivery {
+  OFF
+  IMMEDIATE
+  DAILY
+
+  @@schema("pm")
+}
+
+/// One member's choice for one type of the module's notifications. No row is
+/// the type's default (`src/lib/modules/pm/notification-preferences.ts`). The
+/// workspace's settings are the ceiling: a choice only narrows them. CHECKs
+/// hold the types to the module's own and IMMEDIATE to those that offer it.
+/// The membership cascades, so a removed member's choices go.
+model PmNotificationPreference {
+  tenantId      String
+  userId        String
+  type          NotificationType
+  /// The bell.
+  inApp         Boolean
+  emailDelivery EmailDelivery
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member TenantMembership @relation("PmNotificationPreferenceMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([tenantId, userId, type])
+  @@schema("pm")
+}
+
+/// A recipient list (Islestone's ADR 0006; its sub-phase 2.7e; module map,
+/// A12g): the workspace's (`projectId` NULL, changed under `pm_admin.manage`)
+/// or one project's (`pm_projects.edit`); whoever reads projects reads both.
+/// The name is unique in its scope, archived lists included (two partial
+/// uniques in the migration). Archived and restored, never deleted
+/// (`app_user` holds no DELETE): only a project's or the workspace's cascade
+/// removes one.
+model RecipientList {
+  id          String    @id @default(cuid())
+  tenantId    String
+  /// NULL: a workspace list; set: a list of this project.
+  projectId   String?
+  /// Plaintext, sanitised, at most 80 characters.
+  name        String
+  /// Plaintext, sanitised, at most 500 characters.
+  description String?
+  archivedAt  DateTime?
+  /// An actor stamp: a plain column, no FK.
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant          Tenant                           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project         Project?                         @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  members         RecipientListMember[]
+  /// The project intakes that name this list.
+  intakes         ProjectIntake[]
+  /// A20a: the workspace settings that name this list for submitted weeks.
+  timeSettings    TenantTimeSettings[]
+  /// A13e: the review steps, and the types' default review steps, that name it.
+  reviewSteps     WorkItemReviewStepList[]
+  typeReviewSteps WorkItemTypeReviewStepReviewer[]
+  /// A33: the checklists whose records it is told of.
+  checklists      Checklist[]
+  checklistRecords ChecklistRecord[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, projectId, archivedAt])
+  @@schema("pm")
+}
+
+/// One person on a recipient list: an active member with a role in the module
+/// when added. Leaves with the membership (the FK cascades) and with the list.
+model RecipientListMember {
+  tenantId  String
+  listId    String
+  userId    String
+  /// An actor stamp: a plain column, no FK.
+  addedById String
+  createdAt DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list   RecipientList    @relation(fields: [listId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member TenantMembership @relation("PmRecipientListMembership", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([listId, userId])
+  @@index([tenantId, listId])
+  @@index([tenantId, userId])
+  @@schema("pm")
+}

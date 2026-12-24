@@ -14,8 +14,8 @@
  *     for a missing field (closing a question clears its waiting on).
  *   - An archived custom field is never required (its rule is ignored).
  *
- * The goal joins the list with goals (A16) and the estimate with estimates
- * (A19). Client-safe: no Prisma runtime, no server import.
+ * The estimate joined the list with estimates (A19a), the goal with goals
+ * (A16c). Client-safe: no Prisma runtime, no server import.
  */
 
 /** The built-in fields a field set configures (decision 110). Title, type, project and state are always required. */
@@ -30,6 +30,10 @@ export const CONFIGURABLE_BUILT_IN_FIELDS = [
     'cycle',
     'milestone',
     'answer',
+    // The item's own goal (A16c; Islestone's decision 211).
+    'goal',
+    // The estimate in its team's unit (A19a; Islestone's decision 257).
+    'estimate',
 ] as const;
 export type BuiltInField = (typeof CONFIGURABLE_BUILT_IN_FIELDS)[number];
 
@@ -67,7 +71,10 @@ export interface FieldValues {
     dueDate?: string | Date | null;
     cycleId?: string | null;
     milestoneId?: string | null;
+    goalId?: string | null;
     answerCommentId?: string | null;
+    /** The estimate in the item's team's current unit (A19a): points or minutes. */
+    estimate?: number | null;
     /** Field id → value; empty is absent, null, '', [] or false. */
     customFields?: Readonly<Record<string, unknown>>;
 }
@@ -82,7 +89,9 @@ const VALUE_OF: Record<BuiltInField, keyof FieldValues> = {
     dueDate: 'dueDate',
     cycle: 'cycleId',
     milestone: 'milestoneId',
+    goal: 'goalId',
     answer: 'answerCommentId',
+    estimate: 'estimate',
 };
 
 /** The built-in field a write's member sets (`assigneeId` is the assignee), if any. */
@@ -120,6 +129,13 @@ export function resolveFieldSet(
     opts: {
         projectId?: string | null;
         liveCustomFieldIds?: Iterable<string>;
+        /**
+         * The project's team's estimate unit (A19a). `null`: the team does not
+         * estimate, so the estimate is HIDDEN whatever its rule says (a rule
+         * it cannot meet is ignored, as an archived field's is). Left out
+         * where the estimate is not asked, and the rule stands.
+         */
+        estimateUnit?: string | null;
     } = {},
 ): ResolvedFieldSet {
     const builtIn = Object.fromEntries(CONFIGURABLE_BUILT_IN_FIELDS.map((f) => [f, defaultRequirement(f)])) as Record<BuiltInField, FieldRequirementValue>;
@@ -134,6 +150,7 @@ export function resolveFieldSet(
             customFields[rule.customFieldId] = rule.requirement;
         }
     }
+    if (opts.estimateUnit === null) builtIn.estimate = 'HIDDEN';
     return { builtIn, customFields };
 }
 
@@ -149,7 +166,7 @@ function emptyValue(value: unknown): boolean {
     return false;
 }
 
-/** Is `key` empty in `values`? Priority `NONE` is empty; so are no labels. */
+/** Is `key` empty in `values`? Priority `NONE` is empty; so are no labels; an estimate of 0 is a value. */
 export function isFieldEmpty(key: FieldKey, values: FieldValues): boolean {
     if (key.startsWith('cf:')) return emptyValue(values.customFields?.[key.slice(3)]);
     const field = key as BuiltInField;
@@ -197,7 +214,9 @@ export const BUILT_IN_FIELD_LABELS: Record<BuiltInField, string> = {
     dueDate: 'Due date',
     cycle: 'Cycle',
     milestone: 'Milestone',
+    goal: 'Goal',
     answer: 'Answer',
+    estimate: 'Estimate',
 };
 
 export function fieldLabel(key: FieldKey, customFieldNames?: ReadonlyMap<string, string>): string {

@@ -118,9 +118,34 @@ const SEAMS = [
         reason: "P8: Platform's member removal runs each module's declared hook in its own transaction, so a key from a module table to the membership does not refuse the delete. The dependency points from the removal to the module, never back.",
     },
     {
+        importer: 'src/app-layer/usecases/tenant-purge-hooks',
+        target: 'src/lib/modules/{m}/tenant-purge',
+        reason: "Islestone module A31a: Platform's tenant purge runs each module's declared hook, so bytes a module's rows name in the object store go with the rows. The dependency points from the purge to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/access-changes',
+        target: 'src/lib/modules/{m}/access-changes',
+        reason: "Islestone module A25: Platform tells each module's declared hook that a member's access or a person's sessions changed, after the commit, so a connection the module holds open is re-checked at once and not at its next minute. Ids only; the dependency points from Platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/api-key-limits',
+        target: 'src/lib/modules/{m}/api-key-limits',
+        reason: "Islestone module A37: an API key is Platform's; a module may narrow one further on records only it knows (PM's projects). Platform's key create, verification and list ask each module's declared hook. The dependency points from Platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/event-contracts',
         target: 'src/lib/modules/{m}/events',
         reason: "Microservice enabler E1 (D16): the one event contract registry imports each module's published event contracts, read by the outbox writer, its dispatcher and the AsyncAPI document. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/email-templates',
+        target: 'src/lib/modules/{m}/emails',
+        reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/notification-sentences',
+        target: 'src/lib/modules/{m}/notification-sentences',
+        reason: "Islestone module A12b: a bell stores English and the reader's side words it back; for a module's type (its prefix, `PM_`) the platform's reader and its mute list ask the one registry, which imports that module's declared sentences. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
     },
     {
         importer: 'src/app-layer/automation/module-actions',
@@ -156,7 +181,9 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/execute', reason: 'executeInTenant / executeInLegacy: context plus tenant binding.' },
     { path: 'src/app-layer/request-context-kind', reason: 'Which kind of principal a context carries.' },
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
+    { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },
     { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
+    { path: 'src/app-layer/usecases/tenant-purge-hooks', reason: "The tenant-purge hook's interface a module implements (A31a). Its registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/events/audit', reason: 'logEvent, the one writer of the hash-chained audit trail.' },
     { path: 'src/app-layer/events/webhook-headers', reason: 'The canonical outbound webhook headers (Epic E.2).' },
     { path: 'src/app-layer/automation/', reason: 'The automation event backbone, owned by Platform.' },
@@ -192,6 +219,39 @@ const FOREIGN_APP_LAYER = {
         },
     ],
     ERP: [],
+    // Islestone module A18a: the module's calendar sync runs on Platform's
+    // calendar plumbing, never on a second OAuth client, egress guard or
+    // Microsoft consent of its own.
+    PM: [
+        {
+            path: 'src/app-layer/integrations/http-resilience',
+            reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",
+        },
+        {
+            path: 'src/app-layer/integrations/bounded-fetch',
+            reason: "A18b: the one deadline of every outbound integration call, given to `safeFetch` when the read-back follows Graph's page links.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/token',
+            reason: "A18a: Platform's calendar OAuth client (PKCE, the code exchange, the refresh, the reused sign-in app). The module passes its own narrower Google scope.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/calendar-http',
+            reason: "A18a: Platform's one calendar transport: SSRF-checked, bounded, retried, a 401 refreshed once.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/google-writer',
+            reason: "A18a: Google's quota refusals read as a throttle, one reading for both syncs.",
+        },
+        {
+            path: 'src/app-layer/usecases/calendar-connectability',
+            reason: 'A18a: whether a provider may be connected (its app configured, Microsoft consented), one answer for both syncs.',
+        },
+        {
+            path: 'src/app-layer/usecases/tenant-calendar-consent',
+            reason: "A18a: the organisation's Microsoft consent and its directory, given once in Admin, Integrations.",
+        },
+    ],
 };
 
 /**

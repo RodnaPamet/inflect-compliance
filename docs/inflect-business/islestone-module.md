@@ -671,13 +671,17 @@ As built (P9, decisions 812 and 842):
   `EmailNotificationType` values, each prefixed `PM_` (decision 842), each enum
   in its own migration (`20261218200000_notification_type_pm`,
   `20261218200100_email_notification_type_pm`), declared after `GENERAL` and
-  after `CLIENT_REQUEST_DIGEST`. Nothing writes them yet: A12 does, and
-  `tests/guards/pm-notification-types-not-written.test.ts` refuses any file
-  outside the module's own directories that names one. The admin settings page
-  lists the curated in-app types (`listInAppNotificationTypes`), so the new
-  values show nowhere until A12. The two signed-off pins in
+  after `CLIENT_REQUEST_DIGEST`. No file outside the module's own directories
+  may name one, and nothing wrote them before A12; since A12b
+  `tests/guards/pm-notification-types-writers.test.ts` holds who may. The two signed-off pins in
   `tests/guardrails/enum-member-order-matches-migrations.test.ts` grow by the
   appended values; no existing member moved.
+- **The later parts' types, readers-first as well.** The 13 bell types and 4 email
+  types of checklists, automation rules, webhooks, imports, comments by email and
+  Slack landed together at the end of A31 (`20270119110000_pm_later_notification_types`,
+  `20270119110100_pm_later_email_notification_types`), a release before the first of
+  their writers. `AWAITING` in `tests/guards/pm-notification-types-writers.test.ts`
+  lists those nothing writes yet.
 - **Read and done.** `Notification.readAt` and `archivedAt`
   (`20261218200200_notification_read_archived`). The trigger
   `notification_read_at_follows_read` sets `readAt` when a row becomes read and
@@ -800,7 +804,8 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 - `resolveTenantContext` reads the rows with the membership, in one statement.
   So do the member, initiator and automation contexts. The automation actor
   moved onto the one path without the restricted keys, which it never carried.
-- An API key holds no module key until A37 decides the module's scopes.
+- An API key holds no module key by its scopes alone. Since A37a it holds the
+  ones a module scope names and its creator's role holds (as built, A37a).
 - The "CHECK" on confined memberships is two triggers, because a CHECK cannot
   read the membership:
   - one refuses the row;
@@ -1035,9 +1040,9 @@ As built (F2b):
   `sanitizePlainText` and every link through `sanitizeUrlText` (both
   unchanged). Nothing outside the module calls it (the module-boundary rule).
 - **The token grammar.** `src/lib/pm/mention-token.ts` (`mentionToken`,
-  `MAX_MENTIONS_PER_TEXT`); A12 brings the rest of Islestone's mention
-  grammar beside it. `src/lib/pm/link-uri.ts` and `src/lib/pm/ref-id.ts` are
-  the link and id rules both sides read.
+  `MAX_MENTIONS_PER_TEXT`); A2b added the reading of one and A12d the keys a
+  text names (`src/lib/pm/keys-in-text.ts`). `src/lib/pm/link-uri.ts` and
+  `src/lib/pm/ref-id.ts` are the link and id rules both sides read.
 
 As built (F2c):
 - **The notice.** `src/lib/pm/live/notice-schema.ts` (Islestone's strict
@@ -1135,38 +1140,38 @@ sub-phases it brings and its rough size.
 | A5 (built) | Custom fields and saved views | 2.4 | M |
 | A6 (built) | Cycles, the transition record, burn-up, rollover | 2.5a | M |
 | A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
-| A8 | Intake: internal forms and triage | 2.6a | M |
-| A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
+| A8 (built) | Intake: internal forms and triage | 2.6a | M |
+| A9 (built) | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
-| A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
-| A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
-| A13 | Reviews | 2.8 | L |
+| A11 (built) | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
+| A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
+| A13 (built) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
-| A15 | Timeline and date changes (SVAR) | 3.1b–c | L |
-| A16 | Goals, initiatives, roadmap | 3.2 | L |
-| A17 | Calendar view | 3.3a | M |
-| A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
-| A19 | Estimates, time entries, timers | 3.4a–b | L |
-| A20 | Timesheets, rates, totals, export | 3.4c–d | L |
-| A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
-| A22 | Analytics and time waiting | 3.6a–b | L |
-| A23 | Forecasting and dashboards | 3.6c–d | L |
-| A24 | Pages and the tree | 4.1a | M |
-| A25 | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
-| A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
-| A27 | Page versions, export, page search, item rich text | 4.1e–g | L |
-| A28 | Live views and presence | 4.3b–c | M |
-| A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
-| A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
-| A31 | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
-| A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 | Electrical design | 4.6 | L |
-| A35 | Automation engine | 5.1a–b | L |
+| A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
+| A16 (built) | Goals, initiatives, roadmap | 3.2 | L |
+| A17 (built) | Calendar view | 3.3a | M |
+| A18 (built) | Calendar sync and read-back (off in production) | 3.3b–c | M |
+| A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
+| A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
+| A21 (built) | Capacity, time off, workload, ways to rebalance | 3.5 | L |
+| A22 (built) | Analytics and time waiting | 3.6a–b | L |
+| A23 (built) | Forecasting and dashboards | 3.6c–d | L |
+| A24 (built) | Pages and the tree | 4.1a | M |
+| A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
+| A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
+| A27 (built) | Page versions, export (item rich text came with A12d, page search with A11d) | 4.1e–g | L |
+| A28 (built) | Live views and presence | 4.3b–c | M |
+| A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
+| A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
+| A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
+| A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
+| A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A34 (in parts; the core and the equipment library are built) | Electrical design | 4.6 | L |
+| A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
-| A37 | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
+| A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (in five parts; the first three are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -1306,8 +1311,7 @@ As built (A2c, comments, watchers, links and the Activity):
   (`pm_admin.manage`) deletes, an administrator's delete of another person's
   comment audited `COMMENT_MODERATED`; a refusal past the key writes
   `AUTHZ_DENIED` (`refusePm`). The rule is `src/app-layer/policies/pm/comment.ts`
-  (`commentAffordances`). Mentions wait for their area: until then a token is
-  text.
+  (`commentAffordances`). Mentions are A12d's.
 - **Watchers**: a reader watches or stops (`pm_work_items.view`); watching
   another person takes `pm_work_items.edit`; a watcher is an ACTIVE member
   holding a role in the module, read `FOR KEY SHARE` after the item.
@@ -1339,8 +1343,8 @@ As built (A2d, the purge and the rebalance):
   more than 30 days ago in batches of 500, each batch and the rows naming one
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
-  counts-only `WORK_ITEM_PURGED` a run. Time entries (A20) will leave a
-  tombstone, as Islestone's decision 281 did.
+  counts-only `WORK_ITEM_PURGED` a run. A project somebody recorded time in
+  leaves a tombstone (A20f).
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
   index-only probe each), its whole order read first, deleted rows included,
@@ -1369,14 +1373,14 @@ create dialog; b, the detail; c, the board; d, My Work):
   `useWorkItemMutations` (optimistic with rollback, `If-Match` on every
   versioned write through `pmSend`, a version conflict retried once when the
   fields it changes did not move, deletes through the undo toast) are
-  Islestone's, cut to A2's writes. The live placement arrives with A28.
+  Islestone's, cut to A2's writes. The live placement is A28b's.
 - **Filters in the address.** The shared filter system over the server
   page's `searchParams` (`serverFilters`), so the first render of a
   navigation reads the page it lands on: category, state (on a project's
   page), priority, type, label, assignee, project and the due windows.
-- **The create dialog.** A2's fields; the description is plain text the
-  server keeps as an item-text document by its lines (its editor arrives with
-  A12). A refused create keeps the text and shows the server's sentence.
+- **The create dialog.** A2's fields; the description is written in the
+  item-text editor since A12d. A refused create keeps the text and shows the
+  server's sentence.
 - **Copy** is `modules.pm.workItems.*` and `modules.pm.nav.*`, English and
   Bulgarian.
 
@@ -1389,7 +1393,7 @@ As built (A3b, the detail):
   either places the row in every mounted list.
 - **What it shows.** The title (edited in place, saved on the version read),
   the state, assignee, priority, type, due and start dates, labels, the
-  description (plain text by its lines until A12's editor), sub-items, blocks
+  description (in the item-text editor since A12d), sub-items, blocks
   and blocked-by relations, links, watchers, comments and the activity. An
   archived project's item is read-only; a reader gets disabled pickers and no
   editors.
@@ -1649,8 +1653,8 @@ As built (A6a, cycles, schedules and the transition record):
   the current window and the upcoming ones. Status is derived, "today" the
   date in `NOTIFICATIONS_TZ` through the clock seam. A move to another team
   clears the cycle in the same `UPDATE`.
-- **Seed and plan checks**: twelve fortnightly cycles a team, half closed,
-  and about a third of the items in one; "counts: cycles" and "cycle delete:
+- **Seed and plan checks**: 26 fortnightly cycles a team, half closed,
+  and about half of the items in one; "counts: cycles" and "cycle delete:
   its items" at Islestone's budgets.
 - **Cut to A6a**: the burn-up and the nightly rollover are A6b's; the Cycles
   pages and an item's cycle in the views are A6c's.
@@ -1660,8 +1664,8 @@ As built (A6b, the burn-up and the rollover):
   `getCycleBurnUp`): one point a day from the cycle's start to the earlier of
   its end and today, each the items in scope, started (or done) and done at
   the day's end in `NOTIFICATIONS_TZ`, computed on every read by the pure
-  `domain/pm/burn-up.ts` (Islestone's, cut to items: no points or hours until
-  estimates land) from the transition record (`WorkItemTransitionRepository`,
+  `domain/pm/burn-up.ts` (Islestone's, cut to items; points and hours came with
+  A19a) from the transition record (`WorkItemTransitionRepository`,
   the only SQL against it: the items ever in the cycle, at most 5,000 and
   `truncated` past them, then their rows up to now). Only items of projects
   the caller can see count, as in the cycle's counts; an upcoming cycle has no
@@ -1721,8 +1725,8 @@ As built (A6c2, the Cycles pages):
 - **The server reads** (`src/lib/pm/server/cycle-pages.server.ts`): the cycles
   or one cycle first, so a refusal is the 404 before anything else is read;
   then the view configuration and the affordances.
-- Islestone's measure switch (points and hours) and the cycle's forecast are
-  not ported: estimates and forecasting land with their own areas.
+- Islestone's measure switch (points and hours) came with estimates (A19);
+  the cycle's forecast is not ported: it lands with its own area.
 
 As built (A6c3, the board's cycle lanes): "By cycle" among the board's
 swimlanes and a saved view's (`laneBy: 'cycle'`), the lanes the cycles
@@ -1863,7 +1867,7 @@ As built (A7c3a, item templates in the browser):
   project (`mayManageItemTemplates`, asked on the server) on a project that
   is not archived: the project's templates, archived ones marked; create,
   edit, archive, restore, and delete through the undo toast. The description
-  is plain text until the module's editor (A12), and an edit sends it only
+  is written in the item-text editor since A12d, and an edit sends it only
   when it changed, so a formatted one is kept. Field values are set through
   the API.
 - **The create dialog's Template picker**, offered while the project has a
@@ -2019,6 +2023,193 @@ As built (A8d, the Intake pages):
   "Block this sender" (A9), the rail's count of new requests (with A12's
   bells).
 
+As built (A9a, the module email seam and the requester emails):
+- **A module's email** is built by the module: Platform's `enqueueEmail` asks
+  `buildModuleEmail` (`src/lib/modules/email-templates.ts`) first, which
+  answers `null` for every Platform and GRC type and, for a module's type (its
+  prefix, decision 845), imports that module's declared templates
+  (`src/lib/modules/<m>/emails`, a SEAM in `eslint-rules/module-boundaries.js`).
+  A module email's payload names its module (`ModuleEmailPayload`), and a type
+  with another module's payload, or with no template, throws.
+- **The PM templates** (`src/lib/modules/pm/emails.ts`): a public form's
+  requester's four emails, in the workspace's language
+  (`modules.pm.emails.intake.*`): confirm the address, accepted, declined (the
+  reason and the explanation) and merged. They name the form and the request's
+  short reference, never the request's text, and link nowhere into the app.
+- The guard over the module's notification types (since A12b
+  `tests/guards/pm-notification-types-writers.test.ts`) now reads the
+  module's tree as ported (`src/app-layer/<layer>/pm/`, `src/lib/pm/`,
+  `src/components/pm/`, the module's pages and routes).
+
+As built (A9b, public intake forms on the server):
+- **A form for anyone with the link** (access `PUBLIC`): someone with no
+  session sends a request with `POST /api/pm-intake/forms/<publicId>`. Off in
+  production until `PM_INTAKE_PUBLIC_FORMS=1`; closed, no form can be made
+  public (409 `PUBLIC_FORMS_CLOSED`) and every public path is the same 404.
+- **One 404**: an unknown or malformed id, a members' form, an unpublished or
+  archived one, an archived project or one whose intake is off, a deleted
+  workspace and a workspace that does not hold PM in full answer the same body
+  (`publicFormNotFound`). The pre-workspace reads are one indexed row each
+  under `runWithoutRls({ reason: 'pm-public-intake-resolve' })`, in
+  `usecases/pm/intake-public.ts` alone; the rest runs in the found workspace
+  as its system user. The page's view (`getPublicIntakeForm`, for A9b2) holds
+  the form's name, definition, language and token, without the custom fields'
+  ids.
+- **The gates, in Islestone's order** (`lib/pm/intake/public/http.ts`, then the
+  usecase): the switch; 5 posts a minute and 30 an hour per address and form;
+  no cross-site post (403); `application/json` only (415); a 64 KB body read
+  through a capped stream (413); the form (404); the envelope (400); the
+  signed form token (this form, this version, 3 seconds to 24 hours old); the
+  proof-of-work; the trap field, answered as a success and stored nowhere; the
+  form's own compiled schema; then, under the form's row lock, the form's
+  daily cap (its column, 200) and the workspace's (2,000), counted from the
+  database (429 `FORM_RESTING`). The token's nonce is unique per workspace, so
+  a replay fails inside the insert's transaction (409).
+- **The edge**: `PUBLIC_API_REGEXES` opens the two paths and nothing beside
+  them, as CRM's intake (decision 823), where Islestone uses its machine-caller
+  prefixes; `pmPublicIntakeRateKey` meters them first, by address alone, as the
+  Platform's edge keys every anonymous path (#6663), where Islestone keys a form
+  by its id too: an id the caller types would open a fresh budget each time.
+- **The columns** (migration `20261219280000_pm_intake_public`, on
+  `IntakeRequest`): the requester's name and address, both encrypted; the
+  address's keyed hash (`requesterAddressHash`, `hashForLookup` under
+  `pm-intake:email:`, so it matches no other table's); whether they asked for
+  updates and when they confirmed; the confirmation token's SHA-256; the form
+  token's nonce. Seven CHECKs keep them in step. All three requester columns
+  are `PERSON_COLUMNS`, and no audit entry holds them.
+- **The requester** may tick "Email me about this request": one email a day
+  per address and form asks them to confirm it, and
+  `POST /api/pm-intake/confirm` (never a GET: mail scanners follow links) does,
+  once, within 7 days, for that address on that form. Only then do accept,
+  decline (not as spam) and merge send A9a's notices; a decision made before
+  is sent on confirming. The Intake detail answers their name, address and
+  whether updates were asked for or confirmed.
+- **Changed from Islestone**: the trap's made-up reference uses a real
+  reference's alphabet (Islestone's is hexadecimal, which a script could tell
+  apart); the fast-check properties are drawn from fixed seeds.
+- **Built later**: blocked senders, asked after the form's lock and answered like the trap, with
+  inbound email (A9c); the notify list's bell (A12); automation events (A35).
+  The daily cap is a column with no setting, as in Islestone.
+
+As built (A9b2, the public form pages and the builder's public settings):
+- **`/pm-forms/<publicId>`** (`src/app/pm-forms/`, public in
+  `PUBLIC_PATH_PREFIXES`, metered with its submit): the form's own name, text
+  and questions, rendered by the members' form's component
+  (`IntakeFormRenderer`, given the form's requester rules), then the success
+  screen with the reference, the confirmation text and what happens about
+  email. The browser solves the proof-of-work while the person types. A form
+  that is not open is the framework's 404, the same page as any unknown
+  address. It reads no session and sends no cookie.
+- **`/pm-forms/confirm/<token>`**: a button that POSTs the emailed token.
+  Opening it changes nothing. It asks whether the link still works, and that
+  asks the link's workspace for PM, as every public page of a module must
+  (Islestone's reads nothing). A link that does not work says so and offers no
+  button, with one sentence for every reason; closed with public forms.
+- **Language**: both are in the workspace's language, as every page this
+  product serves to someone outside a workspace (#5996), where Islestone uses
+  the reader's cookie. The confirmation link names the email's language
+  (`?lang=`), so a link that no longer works is answered in it too. Each page
+  carries only its own part of the catalogue
+  (`PUBLIC_INTAKE_MESSAGE_PATHS`).
+- **Refusals are the page's own sentences**, in that language: a refused
+  field through `fieldRefusalKey` (the members' form too, which showed the
+  schema's and zod's English), a refused send by its status and code. The
+  API's messages are never shown.
+- **Not indexed, no referrer**, and a page load's log line holds
+  `/pm-forms/[token]`, never the id or the token (`CAPABILITY_PARENTS`).
+- **Settings → Intake**: the builder asks who can send requests (offered while
+  `PM_INTAKE_PUBLIC_FORMS` is open, or to turn a public form back into a
+  members' one) and, for a public form, whether it asks for a name and an
+  address; its preview is the public page's form. A published public form
+  offers its link to copy, and every form says whether it is for members or
+  public.
+- **Intake**: a public request's detail names its requester as they gave
+  themselves (or says they are from outside), their address and whether they
+  asked for and confirmed email updates; the decline dialog says who is sent
+  the explanation.
+
+As built (A9c1, intake by email and blocked senders, on the server;
+Islestone's 2.6c):
+- **A project's address**: `<token>@<PM_INTAKE_EMAIL_DOMAIN>`, twelve random
+  characters, minted when `emailEnabled` is first turned on
+  (`PUT …/pm/projects/<id>/intake`), kept while it is off and replaced by
+  `POST …/pm/projects/<id>/intake/email-address`, which retires the old one at
+  once. No audit entry holds it. Off in production until `PM_INTAKE_EMAIL=1`,
+  which refuses to start without `PM_RESEND_API_KEY` and a `whsec_`
+  `PM_RESEND_WEBHOOK_SECRET`; closed, an address cannot be turned on (409
+  `INBOUND_EMAIL_CLOSED`) and the webhook reads nothing.
+- **The webhook** (`POST /api/pm-email/resend`, one exact path in
+  `PUBLIC_API_REGEXES`), in Islestone's order (`lib/pm/intake/email/http.ts`,
+  then `usecases/pm/intake-email.ts`): the switch; 300 a minute per IP; a
+  256 KB body read through a capped stream (413); the Svix signature over the
+  raw bytes, within five minutes (401 `WEBHOOK_SIGNATURE_REFUSED`); only then a
+  parse. The address is found by one indexed read under
+  `runWithoutRls({ reason: 'webhook-ingest' })`. An unknown, retired or closed
+  address, an archived or deleted project and a workspace that is deleted or
+  does not hold PM in full store nothing, and every verified delivery is
+  answered the same 200. Under the project's intake row lock: a repeat (by the
+  delivery's id or the email's) is a no-op, or enqueues one still pending
+  again; 30 emails an hour and 300 a day per address and 10 an hour per sender
+  on it, then the blocks, record a `DROPPED` row; anything else a `PENDING` one
+  and `pm-intake-email-fetch`. Nothing is fetched in the request.
+- **The job** retrieves the email from Resend's API, downloads the raw message
+  from its signed URL (three host suffixes, `safeFetch`, 10 MB) and parses it
+  (`lib/pm/intake/email/`: Islestone's linear parsers, #194 and #221, with
+  their fuzz tests drawn from fixed seeds). An auto-reply, a bounce or list
+  mail is dropped and never answered. A message is stored once, by its
+  Message-ID's hash. Five attempts, then the delivery is `FAILED`.
+- **The sender**: only the topmost `Authentication-Results` of the configured
+  server (`PM_INTAKE_EMAIL_AUTHSERV_ID`) is believed. A `VERIFIED` one is sent
+  `PM_INTAKE_RECEIVED_ACK`, counts as a confirmed address for A9a's notices
+  (worded "sent by email", with no form's name) and names the active member
+  whose sign-in address it is. Anyone else is stored and never written to.
+- **Follow-ups** (`IntakeFollowUp`): an email to the request's reply address,
+  `<token>+r<replyToken>@…`, from its own requester is added to it and brings a
+  snoozed one back; to a decided one it is dropped; from anyone else it is a
+  new request.
+- **Blocked senders** (`IntakeBlockedSender`): on a project or across the
+  workspace, under `pm_intake.manage`, kept only as the address's keyed hash
+  (`requesterAddressHash`), so a list shows where and when and finds one by the
+  address typed (a POST, so it is in no URL). `declineIntakeRequest` takes
+  `blockSender` with spam. A blocked address is dropped at the webhook and at
+  the job; on a public form it is asked after the form's lock and before the
+  daily caps, and answered as a taken request would be.
+- **The tables** (migration `20261227100000_pm_intake_email`): the two above
+  and `IntakeInboundEmail` (ids, codes and the sender's hash, never an address,
+  a subject or a text), with the module's four policies; seven columns on
+  `IntakeRequest` and `ProjectIntake`; nine CHECKs, and
+  `IntakeRequest_outside_names_no_member` replaced by one that lets a
+  `VERIFIED` email name a member.
+- **Changed from Islestone**: Platform's `NotificationOutbox` has no
+  `Reply-To`, so the acknowledgement says the reply address in its text (a
+  question for the owner). A subject that sanitising empties becomes "no
+  subject", a last attempt that cannot store settles `STORE_FAILED`, and the
+  purge takes deliveries of 30 days whatever their state: in Islestone the
+  first two left a delivery pending for good. A project archived or deleted
+  after the webhook is dropped at the job too.
+- **Built later**: an email's attachments, only counted (with the files, A31);
+  a comment by reply email (A38); a recipient list (2.7e; built with A12g); automation events
+  (A35).
+
+As built (A9c2, intake by email and blocked senders in the browser):
+- **Settings → Intake**: each project that takes requests has its email
+  address: a switch (on only while `PM_INTAKE_EMAIL` is open, off at any
+  time), the address to copy, and "Generate a new address" behind an inline
+  confirmation that says the old one stops at once. With inbound email closed
+  the page says so, and that an address already on takes nothing for now.
+- **Blocked senders** (`IntakeBlockedSenders`), below the projects, for a
+  person who may manage intake: block an address on a project or across the
+  workspace, find an address's blocks by typing it, and unblock through the
+  undo toast. The list says where, when and by whom, never the address, which
+  is not kept.
+- **Intake**: an emailed request shows its sender, the sender check, its
+  follow-ups and how many attachments were not kept. Declining as spam offers
+  "Block this sender" to a person who may manage intake, when the request has
+  an address.
+- **Changed from Islestone**: the found blocks are cleared when one is
+  unblocked, so an undone unblock is shown once, in the list; the toast and the
+  button name the scope after a colon.
+
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
   assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to
@@ -2139,6 +2330,251 @@ As built (A10c2, questions in the browser):
   templates offer "Add a Question template" once a type shows the answer, due
   in five days, saved through the ordinary template route.
 
+As built (A11a, the search configuration, the vectors and their upkeep; A11 is
+Islestone's 2.7b and 2.7f, and the page search of its 4.1f and 4.1g, in four
+parts: this one, the search read, the page and the quick-open, page search):
+- **The database must have the dictionary first** (decision 841). Migration
+  `20270116100000_pm_search_configuration` creates `pm.bulgarian_hunspell` and
+  `pm.pm_bg_en`, and stops before changing anything on a server without the
+  dictionary's files, naming the step (`VM apply`, `postgres-refresh`;
+  `docs/deployment.md`). It then stems Islestone's fixtures and stops on any
+  other answer. Startup in production and `/api/readyz` ask the same fixtures,
+  only while a live workspace holds the module. Production's Postgres has run
+  the image with the dictionary since 19 December 2026 (`VM apply`,
+  `postgres-refresh`, run 50489676247, digest `sha256:0c313b0a9a59…`, the build
+  of 18 December from the commit after P7).
+- **What is stored in plain text**: `SearchVector.lexemes`, the word stems of a
+  work item's description and of a comment, with their places (Islestone's
+  decision 124). The texts stay encrypted. It is recorded beside the manifest,
+  in `docs/encryption-data-protection.md`.
+- **One seam**: `SearchVectorRepository.replaceForSource` and `removeForSource`,
+  in the transaction that writes the text. A guard fails a usecase that writes a
+  description or a comment without it. A cleared description and a deleted comment
+  drop their row; a deleted item keeps its rows, which no search returns, so a
+  restore needs nothing; a purge takes them; a rotated key leaves them alone.
+- **Existing rows**: `pm-search-index-rebuild` writes each night the vectors that
+  are missing or of an older revision (`SEARCH_VECTOR_REVISION`), and all of
+  them when a module Admin asks (`POST .../pm/search-index/rebuild`,
+  `pm_admin.manage`, no button yet), run as that admin. It does not find a text
+  that changed without its vector. Only an image from before search can do that,
+  so after a release is taken back that far, the next one raises the revision,
+  and every workspace's vectors are written again the night after.
+- **Five search functions** in `pm`, run as `app_search_definer` (`BYPASSRLS`, no
+  login, `SELECT` on the columns they read), because row-level security would keep
+  the indexes unused. Each takes the workspace from `app.tenant_id`, filters
+  deleted rows, archived projects and visibility itself, and returns ids only.
+  Beyond Islestone's, each also asks `app.held_modules` for PM, which the
+  `module_visibility` policy asks of every other read
+  (`docs/rls-tenant-isolation.md`).
+- **The list's `q`** finds stemmed titles, descriptions and comments beside keys
+  and title text, in the timeline, the calendar and the analytics too, and says
+  `contentMatchesBounded` when more than the 2,000 most recent texts matched. A
+  read that holds archived or deleted items keeps the plain title match for them,
+  which the functions leave out; Islestone's drops them there.
+- **Left out**: attachments' names (A32), and intake requests, templates and page
+  versions, which Islestone does not index.
+
+As built (A11b, the search read; Islestone's `GET /search`):
+- **`GET /api/t/<slug>/pm/search?q=&limit=`** (`pm_projects.view`; items need
+  `pm_work_items.view`, else the count is 0 and never a refusal): work items by
+  key, title, description and comment, projects by name and prefix, ranked, 5 of
+  each kind by default and 25 at most. A title match ranks above every text
+  match. A typed or retired key ranks first.
+- **Nothing tells of what the reader may not see.** The functions filter before
+  they count or rank, so a hit, a count, a snippet and `contentMatchesBounded`
+  speak only of the reader's own live items. The five best text hits carry a
+  snippet of 120 characters, decrypted under the same visibility and never kept.
+- **The query is never logged** and always a bind parameter.
+
+As built (A11c, the search page and the quick-open; Islestone has the palette
+alone):
+- **The page** `/pm/search` is a plain form whose query is in the address, with
+  up to 25 of each kind, where each matched and a line of the text, and a note
+  when only the most recent texts were searched. The CRM has such a page too.
+- **The palette asks the modules.** A manifest's `search` names a provider
+  (`pm.search`) and its API answers a small neutral shape
+  (`src/lib/search/module-search.ts`), so Platform's palette knows no module's
+  words. The results load with `next/dynamic` on the first search in a
+  workspace that holds a module with one. They are not kept among the recent
+  records and step aside while a kind chip is on.
+- **The lists** say when a `q` matched more texts than are ranked, on the list,
+  the board and My Work (`RecentMatchesNote`).
+
+As built (A11d, search over pages; Islestone's 4.1f and 4.1g, and the title
+search its 4.1a had):
+- **`PageSearchVector`** (migration `20270116100200_pm_page_search_vectors`) holds
+  the stems of a page's body (`PageContent.plainText`) and of its live comments
+  in plain text (Islestone's decision 347), under A11a's rules: written with the
+  text by the collaboration server's store path and the page comment usecases,
+  through `PageSearchVectorRepository` alone (a guard), only when a body
+  changed, so its time says when a person last wrote it. A deleted page keeps
+  its rows for a restore, its purge takes them, and the nightly rebuild writes
+  the missing ones. Page versions are never indexed.
+- **`GET /pm/search/pages`** (`pm_pages.view`) finds pages by title, body and
+  comment, in `/pm/search`'s shape. It is a route of its own, as Islestone's, so
+  a person who may not read pages keeps the item search. Both the palette and
+  the search page show a Pages group. An archived project's pages are readable
+  and not searched, as its items are.
+- **The move dialog's title search** uses the same function, so it stems too.
+- **One difference**: Islestone's read of the matched rows stops at 100, below
+  the 150 a search for 25 can match, and could drop a good one; this one reads
+  them all.
+- **Left out**: names of files on pages (A32) and canvas text (A29, A30).
+
+As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
+one, a type's default steps with the Done check, the reminders, the browser;
+its ADR 0009 and decisions 148 to 165):
+- **Three tables** (migration `20261230100000_pm_reviews`):
+  `WorkItemReviewRound` holds ordered `WorkItemReviewStep`s, a step its
+  `WorkItemReviewer` rows. One live round an item, one open step a round. An
+  ended round, an ended step and its responses never change again, held by
+  triggers; a reviewer is withdrawn, never deleted. The names are apart from
+  Platform's evidence, policy and access reviews, which this area never reads.
+- **A round.** `PUT …/review/steps` plans it, `send` opens its first step, each
+  step opens when the one before it completes. One Return ends the round and
+  copies its steps into the next, planned; a round nobody returns completes. A
+  step is for all or any of its reviewers and is due so many working days after
+  it opens, counted on the team's calendar (`resolveWorkingCalendars`, A14b).
+  A step nobody is left to answer stays open and says so; it is never complete.
+- **Who.** Editing steps, sending and withdrawing take `pm_work_items.edit`;
+  skipping takes the assignee, the sender or an admin; a response takes the
+  named person, signed in as themselves (a Viewer included, never a key or an
+  agent), and never the item's assignee. A refusal writes `AUTHZ_DENIED`.
+- **Waiting on.** While a round is open the item waits on its reviewers, so
+  setting a person by hand is a 409 (`REVIEW_ROUND_OPEN`); a finished round
+  hands the item to its assignee.
+- **Every close ends it.** Each path into Done or Cancelled, a state's delete
+  and an item's delete withdraw an open round in the same transaction, and a
+  new assignee stops being a reviewer. A removed member is withdrawn from every
+  step still asking them, audited, and rings nobody: that transaction is
+  Platform's and has no bells. The purge takes a review with its item.
+- **Bells.** Review requested, a step left with nobody (the same type and
+  switch), returned, and completed; a watcher hears each response unless one of
+  these told them. 11 of the module's 21 bell types still wait for their area.
+- **Not here.** The automation events (A35); the time a step waited, for
+  analytics (A22). A step that names a recipient list came with A13e.
+- **Tests.** `tests/integration/pm-review-record.test.ts` (the database's own
+  rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
+  guards `pm-review-close-paths` and `pm-review-response-seam`.
+
+As built (A13b, a type's default review steps and the Done check, on the
+server; Islestone's 2.8c, its decisions 149 and 158 to 160):
+- **Defaults.** Two tables (migration `20261230110000_pm_type_review_steps`)
+  hold a type's steps and the active members each names, read with
+  `pm_projects.view` and replaced as a whole with `pm_admin.manage` at
+  `work-item-types/:typeId/review-steps`. Every create path copies them into
+  the new item's round 1, planned and never sent; a later change of the
+  defaults changes no item. The item's assignee, and anyone who may not review
+  it, is not copied, and the create's audit entry says so.
+- **The Done check.** `WorkItemType.reviewRequiredForDone`: an item of such a
+  type moves into Done only once its newest round with steps has completed, a
+  409 `REVIEW_INCOMPLETE` otherwise, for everyone and on every path: single,
+  bulk (all or nothing), the board, the answer, a state's delete and a create
+  into Done. Cancelling is never held.
+- **Tests.** `tests/integration/pm-review-defaults.test.ts`; guards
+  `pm-review-done-paths` and `pm-review-defaults-copy-paths`.
+
+As built (A13c, the review reminders; Islestone's decision 161):
+- **Who and when.** The 08:00 run (`pm-work-item-due`, A12c) then reminds
+  whoever is still asked in an open step of an open round: on the day the step
+  is due, on the working day before, and once when it is overdue. The days are
+  those of the item's team's calendar, else the workspace's, in that calendar's
+  zone. The same checks as a due item: an active member who sees the project, a
+  live item, a live, unarchived project; pages of 500, one write a page.
+- **Words and switch.** `PM_WORK_ITEM_REVIEW_DUE`, "Review due", in three
+  sentences. 10 of the module's 21 bell types still wait for their area.
+- **Tests.** `tests/integration/pm-review-due-reminders.test.ts`.
+
+As built (A13d1, reviews in each person's notification choices, the emails and
+the digest; Islestone's 2.8a, its decision 161):
+- **Four kinds a person chooses about** (A12e's one table): a review asked of
+  them and an item returned, by email at once; a review due, in the digest; a
+  completed round, in the bell only. "At once" is offered for the first two,
+  and the CHECK `PmNotificationPreference_immediate_types` says the same
+  (migration `20270102100000_pm_review_notification_preferences`).
+- **Two emails**, "Your review is requested" and "A work item was returned", in
+  the workspace's language, each naming the item, the step and who, never the
+  response's text. A step left with nobody rings under the kind of a request
+  and is not mailed, as in Islestone.
+- **The bells' keys** hold the item's id where every bell of an item does, so
+  the Inbox and the digest ask again whether the reader may see it.
+- **Tests.** `tests/unit/pm/notification-preferences.test.ts`,
+  `tests/unit/pm/pm-emails.test.ts`,
+  `tests/integration/pm-notification-preferences.test.ts`.
+
+As built (A13d2, the review at a glance in the lists; Islestone's 2.8b):
+- **Where a review stands** is on every work-item row the API answers
+  (`review`): the open step with its due day and how many it still waits on, or
+  how the last ended round ended. The list has a "Review" column, hidden until
+  chosen; a board card shows a mark.
+- **The filter.** `reviewerId` (people, and `me`) finds the items whose open
+  step still asks one of them; a saved view keeps it. Reviewers are not on the
+  row, so the browser never decides it.
+- **My Work** opens with "To review", the reader's own open requests, over the
+  sections A3d and A12a built.
+- **Tests.** `tests/unit/pm/review-steps.test.ts`,
+  `tests/unit/pm/work-item-list-placement.test.ts`,
+  `tests/rendered/pm-my-work.test.tsx`, `pm-review-record.test.ts`. The plan
+  check "my work: to review" is Islestone's; its seed holds no review rounds.
+
+As built (A13d3, the review steps on the work-item page; Islestone's 2.8b):
+- **The section** is on the Overview of the page and the sheet, under the
+  marked answer, and loads apart from the page. It shows the live round's steps
+  with their reviewers, due days and responses, and the earlier rounds folded
+  and read-only. A sign-off given before the item last changed says so.
+- **What it offers** is the server's answer (`viewer`), never a role read in the
+  browser: plan and order the steps not yet open, send, sign off or return
+  (a return needs its reason), change a response while the step is open, add or
+  remove a reviewer, skip or close a step, withdraw the round. Every write that
+  names the round sends the version read; a removal waits for the undo window.
+- **Waiting on** names the open step's reviewers, and its picker steps aside.
+- **Tests.** `tests/rendered/pm-review-steps.test.tsx`, `pm-work-item-detail.test.tsx`.
+
+As built (A13d4, a type's review steps in settings, and the calendars' words;
+Islestone's 2.8c, its decisions 149 and 159):
+- **Settings → Work item types → Review steps**
+  (`/admin/pm/work-item-types/[typeId]/review-steps`, behind `pm_admin.view`):
+  the steps every new item of the type starts with, in order, with whom each
+  names, and "Review must finish before Done". Each write replaces the whole
+  set; a removal waits for the undo window. The writes are offered on
+  `manageWorkConfig`, asked on the server. The types list links to it and says
+  which types hold Done; a type's fields page links to it too.
+- **The working calendars' sentences** now say that review steps count on them.
+  The timeline says nothing of reviews, as in Islestone.
+- **Tests.** `tests/rendered/pm-type-review-steps.test.tsx`.
+
+As built (A13e, a recipient list named as a reviewer; Islestone's 2.8a and 2.8c,
+its decisions 154, 158 and 159; A13 is then complete):
+- **Two places** (migration `20270106100000_pm_review_recipient_lists`).
+  `WorkItemReviewStepList` holds the lists an item's step names, at most five,
+  fixed by a trigger once the step opens; a row of a type's default step names
+  one member or one list, held by a CHECK. An item takes the workspace's live
+  lists and its project's; a type only the workspace's, since it spans projects.
+  Any other list is a 400 `RECIPIENT_LIST_NOT_USABLE`.
+- **A list becomes people when its step opens**, through A12g's one reader, each
+  once, and each reviewer row says which list it came through
+  (`viaRecipientListId`; empty for a person named directly, also when a list
+  holds them). A later change of the list touches no open step. People of a list
+  who may not review, the assignee among them, are left out without a word.
+- **A list that names nobody** (empty, archived, or of the assignee alone) never
+  completes a step: sending is a 409 `NO_REVIEWERS`, and a later step that opens
+  with nobody stays open, says so and rings its owners.
+- **A copy names the list again, never its people**: the round after a return or
+  a withdrawal, and a new item from its type's defaults. An archived list is not
+  copied; the create's audit entry names it (`reviewDefaultListsDropped`).
+- **Three differences from Islestone.** A person taken off a step before it opens
+  is not asked again through its list (Islestone rang them without a row). A
+  step's rows go with their list, where Islestone's key refuses: an item that
+  moved project kept naming the old one's list, and that project could then
+  never be purged. The read of a step's reviewers holds five full lists, so a
+  step for all of them is never decided from a part.
+- **In the browser** the step editor, on an item and on a type, has a recipient
+  list field; a list the step names and may no longer use stays there until it
+  is taken out. A step says which lists it names and each person "via" which.
+- **Tests.** `tests/integration/pm-review-lists.test.ts`,
+  `pm-review-history.test.ts`, `pm-work-item-purge.test.ts`;
+  `tests/rendered/pm-review-steps.test.tsx`, `pm-type-review-steps.test.tsx`.
+
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
 c, their pages):
@@ -2210,11 +2646,2610 @@ As built (A14c, the calendars' pages and a project's due date in the browser):
   project create dialog, and as a column of the Projects list and of
   settings → Projects, which changes it too.
 - **Copy**: Islestone's says the schedule and review steps count on the
-  calendars and that the schedule shows what misses a due date; neither exists
-  here yet, so the sentences leave them out until A13 and A15 add them.
+  calendars and that the schedule shows what misses a due date; neither existed
+  here then, so the sentences left them out until A13d4 and A15 added them.
 - Tests: Islestone's rendered tests of both, the pages' gate, and the
   registries. Islestone's end-to-end test (`working-calendars.spec.ts`) is not
   ported: the module has no end-to-end tests here yet.
+
+As built (A12a, My Work's "Waiting on me"; A12 is Islestone's 2.7c to 2.7e and
+the section of its 2.7a, in parts: a, this; b, the module's bells; c, the due
+reminders; d, mentions; e, preferences and the digest, with the emails; f, the
+Inbox page; g, recipient lists and retention):
+- **My Work** has Islestone's section, second after "Assigned to me": the open
+  items that wait on the reader, `waitingOnId=me` (the server reads the
+  caller, as `watching=me` does; `me` joins ids and `none`). A waiting-on
+  write reads those lists again, since the browser cannot place the row.
+
+As built (A12b, the module's bells; Islestone's assignment, watcher and intake
+bells):
+- **On Platform's bell.** A row is Platform's `Notification`, tagged
+  `sourceModule: PM`, so the bell and `/notifications` show it only while the
+  workspace holds the module. One writer
+  (`src/app-layer/notifications/pm/bells.ts`) asks the workspace's in-app mute
+  list first, inserts on the row's `dedupeKey` with `skipDuplicates`, reads the
+  new ids back and pushes them over Platform's notification bus after the
+  commit. No table, column or migration.
+- **Who hears** (`src/app-layer/usecases/pm/bells.ts`). A usecase says what
+  happened beside its audit entry; the bells of one transaction are gathered
+  and written after it commits, in a transaction of their own, so a refused
+  write rings nobody and a failed bell undoes nothing.
+  - Assigned: the assignee. Waiting on: the person named. Created, single and
+    bulk writes, an accepted intake request.
+  - Watchers: a comment, a state change by any path (a bulk act, a board drop,
+    a marked duplicate and a marked answer included), the assignee, whom it
+    waits on, new dates, the parent, the project, the cycle, the milestone, the
+    estimate (since A19d3), and an answer marked or cleared. A title or description edit rings nobody.
+  - Intake: a new request rings the project's notify list, but not its sender;
+    a request that comes back from a snooze rings whoever snoozed it. Both only
+    while the person may read intake.
+  - Each person is checked when the bell is written: an active member whose
+    role in the module sees the item's project, on a live item of a live,
+    unarchived project. Never the person who did it. Islestone rang a person
+    who assigned an item to themselves; this does not. A repeat's nightly copy
+    does ring the owner it is assigned to, since a job made it.
+- **Dedupe.** Assigned and waiting on: once a day per item and person. A
+  comment by its id. Every other change by the item's version, so the same
+  move made a second time rings again (Islestone's key had no version and rang
+  a repeated move once ever). A request once, a wake once a day.
+- **What a bell says.** The item's key and title, a state, a date, a cycle or a
+  milestone; never a description's or a comment's text, which are encrypted at
+  rest while a notification row is not. The row stores English and the reader's
+  side words it back, a day (`2026-12-24` in the row) as that reader's dates are
+  written: the module's sentences are its own
+  (`src/lib/modules/pm/notification-sentences.ts`), reached by Platform's reader
+  through one registry (`src/lib/modules/notification-sentences.ts`, a seam in
+  `eslint-rules/module-boundaries.js`). The template helpers moved to
+  `src/lib/notifications/sentence-template.ts`.
+- **Switching off.** Admin, Notifications lists the module's bells that are
+  written today, for a workspace that holds the module, beside the agentic ones.
+- **Guard.** `tests/guards/pm-notification-types-writers.test.ts` replaces the
+  one that held the types unwritten: no file outside the module names one, one
+  file writes them, and each type either has a sentence or is on the list that
+  waits for its area (16 of 21 wait).
+- **Links** go to `/t/<slug>/pm/work-items/<KEY>`; a moved item's old key still
+  opens it. The item's id is in the row's `dedupeKey`: Platform's table has no
+  `workItemId`, which Islestone's Inbox and digest used to re-check that a
+  person may still see the item.
+- **Not here.** The reminder that an item is due (A12c), mentions (A12d), the
+  emails for an assignment and for waiting on (they need each person's own
+  choice, A12e) with the preferences and the digest, the Inbox page (A12f),
+  recipient lists and retention (A12g). A request sent through a public form
+  (A9b) rings once its sender's address is confirmed, as one sent in the app does.
+- **Tests.** `tests/integration/pm-bells.test.ts` (who is rung by each write,
+  as `app_user`), `tests/unit/pm/notification-sentences.test.ts` (both
+  catalogues, every phrase read back in Bulgarian).
+
+As built (A12c, the due reminders; Islestone's 2.2 reminder with the person
+waited on, its decision 137):
+- **Who and when.** An open item due in seven days, tomorrow or today reminds
+  its assignee, and in their own words ("Waiting on you: due tomorrow") the
+  person it waits on: one reminder when they are the same person, one to the
+  person waited on when nobody is assigned. Days two to six ring nobody. Each
+  must be an active member whose role in the module sees the item's project,
+  on a live item of a live, unarchived project. "Today" is the date in
+  `NOTIFICATIONS_TZ` through the module's clock seam.
+- **Two callers, one writer** (`usecases/pm/bells.ts`). `ringDue`, called on a
+  create, a new due date (single, bulk and on the timeline), an assignment and a
+  new waited-on person, reminds at once when the date is on a window, the person who made
+  the change included, as Islestone does. `remindWorkspaceDueItems`
+  (`usecases/pm/work-item-due.ts`) is the morning's run: pages of 500 on
+  `(dueDate, id)`, one write a page. The row's key names the window, item,
+  person and day, so the two never ring one window twice. A bulk assignment
+  rings no reminder, as in Islestone: the next window's run does.
+- **08:00, not 03:25.** The module's nightly jobs run with Platform's
+  `module-maintenance-dispatch` at 03:25 UTC. That is 05:25 or 06:25 in Sofia,
+  and in the Americas the evening before, when "due today" would come at the
+  end of the day. So a manifest may name a job's local time
+  (`nightlyJobTimes`, here `'pm-work-item-due': '08:00'`): the same pass
+  enqueues it, delayed until the clock in `NOTIFICATIONS_TZ` next reads that
+  time. The reminder comes at 08:00 there, Islestone's hour and that of
+  Platform's own task reminder. A workspace given the module after the pass is
+  reminded from the next morning. `NOTIFICATIONS_TZ` is one zone for the
+  deployment, as in Islestone.
+- **Words and switch.** Six sentences under one type, `PM_WORK_ITEM_DUE`, so
+  Admin, Notifications has one switch, "Work item due" (`typeTitles` in the
+  sentence registry names a type its sentences share). 15 of the module's 21
+  bell types still wait for their area.
+- **Plan check.** `job: due reminders`, Islestone's entry and budgets.
+- **Not here.** The review steps the same Islestone job reminds (A13c) and the
+  daily email of due items (A12e).
+- **Tests.** `tests/integration/pm-due-reminders.test.ts` (as `app_user`),
+  `tests/unit/module-maintenance-dispatch.test.ts` (the local time in six zones
+  and across both clock changes).
+
+As built (A12d1, mentions on the server; Islestone's 2.7d, its decisions 127 to
+131, with 340 and 374 for the documents):
+- **`Mention`** (migration `20261228100000_pm_mentions`; the name was free): one
+  row per source and person, a source being a comment or, with no comment, the
+  item's description. The item, the comment and the membership cascade, so a
+  removed member's mentions go.
+- **How a mention is stored.** In the encrypted text it is what F2b carries: a
+  `personMention` node holding an id, or, in a plain string a person sends, the
+  token `<@userId>`, which the converter makes that node; at most
+  `MAX_MENTIONS_PER_TEXT` (20) people a text. The text is never the authority:
+  a mention names somebody only where its source has a row, and any other reads
+  as the person's name. A comment is listed with `mentions`, an item read with
+  `descriptionMentions` and its answer's `mentions`.
+- **Who may be mentioned**: an ACTIVE member whose role in the module sees the
+  projects (a Viewer included, a GUEST not), the module's one visibility rule.
+  Anyone else named is dropped silently, as Islestone does.
+- **Whose text mentions**: a person's own comment, a description they edit, or
+  the one their own create names (`recordMentionsInTx`, in the write's
+  transaction). Never an accepted request, a template's item, a repeat's copy,
+  an agent, a job or a key of either. A person's own API key mentions as they do
+  since A37b (Islestone's decision 645).
+- **What follows.** The newly mentioned watch the item from then on (audited
+  `reason: 'mentioned'`). They are rung after the commit, the author never:
+  "{who} mentioned you in a comment on {label}.", or in the description, never
+  the text; once a day per source and person. That comment's watcher bell skips
+  them. An edit rings only whom it adds; a dropped mention and a deleted comment
+  take their rows. The audit names people, never the text. 14 of the module's
+  21 bell types still wait for their area.
+- **Not here.** The email and its reply address (A12e), "Mentioned you" in the
+  Inbox (A12f; the row's index is there for it), a page's mentions (A26).
+- **Tests.** `tests/integration/pm-mentions.test.ts` (as `app_user`, the
+  isolation between workspaces included).
+
+As built (A12d2, mentions and item text in the browser; Islestone's 2.7d and the
+item-text part of its 4.1g, decisions 131, 340 and 368):
+- **The editor** (`src/components/pm/item-text/ItemTextEditor.tsx`): the
+  item-text set and nothing else, a toolbar, `@`, and Ctrl or Command with Enter
+  to submit. It writes the description on the item, in the create dialog and in
+  a template, and a comment; it sends its document, where these fields sent
+  plain text before, so saving no longer flattens a formatted description. It
+  is loaded when a person starts writing, or opens a text that is already
+  there to edit.
+- **`@`** lists the module's members (`GET /pm/members`), at most eight, by the
+  start of any part of the name or address; arrows, Enter, Tab, Escape or a
+  click. The text box names the list and the selected person to a screen reader.
+  The list is a layer of its own, so Escape closes it and not the sheet or the
+  dialog around the editor.
+  The list offers everyone the server would record; a template offers it too, as
+  Islestone's does, though a template's text mentions nobody.
+- **Shown** (`ItemRichText.tsx`): the document's blocks and marks, one element
+  each, never HTML. A mention is a chip only for a person the server recorded,
+  else their name as text, or "Unknown person". A known project's key (`WEB-12`)
+  links to its item, not inside a link or code; nothing is stored for it.
+- **A description's draft** remembers the text and version it was opened on: a
+  change to another field meanwhile does not refuse the save, another person's
+  new description does, and the text stays in the editor.
+- **No package added.** Islestone draws `@` from `@tiptap/suggestion` and reads
+  the document with `@tiptap/static-renderer`; this repository carries neither,
+  so both are written here (`person-suggestion.ts` on ProseMirror's own state).
+- **Tests.** `tests/rendered/pm-item-text.test.tsx` (the editor for real, in
+  jsdom), with the description's draft in `pm-work-item-detail.test.tsx` and the
+  template forms in `pm-item-templates.test.tsx`.
+
+As built (A12e1, each person's notification choices, the emails and the daily
+digest, on the server; Islestone's 2.7c and 2.7d, its decisions 132 and 133):
+- **`PmNotificationPreference`** (migration
+  `20261229100000_pm_notification_preferences`;
+  `prisma/schema/pm-notifications.prisma`): one row a member and type, the bell
+  on or off and the email `OFF`, `IMMEDIATE` or `DAILY`. No row is the type's
+  default (`src/lib/modules/pm/notification-preferences.ts`, one table for the
+  writers, the page and the CHECKs). The row goes with the membership.
+- **The workspace is the ceiling.** `TenantNotificationSettings`: a type the
+  workspace mutes writes no bell whatever a person chose, and a workspace whose
+  emails are off sends none. The route's answer names both, so the page can say
+  why a choice has no effect.
+- **A person's own choice, a person's own hand**: `GET` and `PUT
+  /pm/notification-preferences`, key `pm.view`; a key or an agent is refused
+  (403 `NOT_A_PERSON`). Audited as `PM_NOTIFICATION_PREFERENCES_UPDATED`.
+- **The bell writer asks once a batch**, two reads however many people and
+  types (`notifications/pm/deliveries.ts`), and leaves out a bell its person
+  switched off.
+- **Immediate emails**, for an assignment, "waiting on" and a mention, through
+  Platform's outbox (`notifications/pm/mail.ts`, `enqueueEmail` with
+  `sourceModules: ['PM']`) and the module email seam (A9a). They are written
+  with the bells, after the commit; Islestone enqueues an assignment's email
+  inside the transaction. A bulk assign is one email a person that lists the
+  items. The words are in the workspace's language, not the reader's: the
+  outbox stores the finished email.
+- **The daily digest** (`pm-notification-digest`, 08:10 of the workspace's day
+  through `nightlyJobTimes`; `usecases/pm/notification-digest.ts`): what each
+  person chose as Daily since the last day and is still unread, and their items
+  overdue, due today and due in the next three days. It asks again what the
+  person may still see: an item deleted or moved out of reach since is left
+  out. At most 50 lines a section, with the count of the rest. Nothing to say,
+  no email; one a person a day by the outbox's dedupe key.
+- **Which item a bell is about** is read from its `dedupeKey`
+  (`domain/pm/bell-key.ts`, the one place the keys are written and read): the
+  row has no item column, and none was added.
+- **The module email payload** (`src/lib/modules/email-templates.ts`) may carry
+  lists of lines, for the digest and the bulk assign.
+- **Not here.** The Inbox (A12f), the reply address in a mention's email
+  (Islestone's 5.4d), the types of areas not ported yet.
+- **Tests.** `tests/unit/pm/notification-preferences.test.ts`,
+  `tests/unit/pm/pm-emails.test.ts` and
+  `tests/integration/pm-notification-preferences.test.ts` (as `app_user`).
+
+As built (A12e2, the notification preferences in the browser; Islestone's 2.7c,
+its decision 132):
+- **The page** (`src/components/pm/inbox/NotificationPreferencesView.tsx`,
+  `/pm/inbox/notification-preferences`): one row a kind, the bell as a switch,
+  the email as a choice, "Use the default" once it is not. A change is saved at
+  once, for that kind alone. A cap of the workspace is a disabled control with
+  its reason. Turning a bell off turns its daily email off with it, since the
+  digest reads from the bells; not for due dates, which it reads from the items.
+- **Not at Islestone's `/inbox/preferences`**: a module keeps no page whose
+  address says it is settings (`module-admin-console.test.ts`; owner decision
+  822), and this is a person's own page, not an admin's.
+- **The digest's email links to it.**
+- **Tests.** `tests/rendered/pm-notification-preferences.test.tsx`.
+
+As built (A12f, the Inbox; Islestone's 2.7c, its decision 134):
+- **The rows are the caller's own Platform bells tagged `PM`**
+  (`src/app-layer/usecases/pm/inbox.ts`, `PmInboxRepository`), in three views:
+  Unread, All and Done. Read is `read`, with `readAt` by P9's trigger; Done is
+  `archivedAt`, and marking Done also reads the row. Platform's bell is
+  unchanged: it lists a PM row until it is Done, and reads the same `read`.
+- **Every row is asked again on read.** A row has no `workItemId`; its key names
+  its subject (`bellSubject`), and the row is shown and counted only while the
+  caller may see that item, or may read intake. So a page can be shorter than
+  its limit, and a read goes past at most five pages with nothing to show. The
+  row is kept: it is shown again when the access comes back.
+- **The unread count** is of the newest 100 unread rows, those of them the
+  caller may see; the rail says `99+` past 99.
+- **"Mentioned you" is the list's kind filter** (`?type=`), as in Islestone, not
+  a list of its own. Another person's row, or another product's, answers
+  `updated: 0`, never whether it exists.
+- **The rail's count is a field of the manifest's entry** (`count`: one of the
+  module's own routes and the words for a screen reader), read by
+  `src/components/modules/use-rail-count.ts` once a minute and on focus. Any
+  module can use it; only PM's Inbox does.
+- **The live re-read** is A28b's.
+- **Tests.** `tests/integration/pm-inbox.test.ts`,
+  `tests/rendered/pm-inbox.test.tsx`; the field in `tests/unit/module-registry.test.ts`.
+
+As built (A12g1, retention and recipient lists, on the server; Islestone's 2.7c
+and 2.7e, its decisions 79, 135 and 138 to 142):
+- **Retention** (`pm-notification-purge`, nightly with the module's other jobs;
+  `usecases/pm/notification-retention.ts`): a row marked Done 90 days ago goes,
+  and one read 180 days ago; an unread one is kept however old. Only the
+  module's own rows: Platform has no rule for its other notifications, and this
+  one is not theirs. One counts-only entry a run.
+- **`RecipientList` and `RecipientListMember`** (migration
+  `20261229110000_pm_recipient_lists`): the workspace's lists, changed under
+  `pm_admin.manage`, and a project's, under `pm_projects.edit`; whoever reads
+  projects reads both. One name a scope, at most 500 people, each an active
+  member with a role in the module when added; a removed member leaves with the
+  membership. Archived and restored, never deleted: `app_user` holds no DELETE.
+- **A list's stored people are never "may receive".**
+  `notifications/pm/recipient-list.ts` is the one reader for whoever names a
+  list, and asks again: the list live and in scope, each person active and
+  holding the key the notice needs. Reviews, checklists, automations, reports
+  and minutes call it with their own areas.
+- **Its two uses here**: a list copied onto an item's watchers (each free to
+  stop; nobody is told), and the one list a project's intake rings beside its
+  notify list, each person once (`ProjectIntake.recipientListId`).
+- **Archive and restore are one route** (`POST …/archive`, `{ archived }`), as a
+  project's are here; Islestone has two.
+- **Tests.** `tests/integration/pm-recipient-lists.test.ts`,
+  `tests/integration/pm-notification-retention.test.ts`.
+
+As built (A12g2, recipient lists in the browser; Islestone's 2.7e):
+- **The pages** (`components/pm/recipient-lists/`): the workspace's lists among
+  the module's settings (`/admin/pm/recipient-lists`), a project's on a page
+  opened from the project's (`/pm/projects/<key>/recipient-lists`). Taking a
+  person off a list goes through the undo toast; archiving is sent at once.
+- **The pickers**: one recipient list beside a project's notify list in
+  settings → Intake (an archived one stays named and tells nobody), and "Add a
+  recipient list" on an item's watchers, which says how many of its people
+  cannot see the item.
+- **Tests.** `tests/rendered/pm-recipient-lists.test.tsx`, and the picker's case
+  in `tests/rendered/pm-intake-settings.test.tsx`.
+
+As built (A24a, pages and their tree, on the server):
+- **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
+  `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).
+  Neither name was taken here, so neither carries the `Pm` prefix. A page is
+  in a project's tree or the workspace's (`projectId` NULL), nested at most ten
+  levels; its title is plaintext, 1 to 200 characters, its order a fractional
+  index in `COLLATE "C"`. The parent key is checked at commit, and so is the
+  constraint trigger `pm.page_same_scope`: a page's parent is in its own tree,
+  whatever wrote it.
+- **The body's shape is Islestone's 4.1a's, for A25 to fill**: one content row
+  a page, written empty at create: `yjsState` (the encoded Yjs state, base64),
+  `contentJson` and `plainText` (its projections), all three encrypted by the
+  manifest, `schemaRevision` 0 and `stateBytes` 0. Only the first one's name
+  differs from Islestone's (`state`): the manifest encrypts by field name, and
+  `state` is a lookup column of eight models here. `app_user` may not delete
+  a content row; it goes with its page. Nothing here writes a body.
+- **The tree's rules** (`usecases/pm/page.ts`, `page-tree-lock.ts`): every
+  create, move, reorder, delete and restore waits its workspace's turn, takes
+  the advisory lock `pm-page-tree:<workspace>` first, then the rows in id
+  order. Deleted pages count in the depth and cycle checks, so a restore never
+  breaks them. A move carries the whole subtree, deleted rows included, to the
+  other tree. A delete is one group, restored by its root only, under a live
+  parent; a subtree past 2,000 pages is refused, not cut.
+- **Who may** (`policies/pm/page.ts`): a page is readable exactly when its tree
+  is. `pm_pages.view` reads, `.create` makes, `.edit` renames, moves and
+  reorders, `.delete` deletes, restores and reads the Deleted list. A page the
+  caller cannot read is a 404. An archived project's pages are read-only (409
+  `PROJECT_ARCHIVED`): Islestone has no archive of a page (its decision 344).
+- **Routes**: `GET`, `POST /pm/pages`; `GET`, `PATCH` (rename, `If-Match`
+  required), `DELETE /pm/pages/:pageId`; `POST` its `/move` (`If-Match`
+  optional) and `/restore`; `GET /pm/pages/deleted` and `/pm/pages/search`.
+  Audited as `PAGE_CREATED`, `PAGE_RENAMED`, `PAGE_MOVED`, `PAGE_DELETED` and
+  `PAGE_RESTORED`. The writes record `page` and `pageTree` change notices.
+- **Jobs**: `pm-page-purge` (groups deleted more than 30 days ago; one
+  counts-only `PAGES_PURGED`) and `pm-page-sortkey-rebalance`, nightly.
+- **The title search** (the move dialog's) is a plain title match, at most 50,
+  as the work-item list's text filter is. Islestone's `search_page_titles` and
+  its two indexes came with the module's search configuration (A11d).
+- **Left for their areas**: the project archive, delete and restore notices for
+  open pages (A25); mentions, watchers, comments and the comment key's use
+  (A26); versions and export (A27); canvases (A29, built); files on pages (A32);
+  automation events (A35).
+- The scale seed has Islestone's page trees (a page per ten items and ten a
+  project in the workspace's tree, up to five deep, some deleted), and the tree
+  reads its six plan checks at its budgets.
+
+As built (A24b, the page trees and a page in the browser):
+- **Two trees, one component** (`PageTreeView`, `PageTreeList`):
+  `/pm/pages` is the workspace's tree, `/pm/projects/[projectKey]/pages` a
+  project's, linked from the project page's header for a reader of pages. A
+  parent's children are read when it is opened, 200 at a time with "Load
+  more". A row offers New subpage, Rename, Move…, Up, Down and Delete only
+  where the server offered the write (`pageAffordances`), so a viewer and an
+  archived project see none. Delete goes through the undo toast; whoever may
+  delete opens the tree's Deleted list and restores a group from it.
+- **A page** (`/pm/pages/[pageId]`; `PageView`): one address whatever tree it
+  is in, so a move breaks no link. Its breadcrumb is its tree and its
+  ancestors; its body's place says it has no content yet, until A25 puts the
+  editor there; its subpages follow. A subpage created here leaves the reader
+  on the page; a page created from a tree is opened, as in Islestone.
+- **Move…** (`MovePageDialog`) names the tree (the workspace's or a live,
+  unarchived project's) and a parent found by its title; the server's refusal
+  is shown in the dialog.
+- **No rail entry yet**: Islestone held its sidebar's "Pages" back until the
+  editor (its 4.1b), and so does the module, so `pm/pages` joins the rail with
+  A25. The workspace's pages are a sub-page of the module's home until then.
+- **Reads are read again** after the reader's own writes, and since A28b on the
+  `page` and `pageTree` notices the server records.
+
+As built (A25a, the page schema, the store and the access checks; A25 is
+Islestone's 4.1b in three parts: a, this; b, the collaboration server and its
+deploy files; c, the editor in the browser):
+- **One page schema for the browser and the server** (`lib/pm/pages/schema.ts`,
+  revision 1; Islestone's decision 351): text blocks, lists, a plain code
+  block, tables, toggles, callouts and a table of contents. References to
+  people, items and pages come with A26, images with A32; each raises the
+  revision, and no stored state changes. Links keep only the sanitiser's
+  schemes and same-origin paths, one rule shared with item text.
+- **Nothing a client wrote is trusted** (`lib/pm/pages/projection.ts`): a store
+  walks the Yjs state against the schema, drops and counts what it does not
+  know, and builds `contentJson` and `plainText`. A document the schema refuses
+  keeps the projections stored before it. `PageContent` has one writer,
+  `storePageContent`, which only the collaboration server may call. It is a file
+  of its own (`page-content-store.ts`), not beside the token's usecase as in
+  Islestone: it loads Tiptap, which `next build --webpack` refuses in a route's
+  graph even behind a dynamic import (`pm-page-content-write-seam` holds both).
+- **A page says which schema it is at** (`lib/pm/pages/schema-revision.ts`; the
+  module's own, the text pages' half of a canvas's rule). y-tiptap deletes from
+  the shared document what its editor's schema lacks, for everybody, so a tab of
+  an older release would take a later one's nodes out of any page it opens. The
+  revision travels in the Yjs document, beside the content. A node added later
+  needs `PAGE_SCHEMA_REVISION` raised and nothing else. Code older than a
+  document keeps the projections stored before it and writes nothing into it.
+- **The token** (`lib/pm/collab/token.ts`): 60 seconds, signed, naming the
+  person, their sign-in session and its version, the workspace, the page and
+  `write` or `read`. `POST /pm/pages/:pageId/collaboration-token`
+  (`pm_pages.view`) mints it, never for an API key; 120 a minute a person, in
+  its own scope, since every open page asks again each 45 seconds.
+- **What a connection is asked, each time** (`authorizeCollaboration`): the
+  session is live, the workspace holds PM, the person is an active member with
+  `pm_pages.view`, the page and its project are live. An archived project or a
+  narrowed role reads only. The names carets show come from here.
+- **`GET /pm/pages/:pageId/content`** is the module's own: the stored
+  projection, for a reader whose browser cannot reach the collaboration server.
+- **Audited** as `PAGE_EDITED`, once per person per page per ten minutes, never
+  with what they wrote. A person who has left is named by id in the system
+  user's entry.
+- A page that is gone, or a workspace that gave PM up, never loads as an empty
+  document: a store after it would write over what is there.
+- Packages: `yjs`, `y-protocols`, `@tiptap/y-tiptap` and three Tiptap
+  extensions, pinned exactly (decision 828; `docs/dependency-risk-review.md`).
+
+As built (A25b, the collaboration server and its container):
+- **`collab`** (`scripts/collab.ts`, `lib/pm/collab/server.ts`): Hocuspocus 4
+  over Yjs, one instance, documents in memory (Islestone's decisions 357 to
+  359), bundled as `dist/collab.mjs` into the app image. The public port takes
+  WebSocket upgrades only, through Caddy's `/collab`; the private one takes the
+  app's signed writes and the healthcheck. `docs/deployment.md` has the order of
+  a first deployment.
+- **640 MB with a 480 MB heap**, not the 384 and 256 planned: the app's Prisma
+  client alone holds 205 MB of heap here (measured), which would have left 51
+  for every open page.
+- **Re-checked for as long as it is open**: at the upgrade (the app's own
+  `Origin`, 30 a minute an address), at the connection, with each 45-second
+  refresh, and at once by a change notice. A token not refreshed in its 60
+  seconds closes its connection, whatever Redis does.
+- **Caps** (`lib/pm/collab/limits.ts`; its decisions 362 and 438): 4 MB a page,
+  1 MB a message, 60 messages a second and 4 MB a minute a document, 30 open
+  documents a person and 600 a workspace.
+- **The server states the page schema** on every text page it loads, before a
+  client syncs, so each direction of a rolling release is closed (A25c has the
+  browser's half). *The server first*: an older tab is told at its next sync and
+  stops writing; what it had typed and not sent still arrives. *The app first*: a
+  newer tab reads the page and waits; it opens by itself when the server is
+  replaced (Watchtower updates both from one image). *The release taken back*:
+  what the later one saved stays read only in the older app until the later one
+  is back, a reload does not help, and no page is changed for it. A later tab
+  still open then writes on: its text is stored whole, while search, export and
+  mentions keep what was projected last.
+- **Platform tells the module of an access change** (`lib/modules/access-changes.ts`,
+  a seam): a role, a custom role, a module role, a deactivation, a removal, a
+  revoked session, a changed password, each after its commit, ids only. A
+  project's archive, delete and restore does the same for its pages. What does
+  not announce itself (SCIM, a directory sync, an access review, a custom
+  role's own edit, a withdrawn module) is caught by the refresh, within a
+  minute.
+- **The server-side write** (`applyPageChange`; its decision 361) is ready and
+  has no caller yet: a version's restore (A27) is the first.
+- `deploy/check-drift.sh` compares whole files, so the new service is watched
+  without a change to it. Islestone admits one origin, its `APP_URL`; here
+  each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
+  client claims came with mentions (A26), presence rooms with A28c, canvases
+  with A29.
+
+As built (A25c, the editor in the browser; A25 is complete):
+- **A page is written** (`components/pm/pages/editor/`): the shared schema with
+  Yjs, a toolbar, `/` for blocks, other people's named carets, and undo of a
+  person's own changes. Yjs, the provider and Tiptap load with an opened page
+  only (`next/dynamic`). One socket a tab (Islestone's decision 434).
+- **What a person may do follows the server**: a reader, an archived project and
+  a narrowed role see the page read-only and are told; a lost page or session
+  closes it with a sentence. After a lost connection the person writes on, and
+  the changes are sent when it returns.
+- **Only a refusal closes the editor for good.** A lapsed token, a rate, a
+  database or an app that did not answer has its own close reason
+  (`token-expired`, `rate-limited`, `try-again`) and is asked again. A token is
+  sent over an open socket only: Islestone's hook queues one every 45 seconds
+  while the server is away, presents them lapsed when it returns, and closes the
+  editor with the unsent changes in it.
+- **The module's own, the page without its service**: a document that never
+  synced is never shown or offered for writing (Islestone would offer an empty
+  one). After four seconds the page is shown as it was last stored, read-only,
+  with a sentence, and opens for editing by itself when the service answers. A
+  network error, a 5xx or a rate limit on the token is asked for again, never
+  read as a refusal.
+- **An editor of another release never writes** (`use-text-page.ts`): where the
+  document states a later page schema than this browser's, the page is shown as
+  last stored and asks for a reload; where it states an earlier one, it says the
+  editor is being updated. A tab asleep through a release gets the statement and
+  a later editor's nodes in one change, so the editor closes before the change is
+  read (`gated-collaboration.ts`), not when React draws next. A stored page with
+  a node of a later release is drawn without it and says so
+  (`drawable-content.ts`): Tiptap by itself draws such a page empty.
+- **"Pages" is in the rail** (`pm_pages.view`), after Projects.
+- The browser connects to its own origin's `/collab`, not to an address built
+  into the image; `NEXT_PUBLIC_COLLAB_URL` names another for development, and
+  the policy's `connect-src` with it.
+- The slash menu is on ProseMirror's own state, as the item text's `@` is:
+  `@tiptap/suggestion` is not carried.
+- **Left out, with their areas**: mentions, chips, embeds, page links, "Create
+  work item" and comments (A26), versions and export (A27), "Here now" (A28c),
+  images (A32), and Islestone's end-to-end test of two browsers, which needs
+  the service started beside the app in the end-to-end jobs.
+
+As built (A26a, mentions, embeds and links on the server; A26 is Islestone's
+4.1c and 4.1d in four parts: a, this; b, comments on a page on the server; c,
+mentions, embeds and links in the browser; d, comments in the browser):
+- **The schema names things by id only** (revision 2): a person mention (item
+  text's own node), a work-item chip, a work-item embed and a page link. A node
+  without a well-formed id is dropped and counted. What a reader sees is asked
+  each time: `GET /pm/work-items/refs` and `GET /pm/pages/refs` (100 ids) answer
+  the current key, title, state and dates, or `access: 'none'`, alike for a
+  missing, a deleted and an unreadable one.
+- **The tables follow the stored document** (migration
+  `20270109100000_pm_page_mentions`): each store that projects brings
+  `PageItemMention` ("Mentioned in pages", `GET /pm/work-items/:id/pages`) and the
+  page's `Mention` rows to what the validated content names, in its transaction.
+  A content that did not project, or a deleted page, leaves both.
+- **A mention is its author's write** (Islestone's ADR 0015 §6): the server
+  keeps which person each Yjs client id belongs to, refuses an update that adds
+  under another person's id and closes its connection, and records a new mention
+  as whoever's client typed it, if they may edit the page. Only a member who may
+  read the page is recorded. Islestone marks a mention seen at each store; here
+  only when the content projected, so a mention in a refused store is not lost.
+- **What follows**: the mentioned watch the page and hear "{who} mentioned you on
+  "{page}"", once a day per page (from A26b, per comment too), with an email at once by default
+  (`PM_PAGE_MENTIONED`; the Inbox and the digest drop it for somebody who may no
+  longer read the page). Never the text. 5 of the module's 21 bell types wait.
+- **Watching** (`GET/PUT/DELETE /pm/pages/:id/watch`): the creator watches, and
+  the migration made the creators of the pages that existed watch them. A
+  comment rings them (A26b).
+- **A work item links a page** (`WorkItemLink` type `PAGE`, the page's id): its
+  current title, or "No access"; a page the caller cannot read is a 404.
+- The scale seed names items on about 30 % of its pages; the three reads are
+  plan-checked at Islestone's budgets.
+- **Tests.** `tests/integration/pm-page-mentions.test.ts` (with the collaboration
+  server running), `tests/unit/pm/collab/attribution.test.ts`.
+
+As built (A26b, comments on a page, on the server; Islestone's 4.1d, its
+decisions 355, 356 and 364):
+- **A page's comment is a `PmComment` whose parent is a page** (migration
+  `20270109110000_pm_page_comments`; one parent, by CHECK), so its text is an
+  item comment's: item text, sanitised, both columns encrypted. An item's
+  comment never replies, anchors or resolves.
+- **An anchor is two Yjs relative positions**, never the anchored text: base64,
+  at most 512 characters each, on a root only, all by CHECK. The browser (A26c)
+  reads them against the live document; one it cannot place is shown as a
+  comment on text that is gone, never dropped.
+- **Replies are one level deep** (a trigger, and the key keeps a reply on its
+  root's page), at most 200 a conversation. Anyone who may comment resolves and
+  reopens a root. The author edits; the author, or one who administers the
+  module (audited `COMMENT_MODERATED`), deletes, a root with its replies.
+- **Routes**: `GET/POST /pm/pages/:id/comments`, `PATCH/DELETE …/:commentId`,
+  `PUT …/:commentId/resolution`; read under `pm_pages.view`, written under
+  `pm_pages.comment`, which a Viewer lacks. 1,000 comments a read, and whether
+  there are more. An archived project's pages take none (409).
+- **What follows**: mentions as on an item, for people who may read the page;
+  the commenter and the mentioned watch it. The page's other watchers hear
+  "{who} commented on "{page}"" (or replied), in the bell and the daily digest,
+  never at once by email (`PM_PAGE_COMMENTED`). A mention's bell and email are
+  once a day per source, as on an item, where Islestone's are once a day per
+  page; so a second comment naming somebody the same day still tells them.
+  Each write tells the open page through its `comments` notice. 4 of the
+  module's 21 bell types wait.
+- **Not here.** Files on a comment (A32), its search text (A27), automation
+  events (A35).
+- **Tests.** `tests/integration/pm-page-comments.test.ts`.
+
+As built (A26c, mentions, embeds and links in the browser):
+- **What a page names is drawn as the reader may see it now**, in the live
+  editor and in a stored page alike (`editor/references.tsx`): the ids of the
+  document are read together, a hundred at a time, and an item or a page the
+  reader may not see reads "No access", never its title or id. A person is a
+  chip only once the page has recorded the mention, so one just typed is plain
+  text until the next store.
+- **Naming something**: `@` lists the people (the item text's own list, now
+  `PersonPickList.tsx`); the slash menu gains "Work item" (an embed), "Mention
+  work item", "Link to page" and "Mention person".
+- **Around it**: a page's header has "Watch"; an item's Links tab shows a linked
+  page by its title, offers "Link a page", and lists "Mentioned in pages".
+- **Not here.** Islestone's "Create work item" from the slash menu and the
+  toolbar, and a typed key (`WEB-12`) turning into a chip; a written mention
+  works through the menu.
+- **Tests.** `tests/rendered/pm-page-references.test.tsx`, and a case in
+  `pm-work-item-detail.test.tsx`.
+
+As built (A26d, comments on pages in the browser):
+- **The panel** (`components/pm/pages/comments/`) stands under the page's text:
+  a conversation is a root comment with its replies, on the page or on a piece
+  of its text. "Comment on selection" sends the piece's place as two Yjs
+  relative positions, never the text; the quote is read from the live document,
+  so it follows an edit, and a piece since deleted reads "The text this was on
+  was removed".
+- **The editor and the panel load apart** and meet through a bridge the page
+  holds (`comment-bridge.ts`, Islestone's decision 355). An open conversation's
+  text is highlighted by a decoration, never a mark: a comment changes nothing
+  in the document, and a reader who may not edit it can still comment.
+- **Resolved conversations are folded**; a bell's or an email's link
+  (`?comment=<id>`) opens its own, resolved or not. A delete goes through the
+  undo toast. The buttons are the server's affordances.
+- **Not here.** Files on a comment (A32). The panel's live refresh is A28b's.
+- **Tests.** `tests/rendered/pm-page-comments.test.tsx`, over a real editor and
+  a Yjs document.
+
+As built (A27a, page versions on the server; A27 is Islestone's 4.1e to 4.1g in
+three parts: a, this; b, versions in the browser; c, export. Page search is
+A11d, because it needs the search configuration. Item rich text came with
+A12d):
+- **When one is made** (Islestone's decisions 348 to 350; `domain/pm/page-version.ts`).
+  A pause of ten minutes ends a session: what it left is recorded when the next
+  one's first store arrives, dated when it was stored. While a session goes on,
+  one is recorded each hour. "Save version" records the live document with an
+  optional name (120 characters); a restore first records what the page holds.
+  A row names who saved or restored, and who had edited since the last.
+- **The store path is the only writer** (`page-content-store.ts`): a version is
+  written in the transaction of the store that calls for it, under the lock on
+  the page's content row, so numbers never meet. "Save" and "Restore" are sent
+  to the collaboration server's private port; without it they answer 503 and
+  nothing changes. If a restore's store fails, the live document is restored and
+  the next store records what it replaced.
+- **A restore is a new change**: the version's content is written into the live
+  Yjs document as one edit by the person, seen by every open editor. No version
+  and no history is rewritten. A mention it brings
+  back was typed by nobody now, so it rings nobody.
+- **The table is write-once** (migration `20270113100000_pm_page_versions`,
+  trigger `page_version_write_once`): only the key rotations' re-wrap of
+  `contentJson` is admitted, and only an automatic version may be deleted, unless
+  its page or its workspace goes. `app_user` may not update it at all (Islestone
+  granted that). The content is encrypted under the workspace's key; the name,
+  the numbers and the people's ids are not.
+- **Retention**: the nightly `pm-page-version-compaction` keeps every automatic
+  version for 7 days, the last of each day to 90, then the last of each week, at
+  most 500 a page. Saved and before-restore versions stay as long as the page.
+- **Reading** (`GET /pm/pages/:id/versions` and `/versions/:versionId`, or
+  `current`): anybody who may read the page. The content is answered as the
+  validated document, which holds ids only and is drawn as a stored page is, and
+  as Markdown for the compare, where a person, an item or a page the reader may
+  not see now reads "Unknown person" or "No access". Islestone answered sanitised
+  HTML from `@tiptap/static-renderer`: not needed here, so not carried.
+- **Corrected on the way**: an edit that only deletes text leaves the Yjs state
+  vector as it was, which Islestone read as "nothing changed", so the page's time
+  did not move. The store now also asks whether somebody edited.
+- **Left out**: a canvas's versions (A30).
+- **Tests.** `tests/integration/pm-page-versions-collab.test.ts` (the collaboration
+  server and its private port running), `tests/unit/pm/page-version.test.ts`,
+  `page-markdown.test.ts`, `tests/guards/pm-page-version-write-seam.test.ts`.
+
+As built (A27b, page versions in the browser):
+- **The page** (`/pm/pages/:id/versions`, "Versions" in a page's header, for
+  every reader): the list with "Current" at its head, each version's origin, time
+  and people (named only for a reader of work items, else counted), and the chosen
+  one drawn read-only.
+- **A version is drawn as a stored page is** (`editor/DrawnPage.tsx`, taken out of
+  A25's `StoredPageText`): the schema's own extensions, each reference read for
+  the reader now. A mention in it is a chip only while the page has it recorded,
+  else plain text.
+- **"Restore this version"** goes through the undo toast: sent when its window
+  closes. "Save version" and "Restore" stand only where the server offered them.
+- **The compare** is a line diff of the two Markdown texts, "Current" as a side
+  like any version. It shares the policies' `VersionDiff` chunk; that component
+  itself takes every version's text at once. It and Tiptap load on demand.
+- **Not here.** The list is not live, as in Islestone: it re-reads after its own
+  writes and on focus. A canvas's versions (A30).
+- **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
+
+As built (A27c, a page's export and print view; A27 is complete, with page
+search in A11d):
+- **"Download Markdown"** (`GET /pm/pages/:id/export?format=md`, `pm_pages.view`):
+  the title and the stored text, for every reader, with the headers of the time
+  export (A20d). It is the compare's own Markdown, so what the reader may not see
+  reads "No access" there too; links are absolute.
+- **"Print"** (`/pm/pages/:id/print`, in a new tab): the stored text drawn as
+  everywhere else, every toggle open, on portrait paper and always in the light
+  theme. The browser's own dialog prints it or saves it as PDF. No PDF is made on
+  the server (Islestone's decision 365).
+- **Each is recorded** as `PAGE_EXPORTED` with its format, in the transaction that
+  read the page, never the title or the text. The links prefetch nothing, since
+  opening the print view is recorded.
+- **Where it differs.** Islestone's print view has a layout of its own without the
+  app's shell; here it stands under the shell, whose chrome does not print, as the
+  Statement of Applicability's does. The download header carries ASCII only
+  (`lib/http/content-disposition.ts`), so a title in another alphabet downloads as
+  `page.md`; Islestone sent the name in full.
+- **Tests.** "a page read out" in `tests/integration/pm-page-versions-collab.test.ts`,
+  `tests/unit/pm/page-export-filename.test.ts`,
+  `tests/rendered/pm-page-print.test.tsx`.
+
+As built (A28a, the module's live client; A28 is Islestone's 4.3b and 4.3c in
+three parts: a, this; b, the views that follow it; c, presence). The stream
+itself is F2's (`GET /api/t/:slug/pm/change-notices`); nothing read it before:
+- **One stream a tab** (`LiveUpdatesProvider`), opened by the module's own layout,
+  so no other product's page opens one. It closes after the tab has been hidden
+  for five minutes and opens again when it is shown.
+- **Catching up.** After a gap the module's reads are made again, spread over 3
+  seconds; the server's planned 15-minute renewal is not a gap, so nothing is
+  read then. A change of the person's own access refreshes the page as well.
+  After 30 seconds without the stream the module's frame says "Updates paused".
+- **`GET /pm/work-items/rows?ids=`** (`pm_work_items.view`, at most 100): the list
+  rows of the items a notice named, each `access: read` or `none`, one answer for
+  missing, deleted and invisible (Islestone's decision 430). A notice carries ids
+  only; what changed is always read under the reader's own key and visibility.
+- **The stream's minute re-check** now compares the person's module role as well
+  as what they see, so a Guest's notices are the ones their pages would show.
+- **Left out**: Islestone's count of reads made because of a notice
+  (`live.refetches`), which needs a header on Platform's shared client.
+- **Tests.** `tests/rendered/pm-live-updates.test.tsx`,
+  `tests/unit/pm/live/change-notice-stream-client.test.ts`,
+  `tests/integration/pm-work-item-rows.test.ts`,
+  `tests/guards/pm-change-notice-client-seam.test.ts`.
+
+As built (A28b, the views that follow it; Islestone's decisions 429 to 431):
+- **Work items.** The list, the board, the timeline and the calendar place the one
+  changed row where it belongs; a list that cannot tell (free text, "watching",
+  "current cycle") asks the list route for those ids alone, and only an order the
+  browser cannot compare reads the list again. An open item reads itself and the
+  section that changed. The code loads when a tab first hears such a notice.
+- **Nothing typed is lost.** A title or description being edited keeps its text and
+  the version it began from, so saving over somebody else's change is refused, not
+  silent. A notice for an item this tab is writing waits for that write.
+- **Also live**: cycles, milestones, saved views, the page tree, a page's
+  breadcrumb, its comments and its item chips, the Deleted lists, and the Inbox (a
+  new bell records a notice that names the person and nothing else). A changed
+  project, cycle or milestone refreshes the view configuration, once a second at
+  most.
+- **Not live**, as in Islestone: the workload, analytics, time, the roadmap, goals,
+  settings and a page's versions. A cycle's and a milestone's counts follow their
+  own notices, not each item's (its decision 497). All read again on focus.
+- **Tests.** `tests/rendered/pm-live-views.test.tsx`,
+  `tests/unit/pm/live/live-place.test.ts` (what is placed equals what a new read
+  would show, over drawn lists), `tests/unit/pm/live/live-work-items.test.ts`.
+
+As built (A28c, presence; Islestone's decisions 433 to 436 and 438; A28 is
+complete):
+- **"Here now"** on an item (page and sheet) and beside a page's title: the other
+  people who have it open, up to five, then "+N". On an item each is said to be
+  viewing, editing the description or writing a comment; an idle one (tab hidden
+  for 2 minutes) is dimmed and said to be away. The reader is never shown to
+  themselves. The code loads on demand, so no route's first load carries it.
+- **An item's room** is a document of the collaboration server,
+  `<tenantId>/item/<workItemId>`, on the tab's one socket. It is read-only and is
+  never loaded, stored or audited: presence lives in the server's memory while the
+  connection is open and nowhere else. The server sets who the person is and keeps
+  `doing` and `idle` of what the browser sends; content closes the connection
+  (`presence-only`).
+- **Who may join**: `POST /pm/work-items/:id/presence-token`
+  (`pm_work_items.view`, a signed-in person only: an API key or an agent is refused
+  403, and a Guest holds no such key). The token is its own kind (`i1`), read only
+  and lives a minute; a page's token never opens a room, nor the other way round.
+  The room asks again at each refresh (45 seconds) and at once when the item or its
+  project is deleted or the person's access changes.
+- **A page** needs no room: its row reads the page's own awareness, and says only
+  who, since the carets show where.
+- **The caps** count pages and rooms together, 30 a person in a workspace. The
+  connection gauge now says which kind.
+- **Without the collaboration server** nobody is shown and nothing else changes;
+  the tab keeps trying its one socket, as an open page already does.
+- **Left out**: Islestone's end-to-end tests of two browsers, which need the
+  collaboration server in the end-to-end jobs.
+- **Tests.** `tests/integration/pm-presence.test.ts`,
+  `tests/rendered/pm-here-now.test.tsx`, `tests/unit/pm/collab/presence.test.ts`,
+  and the token, limit, page body and item detail suites.
+
+As built (A29a, a canvas on the server; A29 is Islestone's 4.2a and 4.2b, its
+decisions 375 to 397):
+- **A canvas is a page of another kind** (`Page.kind`, `TEXT` or `CANVAS`,
+  migration `20270117100000_pm_page_kind`): the tree, its visibility, move,
+  delete and restore are a page's. The kind is chosen at creation and a trigger
+  (`page_kind_immutable`) refuses a change, since the stored state is read by it.
+- **The schema** (`src/lib/pm/canvas/schema.ts`, the one place the browser and
+  the collaboration server share): Islestone's own Zod allowlist over the records
+  tldraw 3.15.6 writes, with no tldraw code in it, so the server and the worker
+  hold none. Text, sticky, shape, frame, connector, freehand and line; every
+  property by name; text as paragraphs, lists three deep and links that pass the
+  pages' rule. No image, video, embed or bookmark and no asset record, so a
+  canvas asks no other host for anything. At most 2,000 shapes, 4,000 connector
+  ends and 2,000 characters in a shape (decision 389).
+- **The server decides what is kept** (`src/lib/pm/collab/server.ts`,
+  `canvas-content-store.ts`): a record the schema refuses is left out of the
+  stored projection and counted. Past a cap nothing is stored, the editors are
+  told which (`canvas-full`, with the count and the limit) and closed, and the
+  document takes no more. A page's own limits (a 4 MB state, a 1 MB message)
+  hold as well.
+- **What is stored**: the validated records as JSON beside the Yjs state, both
+  encrypted, and the shapes' words in reading order as the page's plain text.
+  Everything that reads a stored page (the stored view, the export, the print
+  view) reads a canvas as a list with one item a shape (`text-document.ts`);
+  Islestone answers the text alone.
+- **Changes from the server** go through the private port as named operations
+  (add, set properties, remove), at most 500 records, applied whole or refused
+  with a 422. No usecase sends one yet: A30's restore and the agents' approved
+  proposals will.
+- **Presence** holds who, idle, a pointer and at most 40 selected shapes, set or
+  checked by the server (decision 390).
+- **Corrected on the way**, as A27a did for a page: a change that only deletes
+  shapes moves the page's time too.
+- **Not here.** Versions, until A30b. Comments stand on
+  the canvas as a whole; one on a piece of text is a 400 `ANCHOR_NOT_TEXT`. The
+  schema stands at revision 1; A30's work item shape is revision 2.
+- **Tests.** `tests/unit/pm/canvas/`, `tests/integration/pm-canvas-collab.test.ts`
+  (the collaboration server running), `tests/guards/tldraw-pinned.test.ts`.
+
+As built (A29b, the canvas in the browser; A29 is complete):
+- **Creating one**: "Canvas" beside "Page" on a tree's own page, with its own
+  dialog. A canvas may hold subpages; a subpage made from a page's menu is a
+  text page, as in Islestone.
+- **The editor** (`src/components/pm/canvas/CanvasEditor.tsx`, the module's one
+  door to tldraw, `tests/guards/pm-canvas-editor-single-seam.test.ts`) is this
+  repository's tldraw 3.15.6, loaded with `next/dynamic` after the document has
+  synced, so no route's first load holds it. Its watermark is shown as tldraw
+  shows it, no licence key is passed, and nothing of the product's is drawn over
+  the canvas. Eleven tools; no image, embed, bookmark, group or second page, and
+  no action that would make one.
+- **Together**: each person's changes are theirs to undo; pointers and selections
+  of others are drawn, never written. Offline, writing goes on in the tab.
+- **Read-only** for a reader, below `md` (a preview fitted to the content,
+  decision 391), while reconnecting, and when a newer version saved the canvas.
+  Each is said, as are a passed cap with its numbers and the changes a canvas
+  did not take.
+- **Its words are always there to read**: tldraw's own keyboard path (Tab between
+  shapes, each announced; the shortcuts dialog), "Download Markdown" and "Print"
+  for every reader, the text as last stored while the collaboration server cannot
+  be reached, and the live document's when the editor fails to load.
+- **In both languages**, tldraw's menus included (the process canvas's
+  translation). tldraw's language and colour menus are left out: both follow the
+  product, and a changed theme no longer mounts the editor again, which in
+  Islestone lost the undo history.
+- **Nothing is fetched from another host.** Fonts are the process canvas's; the
+  icon sprite and the message file are vendored beside them
+  (`public/vendor/tldraw/3.15.6/`, with tldraw's licence). tldraw loads its
+  embeds' icons even where none can be made: switched off (Islestone pointed them
+  at files it does not serve). Shapes copied from another tldraw canvas lose what
+  this one does not hold before they are put on it (`src/lib/pm/canvas/paste.ts`);
+  Islestone takes them back out after, so an image among them could be drawn, and
+  its address asked, first.
+  One request is left: tldraw's own licence check asks `cdn.tldraw.com` for a
+  small image in production. Islestone's CSP refused it; this product's
+  `connect-src` admits any `https:` address, and the process canvas makes the same
+  request, so it is the owner's to decide.
+- **Corrected on the way**: Islestone's tool list named the shape tool `geo`,
+  which is not its name on tldraw's toolbar, so Rectangle and Ellipse were not
+  offered; they are here.
+- **"Here now"** beside a canvas's title is the page's (A28c), read from the
+  canvas's own awareness.
+- **Not here.** Work items, versions, "Tidy up" and an export: A30. (Until A30c
+  tldraw's own menu exported SVG and PNG, unrecorded.)
+- **Tests.** `tests/rendered/pm-canvas-body.test.tsx`, `pm-canvas-editor.test.tsx`
+  (a real tldraw), `pm-pages.test.tsx`, `tests/unit/pm/canvas/paste.test.ts`. No
+  browser walk was made.
+
+As built (A30a, work items on the canvas; A30 is Islestone's 4.2c and 4.2d, its
+owner decisions 381, 383, 384, 387, 389 and 392 to 396, in three parts: a, work
+items on the canvas; b, a canvas's versions; c, "Tidy up" and the export):
+- **A work item shape** holds an item's id and a size and nothing else
+  (`src/lib/pm/canvas/schema.ts`; 500 to a canvas, decision 389). Its card reads
+  the item through the pages' own refs read, live, as this reader may see it now;
+  one they may not see, a deleted one and one that never was read "No access"
+  alike, and the page holds nothing that tells them apart, the id included. So do
+  the shape's name to a screen reader and its picture in an export.
+- **The schema's second revision** (decision 387): the collaboration server
+  carries a canvas over when it loads it (`src/lib/pm/canvas/schema-upgrade.ts`),
+  before a client syncs. A tab still on the first revision opens it read-only,
+  "saved by a newer version".
+- **The bar above the canvas**, each part where `canvasAffordances`
+  (`src/app-layer/policies/pm/canvas.ts`) offered it: "Add work item" (a search,
+  several at once); "Create work items" from selected stickies, texts and drawn
+  shapes; "Make it a dependency" for a connector between two items the person may
+  see, which asks first and goes through the relation route. A pasted or dropped
+  key, or an item's address in this workspace, becomes a shape too. For the one
+  selected item the bar has its link, the keyboard's way to what a card's link
+  opens.
+- **"Create work items"** (`POST /pm/pages/:pageId/canvas/work-items`,
+  `pm_work_items.create`; `pm_pages.edit` and `pm_projects.view` asked in the
+  usecase): up to 100 titles in one transaction through the create path's own
+  core, so every item is numbered, checked against its type's field set, audited
+  and announced as any other; a refusal names its row and shape and writes
+  nothing. One `WORK_ITEMS_CREATED_FROM_CANVAS` has counts and ids, never a title.
+  The person's own editor then turns the shapes into the items', their connectors
+  kept, as one step to undo. An item whose shape somebody deleted meanwhile is
+  named, with "Place them".
+- **"Mentioned in pages and canvases"** on an item lists both; a canvas's words
+  are in the page search (decision 396).
+- **Beyond Islestone**: a canvas's Markdown, print and stored text name its items
+  where they stand, each reader's own view of them (Islestone leaves them out);
+  labels for the export are held by editor, not for the whole tab; a drawn shape's
+  card keeps its size, a text's takes the card's (Islestone gave it the text's
+  width).
+- **Tests.** `tests/integration/pm-canvas-work-items.test.ts`,
+  `pm-canvas-collab.test.ts`, `tests/rendered/pm-canvas-items.test.tsx` (a real
+  tldraw), `tests/unit/pm/canvas/`. No browser walk was made.
+
+As built (A30b, a canvas's versions; Islestone's 4.2d, its owner decisions 361
+and 395):
+- **A canvas keeps versions as a text page does**: saved ones, automatic ones by
+  the same quiet and hourly rules, and one before each restore, thinned by the
+  same nightly job. Each holds the validated records (`contentJson`) and, new,
+  the Yjs state they came from (`PageVersion.yjsState`, migration
+  `20270119100000_pm_canvas_versions`, encrypted, NULL on a text page's). The
+  write-once trigger lets a key rotation re-wrap one of the two columns at a time.
+- **One writer** for both kinds (`src/app-layer/usecases/pm/page-version-store.ts`),
+  called by the two store paths in their own transaction
+  (`tests/guards/pm-page-version-write-seam.test.ts`).
+- **A restore** goes through the private port, as a page's: it reads the version
+  from its state, carried to this schema revision and validated, or from its
+  records when there is no state it can read, and writes the difference over the
+  live canvas in one Yjs transaction (`src/lib/pm/canvas/restore.ts`). Open
+  editors see it at once and go on. A canvas past a cap takes none (409).
+- **Drawn and compared**: the Versions screen draws a canvas's version with the
+  editor's read-only preview, connected to nothing, and compares two by their
+  shapes (`src/lib/pm/canvas/diff.ts`): the newer drawn with an outline round what
+  it added, moved or changed, and every change in words beside it, a removed
+  shape's too. A card, in the drawing and in the list, is the item as this reader
+  may see it now. The editor's frame is `CanvasFrame.tsx`, its one loader.
+- **The private port** now takes a save and a restore for a canvas; a text sent
+  to a canvas, or operations to a text page, are still a 400 `kind`.
+- **Beyond Islestone**: a connector whose end moved is listed as "Connector end",
+  and an item's shape is named in the list of changes (Islestone lists it by its
+  kind alone).
+- **Tests.** `tests/integration/pm-canvas-versions.test.ts` (the collaboration
+  server and its private port running), `tests/unit/pm/canvas/versions.test.ts`,
+  `tests/rendered/pm-canvas-versions.test.tsx`, `pm-canvas-editor.test.tsx` (the
+  outlines on a real tldraw). No browser walk was made.
+
+As built (A30c, "Tidy up" and a canvas's export; Islestone's 4.2d, its owner
+decisions 381, 384 and 522; A30 is complete):
+- **"Tidy up"**, left to right or top to bottom, lays out the selection of two
+  shapes or more, else the whole canvas (`src/lib/pm/canvas/tidy-up.ts`), with the
+  process canvas's own layout (`src/lib/processes/canvas-auto-layout.ts`), which
+  keeps a group's centre. A connector orders the shapes it joins and is never
+  moved; a frame's shapes are laid out inside it, and it grows to hold them and
+  never shrinks. One change of the canvas and one step to undo, for everybody on
+  it at once. Offered with `pm_pages.edit`, while the canvas takes the person's
+  edits.
+- **"Export"**, PNG or SVG, light or dark, of the selection or the whole canvas,
+  for every reader (`src/lib/pm/canvas/export.ts`): drawn in the browser by
+  tldraw, on the process canvas's own background colours. A card in the picture is
+  the item as that reader may see it. The file is named after the canvas.
+- **Recorded, which Islestone's is not**: `POST /pm/pages/:pageId/canvas/export`
+  (`pm_pages.view`) writes `PAGE_EXPORTED` with the format and "selection" or
+  "canvas", never the title or a word of the drawing, before the file is made; no
+  record, no file. tldraw's own ways out (its SVG and PNG exports, copy as an
+  image, print) are removed from its menus and shortcuts. Copying shapes stays:
+  it is how they move between canvases.
+- Both are menus above the canvas, worked by keyboard, that say first what they
+  act on. Their code, dagre included, is loaded when one is used.
+- **Tests.** `tests/unit/pm/canvas/tidy-up.test.ts`, `export.test.ts`,
+  `tests/rendered/pm-canvas-tools.test.tsx` (a real tldraw),
+  `tests/integration/pm-canvas-export.test.ts`. No browser walk was made, so no
+  exported file was looked at.
+
+As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
+four parts: a, estimates on the server; b, estimates in the browser; c, time
+entries on the server; d, timers and time in the browser):
+- **Model** (migration `20261225100000_pm_estimates`; Islestone's decisions
+  257 to 259): `Team.estimateUnit` (`POINTS`, `HOURS` or NULL, a team that does
+  not estimate, the default), and `estimatePoints` (0 to 100) and
+  `estimateMinutes` (0 to 60,000) on the item, the item template and the
+  transition record, their ranges held by CHECK. The unit is the TEAM's, as in
+  Islestone, so a project has no setting of its own. Changing the unit moves no
+  value: an item keeps both columns, and only the current unit's is shown,
+  written and counted, so switching back brings the old values back.
+- **The write**: `PUT /pm/work-items/:id/estimate` (`pm_work_items.edit`,
+  `value` or `null`, optionally the `unit` the person saw), versioned through
+  `If-Match` and audited as `WORK_ITEM_ESTIMATE_CHANGED`. 409 `ESTIMATES_OFF`
+  on a team that does not estimate (clearing included), 400 `ESTIMATE_UNIT`
+  and `ESTIMATE_RANGE`. A closed item may still be estimated. The team's unit
+  is `PATCH /pm/teams/:id` under `pm_admin.manage`.
+- **Copies**: a create, an accepted intake request, an item template, a
+  project template's starter items and a repeat carry the estimate; a copy
+  into a team with another unit leaves it out, named `estimate:unit`. A move
+  keeps both columns.
+- **Field sets**: `estimate` is a configurable field (the CHECK widened); its
+  rule counts only on a team that estimates.
+- **The burn-up** takes `?measure=points|hours`, offered (`measures`) only in
+  the unit the cycle's team uses now, else 400 `MEASURE_UNAVAILABLE`; each day
+  names how many items in scope have no estimate. The record's trigger watches
+  both columns; its rows from before say NULL.
+- **As Islestone, no more**: no sort, filter, board lane or total over an
+  item's sub-items exists for estimates there, and none is added here.
+- **Left out**: the automation event (A35), the public API's fields (A37), and
+  estimates in the scale seed (A21, which reads them). The watchers hear a
+  change since A19d3.
+
+As built (A19b, estimates in the browser):
+- **The field** (`fields/EstimateInput.tsx`, Islestone's): a text input in the
+  team's unit, on the item's page and sheet (saved on blur or Enter, with the
+  version and the unit it was typed in), in the create dialog, in a template,
+  and in an intake accept whose type requires it. Points are a whole number;
+  hours read "2h 30m", "1.5h", "45m" or a bare number of hours, and here also
+  the Bulgarian units ("2 ч 30 мин"), which Bulgarian readers are shown. Text
+  it cannot read is not sent, and the field says why. A team that does not
+  estimate has no field, whatever the type requires (`useFieldSet` asks the
+  server's evaluator with the team's unit).
+- **Where it shows**: an "Estimate" column of the list, hidden until the column
+  gear shows it, and a badge on the board's card.
+- **Settings → Teams** gains an "Estimates" column, and its Rename became Edit:
+  the name and Points, Hours or Off. A new team's unit is a second request, as
+  the create route takes a name only.
+- **The burn-up** offers the switch between items and the team's unit, a line
+  naming the scope and the items without an estimate, and that count per day in
+  its table.
+
+As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
+- **Model** (`TimeEntry` in `pm-time.prisma`, migration
+  `20261225110000_pm_time_entries`; Islestone's ADR 0012 §2, decisions 260 to
+  267, 277 and 278): a person's minutes on one work item on one date, with the
+  project it was recorded in, a billable flag and an encrypted description. The
+  database holds 1 to 1,440 minutes, the author equal to the person, one
+  running timer per person per workspace, and the item's link clearing only
+  itself when the item is purged. The timer's columns and its rules are in the
+  table; nothing started one before A19d1.
+- **Writes** (`pm_time.track`; `POST /pm/time-entries`, `PATCH` and `DELETE
+  /pm/time-entries/:id`): the signed-in person, for themselves; an API key, an
+  agent or a job gets an audited 403 `NOT_A_PERSON`, another person's entry a
+  404. The item is live and visible, open or closed, its project not archived.
+  A day holds at most 24 hours (409 `DAY_FULL`), checked under the week's
+  advisory lock. A change reads the entry again under that lock, so two changes
+  at once cannot overfill a day (Islestone reads it once, before the lock).
+  A delete is for good. Audited as `TIME_ENTRY_CREATED`, `_UPDATED` and
+  `_DELETED`, with dates, minutes and ids, never the description.
+- **Reads**: `GET /pm/time-entries?week=` is one's own week; another member's
+  asks `pm_time.approve` (audited 403 `TIME_APPROVE_REQUIRED`). `GET
+  /pm/work-items/:id/time` gives everyone's entries and the total to
+  `pm_time.view`, only one's own to `pm_time.track` alone.
+- **What outlives what**: an entry keeps its project when its item moves, reads
+  "Deleted item" once its item is deleted or purged, and stays when its person
+  leaves the workspace. A purged project with time leaves a tombstone (A20f).
+  Erasing a person stops on their entries, as on the other
+  records they authored in the module (`User` is a RESTRICT key).
+- **Plans and seed**: three plan checks with Islestone's budgets, and half a
+  year of time in the scale seed.
+- **Left out**: the timer (A19d), the week's freeze, the project's billable
+  default, rates and totals (A20), so an entry is billable only when the person
+  says so; the business metric Islestone counts entries with; the public API
+  (A37). The browser came with A19d2.
+
+As built (A19d1, the timer on the server):
+- **One timer a person a workspace** (Islestone's decisions 262 and 263). `POST
+  /pm/time-entries/timer` starts one on a live, visible item of an unarchived
+  project and, in the same transaction, stops and records the one that was on.
+  It is an entry without minutes, dated today in the browser's zone (400
+  `TIME_ZONE_UNKNOWN` for a name that is no zone). `GET` returns the running
+  one with its item, the server's clock and whether it stopped counting.
+- **Stop** (`POST /pm/time-entries/timer/stop`) records the minutes since the
+  start, rounded, at most 12 hours, with no job behind the cap; or fewer, when
+  the person states them (400 `TIMER_MINUTES` for more). Under 30 seconds is
+  discarded, with a `TIME_ENTRY_DELETED` audit row. 409 `TIMER_OFF` when none is
+  on, `TIMER_ON` for a lost race or a change of a running entry, `DAY_FULL` when
+  the day cannot hold it: the timer then stays on. Deleting a running entry
+  discards the timer.
+- **Locks**: the person's timer lock first, then their weeks in date order. A
+  delete reads a running entry again under the lock, so its audit row names what
+  was deleted.
+- **A removed member's timer** stops in the removal's second pass
+  (`member-removal.ts`), after the membership's lock, and is recorded within
+  what its day still holds, so a full day cannot fail the removal.
+- **Guard and plans**: `pm-time-entry-write-seam` holds who starts, stops and
+  finishes a timer, and that only the removal stops another person's. The plan
+  check "a day's total" now covers the running timer's read.
+- **Left out**: Islestone's business metric; the palette's Start and Stop timer
+  commands (the palette offers the module's pages, not its acts); the public API (A37).
+
+As built (A19d2, time in the browser):
+- **My time** (`/pm/time`, `MyTimeView`; the rail's second entry, for
+  `pm_time.track`): the person's Monday-to-Sunday week as a grid, a row an item
+  and a column a day, with the day, item and week totals. An empty cell adds an
+  entry, a cell with one entry changes it, a cell with several lists them in a
+  sheet. The arrow keys, Home and End move between cells. The week is in
+  `?week=`; the server picks this week in `NOTIFICATIONS_TZ` when the address
+  names none, and answers 404 to whoever records no time.
+- **An item's Time panel** (`TimePanel`, on the item's page and sheet): time
+  spent, everyone's or one's own as the server answers, beside an hours
+  estimate; Add time, Start and Stop timer; the entries, one's own with Edit and
+  Delete. The item's affordances gained `time` (`view`, `track`), so a person
+  offered neither never asks for it.
+- **One dialog** (`TimeEntryDialog`) for both. A duration is read by the
+  estimate's parser, so "1h 30m", "1.5h" and "1 ч 30 мин" all work, and is shown
+  in the reader's language. The server's refusal (a full day) stays in the
+  dialog. A delete leaves the lists at once and is sent when the undo toast
+  closes.
+- **The timer bar** (`TimerBar`) stands above every page of the module's two
+  frames, `/pm` and `/admin/pm`: the item, the time counted on the server's
+  clock, Stop, and "Stopped counting at 12 hours". Islestone's sits in its
+  product's top chrome; here that bar is shared with the other products, whose
+  pages carry none of this. It takes no room while no timer is on, and is read
+  again when the window gains focus.
+- **Not here**: a way to state fewer minutes at Stop, or to discard a running
+  timer; both came with A20e. The week's timesheet and its status, everyone's
+  totals and the project's billable default came with A20c.
+- **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
+  `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
+  `tests/integration/pm-time-entries.test.ts`.
+
+As built (A19d3, what the earlier parts left for estimates and time):
+- **An estimate's bell**: an item's watchers hear a new or cleared estimate, as
+  in Islestone, worded in the reader's language ("estimate 2h 30m" reads
+  "оценка 2 ч 30 мин"). A12b's writer rings it; A19a had left it for A12.
+- **The audit log's words**: the `TimeEntry` entity had no label, so the audit
+  log named it by its code. It has one in both languages now, and the guard that
+  holds the labels (`bulgarian-ui-chrome-sources`) knows the helper that writes
+  A19c's three `TIME_ENTRY_*` codes.
+- **Already done**: the burn-up's points and hours (A6b) and the templates'
+  estimates (A7) came with A19a and A19b. Neither left anything for time.
+
+As built (A20a, timesheets and their approval on the server; A20 is
+Islestone's 3.4c and 3.4d in seven parts: a, this; b, rates and totals on the
+server; c, the browser; d, the export and the Monday reminder; e, a timer whose
+day is full; f, the tombstone of a purged project; g, the export as Excel):
+- **A submitted week** is `Timesheet`: one per person and Monday, no row until
+  its first submit, then SUBMITTED, APPROVED, RETURNED or WITHDRAWN. The person
+  submits (`POST /pm/timesheets`) and takes back (`.../withdraw`) under
+  `pm_time.track`; whoever holds `pm_time.approve` approves, returns or reopens
+  (Islestone's decisions 256 and 268 to 270), never their own week: an audited
+  403 `OWN_TIMESHEET`, and a CHECK besides. Every act is a signed-in person's.
+- **The switch** is `TenantTimeSettings`: off until an Owner or Admin of the
+  module (`pm_admin.manage`) turns it on. It also names the workspace's
+  recipient list that hears of a submitted week; none means everyone who may
+  approve, at most 50. The first write takes an advisory lock, since there is no
+  row yet to lock; Islestone locks the row only.
+- **The freeze**: a trigger refuses any change to a time entry in a submitted
+  or approved week, whoever writes it; the usecases answer 409
+  `TIMESHEET_FROZEN`. It lets through the key rotation's re-wrap, the purge
+  clearing an item's link and the workspace's own deletion. A week and its
+  entries are written under the same lock, so nothing slips in after a submit.
+- **Bells and email**: `PM_TIMESHEET_SUBMITTED` to the approvers,
+  `PM_TIMESHEET_RETURNED` (also for a reopening) and `PM_TIMESHEET_APPROVED` to
+  the person, each a row on the notification preferences page. A return is
+  emailed at once unless they choose otherwise. None carries the explanation,
+  which is encrypted and never audited. The person hears only while they still
+  record time here. A bell's week reads as a date, as the module's other bells
+  do.
+- **Reads**: `/pm/timesheets/week` (the status line), `/pm/timesheets`
+  (`pm_time.approve`; waiting weeks oldest first, or those decided in 12 weeks)
+  and `/pm/timesheets/[timesheetId]` with its entries.
+- **Left out**: Islestone's business metric of decisions, as A19c left out the
+  timer's. The links in the bells lead to pages that came with A20c.
+
+As built (A20b, billable rates and time totals on the server; Islestone's 3.4d
+without its export):
+- **Who sees money** (Islestone's decision 274): `pm_time.rates` only, the
+  module's Owners and Admins, in every read and write of a rate. Anybody else
+  gets an audited 403 `PM_TIME_RATES_REQUIRED` from the rate routes, and `null`
+  in place of each amount in the totals, their own time included. No role's
+  answer is trimmed in the browser. `pm-policies.test.ts` asks each of the four
+  roles; `pm-billable-rates.test.ts` reads each role's answers.
+- **Rates** (`BillableRate`; decisions 272 and 273): the workspace's, a
+  project's or a member's, whole minor units an hour, from a date until the
+  next, or "no rate from this date". The most specific wins: project, member,
+  workspace. A date's rate is replaced by setting it again; only one whose date
+  has not come is removed. One currency a workspace, chosen before the first
+  rate and fixed while one exists (409 `CURRENCY_IN_USE`). Audited
+  `BILLABLE_RATE_SET` and `_REMOVED` with the level, scope and date, never the
+  amount: Islestone's names it, but here an Auditor reads the audit log and may
+  see no rate.
+- **An approval fixes the rates**: it stamps each billable entry of the week
+  with its rate and the level it came from; reopening clears them. The freeze's
+  trigger admits exactly those two columns and nothing beside them. The write
+  seam guard names `timesheet.ts` as the second writer, for the stamp alone.
+- **Totals** (`GET /pm/time-totals`, `pm_time.view`): finished time over at most
+  366 days by project, person, item or week, within the projects the reader
+  sees. An amount is rounded per entry, so an answer is the sum of its rows.
+  Billable time without a rate is counted apart. More than 2,000 groups is 422
+  `TIME_TOTALS_TOO_LARGE`, never a cut answer.
+- **A project's billable default** (decision 271) is
+  `Project.timeBillableByDefault`, set by a rates holder; a new entry or timer
+  that does not say takes it.
+- **Differences from Islestone**: the totals' index holds its columns as keys,
+  not as `INCLUDE`, because the platform's drift check admits no covering
+  index. A save that names the currency asks `pm_time.rates` even when the
+  currency is the same. A person who left keeps their name in the totals, read
+  from `User` (`module-shared-tables.json`).
+
+As built (A20c, timesheets, totals and rates in the browser):
+- **The Time entry** has tabs (`TimeTabs`): My time, Timesheets for
+  `pm_time.approve`, Time totals for `pm_time.view`. The rail's entry now shows
+  to every role that sees time; a Viewer, who has no week of their own, is taken
+  from `/pm/time` on to Time totals, as Islestone's entry opens there.
+- **My time** carries the week's status line (`TimesheetStatusLine`): Submit,
+  Take back, who decided and the explanation of a return. An empty week asks
+  first. A submitted or approved week offers no change. The line says nothing
+  while approval is off and the week was never submitted.
+- **Timesheets** (`/pm/time/timesheets`): waiting or decided weeks; a row opens
+  the week read-only, with Approve, Return or Reopen as the server offers them
+  for that week. A return and a reopening need an explanation.
+- **Time totals** (`/pm/time/totals`): the month so far, narrowed by dates,
+  project, person and billable, added up four ways. The amount column stands
+  only where the answer carries rates.
+- **Settings → Time tracking** (`/admin/pm/time-tracking`): approval, the list
+  that hears of a submitted week, and for a rates holder the currency, the
+  workspace's rate and members' rates. A project's rates and billable default
+  open from its page and from settings → Projects ("Time").
+- **The entry dialog** starts billable as the item's project has it; for an item
+  still to pick it says the project's default applies and sends nothing.
+- **An amount is read in either notation**: "120,50" is 120.50. Islestone drops
+  every comma, which would have set a Bulgarian reader's rate a hundred times
+  too high.
+- **Tests**: `tests/rendered/pm-timesheets.test.tsx` (both languages, axe).
+
+As built (A20d, the export and the Monday reminder):
+- **The export** (`GET /pm/time-totals/export`, `pm_time.view`; Islestone's
+  decision 275): the entries behind Time totals' filter as CSV, one row each,
+  through the platform's CSV writer, which makes a cell that starts like a
+  formula harmless. The headings and yes or no are in the exporter's language.
+  Rates and amounts are columns only for `pm_time.rates`; a description only on
+  the reader's own entries or for `pm_time.approve`. At most 50,000 rows, else
+  422 `TIME_EXPORT_TOO_LARGE`; the page then says so in place of its Export
+  button. Audited `TIME_EXPORTED` with the filter and the count.
+- **The reminder** (`pm-timesheet-reminder`, 09:20 in `NOTIFICATIONS_TZ`; its
+  decision 276): while weeks need approval, whoever may record time, recorded
+  some last week and has not submitted it gets one `PM_TIMESHEET_REMINDER`, a
+  returned or withdrawn week included. It has its row on the notification
+  preferences page, no email by default. A module's nightly job has an hour but
+  no weekday, so it is enqueued every morning and reads nothing except on a
+  Monday.
+- **Left out**: the extra rate limit Islestone puts on the export, since the
+  platform's limits here are the read tier's 120 a minute for every read. The
+  Excel file came with A20g.
+
+As built (A20g, the time export as Excel; Islestone's 3.4d and decision 275):
+- **The same export, `&format=xlsx`**: one sheet with the CSV's rows, columns
+  and language, days as dates and hours, minutes and money as numbers. A text
+  is never a formula and carries the CSV's prefix. CSV stays the answer when no
+  format is named. The audit row names the format.
+- **Written by `write-excel-file` 4.1.1**, pinned as Islestone pins it, in one
+  file (`src/lib/pm/time/export-xlsx.ts`); its review is in
+  `docs/dependency-risk-review.md`. The platform's own `write-xlsx.ts` holds no
+  dates and no number formats.
+- **Time totals** offers "Export CSV" and "Export Excel".
+
+As built (A20f, the project tombstone; Islestone's 3.4c and 3.4d, its decisions
+281 and 305):
+- **What the purge leaves.** A project deleted 30 days ago that somebody
+  recorded time in loses its items and everything it holds, as any purged
+  project does, and keeps its row, marked `Project.purgedAt`: id, name, key
+  prefix, version, and when it was made, archived and deleted and by whom. Its
+  team, due date and initiative are cleared; two CHECKs hold that only a
+  tombstone has no team and that a tombstone stays deleted (migration
+  `20270106110000_pm_project_tombstone`). Until then such a project was kept
+  whole (A19c); the first nightly purge turns each into a tombstone.
+- **How.** In one transaction the time entries' link to the project is deferred,
+  the row is deleted, so every child goes by the cascades the database declares,
+  a table added later included, and the row goes in again under the same id. The
+  project's billable rates are written back as they were, so no amount moves.
+- **Time reads as before.** Every entry keeps its project and its minutes, its
+  item reads "Deleted item", and an approved week keeps its fixed rates. The
+  week, the timesheet, Time totals and the export give the same numbers; totals
+  name the project by its key and name, marked deleted, with no team.
+- **Nothing else reads a tombstone**: it is not listed, opened, priced anew,
+  restored (404) or purged again, and it stays when its last entry goes. Its key
+  prefix is never used again. A team that only tombstones named can be deleted.
+- **The purge of a whole deleted workspace** removes tombstones and their time
+  with the rest.
+- **One difference from Islestone**: the rates go back as whole rows, so a
+  column added to them later is kept too.
+- **Tests.** `tests/integration/pm-project-tombstone.test.ts`,
+  `pm-time-entries.test.ts`, `pm-billable-rates.test.ts`.
+
+As built (A20e, a timer whose day is full): Stop is refused with `DAY_FULL` when
+the day cannot hold what the timer counted, and the timer stays on. The bar and
+an item's Time panel then ask (`StopTimerDialog`): record fewer minutes, at most
+what the day still holds, or discard the timer, behind the undo toast.
+Islestone's server takes both and its browser shows only the refusal.
+
+As built (A15a, the timeline's read and the change of dates on the server; A15
+is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
+- **The read** (`GET /pm/work-items/timeline`, `pm_work_items.view`;
+  `getWorkItemTimeline`): the items the list's own filters select, by the
+  list's own `where`, so a timeline and a list with the same filters hold the
+  same items; the blocks relations that touch them; the working calendars of
+  their teams; milestones, projects and today in the workspace calendar's zone.
+  A relation's other end outside the scope is a context row when the reader
+  sees it (at most 500, the rest counted); one the reader cannot see is counted
+  and never named. More than 5,000 items, or 25,000 relations, is a 422
+  `TIMELINE_TOO_LARGE` with the count, never a cut list (Islestone's decision
+  196). Nothing is written or audited.
+- **The engine runs in the browser** (Islestone's decision 418). The answer is
+  the engine's whole input in the compact form `timeline/compact-1`
+  (`src/lib/pm/work-items/timeline-wire.ts`), not a schedule:
+  `computeTimelineSchedule` in the client-safe
+  `src/lib/pm/work-items/timeline.ts` answers dates, float, the critical path
+  and the conflicts from it, the project's due date and the milestones' among
+  the deadlines. The tests run that function over the server's read.
+- **The change of dates** (`POST /pm/work-items/bulk/dates`,
+  `pm_work_items.edit`; `rescheduleWorkItems`; Islestone's decision 194): one
+  item, and the items it pushes later when the person said so, at most 100, all
+  or nothing. Under the workspace's graph lock and then the rows in id order,
+  every item is at the version the person read (409 `VERSION_CONFLICT` names
+  those that are not), every pushed item is downstream of the first through
+  live items (`NOT_DOWNSTREAM`), only moves later and keeps the dates it has
+  (`PUSH_NOT_LATER`), none is closed or in an archived project, and each
+  item's field set takes the dates it writes. Audited per item as
+  `WORK_ITEM_UPDATED`, with the old and new dates, and once as
+  `WORK_ITEMS_RESCHEDULED`; the rows send change notices and their watchers
+  hear the bell a due date's change already rings.
+- **What a drag proposes** (`src/lib/pm/work-items/reschedule.ts` over
+  `movePlannedDates`, the engine's file A14a left out): `planDateChange`
+  answers the new dates, the items pushed later with theirs, and the conflicts
+  the change adds or clears. Pure and client-safe, for the dialog of A15b; an
+  integration test posts what it plans.
+- **Settings → Working calendars** says the schedule counts on the calendars
+  again (A14c left it out); review steps came with A13d4, and "the schedule
+  shows what misses it" on a project's due date came with A15b.
+- **Plans and seed**: a plan check of the read with Islestone's budgets, one of
+  the walk of what an item pushes (Islestone exempts it), its bound of 8
+  statements on the module's tables, and three blocks relations in ten items in the scale seed.
+  Islestone's 5,000-item timeline project is not seeded; the integration suite
+  makes 5,001 items for the refusal.
+- **Left out**: the due reminder's bell for a moved date (A12), Islestone's
+  calendar sync of changed dates (A18), automation on date changes and the
+  public API (their areas).
+
+As built (A15b, the timeline in the browser):
+- **A third layout, "Timeline"**, beside List and Board on every page of work
+  items: the workspace's list, a project's page, a cycle's (its days shaded)
+  and a milestone's. The same filters, one read, no list read while it shows.
+  The layout, its zoom, the critical path and the "No dates" list are
+  remembered per view, Chart or Table per person; a saved view may hold the
+  `TIMELINE` layout with those settings.
+- **Chart or Table** (Islestone's decision 203): the chart draws each item from
+  its stored dates, blocks relations as links, milestones' and projects' due
+  dates as diamonds, the critical path, late bars and conflicts; the schedule
+  table is the accessible view of the same rows and numbers and offers every
+  change by keyboard. A summary line says when the scope finishes, how many
+  items are critical and late, and how late the project is. A scope over the
+  limit says so and draws nothing.
+- **A drag proposes, a person confirms** (decisions 194, 195 and 197): a
+  dropped bar opens "Change dates" with the new dates, what else moves, what
+  becomes critical and the new conflicts, and "Also move the N items it pushes
+  later", unticked, disabled over 100. Unticked it is the item's own `PATCH`
+  with `If-Match`; ticked it is `POST /pm/work-items/bulk/dates` behind the
+  undo toast. A drawn link asks "WEB-1 blocks WEB-2?" and goes through the
+  relation route, whose refusal of a cycle is shown.
+- **The chart is `@svar-ui/react-gantt` 2.8.5** (built on 2.8.3, moved 2026-12-24), MIT core only, pinned exactly
+  and imported by one file (`timeline/svar-adapter.tsx`; decision 182). It
+  never writes: every action that would change a task or a link is refused in
+  the adapter and handed to the module. No request goes to the vendor. Critical
+  links carry an attribute `timeline.css` colours, where Islestone injects a
+  `<style>` element, which this repository's CSP guard refuses.
+  `tests/guards/pm-svar-core-only.test.ts` holds the version and licence of
+  every `@svar-ui` package in the lockfile, the import, the props, and the two
+  `import()` seams that keep the timeline and the chart out of every other
+  page's bundle. The review is in `docs/dependency-risk-review.md`; its MIT notice travels in the
+  installed packages' licence files only, Islestone's decision 199 and its
+  known risk.
+- **Copy**: "the schedule shows what misses it" on a project's due date.
+- Tests: Islestone's view-model and rendered tests, and its guard. Its
+  end-to-end and performance tests of the chart are not ported.
+- **Left out**: the live update of an open timeline (since built, A28b), the link that opens
+  a page on its timeline (`?layout=`, A16), the roadmap's rows (A16), changing
+  dates from the calendar and workload pages (A17, A21).
+
+As built (A16a, goals and initiatives on the server; A16 is Islestone's 3.2, in
+five parts: a, this; b, an item's goal on the server; c, in the browser, with
+the field sets; d, the goal pages; e, the roadmap):
+- **A goal** is a title, an encrypted description, a status (Planned, Started,
+  Completed, Cancelled, in any order), an optional due date and an optional
+  lead; goals nest at most three levels. **An initiative** is a set of projects
+  that serve a goal, with the same fields. A project names at most one
+  initiative (`Project.initiativeId`), an item at most one goal of its own
+  (`WorkItem.goalId`, in this part's schema, written from A16b).
+- Create, change (`If-Match` for a title, name or description), move, archive
+  (Completed or Cancelled only), delete and restore under `pm_goals.manage`;
+  the reads under `pm_goals.view`. Every write to the goal tree takes the
+  workspace's goal-tree lock from one queue (`goal-tree-lock.ts`), so two moves
+  cannot make a cycle. A delete takes the goals and initiatives below as one
+  group, keeps the projects' and items' links, and is undone through the
+  group's root; `pm-goal-purge` removes it after 30 days and the database
+  clears the links.
+- **Progress is computed on read, never stored** (Islestone's decisions 211 and
+  212): the live, non-cancelled items of the projects below, archived projects
+  included, and those naming the goal or one below it, each once, in two
+  grouped counts however many rows show. Over 1,000 projects a row says how
+  many instead; "late" is a due date before today in the workspace calendar's
+  zone with open items.
+- **Health is a person's judgement** (decisions 205, 206 and 214): never an API
+  key's, an agent's or a job's, and never tied to the status; its history is
+  read from the audit trail.
+- The lead is a member of the module, a Viewer included, a Guest not; a
+  member's removal clears it, deleted rows included, whether or not the
+  workspace still holds the module.
+- `InitiativeStatus` is Platform's name, so the module's is
+  `PmInitiativeStatus`. The purge's 30 days are a constant, as the module's
+  other purges' are, where Islestone reads `GOAL_PURGE_DAYS` from its
+  environment.
+- A milestone's progress counts an archived project's items, as Islestone's
+  does and the read's own comment said; the module's left them out.
+- Tests: Islestone's goal, progress and health suites, on the module's roles,
+  and its three plan checks and budgets. The seed holds no goals, as its own.
+- **Left out**: an item's goal (A16b and A16c), the pages (A16d), the roadmap
+  (A16e); forecasts (A23), search (A11), automation events (A35) and the API
+  (A37). No change notice names a
+  goal: Islestone has no such kind, so an open page reads it again on focus.
+
+As built (A16b, an item's own goal on the server):
+- **An item names at most one goal of its own** (Islestone's decision 211),
+  whatever its project's initiative serves: `PUT /pm/work-items/:id/goal` with
+  `If-Match`, a create's `goalId` and an accepted request's. It asks
+  `pm_work_items.edit`, and `pm_goals.view` to name one, not to clear one; a
+  deleted goal is 404, an archived one 409. Nothing is inherited and a move to
+  another project keeps it. Audited `WORK_ITEM_GOAL_CHANGED`, and the watchers'
+  bell says it.
+- A repeat's copy takes its source's goal; one archived, deleted or that the
+  copy's owner may not read is skipped and named (`goal:archived`,
+  `goal:deleted`, `goal:unreadable`). No template carries a goal.
+- **The list's and the timeline's `goalId` and `initiativeId` filters**
+  (decision 220): a goal reaches the visible projects of its live subtree's
+  initiatives and the items naming a goal of that subtree. They ask
+  `pm_goals.view`; past 1,000 projects the answer is 422 with the count. The
+  key is asked before the list's transaction opens, so a refusal's audit entry
+  holds no second connection.
+- **Why an item exists**, `GET /pm/work-items/:id/ancestry`: its parents,
+  project, initiative and both goal chains in one statement. A reader without
+  `pm_goals.view` is told how many levels are hidden, never their names.
+- Tests: Islestone's item, filter and ancestry vectors, its random-tree check,
+  and its three plan checks and budgets.
+- **Left out**: the goal in field sets, the pickers, the filters, the saved
+  views and the breadcrumb (A16c, together: a type may only require a field its
+  forms offer).
+
+As built (A16c, an item's goal in the browser, with the field sets):
+- **The goal joins the field sets** (`builtInField` accepts `goal`; migration
+  `20261231110000` widens the CHECK): a type may require or hide it, asked by a
+  create, a completing move, a repeat, an accepted request and
+  `PUT /pm/work-items/:id/goal`. A hidden goal on a create nobody typed (a
+  repeat) is dropped, as the other hidden fields are.
+- The Goal picker is in the detail, the New item dialog and, when the type
+  requires a goal, the intake accept dialog. It offers the view configuration's live, unarchived goals, children
+  indented under their parents; a goal archived since shows as no longer
+  offered. The picker is disabled without `pm_work_items.edit` and
+  `pm_goals.view` (`affordances.nameGoals`).
+- The detail's Goal row shows once the workspace has a goal, the item names one
+  or its type requires one, as the module's cycle and milestone rows do;
+  Islestone always shows it.
+- The list, the board and the timeline filter by Goal and Initiative, offered
+  while there is one to choose, and a saved view stores both keys.
+- The breadcrumb above the title says why the item exists: goals, initiative,
+  project, parents, then "Also serves" when the item's own goal is not on that
+  path. Hidden levels are counted.
+- Islestone has no goal column on the list and no goal lanes on the board, so
+  neither is here.
+- **Left out**: the goal and initiative pages, and a link from the breadcrumb to
+  them (A16d); the roadmap (A16e).
+
+As built (A16d, the goal and initiative pages):
+- **One navigation entry, "Roadmap"** (Islestone's decision 222), offered on
+  `pm_goals.view`, with a tab bar between its pages: `/pm/roadmap/goals` (the
+  goal tree) and `/pm/roadmap/initiatives`, each with its Deleted list, and a
+  page for one goal and one initiative. The entry opens the goals; the roadmap
+  itself takes its place, and its tab, with A16e.
+- **Status and health stand beside each other with their names** (decision
+  205), and neither stands for the other. Health is a person's act: the control
+  is offered with `pm_goals.manage`, the write names the version read, and the
+  history below it comes from the audit trail (decisions 207 and 214).
+- Progress is "2 of 4 done", "No items" for an empty scope, or the number of
+  projects it would not read; the server's own values, never counted here.
+- The lists filter by status, health, lead, archived and (initiatives) goal in
+  the shared filter system. A row whose parent the filters left out hangs under
+  its nearest shown ancestor.
+- An initiative's page is the portfolio page (decision 221): its projects with
+  their progress, late and late milestones. Linking and unlinking go through
+  the project's own route and ask `pm_projects.edit`; a new project starts with
+  the initiative chosen. The project create dialog and Settings, Projects offer
+  the initiative as well, to a reader of goals.
+- A delete, and taking a project off, go through the undo toast: nothing is
+  sent until its window closes. The page is left at once.
+- The breadcrumb of an item links to its goals and initiative; a goal's page
+  opens the items naming it (`/pm/work-items?goalId=`).
+- Health dates show the date and the time, where Islestone shows "3 days ago".
+- **Left out**: an initiative's slice of the roadmap and its projects' planned
+  dates (A16e); the forecast on both pages (A23).
+
+As built (A16e, the roadmap):
+- **`GET /pm/roadmap` and the page `/pm/roadmap`** (Islestone's decisions 210,
+  215, 216, 217 and 222): goals, initiatives and projects over time, read-only,
+  for a reader of goals who also reads projects (`pm_goals.view`, then
+  `pm_projects.view`). It is the Roadmap entry's landing page now, first in the
+  tab bar; the goals and the initiatives go back to it.
+- **Every bar is derived, never stored.** A project spans its live, not
+  cancelled items' dates by the scheduling engine's own rule for one date
+  (`plannedSpanOf`, a sibling of the function the engine uses), an initiative
+  its projects, a goal its subtree and the items naming it. The database
+  aggregates per project and calendar (`WorkItemRepository.roadmapAggregate`,
+  its plan checked in `tests/pm-perf`); item rows are never loaded. Nothing
+  dated is no bar: the row stands under "No dates".
+- Due dates are diamonds. A project that finishes after its initiative's or
+  goal's date is flagged, and so is the initiative or the goal.
+- **One widget, two models** (decision 216): the timeline's adapter draws the
+  roadmap's rows from `roadmap-model.ts`, loaded only when the chart is shown.
+  The table holds the same rows, dates and warnings as text (decision 203).
+- A bar opens the item timeline: `?layout=timeline` on a project's page, or on
+  the work items filtered by initiative or goal. That address opens the layout
+  and is remembered, as choosing it is.
+- An initiative's page has its slice of the roadmap, archived projects
+  included, and its projects' "Planned dates" from the same answer.
+- Above 500 projects, 2,000 dated milestones, or 2,000 goals or initiatives the
+  read is refused with the count (422 `ROADMAP_TOO_LARGE`), never cut short.
+- **Left out**: the forecast on the roadmap and both pages (A23); the shared
+  read-only roadmap link (Islestone's 8.4).
+
+As built (A17a, the calendar's read on the server; A17 is Islestone's 3.3a, in
+two parts: a, this; b, the browser):
+- **The read** (`GET /pm/work-items/calendar?from=&to=`, `pm_work_items.view`;
+  `getWorkItemCalendar`): the items due in the window that the list's own
+  filters select, by the list's own `where`, closed ones included and those
+  without a due date counted. The window is at most 62 days (400
+  `CALENDAR_RANGE`) and 2,000 items (422 `CALENDAR_TOO_LARGE` with the count),
+  never a cut grid. Dates are date-only. Nothing is written or audited.
+- **Around them**: the cycles in the window (`pm_cycles.view`; at most 200), the
+  milestones (at most 500) and the project due dates (`pm_projects.view`). A
+  reader without a key finds the source named in `omitted`, a reached bound in
+  `truncated`, never a silent gap.
+- **The working calendar** is the one team's when the filters name one team,
+  project, cycle or milestone, else the workspace's, and today is in its zone.
+- `src/lib/pm/work-items/calendar.ts` is the client-safe half: the shapes, the
+  days a move of the due date gives (`moveDueTo`: the start moves by as many
+  days), and how a write lands in a calendar already read.
+- The refusal of a long window says "at most 62 days, its first and last day
+  included"; Islestone's sentence says one day more than its check allows.
+- **Plans**: Islestone's two plan checks (the workspace's month and a project's)
+  with its budgets, and its bound of 8 statements on the module's tables.
+- **Left out**: the calendars of outside services (Islestone's 3.3b and 3.3c)
+  are A18.
+
+As built (A17b, the calendar in the browser):
+- **A fourth layout, "Calendar"**, beside List, Board and Timeline on every page
+  of work items: the workspace's list, a project's, a cycle's and a milestone's.
+  The same filters, one read of the month's 42 days, no list read while it
+  shows. The layout and what it shows are remembered per view, and a saved view
+  may hold the `CALENDAR` layout with `calendar.showCycles` and
+  `showMilestones`.
+- **The month**: items on their due dates, three to a day and "+N more", closed
+  ones struck through; cycle bands; diamonds for milestones and project due
+  dates, linking to their pages; non-working days and holidays shaded. A
+  selected day opens a table of everything due on it, the way a phone and a
+  screen reader read a full day. A line above counts what is shown and what has
+  no due date, and names what the reader may not see; while a month is being read
+  it says so, and no day is said to have nothing due.
+- **Moving an item has one path, the timeline's** (Islestone's decision 241): a
+  chip dropped on another day, or "Move to date…" beside it and in the day's
+  table, opens A15b's "Change dates" over the item's project's timeline, the
+  start moved by as many days as the due date
+  (`timeline/ChangeDatesFromProject.tsx`). Nothing is written before the
+  confirmation, and a project over the timeline's 5,000 items is not changed
+  without a preview. Which chips move is the timeline's `editableRows`.
+- **One cache**: a write in any view moves the chip in the calendars on screen
+  (`work-item-cache.ts`), and a change of dates shows in both the calendar and
+  the timeline before it is sent.
+- **The grid is Islestone's, not the compliance calendar's.** Islestone's began
+  as a copy of `src/app/t/[tenantSlug]/(app)/calendar/_components/CalendarMonth.tsx`,
+  which draws the compliance page's events as dots that link away; work items
+  are opened and moved, and need chips, bands, shading and drop targets. The
+  two share the week start, the date formats and the keyboard's behaviour, and
+  the compliance calendar is unchanged
+  (`docs/calendar-surface-do-not-touch.md`).
+- Differences from Islestone: the calendar opens on the reader's own month
+  (Islestone's takes the month in UTC, near midnight on the first another one);
+  its small text is 12 px; the weekday names follow the reader's language.
+- **Left out**: outside calendars and their events (A18), live updates (since built, A28b), the
+  `?layout=` link, as for the timeline. The workload's "Move dates" opens the
+  same dialog (A21c). Islestone's browser walk is not ported.
+
+As built (A18a, connected calendars and the push, on the server; A18 is
+Islestone's 3.3b and 3.3c in three parts: a, this; b, the read-back; c, the
+browser):
+- **Off everywhere** until the deployment sets `PM_CALENDAR_SYNC=1` (Islestone's
+  opens by itself outside production), a workspace turns it on
+  (`pm_integrations.manage`) and a member connects their own calendar
+  (`pm_work_items.view`, a signed-in person). Closed, the routes are 404s, no
+  write gathers anything, no job reads anything. A production process with the
+  switch and no complete Google or Microsoft sign-in app does not start.
+- **What is Platform's**: the sign-in apps, PKCE, the code exchange, the refresh
+  and its persistence (`providers/calendar/token.ts`, which now takes the Google
+  scope), the transport (`calendar-http.ts`: bounded, a 401 refreshed once),
+  `createCalendarSend`'s typed failures, and **Microsoft 365's consent**, given
+  once in Admin, Integrations (`TenantCalendarConsent`): Islestone's own consent
+  columns and callback are not ported. **What is the module's**: the
+  connections, the dedicated "Islestone" calendar, the writers and the record of
+  each event (`pm."CalendarConnection"`, `"CalendarSyncedEvent"`), because
+  Platform's push writes compliance deadlines into the person's primary calendar
+  under a wider scope (decision 825.A).
+- **Connecting** returns to `/api/pm-calendar/callback`, one redirect URI to
+  register at each provider. It sits outside the workspace's tree, so explicit
+  module mode lists it by name (`MODULE_FLAT_API_PATHS` in
+  `src/lib/modules/policy.ts`) and the usecase asks the module gate itself. The
+  sealed state is bound to the member and the workspace and used once (Redis; no
+  Redis, no connection).
+- **The push**: the member's open items due from 30 days ago to a year ahead (at
+  most 1,000) and those projects' milestones (at most 200), each a title, a day
+  and one link, private and free. A writer names whose calendar a change shows
+  (`syncCalendars`); what one transaction gathers is queued once, after it
+  commits. Every quarter of an hour Platform's `module-quarter-hour-dispatch`
+  (new: a manifest's `quarterHourlyJobs`, each behind its switch) queues a run
+  per connection. An event is recorded before it is sent and looked up before it
+  is sent again, so a creation that failed without an answer is not repeated
+  inside a call.
+- **A refused token** ends the connection once and destroys the token; a throttle
+  does not. A disconnect, the switch off, the consent withdrawn or the member
+  removed deletes the events, then the empty calendar, then the token with its
+  row. A removal while the switch is closed deletes the token at once and leaves
+  the events in the person's calendar. The module never revokes a grant at
+  Google; Platform's own calendar disconnect does, which may end this connection
+  too, and then the next run marks it refused.
+- Differences from Islestone: the member's key to the connection cascades (theirs
+  refuses), so erasing a person is never blocked; the scopes stored are the ones
+  asked, because Platform's exchange does not return the granted ones; each
+  pushed event's row is audited by Platform's extension, as every table is
+  (Islestone leaves them out).
+
+As built (A18b, the read-back, on the server):
+- **Every run reads before it writes**: Google by its sync token (an expired one,
+  410, lists again from the start), Microsoft by a window of the calendar, with
+  an event that is absent from it looked up by its id. Graph's page links are
+  followed through Platform's `safeFetch` and only on Graph's own origin
+  (`provider-next-link.ts`). A read that fails ends the run before the push, so
+  a person's change is never overwritten unread.
+- **One thing may come back: the day of one of the member's own item events.**
+  It is applied through `updateWorkItem` in the member's own context, built
+  fresh in the job (their keys as they are now), as their own versioned edit
+  audited with `via: 'calendar'` and the provider, and only while the due date
+  here is still the one last pushed. A timed event counts on its day in its own
+  zone. No other field and no milestone is ever changed, and nothing is applied
+  for someone who may not edit work items: their moved events are put back
+  without a word (a read-only feed).
+- **Anything else is put back and told once**: due date moved here first, no
+  right to edit, a hidden field, a closed item, a start date after the new day,
+  an archived project, or a milestone. The bell is
+  `PM_CALENDAR_CHANGE_NOT_APPLIED`, one per event and day, never emailed: the
+  preferences page offers no email and the CHECK of A21a now names both types.
+- **A deleted event** leaves the item alone and is not sent again until its due
+  date changes, or the member asks to "Resync". A deleted Islestone calendar ends
+  the push (`CALENDAR_REMOVED`) until "Recreate" makes a new one; a person's
+  deletion is never undone by itself. Both are `POST` on the connection's route.
+- Difference from Islestone: the bell is shown in the Inbox to whoever may see
+  work items, without asking for the item again (it names the item's key, or the
+  milestone's name).
+
+As built (A18c, calendar sync in the browser):
+- **The person's section** stands under their notification preferences
+  (`/pm/inbox/notification-preferences`), shown and loaded only where the
+  deployment opened calendar sync and they hold `pm_work_items.view`. It says
+  what leaves the workspace, offers Google and Outlook where the server does,
+  and holds Disconnect behind the undo toast; "Resync" and "Recreate" are sent
+  at once. A connect comes back to it with an outcome from a closed list
+  (`?calendar=`).
+- **The workspace's switch** is `/admin/pm/calendar-sync`: how many calendars are
+  connected, never whose. The page opens with `pm_admin.view`; the switch is
+  read and changed under `pm_integrations.manage`. Closed, both the page and its
+  card on the settings overview stay and say it is not available, as Islestone's do.
+- **Microsoft 365** has no buttons here: the page says whether Platform's consent
+  is given and links to Admin, Integrations for whoever may open it.
+
+As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
+three parts: a, this; b, the workload read and the ways to rebalance on the
+server; c, the browser):
+- **Capacity**: a workspace default (`TenantWorkloadSettings`, 40 hours until one
+  is saved) and a member's hours a week from a Monday until their next row
+  (`MemberCapacity`), on the workspace's calendar or a named team's (Islestone's
+  decisions 284 and 285). A change whose Monday has not come may be removed; one
+  in effect is history (409 `CAPACITY_IN_EFFECT`). `pm_workload.manage` writes,
+  `.view` reads.
+- **Time off** (`TimeOff`): one row a person and date, hours or the whole day,
+  written in one all-or-nothing batch under the person's lock, each replaced date
+  naming the version read. The person records their own (`pm_workload.time_off`,
+  Viewers included); whoever holds `.manage` records anyone's, and the person
+  hears of it. Nobody approves it (decision 288). A signed-in person only.
+- **The type is held apart** (Vacation, Sick or Other; decision 287): "Sick" is
+  health data. Everybody with `pm_workload.view` sees the dates and hours; the
+  type is read only for the person and for `.manage`, and the key is absent for
+  everybody else. It is encrypted, padded first so that no ciphertext tells one
+  from another by its length, CHECKed to a ciphertext's shape, and never in an
+  audit entry, a log line or a bell. The column is `offType`: the encryption
+  manifest works by field name, and `type` is a lookup column elsewhere.
+- **The bell** `PM_TIME_OFF_CHANGED_BY_OTHER` names who and the dates, and is
+  never emailed: the preferences page offers no email for it, and a CHECK holds
+  that (`PmNotificationPreference_in_app_only_types`).
+- **People** are the active members whose role in the module sees its projects,
+  where Islestone says "not a Guest". Removing a member deletes their capacity
+  and time off with the membership, by the keys.
+- Differences from Islestone: an unchanged default writes nothing; the first
+  write of the default takes an advisory lock; two first writes of one Monday
+  answer the later with 409 `VERSION_CONFLICT` rather than an error.
+- **Platform's own record of absence** is `Employee.status = LEAVE`, synced from
+  an HR system, with no dates. It is neither read nor joined here. No other
+  module records time off.
+
+As built (A21b, the workload read and the ways to rebalance on the server;
+Islestone's 3.5b and 3.5c):
+- **`GET pm/workload`**: each person's capacity, counted hours and hours over by
+  week, 12 weeks by default and 26 at most, from the current week on. Counted
+  work is live, open and estimated in an hours team's unarchived project
+  (decision 292); what is left of it is its estimate less the time recorded, for
+  a reader of time (295), spread over its working days. What cannot be placed is
+  named beside the hours: no dates, not estimated, points, later. Unassigned work
+  is its own row. Filters narrow the people, never their figures. It refuses
+  above 500 people or 20,000 items rather than cut.
+- **`GET pm/workload/cell`**: what fills one person's week, most hours first, and
+  for a week over capacity the ways to rebalance it (decision 299): who already
+  on the item's project has room, and the earliest later dates that fit. Computed
+  for a signed-in person who may assign or change dates, never for a key, a job
+  or an agent. It writes nothing: an option is carried out by the ordinary assign
+  and date writes, which audit it. No time-off type is in either answer.
+- **The plan checks**: Islestone's four, on its seed's volumes (`scripts/pm-seed-scale/workload.ts`).
+  The time on the counted items passes its ids as a sub-select's array, and its
+  budget is larger than Islestone's: Postgres 16 descends the index once an id.
+- The property tests draw from fixed seeds (`pm-seeded-random.ts`): this
+  repository does not declare Islestone's `fast-check`.
+
+As built (A21c, the Workload page, its settings and My Work's line; A21 is
+complete):
+- **Workload** (`/pm/workload`, `pm_workload.view`, a guest gets a 404): the
+  person's own capacity and time off, a month of dates each opened to change or
+  to add from, then everyone's weeks as a grid worked by the arrow keys. A cell
+  says its hours, how far over and the time off in words; colour only repeats
+  it. Twelve weeks at a time, never before the current one. The filters are the
+  address's, and the first read is the filtered one.
+- **A week** opens in a sheet: its items and why each is there, for a reader of
+  work items, each opening its own sheet. "Assign to …" opens the assign picker
+  with the person chosen, "Move dates to …" the timeline's "Change dates" with
+  the dates found (`ChangeDatesFromProject`, as the calendar opens it). Nothing
+  is written before the person confirms there.
+- **Settings → Workload** (`/admin/pm/workload`): the default hours, each
+  member's capacity from a Monday with the next change removable, and any
+  member's time off with its types.
+- **My Work** says the person's load this week and next in one line, hidden
+  while no counted work is theirs; it opens Workload on them.
+- **A time-off type is shown only where the server sent it** (decision 287), and
+  no page writes one to a log, an address or a title.
+- **Every work-item write reads the mounted workload reads again**
+  (`registerWorkload` in `work-item-cache.ts`), a burst of writes once.
+- **The calendar of time off shows the holidays** of the person's working calendar,
+  which Islestone counts and does not show; a week whose time off takes no hours
+  (a holiday, a weekend) does not say "Time off 0h".
+- **What differs from Islestone**: a read for another person, week or range never
+  shows the last one's answer meanwhile, because the acts under it name whom and
+  what they change; the time-off calendar reads all six weeks it draws, where
+  Islestone calls the next month's days free; a date or a change removed leaves
+  the page at once and comes back undone; hours are written and read in the
+  reader's language; an archived project is not a filter. The entry stands after
+  Analytics; Islestone has it before.
+- **Not live**, as in Islestone (its decision 429): when somebody else changes an
+  item the grid reads again on focus.
+- **Tests**: `tests/rendered/pm-workload.test.tsx` (axe, Bulgarian),
+  `tests/unit/pm/workload/workload-model.test.ts`, and the page's context in
+  `tests/integration/pm-workload-read.test.ts`.
+
+As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
+3.6b, in three parts: a, this; b, time waiting on the server; c, the page):
+- **The reads** (`GET /pm/analytics/counts`, `/throughput`, `/durations` and
+  `/flow`, each behind `pm_analytics.view`; Islestone's decisions 310 to 316,
+  330 and 331): open and started items now with the items completed and created
+  in the window; completions per day or week; cycle time, lead time and
+  the age of started items; and cumulative flow, with the burn-up of any scope.
+  Computed on every read from `WorkItemTransition`, stored, cached and audited
+  nowhere. No measure is grouped by a person.
+- **What counts**: a completion is an entry into a completed state with no later
+  row back out of it. Status filters are set aside and named in the answer
+  (`setAside`); project, team, initiative, cycle and milestone are judged on
+  each row as recorded; every other filter, inflect's own `ids` included, on
+  the item's values now. An item counts only while its recorded project is
+  visible to the reader.
+- **Bounds**: 366 days (400 `ANALYTICS_RANGE`), 50,000 completions, 20,000
+  items in a flow and 50,000 items under a filter (422 `ANALYTICS_TOO_LARGE`
+  with the count), never a cut answer.
+- **No migration**: A6a brought the record with `fromStateCategory`,
+  `waitingOnUserId` and the two partial indexes.
+- **A cycle's burn-up** is the same sweep now (`domain/pm/analytics/flow.ts`),
+  its days cut in the zone of its team's working calendar (decision 316), no
+  longer in `NOTIFICATIONS_TZ` whatever the team's calendar says.
+- **Plan checks**: Islestone's six entries and budgets. Islestone's covering
+  index (`WorkItem_tenantId_id_covering`) came with the 100,000-item run (below).
+- **Left out**: arrivals and the importer's rows (A39), and the reads only
+  forecasting asks (A23).
+
+As built (A22b, time waiting on the server; Islestone's 3.6b):
+- **The read** (`GET /pm/analytics/waiting`, `pm_analytics.view`; its decisions
+  76, 317, 329, 332 and 335 to 337): how long work waited on each person in the
+  window, from the record's runs of one name in waiting on and from the review
+  rows (a reviewer waits from the step's opening to their response, their
+  withdrawal or the step's end), in working time on the item's own calendar.
+- **Who sees what**: every person their own row; everyone's rows and the totals
+  only with `pm_analytics.people`, absent otherwise. A removed member's waits
+  are one anonymous row. An API key, an agent or a job gets the window alone,
+  and nothing is read for it. Nothing is audited.
+- **The share** counts Unstarted and Started time, never Backlog (its decision
+  336), and an instant two people were waited on once.
+- **Bounds**: 20,000 items and 50,000 reviewers asked, over which the read is a
+  422 with the count.
+- **Migration** `20270108100000_pm_review_step_ended_index`: one index on the
+  review steps' end.
+- Rows recorded before A10a brought waiting on hold NULL and count as waiting on
+  nobody, as Islestone's do.
+
+As built (A22c, the Analytics page; A22 is complete):
+- **The page** (`/pm/analytics`, `pm_analytics.view`, after Roadmap in the
+  rail) is Islestone's fixed page of 3.6a and 3.6b. The dashboards a person
+  arranges, which replaced it there, and forecasting are A23.
+- **What it says**: the counts, then throughput, cycle time with the age of
+  started items, lead time, cumulative flow, the burn-up of any scope and time
+  waiting, over 4, 8, 12 (the default, kept per browser), 26 or 52 weeks ending
+  today in the workspace calendar's zone. Every figure names what it counts,
+  and a chart over its bound says the count while the others draw. Each chart
+  has its table, always in the document.
+- **Filters** are the list's. State and due date are not offered, and one in an
+  old link is dropped.
+- **Time waiting** draws a bar a person when the server gives everyone's rows;
+  otherwise the reader's own row, and the page says so. Names stand in the
+  server's order, longest wait first, as in Islestone.
+- **Loading**: one file behind `next/dynamic`, one read a chart. The burn-up is
+  the cycle page's chart, and counting items it shares the flow's read.
+- **The shared `TimeSeriesChart`** takes an `ariaLabel`: its svg was an image
+  with no name, which axe refuses once a chart draws. The cycle page's burn-up
+  gives one too.
+
+As built (the plan checks at 100,000 work items; `npm run seed:pm-scale --
+--shape 100k`, first run 2026-12-22):
+- **The seed has Islestone's shape now**: two workspaces of the same size, ten
+  projects of 1,000 items at 10k, one of 20,000 beside nineteen of about 4,210
+  at 100k, five teams there, 26 cycles a team, seven items in ten described
+  (encrypted), and ids as long as the application's. It had given one workspace
+  ten elevenths of every table and one project half the items, so a read of one
+  workspace was rightly a read of the whole table. Eleven checks failed at
+  100,000 items on that seed and one at 10,000.
+- **The checks read what Islestone's read** (one cycle, one milestone, a label
+  alone, the timeline's full context), on statistics taken from every row.
+- **One index**: `WorkItem_tenantId_id_covering` (migration `20270111100000`;
+  Islestone's decision 499), for a filter on an item's current values. It is a
+  covering index, which Prisma cannot declare, so the drift check's residue
+  names it. With the same columns as keys instead, the workload reads took it
+  and read four times as much.
+- **Budgets that are not Islestone's** (300 and 290, 5,100 and 51,000): the
+  references (420 and 450) and the time on counted items (15,000 and 88,000).
+  Postgres 16 walks the index once for every id of a list; Islestone runs 17.
+
+As built (A23a, the forecast on the server; A23 is Islestone's 3.6c and 3.6d in
+four parts: a, this; b, dashboards on the server; c, the forecast in the pages;
+d, the dashboards page):
+- **The read** (`GET /pm/analytics/forecast`, `pm_analytics.view`; its decisions
+  318 to 325, 329, 331 and 557): the dates by which the open items of any scope
+  are likely to be done, at 50, 85 and 95 %, and the chance by the scope's due
+  date, from 10,000 trials over the completions a working day of the last 12
+  weeks (4, 8 and 26 can be asked). It never gives one promised date. It says
+  its method, its window and sample, what it is based on (the scope's projects,
+  the team or the workspace), its seed, and how the same forecast held over the
+  last 52 weeks. The same data on the same day gives the same bytes.
+- **It refuses with a 200 and the counts**: nothing remaining, a share of 0,
+  fewer than 20 completions or 20 working days, or a 50 % date over two years
+  away. Under 50 completions it gives the dates with a caution.
+- **Bounds**: 50,000 completions in the history (422 `ANALYTICS_TOO_LARGE`);
+  above 20,000 in the record's 64 weeks the record is not shown.
+- **Nothing is stored or audited**, and there is no migration.
+- **Calibration**: `tests/pm-perf/forecast-calibration.test.ts` replays every
+  project of the 10k seed and holds the 85 % date at 80 to 90 %. The scale
+  seed's weeks now begin on a Monday: counted from the day the seed ran, its
+  quiet days moved with the weekday and the rate with them, 79 % on a Tuesday to
+  91 % on a Friday; on whole weeks it is 86 to 87 % every day. Islestone's seed
+  counts from the day it runs too.
+- **Plan checks**: Islestone's three entries and budgets, and its count of at
+  most 8 statements (9 for a cycle). The record's read takes each item's rows
+  by the index (`OFFSET 0`): on this seed the planner read the whole table.
+- Differences from Islestone: a milestone whose project the reader cannot see
+  gives no due date; the generator is `seededRng`'s, which Islestone's copied.
+- **Left out**: the calibration script and its published table, arrivals and the
+  importer's rows (A39), and the pages (A23c).
+
+As built (A23b, dashboards on the server; Islestone's 3.6d):
+- **A dashboard** is a page of up to 24 widgets, personal (its creator's, a
+  404 for anybody else) or shared (every reader of analytics); a person keeps at
+  most 50 (its decisions 326 to 329). Every holder of `pm_analytics.view` keeps
+  personal ones, Viewers included; `pm_analytics.share` makes and keeps shared
+  ones. Only its creator changes one; a module Admin may delete another person's
+  shared one (`DASHBOARD_MODERATED`). The default is a composition in code.
+- **A widget** is one of the Analytics page's charts or the forecast, with a copy
+  of the list's filters and a relative window, parsed on every write and read. It
+  stores no figure: each viewer's own read fills it, so a shared dashboard can
+  show different figures to different people.
+- **A layout write** replaces the whole list on the version read (428 without
+  it, 409 `VERSION_CONFLICT` with the server's dashboard).
+- **Migration** `20270112100000_pm_dashboards`: `Dashboard` and `DashboardWidget`.
+- **Removing a member** deletes their personal dashboards in the removal's
+  transaction; their shared ones stay, by a former member.
+- The audit names counts and types, never a filter's values.
+- **Platform's organization dashboards** (`OrgDashboardWidget`) show compliance
+  figures over many workspaces; the module keeps its own tables beside them.
+
+As built (A23c, the forecast in the pages; Islestone's 3.6c in the browser):
+- **Where** (its decision 324): a Forecast section on a cycle's page until it is
+  completed, a goal's and an initiative's until archived, and in one line on a
+  milestone's and a project's until the project is archived; and a Forecast
+  button beside the list's views, for its current filters. Each page asks
+  `mayViewAnalytics` on the server.
+- **What it says**: the 50, 85 and 95 % likely dates together, never one date and
+  never "confidence"; the chance by the due date; what it is based on and what
+  it assumes; the caution under 50 completions; or the refusal's sentence with
+  its counts and no date. The filters it sets aside are named.
+- **Details** opens a sheet: the history, share and basis to change, each a new
+  read; the distribution and the "Chance finished by" curve, each with its
+  table; the method, the seed and how forecasts held here before.
+- **Loading**: the section, the sheet and the charts are files of their own
+  behind `next/dynamic`, so no page's first load grows by them.
+- The two charts are Islestone's, made from this repository's currency charts
+  (`ale-histogram.tsx`, `loss-exceedance-curve.tsx`), on the shared tokens. The
+  curve's marks are named on rows of their own: in Islestone names of dates a
+  few days apart write over each other.
+- **Place**: the one-line section stands above the filters; Islestone puts it
+  below them, where this repository's list page has no slot.
+
+As built (A23d, the dashboards page; A23 is complete):
+- **The Analytics page** (`/pm/analytics`) is now the default dashboard, or the
+  last dashboard the reader opened in this browser while they can still see it.
+  A saved one is `/pm/analytics/dashboards/<id>`. As in Islestone, this replaces
+  A22c's fixed page: its page-wide filters and window switch are gone, and each
+  widget carries its own scope and window. Its charts and its time-zone line
+  stay.
+- **View**: the dashboards menu, "Customise" (a personal copy of the default),
+  "Duplicate" of any dashboard one can see, and "New dashboard".
+- **Edit** follows the server's `viewer.change`: drag and resize, add a widget,
+  its settings, its removal through the undo toast, rename and share, delete.
+  Each change sends the whole list on the version read; a conflict shows the
+  server's layout and says so.
+- **A widget's scope** is set with the list's own filter toolbar, without state,
+  due date and custom fields; "Start from a view" copies a saved view's filters
+  once. Its window is weeks to today or a team's current cycle.
+- **Reused**: this repository's `DashboardGrid` (its organization dashboards'),
+  the module's charts, `ForecastPanel` and saved views. The grid with its charts
+  and the picker load on their own.
+- Differences from Islestone: an answer to an earlier write never brings back a
+  widget being removed; a refused widget is taken off the page; a burn-up whose
+  teams stopped sharing its unit counts items and says so; charts keep a height
+  on a phone, where the grid is a stack.
+- **As in Islestone**: a widget stored in a form this version cannot read shows a
+  sentence, and the next layout change leaves it out.
+
+As built (A31a, files on the server: the model, the upload, the check; A31 is
+Islestone's 4.4a and 4.4b in three parts: a, this; b, attachments on items and
+comments as people read, download, preview and remove them; c, the browser):
+- **Off everywhere** until the deployment sets `PM_FILES=1`. Closed, every file
+  route is a 404 and no file job reads anything. Islestone opens files as soon as
+  a store is configured; here Platform's store always is, while the check also
+  needs a staging directory that `app` and `worker` share. A production process
+  with the switch and no `PM_FILE_UPLOAD_STAGING_PATH`, `CLAMAV_HOST` or store
+  does not start.
+- **What is Platform's**: the store and its credentials (`src/lib/storage`, local
+  or S3; an object is read and deleted by the provider that wrote it), the
+  scanner's client (`av-scan.ts`, which now takes a time limit and no longer
+  waits for ever on a daemon that hangs up), the `clamav` service (pinned by
+  digest at 1.4.7, decision 826), encryption, the job runner and the workspace
+  purge. **What is the module's**: `StoredFile`, `Attachment`, `FileUpload`, the
+  workspace's counter, its limits and its removal queue (schema `pm`), and the
+  rules below. `FileRecord` and the evidence routes are not used.
+- **An upload** is tus (`@tus/server`, chunks that resume) into the staging
+  directory. The route reads the size and the name, asks the item's own key
+  (`pm_work_items.edit`, or `.comment` for a comment's file), reserves the bytes
+  on the workspace's counter under its lock, and only then hands the request to
+  tus under the row's id. 100 MB a file and 10 GB a workspace unless the
+  deployment says otherwise (`PM_FILE_MAX_BYTES`, `PM_FILE_WORKSPACE_MAX_BYTES`)
+  or an administrator sets less; 200 files an item, 20 a comment, 60 starts an
+  hour and 600 chunks a minute a person. Anyone else's upload is a 404.
+- **The check** (`pm-file-check`) reads the type from the bytes, never from the
+  browser or the name; refuses programs, installers and scripts (decision 454);
+  scans; and writes the object under `pm-files/` when clean, under `pm-held/`
+  when malware was found or the scanner could not look inside. No answer is
+  asked again after 1, 5, 30, 120 and 360 minutes, then held. A file is never
+  called clean without a scan, whatever `AV_SCAN_MODE` says.
+- **Every byte has an end.** `pm-file-sweep` (each quarter of an hour, through
+  Platform's dispatch) queues checks nobody took, ends uploads older than a day
+  and deletes the objects of deleted files, which a trigger queued.
+  `pm-attachment-purge` (nightly) deletes attachments removed, and held files
+  nobody allowed, 30 days before. Platform's purge of a deleted workspace runs
+  the module's new hook (`tenant-purge-hooks.ts`): its staged chunks and its
+  objects go too, and an object the store refuses is tried again by the next run.
+- **Before a deployment sets the switch**: apply `deploy/docker-compose.prod.yml`
+  (the pinned scanner, `PM_FILE_UPLOAD_STAGING_PATH` on `app` and `worker`, on
+  the volume both mount). Two files at the 100 MB ceiling add about 200 MB to a
+  worker whose measured peak is 452 MB of its 768.
+- **The audit** holds ids, byte counts and the scanner's signature, never a
+  file's name, type, hash or key. Names are encrypted at rest.
+- Differences from Islestone: a refused upload's row, which holds a name, ends
+  after a day (theirs stays); the caps are read under the counter's lock, so two
+  starts never both take the last place; a check reads its file into memory once
+  (theirs streams it three times), at most two at once a worker; a check that
+  cannot be queued at the finish is left to the sweep (theirs fails the upload);
+  a resume probe (`HEAD`) has no budget of its own, because Platform's wrapper
+  limits writes only.
+- **Not in A31**: files on pages and canvases, an image in a page, "Allow this
+  file" and the re-check (A32; the allowance's columns are in the table); the
+  files of an intake email (Islestone's 4.4d, no row in this map); a check
+  result's evidence (A33).
+
+As built (A31b, attachments on the server: read, download, preview, remove, and
+what follows a check; Islestone's 4.4b without its browser):
+- **Who reads a file** is who reads what it is attached to: an item in a project
+  the reader does not see, or a comment that is gone, makes its file a 404.
+  Attaching to and removing from an item is its editors'; a comment's files are
+  its author's, never while it is the item's marked answer, and go with it when
+  it is deleted. A removal is soft; A31a's purge deletes it after 30 days.
+- **A comment takes the files its author sent while writing it** (`uploadIds`, at
+  most 20), in the transaction that writes it: all of them, or a 400
+  `UPLOADS_NOT_READY` and no comment. It locks the workspace's counter before
+  the uploads, as a check's promotion does, so a file whose check ends at the
+  same moment is audited once.
+- **A download** is audited (`FILE_DOWNLOADED`, ids only) and answered with a
+  redirect to a link of five minutes: the store's signed one, or for the local
+  store `…/content` with a token bound to the workspace, the file and the
+  person. Every key passes `assertPmFileKey`. A file still being checked is a
+  409, a held one a 403, to every role (`assertServable`, one seam, held by a
+  guard).
+- **A preview** is streamed through the app in a sandbox, so the page's policy
+  names no store: a PDF as it is, an image only as the copy the
+  `pm-file-thumbnail` job made (`sharp`, in the worker: WebP at 480 pixels and
+  the original's format at 2,560, turned upright, its metadata dropped). Every
+  other type is only downloaded.
+- **Bells**: an item's watchers hear "new attachment" once per uploader, item and
+  hour, never the uploader. A held file rings its uploader, or the module's
+  Owners once that person left, in the bell alone; the two types left the
+  guard's waiting list and joined the preferences. Never a file's name.
+- **Lists** count an item's own files in one grouped read after the page
+  (`attachmentCount`, Islestone's decision 517); nothing is read or answered
+  while `PM_FILES` is closed. Open items follow each other's files through
+  A28's `attachments` notices.
+- **A member who leaves** keeps nothing of theirs from being read: their files
+  stay, uploaded by a former member.
+- **Changed in the platform**: `contentDispositionHeaderWithLetters` and the S3
+  provider's `downloadFilenameLetters` keep a Bulgarian file name in a
+  download (RFC 5987); every other caller's header is as it was.
+- Differences from Islestone: a comment's file rings the watchers nothing of its
+  own, because the comment's bell already did and a comment never sent should
+  not ring; a held file of a deleted item rings nobody; the bells are gathered
+  in the check's own transaction, so they cannot be lost between it and the job.
+- **Not here yet**: file names in search (Islestone's own part of its 4.4b, its
+  decision 452: `AttachmentSearchVector`, `search_attachment_names` and
+  `GET /search/files`; A11 left it to the files).
+
+As built (A31c, files in the browser, in English and Bulgarian; Islestone's 4.4a
+settings page and 4.4b's components):
+- **Attachments** stands on an item's Overview, on the page and in the sheet:
+  each file with its size, who attached it, and its state. A file being checked
+  says so and is read again every three seconds until it is not; a held one is
+  named, with the reason, and offers nothing but its removal. "Attach files", a
+  drop and a paste are offered only where the server's answer says so
+  (`viewer`), "Remove" where it says so of the file, through the undo toast.
+- **A comment** takes files while it is written, by the same three ways, and is
+  posted once each has finished; its files stand under it.
+- **Uploads** are Uppy's headless core and tus plugin, loaded the first time a
+  person chooses a file. A row shows the progress and "Stop"; a refusal shows
+  the server's own sentence, in the reader's language. Leaving the tab or
+  closing the sheet stops what is still on its way, as in Islestone.
+- **A preview** opens in a dialog: an image's stripped copy, or a PDF's first
+  five pages drawn by pdf.js, whose worker is a committed copy served from this
+  app (`public/vendor/pdfjs/`, `npm run pdfjs:vendor`, held to the package by a
+  guard). Anything that fails offers the download.
+- **The list and My Work** show a paperclip and the count beside a title.
+- **Settings, Files** (`/admin/pm/files`): the storage used, the two limits in
+  megabytes and the switch; changed with `pm_admin.manage`.
+- **Closed** (`PM_FILES`, the default), no view asks for a file or shows where one
+  would be (`WorkItemAffordances.files`), and the settings page says so.
+- Differences from Islestone: a paste attaches files (theirs takes a choice and a
+  drop), unless the clipboard also holds text; the server's sentence is shown
+  where theirs keeps its own copies; a comment's removal and its list share the
+  comments' one read; the worker is committed, as Swagger UI's and tldraw's files
+  are, where theirs is copied before each build; no switch for the files of
+  intake email, which nothing here reads.
+
+As built (A32a, the files of pages, canvases and their comments on the server:
+the first part of Islestone's 4.4c):
+- **One place each.** An attachment and an upload name an item or a page, one of
+  the two (CHECK); a comment's file names its comment's own item or page, which a
+  composite key holds. A canvas is a page. `AttachmentParent` gains `PAGE`.
+- **Routes of the page's own** (`/pm/pages/:pageId/uploads`, `/attachments`,
+  `/files/:id`, `/files/:id/content`, `/comments/:commentId/attachments/:id`), so
+  each carries a `pm_pages` key: `.view` reads, `.edit` attaches and removes,
+  `.comment` attaches while writing. An item's routes never reach a page's file
+  or upload, nor one page's another's: the same 404. In an archived project
+  nothing is attached or removed, and the files are still read.
+- **One of each rule**: the upload, the check, the caps (200 a page, 20 a
+  comment), `assertServable`, the download's audit and its link are A31's
+  functions, which now take the place (`FilePlace`) and who reads it
+  (`FileReadScope`).
+- **A comment's files** come in `uploadIds`, all or none, and are its author's
+  to remove; they go with the comment, and with the replies a deleted
+  conversation takes.
+- **A held file's bell** says "to a page", names neither the page nor the file,
+  and links to the page. An open page hears of its files through the live
+  `page` notice (`op: attachments`). A purged page's files go by cascade, and
+  the nightly attachment purge deletes their bytes.
+- Left for the parts after it: the browser (A32c), images inside a page's text
+  and on a canvas (Islestone's `placement`), and the search of file names.
+
+As built (A32b, "Allow this file" and the re-check on the server; Islestone's
+4.4c, its owner decisions 462, 463 and 520), for a file on an item, a page or a
+comment on either:
+- **Allow** (`POST …/files/:id/allow`, `pm_admin.allow_files`, the module's
+  Owner alone, a person) takes a reason of 10 to 500 characters, kept encrypted.
+  `FILE_ALLOWED` is audited first, with the reason's length and not its words;
+  then the bytes move from `pm-held/` to `pm-files/` and the allowance is written
+  once. An allowed file is downloaded and never previewed, held again or removed
+  for having been held. Nobody is notified; an open page or item hears of it.
+- **Re-check** (`POST …/files/:id/recheck`, whoever sees the file, a person)
+  answers 202 and queues `pm-file-recheck`, one a file and hour. The job runs as
+  that person, re-resolved, and hands the held bytes to the scanner alone, once
+  their size and hash are the ones that were checked. Clean makes the file
+  available and tells the item's watchers; malware in an unchecked file makes it
+  quarantined; anything else leaves it. Only clean writes `checkedAt`, so asking
+  never postpones a held file's removal.
+- **The trigger** `pm.stored_file_write_once` admits those changes and no other
+  (migration `20270125110000_pm_file_recheck`).
+- **The nightly purge** finds the held files nobody allowed in time by a partial
+  index, `StoredFile_held_idx` (the same migration). An enum's comparison is not
+  leakproof, so under row-level security no index is searched on `check`: without
+  it the read walked every stored file of the workspace.
+- An attachment's answer says `allowable` and `recheckable`, asked on the server.
+
+As built (A32c, those files in the browser, in English and Bulgarian;
+Islestone's 4.4c components):
+- **Attachments** stands on a page and on a canvas between its subpages and its
+  comments: the item's own list, previews, choice, drop and paste over the
+  page's addresses, which the list and the preview read from one context
+  (`file-paths.tsx`). A comment on either takes files while it is written, waits
+  for them, and shows them under it. Closed (`PM_FILES`), the page says nothing
+  of files (`PageDetail.files`) and asks for none.
+- **A held file's row** offers "Check again" and "Allow this file" where the
+  server's answer does, on an item, a page and a comment alike; the second asks
+  for the reason in a dialog. Both load on demand. An allowed file says that an
+  owner allowed it without a clean check, and offers only its download.
+- Differences from Islestone: the dialog says the reason is kept with the file,
+  where theirs says the audit trail, because here the trail holds its length
+  alone; a page takes a paste, as an item does.
+- Not here yet: images inside a page's text and on a canvas; the filed PDF of a
+  completed record; the search of file names.
+
+As built (A32d, evidence of a check result, on the server: the evidence half of
+Islestone's 4.5b):
+- **An attachment's fourth parent** is a check result (`CHECK_RESULT`), at most 20
+  files each. Whoever records results attaches and removes them, a person only;
+  whoever reads the record reads them. The upload, the check, the gate on a
+  file's bytes and the two acts on a held file are the items' own, at the
+  record's addresses.
+- **Frozen with its result.** A trigger, `pm.check_result_attachment_frozen`,
+  refuses to add, remove or restore evidence once the record is no longer
+  Started, the section is signed or a move removed the result; the usecase asks
+  first, under the record's lock.
+- **A Pass or a Fail that asks for evidence** needs a file the check let through:
+  none, one still being checked and one held are each a gap, so the section
+  cannot be signed nor the record completed. The hashes of the available files
+  are in the record's content hash.
+- **A held file's bell** names the record ("a file on a checklist record") and
+  opens it.
+- Differences from Islestone: an API key or an agent attaches nothing; a check
+  without a result answers `RESULT_REQUIRED`; the file check that settles the last
+  gap asks nobody to sign, because the sign-off's bells are not written yet.
+
+As built (A32e, that evidence in the browser, in English and Bulgarian):
+- **On a check's card**, below the remark: open where the check asks for evidence
+  and has none, otherwise behind a button that counts the files, so a long
+  record reads no other check's. It is the item's own list and uploads over the
+  record's addresses, a held file's two acts included.
+- **"Evidence needed"** is offered on every check where the deployment attaches
+  files. Closed (`PM_FILES`), the record says nothing of files
+  (`ChecklistRecordData.files`), and the editor offers the rule only to turn it
+  off.
+- Difference from Islestone: the picker does not ask for the camera, so a phone
+  offers its camera and its files both.
+
+As built (A33a, checklists and their versions on the server: Islestone's
+sub-phase 4.5a without its pages):
+- **Four tables, the module's own** (`Checklist`, `ChecklistVersion`,
+  `ChecklistSection`, `ChecklistCheck`). The Platform's `AuditChecklistItem` is
+  another thing and is never read.
+- **A version never changes.** A save writes a whole new version, naming the one
+  it was based on (`If-Match`); a save that changes nothing writes none. A
+  trigger refuses every other write of a version, the key rotations' re-wrap and
+  the purge of a deleted workspace apart, and no version is empty at commit.
+- **Who**: `pm_checklists.view` reads, `.manage` changes a project's checklists,
+  and the workspace's also ask `pm_admin.manage`. An archived checklist and an
+  archived project are read-only.
+- **A project template** carries the project's live checklists by value, without
+  signers, at most 20 (Islestone's rule 13).
+- The description and guidance are encrypted; names and titles are not, as
+  theirs. The audit names ids, numbers and hashes.
+- **An encrypted column needs a name no other model uses.** The encryption layer
+  seals a manifest name on every model, so the columns are `guidanceText` and
+  `cancelReasonText` (A33b): the bare `cancelReason` is a code of `CrmBooking`,
+  whose CHECK refuses anything else. A guard holds the list
+  (`tests/guardrails/encrypted-names-shared-with-another-model.test.ts`).
+
+As built (A33b, checklist records, results and sign-offs on the server:
+Islestone's sub-phase 4.5b without its pages):
+- **Three tables** (`ChecklistRecord`, `CheckResult`, `ChecklistSignOff`). A
+  record runs one version of a checklist, in one project, against a work item or
+  none. `pm_checklists.record` starts one and records in it; the starter, or a
+  holder of `pm_admin.manage`, names signers, moves and cancels it.
+- **Section by section.** A section that asks for a sign-off closes the ones
+  after it until its named signer signs, once every check in it is answered. A
+  result, a sign-off, a completion, a move and a cancel are a person's own act
+  (`assertActingAsPerson`): never an API key's, an agent's or a job's.
+- **A failed check** that needs a work item opens one in the same transaction, or
+  links an open one of the project.
+- **What is signed or completed never changes.** Triggers refuse a write of a
+  signed section's result, a signed sign-off and a completed or cancelled record,
+  for any writer; the key rotations' re-wrap and the purge of a deleted workspace
+  pass. Zero is never complete, in the usecase and in the database.
+- **The move onto a newer version** carries results by the check's key, keeps the
+  ones the version dropped, and withdraws the sign-offs whose section changed,
+  which the caller must first agree to.
+- **A removed member** leaves the sign-offs they had not signed.
+- **Evidence** joined with A32d, above: the files of a result, by state, with their
+  content hashes for the record's own hash.
+- **Two notification types come first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
+  `PM_CHECKLIST_RECORD_COMPLETED`): this release only teaches the readers, and
+  the bells and emails are written a release later (decisions 812 and 842).
+- **The scale seed** holds Islestone's volumes of records
+  (`scripts/pm-seed-scale/checklists.ts`), without files, and three reads are
+  plan-checked at its 10k budgets.
+
+As built (A33c, the checklists' pages: Islestone's sub-phases 4.5a and 4.5b in
+the browser):
+- **Checklists** in the rail (`pm_checklists.view`): the checklists, with an
+  editor that saves each change as the next version, and their records. A
+  project's page links to its own of both.
+- **A record's page is a phone's first**: one column, results as large buttons,
+  saved as they are chosen; what is still missing links to its check. A result
+  that did not reach the server is kept in memory and sent again, never in the
+  browser's storage; one that met a newer result is shown beside it.
+- **On a work item**: the records run against it, and the check it was opened
+  from. The settings' project templates count their checklists.
+- **One control waits**: the recipient list is kept as it is and not offered until
+  the completed record's email. ("Evidence needed" came with A32e, above.)
+
+As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
+- **"Download the PDF" on a completed record** draws it with the Platform's PDF
+  kit (cover, header, footer, Noto Sans) in the reader's language: the content
+  hash in full, each section with its sign-off, each check with its result,
+  remark, recorder and work item, and what later versions removed. Stored text is
+  drawn as text, and a remark is never cut. A record that is not completed has
+  none.
+- **As its reader sees the record**: a work item they may not see is not named.
+  Each export is recorded with the content hash.
+- **What waits for a later part of A32**: Islestone files the PDF once, as an
+  attachment of the record, checks it like any file and emails it to the recipient
+  list. The job files what `renderChecklistRecordPdf` draws; the photos and files on
+  a result are drawn there below its remark.
+
+As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
+its owner decisions 399 to 417, 565 to 570 and 582 to 606):
+- **Pure modules, not reached by a page yet** (`src/lib/pm/electrical/`): the spec
+  (one table of 35 symbols, their typed fields with units and bounds and their
+  terminals, from which both validators are made), the array layout, the terminals'
+  places, the multi-line drawing's cores, the starter, the equipment library's
+  values and its CSV, the connectivity graph, the checks, the string table and the
+  bill of materials.
+- **Copied exactly**: every symbol, bound, formula, constant, limit, standard and
+  edition, and Islestone's own test vectors. Nothing engineering was changed. The
+  formulas come from secondary sources. Islestone's decision 608 records its
+  standards review (decision 570) as done, as its owner reported it on 2026-12-11;
+  it does not name the checks that joined that review by decisions 586 and 606, and
+  nobody read a formula against a standard's own text for this port.
+- **A check is never a verification**: "Within limits", "Warning" or "Not checked"
+  naming the value it lacks, computed from the drawing on every read and stored
+  nowhere. A signed design is a qualified designer's.
+- **One difference**: a table's CSV goes through the Platform's writer
+  (`src/lib/csv/format-csv.ts`), which quotes every cell; the text it guards against
+  formulas is the same.
+- **Tests.** `tests/unit/pm/electrical/`.
+
+As built (A34b, electrical design's setting and equipment library, on the server:
+Islestone's sub-phases 4.6a and 4.6b):
+- **Two tables** (`prisma/schema/pm-electrical.prisma`):
+  `TenantElectricalDesignSettings`, one row a workspace and off without one, and
+  `ElectricalEquipment`, a kind, a manufacturer, a model and the kind's values as one
+  JSON object. A symbol is never a row: it is in its canvas's document.
+- **The setting** is read under `pm_admin.view` and changed under `pm_admin.manage`,
+  audited with its value before and after. It decides what is offered, never what a
+  stored drawing keeps or shows (Islestone's decision 411).
+- **The library** is read by whoever reads pages and changed by an admin. Its names
+  are unique in their kind whatever the case, held by an index on their lower-case
+  forms; each value is checked against the spec's bounds on every write; a remark is
+  encrypted. A CSV of one kind is imported all or nothing. No audit entry holds a
+  name, a value or a remark. An entry is deleted for good: a drawing copies values and
+  keeps them.
+- **Nothing offers them yet**: the settings pages and the canvas follow.
+- **Tests.** `tests/integration/pm-electrical.test.ts`.
+
+As built (A34c, the equipment library's page: Islestone's sub-phase 4.6b):
+- **Settings, Equipment library** (`/admin/pm/electrical-equipment`, `pm_admin.view`):
+  the entries, one added, changed on the version it read or deleted through the undo
+  toast, and a CSV of one kind previewed by the parser the server uses and imported.
+  Only a person with `pm_admin.manage` is offered a change.
+  The form and the import, and the electrical spec with them, are loaded when one is
+  opened.
+- **The copy names no canvas yet.** Islestone's sentences about picking an entry in the
+  inspector, and "Update from library", join with the canvas kind; so does Settings,
+  Electrical design, whose switch would offer nothing today.
+- **Tests.** `tests/rendered/pm-electrical-equipment.test.tsx`.
+
+As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
+and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
+notices about rules; d, making and managing rules, their runs and their limits):
+- **An event is written in the transaction of the change it describes**, to the
+  module's own outbox (`pm."AutomationEvent"`, decision 811), in one statement at
+  the transaction's end, and handled after the commit. A change and its event
+  commit together or not at all. Islestone handed the event to its queue after
+  the commit, so one lost between the two was lost for good.
+- **Only where a rule listens**: one that is On and not on hold, the workspace's
+  or the event's own project's. A workspace without rules writes no row; its
+  write transactions carry the one statement that finds that out. The row is
+  deleted once it is handled (b), so the outbox is empty but for what is waiting.
+- **Thirty events** on work items, comments, review rounds, cycles, intake
+  requests and pages, and since A37d six on checklist records. The date
+  triggers' and recurring rules' four wait for A36; Islestone's source-control
+  names are reserved.
+  A payload holds ids, enum values, field names and counts, never a title, a text
+  or a value.
+- **Who recorded it** is stamped by the recorder, never given by the usecase: the
+  workspace, the actor and its kind, and the cascade when a rule made the change.
+- **An item's event is keyed by the version the transaction leaves it at**, read
+  under the row's own lock. Islestone added one to the version it had read, so
+  two people changing one item at the same moment could share a key, and the
+  second change would run no rule.
+- **More places than Islestone's**, so that a rule on a kind of change sees all of
+  them: the due dates set in bulk and by a drag on the timeline, an item leaving
+  a deleted cycle or milestone, and who it waits on as a review round opens and
+  ends (its map lists the last; its code left it out). Still silent, as there: a
+  member's removal and a label's deletion, which are one act on the workspace.
+- `tests/guards/pm-automation-events.test.ts` reads the audit entries and the
+  repository's versioned writes: a new kind of change to an item, a comment, a
+  page, a cycle or a request has to record its event or say why it has none.
+- No rule can be made before d, so until then no event is written.
+
+As built (A35b, the engine: `src/app-layer/usecases/pm/automation-*.ts`,
+`src/lib/pm/automation/`; Islestone's ADR 0019 and its decisions 612, 617 to 619,
+621 to 623, 626 and 628):
+- **Whom a rule acts as.** The workspace's system user, with its action's keys,
+  the two reads every action needs and what its conditions name, and no other
+  key. Nothing in an execution depends on whoever made the rule, so their
+  leaving or losing a role changes nothing. The same keys are to be asked of the
+  person who saves a rule (d), so a rule never lends its maker's keys. It is not
+  a person: it mentions nobody, and an estimate or an answer is not its to set.
+- **In the audit trail** the actor is the system user, `actorType` is `JOB` as
+  for every other job here, and each entry an execution causes, a refusal
+  included, says `via: automation` with the rule's and the execution's id.
+  Islestone had an actor type of its own; the Platform's list has none.
+- **Four actions**: create a work item, set a field, assign, add a comment, each
+  through the usecase a person would call, so field sets, the Done check,
+  versions, notices and bells apply and a refusal is recorded with the usecase's
+  own code. A rule makes one item for one source while the last is open.
+- **One event, one effect.** An execution is one row for a rule and an event,
+  written before it acts; handling an event again skips what has a row. An event
+  is deleted when its rules have been asked. One that fails ten times, or is
+  older than a day, is given up with a code: acting on it then would surprise
+  people. A refused action is not tried again (decision 623).
+- **Bounds.** Six deep through Next rules and through the events a rule's own
+  writes cause; the same rule on the same entity once in a cascade; 100 rules for
+  one event; by default 5,000 executions an hour for a workspace and 500 for a
+  rule; 15 minutes for one execution, or the rule's own time. Each stop is a row
+  with its code. Ten failures in a row put a rule on hold, and so do its project
+  archived and something it names being gone; a hold is audited.
+- **Jobs**: `pm-automation-event-dispatch` and `pm-automation-rule-chain-dispatch`
+  after the commit; `pm-automation-sweep` each quarter of an hour (Islestone's
+  watchdog ran every five minutes), which ends what never ended and queues what
+  the queue lost; `pm-automation-purge` nightly (executions 90 days). The sweep
+  is the first quarter-hour job behind no deployment switch (`ALWAYS`).
+- **Left out**: every usecase and route that makes, turns on, tries or reads a
+  rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36). The tables
+  hold what those need.
+
+As built (A35c, what automation tells people):
+- **"Notify"** is the fifth action: the rule's own words, 280 characters at most,
+  with `{key}`, `{title}` and `{state}`, to 50 people, 10 recipient lists and the
+  item's assignee, waited-on person, watchers and creator as they are then
+  (Islestone's decisions 79 and 624). Each person is told once an execution, and
+  only while they are an active member who may read what the event is about. An
+  Inbox row asks that again. It needs no key of its own.
+- **One type for the notice**, `PM_AUTOMATION_NOTICE`: the bell and the daily
+  digest by default, or an email at once (`PM_AUTOMATION_NOTICE` of the outbox).
+  Its title is fixed and its body is the words, then the rule's name, where
+  Islestone put the name in the title: the Platform's reader finds a bell's
+  language by its title. The words are the one bell text a person wrote; they are
+  encrypted in the rule and plain in the bell and the email, as in Islestone.
+- **Three bells to those who manage rules** (`pm_automations.manage`, 50 at most),
+  in the bell alone (CHECK): a rule put on hold and why; an hour's limit reached,
+  once an hour for a rule and for the workspace (`TenantAutomationUsage.limitBellAt`
+  is the claim); whoever made some rules left the workspace, naming three.
+- **A member's removal** gained a step after its commit: Platform's
+  `MemberRemovalHook.afterCommit`, which cannot undo the removal. A deactivation
+  tells nobody: the person is still a member.
+
+As built (A35d, rules as people make, try and read them; the server):
+- **Routes** under `/api/t/<slug>/pm`: `automation-rules` (list, make; one: read,
+  change, archive), its `dry-run` and `re-trigger`, `automation-executions` (list
+  by rule, status or cascade; one: read, cancel), `automation-settings` (the hourly
+  limits) and `automation-analytics` (7, 30 or 90 days). `pm_automations.view`
+  reads, `pm_automations.manage` writes, and a write is a signed-in person's.
+- **Every save checks the whole rule**, a change and a turning on like a first
+  save: the trigger and its filter's fields, conditions and actions that need an
+  item, the action's settings, the project, and the chain of Next and Otherwise
+  rules under the workspace's rule lock. Something gone since refuses the save.
+  A change that only stops a rule is not checked: Islestone checks it too, so a
+  rule whose follower was archived, or whose keys its manager lacks, could not be
+  turned off there.
+- **The saver's own keys.** Whoever saves a rule holds the keys its action will act
+  with and its conditions read by, or the save is a 403 `ACTION_KEY_MISSING` with
+  an `AUTHZ_DENIED` entry (Islestone answered 400). Turning on a rule somebody else
+  made asks the same.
+- **Versions**: a change and an archive name the version read (428 without, 409
+  with the rule as it is). Turning a rule on takes it off hold and starts its count
+  of failures again. The limits' version is 0 until somebody sets them.
+- **A run by hand** ("Run again", "Run now") is written by the person's request as
+  a PENDING execution that names them and holds the event, and
+  `pm-automation-execution-run` runs it; Islestone sent the event through its queue.
+  The request answers the execution's id. "Run again" is refused when the rule no
+  longer hears the event, where Islestone ran nothing and said nothing.
+- **A cancel** ends what has not ended. An execution cancelled before its job never
+  acts; a running action is not interrupted, and its result is not recorded.
+- **"Test"** writes nothing and reads the item as the person asking.
+- **A cycle's end** (`CYCLE_COMPLETED`) is refused as a project rule's trigger: the
+  event names no project, so such a rule would never run.
+- **Left out**: the pages (e). The triggers, actions and flow view of 5.1c and
+  5.1d are A36.
+
+As built (A35e, the Automations pages; Islestone's 5.1b):
+- **Three pages**, `/pm/automations` (the rules; one opens at `?rule=<id>`, where
+  c's bells lead), `/pm/automations/executions` (`?execution=<id>`) and
+  `/pm/automations/analytics`, each a 404 without `pm_automations.view`. The
+  server says what a page offers (`automationPageAffordances`: whether rules may be
+  made, and which of the keys a rule may need are held).
+- **The builder** edits a filter that is one AND group and keeps any other as it is
+  until "Replace it". It names every key the save will ask that the saver lacks:
+  the action's, the two reads and the conditions' (Islestone named the action's
+  alone). It does not offer a cycle's end on a project's rule. Six templates; none
+  creates anything until the rule is saved.
+- **Words, not codes**: a filter's condition, an action and a key read as sentences
+  with the records' names. Islestone showed a filter's field codes and ids.
+- **Archive** goes through the undo toast on the version read; the rule leaves the
+  list and its sheet closes at once.
+- **The log** is read again every 15 seconds (an execution sends no notice), and its
+  filters are named `ended` and `ofRule` in the address, so a link between the tabs
+  never reads one tab's filter as the other's.
+- **An item's Activity** names the rule that wrote in it ("Automation: <rule>"),
+  from the trail's own stamp: a link for a reader of rules, the name alone for
+  others, "a removed rule" once it is gone.
+- **"Notify" on a checklist's event** asks each recipient for `pm_checklists.view`,
+  and for `pm_work_items.view` too when the record is against an item, since the
+  notice names and opens it. Islestone asked for the checklists alone.
+- **Left out**: the flow view, date and recurring triggers, "Add review step" and
+  "Call webhook" (A36), and posting to chat channels (A38).
+
+As built (A37a, API keys with the module's scopes, limited to projects; A37 is
+Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
+requests; c, webhooks, which need A35's events):
+- **The key is Platform's** (`TenantApiKey`, `iflk_`, its page, create, list and
+  revoke). The module adds a row beside it, `ApiKeyProjectLimit` (schema `pm`):
+  the project ids of a limited key, 1 to 50, written with the key and never
+  changed. Islestone's flag and child table are one array here, because a row
+  whose projects are gone already says "limited, to nothing". A trigger refuses
+  another workspace's key or project.
+- **Scopes** (Islestone's decision 647, renamed): `pm:read`, `pm_work_items:read`,
+  `pm_work_items:write`, `pm_comments:write`, `pm_work_items:delete`. A closed list
+  in the module's contract, on its role layer (`ModuleKeyApi`). No wildcard, and
+  `*` carries none of them, so no key made before today gained anything.
+- **What a key holds** is what its scopes name AND its creator's role in the
+  module holds, read when the key is verified (`src/lib/auth/api-key-modules.ts`),
+  beside the creator's module role and the projects
+  (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
+  whatever asks for a caller's visibility honours the limit; a key's context
+  without a limit entry sees no project. A key bound to an agent holds nothing.
+- **One door**: a key reaches `pm/v1` and is refused at every other path of the
+  module, `*` included (`api-key-path-scope.ts`). Lists, search, analytics,
+  exports, live streams and a person's own things therefore refuse a key without
+  naming it, and `tests/guards/pm-api-key-reach.test.ts` walks the route files.
+- **Making one** is a signed-in person's act, on Platform's page, which only
+  holders of `admin.manage` open. It names scopes their module role holds and
+  projects they see.
+- **Left out**, the keys being Platform's: Islestone's own keys page for every
+  member (its decisions 646 and 651), "Replace key", the expiry reminder, the
+  bell of a revoked key and the cap of live keys a person.
+
+As built (A37b, the public API v1 and idempotent requests):
+- **26 files, 33 routes** under `/api/t/<slug>/pm/v1`: the workspace and the
+  calling key, members, projects with milestones and custom fields, teams with
+  statuses, types, labels, cycles, and work items with relations, links and
+  comments; the writes are the work item's, its relations', its links' and its
+  comments'. Each calls the usecase its page calls. The answers are Islestone's
+  shapes (`status`, `waitingOn`, not `state`), written field by field.
+- **`V1_ROUTES`** is the one table: the OpenAPI document, the matrix
+  (`tests/integration/pm-api-v1.test.ts`) and the guard over the files
+  (`tests/unit/pm/api-v1-routes.test.ts`) read it. Each file names its module key
+  in `requirePermission` and its scope in `withPmApiKey`, both literally.
+- **A key only**: a person's session is a 403. 120 reads and 60 writes a minute a
+  key, 1,200 a workspace, and no budget on the address. The edge's meter stays
+  before it: 120 a minute a key, whatever the method.
+- **`Idempotency-Key`** on every POST: `ApiIdempotentRequest` (schema `pm`), per
+  key, 24 hours. The value and the request are SHA-256s, the answer is encrypted,
+  and only a success is kept. A process that stops midway leaves its value in use
+  until it expires, never free for a second write. An expired row is treated as
+  new; `pm-api-idempotency-purge` deletes it at night, where Islestone's runs
+  hourly. The rows are outside Platform's audit extension (Islestone's decision
+  681): the write itself is audited, as the key's.
+- **The document** is `public/openapi-pm-v1.json` (`npm run openapi:pm`), beside
+  Platform's, which lists the same routes without their shapes.
+- **Left out**: the fields of estimates, goals, reviews and time, as in
+  Islestone's v1. Webhooks are A37c.
+
+As built (A37c, webhooks on the server):
+- **A webhook** is the workspace's or one project's: a name, an https address the
+  Platform's outbound guard allows, and the events it listens to. At most 25 a
+  workspace, under `pm_integrations.manage`, changed by a signed-in person alone.
+  The address and the signing secret are encrypted; the secret is answered once,
+  and a replaced one signs beside the new for 24 hours. Lists and the audit trail
+  name the address's host only.
+- **A delivery** is one event for one webhook: the event's ids, enum values and
+  field names, and a work item's key, title, status and project (Islestone's
+  decision 654), encrypted, 30 days. Signed as Standard Webhooks.
+- **An attempt** (`pm-webhook-delivery`) goes through the Platform's `safeFetch`,
+  no redirect followed, ten seconds, nothing of the answer kept. Eight over about
+  22 hours, four in flight a webhook. Only failing for 3 days and 20 deliveries
+  puts a webhook on hold, a refused address at once; a person turns it on again.
+- **The upkeep** (`pm-webhook-upkeep`): lapsed attempts, lost jobs, due holds
+  (its hours, and the log's 30 days: as built, A37d).
+- **What feeds it**: A35's automation outbox (as built, A37d).
+- **Left out**: a rule's "Call webhook" (A36).
+
+As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
+- **The outbox keeps an event a webhook listens to**, not only one a rule does: a
+  webhook that is On, the workspace's or the event's own project's. One on hold
+  is kept for too, because it counts what it misses. A workspace with neither
+  still writes nothing.
+- **Webhooks first, then rules.** `handleAutomationEvent` queues the deliveries
+  before it runs a rule, so a rule that cannot be run costs a webhook nothing
+  (Islestone runs the rules first). Handled again, an event is still one delivery
+  a webhook, by the delivery's own key, and a webhook on hold counts it once.
+  An event nobody handled for a day is given up for both.
+- **Who did it**: a change a rule made is sent as an automation's, not a job's.
+- **Thirty-six events**, `WEBHOOK_PUBLIC_EVENT_NAMES` typed over A35's names, so
+  a new event does not compile until it has a public one. The checklist records'
+  six (started, result recorded, section signed off, moved, completed, cancelled)
+  are recorded since this part, for rules and webhooks alike.
+- **The upkeep runs every quarter of an hour** (`quarterHourlyJobs`, behind no
+  switch; Islestone's every five minutes), and the log's 30 days are a job of
+  their own at night (`pm-webhook-purge`), as in Islestone.
+- **A webhook put on hold rings those who manage webhooks**
+  (`PM_WEBHOOK_HELD`, in the app only): its name, its host and why, never its
+  path, once a hold, with a link to its delivery log.
+- **The pages**: Settings, Webhooks (`/admin/pm/webhooks`), and a webhook's
+  delivery log under it, in English and Bulgarian. Without
+  `pm_integrations.manage` they say so and read nothing. A project's webhook is
+  made there too, by choosing the project, as in Islestone. The signing secret is
+  shown once and kept nowhere. The log is read again every 15 seconds while it is
+  shown: no change notice carries a delivery.
+- **Beside Islestone's**: "Send test" is offered on the log as well, and "Send
+  again every failed delivery" of an empty window says so.
+- The events' sentences are `modules.pm.automations.events`, for the rules'
+  pages (A35) too.
+
+As built (A39a, the importer's framework with CSV on the server; its pages are
+A39b, Jira A39c to A39e):
+- **Off everywhere** until the deployment sets `PM_IMPORTS=1`, which in production
+  also needs `PM_FILE_UPLOAD_STAGING_PATH`. Closed, every import route is a 404 and
+  no import job writes. Islestone opens imports outside production when unset.
+- **An import** (`WorkImport`) goes mapping, dry run, import, and may be stopped,
+  resumed and undone for 30 days; one of a workspace is in progress at a time.
+  Under `pm_admin.manage`, a signed-in person's; each chunk asks again whether the
+  person may write what it writes, and stops the import where not.
+- **The dry run** reads the file once, keeps each row encrypted as a staged copy
+  and writes nothing else; the import writes from the copy, a hundred items or
+  thirty seconds a transaction, so its counts are the dry run's.
+- **`ImportedEntity`** holds each source thing once, by its unique key: a repeated
+  chunk writes nothing twice, and an import again leaves the unchanged, updates what
+  nobody edited here, keeps what somebody did and restores what an undo deleted.
+- **The writes** are the module's own creates and updates, inside the chunk's
+  transaction: field sets, plain text without mentions, search vectors, change
+  notices and audit entries (`via: import`) hold; no bell, email, automation event
+  or calendar push (Islestone's decision 734). One bell tells the starter, and
+  whoever resumed it, how it ended.
+- **An arrival** is no creation and no completion in the analytics: the transition
+  row carries the import's id, and an imported item has no lead time (730).
+- **A CSV file** is at most 10 MB, not Islestone's 100: Next.js hands a route behind
+  its middleware no more than that of a longer body, and says nothing, so a body
+  shorter than its `Content-Length` is refused. A person in the file is stored as a
+  hash with the name encrypted; Islestone keeps the folded name.
+- **Undo** deletes what nobody changed as one group, restorable for 30 days, and the
+  project the import made once it is empty. Search finds an item by its old key.
+- **Left out**: `ImportSource`, a source's own history and files, which come with
+  Jira; Linear is A40.
+
+As built (A39b, the import's pages for CSV):
+- **Admin, Import** lists the workspace's imports and sends a chosen CSV file;
+  each import has its own page. Both open under `pm_admin.view`, as the section
+  does; running an import, and reading the ones run, is `pm_admin.manage` and a
+  person's. While the deployment keeps imports closed the pages say so and read
+  nothing.
+- **One import's page** runs down its steps: the file as read, the mapping (the
+  target project, each column, the file's status, type and priority values, the
+  defaults), the people the file names, what the import will do, and what it did.
+  Every button is the import's `viewer`, answered by the server, and is sent on
+  the version read. The one act that moves the import on is the page's primary.
+- **A status or a type of the file starts as the one of the same name**, whatever
+  its case, until a mapping is saved; the person may choose another, or none.
+  Islestone starts them all empty, so a file's "Done" became the team's default
+  state unless each was chosen.
+- **An address suggests a member** and is no match until a person saves it. "Undo
+  import" asks for the project's key prefix, typed.
+- An import a job works on is read again every five seconds while its page is
+  open; it sends no change notice. A code the page has no sentence for is shown as
+  it is; `tests/unit/pm/import-codes.test.ts` keeps the two lists equal.
+- **Left out**: Jira's connected sites and its mapping, which are A39e.
+
+As built (A39c, the reader of Jira Cloud; nothing calls it yet):
+- **One way out**: `pm-import/provider-http.ts` sends every request through
+  Platform's `safeFetch`, to a `<name>.atlassian.net` site, Atlassian's gateway
+  under a cloud id, or its media origin as the one redirect of an attachment, which
+  carries no credential. A guard holds it. Platform's errors name an address, so
+  they are given its origin alone.
+- **The reader** (`pm-import/jira.ts`) takes a site's account, its projects, a
+  project's catalogue, the issues by search, comments, change histories and an
+  attachment's bytes, each bounded and parsed by its own schema.
+- **Jira's text** becomes item text node by node (`adf.ts`); what item text has no
+  node for becomes its words, a mention becomes a name, and a link stays one only on
+  an absolute web or mail address. The module's sanitiser accepts all it makes.
+- **Left out** (A39d, on the server): the connected sites and their encrypted
+  tokens (`ImportSource`), an item's history from its source (`ImportedChange`), the
+  plan and the run of a Jira import, its attachments through A31's upload path, and
+  its switch. The shapes were never read against a real site.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
@@ -2566,3 +5601,22 @@ product while it builds.
 - *Decided, as recommended: A.* The action is `audit-entity-index`
   (`deploy/vm-apply/remote.sh`), shipped before the release that carries the
   migration; `docs/deployment.md` names it.
+
+**848. The public intake forms' bot defence (A9).** Islestone defends a public
+form with a signed form token (one request per token, at least 3 seconds and
+at most 24 hours old), a proof-of-work solved in the browser, a trap field,
+per-IP limits, a per-form daily cap and a 2,000-a-day workspace cap; inflect's
+CRM public intake has per-IP limits and an idempotency key.
+- A. Port Islestone's as it is, inside the module under `/api/pm-intake/`.
+- B. Follow CRM's intake.
+- C. One shared defence in Platform for CRM's and PM's public forms.
+- *Decided, as recommended: A.* CRM's public intake is unchanged.
+
+**849. Where My Work's "Waiting on me" is built.** Islestone's section of the
+items waiting on the reader, and the list's `waitingOnId=me`, belong to its
+sub-phase 2.7a, which no area of this map named.
+- A. In A12, beside the notices to the person waited on.
+- B. As a small extra part of A10.
+- C. In A41.
+- *Decided, as recommended: A.* Until then the list's "Waiting on" filter
+  covers it.

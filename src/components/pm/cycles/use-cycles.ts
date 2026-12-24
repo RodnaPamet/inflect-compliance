@@ -2,44 +2,53 @@
 
 /**
  * The PM cycle pages' reads and writes (Islestone module A6c; Islestone's
- * `components/cycles/use-cycles.ts`, same licensor, cut to items and without
- * the live refresh, which arrives with the module's live views): every team's
+ * `components/cycles/use-cycles.ts`, same licensor): every team's
  * cycles, one cycle, its burn-up and a team's cycle schedule, read through
  * `use-tenant-swr.ts` at the routes' own paths; writes through `pmSend`, then
  * the lists are read again. Deleting an upcoming cycle goes through the undo
  * toast: it leaves the list at once and the DELETE is sent when the window
- * closes.
+ * closes. A change notice of a cycle reads what shows it again (A28b); its
+ * counts follow the cycle's own notices only (Islestone's decision 497).
  */
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { useSWRConfig } from 'swr';
 
+import { useLiveRevalidate } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
-import type { BurnUpData, CycleData, CycleScheduleData } from '@/lib/pm/work-items/types';
+import type { BurnUpData, BurnUpMeasureName, CycleData, CycleScheduleData } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export const CYCLE_PATHS = {
     list: '/pm/cycles',
     one: (id: string) => `/pm/cycles/${encodeURIComponent(id)}`,
-    burnUp: (id: string) => `/pm/cycles/${encodeURIComponent(id)}/burn-up`,
+    /** Items by default; points or hours (A19b) when the cycle's team estimates in them. */
+    burnUp: (id: string, measure: BurnUpMeasureName = 'items') => `/pm/cycles/${encodeURIComponent(id)}/burn-up${measure === 'items' ? '' : `?measure=${measure}`}`,
     schedule: (teamId: string) => `/pm/teams/${encodeURIComponent(teamId)}/cycle-schedule`,
 } as const;
 
-/** The workspace's cycles. */
+const CYCLE_KINDS = ['cycle'] as const;
+
+/** The workspace's cycles, read again when one changes. */
 export function useCycles(fallback?: CycleData[]) {
+    useLiveRevalidate(CYCLE_KINDS, () => [`${CYCLE_PATHS.list}$`]);
     return useTenantSWR<CycleData[]>(CYCLE_PATHS.list, fallback ? { fallbackData: fallback } : {});
 }
 
-/** One cycle. */
+/** One cycle, read again when it changes. */
 export function useCycle(id: string, fallback?: CycleData) {
-    return useTenantSWR<CycleData>(CYCLE_PATHS.one(id), fallback ? { fallbackData: fallback } : {});
+    const path = CYCLE_PATHS.one(id);
+    useLiveRevalidate(CYCLE_KINDS, (notice) => (notice.kind === 'cycle' && notice.id === id ? [`${path}$`] : null));
+    return useTenantSWR<CycleData>(path, fallback ? { fallbackData: fallback } : {});
 }
 
-/** A cycle's burn-up. */
-export function useBurnUp(id: string) {
-    return useTenantSWR<BurnUpData>(CYCLE_PATHS.burnUp(id));
+/** A cycle's burn-up in one measure, read again when the cycle changes. While another measure loads, the last one's answer stays (`keepPreviousData`, the hook's default). */
+export function useBurnUp(id: string, measure: BurnUpMeasureName = 'items') {
+    const path = CYCLE_PATHS.burnUp(id, measure);
+    useLiveRevalidate(CYCLE_KINDS, (notice) => (notice.kind === 'cycle' && notice.id === id ? [`${path}$`] : null));
+    return useTenantSWR<BurnUpData>(path);
 }
 
 /** A team's cycle schedule, read only while `teamId` is given (an open dialog). */
@@ -109,7 +118,7 @@ export function useCycleWrites() {
             },
             update: async (id: string, input: Partial<CycleFormInput>) => {
                 const saved = await pmSend<CycleData>('PATCH', apiUrl(CYCLE_PATHS.one(id)), input);
-                await revalidate(CYCLE_PATHS.one(id), CYCLE_PATHS.burnUp(id));
+                await revalidate(CYCLE_PATHS.one(id), CYCLE_PATHS.burnUp(id), CYCLE_PATHS.burnUp(id, 'points'), CYCLE_PATHS.burnUp(id, 'hours'));
                 return saved;
             },
             saveSchedule: async (teamId: string, input: Omit<CycleScheduleData, 'teamId' | 'saved'>) => {

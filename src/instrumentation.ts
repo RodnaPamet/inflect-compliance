@@ -127,6 +127,55 @@ export async function register() {
                 console.error('[startup] FATAL: ' + sentinel.reason);
                 process.exit(1);
             }
+
+            // The PM module's inbound email opened without its provider's
+            // credentials (Islestone module A9c).
+            const { checkProductionPmIntakeEmail } = await import('@/lib/security/startup-pm-intake-email-check');
+            const inboundEmail = checkProductionPmIntakeEmail(process.env);
+            if (!inboundEmail.ok) {
+
+                console.error('[startup] FATAL: ' + inboundEmail.reason);
+                process.exit(1);
+            }
+
+            // The PM module's calendar sync opened without a provider to
+            // connect (Islestone module A18a).
+            const { checkProductionPmCalendarSync } = await import('@/lib/security/startup-pm-calendar-sync-check');
+            const calendarSync = checkProductionPmCalendarSync(process.env);
+            if (!calendarSync.ok) {
+
+                console.error('[startup] FATAL: ' + calendarSync.reason);
+                process.exit(1);
+            }
+
+            // The PM module's files opened without a store, a scanner or a
+            // staging directory (Islestone module A31a).
+            const { checkProductionPmFiles } = await import('@/lib/security/startup-pm-files-check');
+            const pmFiles = checkProductionPmFiles(process.env);
+            if (!pmFiles.ok) {
+
+                console.error('[startup] FATAL: ' + pmFiles.reason);
+                process.exit(1);
+            }
+
+            // Imports opened without the staging directory (Islestone module A39a).
+            const { checkProductionPmImports } = await import('@/lib/security/startup-pm-imports-check');
+            const pmImports = checkProductionPmImports(process.env);
+            if (!pmImports.ok) {
+
+                console.error('[startup] FATAL: ' + pmImports.reason);
+                process.exit(1);
+            }
+
+            // The PM module's text-search configuration, only while a
+            // workspace holds the module (Islestone module A11a).
+            const { checkProductionPmSearch } = await import('@/lib/security/startup-pm-search-check');
+            const pmSearch = await checkProductionPmSearch(process.env);
+            if (!pmSearch.ok) {
+
+                console.error('[startup] FATAL: ' + pmSearch.reason);
+                process.exit(1);
+            }
         }
 
         // GAP-05 — Next 15's bundler resolves `await import('node:events')`

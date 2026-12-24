@@ -69,8 +69,10 @@ describe('moduleOfJobName', () => {
         // P11.3a: the sweep of its automation rules.
         // Islestone A2d: PM's purge and sort-key rebalance, enqueued per
         // workspace by Platform's nightly module-maintenance-dispatch; A6b
-        // its cycle rollover, A7d its repeats and A8 its intake's wake and
-        // purge, enqueued the same way.
+        // its cycle rollover, A7d its repeats, A8 its intake's wake and purge,
+        // A12c its due reminders, A12e its daily digest, A24 its pages' purge and rebalance and A16 its
+        // goals' purge, enqueued the same way, as is A20d's timesheet reminder. A9c's email fetch is enqueued by the inbound
+        // webhook.
         expect(moduleJobs).toEqual([
             'pm-work-item-purge',
             'pm-work-item-sortkey-rebalance',
@@ -78,6 +80,38 @@ describe('moduleOfJobName', () => {
             'pm-work-item-recurrence',
             'pm-intake-snooze-wake',
             'pm-intake-purge',
+            'pm-work-item-due',
+            'pm-notification-digest',
+            'pm-notification-purge',
+            'pm-intake-email-fetch',
+            'pm-page-purge',
+            'pm-page-version-compaction',
+            'pm-search-index-rebuild',
+            'pm-page-sortkey-rebalance',
+            'pm-timesheet-reminder',
+            'pm-goal-purge',
+            'pm-calendar-sync-dispatch',
+            'pm-calendar-sync-connection',
+            'pm-calendar-teardown',
+            'pm-file-check',
+            'pm-file-thumbnail',
+            'pm-file-recheck',
+            'pm-file-sweep',
+            'pm-attachment-purge',
+            'pm-automation-event-dispatch',
+            'pm-automation-rule-chain-dispatch',
+            'pm-automation-execution-run',
+            'pm-automation-sweep',
+            'pm-automation-purge',
+            'pm-api-idempotency-purge',
+            'pm-webhook-delivery',
+            'pm-webhook-upkeep',
+            'pm-webhook-purge',
+            'pm-import-dry-run',
+            'pm-import-write',
+            'pm-import-undo',
+            'pm-import-watchdog',
+            'pm-import-staged-purge',
             'crm-deal-stage-changed',
             'crm-channel-sync',
             'crm-mail-reply-send',

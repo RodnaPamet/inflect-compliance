@@ -19,7 +19,9 @@
  * names it (U19); the perf run sets it.
  *
  * Each feature area adds its rows beside its tables (A2 the configuration and
- * the work items, `./work.ts`; later areas the activity, …) and extends
+ * the work items, `./work.ts`; A24 the pages, `./pages.ts`; A26a what they name,
+ * `./references.ts`; A31b the files, `./attachments.ts`; A33b the checklists and their records, `./checklists.ts`;
+ * later areas the activity, …) and extends
  * `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
@@ -32,11 +34,14 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
+import { ensureAttachments, ensureEvidence, verifyAttachments } from './attachments';
+import { ensureChecklists, verifyChecklists } from './checklists';
+import { ensureImports, verifyImports } from './imports';
+import { ensurePageComments, verifyPageComments } from './page-comments';
+import { ensurePages, verifyPages } from './pages';
+import { ensurePageReferences, verifyPageReferences } from './references';
 import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
-import { ensureWorkItems, SEEDED, verifyWork } from './work';
-
-/** The sibling holds a tenth of the items, in one project. */
-const siblingItems = (shape: Shape) => Math.floor(shape.workItems / 10);
+import { ensureWorkItems, verifyWork } from './work';
 
 /** The inflect role whose default module role (decision 817) is `moduleRoleOf(i)`. */
 export function inflectRoleOf(i: number): Role {
@@ -94,10 +99,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
     if (!org) return [`no organization ${PM_PERF_ORG_SLUG}`];
     const grant = await prisma.organizationModuleGrant.findFirst({ where: { organizationId: org.id, module: 'PM' }, select: { id: true } });
     if (!grant) problems.push(`${PM_PERF_ORG_SLUG} does not hold PM`);
-    for (const [slug, members] of [
-        [shape.slug, shape.members],
-        [siblingSlug(shape), shape.siblingMembers],
-    ] as const) {
+    for (const slug of [shape.slug, siblingSlug(shape)]) {
         const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true, organizationId: true, encryptedDek: true } });
         if (!tenant) {
             problems.push(`no workspace ${slug}`);
@@ -106,9 +108,14 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         if (tenant.organizationId !== org.id) problems.push(`${slug} is not in ${PM_PERF_ORG_SLUG}`);
         if (!tenant.encryptedDek) problems.push(`${slug} has no data key`);
         const active = await prisma.tenantMembership.count({ where: { tenantId: tenant.id, status: 'ACTIVE' } });
-        if (active !== members) problems.push(`${slug} has ${active} active members, the shape ${members}`);
-        const heavy = slug === shape.slug;
-        problems.push(...(await verifyWork(tenant.id, slug, heavy ? shape.workItems : siblingItems(shape), heavy ? SEEDED.PROJECTS.length : 1)));
+        if (active !== shape.members) problems.push(`${slug} has ${active} active members, the shape ${shape.members}`);
+        problems.push(...(await verifyWork(tenant.id, slug, shape)));
+        problems.push(...(await verifyPages(tenant.id, slug)));
+        problems.push(...(await verifyPageReferences(tenant.id, slug)));
+        problems.push(...(await verifyPageComments(tenant.id, slug)));
+        problems.push(...(await verifyAttachments(tenant.id, slug)));
+        problems.push(...(await verifyChecklists(tenant.id, slug)));
+        problems.push(...(await verifyImports(tenant.id, slug, shape.projects.length)));
     }
     return problems;
 }
@@ -119,10 +126,18 @@ async function main(): Promise<void> {
     const shape = shapeOf(at >= 0 ? (args[at + 1] ?? '') : 'mini');
     if (!args.includes('--verify-only')) {
         const organizationId = await ensureOrganization();
-        const heavy = await ensureWorkspace(shape.slug, shape.members, organizationId);
-        const sibling = await ensureWorkspace(siblingSlug(shape), shape.siblingMembers, organizationId);
-        await ensureWorkItems(heavy, shape.slug, shape.workItems, SEEDED.PROJECTS.length);
-        await ensureWorkItems(sibling, siblingSlug(shape), siblingItems(shape), 1);
+        for (const slug of [shape.slug, siblingSlug(shape)]) {
+            const tenantId = await ensureWorkspace(slug, shape.members, organizationId);
+            // A24: each workspace's pages follow its items, their numbers set by them.
+            const writers = await ensureWorkItems(tenantId, slug, shape);
+            await ensurePages(tenantId, slug, writers);
+            await ensurePageReferences(tenantId, slug, writers);
+            await ensurePageComments(tenantId, slug, writers);
+            await ensureAttachments(tenantId, slug, writers);
+            await ensureChecklists(tenantId, slug, writers);
+            await ensureEvidence(tenantId, slug, writers);
+            await ensureImports(tenantId, slug, shape.projects.length, writers[0]!);
+        }
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {

@@ -40,6 +40,7 @@ import { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_ROLE_LAYERS } from '@/lib/modules/role-layers';
 import { isConfinedRole } from '@/lib/roles';
@@ -123,7 +124,7 @@ export async function setMembershipModuleRole(
     }
     const ownerRole = layer.roles[0];
 
-    return runInTenantContext(ctx, async (db) => {
+    const result = await runInTenantContext(ctx, async (db) => {
         const membership = await db.tenantMembership.findFirst({
             where: { id: membershipId, tenantId: ctx.tenantId },
             select: { id: true, userId: true, role: true, status: true },
@@ -226,4 +227,6 @@ export async function setMembershipModuleRole(
 
         return { ...unchanged, role, version: nextVersion, changed: true };
     });
+    if (result.changed) await announceAccessChange(ctx.tenantId, [result.userId]);
+    return result;
 }

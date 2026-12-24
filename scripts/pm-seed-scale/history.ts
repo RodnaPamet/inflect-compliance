@@ -9,12 +9,12 @@
  * product; `app_user` holds SELECT alone), with explicit `at` and
  * `fromStateCategory`:
  *
- *   - every item is created, leaves the backlog, joins its cycle, waits on
- *     somebody for a spell (about 30 %, a quarter of those twice; A10a), is
+ *   - every item is created, leaves the backlog, is estimated after creation
+ *     (most estimated items; A21b), joins its cycle, waits on somebody for a spell (about 30 %, a quarter of those twice; A10a), is
  *     started, goes to review (about 60 % of done items, a quarter of those
  *     sent back once), is reopened once (about 8 % of done items), moves from
  *     another project (about 3 %), and ends on its CURRENT picture: its
- *     project, team, state, cycle, milestone, waiting on and deletion exactly
+ *     project, team, state, cycle, milestone, waiting on, estimate and deletion exactly
  *     as the item row holds them (`verifyHistory` checks every item's last
  *     row against its row);
  *   - closings follow a non-stationary year: growth across the year, a slow
@@ -25,8 +25,7 @@
  *
  * Deterministic for a given run: one stream per item, named by its key.
  * Islestone's `scripts/seed-scale/history.ts` (same licensor), cut to the
- * columns the module's record holds today (no estimate: it joins when its
- * area lands, with its trigger column).
+ * columns the module's plans read today.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -49,6 +48,8 @@ interface ItemRow {
     cycleId: string | null;
     milestoneId: string | null;
     waitingOnUserId: string | null;
+    estimatePoints: number | null;
+    estimateMinutes: number | null;
     deletedAt: Date | null;
 }
 
@@ -60,6 +61,8 @@ interface Picture {
     cycleId: string | null;
     milestoneId: string | null;
     waitingOnUserId: string | null;
+    estimatePoints: number | null;
+    estimateMinutes: number | null;
     deleted: boolean;
 }
 
@@ -81,10 +84,24 @@ export function weekWeight(w: number, monday: Date): number {
     return growth * slow * holiday;
 }
 
-/** An instant in the year before `anchor`, by the weekly weights (weekdays mostly, office hours). */
+/**
+ * Where the record's 52 weeks begin: the Monday 52 weeks before the week the
+ * seed runs in, so a seeded week is a calendar week and its quiet days are
+ * Saturday and Sunday whatever day the seed runs on. Counted from the anchor
+ * itself, a seed run on a Tuesday was quiet on Sundays and Mondays and busy on
+ * Saturdays, and the forecast's calibration (A23a) moved between 79 and 91 %
+ * with the weekday; on whole weeks it holds at 86 to 87 % on each of them.
+ */
+function yearStartOf(anchor: Date): number {
+    const day = Math.floor(anchor.getTime() / DAY_MS);
+    const monday = day - ((day + 3) % 7); // 1 January 1970 was a Thursday
+    return (monday - 52 * 7) * DAY_MS;
+}
+
+/** An instant in the 52 weeks before `anchor`'s, by the weekly weights (weekdays mostly, office hours). */
 function closingInstant(rng: Rng, anchor: Date, weeks: ReadonlyArray<readonly [number, number]>): number {
     const w = rng.weighted(weeks);
-    const yearStart = anchor.getTime() - 52 * 7 * DAY_MS;
+    const yearStart = yearStartOf(anchor);
     const weekday = rng.weighted([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 0.12], [6, 0.08]] as const);
     return yearStart + (w * 7 + weekday) * DAY_MS + rng.int(8 * HOUR_MS, 18 * HOUR_MS) + rng.int(0, 999);
 }
@@ -112,6 +129,8 @@ export function itemHistory(
         cycleId: item.cycleId,
         milestoneId: item.milestoneId,
         waitingOnUserId: item.waitingOnUserId,
+        estimatePoints: item.estimatePoints,
+        estimateMinutes: item.estimateMinutes,
         deleted: item.deletedAt !== null,
     };
     const closed = item.stateCategory === 'DONE' || item.stateCategory === 'CANCELLED';
@@ -151,6 +170,12 @@ export function itemHistory(
     // Triage: out of the backlog before any work.
     if (start.stateCategory === 'BACKLOG' && item.stateCategory !== 'BACKLOG' && states.UNSTARTED) events.push({ at: at(0.1 + 0.05 * rng.next()), patch: { stateCategory: 'UNSTARTED', stateId: states.UNSTARTED } });
     if (final.cycleId) events.push({ at: at(0.2 + 0.1 * rng.next()), patch: { cycleId: final.cycleId } });
+    // An estimate given after creation (A21b).
+    if ((final.estimatePoints !== null || final.estimateMinutes !== null) && rng.chance(0.6)) {
+        start.estimatePoints = null;
+        start.estimateMinutes = null;
+        events.push({ at: at(0.17), patch: { estimatePoints: final.estimatePoints, estimateMinutes: final.estimateMinutes } });
+    }
     // Waiting on (Islestone's decision 107): one spell on about 30 %, a second on a quarter of those.
     if (rng.chance(0.3) && ctx.members.length > 0) {
         events.push({ at: at(0.3 + 0.1 * rng.next()), patch: { waitingOnUserId: rng.pick(ctx.members) } });
@@ -205,7 +230,7 @@ export function itemHistory(
 /** Replace a workspace's record with its back-dated history, ending at `anchor`; returns the rows written. */
 export async function seedHistory(tenantId: string, slug: string, anchor: Date): Promise<number> {
     const items = await prisma.$queryRaw<ItemRow[]>`
-        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."deletedAt"
+        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."estimatePoints", w."estimateMinutes", w."deletedAt"
           FROM "pm"."WorkItem" w JOIN "pm"."Project" p ON p."id" = w."projectId"
          WHERE w."tenantId" = ${tenantId}
          ORDER BY p."keyPrefix", w."number"`;
@@ -223,7 +248,7 @@ export async function seedHistory(tenantId: string, slug: string, anchor: Date):
         else if (s.category !== 'CANCELLED') own[s.category as Exclude<OpenCategory, 'REVIEW'>] ??= s.id;
         states.set(s.teamId, own);
     }
-    const yearStart = anchor.getTime() - 52 * 7 * DAY_MS;
+    const yearStart = yearStartOf(anchor);
     const weeks = Array.from({ length: 52 }, (_, w) => [w, weekWeight(w, new Date(yearStart + w * 7 * DAY_MS))] as const);
     const ctx = {
         tenantId,
@@ -264,6 +289,7 @@ export async function verifyHistory(tenantId: string, slug: string, count: numbe
            AND (l."id" IS NULL OR l."projectId" <> w."projectId" OR l."teamId" <> w."teamId" OR l."stateId" <> w."stateId"
                 OR l."stateCategory" <> w."stateCategory" OR l."cycleId" IS DISTINCT FROM w."cycleId"
                 OR l."milestoneId" IS DISTINCT FROM w."milestoneId" OR l."waitingOnUserId" IS DISTINCT FROM w."waitingOnUserId"
+                OR l."estimatePoints" IS DISTINCT FROM w."estimatePoints" OR l."estimateMinutes" IS DISTINCT FROM w."estimateMinutes"
                 OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
     if (lastRowMismatches > 0) problems.push(`${slug} has ${lastRowMismatches} items whose last transition is not their picture`);
     const chainMismatches = await n`

@@ -1,7 +1,7 @@
 /**
  * Client-safe shapes of the PM module's intake (Islestone module A8;
- * Islestone's `src/lib/intake/types.ts`, sub-phase 2.6a, same licensor, cut
- * to 2.6a's fields): what the routes answer and what the pages receive.
+ * Islestone's `src/lib/intake/types.ts`, sub-phase 2.6, same licensor, cut
+ * to the fields of what is ported): what the routes answer and what the pages receive.
  */
 import type { IntakeFormDefinition, IntakeAnswers } from './form-definition';
 
@@ -9,6 +9,7 @@ export type IntakeRequestStatus = 'PENDING' | 'SNOOZED' | 'ACCEPTED' | 'DECLINED
 export type IntakeChannel = 'INTERNAL_FORM' | 'PUBLIC_FORM' | 'EMAIL';
 export type IntakeDeclineReason = 'NOT_PLANNED' | 'OUT_OF_SCOPE' | 'SPAM' | 'OTHER';
 export type IntakeFormAccess = 'MEMBERS' | 'PUBLIC';
+export type IntakeSenderCheck = 'VERIFIED' | 'FAILED' | 'NONE';
 
 export const INTAKE_DECLINE_REASONS: readonly IntakeDeclineReason[] = ['NOT_PLANNED', 'OUT_OF_SCOPE', 'SPAM', 'OTHER'];
 
@@ -67,6 +68,27 @@ export interface IntakeRequestDetail extends IntakeRequestRow {
     mergedIntoWorkItemKey: string | null;
     /** Requests merged into this one. */
     mergedRequestCount: number;
+    /** A public request's requester as they gave it (A9b): personal data, shown to people who triage. */
+    requesterName: string | null;
+    requesterEmail: string | null;
+    /** Whether a public requester asked for email updates and confirmed their address. */
+    requesterUpdates: 'NONE' | 'ASKED' | 'CONFIRMED';
+    /** An emailed request's sender check (A9c, Islestone's decision 123); null on the form channels. */
+    senderCheck: IntakeSenderCheck | null;
+    /** Attachments the email carried, counted and not stored (A9c). */
+    attachmentsDropped: number;
+    /** Later emails on the request, oldest first (A9c). */
+    followUps: IntakeFollowUpView[];
+    /** The request has a requester address a spam decline can block (A9c). */
+    senderBlockable: boolean;
+}
+
+/** A later email on an emailed request (A9c), as people who triage see it. */
+export interface IntakeFollowUpView {
+    id: string;
+    body: string;
+    attachmentsDropped: number;
+    createdAt: string;
 }
 
 export interface IntakeRequestPage {
@@ -79,7 +101,7 @@ export interface IntakeFormSummary {
     projectId: string;
     name: string;
     access: IntakeFormAccess;
-    /** A public form's link id (A9); `null` for a members' form. */
+    /** A public form's link id (`/pm-forms/<publicId>`, A9b); `null` for a members' form. */
     publicId: string | null;
     published: boolean;
     archived: boolean;
@@ -110,5 +132,23 @@ export interface ProjectIntakeSettings {
     keyPrefix: string;
     enabled: boolean;
     notifyUserIds: string[];
+    /** The one recipient list rung beside the notify list (A12g), or none. */
+    recipientListId: string | null;
     pendingCount: number;
+    /** Whether the project's email address takes mail (A9c). */
+    emailEnabled: boolean;
+    /** The project's intake address, once it has one (A9c). */
+    emailAddress: string | null;
+}
+
+/**
+ * An address a project, or the whole workspace (`projectId` null), takes no
+ * intake from (A9c), for Settings. The address itself is never stored, so the
+ * row shows where and when it was blocked.
+ */
+export interface IntakeBlockedSenderView {
+    id: string;
+    projectId: string | null;
+    createdByUserId: string;
+    createdAt: string;
 }

@@ -28,6 +28,30 @@ const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel));
 
 /** Models with a dedicated two-tenant BEHAVIOURAL isolation test. */
 const ISOLATION_TESTED: Readonly<Record<string, string>> = {
+    // Inflect Business P14.1: ERP's master records. Through B's own context with
+    // RLS live, B reads none of A's rows in any of the seven tables, cannot
+    // write one naming A, and cannot change one of A's; the usecases answer A's
+    // record as a 404 to B.
+    ErpCustomer: 'tests/integration/erp-master-records.test.ts',
+    ErpSupplier: 'tests/integration/erp-master-records.test.ts',
+    ErpTaxRegistration: 'tests/integration/erp-master-records.test.ts',
+    ErpUnit: 'tests/integration/erp-master-records.test.ts',
+    ErpItem: 'tests/integration/erp-master-records.test.ts',
+    ErpCrmMapping: 'tests/integration/erp-master-records.test.ts',
+    ErpImportBatch: 'tests/integration/erp-master-records.test.ts',
+    ErpBook: 'tests/integration/erp-books.test.ts',
+    ErpFiscalPeriod: 'tests/integration/erp-books.test.ts',
+    ErpAccountingPolicy: 'tests/integration/erp-books.test.ts',
+    ErpAccount: 'tests/integration/erp-ledger-accounts.test.ts',
+    ErpDimensionValue: 'tests/integration/erp-ledger-accounts.test.ts',
+    ErpJournal: 'tests/integration/erp-journals.test.ts',
+    ErpJournalLine: 'tests/integration/erp-journals.test.ts',
+    ErpSourceEvent: 'tests/integration/erp-journals.test.ts',
+    ErpOpenItem: 'tests/integration/erp-journals.test.ts',
+    ErpFilingObligation: 'tests/integration/erp-filings.test.ts',
+    ErpNapAuthority: 'tests/integration/erp-filings.test.ts',
+    ErpIssuerRoute: 'tests/integration/erp-routing.test.ts',
+    ErpRoutedSource: 'tests/integration/erp-routing.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the
@@ -35,6 +59,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // superuser, and purging A leaves no row of either.
     KnowledgeChunk: 'tests/integration/vector-tenant-isolation.test.ts',
     KnowledgeChunkEmbedding: 'tests/integration/vector-tenant-isolation.test.ts',
+    // The notes vault: B reads, counts, changes and deletes nothing of A's
+    // vault or notes, deleting B's vault leaves A's chunks, and the composite
+    // FK refuses a B note in A's vault even for a superuser.
+    KnowledgeVault: 'tests/integration/notes-vault-repository.test.ts',
+    KnowledgeNote: 'tests/integration/notes-vault-repository.test.ts',
     // #4568 — the lease's isolation case opens a lease in each of two tenants
     // and asserts a sweep in one reaches only its own. RLS enforces it in the
     // database too (`FORCE ROW LEVEL SECURITY` + `tenant_isolation`), which is
@@ -226,6 +255,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // none of A's events and cannot consume one; a workspace not holding the
     // module can neither write nor read its own.
     ModuleOutboxEvent: 'tests/integration/module-outbox.test.ts',
+    // Inflect Business P13.2a — a module's dispatch hold after a restore: with
+    // RLS live, B reads none of A's holds and releases none; `app_user`
+    // inserts none at all.
+    ModuleDispatchHold: 'tests/integration/module-dispatch-hold.test.ts',
     // Inflect Business P03.1a — CRM records: with RLS live, B reads none of A's
     // accounts, people, links, identifiers, leads or timeline, changes none and
     // plants none; a context that does not hold CRM reads none of its own.
@@ -402,9 +435,98 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeNotifyMember: 'tests/integration/pm-intake.test.ts',
     IntakeForm: 'tests/integration/pm-intake.test.ts',
     IntakeRequest: 'tests/integration/pm-intake.test.ts',
+    IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
+    IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
+    IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
+    // PM A24 — pages and their content.
+    Page: 'tests/integration/pm-pages.test.ts',
+    PageContent: 'tests/integration/pm-pages.test.ts',
+    // PM A16 — goals and initiatives.
+    Goal: 'tests/integration/pm-goals.test.ts',
+    Initiative: 'tests/integration/pm-goals.test.ts',
     // PM A14 — the working calendars and their holidays.
     WorkingCalendar: 'tests/integration/pm-working-calendars.test.ts',
     WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
+    // PM A19c — time entries.
+    TimeEntry: 'tests/integration/pm-time-entries.test.ts',
+    // PM A20a — submitted weeks and the workspace's time settings.
+    Timesheet: 'tests/integration/pm-timesheets.test.ts',
+    TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
+    // PM A20b — billable rates.
+    BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A18a — calendar sync: the switch, the connections, the pushed events.
+    TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
+    // PM A37 — the public API: a key's projects, and its idempotent requests.
+    ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
+    ApiIdempotentRequest: 'tests/integration/pm-api-idempotency.test.ts',
+    Webhook: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDelivery: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
+    // PM A39a — imports: an import, its staged copy, what it wrote, and its people.
+    WorkImport: 'tests/integration/pm-import-tables.test.ts',
+    ImportStagedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportPersonMatch: 'tests/integration/pm-import-tables.test.ts',
+    // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
+    StoredFile: 'tests/integration/pm-files.test.ts',
+    Attachment: 'tests/integration/pm-files.test.ts',
+    FileUpload: 'tests/integration/pm-files.test.ts',
+    TenantFileUsage: 'tests/integration/pm-files.test.ts',
+    TenantFileSettings: 'tests/integration/pm-files.test.ts',
+    StoredFileRemoval: 'tests/integration/pm-files.test.ts',
+    // PM A34b — electrical design's setting and equipment library.
+    TenantElectricalDesignSettings: 'tests/integration/pm-electrical.test.ts',
+    ElectricalEquipment: 'tests/integration/pm-electrical.test.ts',
+    // PM A35a — automation rules and the outbox of events they listen to.
+    PmAutomationRule: 'tests/integration/pm-automation-events.test.ts',
+    AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
+    PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
+    // PM A21a — capacity and time off.
+    TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
+    MemberCapacity: 'tests/integration/pm-time-off.test.ts',
+    TimeOff: 'tests/integration/pm-time-off.test.ts',
+    // PM A23b — dashboards and their widgets.
+    Dashboard: 'tests/integration/pm-dashboards.test.ts',
+    DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
+    // PM A33a — checklists and their versions.
+    Checklist: 'tests/integration/pm-checklists.test.ts',
+    ChecklistVersion: 'tests/integration/pm-checklists.test.ts',
+    ChecklistSection: 'tests/integration/pm-checklists.test.ts',
+    ChecklistCheck: 'tests/integration/pm-checklists.test.ts',
+    // PM A33b — records, results and sign-offs.
+    ChecklistRecord: 'tests/integration/pm-checklist-records.test.ts',
+    CheckResult: 'tests/integration/pm-checklist-records.test.ts',
+    ChecklistSignOff: 'tests/integration/pm-checklist-records.test.ts',
+    // PM A13a — a work item's review rounds, steps and reviewers.
+    WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM A13e — the recipient lists a review step names.
+    WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
+    // PM A13b — a type's default review steps and whom each names.
+    WorkItemTypeReviewStep: 'tests/integration/pm-review-defaults.test.ts',
+    WorkItemTypeReviewStepReviewer: 'tests/integration/pm-review-defaults.test.ts',
+    // PM A26a — the work items a page names, and who watches a page.
+    PageItemMention: 'tests/integration/pm-page-mentions.test.ts',
+    PageWatcher: 'tests/integration/pm-page-mentions.test.ts',
+    // PM A27a — a page's versions.
+    PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
+    // PM A11a — the search vectors of descriptions and comments.
+    SearchVector: 'tests/integration/pm-search-vectors.test.ts',
+    // PM A11d — the search vectors of page bodies and page comments.
+    PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A12d — who a comment or a description mentions.
+    Mention: 'tests/integration/pm-mentions.test.ts',
+    // PM A12e — what each member hears about.
+    PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM A12g — recipient lists and their people.
+    RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
+    RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',
 };
 
 /**

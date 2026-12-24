@@ -38,8 +38,10 @@ import { numberOf, planDue, RECURRENCE_LIMITS } from '@/app-layer/domain/pm/recu
 import { templateToCreateInput, type TemplateItemSource } from '@/app-layer/domain/pm/work-item-template';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { logEvent } from '@/app-layer/events/audit';
+import { mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayCreateWorkItem } from '@/app-layer/policies/pm/work-item';
+import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -95,6 +97,19 @@ async function startsClosed(db: PrismaTx, ctx: RequestContext, teamId: string): 
     return state !== null && isClosedCategory(state.category);
 }
 
+/**
+ * The source's own goal as the copy's owner finds it now (A16b; Islestone's
+ * decision 211): live, archived, unreadable to them, or (absent) deleted.
+ * `templateToCreateInput` skips any but a live one, named.
+ */
+async function goalStatesFor(db: PrismaTx, owner: RequestContext, goalId: string | null): Promise<ReadonlyMap<string, 'live' | 'archived' | 'unreadable'>> {
+    if (!goalId) return new Map();
+    if (!mayReadGoals(owner)) return new Map([[goalId, 'unreadable']]);
+    const [goal] = await GoalRepository.getManyLite(db, owner, [goalId]);
+    if (!goal || goal.deletedAt) return new Map();
+    return new Map([[goalId, goal.archivedAt ? 'archived' : 'live']]);
+}
+
 /** As the owner, in one transaction: check the source, plan, claim, and make the copy. */
 async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: RecurrenceRow, today: Date): Promise<RuleOutcome> {
     const v = await visibleProjects(owner, db);
@@ -132,13 +147,17 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
         labelIds: source.labelIds,
         assigneeId: source.assigneeId,
         dueInDays: null,
+        // The estimate (A19a; Islestone's decision 258): the copy keeps the one the team counts now.
+        estimatePoints: source.estimatePoints,
+        estimateMinutes: source.estimateMinutes,
         milestoneId: source.milestoneId,
+        goalId: source.goalId,
         customFields: source.customFields ?? {},
         subItems: subRows.slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title })),
     };
     const occurrenceOn = dayKey(plan.make.on);
     const useContext = await templateUseContextInTx(db, owner, { id: found.projectId, teamId: found.teamId }, peopleNamedBy(itemSource));
-    const projected = templateToCreateInput(itemSource, { dueDate: occurrenceOn }, useContext);
+    const projected = templateToCreateInput(itemSource, { dueDate: occurrenceOn }, { ...useContext, goalStates: await goalStatesFor(db, owner, source.goalId) });
     // A start date keeps its distance from the due date. A source whose start
     // is after its due date gives the copy no start, so the copy is never
     // refused as START_AFTER_DUE; it is named in `skipped`.
@@ -165,6 +184,9 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             dueDate: projected.dueDate,
             startDate,
             milestoneId: projected.milestoneId,
+            goalId: projected.goalId,
+            estimatePoints: projected.estimatePoints,
+            estimateMinutes: projected.estimateMinutes,
             waitingOnUserId: waitingActive ? waiting : null,
             customFields: projected.customFields,
         },

@@ -201,15 +201,18 @@ describe('owners', () => {
         // opens at, beside the link's public route. P09.2a2 adds campaign
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
         // the orders' schema file; P11.3a the automation schema file and the
-        // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
+        // idle-deal sweep; P11.3b the organization's rule-template API; P14.1a ERP's
+        // master-records schema file and its read of Vendor (suppliers link to
+        // the one vendor register). PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core), A2d its first
         // jobs (the purge and the sort-key rebalance), A4a its section of the
         // admin console (decision 822), A5a its second schema file (custom
         // fields and saved views), A6a its third (cycles and the transition
         // record), A6b its cycle rollover job, A7d its repeats job, A8 its
-        // fifth schema file (intake) and its intake jobs. A later phase that
-        // adds one widens this list in the same diff.
+        // fifth schema file (intake) and its intake jobs, A9b its public form
+        // pages, A9c its inbound email webhook and fetch job, A12c its due
+        // reminders. A later phase that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -218,12 +221,45 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.pm-api-idempotency-purge',
+            'jobs.pm-attachment-purge',
+            'jobs.pm-automation-event-dispatch',
+            'jobs.pm-automation-execution-run',
+            'jobs.pm-automation-purge',
+            'jobs.pm-automation-rule-chain-dispatch',
+            'jobs.pm-automation-sweep',
+            'jobs.pm-calendar-sync-connection',
+            'jobs.pm-calendar-sync-dispatch',
+            'jobs.pm-calendar-teardown',
             'jobs.pm-cycle-rollover',
+            'jobs.pm-file-check',
+            'jobs.pm-file-recheck',
+            'jobs.pm-file-sweep',
+            'jobs.pm-file-thumbnail',
+            'jobs.pm-goal-purge',
+            'jobs.pm-import-dry-run',
+            'jobs.pm-import-staged-purge',
+            'jobs.pm-import-undo',
+            'jobs.pm-import-watchdog',
+            'jobs.pm-import-write',
+            'jobs.pm-intake-email-fetch',
             'jobs.pm-intake-purge',
             'jobs.pm-intake-snooze-wake',
+            'jobs.pm-notification-digest',
+            'jobs.pm-notification-purge',
+            'jobs.pm-page-purge',
+            'jobs.pm-page-sortkey-rebalance',
+            'jobs.pm-page-version-compaction',
+            'jobs.pm-search-index-rebuild',
+            'jobs.pm-timesheet-reminder',
+            'jobs.pm-webhook-delivery',
+            'jobs.pm-webhook-purge',
+            'jobs.pm-webhook-upkeep',
+            'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
+            'modelOverrides.Vendor',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
@@ -231,6 +267,9 @@ describe('owners', () => {
             'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
+            'routes.flat:pm-calendar',
+            'routes.flat:pm-email',
+            'routes.flat:pm-intake',
             'routes.org-api:crm',
             'routes.org-page:crm',
             'routes.org-page:erp',
@@ -241,17 +280,35 @@ describe('owners', () => {
             'routes.page:erp',
             'routes.page:pm',
             'routes.public:crm-booking',
+            'routes.public:pm-forms',
             'schemaFiles.crm-automation.prisma',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.erp-ledger.prisma',
+            'schemaFiles.erp.prisma',
+            'schemaFiles.pm-analytics.prisma',
+            'schemaFiles.pm-api.prisma',
+            'schemaFiles.pm-automation.prisma',
+            'schemaFiles.pm-calendar-sync.prisma',
+            'schemaFiles.pm-checklists.prisma',
             'schemaFiles.pm-cycles.prisma',
+            'schemaFiles.pm-electrical.prisma',
             'schemaFiles.pm-fields.prisma',
+            'schemaFiles.pm-files.prisma',
+            'schemaFiles.pm-goals.prisma',
+            'schemaFiles.pm-imports.prisma',
             'schemaFiles.pm-intake.prisma',
+            'schemaFiles.pm-notifications.prisma',
+            'schemaFiles.pm-pages.prisma',
             'schemaFiles.pm-planning.prisma',
+            'schemaFiles.pm-reviews.prisma',
             'schemaFiles.pm-scheduling.prisma',
+            'schemaFiles.pm-time.prisma',
+            'schemaFiles.pm-webhooks.prisma',
             'schemaFiles.pm-work.prisma',
+            'schemaFiles.pm-workload.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {

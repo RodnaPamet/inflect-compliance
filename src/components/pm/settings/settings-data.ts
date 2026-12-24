@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import type { TeamWorkingCalendarData, WorkingCalendarsOverview } from '@/lib/pm/scheduling/working-calendar';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
@@ -22,6 +23,8 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 export interface SettingsTeam {
     id: string;
     name: string;
+    /** How the team estimates (A19b, Islestone's decision 257): `null` when it does not. */
+    estimateUnit?: EstimateUnitValue | null;
 }
 
 export interface SettingsState {
@@ -42,6 +45,8 @@ export interface SettingsType {
     id: string;
     name: string;
     archivedAt: string | null;
+    /** Review must finish before an item of this type moves to Done (A13b). */
+    reviewRequiredForDone?: boolean;
 }
 
 export interface SettingsLabel {
@@ -57,6 +62,8 @@ export interface SettingsProject {
     keyPrefix: string;
     /** The project's deadline, `YYYY-MM-DD` (A14b); absent on an answer that carries none. */
     dueDate?: string | null;
+    /** The initiative the project serves (A16d). */
+    initiativeId?: string | null;
     version: number;
     archivedAt: string | null;
 }
@@ -89,6 +96,8 @@ export const SETTINGS_PATHS = {
     questionType: '/pm/work-item-types/question-preset',
     /** A type's built-in field rules (A10b). */
     typeFields: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/fields`,
+    /** A type's default review steps and its Done check (A13d4). */
+    typeReviewSteps: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
@@ -96,6 +105,8 @@ export const SETTINGS_PATHS = {
     projectTemplates: '/pm/project-templates',
     /** Every project template, archived included, with counts (Settings → Project templates). */
     projectTemplatesAll: '/pm/project-templates?includeArchived=true',
+    /** The live, unarchived initiatives (A16d; `pm_goals.view`): the project dialog's and Settings → Projects' initiative. */
+    initiatives: '/pm/initiatives',
     projectTemplate: (id: string) => `/pm/project-templates/${encodeURIComponent(id)}`,
     /** The workspace's working calendar and which teams have their own (A14); its writes go to the same path. */
     workingCalendars: '/pm/working-calendar',
@@ -109,16 +120,27 @@ export const PM_SETTINGS_PAGES = {
     team: (teamId: string) => `/admin/pm/teams/${encodeURIComponent(teamId)}`,
     types: '/admin/pm/work-item-types',
     type: (typeId: string) => `/admin/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    typeReviewSteps: (typeId: string) => `/admin/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     labels: '/admin/pm/labels',
     projects: '/admin/pm/projects',
     projectTemplates: '/admin/pm/project-templates',
     intake: '/admin/pm/intake',
+    recipientLists: '/admin/pm/recipient-lists',
+    calendarSync: '/admin/pm/calendar-sync',
+    timeTracking: '/admin/pm/time-tracking',
+    files: '/admin/pm/files',
+    webhooks: '/admin/pm/webhooks',
+    webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
+    import: '/admin/pm/import',
+    electricalEquipment: '/admin/pm/electrical-equipment',
+    workload: '/admin/pm/workload',
     workingCalendars: '/admin/pm/working-calendars',
     teamWorkingCalendar: (teamId: string) => `/admin/pm/working-calendars/${encodeURIComponent(teamId)}`,
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
-export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETTINGS_PATHS.team(teamId));
+/** One team with its states; nothing is read while `teamId` is empty. */
+export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(teamId ? SETTINGS_PATHS.team(teamId) : null);
 /** Every work item type; read only while `enabled` (a part that is open). */
 export const useWorkItemTypes = (enabled = true) => useTenantSWR<SettingsType[]>(enabled ? SETTINGS_PATHS.types : null);
 export const useTypeFields = (typeId: string) => useTenantSWR<SettingsTypeFields>(SETTINGS_PATHS.typeFields(typeId));
@@ -126,6 +148,8 @@ export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 /** The live project templates, read only while `enabled` (a dialog that is open). */
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
+/** The live, unarchived initiatives, read only where the page offers them (`pm_goals.view`, A16d). */
+export const useInitiatives = (enabled: boolean) => useTenantSWR<{ initiatives: Array<{ id: string; name: string }> }>(enabled ? SETTINGS_PATHS.initiatives : null);
 export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
 export const useWorkingCalendars = () => useTenantSWR<WorkingCalendarsOverview>(SETTINGS_PATHS.workingCalendars);
 export const useTeamWorkingCalendar = (teamId: string) => useTenantSWR<TeamWorkingCalendarData>(SETTINGS_PATHS.teamWorkingCalendar(teamId));

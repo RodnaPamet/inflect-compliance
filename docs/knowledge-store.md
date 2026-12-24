@@ -2,8 +2,11 @@
 
 The knowledge store holds a tenant's indexable text as embedded paragraph
 chunks, in Postgres with pgvector, and serves similarity search to agents and
-the assistant through one read tool, `search_knowledge`. Today it indexes one
-source: the text of **approved policy versions**. The phased design, and what
+the assistant through one read tool, `search_knowledge`. It indexes five
+sources (`KNOWLEDGE_SOURCE_MODELS`, `src/app-layer/services/knowledge-sources.ts`):
+the text of **approved policy versions**, **evidence files**, **controls**,
+**saved questionnaire answers** and the **notes** of the workspace's vault. A source is searched only once an evaluation
+has measured it, which today is policies and evidence files. The phased design, and what
 comes after it, is in `docs/ai-architecture/weaviate.md` and
 `docs/ai-architecture/nemotron-retriever.md`; this page describes what is
 built.
@@ -63,19 +66,55 @@ purge and the admin's manual purge call `knowledge-purge.ts` before they
 hard-delete a row, and the tenant purge removes both tables with everything
 else.
 
+### Vault notes
+
+A workspace may hold one vault of Markdown notes (`KnowledgeVault`,
+`KnowledgeNote`). The `notes-index` job (`src/app-layer/jobs/notes-index.ts`)
+indexes them with the same function, one after another and at most 25 a run,
+and queues itself while notes remain. Finishing an import and deleting the
+vault both queue it, as does a batch that changes a note the vault held, and a
+workspace has one such job at a time.
+
+- **A note says itself whether the index covers it.** `indexedDigest` is set
+  only while the note's text is still the text the run read, and a changed note
+  loses it. A note without it is not cited.
+- **A new note waits for its import to finish.** Until then the job leaves it out,
+  and cancelling the import deletes it.
+- **A passage that reads as an order to an AI model is left out.** The rest of the
+  note is stored and found, and the number of passages left out with it. A note
+  holding something shaped like a secret is not stored at all.
+- **A note that fails does not stop the others.** The next run goes on after it.
+  A walk that indexed nothing ends as a failure naming how many notes are left,
+  and a run that indexed nothing while the embedding service or the store was
+  down is retried by the queue, three attempts in all.
+- **Only an Owner, an Admin or an Editor finds notes**: the write tier with the
+  evidence view and download grants (`assertCanSearchEvidenceFileText`).
+- **A passage's hash is not keyed.** `KnowledgeChunk.contentHash` is a plain
+  SHA-256 of the passage, as for every source. A note's first passage holds its
+  folder and name, and a note can be one line. So somebody with a copy of the
+  database and no key can test a guess of both together. The digests on
+  `KnowledgeNote` are keyed and allow no such test.
+- **No search returns a note today.** No committed record measured notes, and
+  starting an import is refused while that is so.
+
+### Rebuild and backfill
+
 `scripts/knowledge-reindex.ts --tenant=<slug-or-id>` rebuilds one tenant's
 vectors from its stored chunk text (`reindexTenantKnowledge`). It is also how a
 new embedding model is introduced: configure the model, run the script per
 tenant, and the old model's rows are left as they are.
 
 `scripts/knowledge-backfill.ts` offers the index the rows stored BEFORE it was
-turned on, which no write path revisits: approved versions of live policies and
-files a live evidence record holds, where the row has no chunk
+turned on, which no write path revisits: approved versions of live policies,
+live and applicable controls, the newest saved answer to each question and
+files a live evidence record holds, where the row has no chunk, and vault notes
+the index does not cover
 (`backfillTenantKnowledge`). It enqueues the same `knowledge-index` job the
-write paths enqueue (versions at once, files in the nightly parser window) and
+write paths enqueue (files in the nightly parser window, the rest at once), one
+`notes-index` job for all the notes of a workspace, and
 the job decides, per row, whether it belongs in the index. Without `--confirm`
 it only plans. It prints tenant slugs, counts and codes, and it stops at 500 rows
-of each source per tenant per run, saying so (`truncated`). The production image
+of each source but notes per tenant per run, saying so (`truncated`). The production image
 carries it bundled: `node dist/knowledge-backfill.mjs --all [--totals]
 [--confirm]` in the `worker` container.
 
@@ -103,11 +142,19 @@ workspace and withholds an error's message, because their log is public.
 `search_knowledge` is an MCP read tool (`src/lib/mcp/tools/knowledge-tools.ts`)
 behind the usecase `searchKnowledge`. It embeds the question on the same route,
 searches this tenant's vectors by cosine similarity, and returns up to `limit`
-passages (default 5, at most 20), each with its score and the policy it cites.
+passages (default 5, at most 20), each with its score and the record it cites.
 It searches only the source models the caller may read under that source's own
 read policy, so a source the caller cannot read never crowds out the hits it
 can. A hit is dropped when its chunk no longer reads, when its text no longer
 hashes to what its vector was computed from, or when its source has no citation.
+
+**The tool's description is pinned per workspace.** The first call in a
+workspace records the description the model was given, and a build that changes
+it is refused there (`tool_manifest_unapproved`) until an administrator reads
+the new text and approves it: an agent's **Tools** tab, under **Tool definition
+pins**, which covers every agent of the workspace. The description therefore names no source beyond policies and
+evidence files, and says "other text" for the rest, so a new source changes
+nothing here. `tests/unit/knowledge-search-tool.test.ts` pins its hash.
 
 The text it returns is tenant-authored and untrusted. Every engine reaches the
 tool through `runGuardedTool`, which scans the result with the input and egress
@@ -127,5 +174,9 @@ A record lives in `evals/rag/records/` and answers an authored set in
 probe and held to the floors in `src/lib/ai/evals/rag-retrieval-floors.ts` —
 recall@10 at least 0.95 of an exact scan, p95 latency at most 300 ms at k = 10
 (owner decisions D-L4-9, 2026-11-12, and 2026-11-16) — the same floors the Ragas
-nightly reads. The newest record decides, passing or not. The repository holds no record
-today, so on a deployment with both switches on the tool is `UNMOUNTED`.
+nightly reads. The newest record decides, passing or not. The committed records
+vouch for the production revision, so on a deployment with both switches on and
+that revision the tool is `MOUNTED`. A record also says which sources its corpus
+held, and the gate opens a source only when the record measured it
+(`measuredSources`): controls, saved questionnaire answers and notes are
+indexed, and no search returns them while no record measured them.

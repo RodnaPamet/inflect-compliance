@@ -3,7 +3,7 @@
 /**
  * A PM work item's detail reads and the writes of its sub-resources
  * (Islestone module A3; Islestone's `use-work-item-collab.ts`, same licensor,
- * cut to A2's surfaces): comments, watchers, labels, relations and links,
+ * cut to A2's surfaces): comments, watchers, labels, relations, links and files,
  * each read on its own key so a write re-reads only what changed. Every write
  * is optimistic and rolled back on refusal; every removal goes through the
  * undo toast and is sent when its window closes.
@@ -14,10 +14,15 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
+import type { AttachmentData, WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
+import type { WorkItemAncestry } from '@/lib/pm/goals/types';
+import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
+import { useLiveWorkItems } from './use-live-work-items';
 import { useWorkItemCache, workItemDetailPath } from './work-item-cache';
 
 export const itemPaths = (id: string) => {
@@ -28,13 +33,23 @@ export const itemPaths = (id: string) => {
         watchers: `${base}/watchers`,
         relations: `${base}/relations`,
         links: `${base}/links`,
+        pages: `${base}/pages`,
         activity: `${base}/activity`,
         labels: `${base}/labels`,
+        ancestry: `${base}/ancestry`,
+        attachments: `${base}/attachments`,
     };
 };
 
+/** The detail read (the page and the sheet), read again when the item or a part of it changes (A28b). */
 export function useWorkItem(id: string | null) {
+    useLiveWorkItems(id !== null);
     return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
+}
+
+/** Why the item exists (A16c): the breadcrumb's one read. */
+export function useWorkItemAncestry(id: string | null) {
+    return useTenantSWR<WorkItemAncestry>(id ? itemPaths(id).ancestry : null);
 }
 
 export function useWorkItemComments(id: string) {
@@ -115,9 +130,9 @@ export function useWorkItemCollab(id: string) {
         }
 
         return {
-            /** A comment's text; the server keeps it as an item-text document by its lines. */
-            addComment(body: string) {
-                return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('POST', apiUrl(paths.comments), { body })).then((ok) => {
+            /** A comment's text, as the editor's document, with the files sent for it (A31c); the server validates it and records whom it mentions. */
+            addComment(body: ItemTextDocument, uploadIds: readonly string[] = []) {
+                return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('POST', apiUrl(paths.comments), uploadIds.length > 0 ? { body, uploadIds } : { body })).then((ok) => {
                     if (ok) {
                         void cache.revalidateItem(id);
                         void cache.revalidatePath(paths.activity);
@@ -125,7 +140,7 @@ export function useWorkItemCollab(id: string) {
                     return ok;
                 });
             },
-            editComment(commentId: string, body: string) {
+            editComment(commentId: string, body: ItemTextDocument) {
                 return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('PATCH', apiUrl(`${paths.comments}/${commentId}`), { body }));
             },
             deleteComment(commentId: string) {
@@ -135,6 +150,24 @@ export function useWorkItemCollab(id: string) {
                     t('commentDeleted'),
                     () => pmSend('DELETE', apiUrl(`${paths.comments}/${commentId}`)),
                     () => void cache.revalidateItem(id),
+                );
+            },
+            /** The item's own file (A31c). Lists count these, so they are read again. */
+            removeAttachment(file: AttachmentData) {
+                removeWithUndo<WorkItemAttachmentsData>(
+                    paths.attachments,
+                    (d) => d && { ...d, attachments: d.attachments.filter((a) => a.id !== file.id) },
+                    t('fileRemoved', { name: file.fileName }),
+                    () => pmSend('DELETE', apiUrl(`${paths.attachments}/${encodeURIComponent(file.id)}`)),
+                    () => cache.revalidateLists(),
+                );
+            },
+            removeCommentAttachment(commentId: string, file: AttachmentData) {
+                removeWithUndo<CommentsPage>(
+                    paths.comments,
+                    (c) => c && { ...c, items: c.items.map((x) => (x.id === commentId ? { ...x, attachments: x.attachments?.filter((a) => a.id !== file.id) } : x)) },
+                    t('fileRemoved', { name: file.fileName }),
+                    () => pmSend('DELETE', apiUrl(`${paths.comments}/${commentId}/attachments/${encodeURIComponent(file.id)}`)),
                 );
             },
 
@@ -147,6 +180,17 @@ export function useWorkItemCollab(id: string) {
                     if (ok && self) revalidateWatching();
                     return ok;
                 });
+            },
+            /** Copy a recipient list's people onto the watchers (A12g2); the server says who. */
+            async addRecipientList(listId: string) {
+                try {
+                    const { added, skipped } = await pmSend<RecipientListWatchersResult>('POST', apiUrl(`${paths.watchers}/recipient-list`), { listId });
+                    toast.success(skipped > 0 ? t('watchersAddedSome', { count: added.length, skipped }) : t('watchersAdded', { count: added.length }));
+                } catch (err) {
+                    fail(err);
+                }
+                await cache.revalidatePath(paths.watchers);
+                revalidateWatching();
             },
             removeWatcher(userId: string, self: boolean) {
                 removeWithUndo<WatcherRow[]>(
@@ -200,6 +244,10 @@ export function useWorkItemCollab(id: string) {
 
             addLink(location: string, title: string | null) {
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'URL', location, ...(title ? { title } : {}) }));
+            },
+            /** Link a page the caller can read (A26c); its title is read each time, never stored. */
+            addPageLink(pageId: string) {
+                return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'PAGE', location: pageId }));
             },
             removeLink(linkId: string) {
                 removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));

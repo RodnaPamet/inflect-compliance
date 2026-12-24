@@ -20,15 +20,14 @@
  *   - The order across kinds is Islestone's: the graph lock, then the
  *     projects' sequence rows in id order, then the item rows in id order.
  *
- * Islestone's later branches (custom fields, cycles, milestones, reviews,
- * automation, calendar sync, watcher bells) wait for their areas.
+ * A re-parent and a move are automation events (A35a).
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
-import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCreateWorkItem, assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
@@ -38,12 +37,18 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { recordWorkItemEvent } from './automation-events';
+import { ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { assertProjectWritable, keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 export interface Position {
@@ -116,6 +121,8 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 if (!to) throw notFound('Workflow state not found');
                 const err = checkWorkflowStateTransition(from!, to);
                 if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+                // The type may require its review to finish before Done (A13b).
+                await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
                 const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
                     stateId: to.id,
                     stateCategory: to.category,
@@ -123,6 +130,7 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 });
                 if (count === 0) await throwWriteConflict(db, ctx, v, id);
                 await applyStateAudit(db, ctx, item, from!, to);
+                if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
             }
             if (placing && input.position) {
                 await WorkItemRepository.setSortKey(db, ctx, v, item.projectId, id, await sortKeyForPosition(db, ctx, item.projectId, input.position, id));
@@ -165,6 +173,8 @@ export async function reparentWorkItem(ctx: RequestContext, id: string, input: {
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['parentId'] },
                 metadata: { fromParentId: item.parentId, toParentId: input.parentId },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_MOVED', item, { fromProjectId: item.projectId, toProjectId: item.projectId });
+            ringWatchers(db, ctx, id, 'updated', watchPhrase(input.parentId ? 'nested' : 'unnested'));
         }),
     );
     return getWorkItem(ctx, id);
@@ -251,6 +261,9 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['projectId'] },
                 metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_MOVED', { id, projectId: dest.id, teamId: dest.teamId }, { fromProjectId: item.projectId, toProjectId: dest.id }, `${id}:moved:${toKey}`);
+            ringWatchers(db, ctx, id, 'updated', watchPhrase('moved', { from: fromKey, to: toKey }));
+            syncCalendars(db, ctx, { workItemIds: rows.map((r) => r.id) });
             return { fromKey, toKey, movedCount: rows.length };
         }),
     );

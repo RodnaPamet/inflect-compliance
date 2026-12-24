@@ -1,7 +1,7 @@
 /**
  * The PM module's projects (Islestone module A2; Islestone's `project.ts`,
- * same licensor; project templates joined with A7c2, due dates with A14, and
- * initiatives, pages and calendar sync join with their areas).
+ * same licensor; project templates joined with A7c2, due dates with A14 and
+ * the initiative with A16; pages and calendar sync join with their areas).
  *
  *   - A project's key prefix is unique in the workspace and never reused:
  *     every prefix it has had stays in `ProjectKeyPrefix`, so old keys keep
@@ -18,13 +18,18 @@
  *     nothing. Set on create (`pm_projects.create`) and on edit
  *     (`pm_projects.edit`); audited by naming the field. Returned as
  *     `YYYY-MM-DD`.
+ *   - A project names at most one initiative (A16): on create here, which
+ *     also asks `pm_goals.view`, and later through `setProjectInitiative`
+ *     (`initiative.ts`).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -32,6 +37,8 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { syncCalendars } from './calendar-sync-enqueue';
+import { lockLinkableInitiative } from './initiative';
 import { applyProjectTemplateInTx } from './project-template';
 import { dateOnly } from './work-item-shared';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
@@ -96,9 +103,10 @@ const TEMPLATE_TX = { timeout: 60_000 };
 
 export async function createProject(
     ctx: RequestContext,
-    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null },
+    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null; initiativeId?: string | null },
 ) {
     await assertCanCreateProject(ctx);
+    if (input.initiativeId) await assertCanReadGoals(ctx, 'Initiative', input.initiativeId);
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
     const dueDate = input.dueDate !== undefined ? parseProjectDueDate(input.dueDate) : undefined;
@@ -107,8 +115,10 @@ export async function createProject(
         async (db) => {
             if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
             await assertPrefixFree(db, ctx, keyPrefix);
+            // Live and unarchived, read FOR KEY SHARE; one project's initiative moves no item.
+            const initiative = input.initiativeId ? await lockLinkableInitiative(db, ctx, input.initiativeId) : null;
             await ensureDefaultWorkItemTypes(db, ctx);
-            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate });
+            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate, initiativeId: initiative?.id ?? null });
             // A project template (A7c2) is applied in this transaction: a failure
             // part-way leaves no project. What it named and the workspace does not
             // hold is reported in the response and in the PROJECT_CREATED entry.
@@ -128,11 +138,12 @@ export async function createProject(
                     category: 'entity_lifecycle',
                     entityName: 'Project',
                     operation: 'created',
-                    ...(project.dueDate ? { changedFields: ['dueDate'] } : {}),
+                    ...(project.dueDate || initiative ? { changedFields: [...(project.dueDate ? ['dueDate'] : []), ...(initiative ? ['initiativeId'] : [])] } : {}),
                 },
                 metadata: {
                     teamId: input.teamId,
                     keyPrefix,
+                    ...(initiative ? { initiativeId: initiative.id } : {}),
                     ...(fromTemplate ? { projectTemplateId: fromTemplate.projectTemplateId, ...fromTemplate.counts, templateSkipped: fromTemplate.skipped } : {}),
                 },
             });
@@ -140,6 +151,52 @@ export async function createProject(
         },
         input.templateId ? TEMPLATE_TX : undefined,
     );
+}
+
+/**
+ * An import's project (A39a; Islestone's decisions 724 and 725): created in the
+ * import's own transaction with the prefix its mapping chose (never one the
+ * workspace has held), audited `via: 'import'`. The caller asserted
+ * `pm_projects.create`.
+ */
+export async function createImportedProjectInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }, importId: string) {
+    const name = checkedName(input.name);
+    const keyPrefix = checkedPrefix(input.keyPrefix);
+    if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
+    await assertPrefixFree(db, ctx, keyPrefix);
+    await ensureDefaultWorkItemTypes(db, ctx);
+    const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
+    await logEvent(db, ctx, {
+        action: 'PROJECT_CREATED',
+        entityType: 'Project',
+        entityId: created.id,
+        details: `Created project ${name} (${keyPrefix}) from an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created', via: 'import' },
+        metadata: { teamId: input.teamId, keyPrefix, importId },
+    });
+    return toProjectDto(created);
+}
+
+/**
+ * An import's project deleted by its undo, or restored by a later import of the
+ * same source (A39a; Islestone's decision 733). Whether it changed. No calendar
+ * push: the quarter-hourly sync reads what changed.
+ */
+export async function setImportedProjectDeletedInTx(db: PrismaTx, ctx: RequestContext, projectId: string, deleted: boolean, importId: string): Promise<boolean> {
+    const project = await ProjectRepository.getAny(db, ctx, projectId);
+    if (!project || Boolean(project.deletedAt) === deleted) return false;
+    if (deleted) await ProjectRepository.softDelete(db, ctx, projectId);
+    else await ProjectRepository.restore(db, ctx, projectId);
+    await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
+    await logEvent(db, ctx, {
+        action: deleted ? 'PROJECT_DELETED' : 'PROJECT_RESTORED',
+        entityType: 'Project',
+        entityId: projectId,
+        details: deleted ? `Deleted project ${project.name} with its import's undo` : `Restored project ${project.name} with an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: deleted ? 'deleted' : 'restored', via: 'import' },
+        metadata: { importId },
+    });
+    return true;
 }
 
 export async function updateProject(
@@ -199,6 +256,8 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         if (!project) throw notFound('Project not found');
         if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
             entityType: 'Project',
@@ -216,6 +275,8 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_DELETED',
             entityType: 'Project',
@@ -237,6 +298,8 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_RESTORED',
             entityType: 'Project',

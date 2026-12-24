@@ -138,8 +138,25 @@ const NON_SERVING_READS: Record<string, string> = {
         'Reads back a snapshot this process wrote moments earlier; never serves it to a caller.',
     'src/app-layer/usecases/audit-hardening.ts':
         'Reads to compute a SHA-256 integrity hash. The bytes are consumed by crypto.createHash and discarded; hashing an infected file is safe precisely because nothing is served.',
+    'src/app-layer/usecases/crm/restore-checks.ts':
+        'The CRM restore check (P13.2b) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
     'src/app-layer/jobs/av-rescan.ts':
         'Reads bytes back only to hash them and hand them to the scanner; both consume the buffer and it is discarded. AvRescanResult is counters only — no bytes, no pathKey, no signed URL. Gating on isDownloadAllowed would deadlock it, because the verdict that gate reads is the thing this job exists to produce for rows that have none.',
+    'src/app-layer/usecases/pm/file-thumbnail.ts':
+        "Reads an image the PM module's own check found CLEAN, to write its smaller copies back to the store; it answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
+    'src/app-layer/usecases/pm/file-allow.ts':
+        'Reads a held file back only to hash it and hand it to the scanner; the re-check answers a status word. Gating it would deadlock it: a held file is what it exists to scan. tests/guards/pm-file-servable-seam.test.ts holds the bytes to the scanner.',
+};
+
+/**
+ * Reads that serve bytes behind ANOTHER gate: a store that is not FileRecord's,
+ * so it has no `scanStatus` for `isDownloadAllowed` to read. Each names the call
+ * that gates it, and the scan below requires that call in the file, by the same
+ * comment-stripped rule; the guard beside it proves the order.
+ */
+const GATED_BY_ITS_OWN_CHECK: Record<string, { gate: RegExp; provedBy: string }> = {
+    // The PM module's files (Islestone module A31b): served only when their check is CLEAN, in every mode.
+    'src/app-layer/usecases/pm/attachment.ts': { gate: /\bassertServable\s*\(/, provedBy: 'tests/guards/pm-file-servable-seam.test.ts' },
 };
 
 /**
@@ -197,9 +214,11 @@ describe('R5-P1 (4b) every storage read is gated or declared non-serving', () =>
             (f) =>
                 !callsDownloadGate(read(f)) &&
                 !(f in NON_SERVING_READS) &&
+                !GATED_BY_ITS_OWN_CHECK[f]?.gate.test(stripComments(read(f))) &&
                 !(f in SERVES_UNSCANNED_BY_DESIGN),
         );
         expect(ungated).toEqual([]);
+        expect(Object.values(GATED_BY_ITS_OWN_CHECK).filter((g) => !existsSync(join(ROOT, g.provedBy)))).toEqual([]);
     });
 
     /**

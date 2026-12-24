@@ -72,6 +72,9 @@ jest.mock('@/components/ui/tooltip', () => ({
     DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+// Who else has the item open (A28c) is `pm-here-now.test.tsx`; its room's token would be one more request here.
+jest.mock('@/components/pm/presence/lazy-here-now', () => ({ LazyItemHereNow: () => null }));
+
 import { IntakeDialog } from '@/components/pm/intake/IntakeDialogs';
 import { WorkItemTypeFieldsSettings } from '@/components/pm/settings/WorkItemTypeFieldsSettings';
 import { useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
@@ -280,7 +283,7 @@ describe('the intake accept', () => {
             url: 'http://localhost/api/t/acme/pm/intake/requests/r-1/accept',
             json: async () => ({ error: { code: 'BAD_REQUEST', message: 'server words', details: { reason: 'FIELD_SET_UNMET', fields: ['dueDate'], fieldNames: ['Due date'] } } }),
         });
-        renderWith(<IntakeDialog kind="accept" request={request} open onOpenChange={jest.fn()} onDone={jest.fn()} openRequests={[]} />);
+        renderWith(<IntakeDialog kind="accept" request={request} open onOpenChange={jest.fn()} onDone={jest.fn()} openRequests={[]} mayBlockSender={false} />);
         const dialog = await screen.findByRole('dialog', { name: 'Accept the request' });
         expect(el('pm-intake-accept-priority')).toBeNull();
         expect(el('pm-intake-accept-due')).not.toBeNull();

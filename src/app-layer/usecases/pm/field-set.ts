@@ -20,7 +20,7 @@
  * The evaluation is `src/lib/pm/work-items/field-sets.ts`, which the forms
  * use too.
  */
-import type { FieldRequirement } from '@prisma/client';
+import type { EstimateUnit, FieldRequirement } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -28,6 +28,7 @@ import { assertCanManageCustomFields, assertCanManageWorkConfig, assertCanReadWo
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { FieldSetRepository, type FieldSetRecord } from '@/app-layer/repositories/pm/FieldSetRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -70,24 +71,46 @@ export interface LoadedFieldSet {
     names: ReadonlyMap<string, string>;
 }
 
+/** See `loadFieldSets`: read the team's estimate unit only when a rule names the estimate. */
+export const ESTIMATE_UNIT_IF_RULED: unique symbol = Symbol('estimate-unit-if-ruled');
+type EstimateUnitArg = EstimateUnit | null | typeof ESTIMATE_UNIT_IF_RULED;
+
 /**
  * Field sets for several types in one project, read once (a create and its
  * template's sub-items, a project template's starter items, a bulk write).
+ *
+ * `estimateUnit` is the project's team's unit (A19a), which decides the
+ * estimate's rule: the caller passes what it read, or
+ * `ESTIMATE_UNIT_IF_RULED` when its values name no estimate, so the unit is
+ * read only when a rule asks for one; `null` (a write naming no estimate)
+ * reads nothing.
  */
-export async function loadFieldSets(db: PrismaTx, ctx: RequestContext, typeIds: readonly string[], projectId: string): Promise<Map<string, LoadedFieldSet>> {
+export async function loadFieldSets(
+    db: PrismaTx,
+    ctx: RequestContext,
+    typeIds: readonly string[],
+    projectId: string,
+    estimateUnit: EstimateUnitArg,
+): Promise<Map<string, LoadedFieldSet>> {
     const unique = [...new Set(typeIds)];
     const [rules, fields] = await Promise.all([
         FieldSetRepository.listForTypesInProject(db, ctx, unique, projectId),
         CustomFieldRepository.listFields(db, ctx, projectId),
     ]);
+    const unit =
+        estimateUnit !== ESTIMATE_UNIT_IF_RULED
+            ? estimateUnit
+            : rules.some((r) => r.builtInField === 'estimate')
+              ? ((await TeamRepository.estimateUnitOfProject(db, ctx, projectId)) ?? null)
+              : null;
     const rows = rules.map(toEntry);
     const names = new Map(fields.map((f) => [f.id, f.name]));
-    const opts = { projectId, liveCustomFieldIds: fields.map((f) => f.id) };
+    const opts = { projectId, liveCustomFieldIds: fields.map((f) => f.id), estimateUnit: unit };
     return new Map(unique.map((typeId) => [typeId, { set: resolveFieldSet(rows, typeId, opts), names }]));
 }
 
-export async function loadFieldSet(db: PrismaTx, ctx: RequestContext, typeId: string, projectId: string): Promise<LoadedFieldSet> {
-    return (await loadFieldSets(db, ctx, [typeId], projectId)).get(typeId)!;
+export async function loadFieldSet(db: PrismaTx, ctx: RequestContext, typeId: string, projectId: string, estimateUnit: EstimateUnitArg): Promise<LoadedFieldSet> {
+    return (await loadFieldSets(db, ctx, [typeId], projectId, estimateUnit)).get(typeId)!;
 }
 
 /** Does the item's type show the answer (A10c)? Read from its built-in rules alone. */
@@ -181,8 +204,14 @@ function withoutField(values: FieldValues, key: FieldKey): FieldValues {
         case 'milestone':
             out.milestoneId = null;
             break;
+        case 'goal':
+            out.goalId = null;
+            break;
         case 'answer':
             out.answerCommentId = null;
+            break;
+        case 'estimate':
+            out.estimate = null;
             break;
     }
     return out;
@@ -242,14 +271,19 @@ export function checkTypeChange(loaded: LoadedFieldSet, after: FieldValues, opts
     if (gaps.length > 0) throw fieldSetUnmet(gaps, loaded.names, { kind: 'newType' });
 }
 
-/** One single-field write on an existing item, checked against its own type's set. */
+/**
+ * One single-field write on an existing item, checked against its own type's
+ * set. The estimate's own write passes its team's unit (A19a); every other
+ * write names no estimate, so its rule is not asked.
+ */
 export async function assertFieldWrite(
     db: PrismaTx,
     ctx: RequestContext,
     item: { typeId: string; projectId: string; stateCategory: string },
     named: FieldValues,
+    estimateUnit: EstimateUnit | null = null,
 ): Promise<void> {
-    checkWrite(await loadFieldSet(db, ctx, item.typeId, item.projectId), named, { open: !isClosedCategory(item.stateCategory) });
+    checkWrite(await loadFieldSet(db, ctx, item.typeId, item.projectId, estimateUnit), named, { open: !isClosedCategory(item.stateCategory) });
 }
 
 // ─── The rules ────────────────────────────────────────────────────────────

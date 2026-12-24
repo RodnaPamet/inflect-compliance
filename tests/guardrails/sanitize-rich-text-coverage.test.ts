@@ -155,6 +155,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     // results, recalled into a later run and shown to an operator. Sanitised at
     // the single write seam before it is digested and encrypted.
     AgentMemory: { usecases: ['src/app-layer/usecases/agent-memory.ts'], sanitizer: 'sanitizePlainText' },
+    // The notes vault: each note's path and text, checked and sanitised by the
+    // screening every batch passes before anything is stored.
+    KnowledgeNote: { usecases: ['src/app-layer/services/note-screening.ts'], sanitizer: 'sanitizePlainText' },
     // An agent profile's instructions (#4143): what a tenant tells its agent,
     // and the operator's block in every prompt the profile runs under.
     // Sanitised at the single write seam before they are scanned, hashed and
@@ -258,9 +261,36 @@ const RICH_TEXT_COVERAGE: Readonly<
     PmComment: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // A7c1 — an item template's description passes the same door through itemTextFromInput.
     WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
-    IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
+    // A31a — a file's name: `cleanFileName` before an upload's row is written; the stored file copies that row's.
+    // (`allowReason` is written from A32 on.)
+    FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
+    // A9b — a public form's request passes the same cleanTitle, cleanText and
+    // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
+    // A9c — an emailed request passes the same cleanTitle and cleanText, a
+    // later email on it cleanText, both in intake-request.ts.
+    IntakeFollowUp: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
+    IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts', 'src/lib/pm/intake/requester-name.ts'], sanitizer: 'sanitizePlainText' },
     // A7c2 — a project template's texts: names through sanitizePlainText, descriptions through the same door.
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
+    // A19c — a time entry's description.
+    TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
+    // A20a — why a week was returned or reopened.
+    Timesheet: { usecases: ['src/app-layer/usecases/pm/timesheet.ts'], sanitizer: 'sanitizePlainText' },
+    // A13a — a review response's text.
+    WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
+    // A33a — a checklist version's description and a check's guidance.
+    ChecklistVersion: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
+    ChecklistCheck: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
+    // A34b — an equipment library entry's remark, on create, change and import.
+    ElectricalEquipment: { usecases: ['src/app-layer/usecases/pm/electrical-equipment.ts'], sanitizer: 'sanitizePlainText' },
+    // A33b — a result's remark and a cancellation's reason.
+    CheckResult: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
+    ChecklistRecord: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
+    // Islestone module A16 — a goal's and an initiative's description, on create and on change.
+    Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
+    Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
@@ -327,6 +357,37 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    WorkImport:
+        "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
+        'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
+    ImportStagedEntity:
+        "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
+        'whose writer defuses a formula. Changing it would import something else; the item it becomes is sanitised by the work item usecases.',
+    ApiIdempotentRequest:
+        "responseBodyEncrypted is the answer the public API gave a request (Islestone module A37b), serialised from records whose own usecases " +
+        'sanitised them, kept to be given again as it was. No page renders it, and changing it would change the answer.',
+    Webhook:
+        "urlEncrypted is a parsed https URL and the two signing secrets are HMAC keys made here (Islestone module A37c): never rendered as HTML, " +
+        'and sanitising one would corrupt it. The name is plain text, sanitised in usecases/pm/webhook.ts.',
+    WebhookDelivery:
+        'payloadJson is the JSON body a webhook delivery sends (Islestone module A37c), built from ids, enum values and a work item\'s already ' +
+        'sanitised title; it is signed, so a changed byte would break the signature. A page shows it as text.',
+    CalendarConnection:
+        "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
+        'and read by the sync jobs alone; no response and no page carries it.',
+    TimeOff:
+        'offType is one of three closed codes (Islestone module A21a), held to them by TimeOffTypeSchema and padded by ' +
+        'padTimeOffType in lib/pm/workload/time-off.ts, never free text.',
+    PageContent:
+        'A create writes a page\'s content row empty, and its one other writer is the collaboration server\'s store ' +
+        '(storePageContent in usecases/pm/page-content-store.ts, held to one caller by pm-page-content-write-seam). yjsState ' +
+        'is the encoded state of the collaborative editor, never HTML; contentJson and plainText are built from it by ' +
+        'src/lib/pm/pages/projection.ts, which keeps only the page schema\'s nodes, marks and checked attributes, drops a ' +
+        'link outside the sanitiser\'s schemes, and stores no projection of a document the schema refuses.',
+    PageVersion:
+        'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
+        'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
+        'restore validates it against the page schema again (Islestone module A27a).',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +
@@ -367,6 +428,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'webhookSecretEncrypted is an HMAC signing key. It is opaque bytes ' +
         'used only as a crypto key — never rendered, never user rich text. ' +
         'Sanitising it would corrupt the signature.',
+    PmAutomationRule:
+        'actionConfigJson has no writer yet: A35a made the table, for the outbox ' +
+        'to ask who listens, and the engine (A35b) only reads it, putting each text ' +
+        'through sanitizePlainText as it writes it. The usecase that saves a rule ' +
+        '(A35d) moves this entry to RICH_TEXT_COVERAGE.',
     UserCalendarConnection:
         'tokenEncrypted is the OAuth payload a provider issued (access token, ' +
         'refresh token, expiry) as machine-built JSON. Never typed by a person, ' +
@@ -438,6 +504,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'break the check that a quoted passage is in the document. It is ' +
         'rendered only as React text and reaches a model only through the AI ' +
         'Guard (guardParsedDocument at read time).',
+    KnowledgeVault:
+        'vaultFolders is a JSON list of folder paths the administrator ticked, ' +
+        'each in the one form normaliseNotePath gives it. It decides which note ' +
+        'paths are accepted and is shown as plain React text, never as HTML; a ' +
+        'note path itself is refused when sanitising would change it ' +
+        '(note-screening.ts).',
     KnowledgeChunk:
         'text is a CHUNK of a source row\'s text (vector store Phase 1.4), cut ' +
         'by the index pipeline from a field that is sanitised at its own write ' +

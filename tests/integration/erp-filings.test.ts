@@ -1,0 +1,318 @@
+/**
+ * P14.2b — ERP'S НАП FILING REGISTER AND AUTHORITIES (Inflect Business),
+ * against the real database with row-level security live.
+ *
+ * What the part carries: an authority is requested by one person and
+ * activated by another with a one-time code kept only as a hash; it names a
+ * vault reference, never a secret, and lasts at most 365 days; a filing is
+ * handed off only through the portal (direct submission stays off, U17) and
+ * only under an authority live today for the service and the taxpayer; an
+ * expired or revoked authority blocks the handoff, here and in the database;
+ * nothing is deleted; another workspace sees nothing.
+ */
+import { PrismaClient, Role } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { prismaTestClient } from '../helpers/db';
+import { makeRequestContext } from '../helpers/make-context';
+import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { hashForLookup } from '@/lib/security/encryption';
+import { resolveTenantContext } from '@/lib/tenant-context';
+import { runInTenantContext } from '@/lib/db-context';
+import type { RequestContext } from '@/app-layer/types';
+import { createErpBook } from '@/app-layer/usecases/erp/books';
+import {
+    activateNapAuthority,
+    createErpFiling,
+    handOffErpFiling,
+    listErpFilings,
+    listNapAuthorities,
+    recordErpFilingOutcome,
+    recordNapAuthorityCheck,
+    requestNapAuthority,
+    revokeNapAuthority,
+} from '@/app-layer/usecases/erp/filings';
+
+const prisma: PrismaClient = prismaTestClient();
+jest.setTimeout(180_000);
+
+const SUITE = randomUUID().slice(0, 8);
+const ORG_A = `erpf-a-${SUITE}`;
+const ORG_B = `erpf-b-${SUITE}`;
+const ORG_C = `erpf-c-${SUITE}`;
+/** Holds ERP only (no CRM). */
+const T1 = `erpf-t1-${SUITE}`;
+/** Another organization's ERP workspace. */
+const T2 = `erpf-t2-${SUITE}`;
+/** Flagged, but its organization holds no grant: ERP is off. */
+const T3 = `erpf-t3-${SUITE}`;
+const TENANTS = [T1, T2, T3];
+const ORGS = [ORG_A, ORG_B, ORG_C];
+
+const saved = process.env.MODULE_PREVIEW_ERP_TENANTS;
+const orgId: Record<string, string> = {};
+const user: Record<'owner' | 'admin' | 'clerk' | 'reader' | 'owner2' | 'owner3', string> = {
+    owner: '', admin: '', clerk: '', reader: '', owner2: '', owner3: '',
+};
+
+async function ctxOf(tenantId: string, userId: string): Promise<RequestContext> {
+    const t = await resolveTenantContext({ tenantId }, userId);
+    return makeRequestContext(t.role, {
+        requestId: randomUUID(),
+        userId,
+        tenantId: t.tenant.id,
+        tenantSlug: t.tenant.slug,
+        role: t.role,
+        membershipRole: t.membership.role,
+        permissions: t.permissions,
+        appPermissions: t.appPermissions,
+        heldModules: t.heldModules,
+    });
+}
+
+async function reasonOf(p: Promise<unknown>): Promise<string> {
+    try {
+        await p;
+    } catch (err) {
+        const e = err as { status?: number; details?: { reason?: string } };
+        return e.details?.reason ?? `status-${e.status ?? 'none'}`;
+    }
+    return 'resolved';
+}
+
+
+
+
+const DAY = 86_400_000;
+function dayOffset(n: number): string {
+    return new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+}
+const TAXPAYER = '123456789';
+
+beforeAll(async () => {
+    process.env.MODULE_PREVIEW_ERP_TENANTS = TENANTS.join(',');
+    for (const slug of ORGS) {
+        orgId[slug] = (await prisma.organization.create({ data: { name: slug, slug } })).id;
+    }
+    await prisma.organizationModuleGrant.createMany({
+        data: [
+            { organizationId: orgId[ORG_A], module: 'ERP' },
+            { organizationId: orgId[ORG_B], module: 'ERP' },
+        ],
+    });
+    const orgOf: Record<string, string> = { [T1]: ORG_A, [T2]: ORG_B, [T3]: ORG_C };
+    for (const t of TENANTS) {
+        await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId[orgOf[t]] } });
+    }
+    for (const k of Object.keys(user) as (keyof typeof user)[]) {
+        const email = `erpf-${k}-${SUITE}@example.test`;
+        user[k] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: `ERP ${k}` } })).id;
+    }
+    await prisma.tenantMembership.createMany({
+        data: [
+            { tenantId: T1, userId: user.owner, role: Role.OWNER },
+            { tenantId: T1, userId: user.admin, role: Role.ADMIN },
+            { tenantId: T1, userId: user.clerk, role: Role.EDITOR },
+            { tenantId: T1, userId: user.reader, role: Role.READER },
+            { tenantId: T2, userId: user.owner2, role: Role.OWNER },
+            { tenantId: T3, userId: user.owner3, role: Role.OWNER },
+        ],
+    });
+});
+
+afterAll(async () => {
+    if (saved === undefined) delete process.env.MODULE_PREVIEW_ERP_TENANTS;
+    else process.env.MODULE_PREVIEW_ERP_TENANTS = saved;
+    const inTenants = { where: { tenantId: { in: TENANTS } } };
+    await deleteAuditRowsForTenants(prisma, TENANTS);
+    await prisma.erpFilingObligation.deleteMany(inTenants);
+    await prisma.erpNapAuthority.deleteMany(inTenants);
+    await prisma.erpAccountingPolicy.deleteMany(inTenants);
+    await prisma.erpFiscalPeriod.deleteMany(inTenants);
+    await prisma.erpBook.deleteMany(inTenants);
+    await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
+    await prisma.tenantMembership.deleteMany(inTenants);
+    await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
+    await prisma.organization.deleteMany({ where: { id: { in: Object.values(orgId) } } });
+    const userIds = Object.values(user);
+    await deleteAuditRowsForUsers(prisma, userIds);
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.$disconnect();
+});
+
+function authorityInput(over: Partial<Parameters<typeof requestNapAuthority>[1]> = {}) {
+    return {
+        taxpayerId: TAXPAYER,
+        representativeRef: 'MANDATE-2026/17',
+        services: ['VAT_RETURN' as const, 'SAF_T' as const],
+        secretRef: 'vault://hsm-1/nap/signer',
+        delegationEvidenceRef: 'DOC-2026-0042',
+        validFrom: dayOffset(-1),
+        validTo: dayOffset(300),
+        ...over,
+    };
+}
+
+async function activeAuthority(over: Partial<Parameters<typeof requestNapAuthority>[1]> = {}) {
+    const owner = await ctxOf(T1, user.owner);
+    const admin = await ctxOf(T1, user.admin);
+    const r = await requestNapAuthority(owner, authorityInput(over));
+    return activateNapAuthority(admin, r.authority.id, { activationCode: r.activationCode, expectedVersion: 1 });
+}
+
+let bookSeq = 0;
+async function bookOf(taxpayerId = TAXPAYER) {
+    bookSeq += 1;
+    const owner = await ctxOf(T1, user.owner);
+    return (await createErpBook(owner, { code: `F${bookSeq}`, entityLabel: 'Filing entity', taxpayerId, openingPeriod: '2026-11' })).id;
+}
+
+describe('НАП authorities', () => {
+    it('separates who requests from who activates, and spends the code once', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const admin = await ctxOf(T1, user.admin);
+        const clerk = await ctxOf(T1, user.clerk);
+        const reader = await ctxOf(T1, user.reader);
+
+        expect(await reasonOf(requestNapAuthority(clerk, authorityInput()))).toBe('ERP_FILINGS_MANAGE_REQUIRED');
+        const r = await requestNapAuthority(owner, authorityInput());
+        expect(r.activationCode).toMatch(/^nac_/);
+        expect(r.authority.state).toBe('REQUESTED');
+        const stored = await prisma.erpNapAuthority.findUniqueOrThrow({ where: { id: r.authority.id } });
+        expect(stored.activationCodeHash).toMatch(/^[0-9a-f]{64}$/);
+        expect(JSON.stringify(stored)).not.toContain(r.activationCode);
+        expect(JSON.stringify(r.authority)).not.toContain('activationCodeHash');
+
+        expect(await reasonOf(activateNapAuthority(owner, r.authority.id, { activationCode: r.activationCode, expectedVersion: 1 })))
+            .toBe('ERP_NAP_AUTHORITY_SAME_PERSON');
+        expect(await reasonOf(activateNapAuthority(admin, r.authority.id, { activationCode: 'nac_wrong', expectedVersion: 1 })))
+            .toBe('ERP_NAP_ACTIVATION_CODE_INVALID');
+        const active = await activateNapAuthority(admin, r.authority.id, { activationCode: r.activationCode, expectedVersion: 1 });
+        expect(active.state).toBe('ACTIVE');
+        const after = await prisma.erpNapAuthority.findUniqueOrThrow({ where: { id: r.authority.id } });
+        expect(after.activationCodeHash).toBeNull();
+        expect(await reasonOf(activateNapAuthority(admin, r.authority.id, { activationCode: r.activationCode, expectedVersion: 2 })))
+            .toBe('ERP_NAP_AUTHORITY_NOT_REQUESTED');
+
+        // A code past its day is refused, though the authority is still waiting.
+        const old = await requestNapAuthority(owner, authorityInput(), new Date(Date.now() - 2 * DAY));
+        expect(await reasonOf(activateNapAuthority(admin, old.authority.id, { activationCode: old.activationCode, expectedVersion: 1 })))
+            .toBe('ERP_NAP_ACTIVATION_CODE_INVALID');
+
+        // The reader sees authorities but changes nothing.
+        expect((await listNapAuthorities(reader)).map((a) => a.id)).toEqual(expect.arrayContaining([r.authority.id]));
+        expect(await reasonOf(recordNapAuthorityCheck(reader, r.authority.id, { outcome: 'OK' }))).toBe('ERP_FILINGS_MANAGE_REQUIRED');
+        const checked = await recordNapAuthorityCheck(owner, r.authority.id, { outcome: 'OK' });
+        expect(checked.lastCheckOutcome).toBe('OK');
+    });
+
+    it('refuses a secret, a long mandate and a bad reference', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const pem = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ');
+        const pin = ['PIN', '=', '482913'].join('');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ secretRef: pem })))).toBe('ERP_SECRET_REFUSED');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ representativeRef: pin })))).toBe('ERP_SECRET_REFUSED');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ secretRef: 'https://vault.example/x' })))).toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ validFrom: dayOffset(0), validTo: dayOffset(366) }))))
+            .toBe('ERP_NAP_AUTHORITY_TOO_LONG');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ validFrom: dayOffset(-30), validTo: dayOffset(-1) }))))
+            .toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(requestNapAuthority(owner, authorityInput({ taxpayerId: '12' })))).toBe('ERP_FIELD_INVALID');
+        // The database holds the same limits for any writer.
+        await expect(prisma.erpNapAuthority.create({
+            data: {
+                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], secretRef: 'vault://a/b',
+                delegationEvidenceRef: 'D', validFrom: new Date('2026-01-01'), validTo: new Date('2027-02-01'), requestedByUserId: user.owner,
+            },
+        })).rejects.toThrow(/ErpNapAuthority_shape/);
+        await expect(prisma.erpNapAuthority.create({
+            data: {
+                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], secretRef: 'plain-secret',
+                delegationEvidenceRef: 'D', validFrom: new Date('2026-01-01'), validTo: new Date('2026-06-01'), requestedByUserId: user.owner,
+            },
+        })).rejects.toThrow(/ErpNapAuthority_shape/);
+    });
+});
+
+describe('the filing register', () => {
+    it('hands off only through the portal and only under a live authority for the service and taxpayer', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const clerk = await ctxOf(T1, user.clerk);
+        const bookId = await bookOf();
+        const otherBook = await bookOf('987654321');
+
+        const vat = await createErpFiling(owner, { bookId, service: 'VAT_RETURN', periodLabel: '2026-11', deadline: '2026-12-14' });
+        expect(vat.replayed).toBe(false);
+        expect(vat.channel).toBe('PORTAL_HANDOFF');
+        const again = await createErpFiling(owner, { bookId, service: 'VAT_RETURN', periodLabel: '2026-11', deadline: '2026-12-14' });
+        expect(again).toMatchObject({ id: vat.id, replayed: true });
+        expect(await reasonOf(createErpFiling(owner, { bookId, service: 'VAT_RETURN', periodLabel: '2026-10', deadline: '2026-11-14', channel: 'NAP_DIRECT' })))
+            .toBe('ERP_FILING_CHANNEL_NOT_VERIFIED');
+        expect(await reasonOf(createErpFiling(owner, { bookId, service: 'CIT_ANNUAL_RETURN', periodLabel: '2026-11', deadline: '2027-06-30' })))
+            .toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(createErpFiling(clerk, { bookId, service: 'SAF_T', periodLabel: '2026-11', deadline: '2026-12-31' })))
+            .toBe('ERP_FILINGS_MANAGE_REQUIRED');
+
+        // A requested authority is not live.
+        const pending = await requestNapAuthority(owner, authorityInput());
+        expect(await reasonOf(handOffErpFiling(owner, vat.id, { authorityId: pending.authority.id, expectedVersion: 1 })))
+            .toBe('ERP_NAP_AUTHORITY_REQUESTED');
+
+        const live = await activeAuthority();
+        const vies = await createErpFiling(owner, { bookId, service: 'VIES_RETURN', periodLabel: '2026-11', deadline: '2026-12-14' });
+        expect(await reasonOf(handOffErpFiling(owner, vies.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_NAP_AUTHORITY_SERVICE');
+        const foreign = await createErpFiling(owner, { bookId: otherBook, service: 'VAT_RETURN', periodLabel: '2026-11', deadline: '2026-12-14' });
+        expect(await reasonOf(handOffErpFiling(owner, foreign.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_NAP_AUTHORITY_TAXPAYER');
+
+        // Expiry is read, not swept: the day after validTo the same authority refuses.
+        const tooLate = new Date(Date.now() + 302 * DAY);
+        expect(await reasonOf(handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 }, tooLate)))
+            .toBe('ERP_NAP_AUTHORITY_EXPIRED');
+
+        const handed = await handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 });
+        expect(handed).toMatchObject({ status: 'HANDED_OFF', authorityId: live.id, handedOffByUserId: user.owner, version: 2 });
+        const replay = await handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 });
+        expect(replay).toMatchObject({ id: vat.id, replayed: true });
+        expect(await reasonOf(recordErpFilingOutcome(owner, vat.id, { outcome: 'FILED', filedOn: '2026-12-10', expectedVersion: 2 })))
+            .toBe('ERP_FIELD_INVALID');
+        const filed = await recordErpFilingOutcome(owner, vat.id, { outcome: 'FILED', filingReference: 'НАП-2026-000123', filedOn: '2026-12-10', expectedVersion: 2 });
+        expect(filed).toMatchObject({ status: 'FILED', filingReference: 'НАП-2026-000123', filedOn: '2026-12-10', version: 3 });
+        expect(await reasonOf(recordErpFilingOutcome(owner, vies.id, { outcome: 'FILED', filingReference: 'X-1', filedOn: '2026-12-10', expectedVersion: 1 })))
+            .toBe('ERP_FILING_STATE');
+        const waived = await recordErpFilingOutcome(owner, vies.id, { outcome: 'NOT_REQUIRED', expectedVersion: 1 });
+        expect(waived.status).toBe('NOT_REQUIRED');
+
+        // A revoked authority blocks every handoff from that moment.
+        const saft = await createErpFiling(owner, { bookId, service: 'SAF_T', periodLabel: '2026-11', deadline: '2026-12-31' });
+        const revoked = await revokeNapAuthority(owner, live.id, { revocationCode: 'SECRET_COMPROMISED', expectedVersion: live.version });
+        expect(revoked.state).toBe('REVOKED');
+        expect(await reasonOf(handOffErpFiling(owner, saft.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_NAP_AUTHORITY_REVOKED');
+        // A second revocation replays the first, its code unchanged.
+        expect(await revokeNapAuthority(owner, live.id, { revocationCode: 'OTHER', expectedVersion: revoked.version }))
+            .toMatchObject({ replayed: true, revocationCode: 'SECRET_COMPROMISED' });
+
+        // The database refuses the same, whatever the writer.
+        await expect(prisma.erpFilingObligation.update({
+            where: { id: saft.id }, data: { status: 'HANDED_OFF', authorityId: live.id, handedOffAt: new Date(), handedOffByUserId: user.owner, version: 2 },
+        })).rejects.toThrow(/ERP_NAP_AUTHORITY_NOT_LIVE/);
+        await expect(prisma.erpNapAuthority.update({ where: { id: live.id }, data: { status: 'ACTIVE' } })).rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
+        await expect(prisma.erpNapAuthority.update({ where: { id: pending.authority.id }, data: { validTo: new Date(Date.now() + 360 * DAY) } }))
+            .rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
+        await expect(prisma.erpFilingObligation.update({ where: { id: vat.id }, data: { status: 'OPEN' } })).rejects.toThrow(/ERP_FILING_FIXED/);
+        await expect(prisma.erpFilingObligation.update({ where: { id: saft.id }, data: { periodLabel: '2026-10' } })).rejects.toThrow(/ERP_FILING_FIXED/);
+        await expect(runInTenantContext(owner, (db) => db.erpFilingObligation.deleteMany({ where: { id: vat.id } }))).rejects.toThrow(/permission denied/);
+        await expect(runInTenantContext(owner, (db) => db.erpNapAuthority.deleteMany({ where: { id: live.id } }))).rejects.toThrow(/permission denied/);
+    });
+
+    it('keeps another workspace out, and a workspace without ERP', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const owner2 = await ctxOf(T2, user.owner2);
+        const owner3 = await ctxOf(T3, user.owner3);
+        expect((await listErpFilings(owner)).length).toBeGreaterThan(0);
+        expect(await listErpFilings(owner2)).toEqual([]);
+        expect(await listNapAuthorities(owner2)).toEqual([]);
+        const mine = (await listErpFilings(owner))[0];
+        expect(await reasonOf(recordErpFilingOutcome(owner2, mine.id, { outcome: 'NOT_REQUIRED', expectedVersion: mine.version }))).toBe('status-404');
+        expect(await reasonOf(listErpFilings(owner3))).not.toBe('resolved');
+        expect(await reasonOf(requestNapAuthority(owner3, authorityInput()))).not.toBe('resolved');
+    });
+});

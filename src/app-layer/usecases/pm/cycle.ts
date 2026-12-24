@@ -20,7 +20,7 @@
  *
  * Every write is audited (`logEvent`, with the transaction client).
  */
-import type { CycleRollover, WorkflowStateCategory } from '@prisma/client';
+import type { CycleRollover, EstimateUnit, WorkflowStateCategory } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -37,7 +37,7 @@ import {
     planScheduledCycles,
     type CycleStatus,
 } from '@/app-layer/domain/pm/cycle';
-import { burnUp } from '@/app-layer/domain/pm/burn-up';
+import { burnUp, type BurnUpMeasure } from '@/app-layer/domain/pm/burn-up';
 import { assertCanManageCycles, assertCanReadCycles, mayReadCycles } from '@/app-layer/policies/pm/cycle';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
@@ -49,13 +49,17 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
+import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
+import { resolveWorkingCalendars } from './working-calendar';
 
 /** The most items one cycle delete clears (an upcoming cycle; far above a real one). */
 export const CYCLE_CLEAR_CAP = 5_000;
@@ -160,19 +164,37 @@ export async function getCycle(ctx: RequestContext, id: string): Promise<CycleDa
 }
 
 /**
+ * The measures a cycle's burn-up offers (A19a; Islestone's decision 259):
+ * items always; points or hours while the cycle's team estimates in them.
+ */
+export function burnUpMeasuresFor(unit: EstimateUnit | null | undefined): BurnUpMeasure[] {
+    if (unit === 'POINTS') return ['items', 'points'];
+    if (unit === 'HOURS') return ['items', 'hours'];
+    return ['items'];
+}
+
+/**
  * A cycle's burn-up (Islestone's owner decisions 65 and 66), over the items
  * the caller can see: live, unarchived projects', as the counts read them, so
  * a deleted or archived project's items leave the chart as they leave the
- * counts. Days end at midnight in `NOTIFICATIONS_TZ`, today at `now`.
+ * counts. Days end at midnight in the zone of the team's working calendar
+ * (the workspace's, else `NOTIFICATIONS_TZ`; A22a, Islestone's decision 316),
+ * so this chart and an Analytics burn-up of the same cycle agree; today at `now`.
  */
-export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date = new Date()): Promise<BurnUpData> {
+export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date = new Date(), measure: BurnUpMeasure = 'items'): Promise<BurnUpData> {
     await assertCanReadCycles(ctx, id);
     return runInPmReadContext(ctx, async (db) => {
         const cycle = await CycleRepository.getById(db, ctx, id);
         if (!cycle) throw notFound('Cycle not found');
-        const tz = cycleTimeZone();
+        // The team's CURRENT unit decides what may be counted (A19a): the
+        // other column is kept on the items, hidden and uncounted.
+        const measures = burnUpMeasuresFor(await TeamRepository.estimateUnitOf(db, ctx, cycle.teamId));
+        if (!measures.includes(measure)) {
+            throw badRequest("This cycle's team does not estimate in that unit.", { reason: 'MEASURE_UNAVAILABLE', measures });
+        }
+        const tz = (await resolveWorkingCalendars(db, ctx, [cycle.teamId])).forTeam(cycle.teamId).timeZone;
         const on = dayIn(todayClock(tz, now), tz);
-        if (on.getTime() < cycle.startsOn.getTime()) return { points: [], truncated: false };
+        if (on.getTime() < cycle.startsOn.getTime()) return { points: [], truncated: false, measure, measures };
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, ctx, cycle.id);
         const truncated = ids.length > BURN_UP_ITEM_CAP;
         const rows = await WorkItemTransitionRepository.transitionsOf(db, ctx, ids.slice(0, BURN_UP_ITEM_CAP), now);
@@ -184,11 +206,21 @@ export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date 
             today: on,
             now,
             tz,
+            measure,
             transitions: rows
                 .filter((r) => visible.has(r.projectId))
-                .map((r) => ({ workItemId: r.workItemId, cycleId: r.cycleId, stateCategory: r.stateCategory, deleted: r.deleted, at: r.at, seq: Number(r.id) })),
+                .map((r) => ({
+                    workItemId: r.workItemId,
+                    cycleId: r.cycleId,
+                    stateCategory: r.stateCategory,
+                    deleted: r.deleted,
+                    at: r.at,
+                    seq: Number(r.id),
+                    estimatePoints: r.estimatePoints,
+                    estimateMinutes: r.estimateMinutes,
+                })),
         });
-        return { points, truncated };
+        return { points, truncated, measure, measures };
     });
 }
 
@@ -357,6 +389,7 @@ async function clearCycleItemsInTx(db: PrismaTx, ctx: RequestContext, cycle: Cyc
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: cycle.id, toCycleId: null, reason },
             metadata: { fromCycleId: cycle.id, toCycleId: null, reason },
         });
+        if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: cycle.id, toCycleId: null });
     }
     return count;
 }
@@ -535,6 +568,8 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
             metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
+        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
     });
     return getWorkItem(ctx, id);
 }

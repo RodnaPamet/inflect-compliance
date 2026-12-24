@@ -25,11 +25,17 @@ import { lockedSubset } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { recordWorkItemEvent } from './automation-events';
+import { ringAssigned, ringDue, ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
-import { assertProjectWritable, assertStartNotAfterDue, keyOf, parseDateOnly } from './work-item-shared';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
+import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
 
 /** At most this many items in one bulk act (Islestone's `BULK_MAX`). */
 export const BULK_MAX = 100;
@@ -69,7 +75,7 @@ async function assertBulkFieldWrite(
     for (const item of items) byProject.set(item.projectId, [...(byProject.get(item.projectId) ?? []), item]);
     for (const [projectId, group] of byProject) {
         // guardrail-allow: n+1 — one field-set read per project of the batch (at most BULK_MAX items).
-        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId);
+        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId, null);
         for (const item of group) checkWrite(sets.get(item.typeId)!, named, { open: !isClosedCategory(item.stateCategory), subject: { kind: 'item', key: keyOf(item) } });
     }
 }
@@ -91,7 +97,10 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         // The live subtrees of the visible roots only, under one deletion.
         const rows = (await WorkItemRepository.liveSubtree(db, ctx, [...roots])).map((r) => r.id);
         const deletionId = randomUUID();
+        // An open review round ends with its item (A13a).
+        await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
+        syncCalendars(db, ctx, { workItemIds: rows });
         for (const item of items) {
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_DELETED',
@@ -101,6 +110,7 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
                 metadata: { key: keyOf(item), typeId: item.typeId, deletionId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_DELETED', item, { deletionId }, `${item.id}:deleted:${deletionId}`);
         }
         return { ...bulkResults(ids, roots), deletionId, deletedRows: count };
     });
@@ -130,7 +140,13 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId });
+            ringAssigned(db, ctx, item.id, input.assigneeId);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
+            ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         }
+        // A person never reviews their own work (A13a).
+        await withdrawNewAssigneeRows(db, ctx, v, changed, input.assigneeId);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
@@ -172,6 +188,8 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             if (err) throw badRequest(stateRefusalPrefix(item) + formatStateTransitionError(err), { reason: err.kind, workItemId: item.id });
             planned.push({ item, from: from!, to });
         }
+        // The type may require its review to finish before Done (A13b): all or nothing.
+        await assertReviewAllowsDone(db, ctx, planned.map((p) => ({ item: p.item, fromCategory: p.from.category, toCategory: p.to.category })));
         const now = new Date();
         for (const p of planned) {
             const effects = stateTransitionEffects(p.from.category, p.to.category, p.item, now);
@@ -179,6 +197,7 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, [p.item.id]), { stateId: p.to.id, stateCategory: p.to.category, ...effects });
             await applyStateAudit(db, ctx, p.item, p.from, p.to);
         }
+        await endOpenRoundsOnClose(db, ctx, planned.filter((p) => isClosedCategory(p.to.category)).map((p) => p.item.id), 'ITEM_CLOSED', now);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
@@ -205,6 +224,11 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: ['dueDate'] });
+            if (dateOnly(item.dueDate) === input.dueDate) continue;
+            ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
+            ringDue(db, ctx, item.id, dueDate);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId] });
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });

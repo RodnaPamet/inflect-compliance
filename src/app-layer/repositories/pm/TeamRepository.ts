@@ -1,11 +1,10 @@
 /**
  * The PM module's teams and their workflow states (Islestone module A2;
- * Islestone's `TeamRepository.ts`, same licensor; its estimate unit arrives
- * with A17).
+ * Islestone's `TeamRepository.ts`, same licensor).
  *
  * Every query filters by `tenantId` (row-level security also scopes it).
  */
-import type { Prisma, WorkflowStateCategory } from '@prisma/client';
+import type { EstimateUnit, Prisma, WorkflowStateCategory } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
@@ -17,7 +16,7 @@ import { itemNotices } from './work-item-notices';
 export const TEAM_STATES_TAKE = 100;
 export const TEAM_LIST_TAKE = 200;
 
-const teamSelect = { id: true, name: true, createdAt: true, updatedAt: true } satisfies Prisma.TeamSelect;
+const teamSelect = { id: true, name: true, estimateUnit: true, createdAt: true, updatedAt: true } satisfies Prisma.TeamSelect;
 
 const stateSelect = {
     id: true,
@@ -55,11 +54,25 @@ export class TeamRepository {
         return db.team.create({ data: { tenantId: ctx.tenantId, name }, select: teamSelect });
     }
 
-    static async update(db: PrismaTx, ctx: RequestContext, id: string, data: { name?: string }) {
+    /** Change a team's name and estimate unit (A19a); only the keys given. */
+    static async update(db: PrismaTx, ctx: RequestContext, id: string, data: { name?: string; estimateUnit?: EstimateUnit | null }) {
         return db.team.updateMany({ where: { id, tenantId: ctx.tenantId }, data });
     }
 
-    /** Every project, deleted ones included: a deleted project is restorable until the purge. */
+    /** The estimate unit of a team (A19a); `undefined` when there is no such team. */
+    static async estimateUnitOf(db: PrismaTx, ctx: RequestContext, teamId: string): Promise<EstimateUnit | null | undefined> {
+        const row = await db.team.findFirst({ where: { id: teamId, tenantId: ctx.tenantId }, select: { estimateUnit: true } });
+        return row ? row.estimateUnit : undefined;
+    }
+
+    /** The estimate unit of a project's team (A19a): the field set's estimate rule depends on it. */
+    static async estimateUnitOfProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<EstimateUnit | null | undefined> {
+        const row = await db.project.findFirst({ where: { id: projectId, tenantId: ctx.tenantId }, select: { team: { select: { estimateUnit: true } } } });
+        // A tombstone has no team; it takes no estimate.
+        return row ? (row.team?.estimateUnit ?? null) : undefined;
+    }
+
+    /** Every project naming the team, deleted ones included: they are restorable until the purge. A tombstone names no team, so it never holds one. */
     static async countProjects(db: PrismaTx, ctx: RequestContext, teamId: string) {
         return db.project.count({ where: { tenantId: ctx.tenantId, teamId } });
     }

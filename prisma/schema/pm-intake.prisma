@@ -6,9 +6,10 @@
 //
 //  What Prisma cannot declare (the status CHECKs, the caps, row-level
 //  security with the module-visibility policy, the grants: no DELETE on the
-//  project intake or a form) lives in migration `20261219270000_pm_intake`.
-//  Public forms and inbound email (Islestone's 2.6b and 2.6c) are A9's; the
-//  recipient list a project's intake rings is A12's.
+//  project intake or a form) lives in migration `20261219270000_pm_intake`,
+//  a public form's columns in `20261219280000_pm_intake_public` (A9b) and
+//  inbound email's in `20261227100000_pm_intake_email` (A9c). The recipient
+//  list a project's intake rings is A12's.
 // ─────────────────────────────────────────────────────────────────
 
 /// How a request arrived.
@@ -39,6 +40,25 @@ enum IntakeRequestStatus {
   @@schema("pm")
 }
 
+/// What the receiving server said about an email's sender domain (A9c).
+enum IntakeSenderCheck {
+  VERIFIED
+  FAILED
+  NONE
+
+  @@schema("pm")
+}
+
+/// Where a received email's delivery stands (A9c).
+enum IntakeInboundStatus {
+  PENDING
+  PROCESSED
+  DROPPED
+  FAILED
+
+  @@schema("pm")
+}
+
 /// Why a request was declined.
 enum IntakeDeclineReason {
   NOT_PLANNED
@@ -51,19 +71,31 @@ enum IntakeDeclineReason {
 
 /// A project's intake: whether it takes requests. Turned off, never deleted.
 model ProjectIntake {
-  id        String   @id @default(cuid())
-  tenantId  String
-  projectId String
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  tenantId            String
+  projectId           String
+  enabled             Boolean   @default(true)
+  /// Whether the project's email address takes mail (A9c).
+  emailEnabled        Boolean   @default(false)
+  /// The local part of `<token>@<PM_INTAKE_EMAIL_DOMAIN>`, random. Global,
+  /// because an address is resolved before any workspace is known.
+  emailToken          String?   @unique
+  emailTokenRotatedAt DateTime?
+  /// A recipient list rung for each new request beside the notify list (A12g,
+  /// Islestone's decision 142): the workspace's or this project's, resolved
+  /// when the bell is written. Its FK clears only this column (raw SQL).
+  recipientListId     String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  recipientList RecipientList? @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   /// One per project; also the target the one-to-one relation needs.
   @@unique([projectId, tenantId])
   @@index([tenantId, projectId])
+  @@index([tenantId, recipientListId])
   @@schema("pm")
 }
 
@@ -144,9 +176,39 @@ model IntakeRequest {
   requestBody           String?
   /// ENCRYPTED (manifest): the answers as JSON text, `StoredAnswer[]`.
   answersJson           String?
-  /// The member who sent it (an internal form). An actor stamp: no FK, so
-  /// the request outlives the membership.
+  /// The member who sent it (an internal form, or since A9c an email whose
+  /// verified sender's address is theirs). An actor stamp: no FK, so the
+  /// request outlives the membership.
   requesterUserId       String?
+  /// A public form's requester's name (A9b), when the form asks, or an
+  /// emailed request's display name (A9c): personal
+  /// data, ENCRYPTED (manifest), sanitised, at most 100.
+  requesterDisplayName  String?
+  /// A public form's requester's address (A9b): personal data, ENCRYPTED
+  /// (manifest); matched only through `requesterAddressHash`.
+  requesterAddress      String?
+  /// `hashForLookup('pm-intake:email:' + address)`, the address's keyed hash.
+  requesterAddressHash  String?
+  /// The requester ticked "Email me about this request" (A9b).
+  updatesRequested      Boolean              @default(false)
+  /// The requester confirmed their address from the emailed link; notices
+  /// are sent only once this is set.
+  updatesConfirmedAt    DateTime?
+  /// SHA-256 of the confirmation link's token. Global, because the link is
+  /// resolved before any workspace is known.
+  confirmTokenHash      String?              @unique
+  /// The public form token's nonce: one request per token (unique per
+  /// workspace), so a replayed token fails inside the submit's transaction.
+  formTokenNonce        String?
+  /// An emailed request's sender authentication (A9c); set exactly on the
+  /// EMAIL channel (CHECK).
+  senderCheck           IntakeSenderCheck?
+  /// The reply address's token, `<emailToken>+r<replyToken>@<domain>` (A9c).
+  replyToken            String?              @unique
+  /// SHA-256 of the email's Message-ID (A9c): one request per message.
+  sourceDedupeHash      String?
+  /// Attachments the email carried, counted and never stored (A9c).
+  attachmentsDropped    Int                  @default(0)
   /// Date-only; back to PENDING on this day at 08:00 in `NOTIFICATIONS_TZ`.
   snoozedUntil          DateTime?            @db.Date
   snoozedByUserId       String?
@@ -166,11 +228,14 @@ model IntakeRequest {
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
-  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project Project     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  form    IntakeForm? @relation(fields: [formId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project   Project          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  followUps IntakeFollowUp[]
+  form      IntakeForm?      @relation(fields: [formId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([id, tenantId])
+  @@unique([tenantId, formTokenNonce])
+  @@unique([tenantId, sourceDedupeHash])
   /// The Intake list, per project and across the workspace.
   @@index([tenantId, projectId, status, createdAt])
   @@index([tenantId, status, createdAt])
@@ -181,8 +246,91 @@ model IntakeRequest {
   /// A form's own requests.
   @@index([tenantId, formId, createdAt])
   @@index([tenantId, requesterUserId, createdAt])
+  /// A requester's other requests on a form (an address confirmed once), A9b.
+  @@index([tenantId, requesterAddressHash, createdAt])
+  /// The workspace's daily cap on public requests, A9b.
+  @@index([tenantId, channel, createdAt])
   @@index([tenantId, workItemId])
   @@index([tenantId, mergedIntoWorkItemId])
   @@index([tenantId, mergedIntoRequestId])
+  @@schema("pm")
+}
+
+/// A later email from an emailed request's own requester (A9c; Islestone's ADR
+/// 0006 "Follow-up"), sent to the request's reply address. Leaves with it.
+model IntakeFollowUp {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  requestId          String
+  /// ENCRYPTED (manifest), sanitised plain text, at most 10,000.
+  followUpBody       String
+  /// SHA-256 of the email's Message-ID: one follow-up per message.
+  sourceDedupeHash   String
+  attachmentsDropped Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  request IntakeRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, sourceDedupeHash])
+  @@index([tenantId, requestId, createdAt])
+  @@schema("pm")
+}
+
+/// An address a project, or the whole workspace (`projectId` null), takes no
+/// intake from (A9c; Islestone's ADR 0006 "Blocked sender"). Kept only as the
+/// address's keyed hash (`requesterAddressHash`): the address is never stored.
+model IntakeBlockedSender {
+  id              String   @id @default(cuid())
+  tenantId        String
+  projectId       String?
+  addressHash     String
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One block per address and project; the workspace's one per address is a
+  /// partial unique index in the migration (NULLs are distinct here).
+  @@unique([tenantId, projectId, addressHash])
+  @@index([tenantId, projectId, createdAt])
+  @@index([tenantId, addressHash])
+  @@schema("pm")
+}
+
+/// One received email's delivery (A9c): identifiers, codes and the sender's
+/// keyed hash (for the throttle), never an address, a subject or a text.
+/// Settled rows are purged after 30 days (`pm-intake-purge`).
+model IntakeInboundEmail {
+  id                String              @id @default(cuid())
+  tenantId          String
+  projectId         String
+  /// The provider's delivery id and email id. Global, so a repeat delivery is
+  /// a no-op whichever address it names.
+  svixId            String              @unique
+  emailId           String              @unique
+  status            IntakeInboundStatus @default(PENDING)
+  /// Why a dropped or failed delivery made nothing (CHECK).
+  outcome           String?
+  senderAddressHash String?
+  /// The reply token the recipient address carried, if any.
+  replyToken        String?
+  attempts          Int                 @default(0)
+  /// What it made. Plain columns: the request may be purged first.
+  requestId         String?
+  followUpId        String?
+  createdAt         DateTime            @default(now())
+  processedAt       DateTime?
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The throttles, per address and per sender on it.
+  @@index([tenantId, projectId, createdAt])
+  @@index([tenantId, projectId, senderAddressHash, createdAt])
+  /// The purge.
+  @@index([tenantId, createdAt])
   @@schema("pm")
 }

@@ -32,6 +32,7 @@ import {
     clientRefusalSlug,
     clientHome,
     PATHNAME_HEADER,
+    pmPublicIntakeRateKey,
 } from '@/lib/auth/guard';
 import { generateNonce, buildCspHeader, CSP_NONCE_HEADER, CSP_REPORT_PATH, LEGACY_CSP_REPORT_PATH, CSP_REPORT_GROUP, getCspHeaderName, isCspReportOnly } from '@/lib/security/csp';
 import { applySecurityHeaders } from '@/lib/security/headers';
@@ -159,6 +160,26 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             return rl.response;
         }
         return NextResponse.next();
+    }
+
+    // ── 0d3. A PM public intake form and its address confirmation (Islestone
+    // module A9b). The pages `/pm-forms/<publicId>` and
+    // `/pm-forms/confirm/<token>` (`PUBLIC_PATH_PREFIXES`) and their POSTs
+    // `/api/pm-intake/forms/<publicId>` and `/api/pm-intake/confirm`
+    // (`PUBLIC_API_REGEXES`) are anonymous at the edge, so the read tier's
+    // budget is applied here, for every method, before the allowlist returns:
+    // for the address alone, never by a form's id or a token. The handlers keep
+    // their own stricter limits, and the daily caps are counted from the
+    // database. Falls through: the allowlist stays the only thing making these
+    // paths public.
+    {
+        const intakeKey = pmPublicIntakeRateKey(pathname);
+        if (intakeKey) {
+            const rl = await checkApiReadRateLimit(req, null, intakeKey);
+            if (!rl.ok && rl.response) {
+                return rl.response;
+            }
+        }
     }
 
     // ── 0e. CSP violation report — meter the operator GET, leave the

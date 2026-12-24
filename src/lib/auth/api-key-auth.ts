@@ -33,7 +33,9 @@ import prisma from '@/lib/prisma';
 import { getPermissionsForRole, withHeldModules, type PermissionSet } from '@/lib/permissions';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import { forbidden } from '@/lib/errors/types';
+import { layerOfKeyScope, moduleKeyScopes } from '@/lib/modules/role-layers';
 import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
+import { resolveApiKeyModuleAuthority } from '@/lib/auth/api-key-modules';
 import type { RequestContext } from '@/app-layer/types';
 import {
     PrincipalUnresolvedError,
@@ -216,6 +218,13 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // `campaigns_approve` (P09.2): approving a campaign is a person's act.
     // Nor is `fulfilment` (P10.3): issuing a delivery note is a person's act.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
+    // ERP's books (Inflect Business P14). `read` reads the master records,
+    // books and the filing register; `write` keeps the master records (an
+    // import client). Keeping the books, approving and the НАП authority
+    // register are a person's acts: `accounting_manage`,
+    // `accounting_approve` and `filings_manage` are in no group, and their
+    // usecases refuse a key whatever it holds.
+    erp_accounting: { read: ['view'], write: ['records_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant
@@ -313,6 +322,13 @@ export type ScopeCheckAction =
 
 /**
  * All valid scope strings that can be assigned to an API key.
+ *
+ * A role-layered module's scopes (PM's, Islestone module A37) are its own
+ * closed list, with no wildcard: `*` and `<resource>:*` are the Platform's and
+ * carry none of a layered module's keys. What one gives is decided when the key
+ * is verified, narrowed by its creator's role in the module
+ * (`src/lib/auth/api-key-modules.ts`); `scopesToPermissions` leaves every
+ * layered domain false.
  */
 export const VALID_SCOPES: string[] = [
     '*', // full access
@@ -320,6 +336,7 @@ export const VALID_SCOPES: string[] = [
         `${resource}:*`,
         ...Object.keys(actions).map(action => `${resource}:${action}`),
     ]),
+    ...moduleKeyScopes(),
 ];
 
 /**
@@ -507,7 +524,9 @@ export function keyAuthorityFromScopes(scopes: string[]): {
     appPermissions: PermissionSet;
 } {
     const hasAdminScope = scopes.includes('*') || scopes.includes('admin:write');
-    const hasWriteScope = scopes.some((s) => s.endsWith(':write') || s.endsWith(':*') || s === '*');
+    // A layered module's scope says nothing about the Platform's coarse tier:
+    // its write scope writes the module's records, by the module's own keys.
+    const hasWriteScope = scopes.some((s) => layerOfKeyScope(s) === null && (s.endsWith(':write') || s.endsWith(':*') || s === '*'));
     const role: Role = hasAdminScope ? 'ADMIN' : hasWriteScope ? 'EDITOR' : 'READER';
     return { role, permissions: computePermissions(role), appPermissions: scopesToPermissions(scopes) };
 }
@@ -759,16 +778,15 @@ async function finaliseApiKeyAuth(
     // (P12.1c): a key never carries a module its principal could not use.
     const moduleAccess = await readModuleAccess(apiKey.tenant, { userId: apiKey.createdById });
     const heldModules = readableModulesOf(moduleAccess);
-    const appPermissions = withHeldModules(scopedPermissions, heldModules, moduleAccess.readOnly);
 
-    const ctx: RequestContext = {
+    const scopeCtx: RequestContext = {
         requestId: crypto.randomUUID(),
         userId: apiKey.createdById,
         tenantId: apiKey.tenantId,
         tenantSlug: apiKey.tenant.slug,
         role,
         permissions: computePermissions(role),
-        appPermissions,
+        appPermissions: withHeldModules(scopedPermissions, heldModules, moduleAccess.readOnly),
         apiKeyId: apiKey.id,
         apiKeyScopes: scopes,
         // A credential acted, not the person who created it. Without this,
@@ -794,6 +812,24 @@ async function finaliseApiKeyAuth(
         heldModules,
         ...(moduleAccess.readOnly.length > 0 ? { readOnlyModules: moduleAccess.readOnly } : {}),
     };
+
+    // A role-layered module's keys (Islestone module A37): the module keys the
+    // scopes name, as far as the creator's role in the module holds them now,
+    // and the module's own limit on this key. No query for a key naming none.
+    const inModules = await resolveApiKeyModuleAuthority(scopeCtx, scopes);
+    const ctx: RequestContext =
+        Object.keys(inModules.domains).length === 0
+            ? scopeCtx
+            : {
+                  ...scopeCtx,
+                  appPermissions: withHeldModules(
+                      { ...scopedPermissions, ...inModules.domains } as PermissionSet,
+                      heldModules,
+                      moduleAccess.readOnly,
+                  ),
+                  moduleRoles: inModules.moduleRoles,
+                  apiKeyModuleLimits: inModules.limits,
+              };
 
     // ── Narrow an AGENT-BOUND credential to its principal, HERE ──────────
     //

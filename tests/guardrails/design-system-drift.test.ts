@@ -84,6 +84,98 @@ const MIGRATED_PAGES = [
     'pm/projects/[projectKey]/milestones/loading.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/loading.tsx',
+    // A19d: My time (components in src/components/pm/time/).
+    'pm/time/page.tsx',
+    'pm/time/loading.tsx',
+    // A20c: Timesheets, Time totals and their settings.
+    'pm/time/timesheets/page.tsx',
+    'pm/time/timesheets/loading.tsx',
+    'pm/time/totals/page.tsx',
+    'pm/time/totals/loading.tsx',
+    'admin/pm/time-tracking/page.tsx',
+    // A31c: the storage used, the limits and the switch.
+    'admin/pm/files/page.tsx',
+    // A37d: the webhooks and one webhook's delivery log.
+    'admin/pm/webhooks/page.tsx',
+    'admin/pm/webhooks/[webhookId]/page.tsx',
+    'admin/pm/webhooks/[webhookId]/loading.tsx',
+    // A39b: the imports, and one import's mapping, check, progress and outcome.
+    'admin/pm/import/page.tsx',
+    'admin/pm/import/[importId]/page.tsx',
+    'admin/pm/import/[importId]/loading.tsx',
+    // A34c: the equipment library, its form and its CSV import.
+    'admin/pm/electrical-equipment/page.tsx',
+    // A18c: calendar sync's switch.
+    'admin/pm/calendar-sync/page.tsx',
+    // A12e, A12f: the Inbox and the person's own notification preferences
+    // (components in src/components/pm/inbox/).
+    'pm/inbox/page.tsx',
+    'pm/inbox/loading.tsx',
+    'pm/inbox/notification-preferences/page.tsx',
+    'pm/inbox/notification-preferences/loading.tsx',
+    // A22c: Analytics (components in src/components/pm/analytics/).
+    'pm/analytics/page.tsx',
+    'pm/analytics/loading.tsx',
+    // A21c: Workload and its settings (components in src/components/pm/workload/ and settings/).
+    'pm/workload/page.tsx',
+    'pm/workload/loading.tsx',
+    'admin/pm/workload/page.tsx',
+    // A23d: a saved dashboard (components in src/components/pm/analytics/dashboard/).
+    'pm/analytics/dashboards/[dashboardId]/page.tsx',
+    'pm/analytics/dashboards/[dashboardId]/loading.tsx',
+    // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
+    'pm/roadmap/page.tsx',
+    'pm/roadmap/loading.tsx',
+    'pm/roadmap/goals/page.tsx',
+    'pm/roadmap/goals/loading.tsx',
+    'pm/roadmap/goals/[goalId]/page.tsx',
+    'pm/roadmap/goals/[goalId]/loading.tsx',
+    'pm/roadmap/initiatives/page.tsx',
+    'pm/roadmap/initiatives/loading.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/page.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
+    // A11c: search (the results are src/components/pm/search/PmSearchView.tsx).
+    'pm/search/page.tsx',
+    'pm/search/loading.tsx',
+    // A24: the page trees and a page (components in src/components/pm/pages/).
+    'pm/pages/page.tsx',
+    'pm/pages/loading.tsx',
+    'pm/pages/[pageId]/page.tsx',
+    'pm/pages/[pageId]/loading.tsx',
+    // A27b, A27c: a page's versions and print view (components in src/components/pm/pages/).
+    'pm/pages/[pageId]/print/page.tsx',
+    'pm/pages/[pageId]/print/loading.tsx',
+    'pm/pages/[pageId]/versions/page.tsx',
+    'pm/pages/[pageId]/versions/loading.tsx',
+    // A35e: the automations (components in src/components/pm/automations/).
+    'pm/automations/page.tsx',
+    'pm/automations/loading.tsx',
+    'pm/automations/executions/page.tsx',
+    'pm/automations/executions/loading.tsx',
+    'pm/automations/analytics/page.tsx',
+    'pm/automations/analytics/loading.tsx',
+    // A33c: the checklists and their records (components in src/components/pm/checklists/).
+    'pm/checklists/page.tsx',
+    'pm/checklists/loading.tsx',
+    'pm/checklists/[checklistId]/page.tsx',
+    'pm/checklists/[checklistId]/loading.tsx',
+    'pm/checklists/new/page.tsx',
+    'pm/checklists/new/loading.tsx',
+    'pm/checklists/records/page.tsx',
+    'pm/checklists/records/loading.tsx',
+    'pm/checklists/records/[recordId]/page.tsx',
+    'pm/checklists/records/[recordId]/loading.tsx',
+    'pm/projects/[projectKey]/checklists/page.tsx',
+    'pm/projects/[projectKey]/checklists/loading.tsx',
+    'pm/projects/[projectKey]/checklists/new/page.tsx',
+    'pm/projects/[projectKey]/checklists/new/loading.tsx',
+    'pm/projects/[projectKey]/checklists/records/page.tsx',
+    'pm/projects/[projectKey]/checklists/records/loading.tsx',
+    // Islestone module A12g2 — a project's recipient lists.
+    'pm/projects/[projectKey]/recipient-lists/page.tsx',
+    'pm/projects/[projectKey]/recipient-lists/loading.tsx',
+    'pm/projects/[projectKey]/pages/page.tsx',
+    'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
     // EntityListPage and PageHeader from birth (components in
     // src/components/pm/settings/).
@@ -96,10 +188,15 @@ const MIGRATED_PAGES = [
     // Islestone module A10b — a type's fields.
     'admin/pm/work-item-types/[typeId]/page.tsx',
     'admin/pm/work-item-types/[typeId]/loading.tsx',
+    // Islestone module A13d4 — a type's review steps, on EntityListPage.
+    'admin/pm/work-item-types/[typeId]/review-steps/page.tsx',
+    'admin/pm/work-item-types/[typeId]/review-steps/loading.tsx',
     'admin/pm/labels/page.tsx',
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',
     'admin/pm/intake/page.tsx',
+    // Islestone module A12g2 — the workspace's recipient lists.
+    'admin/pm/recipient-lists/page.tsx',
     'admin/pm/working-calendars/page.tsx',
     'admin/pm/working-calendars/[teamId]/page.tsx',
     'admin/pm/working-calendars/[teamId]/loading.tsx',
@@ -363,6 +460,27 @@ const MIGRATED_PAGES = [
     'erp/ErpOverview.tsx',
     'erp/accounting/page.tsx',
     'erp/accounting/AccountingClient.tsx',
+    // Inflect Business P15.3b — the ledger screens: trial balance, journals,
+    // one journal with its line trace, one account's ledger.
+    'erp/ledger/page.tsx',
+    'erp/ledger/LedgerClient.tsx',
+    'erp/ledger/filter-defs.ts',
+    'erp/ledger/accounts/[accountId]/page.tsx',
+    'erp/ledger/accounts/[accountId]/loading.tsx',
+    'erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx',
+    'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx',
+    'erp/journals/page.tsx',
+    'erp/journals/JournalsClient.tsx',
+    'erp/journals/JournalEntryModal.tsx',
+    'erp/journals/filter-defs.ts',
+    'erp/journals/[journalId]/page.tsx',
+    'erp/journals/[journalId]/loading.tsx',
+    'erp/journals/[journalId]/JournalClient.tsx',
+    'erp/journals/[journalId]/JournalLinesTable.tsx',
+    'erp/journals/[journalId]/JournalSourcePanel.tsx',
+    'erp/journals/[journalId]/LineTraceSheet.tsx',
+    'erp/journals/[journalId]/JournalStepModal.tsx',
+    'erp/journals/[journalId]/ReverseJournalModal.tsx',
     // Identity write journal (#2877 f52) — the surface for what a disable
     // replaced and which writes never settled. Design-system-native from
     // birth: semantic tokens only (content/surface/space), Card / Heading /

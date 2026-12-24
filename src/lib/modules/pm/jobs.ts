@@ -6,9 +6,25 @@
  * workspace still holds PM before it runs one; each runs as the workspace's
  * system user, which holds the module's system role.
  */
+import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
+import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
+import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
+import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
+import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
+import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
+import type { ImportJobResult } from '@/app-layer/usecases/pm/import-run';
+import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
+import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
+import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
+import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
+import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
+import type { AttemptOutcome, WebhookUpkeepResult } from '@/app-layer/usecases/pm/webhook-delivery';
+import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
 export async function runPmWorkItemPurge(payload: { tenantId: string }): Promise<PurgeOutcome> {
@@ -56,4 +72,274 @@ export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{
     const { purgeDecidedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-purge' });
     return purgeDecidedRequests(ctx);
+}
+
+/** Remind one workspace's people of the items due in a week, tomorrow and today, and of the reviews still waiting for them (`pm-work-item-due`, A12c, A13c). */
+export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{ items: number; reminders: number; reviewers: number; reviewReminders: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { remindWorkspaceDueItems, remindWorkspaceDueReviews } = await import('@/app-layer/usecases/pm/work-item-due');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-due' });
+    const items = await remindWorkspaceDueItems(ctx);
+    const reviews = await remindWorkspaceDueReviews(ctx);
+    return { ...items, reviewers: reviews.reviewers, reviewReminders: reviews.reminders };
+}
+
+/** On a Monday, remind one workspace's people of last week's time they have not submitted (`pm-timesheet-reminder`, A20d). */
+export async function runPmTimesheetReminder(payload: { tenantId: string }): Promise<{ reminded: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { remindWorkspaceToSubmit } = await import('@/app-layer/usecases/pm/timesheet-reminder');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-timesheet-reminder' });
+    return remindWorkspaceToSubmit(ctx);
+}
+
+/** Mail one workspace's members their daily digest (`pm-notification-digest`, A12e). */
+export async function runPmNotificationDigest(payload: { tenantId: string }): Promise<{ members: number; digests: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { mailWorkspaceDigests } = await import('@/app-layer/usecases/pm/notification-digest');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-digest' });
+    return mailWorkspaceDigests(ctx);
+}
+
+/** Purge one workspace's PM notifications Done or read past the window (`pm-notification-purge`, A12g). */
+export async function runPmNotificationPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceBells } = await import('@/app-layer/usecases/pm/notification-retention');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-purge' });
+    return purgeWorkspaceBells(ctx);
+}
+
+/** Fetch one received email and make its intake request or follow-up (`pm-intake-email-fetch`, A9c; the usecase builds its own context). */
+export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
+    const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
+    return processInboundEmail(payload);
+}
+
+/** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
+export async function runPmPagePurge(payload: { tenantId: string }): Promise<PagePurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspacePages } = await import('@/app-layer/usecases/pm/page-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-purge' });
+    return purgeWorkspacePages(ctx);
+}
+
+/** Thin one workspace's automatic page versions by age (`pm-page-version-compaction`, A27a). */
+export async function runPmPageVersionCompaction(payload: { tenantId: string }): Promise<PageVersionCompactionResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { compactWorkspacePageVersions } = await import('@/app-layer/usecases/pm/page-version-compaction');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-version-compaction' });
+    return compactWorkspacePageVersions(ctx);
+}
+
+/** Write one workspace's search vectors that are missing or of an older revision, or every one as the admin who asked (`pm-search-index-rebuild`, A11a). */
+export async function runPmSearchIndexRebuild(payload: { tenantId: string; force?: boolean; requestedByUserId?: string }): Promise<SearchIndexRebuildRun> {
+    const { buildTenantSystemJobContext, resolveMemberContext } = await import('@/app-layer/context-system');
+    const { rebuildSearchIndex, runRequestedRebuild } = await import('@/app-layer/usecases/pm/search-index');
+    const job = 'pm-search-index-rebuild';
+    if (payload.requestedByUserId) {
+        const admin = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job });
+        return runRequestedRebuild(admin, { force: payload.force === true });
+    }
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job });
+    return { outcome: 'rebuilt', result: await rebuildSearchIndex(ctx) };
+}
+
+/** Rewrite one workspace's long page sort keys, keeping their order (`pm-page-sortkey-rebalance`, A24). */
+export async function runPmPageSortKeyRebalance(payload: { tenantId: string }): Promise<PageRebalanceOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { rebalanceWorkspacePageSortKeys } = await import('@/app-layer/usecases/pm/page-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-sortkey-rebalance' });
+    return rebalanceWorkspacePageSortKeys(ctx);
+}
+
+/** Purge one workspace's goals and initiatives deleted past the window (`pm-goal-purge`, A16). */
+export async function runPmGoalPurge(payload: { tenantId: string }): Promise<GoalPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceGoals } = await import('@/app-layer/usecases/pm/goal-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-goal-purge' });
+    return purgeWorkspaceGoals(ctx);
+}
+
+/** Every quarter of an hour, queue one workspace's calendar runs and teardowns (`pm-calendar-sync-dispatch`, A18a). */
+export async function runPmCalendarSyncDispatch(payload: { tenantId: string }): Promise<{ runs: number; teardowns: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { dispatchCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-calendar-sync-dispatch' });
+    return dispatchCalendarSync(ctx);
+}
+
+/** Bring one member's connected calendar up to date (`pm-calendar-sync-connection`, A18a). */
+export async function runPmCalendarSyncConnection(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: CalendarSyncOutcome; pushed: number; failures: number }> {
+    const { runCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const { outcome, counts } = await runCalendarSync(payload);
+    return { outcome, pushed: (counts?.inserted ?? 0) + (counts?.patched ?? 0) + (counts?.deleted ?? 0), failures: (counts?.pushFailures ?? 0) + (counts?.deleteFailures ?? 0) };
+}
+
+/** Take what was pushed out of one member's calendar, then the token and the connection (`pm-calendar-teardown`, A18a). */
+export async function runPmCalendarTeardown(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: TeardownOutcome; deleted: number; remaining: number }> {
+    const { runCalendarTeardown } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    return runCalendarTeardown(payload);
+}
+
+/**
+ * Check one uploaded file (`pm-file-check`, A31a). A check holds its file in
+ * memory once, so one process runs at most `FILE_CHECK_CONCURRENCY` of them;
+ * `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileCheck(payload: { tenantId: string; uploadId: string }): Promise<{ outcome: FileCheckOutcome } | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { checkUpload } = await import('@/app-layer/usecases/pm/file-check');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-check' });
+    const { outcome } = await fileCheckSlot(() => checkUpload(ctx, payload.uploadId, { scheduleRetry: (delay) => queueFileCheck(payload.tenantId, payload.uploadId, delay) }));
+    return { outcome };
+}
+
+/**
+ * Make one available image's thumbnail and stripped preview copy
+ * (`pm-file-thumbnail`, A31b). It holds the image in memory, so it takes a
+ * check's slot; `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileThumbnail(payload: { tenantId: string; storedFileId: string }): Promise<FileThumbnailOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { makeFileThumbnail } = await import('@/app-layer/usecases/pm/file-thumbnail');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-thumbnail' });
+    return fileCheckSlot(() => makeFileThumbnail(ctx, payload.storedFileId));
+}
+
+/**
+ * Scan one held file again (`pm-file-recheck`, A32b), as the person who asked,
+ * re-resolved now: someone who left the workspace changes nothing (`REFUSED`).
+ * It holds the file in memory, so it takes a check's slot; `null` when
+ * `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileRecheck(payload: { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string }): Promise<FileRecheckOutcome | 'REFUSED' | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { resolveMemberContext } = await import('@/app-layer/context-system');
+    const { recheckHeldFile } = await import('@/app-layer/usecases/pm/file-allow');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job: 'pm-file-recheck', discriminator: payload.storedFileId });
+    return ctx ? fileCheckSlot(() => recheckHeldFile(ctx, payload.attachmentId)) : 'REFUSED';
+}
+
+/** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
+export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-sweep' });
+    return sweepWorkspaceFiles(ctx);
+}
+
+/** Purge one workspace's attachments removed or held past the window, and the files nothing names (`pm-attachment-purge`, A31a). */
+export async function runPmAttachmentPurge(payload: { tenantId: string }): Promise<AttachmentPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceAttachments } = await import('@/app-layer/usecases/pm/attachment-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-attachment-purge' });
+    return purgeWorkspaceAttachments(ctx);
+}
+
+/** Handle one recorded event: run the automation rules that listen to it (`pm-automation-event-dispatch`, A35b; the engine builds its own contexts). */
+export async function runPmAutomationEventDispatch(payload: { tenantId: string; eventId: string }): Promise<EventHandling> {
+    const { handleAutomationEvent } = await import('@/app-layer/usecases/pm/automation-engine');
+    return handleAutomationEvent(payload.tenantId, payload.eventId);
+}
+
+/** Run a rule's Next or Otherwise rule on the event of the execution it follows (`pm-automation-rule-chain-dispatch`, A35b). */
+export async function runPmAutomationRuleChainDispatch(payload: { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' }): Promise<RunOutcome | null> {
+    const { runChainedRule } = await import('@/app-layer/usecases/pm/automation-engine');
+    return runChainedRule(payload);
+}
+
+/** Run an execution a person asked for by hand (`pm-automation-execution-run`, A35d). */
+export async function runPmAutomationExecutionRun(payload: { tenantId: string; executionId: string }): Promise<RunOutcome> {
+    const { runExecutionByHand } = await import('@/app-layer/usecases/pm/automation-engine');
+    return runExecutionByHand(payload);
+}
+
+/** Every quarter of an hour, end one workspace's stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b). */
+export async function runPmAutomationSweep(payload: { tenantId: string }): Promise<AutomationSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-sweep' });
+    return sweepWorkspaceAutomation(ctx);
+}
+
+/** Purge one workspace's automation executions past 90 days, with the counts and given-up events (`pm-automation-purge`, A35b). */
+export async function runPmAutomationPurge(payload: { tenantId: string }): Promise<AutomationPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-purge' });
+    return purgeWorkspaceAutomation(ctx);
+}
+
+/** Delete one workspace's idempotent requests past their 24 hours (`pm-api-idempotency-purge`, A37b). */
+export async function runPmApiIdempotencyPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeExpiredIdempotentRequests } = await import('@/app-layer/usecases/pm/api-idempotency');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-api-idempotency-purge' });
+    return { purged: await purgeExpiredIdempotentRequests(ctx, new Date()) };
+}
+
+/** One attempt of one webhook delivery (`pm-webhook-delivery`, A37c). */
+export async function runPmWebhookDelivery(payload: { tenantId: string; deliveryId: string }): Promise<AttemptOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { attemptWebhookDelivery } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-delivery' });
+    return attemptWebhookDelivery(ctx, payload.deliveryId);
+}
+
+/** Every quarter of an hour, one workspace's webhook upkeep (`pm-webhook-upkeep`, A37c, A37d). */
+export async function runPmWebhookUpkeep(payload: { tenantId: string }): Promise<WebhookUpkeepResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { maintainWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-upkeep' });
+    return maintainWebhookDeliveries(ctx);
+}
+
+/** Purge one workspace's webhook deliveries past the log's 30 days (`pm-webhook-purge`, A37d). */
+export async function runPmWebhookPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-purge' });
+    return purgeWebhookDeliveries(ctx);
+}
+
+/** Read an import's file and plan every row (`pm-import-dry-run`, A39a), as the person who asked. */
+export async function runPmImportDryRun(payload: { tenantId: string; importId: string }): Promise<ImportJobResult> {
+    const { processImportDryRun } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportDryRun(payload);
+}
+
+/** One chunk of an import (`pm-import-write`, A39a), as the person who started or last resumed it. */
+export async function runPmImportWrite(payload: { tenantId: string; importId: string; ordinal: number }): Promise<ImportJobResult> {
+    const { processImportWrite } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportWrite(payload);
+}
+
+/** Undo an import (`pm-import-undo`, A39a), as the person who asked. */
+export async function runPmImportUndo(payload: { tenantId: string; importId: string }): Promise<ImportJobResult> {
+    const { processImportUndo } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportUndo(payload);
+}
+
+/** Every quarter of an hour, start one workspace's stuck import again (`pm-import-watchdog`, A39a). */
+export async function runPmImportWatchdog(payload: { tenantId: string }): Promise<{ restarted: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { restartStuckImports } = await import('@/app-layer/usecases/pm/import-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-watchdog' });
+    return restartStuckImports(ctx);
+}
+
+/** Delete one workspace's staged copies past their 30 days (`pm-import-staged-purge`, A39a). */
+export async function runPmImportStagedPurge(payload: { tenantId: string }): Promise<{ purged: number; rows: number; abandoned: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeStagedImports } = await import('@/app-layer/usecases/pm/import-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-staged-purge' });
+    return purgeStagedImports(ctx);
 }

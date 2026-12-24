@@ -4,27 +4,30 @@
  * The PM work-item list's columns (key, title, state, priority, assignee, due
  * date, and behind the column gear created, updated and type), shared by the
  * list layout and My Work's sections so every list reads the same (Islestone
- * module A3; Islestone's `use-work-item-columns.tsx`, same licensor, cut to
- * A1's fields). A5c adds the page's project's custom fields, hidden until the
+ * module A3; Islestone's `use-work-item-columns.tsx`, same licensor). A5c adds the page's project's custom fields, hidden until the
  * column gear (or a saved view) shows them.
  */
+import { Paperclip } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { createColumns } from '@/components/ui/table';
 import type { ColumnDef } from '@/components/ui/table';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { PriorityBadge, StateBadge } from './badges';
+import { PriorityBadge, ReviewBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { customFieldText } from './fields/custom-field-format';
+import { EstimateText } from './fields/EstimateInput';
 
 /**
  * `extended` (the list, which has the column gear) adds the columns the gear
- * hides until chosen. My Work has no gear, so it reads the six.
+ * hides until chosen. My Work has no gear: it reads the six and, with
+ * `review`, where each item's review stands (A13d).
  */
-export function useWorkItemColumns({ extended = false }: { extended?: boolean } = {}) {
+export function useWorkItemColumns({ extended = false, review = false }: { extended?: boolean; review?: boolean } = {}) {
     const tCols = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const { byId: memberById } = useMembers();
@@ -44,6 +47,14 @@ export function useWorkItemColumns({ extended = false }: { extended?: boolean } 
                                 {row.original.repeats ? tCols('repeat.badgeRepeats') : tCols('repeat.badgeOccurrence')}
                             </span>
                         )}
+                        {/* A31c: the item's own files, a count and no column or filter, read with the list. */}
+                        {!!row.original.attachmentCount && (
+                            <span className="ml-2 inline-flex items-center gap-0.5 text-xs text-content-muted" title={tCols('attachments.paperclip', { count: row.original.attachmentCount })}>
+                                <Paperclip className="size-3" aria-hidden="true" />
+                                <span aria-hidden="true">{row.original.attachmentCount}</span>
+                                <span className="sr-only">{tCols('attachments.paperclip', { count: row.original.attachmentCount })}</span>
+                            </span>
+                        )}
                     </span>
                 ),
             },
@@ -55,6 +66,7 @@ export function useWorkItemColumns({ extended = false }: { extended?: boolean } 
                 cell: ({ row }) => memberName(row.original.assigneeId) ?? <span className="text-content-muted">{tCols('detail.unassigned')}</span>,
             },
             { id: 'due', header: tCols('col.dueDate'), cell: ({ row }) => formatDate(row.original.dueDate, '') },
+            ...(extended || review ? [{ id: 'review', header: tCols('col.review'), cell: ({ row }) => <ReviewBadge review={row.original.review} /> } satisfies ColumnDef<WorkItemRow>] : []),
         ];
         if (!extended) return createColumns<WorkItemRow>(always);
         return createColumns<WorkItemRow>([
@@ -79,6 +91,15 @@ export function useWorkItemColumns({ extended = false }: { extended?: boolean } 
             },
             // A10a: whom an open item waits on.
             { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
+            {
+                // A19b: the estimate in the item's team's unit; blank for none, or for a team that does not estimate.
+                id: 'estimate',
+                header: tCols('col.estimate'),
+                cell: ({ row }) => {
+                    const unit = config.estimateUnitOfTeam(row.original.teamId);
+                    return <EstimateText unit={unit} value={countedEstimate(unit, row.original)} />;
+                },
+            },
             ...config.customFields
                 .filter((f) => !f.archived)
                 .map((field): ColumnDef<WorkItemRow> => ({
@@ -98,7 +119,7 @@ export function useWorkItemColumns({ extended = false }: { extended?: boolean } 
                     },
                 })),
         ]);
-    }, [tCols, config, memberById, extended]);
+    }, [tCols, config, memberById, extended, review]);
 }
 
 /** The column gear's columns: the six by default, the rest hidden until chosen. */
@@ -119,6 +140,8 @@ export function useWorkItemColumnChoices() {
             { id: 'cycle', label: tChoice('col.cycle'), defaultVisible: false },
             { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
             { id: 'waitingOn', label: tChoice('col.waitingOn'), defaultVisible: false },
+            { id: 'review', label: tChoice('col.review'), defaultVisible: false },
+            { id: 'estimate', label: tChoice('col.estimate'), defaultVisible: false },
             ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
         [tChoice, config],

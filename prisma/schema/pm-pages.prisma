@@ -1,0 +1,273 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's pages (Islestone; module map, A24; Islestone's sub-phase
+//  4.1a, `prisma/schema/pages.prisma`, same licensor; its owner decisions 341
+//  to 346 and ADR 0015), in the `pm` schema. A page is a document in one of
+//  two trees: a project's (`projectId` set) or the workspace's (`projectId`
+//  NULL). It is not a work item: never in the list, the board or an item read.
+//
+//  What Prisma cannot declare lives in migration `20261226100000_pm_pages`:
+//  `sortKey` `COLLATE "C"`, the parent key NO ACTION DEFERRABLE INITIALLY
+//  DEFERRED (a subtree move or a purge is one transaction), the deferred
+//  constraint trigger `page_same_scope` (a page's parent is in its own tree),
+//  the length, group and size CHECKs, the two partial tree indexes, the
+//  grants, and row-level security with the module-visibility policy.
+//
+//  Its watchers and the work items its text names are A26a's (migration
+//  `20270109100000_pm_page_mentions`). Its versions are A27a's (migration
+//  `20270113100000_pm_page_versions`). Its kind, text or canvas, is
+//  A29a's (migration `20270117100000_pm_page_kind`: chosen when it is made,
+//  never changed, held by the trigger `page_kind_immutable`). Its attachments
+//  (A32) join with their area.
+// ─────────────────────────────────────────────────────────────────
+
+/// What a page's body is (A29a; Islestone's decision 376, its ADR 0016 §1): a
+/// text document, or a canvas. One tree, one set of permissions, one
+/// collaboration document.
+enum PageKind {
+  TEXT
+  CANVAS
+
+  @@schema("pm")
+}
+
+/// A page (Islestone's ADR 0006 "Page"; never Doc, Document, Wiki, Note or
+/// Article). Nested at most ten levels, held by the usecases under the
+/// page-tree lock. Readable exactly when its tree is (its decision 342).
+model Page {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// The project whose tree holds it; NULL: a workspace page. Cascades with
+  /// the project's purge.
+  projectId        String?
+  /// The parent page in the same tree (the trigger `page_same_scope`); NULL:
+  /// a top-level page. NO ACTION DEFERRABLE INITIALLY DEFERRED in SQL.
+  parentId         String?
+  /// Fractional index among its siblings; `COLLATE "C"` in SQL.
+  sortKey          String
+  /// Plaintext like a work item's title (the tree, the breadcrumb), sanitised;
+  /// 1 to 200 characters (CHECK, Islestone's decision 343).
+  title            String
+  /// Chosen at create, never changed after (the trigger `page_kind_immutable`).
+  kind             PageKind  @default(TEXT)
+  /// The row's title and placement, not the body: a rename names it (`If-Match`).
+  version          Int       @default(1)
+  /// An actor stamp, like an audit row's user id: a plain column, no FK, so a
+  /// page outlives its creator's membership.
+  createdByUserId  String
+  /// Set by the collaboration server's store path (A25); NULL until then.
+  contentUpdatedAt DateTime?
+  /// Soft delete; purged 30 days later (`pm-page-purge`).
+  deletedAt        DateTime?
+  /// An actor stamp: a plain column, no FK.
+  deletedByUserId  String?
+  /// Rows deleted together share it; both or neither with `deletedAt` (CHECK).
+  deletionId       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project  Project?     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  parent   Page?        @relation("PageTree", fields: [parentId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  children Page[]       @relation("PageTree")
+  content  PageContent?
+  /// A26a: whom its body mentions, who follows it, and the work items it names.
+  mentions     Mention[]
+  watchers     PageWatcher[]
+  itemMentions PageItemMention[]
+  /// A26b.
+  comments     PmComment[]
+  /// A27a.
+  versions     PageVersion[]
+  /// A11d.
+  searchVectors PageSearchVector[]
+  /// A32a: its own files and its comments'.
+  attachments  Attachment[]
+
+  @@unique([id, tenantId])
+  /// Target for the comments and mentions that must match a page's tree (A26).
+  @@unique([id, projectId, tenantId])
+  /// A tree's children in order; the live reads use the partial indexes in SQL.
+  @@index([tenantId, projectId, parentId, sortKey])
+  /// The parent key.
+  @@index([tenantId, parentId])
+  /// A restore finds its group.
+  @@index([tenantId, deletionId])
+  /// The purge sweep.
+  @@index([deletedAt])
+  @@schema("pm")
+}
+
+/// A page's content (Islestone's ADR 0006 "Page content", ADR 0005 §6.4): the
+/// stored Yjs state, the source of truth for the body, and its projections.
+/// A create writes the row empty; only the collaboration server's store path
+/// (A25) fills it. Every text column is ENCRYPTED (manifest
+/// `src/lib/security/encrypted-fields.ts`, Islestone's decision 346).
+model PageContent {
+  /// Its own key: the key-rotation sweeps page every manifest table by `id`.
+  id             String   @id @default(cuid())
+  /// One content row per page.
+  pageId         String   @unique
+  tenantId       String
+  /// The encoded Yjs state, base64, then encrypted. NULL: never stored.
+  /// Islestone's `state`: that name is a lookup column of other models here,
+  /// and the encryption manifest encrypts by field name
+  /// (`encrypted-field-name-lookup-collision.test.ts`).
+  yjsState       String?
+  /// The ProseMirror JSON projection, schema-validated, encrypted; a canvas's
+  /// is its validated records (A29a, `src/lib/pm/canvas/projection.ts`).
+  contentJson    String?
+  /// The text projection, encrypted.
+  plainText      String?
+  /// The page schema's revision (a canvas's: the canvas schema's) the
+  /// projections were built with; 0: none built yet.
+  schemaRevision Int      @default(0)
+  /// The decoded state's size in bytes, for the cap; 0 while empty.
+  stateBytes     Int      @default(0)
+  /// The store path's own notes for the page's versions (A27a): when the
+  /// editing session began, and who has edited since the newest version (at
+  /// most 100 user ids).
+  editingSince   DateTime?
+  contributorIds String[] @default([])
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page   Page   @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The one-to-one relation's target.
+  @@unique([pageId, tenantId])
+  /// The search rebuild walks a workspace's stored bodies in page order (A11d).
+  @@index([tenantId, pageId])
+  @@schema("pm")
+}
+
+/// How a page version was made (A27a; Islestone's decision 349): by the store
+/// path itself, by a person who saved it, or before a restore.
+enum PageVersionOrigin {
+  AUTOMATIC
+  SAVED
+  BEFORE_RESTORE
+
+  @@schema("pm")
+}
+
+/// A page as it was at one moment (A27a; Islestone's ADR 0006 "Page version",
+/// its owner decisions 348 and 349): the validated document, never a Yjs
+/// state. Made by the collaboration server's store path alone, in the store's
+/// transaction: by itself when an editing session has gone quiet (ten minutes
+/// without a store) and at most once an hour while one goes on, when a person
+/// saves one, and before every restore.
+///
+/// Write-once (the trigger `page_version_write_once`): the only change is the
+/// key rotations' re-wrap of `contentJson` or of `state`; the only deletes are of an
+/// AUTOMATIC version (`pm-page-version-compaction`) and with its page or its
+/// workspace.
+model PageVersion {
+  id              String            @id @default(cuid())
+  tenantId        String
+  pageId          String
+  /// Per page, from 1, in the order versions are made; never used again.
+  number          Int
+  origin          PageVersionOrigin
+  /// A saved version's name: plaintext like a page's title, sanitised, 1 to
+  /// 120 characters (CHECK); NULL for the others and for a save without one.
+  name            String?
+  /// The page's validated ProseMirror JSON at that moment, ENCRYPTED (manifest).
+  contentJson     String
+  /// A canvas's Yjs state at that moment, base64, ENCRYPTED (manifest, A30b):
+  /// what a restore reads. NULL on a text page's versions, and on none of a canvas's.
+  yjsState        String?
+  /// The page schema's revision the content was projected with.
+  schemaRevision  Int
+  /// Who saved or restored; NULL exactly for an automatic version (CHECK). An
+  /// actor stamp, like an audit row's user id: a plain column, no FK.
+  createdByUserId String?
+  /// Who edited the page since the version before it (user ids, at most 100).
+  contributorIds  String[]          @default([])
+  /// When the page held this content: for a session that went quiet, the time
+  /// of its last store.
+  createdAt       DateTime          @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page   Page   @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// A page's versions in order: the list, the newest, the next number.
+  @@unique([tenantId, pageId, number])
+  /// The compaction's sweep of old automatic versions.
+  @@index([tenantId, origin, createdAt])
+  @@schema("pm")
+}
+
+/// Who follows a page (A26a; Islestone's ADR 0006 "Page watcher", its owner
+/// decision 364): its creator, everybody it mentions, and anyone who may read
+/// it and asks to. An ACTIVE member when written; leaves with the membership.
+model PageWatcher {
+  tenantId  String
+  pageId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page   Page             @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member TenantMembership @relation("PmPageWatcherMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([tenantId, pageId, userId])
+  /// A person's watched pages, and the membership's cascade.
+  @@index([tenantId, userId])
+  @@schema("pm")
+}
+
+/// A work item a page's body names, as a chip or an embed (A26a; Islestone's
+/// ADR 0006 "Item mention", its owner decision 353): what an item's "Mentioned
+/// in pages" reads. Worked out from the validated document each time the page
+/// is stored, and written by that store alone.
+model PageItemMention {
+  tenantId    String
+  pageId      String
+  workItemId  String
+  firstSeenAt DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page     Page     @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([tenantId, pageId, workItemId])
+  /// An item's pages, and the item's cascade.
+  @@index([tenantId, workItemId])
+  @@schema("pm")
+}
+
+/// The full-text search vector of one encrypted text of a page (A11d;
+/// Islestone's sub-phase 4.1f, its owner decision 347): the page's body
+/// (`commentId` NULL) or one live page comment. Written only by
+/// `PageSearchVectorRepository`, in the transaction that writes the text, and
+/// by `pm-search-index-rebuild`.
+model PageSearchVector {
+  id         String                  @id @default(cuid())
+  tenantId   String
+  pageId     String
+  /// NULL for the body's row.
+  commentId  String?
+  /// PLAINTEXT stemmed words with positions, by decision 347: a derivative of
+  /// two encrypted fields (`PLAINTEXT_DERIVATIVES` of the manifest's guard).
+  lexemes    Unsupported("tsvector")
+  /// The text-search configuration it was built with (CHECK: `pm.pm_bg_en`).
+  configName String
+  /// The build's revision; the rebuild rewrites older rows.
+  revision   Int
+  /// When the source's text was last written: a rebuild keeps it, and the
+  /// match ranks the newest first (Islestone's decision 250).
+  updatedAt  DateTime                @updatedAt
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page    Page       @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment PmComment? @relation(fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+
+  /// The page's rows and the page's cascade. One row per source, the GIN index
+  /// and the recency index are in SQL (partial).
+  @@index([tenantId, pageId])
+  /// The comment's cascade.
+  @@index([tenantId, commentId])
+  /// The rebuild's stale rows.
+  @@index([tenantId, revision])
+  @@schema("pm")
+}

@@ -21,7 +21,7 @@
  * reason `tests/guards/eslint-skips-build-output.test.ts` does).
  *
  * It runs THIS rule only (`ruleFilter`), with no TypeScript program
- * (`projectService: false`). The config is otherwise the repo's. The rule
+ * (`project: null`). The config is otherwise the repo's. The rule
  * reads the syntax tree alone, and a type-aware rule elsewhere in the config
  * (`no-floating-promises` over `src/app-layer` and `src/lib`, #4579) cannot
  * parse a planted path, which is on no disk and so in no program: each such
@@ -64,7 +64,7 @@ function lint(text: string, filePaths: readonly string[], onDisk: readonly strin
         const eslint = new ESLint({
             cwd: process.cwd(),
             ruleFilter: ({ ruleId }) => ruleId === ${JSON.stringify(RULE_ID)},
-            overrideConfig: { languageOptions: { parserOptions: { projectService: false } } },
+            overrideConfig: { languageOptions: { parserOptions: { project: null } } },
         });
         (async () => {
             const out = [];

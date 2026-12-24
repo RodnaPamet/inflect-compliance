@@ -1,8 +1,7 @@
 /**
  * The PM module's project templates (Islestone module A7c2; Islestone's
  * `usecases/project-template.ts`, same licensor; its owner decisions 71 and
- * 73), without estimates and checklists, which join the content with their
- * areas (A19, A33).
+ * 73).
  *
  * - A project template belongs to the workspace: a name (unique in it) and
  *   its content, one versioned document (`ProjectTemplateContentSchema`)
@@ -11,8 +10,8 @@
  * - Made from an existing project ("Save as template", `pm_admin.manage`):
  *   its live fields and options with their rules per type (A10b), its
  *   milestones (due dates turned into offsets from today), the project's own
- *   due date as such an offset (A14), its live item templates and, if asked, its open items with
- *   their open sub-items. People are not carried: a template names no member.
+ *   due date as such an offset (A14), its live item templates and checklists (A33a) and, if
+ *   asked, its open items with their open sub-items. People are not carried: a template names no member.
  * - Renamed, archived and deleted under `pm_admin.manage`; listed and used
  *   under `pm_projects.create`. Its content is not edited in the browser:
  *   save a project again.
@@ -42,6 +41,7 @@ import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MilestoneRepository } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ProjectTemplateRepository } from '@/app-layer/repositories/pm/ProjectTemplateRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemTemplateRepository } from '@/app-layer/repositories/pm/WorkItemTemplateRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
@@ -50,8 +50,10 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { countedEstimate, estimateColumnOf, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { applyTemplateChecklistsInTx, captureProjectChecklists, sanitizedTemplateChecklist } from './checklist';
 import { cycleToday } from './cycle';
 import { loadFieldSets } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS } from './item-text';
@@ -106,6 +108,7 @@ export function sanitizedContent(content: ProjectTemplateContent): ProjectTempla
               }
             : {}),
         ...(content.projectDueInDays !== undefined ? { projectDueInDays: content.projectDueInDays } : {}),
+        ...(content.checklists ? { checklists: content.checklists.map(sanitizedTemplateChecklist) } : {}),
     };
 }
 
@@ -128,6 +131,7 @@ function countsOf(content: ProjectTemplateContent) {
         milestones: content.milestones.length,
         itemTemplates: content.itemTemplates.length,
         items: content.items.length,
+        checklists: content.checklists?.length ?? 0,
     };
 }
 
@@ -169,14 +173,22 @@ async function captureProject(
 ): Promise<ProjectTemplateContent> {
     const v = await visibleProjects(ctx, db);
     const on = cycleToday();
-    const [fields, rules, milestones, itemTemplates, types, labels] = await Promise.all([
+    const [fields, rules, milestones, itemTemplates, types, labels, estimateUnit, checklists] = await Promise.all([
         CustomFieldRepository.listFields(db, ctx, projectId),
         FieldSetRepository.listForProject(db, ctx, projectId),
         MilestoneRepository.listForProject(db, ctx, projectId),
         WorkItemTemplateRepository.list(db, ctx, projectId),
         WorkItemTypeRepository.list(db, ctx, { includeArchived: true }),
         LabelRepository.list(db, ctx),
+        TeamRepository.estimateUnitOfProject(db, ctx, projectId),
+        captureProjectChecklists(db, ctx, projectId, TEMPLATE_LIMITS.checklists),
     ]);
+    // An item's estimate as the project's team counts it now (A19a): a hidden
+    // value in the other column is not the item's estimate and is not carried.
+    const counted = (row: Partial<EstimateColumns>): Partial<EstimateColumns> => {
+        const value = countedEstimate(estimateUnit, row);
+        return value !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: value } : {};
+    };
     const typeName = new Map(types.map((t) => [t.id, t.name]));
     const labelName = new Map(labels.map((l) => [l.id, l.name]));
     const offset = (d: Date | null) => (d ? Math.max(0, Math.min(TEMPLATE_LIMITS.dueInDaysMax, daysBetween(on, d))) : null);
@@ -198,6 +210,7 @@ async function captureProject(
             priority: t.priority,
             labelNames: names(t.labels.map((l) => l.labelId)),
             dueInDays: offset(t.dueDate),
+            ...counted(t),
             milestoneIndex: t.milestoneId !== null ? (milestoneIndex.get(t.milestoneId) ?? null) : null,
             subItems: subs.filter((s) => s.parentId === t.id).slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title })),
         }));
@@ -221,6 +234,7 @@ async function captureProject(
                 priority: t.priority,
                 labelNames: names(t.labelIds),
                 dueInDays: t.dueInDays,
+                ...counted(t),
                 subItems: t.subItems.slice(0, TEMPLATE_LIMITS.subItems),
             };
         }),
@@ -233,6 +247,8 @@ async function captureProject(
         }),
         // The project's due date as an offset from today (A14; Islestone's decision 188).
         projectDueInDays: offset(projectDueDate),
+        // The project's live checklists, their current versions (A33a).
+        checklists,
     });
 }
 
@@ -326,7 +342,7 @@ export async function deleteProjectTemplate(ctx: RequestContext, id: string): Pr
 
 export interface AppliedTemplate {
     projectTemplateId: string;
-    counts: { customFields: number; milestones: number; itemTemplates: number; items: number };
+    counts: { customFields: number; milestones: number; itemTemplates: number; items: number; checklists: number };
     /** What the content named that the workspace does not hold (`type:<name>`, `label:<name>`, `field:<name>`, …). */
     skipped: string[];
     /** The project's due date the template gave it (A14); absent when it gave none or the request named one. */
@@ -360,7 +376,15 @@ export async function applyProjectTemplateInTx(
             metadata: { projectId: project.id, projectTemplateId: template.id },
         });
 
-    const [types, labels] = await Promise.all([WorkItemTypeRepository.list(db, ctx), LabelRepository.list(db, ctx, { teamId: project.teamId })]);
+    const [types, labels, teamUnit] = await Promise.all([
+        WorkItemTypeRepository.list(db, ctx),
+        LabelRepository.list(db, ctx, { teamId: project.teamId }),
+        TeamRepository.estimateUnitOf(db, ctx, project.teamId),
+    ]);
+    // The new project's team's estimate unit (A19a; Islestone's decision 258):
+    // an estimate in another unit, or for a team that does not estimate, is
+    // skipped and named.
+    const estimateUnit = teamUnit ?? null;
     const typeByName = new Map(types.map((t) => [t.name, t.id]));
     // A team's own label wins over a workspace label of the same name.
     const labelByName = new Map<string, string>();
@@ -382,7 +406,7 @@ export async function applyProjectTemplateInTx(
         }
         return [...new Set(out)];
     };
-    const counts = { customFields: 0, milestones: 0, itemTemplates: 0, items: 0 };
+    const counts = { customFields: 0, milestones: 0, itemTemplates: 0, items: 0, checklists: 0 };
 
     // Custom fields and their options.
     let fieldKey: string | null = null;
@@ -457,7 +481,12 @@ export async function applyProjectTemplateInTx(
         counts.milestones++;
     }
 
-    // Item templates.
+    // Item templates. One keeps its estimate only in the team's unit.
+    const templateEstimateFor = (t: Partial<EstimateColumns>): EstimateColumns => {
+        const value = countedEstimate(estimateUnit, t);
+        if (value === null && ((t.estimatePoints ?? null) !== null || (t.estimateMinutes ?? null) !== null)) skipped.push('estimate:unit');
+        return { estimatePoints: null, estimateMinutes: null, ...(value !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: value } : {}) };
+    };
     let templateKey: string | null = null;
     const templateNames = new Set<string>();
     for (const t of content.itemTemplates) {
@@ -480,6 +509,7 @@ export async function applyProjectTemplateInTx(
             priority: t.priority as WorkItemPriority,
             assigneeId: null,
             dueInDays: t.dueInDays,
+            ...templateEstimateFor(t),
             customFieldValuesJson: Prisma.DbNull,
             subItemsJson: t.subItems.length ? t.subItems : Prisma.DbNull,
             sortKey: templateKey,
@@ -492,8 +522,8 @@ export async function applyProjectTemplateInTx(
     // Starter items and their sub-items, through the one projection; each
     // type's field set is read once (the rules above included).
     const starterTypes = [...new Set(content.items.map((i) => (i.typeName ? (typeByName.get(i.typeName) ?? fallbackTypeId) : fallbackTypeId)))];
-    const fieldSets = await loadFieldSets(db, ctx, starterTypes, project.id);
-    const use = { today: on, usableLabelIds: new Set(labelByName.values()), activeMemberIds: new Set<string>(), liveFields: new Map() };
+    const fieldSets = await loadFieldSets(db, ctx, starterTypes, project.id, estimateUnit);
+    const use = { today: on, usableLabelIds: new Set(labelByName.values()), activeMemberIds: new Set<string>(), liveFields: new Map(), estimateUnit };
     for (const item of content.items) {
         const typeId = typeOf(item.typeName);
         const projected = templateToCreateInput(
@@ -506,6 +536,8 @@ export async function applyProjectTemplateInTx(
                 labelIds: labelsOf(item.labelNames),
                 assigneeId: null,
                 dueInDays: item.dueInDays,
+                estimatePoints: item.estimatePoints ?? null,
+                estimateMinutes: item.estimateMinutes ?? null,
                 milestoneId: item.milestoneIndex !== null ? (milestoneIds[item.milestoneIndex] ?? null) : null,
                 customFields: {},
                 subItems: item.subItems,
@@ -527,12 +559,14 @@ export async function applyProjectTemplateInTx(
                 labelIds: projected.labelIds,
                 dueDate: projected.dueDate,
                 milestoneId: projected.milestoneId,
+                estimatePoints: projected.estimatePoints,
+                estimateMinutes: projected.estimateMinutes,
                 templateId: null,
                 projectTemplateId: template.id,
             },
             fieldSets.get(typeId),
         );
-        skipped.push(...made.skipped);
+        skipped.push(...projected.skipped.filter((k) => k === 'estimate:unit'), ...made.skipped);
         counts.items++;
         for (const sub of projected.subItems) {
             // guardrail-allow: n+1 — a starter item's sub-items, at most TEMPLATE_LIMITS.subItems (50).
@@ -547,5 +581,7 @@ export async function applyProjectTemplateInTx(
             counts.items++;
         }
     }
+    // The project's checklists (A33a), each its version 1.
+    counts.checklists = await applyTemplateChecklistsInTx(db, ctx, project.id, template.id, content.checklists ?? [], types, skipped);
     return { projectTemplateId: template.id, counts, skipped: [...new Set(skipped)], ...(projectDueDate ? { projectDueDate } : {}) };
 }

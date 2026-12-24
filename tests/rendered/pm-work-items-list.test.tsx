@@ -49,12 +49,15 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useCurrentUserId: () => 'u-ana',
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
 
+const mockTenantReads: Array<string | null> = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
+        mockTenantReads.push(path);
         if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
         return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
     },
@@ -126,14 +129,14 @@ const FIELDS: WorkItemViewConfig['customFields'] = [
     { id: 'cf-stage', projectId: 'p-web', name: 'Stage', type: 'SELECT', archived: false, options: [{ id: 'o-draft', name: 'Draft', archived: false, color: null }, { id: 'o-live', name: 'Live', archived: false, color: null }] },
 ];
 
-function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; links?: React.ReactNode } = {}) {
+function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; links?: React.ReactNode; forecast?: boolean } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm/work-items${mockSearch ? `?${mockSearch}` : ''}`);
     const serverFilters = Object.fromEntries(new URLSearchParams(mockSearch));
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [], cycles: opts.cycles ?? [], milestones: opts.milestones ?? [] }} affordances={opts.affordances ?? ALL}>
-                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} links={opts.links} />
+                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} links={opts.links} forecast={opts.forecast} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -315,6 +318,18 @@ describe('the PM work-item list', () => {
         expect(document.getElementById('pm-new-work-item-btn')).toBeNull();
         expect(document.getElementById('pm-deleted-work-items-btn')).toBeNull();
         expect(table().queryAllByRole('checkbox')).toHaveLength(0);
+    });
+
+    it('offers the forecast of the current filters only when the server page says so (A23c)', async () => {
+        const { unmount } = renderList({ search: 'priority=HIGH', forecast: true });
+        await table().findByText('Fix the footer');
+        fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
+        expect(await screen.findByRole('dialog', { name: 'Forecast' })).toBeInTheDocument();
+        await waitFor(() => expect(mockTenantReads).toContain('/pm/analytics/forecast?priority=HIGH'));
+        unmount();
+        renderList();
+        await table().findByText('Fix the footer');
+        expect(screen.queryByRole('button', { name: 'Forecast' })).toBeNull();
     });
 
     it('creates a work item and shows the server row', async () => {

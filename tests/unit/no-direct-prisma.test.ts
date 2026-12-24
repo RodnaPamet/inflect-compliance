@@ -157,6 +157,14 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // workspace's slug, organization and deletion). Everything afterwards
         // runs inside `runInTenantContext` as CRM's own system principal.
         'booking-public.ts',
+        // Inflect Business P13.2a — CRM's restore hold. An OPERATOR'S act after
+        // a database restore (`scripts/crm-restore-hold.ts`), never a request:
+        // the workspace is its input (one read by UNIQUE slug), and the hold is
+        // inserted by the owning client because `app_user` holds no INSERT on
+        // ModuleDispatchHold. The same transaction settles the workspace's
+        // waiting replies UNKNOWN; the audit row is written in the workspace's
+        // own context.
+        'restore-hold.ts',
         // Inflect Business P11.3b — CRM rule templates are ORGANIZATION rows
         // (CrmRuleTemplate / CrmRuleTemplateVersion carry no tenantId),
         // written in the organization console, the same global-prisma +

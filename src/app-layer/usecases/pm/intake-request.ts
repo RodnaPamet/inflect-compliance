@@ -16,12 +16,17 @@
  *   sanitised before it is stored; the text, the answers and both remarks are
  *   encrypted by the manifest. Audit entries name ids, the channel and codes,
  *   never a title, text or answer.
- * - A member who sent one is made a watcher of the item it becomes.
+ * - A member who sent one is made a watcher of the item it becomes. A public
+ *   form's requester who confirmed their address (A9b, Islestone's decision
+ *   89) and an email's verified sender (A9c) are emailed "accepted",
+ *   "declined" (never for spam) or "merged", from inside the deciding
+ *   transaction (`enqueueRequesterNotices`); the email names the form and the
+ *   reference, never the request's own text.
+ * - A spam decline can block the requester's address on the request's project
+ *   (A9c), for a person who may also manage intake.
  *
- * Not yet ported, each with its area: the notify list's bell and the
- * snoozer's (A12, where the module's notification types get their writer),
- * the requester's emails and blocked senders (A9), the request's files (A31)
- * and the automation events (A35).
+ * A request received and a request decided are automation events (A35a). Not
+ * yet ported, with its area: the request's files (A31).
  */
 import type { IntakeDeclineReason, IntakeRequestStatus, WorkItemPriority } from '@prisma/client';
 
@@ -39,9 +44,19 @@ import {
 } from '@/app-layer/domain/pm/intake';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
-import { assertCanAcceptIntake, assertCanReadIntake, assertCanSendInternalRequests, assertCanTriageIntake, mayReadIntake } from '@/app-layer/policies/pm/intake';
+import { enqueueEmail } from '@/app-layer/notifications/enqueue';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
+import {
+    assertCanAcceptIntake,
+    assertCanManageIntake,
+    assertCanReadIntake,
+    assertCanSendInternalRequests,
+    assertCanTriageIntake,
+    mayReadIntake,
+} from '@/app-layer/policies/pm/intake';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
+import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import {
     INTAKE_LIST_ORDER,
     IntakeRepository,
@@ -58,13 +73,18 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { compactAnswers, compileIntakeRequestSchema, readDefinition, type IntakeAnswer, type IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
+import { intakeReference } from '@/lib/pm/intake/reference';
 import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeView } from '@/lib/pm/intake/types';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
+import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
+import { blockSenderInTx } from './intake-blocked-senders';
 import { formIsOpen } from './intake-form';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { createWorkItemInTx } from './work-item';
@@ -172,6 +192,13 @@ export async function sendIntakeRequest(ctx: RequestContext, formId: string, raw
             detailsJson: { category: 'entity_lifecycle', entityName: 'IntakeRequest', operation: 'created', summary: 'INTAKE_REQUEST_RECEIVED' },
             metadata: { projectId: project.id, channel: 'INTERNAL_FORM', formId: form.id, formDefinitionVersion: form.definitionVersion },
         });
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_RECEIVED',
+            entityId: row.id,
+            stableKey: row.id,
+            data: { projectId: project.id, channel: 'INTERNAL_FORM', status: 'PENDING', formId: form.id, workItemId: null, declineReason: null },
+        });
+        ringIntakeReceived(db, ctx, row, project.keyPrefix);
         return row;
     });
     return toRow(created);
@@ -264,6 +291,21 @@ async function detailOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility,
         workItemKey: keyFor(r.workItemId),
         mergedIntoWorkItemKey: keyFor(r.mergedIntoWorkItemId),
         mergedRequestCount: await IntakeRepository.countMergedInto(db, ctx, r.id),
+        requesterName: r.requesterDisplayName,
+        requesterEmail: r.requesterAddress,
+        requesterUpdates: r.updatesConfirmedAt ? 'CONFIRMED' : r.updatesRequested ? 'ASKED' : 'NONE',
+        senderCheck: r.senderCheck,
+        attachmentsDropped: r.attachmentsDropped,
+        followUps:
+            r.channel === 'EMAIL'
+                ? (await IntakeEmailRepository.listFollowUps(db, ctx, r.id)).map((f) => ({
+                      id: f.id,
+                      body: f.followUpBody,
+                      attachmentsDropped: f.attachmentsDropped,
+                      createdAt: f.createdAt.toISOString(),
+                  }))
+                : [],
+        senderBlockable: r.requesterAddressHash !== null,
     };
 }
 
@@ -314,13 +356,16 @@ const ACTION_AUDIT: Record<TriageAction, string> = {
     reopen: 'INTAKE_REQUEST_REOPENED',
 };
 
+/** The three actions that decide a request, each an automation event (Islestone's decision 618). */
+const DECIDED_AS: Partial<Record<TriageAction, 'ACCEPTED' | 'DECLINED' | 'MERGED'>> = { accept: 'ACCEPTED', decline: 'DECLINED', merge: 'MERGED' };
+
 async function auditTriage(
     db: PrismaTx,
     ctx: RequestContext,
     r: IntakeRequestDetailRow,
     action: TriageAction,
     metadata: Record<string, unknown>,
-    reason?: string,
+    decided: { workItemId?: string | null; declineReason?: IntakeDeclineReason } = {},
 ) {
     const toStatus: IntakeRequestStatus = TRIAGE_TO[action] ?? r.status;
     await logEvent(db, ctx, {
@@ -328,9 +373,62 @@ async function auditTriage(
         entityType: 'IntakeRequest',
         entityId: r.id,
         details: `${ACTION_AUDIT[action]} for request ${r.id}`,
-        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(reason ? { reason } : {}) },
+        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(decided.declineReason ? { reason: decided.declineReason } : {}) },
         metadata: { projectId: r.projectId, channel: r.channel, ...metadata },
     });
+    const status = DECIDED_AS[action];
+    if (status) {
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_DECIDED',
+            entityId: r.id,
+            // The decision's own version: a reopened request decided again is a new event.
+            stableKey: `${r.id}:v${r.version + 1}`,
+            data: { projectId: r.projectId, channel: r.channel, status, formId: r.formId, workItemId: decided.workItemId ?? null, declineReason: decided.declineReason ?? null },
+        });
+    }
+}
+
+/**
+ * Inside a decision's transaction: email each of `ids` that is a request from
+ * outside whose requester asked for updates and confirmed their address (A9b,
+ * Islestone's decision 89), or wrote from a verified one (A9c). One outbox row per request (its id is the dedupe
+ * entity); the workspace's email switch is honoured by `enqueueEmail`, and
+ * the outbox sends the email only while the workspace holds PM. The email is
+ * in the workspace's language and names the form and the reference, never the
+ * request's text.
+ */
+export async function enqueueRequesterNotices(
+    db: PrismaTx,
+    ctx: RequestContext,
+    ids: readonly string[],
+    notice: { kind: 'ACCEPTED' | 'MERGED' } | { kind: 'DECLINED'; reason: Exclude<IntakeDeclineReason, 'SPAM'>; explanation: string | null },
+): Promise<number> {
+    const rows = await IntakeRepository.listConfirmedRequesters(db, ctx, ids);
+    if (rows.length === 0) return 0;
+    const reasonLabel =
+        notice.kind === 'DECLINED' ? (await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.intake.reason'))(notice.reason) : null;
+    let sent = 0;
+    for (const row of rows) {
+        if (!row.requesterAddress) continue;
+        const queued = await enqueueEmail(db, {
+            tenantId: ctx.tenantId,
+            type: notice.kind === 'ACCEPTED' ? 'PM_INTAKE_ACCEPTED' : notice.kind === 'MERGED' ? 'PM_INTAKE_MERGED' : 'PM_INTAKE_DECLINED',
+            toEmail: row.requesterAddress,
+            entityId: row.id,
+            payload: {
+                module: 'PM',
+                fields: {
+                    formName: row.form?.name ?? null,
+                    reference: intakeReference(row.id),
+                    ...(notice.kind === 'DECLINED' ? { reasonLabel, explanation: notice.explanation } : {}),
+                },
+            },
+            sourceModules: ['PM'],
+            requestId: ctx.requestId,
+        });
+        if (queued) sent++;
+    }
+    return sent;
 }
 
 export interface AcceptIntakeInput {
@@ -346,6 +444,11 @@ export interface AcceptIntakeInput {
     /** A milestone of the target project (A7a), who the item waits on (A10a), and dates. */
     milestoneId?: string | null;
     waitingOnUserId?: string | null;
+    /** The item's own goal (A16b); naming one asks `pm_goals.view`. */
+    goalId?: string | null;
+    /** The estimate (A19a), in the column of the target project's team's unit. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Overrides the request's title or text for the item. */
@@ -375,6 +478,7 @@ async function inAcceptQueue<T>(ctx: RequestContext, id: string, projectId: stri
  */
 export async function acceptIntakeRequest(ctx: RequestContext, id: string, input: AcceptIntakeInput, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanAcceptIntake(ctx, id);
+    if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     // The item is numbered under the target project's key-sequence row, so an
     // accept waits its turn in that project's queue before it opens its
@@ -416,7 +520,10 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     labelIds: input.labelIds,
                     cycleId: input.cycleId ?? null,
                     milestoneId: input.milestoneId ?? null,
+                    goalId: input.goalId ?? null,
                     waitingOnUserId: input.waitingOnUserId ?? null,
+                    ...(input.estimatePoints !== undefined ? { estimatePoints: input.estimatePoints } : {}),
+                    ...(input.estimateMinutes !== undefined ? { estimateMinutes: input.estimateMinutes } : {}),
                     startDate: input.startDate ?? null,
                     dueDate: input.dueDate ?? null,
                     customFields: plan.customFields,
@@ -427,6 +534,8 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
 
             await claim(db, ctx, r, 'accept', { decidedAt: new Date(), decidedByUserId: ctx.userId, workItemId: created.id, snoozedUntil: null, snoozedByUserId: null });
             const merged = await IntakeRepository.listMergedInto(db, ctx, r.id);
+            // A public requester who confirmed, and those merged into this request, are told (A9b).
+            await enqueueRequesterNotices(db, ctx, [r.id, ...merged.map((m) => m.id)], { kind: 'ACCEPTED' });
             const requesters = [r.requesterUserId, ...merged.map((m) => m.requesterUserId)].filter((x): x is string => !!x);
             // Read FOR KEY SHARE (the item is this transaction's own new row): a
             // requester's removal in flight is waited for and they are skipped,
@@ -436,7 +545,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);
             }
-            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length });
+            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
             return detailOf(db, ctx, v, after);
         }),
@@ -445,29 +554,45 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
 
 export interface DeclineIntakeInput {
     reason: IntakeDeclineReason;
-    /** For the requester (sent from A9 to an outside requester who confirmed their address). */
+    /** For the requester (emailed to an outside requester who confirmed their address). */
     explanation?: string | null;
     /** Never sent. */
     remark?: string | null;
+    /** With SPAM: block the requester's address on the request's project (A9c; `pm_intake.manage`). */
+    blockSender?: boolean;
 }
 
 export async function declineIntakeRequest(ctx: RequestContext, id: string, input: DeclineIntakeInput, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanTriageIntake(ctx, id);
+    if (input.blockSender) {
+        if (input.reason !== 'SPAM') throw badRequest('Only a spam decline blocks the sender.');
+        // Blocked senders are managed under `pm_intake.manage` (decision 92), also from triage.
+        await assertCanManageIntake(ctx, id);
+    }
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const r = await lockForTriage(db, ctx, v, id, 'decline', expectedVersion);
+        if (input.blockSender && !r.requesterAddressHash) {
+            throw new ConflictError('The request has no sender address to block.', { reason: 'NO_SENDER_ADDRESS' });
+        }
+        // A spam decline sends nothing, so it keeps no explanation.
+        const explanation = input.reason === 'SPAM' ? null : cleanText(input.explanation);
         await claim(db, ctx, r, 'decline', {
             decidedAt: new Date(),
             decidedByUserId: ctx.userId,
             declineReason: input.reason,
-            // A spam decline sends nothing, so it keeps no explanation.
-            declineExplanation: input.reason === 'SPAM' ? null : cleanText(input.explanation),
+            declineExplanation: explanation,
             internalRemark: cleanText(input.remark),
             snoozedUntil: null,
             snoozedByUserId: null,
         });
-        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, input.reason);
+        // A confirmed public requester is told, with the explanation (A9b).
+        if (input.reason !== 'SPAM') await enqueueRequesterNotices(db, ctx, [r.id], { kind: 'DECLINED', reason: input.reason, explanation });
+        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, { declineReason: input.reason });
+        if (input.blockSender && r.requesterAddressHash) {
+            await blockSenderInTx(db, ctx, { projectId: r.projectId, addressHash: r.requesterAddressHash, via: 'SPAM_DECLINE' });
+        }
         return detailOf(db, ctx, v, (await IntakeRepository.getRequest(db, ctx, v, id))!);
     });
 }
@@ -507,6 +632,8 @@ export async function mergeIntakeRequest(ctx: RequestContext, id: string, input:
             patch.mergedIntoRequestId = target.id;
         }
         await claim(db, ctx, r, 'merge', patch);
+        // A confirmed public requester is told their request is handled with another (A9b).
+        await enqueueRequesterNotices(db, ctx, [r.id], { kind: 'MERGED' });
         // Requests merged into this one now follow its target.
         await IntakeRepository.repointMerged(db, ctx, r.id, patch.mergedIntoWorkItemId ? { workItemId: patch.mergedIntoWorkItemId } : { requestId: patch.mergedIntoRequestId! });
         await auditTriage(

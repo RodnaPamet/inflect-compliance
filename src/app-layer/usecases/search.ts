@@ -46,6 +46,8 @@
 import type { RequestContext } from '../types';
 import { editionAdmitsTenantPath } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { explicitPolicyAdmitsTenantPath } from '@/lib/modules/policy';
+import { readTenantModulePolicy } from '@/lib/server/module-grants.server';
 import { runInTenantContext } from '@/lib/db-context';
 import { prisma } from '@/lib/prisma';
 import {
@@ -370,7 +372,22 @@ export async function getUnifiedSearch(
     // edition does not list is not returned, so search never offers a link
     // the server would refuse.
     const edition = await readTenantEdition({ tenantId: ctx.tenantId });
-    const inEdition = allHits.filter((hit) => editionAdmitsTenantPath(edition, hit.href.split(/[?#]/)[0]));
+    // The organization's module policy (P14.H): a workspace in EXPLICIT mode
+    // reaches the Platform and the modules it holds, never GRC or Audit, so a
+    // hit on a page that mode refuses (a control, a risk, a policy) is not
+    // returned either. Read by the workspace's own id; an organization that
+    // cannot be read is judged EXPLICIT by the reader.
+    const tenantRow = await prisma.tenant.findUnique({
+        where: { id: ctx.tenantId },
+        select: { organizationId: true },
+    });
+    const explicit =
+        (await readTenantModulePolicy({ organizationId: tenantRow?.organizationId ?? null })) === 'EXPLICIT';
+    const inEdition = allHits.filter((hit) => {
+        const path = hit.href.split(/[?#]/)[0];
+        if (!editionAdmitsTenantPath(edition, path)) return false;
+        return !explicit || explicitPolicyAdmitsTenantPath(path);
+    });
     const sorted = sortHits(inEdition);
     const { kept, perTypeCounts, truncated } = capPerType(sorted, limit);
 

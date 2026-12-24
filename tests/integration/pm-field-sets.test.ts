@@ -21,7 +21,7 @@
  *
  * Islestone's `tests/integration/field-sets.test.ts` and the built-in-field
  * table of its `field-set-routes.test.ts`, same licensor, on the module's
- * tables, keys and contexts, without the goal and the estimate.
+ * tables, keys and contexts.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -39,14 +39,17 @@ import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { acceptIntakeRequest, sendIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
 import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { createLabel } from '@/app-layer/usecases/pm/label';
+import { createGoal } from '@/app-layer/usecases/pm/goal';
 import { createMilestone, setWorkItemMilestone } from '@/app-layer/usecases/pm/milestone';
+import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { saveProjectAsTemplate } from '@/app-layer/usecases/pm/project-template';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { runWorkspaceRecurrences } from '@/app-layer/usecases/pm/recurrence-run';
-import { createTeam } from '@/app-layer/usecases/pm/team';
+import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, getWorkItem, setWorkItemWaitingOn, updateWorkItem, type CreateWorkItemInput } from '@/app-layer/usecases/pm/work-item';
 import { bulkAssignWorkItems, bulkSetWorkItemDueDate } from '@/app-layer/usecases/pm/work-item-bulk';
+import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
 import { addWorkItemLabels, removeWorkItemLabel, setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
 import { createWorkItemTemplate } from '@/app-layer/usecases/pm/work-item-template';
 import { createWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
@@ -96,6 +99,7 @@ describeFn('field sets', () => {
     let labelId = '';
     let cycleId = '';
     let milestoneId = '';
+    let goalId = '';
     let n = 0;
     const newType = async (name: string) => (await createWorkItemType(owner(), { name: `${name} ${++n}` })).id;
     const requireField = (typeId: string, field: BuiltInField) => setTypeField(owner(), typeId, { field, requirement: 'REQUIRED' });
@@ -112,6 +116,8 @@ describeFn('field sets', () => {
         dueDate: { filled: () => ({ dueDate: k(3) }), write: (id, f) => updateWorkItem(member(), id, { dueDate: f ? k(3) : null }) },
         cycle: { filled: () => ({ cycleId }), write: (id, f) => setWorkItemCycle(member(), id, { cycleId: f ? cycleId : null }) },
         milestone: { filled: () => ({ milestoneId }), write: (id, f) => setWorkItemMilestone(member(), id, { milestoneId: f ? milestoneId : null }) },
+        goal: { filled: () => ({ goalId }), write: (id, f) => setWorkItemGoal(member(), id, { goalId: f ? goalId : null }) },
+        estimate: { filled: () => ({ estimatePoints: 3 }), write: (id, f) => setWorkItemEstimate(member(), id, { value: f ? 3 : null }) },
     };
 
     beforeAll(async () => {
@@ -126,11 +132,14 @@ describeFn('field sets', () => {
             await prisma.tenantMembership.create({ data: { tenantId: A, userId: users[key]!, role } });
         }
         teamId = (await createTeam(owner(), { name: 'Core' })).id;
+        // The team estimates, so the estimate's rules count (a team that does not ignores them: `pm-estimates.test.ts`).
+        await updateTeam(owner(), teamId, { estimateUnit: 'POINTS' });
         projectId = (await createProject(owner(), { teamId, name: 'Fields', keyPrefix: 'FLD' })).id;
         doneStateId = (await listWorkflowStates(owner(), teamId)).find((s) => s.category === 'DONE')!.id;
         labelId = (await createLabel(owner(), { name: 'Tag' })).id;
         cycleId = (await createCycle(owner(), { teamId, startsOn: k(0), endsOn: k(13) })).id;
         milestoneId = (await createMilestone(owner(), projectId, { name: 'Launch' })).id;
+        goalId = (await createGoal(owner(), { title: 'Serve' })).id;
     });
 
     afterAll(async () => {
@@ -139,6 +148,9 @@ describeFn('field sets', () => {
         await deleteAuditRowsForTenants(prisma, [A]);
         await prisma.tenant.updateMany({ where: { id: A }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: A }, data: { assigneeId: null, waitingOnUserId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: A } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         await prisma.tenant.deleteMany({ where: { id: A } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);

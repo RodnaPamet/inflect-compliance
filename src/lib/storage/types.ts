@@ -55,6 +55,8 @@ export interface DownloadUrlOptions {
     expiresIn?: number;
     /** Force download with this filename (Content-Disposition) */
     downloadFilename?: string;
+    /** Send the name's own letters too (`filename*`), not only its ASCII form. */
+    downloadFilenameLetters?: boolean;
 }
 
 // ─── Upload URL Options ───

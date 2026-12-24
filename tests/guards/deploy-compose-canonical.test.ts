@@ -42,6 +42,7 @@ import { EMBED_CANDIDATES, RERANK_CANDIDATES } from '../../scripts/retriever-ben
 import { MAX_EMBED_BATCH, MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
 import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { DOCLING_DOCUMENT_TIMEOUT_S, DOCLING_REQUEST_TIMEOUT_MS } from '@/lib/ai/parsing/docling-provider';
+import { SHUTDOWN_AUDIT_FLUSH_MS, SHUTDOWN_COLLAB_STORE_MS, SHUTDOWN_OTEL_MS } from '@/lib/observability/shutdown-budget';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -239,11 +240,17 @@ describe('deploy compose — pipelock stays in the opt-in overlay', () => {
         // `a2a-grpc` was added by #6124 (owner decision 2026-12-06: its own
         // container): the A2A gRPC binding's listener, the app image with its
         // ENTRYPOINT overridden, reached only through Caddy's h2c route.
+        //
+        // `collab` was added by Islestone module A25: the PM module's
+        // collaboration server, the app image with its ENTRYPOINT overridden,
+        // reached only through Caddy's `/collab` WebSocket route. Held by its
+        // own block below.
         expect(serviceNames(read(CANONICAL)).sort()).toEqual([
             'a2a-grpc',
             'app',
             'caddy',
             'clamav',
+            'collab',
             'docling',
             'pgbouncer',
             'postgres',
@@ -538,8 +545,8 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         for (const rel of BUDGETED_FILES) {
             expect(Object.keys(servicesOf(rel)).length).toBeGreaterThan(0);
         }
-        // Twelve canonical services, the scanner and its proxy, the proving server.
-        expect(all.length).toBe(15);
+        // Thirteen canonical services, the scanner and its proxy, the proving server.
+        expect(all.length).toBe(16);
     });
 
     it('the byte parser reads the units Compose accepts', () => {
@@ -1035,6 +1042,83 @@ describe('deploy compose — docling is a nightly, private parser that holds not
         const waiting = Object.entries(doc.services)
             .filter(([, s]) => JSON.stringify(s.depends_on ?? {}).includes('docling'))
             .map(([name]) => name);
+        expect(waiting).toEqual([]);
+    });
+});
+
+describe('deploy compose — PM_FILES=1 in the env file stops no process', () => {
+    it('gives every service that reads `.env.prod` the same staging path', () => {
+        // `src/env.ts` refuses PM_FILES=1 without a staging path in ANY process
+        // that loads it, so one service left out would crash-loop on the day the
+        // operator opens the switch.
+        const services = (yaml.load(read(CANONICAL)) as { services: Record<string, { env_file?: unknown; environment?: Record<string, unknown> }> }).services;
+        const paths = Object.entries(services)
+            .filter(([, service]) => service.env_file !== undefined)
+            .map(([name, service]) => [name, service.environment?.PM_FILE_UPLOAD_STAGING_PATH]);
+        expect(Object.fromEntries(paths)).toEqual({
+            app: '/data/uploads/pm-staging',
+            worker: '/data/uploads/pm-staging',
+            'a2a-grpc': '/data/uploads/pm-staging',
+            collab: '/data/uploads/pm-staging',
+        });
+    });
+});
+
+describe('deploy compose — collab runs once, is reached through Caddy only, and stops in time to store', () => {
+    type CollabService = {
+        image?: string;
+        entrypoint?: unknown;
+        command?: unknown;
+        ports?: unknown;
+        expose?: unknown;
+        deploy?: unknown;
+        scale?: unknown;
+        environment?: Record<string, unknown>;
+        depends_on?: Record<string, unknown>;
+        stop_grace_period?: unknown;
+        healthcheck?: { test?: unknown };
+    };
+    const services = (yaml.load(read(CANONICAL)) as { services: Record<string, CollabService> }).services;
+    const svc = services.collab!;
+    const caddy = codeLines(read('deploy/caddy/Caddyfile')).join('\n');
+
+    it('is the app image running its own bundle, with SIGTERM reaching Node', () => {
+        expect(svc.image).toBe(services.app!.image);
+        expect(svc.entrypoint).toEqual(['/bin/sh', '-c']);
+        expect(svc.command).toEqual(['exec node dist/collab.mjs']);
+    });
+
+    it('is one instance: documents are held in memory, so a second would split their editors', () => {
+        expect(svc.deploy).toBeUndefined();
+        expect(svc.scale).toBeUndefined();
+    });
+
+    it('has the whole of its shutdown before Compose kills it', () => {
+        const seconds = Number(/^(\d+)s$/.exec(String(svc.stop_grace_period))?.[1]);
+        expect(seconds * 1000).toBeGreaterThanOrEqual(SHUTDOWN_COLLAB_STORE_MS + SHUTDOWN_AUDIT_FLUSH_MS + SHUTDOWN_OTEL_MS);
+    });
+
+    it('publishes no port; Caddy names the public one and never the private one', () => {
+        expect(svc.ports).toBeUndefined();
+        expect(caddy.match(/collab:\d+/g)).toEqual([`collab:${svc.environment!.COLLAB_PORT}`]);
+        expect(caddy).not.toContain(String(svc.environment!.COLLAB_INTERNAL_PORT));
+        // Only a WebSocket upgrade is proxied; the rest of the path is a 404, before the app's own route.
+        const [upgrade, other, app] = ['handle @collabUpgrade {', 'handle @collabOther {', 'reverse_proxy app:3000 {'].map((l) => caddy.indexOf(l));
+        expect(upgrade).toBeGreaterThan(0);
+        expect(other).toBeGreaterThan(upgrade!);
+        expect(app).toBeGreaterThan(other!);
+        // The limit of upgrades per address reads this header: Caddy sets it from the connection, never passing on the client's.
+        expect(caddy.slice(upgrade, other)).toContain('header_up X-Forwarded-For {remote_host}');
+    });
+
+    it('is checked, and called by the app and the worker, on its private port', () => {
+        const at = String(svc.environment!.COLLAB_INTERNAL_PORT);
+        expect(JSON.stringify(svc.healthcheck?.test)).toContain(`http://127.0.0.1:${at}/healthz`);
+        for (const name of ['app', 'worker']) expect(services[name]!.environment!.COLLAB_INTERNAL_URL).toBe(`http://collab:${at}`);
+    });
+
+    it('nothing waits for it: without it the rest of the stack starts and serves', () => {
+        const waiting = Object.keys(services).filter((name) => Object.hasOwn(services[name]!.depends_on ?? {}, 'collab'));
         expect(waiting).toEqual([]);
     });
 });

@@ -28,9 +28,11 @@ import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-clien
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import { estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
+import { waitsOnMe } from './list-filters';
 import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
 import { itemPaths } from './use-work-item-collab';
@@ -54,16 +56,22 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         parentId: item.parentId,
         cycleId: item.cycleId ?? null,
         milestoneId: item.milestoneId ?? null,
+        goalId: item.goalId ?? null,
         waitingOnUserId: item.waitingOnUserId ?? null,
         answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
         repeats: item.repeats ?? false,
+        // The estimate's two columns (A19b): the list and the card read the counted one.
+        estimatePoints: item.estimatePoints ?? null,
+        estimateMinutes: item.estimateMinutes ?? null,
         sortKey: item.sortKey,
         startDate: item.startDate,
         dueDate: item.dueDate,
         version: item.version,
         labelIds: item.labelIds,
+        // The review at a glance (A13d): the column and the card read it.
+        review: item.review ?? null,
         // Only when the answer carried them (A5c): a row from a list across
         // projects has none, and must not clear a detail's values.
         ...(item.customFields ? { customFields: item.customFields } : {}),
@@ -270,6 +278,17 @@ export function useWorkItemMutations() {
                 return write(item, { assigneeId }, (version) => pmSend<WorkItemDetailData>('POST', url(`/${item.id}/assign`), { assigneeId }, { ifMatch: version }));
             },
 
+            /**
+             * Set the estimate in the item's team's unit, or clear it (A19b;
+             * `PUT`, `If-Match`): `unit` is the unit the value was typed in,
+             * so a team that changed its unit meanwhile refuses it.
+             */
+            setEstimate(item: WorkItemRow, unit: EstimateUnitValue, value: number | null) {
+                return write(item, { [estimateColumnOf(unit)]: value }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/estimate`), { value, unit }, { ifMatch: version }),
+                );
+            },
+
             /** Put the item in a cycle of its team, or take it out (A6c; `PUT`, `If-Match`). */
             setCycle(item: WorkItemRow, cycleId: string | null) {
                 return write(item, { cycleId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/cycle`), { cycleId }, { ifMatch: version }));
@@ -280,9 +299,23 @@ export function useWorkItemMutations() {
                 return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
             },
 
+            /** Name the item's own goal, or clear it (A16c; `PUT`, `If-Match`); its ancestry is read again. */
+            setGoal(item: WorkItemRow, goalId: string | null) {
+                return write(item, { goalId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/goal`), { goalId }, { ifMatch: version })).then((saved) => {
+                    if (saved) void cache.revalidatePath(itemPaths(item.id).ancestry);
+                    return saved;
+                });
+            },
+
             /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
             setWaitingOn(item: WorkItemRow, userId: string | null) {
-                return write(item, { waitingOnUserId: userId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }));
+                return write(item, { waitingOnUserId: userId }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }),
+                ).then((saved) => {
+                    // "Waiting on me" lists cannot place the row on the client (A12a): read them again.
+                    if (saved) cache.revalidateLists(waitsOnMe);
+                    return saved;
+                });
             },
 
             /**

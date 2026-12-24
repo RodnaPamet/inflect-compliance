@@ -107,8 +107,14 @@ model WorkItemTransition {
   milestoneId       String?
   /// A10a: the person the item waits on after the change.
   waitingOnUserId   String?
+  /// A19: the item's estimate columns after the change; NULL in rows from before.
+  estimatePoints    Int?
+  estimateMinutes   Int?
   deleted           Boolean
   at                DateTime               @default(now())
+  /// A39a: on the row of an item an import wrote, that import (no FK). Such a row is
+  /// the item's arrival: never a creation, a completion or an entry into Started.
+  importId          String?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

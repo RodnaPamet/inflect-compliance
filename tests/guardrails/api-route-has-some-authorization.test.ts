@@ -301,6 +301,10 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'A customer opening the CRM booking link a seller sent them (Inflect Business P08.3b). The caller is by construction an outsider with no account; the token (256 random bits, stored only as its SHA-256) is the credential, checked in the usecase: the link must be unrevoked and not long lapsed, the workspace must hold CRM, and the booking\'s host must still be an active member who may read CRM. It returns the booking\'s times, status and schedule name and, for a reschedule link, the free times, never a person, an address or the host\'s calendar. Every refusal is one 404. Rate-limited by IP because withApiErrorHandling throttles only mutations.' },
     { handler: 'api/crm-booking/[token]/route.ts#POST', klass: 'PUBLIC_UNAUTHENTICATED',
       note: 'A customer confirming, moving or cancelling a CRM booking with its link (P08.3b). The token is the credential, checked as for the GET; the link names what it may do, is spent by its one use (a conditional claim) and answers the same result when used again; a confirm re-reads the calendar and a move re-checks the offered times, both under the database\'s no-overlap constraint. The body takes only a new start (strict schema). Rate-limited by IP under its own scope.' },
+    { handler: 'api/pm-intake/forms/[publicId]/route.ts#POST', klass: 'PUBLIC_UNAUTHENTICATED',
+      note: 'Someone outside the workspace sending a request through a PM intake form published for anyone with the link (Islestone module A9b). The caller is by construction an outsider with no account; the workspace, project and form version come from the form, found by its unguessable publicId, never from the body (strict schemas). Off in production until PM_INTAKE_PUBLIC_FORMS is on. The gate (admitPublicIntakeRequest) limits per IP and form, refuses a cross-site post and anything but JSON, and caps the body; the usecase then asks a signed form token spent once, a proof-of-work and the daily caps. A form that is not open, and a workspace that does not hold PM, are one 404.' },
+    { handler: 'api/pm-intake/confirm/route.ts#POST', klass: 'PUBLIC_UNAUTHENTICATED',
+      note: 'A PM public form\'s requester confirming the address they asked updates at (A9b). The emailed token (256 random bits, stored only as its SHA-256, good for seven days) is the credential, checked in the usecase; it can only mark that address confirmed on that one form. Every refusal is one 404. Limited per IP; cross-site and non-JSON posts are refused.' },
     { handler: 'api/a2a/[tenantSlug]/agent-card.json/route.ts#GET', klass: 'PUBLIC_UNAUTHENTICATED',
       note: 'The tenant\'s published A2A agent card (#3742, threat-model R19). A peer fetches it to PIN it, before it holds any credential, so there is none to check. It names only what an operator would otherwise hand the peer out of band — the per-tenant endpoint, the identity, the receipt format and the public signing keys — never an agent, a workflow or the tenant\'s name; own-card.ts fixes the member set and a unit test asserts it over the whole document. Every reason there is no card answers one 404, so the route is no oracle for which slugs exist, and it is rate-limited by IP because withApiErrorHandling throttles only mutations.' },
 
@@ -512,6 +516,14 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'Stripe signature over the RAW body — the route must not JSON-parse first.' },
     { handler: 'api/storage/av-webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'HMAC-SHA256 in X-AV-Signature, timing-safe compared.' },
+    { handler: 'api/pm-email/resend/route.ts#POST', klass: 'SIGNED_WEBHOOK',
+      // The check is one hop away, in the gate the route awaits first:
+      // `admitResendWebhook` (src/lib/pm/intake/email/http.ts) verifies the
+      // Svix HMAC over the raw, capped body before it parses it, and
+      // tests/guards/pm-public-intake-boundary.test.ts holds the route and the
+      // gate to that order.
+      mechanism: /await\s+admitResendWebhook\s*\(/,
+      note: 'Resend\'s inbound email webhook for the PM module\'s intake addresses (Islestone module A9c). Svix signature (HMAC-SHA256 over id, timestamp and raw body, constant-time, five minutes either side) checked before the body is parsed. The workspace comes from the recipient address\'s unguessable token, never from a claim in the body; a workspace that does not hold PM stores nothing. Closed in production until PM_INTAKE_EMAIL=1.' },
     { handler: 'api/webhooks/sharepoint/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Microsoft Graph notification; clientState (<tenantId>:<policyId>) is compared against the stored subscription.' },
     { handler: 'api/security/csp-report/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',

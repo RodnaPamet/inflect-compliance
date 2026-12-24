@@ -2,14 +2,14 @@
 
 /**
  * A PM project's item templates, managed (Islestone module A7c3; Islestone's
- * `ItemTemplatesManager.tsx`, same licensor, without the estimate, which
- * arrives with its area; a field the chosen type hides is not offered, and a
- * value the template holds for one is skipped when it is used, A10b): create
- * one (name, the item's title, description, type, priority, labels, assignee,
- * "due in N days" and sub-items), change it, archive or restore it, and
+ * `ItemTemplatesManager.tsx`, same licensor; a field the chosen type hides is
+ * not offered, and a value the template holds for one is skipped when it is
+ * used, A10b): create one (name, the item's title, description, type,
+ * priority, labels, assignee, "due in N days", the estimate in the project's
+ * team's unit, A19b, and sub-items), change it, archive or restore it, and
  * delete it through the undo toast. Offered to a viewer who may change the
  * project (`manageItemTemplates`, asked on the server), from the project's
- * page. The description is plain text until the module's editor (A12); a
+ * page. The description is written in the item-text editor (A12d); a
  * template's description is sent only when the person changed it, so a
  * formatted one is kept. Custom-field values are set through the API.
  *
@@ -26,21 +26,24 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { itemTextPlainText } from '@/lib/pm/item-text';
+import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
+import { countedEstimate, estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import { QUESTION_TEMPLATE_DUE_IN_DAYS, typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 
+import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useFieldSet } from '../data/use-field-sets';
 import { useItemTemplateManager } from '../data/use-item-templates';
 import { useWorkConfig } from '../data/use-work-config';
+import { EstimateInput } from '../fields/EstimateInput';
 import { AssigneePicker, LabelsPicker, PriorityPicker, TypePicker } from '../pickers';
 
 interface Draft {
     name: string;
     title: string;
-    description: string;
+    description: ItemTextDocument | null;
     /** Whether the person changed the description since the form was filled. */
     descriptionChanged: boolean;
     typeId: string;
@@ -48,20 +51,23 @@ interface Draft {
     labelIds: string[];
     assigneeId: string | null;
     dueInDays: string;
+    /** The estimate in the project's team's unit (A19b); `null` for none. */
+    estimate: number | null;
     subItems: string;
 }
 
-function draftOf(t: WorkItemTemplateData | null, defaultTypeId: string): Draft {
+function draftOf(t: WorkItemTemplateData | null, defaultTypeId: string, estimateUnit: EstimateUnitValue | null = null): Draft {
     return {
         name: t?.name ?? '',
         title: t?.title ?? '',
-        description: t?.description ? itemTextPlainText(t.description) : '',
+        description: t?.description ?? null,
         descriptionChanged: false,
         typeId: t?.typeId ?? defaultTypeId,
         priority: t?.priority ?? 'NONE',
         labelIds: t?.labelIds ?? [],
         assigneeId: t?.assigneeId ?? null,
         dueInDays: t?.dueInDays !== null && t?.dueInDays !== undefined ? String(t.dueInDays) : '',
+        estimate: t ? countedEstimate(estimateUnit, t) : null,
         subItems: (t?.subItems ?? []).map((s) => s.title).join('\n'),
     };
 }
@@ -92,14 +98,27 @@ export function ItemTemplatesManager({
     const fieldSet = useFieldSet(draft.typeId || undefined, open ? projectId : undefined, []);
     const offered = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN';
 
+    // The estimate (A19b), when the project's team estimates.
+    const estimateUnit = config.estimateUnitOfTeam(teamId) ?? null;
+
+    // The description's editor (A12d) holds the text it began with, so each form begins its own.
+    const [formKey, setFormKey] = useState(0);
+    const [writing, setWriting] = useState(false);
+    const beginForm = () => {
+        setFormKey((k) => k + 1);
+        setWriting(false);
+    };
+
     const startEdit = (t: WorkItemTemplateData | null) => {
+        beginForm();
         setEditing(t);
-        setDraft(draftOf(t, defaultTypeId));
+        setDraft(draftOf(t, defaultTypeId, estimateUnit));
         setError(null);
     };
     const questionTypeId = config.types.find((type) => typeShowsAnswer(config.fieldSetEntries, type.id))?.id ?? null;
     const startQuestion = (typeId: string) => {
         const name = tManager('questionName');
+        beginForm();
         setDraft({ ...draftOf(null, typeId), name, title: name, dueInDays: String(QUESTION_TEMPLATE_DUE_IN_DAYS) });
         setError(null);
     };
@@ -123,14 +142,15 @@ export function ItemTemplatesManager({
             labelIds: draft.labelIds,
             assigneeId: draft.assigneeId,
             dueInDays: days ? Number(days) : null,
+            // One estimate per template, in the team's unit; clearing sends null.
+            ...(estimateUnit ? { [estimateColumnOf(estimateUnit)]: draft.estimate } : {}),
             subItems: draft.subItems
                 .split('\n')
                 .map((l) => l.trim())
                 .filter(Boolean)
                 .map((title) => ({ title })),
         };
-        // A new template's description, or a changed one: the server keeps it as a document by its lines.
-        if (!editing || draft.descriptionChanged) body.description = draft.description.trim() ? draft.description : null;
+        if (!editing || draft.descriptionChanged) body.description = draft.description && itemTextHasContent(draft.description) ? draft.description : null;
         setSaving(true);
         const out = editing ? await api.update(editing.id, body) : await api.create(body);
         setSaving(false);
@@ -205,13 +225,18 @@ export function ItemTemplatesManager({
                         </FormField>
                         {offered('description') && (
                             <FormField label={tManager('itemDescription')}>
-                                <Textarea
-                                    id="pm-tpl-description"
-                                    value={draft.description}
-                                    rows={3}
-                                    maxLength={TEMPLATE_LIMITS.descriptionLength}
-                                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value, descriptionChanged: true }))}
-                                />
+                                {writing || draft.description ? (
+                                    <ItemTextBox
+                                        key={formKey}
+                                        id="pm-tpl-description"
+                                        initial={draft.description}
+                                        onChange={(description) => setDraft((d) => ({ ...d, description, descriptionChanged: true }))}
+                                        label={tManager('itemDescription')}
+                                        autoFocus={writing}
+                                    />
+                                ) : (
+                                    <ItemTextPrompt id="pm-tpl-description" label={tManager('itemDescription')} text={tManager('descriptionPrompt')} onOpen={() => setWriting(true)} />
+                                )}
                             </FormField>
                         )}
                         <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
@@ -236,6 +261,11 @@ export function ItemTemplatesManager({
                             {offered('dueDate') && (
                                 <FormField label={tManager('dueInDays')} description={tManager('dueInDaysHint')}>
                                     <Input id="pm-tpl-due" inputMode="numeric" value={draft.dueInDays} maxLength={4} onChange={(e) => set('dueInDays', e.target.value)} />
+                                </FormField>
+                            )}
+                            {estimateUnit && offered('estimate') && (
+                                <FormField label={tManager('estimate')}>
+                                    <EstimateInput id="pm-tpl-estimate" unit={estimateUnit} value={draft.estimate} live onChange={(v) => set('estimate', v)} />
                                 </FormField>
                             )}
                         </div>

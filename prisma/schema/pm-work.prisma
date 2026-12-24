@@ -24,9 +24,10 @@
 //    - row-level security, the module-visibility policy and the grants for
 //      every table; key bookkeeping takes no DELETE.
 //
-//  Columns later feature areas own (a cycle, a milestone, waiting on, an
-//  answer, a goal, an estimate, the priority's sort rank, a project's
-//  initiative) arrive with them; waiting on's CHECK
+//  Columns later feature areas own arrived with them: a cycle, a milestone,
+//  waiting on, an answer, the priority's sort rank, the estimate
+//  (`20261225100000_pm_estimates`), an item's goal and a project's initiative
+//  (`20261231100000_pm_goals`). Waiting on's CHECK
 //  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
 //  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
@@ -38,6 +39,9 @@ model Team {
   id        String   @id @default(cuid())
   tenantId  String
   name      String
+  /// A19: the unit the team estimates in; NULL is a team that does not
+  /// estimate. Changing it moves no value: an item keeps both columns.
+  estimateUnit EstimateUnit?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -50,9 +54,19 @@ model Team {
   cycleSchedule  CycleSchedule?
   /// A14: the team's own working calendar (at most one: a partial unique in SQL).
   workingCalendars WorkingCalendar[]
+  /// A21a: the members' capacity that counts on this team's calendar.
+  memberCapacities MemberCapacity[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
+  @@schema("pm")
+}
+
+/// What a team's items are estimated in (A19; Islestone's decision 257).
+enum EstimateUnit {
+  POINTS
+  HOURS
+
   @@schema("pm")
 }
 
@@ -93,7 +107,10 @@ model WorkflowState {
 model Project {
   id              String    @id @default(cuid())
   tenantId        String
-  teamId          String
+  /// The project's team. NULL only on a tombstone (CHECK
+  /// `Project_team_unless_tombstone`; Islestone's owner decision 305): a live
+  /// or deleted project always has one.
+  teamId          String?
   name            String
   /// The current prefix of the project's keys (`ISL` in `ISL-123`). Every
   /// prefix it has had is in `ProjectKeyPrefix`; no prefix is ever reused.
@@ -102,16 +119,27 @@ model Project {
   /// decision 188): optional, date-only, never refused against its items'
   /// or milestones' dates.
   dueDate         DateTime? @db.Date
+  /// A16: the initiative the project belongs to, at most one, by the
+  /// composite FK to `Initiative(id, tenantId)`, `ON DELETE SET NULL
+  /// ("initiativeId")` in SQL: only the purge deletes an initiative.
+  initiativeId    String?
+  /// A20b: new time entries on the project are billable unless the person
+  /// unticks one (Islestone's decision 271). Written with `pm_time.rates`.
+  timeBillableByDefault Boolean @default(false)
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
   /// An actor stamp, like an audit row's user id: a plain column, no FK.
   deletedByUserId String?
+  /// Set only on a tombstone: what the purge leaves of a deleted project that
+  /// time entries name (Islestone's owner decision 281), with no team, due date
+  /// or initiative (CHECK `Project_purged_is_tombstone`). Only time reads it.
+  purgedAt        DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  team         Team          @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  team         Team?         @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
   workItems    WorkItem[]
   /// A5a: the project's custom fields and its saved views.
   customFields CustomField[]
@@ -127,12 +155,33 @@ model Project {
   intakeNotifyMembers IntakeNotifyMember[]
   intakeForms         IntakeForm[]
   intakeRequests      IntakeRequest[]
+  /// A12g: the project's recipient lists.
+  recipientLists      RecipientList[]
+  /// A9c: the project's blocked senders and received emails' deliveries.
+  intakeBlockedSenders IntakeBlockedSender[]
+  intakeInboundEmails  IntakeInboundEmail[]
+  /// A24: the project's pages.
+  pages               Page[]
+  /// A19c: the time recorded in the project.
+  timeEntries         TimeEntry[]
+  /// A20b: the project's billable rates.
+  billableRates       BillableRate[]
+  /// A33: the project's checklists.
+  checklists          Checklist[]
+  checklistRecords    ChecklistRecord[]
+  /// A35: the project's automation rules.
+  automationRules     PmAutomationRule[]
+  /// A37c: the project's webhooks.
+  webhooks            Webhook[]
+  initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
   @@unique([id, teamId, tenantId])
   @@unique([tenantId, keyPrefix])
   @@index([tenantId, teamId])
+  /// A16: an initiative's projects.
+  @@index([tenantId, initiativeId])
   /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
   @@index([deletedAt])
   @@schema("pm")
@@ -185,6 +234,9 @@ model WorkItemType {
   /// Fractional index; `COLLATE "C"` in SQL.
   sortKey    String
   archivedAt DateTime?
+  /// A13b: an item of this type moves to Done only once its newest review
+  /// round with steps has completed (`assertReviewAllowsDone`).
+  reviewRequiredForDone Boolean @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -194,6 +246,8 @@ model WorkItemType {
   templates WorkItemTemplate[]
   /// A10b: which fields the type requires or hides.
   fields    WorkItemTypeField[]
+  /// A13b: the review steps a new item of the type starts with.
+  reviewSteps WorkItemTypeReviewStep[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])
@@ -283,6 +337,18 @@ model WorkItem {
   /// A7d: the occurrence's date; set exactly while `recurrenceId` is (a
   /// CHECK, and one item per rule and date by a partial unique).
   occurrenceOn    DateTime?             @db.Date
+  /// A19: the estimate's two typed columns (Islestone's decision 257): whole
+  /// points, 0 to 100, and minutes, 0 to 60,000 (CHECKs). The item's team's
+  /// current unit decides which one is shown, written and counted; the other
+  /// is kept, hidden.
+  estimatePoints  Int?
+  estimateMinutes Int?
+  /// A16: the one goal the item names directly (Islestone's decision 211),
+  /// beside whatever its project's initiative serves: only what a person set
+  /// on this item, never inherited. By the composite FK to `Goal(id,
+  /// tenantId)`, `ON DELETE SET NULL ("goalId")` in SQL; the transition record
+  /// does not watch it. Kept on a move.
+  goalId          String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -296,6 +362,7 @@ model WorkItem {
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
+  goal      Goal?             @relation(fields: [goalId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
   recurrence  WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
   /// A7d: the repeat set on this item.
   repeat      WorkItemRecurrence? @relation("PmRecurrenceSource")
@@ -304,10 +371,25 @@ model WorkItem {
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
   labels            WorkItemLabel[]
   comments          PmComment[]        @relation("PmWorkItemComments")
+  /// A31: its own files and its comments'.
+  attachments       Attachment[]
   watchers          WorkItemWatcher[]
   links             WorkItemLink[]
   /// A5a: the item's custom-field values.
   customFieldValues CustomFieldValue[]
+  /// A19c: the time recorded on the item.
+  timeEntries       TimeEntry[]
+  /// A12d: who its description and its comments mention.
+  mentions          Mention[]
+  /// A26a: the pages whose text names it.
+  pageMentions      PageItemMention[]
+  /// A13: its review rounds and everyone asked to review it.
+  reviewRounds      WorkItemReviewRound[]
+  reviewers         WorkItemReviewer[]
+  /// A11a: the vectors of its description and its comments.
+  searchVectors     SearchVector[]
+  /// A35b: the automation rule that made it, when one did.
+  automationCreated AutomationCreatedWorkItem[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -337,6 +419,12 @@ model WorkItem {
   @@index([tenantId, cycleId, stateCategory])
   /// A7a: a milestone's progress and its delete's items.
   @@index([tenantId, milestoneId, stateCategory])
+  /// A16: the items naming a goal directly (a goal's progress). The project
+  /// path's index is partial and only in SQL (`WorkItem_progress_project_path`).
+  /// So is A22a's `WorkItem_tenantId_id_covering`, a workspace's items by id
+  /// with `INCLUDE ("projectId", "teamId")`, which Prisma cannot declare (its
+  /// entry in `prisma/fresh-db-schema-drift.expected.sql` says why).
+  @@index([tenantId, goalId, stateCategory])
   /// A7d: a rule's occurrences (the series mark, the job's check).
   @@index([tenantId, recurrenceId])
   /// Deleting or merging a state finds its items across projects.
@@ -431,35 +519,101 @@ model WorkItemLabel {
   @@schema("pm")
 }
 
-/// A person's comment on a work item (Islestone's `Comment`; this repository
-/// holds that name). `body` is ENCRYPTED (manifest) and sanitised on write: the
-/// plain-text projection of `bodyJson`, the item-text document (ENCRYPTED),
-/// written together. A delete is soft. A page's comments (A26) widen it with a
-/// page parent.
+/// A person's comment on a work item or on a page (Islestone's `Comment`; this
+/// repository holds that name): exactly one of the two is set (CHECK). `body`
+/// is ENCRYPTED (manifest) and sanitised on write: the plain-text projection of
+/// `bodyJson`, the item-text document (ENCRYPTED), written together. A delete
+/// is soft. A page's comment (A26b; Islestone's decisions 355 and 356) may be a
+/// reply one level deep (a trigger), and its root may be anchored to a range of
+/// the page's text and resolved (CHECKs in the migration).
 model PmComment {
-  id           String    @id @default(cuid())
-  tenantId     String
-  workItemId   String
-  authorUserId String
+  id               String    @id @default(cuid())
+  tenantId         String
+  workItemId       String?
+  pageId           String?
+  /// A reply's root, on the same page; NULL for a root and an item's comment.
+  parentCommentId  String?
+  authorUserId     String
   /// The plain-text projection (ENCRYPTED) of `bodyJson`, written with it.
   body         String
   /// The item-text document as JSON, ENCRYPTED, written with `body`.
-  bodyJson     String
-  editedAt     DateTime?
-  deletedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  bodyJson         String
+  /// The text range it is on: two Yjs relative positions, base64, never text.
+  anchorFrom       String?
+  anchorTo         String?
+  resolvedAt       DateTime?
+  /// An actor stamp, a plain column with no FK.
+  resolvedByUserId String?
+  editedAt         DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem WorkItem @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  author   User     @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem     WorkItem?   @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// A purged page takes its comments with it.
+  page         Page?       @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  parent       PmComment?  @relation("PmCommentReplies", fields: [parentCommentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+  replies      PmComment[] @relation("PmCommentReplies")
+  author       User        @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
   /// A10c: the item whose marked answer it is, if any (its own item only).
-  answerOf WorkItem[] @relation("PmWorkItemAnswer")
+  answerOf     WorkItem[]  @relation("PmWorkItemAnswer")
+  /// A12d and A26b: who it mentions, as an item's comment or as a page's.
+  mentions     Mention[]   @relation("PmMentionItemComment")
+  pageMentions Mention[]   @relation("PmMentionPageComment")
+  /// A31: its files, on an item; A32a: on a page.
+  attachments  Attachment[]
+  pageAttachments Attachment[] @relation("PmAttachmentPageComment")
+  /// A11a: its body's search vector (an item's comment).
+  searchVectors SearchVector[]
+  /// A page comment's (A11d).
+  pageSearchVectors PageSearchVector[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
+  /// Target of a reply's root and a page comment's mentions (A26b): the same page's only.
+  @@unique([id, pageId, tenantId])
   @@index([tenantId, workItemId, createdAt])
+  @@index([tenantId, pageId, createdAt])
+  /// A root's replies, and the reply key.
+  @@index([tenantId, parentCommentId])
   @@index([tenantId, authorUserId])
+  @@schema("pm")
+}
+
+/// Who a comment, an item's description or a page's body (`commentId` NULL)
+/// mentions (A12d, A26; Islestone's decisions 127 to 130 and 354). Exactly one
+/// of the item and the page is set (CHECK). The rows are the authority, not
+/// the text: a mention reads as a person only where its source has a row,
+/// written by a person's own edit after the server checked who may be
+/// mentioned. One row per source and person (partial uniques in the
+/// migrations). The item, the page, the comment and the membership cascade, so a removed
+/// member's mentions go and read as text. `mentionedById` is an actor stamp,
+/// a plain column with no FK.
+model Mention {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workItemId      String?
+  pageId          String?
+  commentId       String?
+  mentionedUserId String
+  mentionedById   String
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  page     Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment  PmComment?       @relation("PmMentionItemComment", fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  /// A page comment's mention (A26b): the comment is on the same page.
+  pageComment PmComment?    @relation("PmMentionPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+  member   TenantMembership @relation("PmMentionMember", fields: [tenantId, mentionedUserId], references: [tenantId, userId], onDelete: Cascade)
+
+  /// "Mentioned you", newest first, per person (the Inbox, A12f), and the
+  /// membership's cascade.
+  @@index([tenantId, mentionedUserId, createdAt])
+  @@index([tenantId, workItemId])
+  @@index([tenantId, pageId])
+  @@index([tenantId, commentId])
   @@schema("pm")
 }
 
@@ -482,8 +636,9 @@ model WorkItemWatcher {
 }
 
 /// A reference from a work item to something that is not a work item: a URL,
-/// pull request or commit (a page from A26). `type` is one of the module's
-/// link types, validated in the usecase; `location` is the URL.
+/// pull request, commit or page (A26a). `type` is one of the module's link
+/// types, validated in the usecase; `location` is the URL, or a page's id, whose
+/// title is read under the reader's visibility and never stored here.
 model WorkItemLink {
   id              String   @id @default(cuid())
   tenantId        String
@@ -531,5 +686,40 @@ enum WorkItemRelationType {
   RELATES
   DUPLICATES
 
+  @@schema("pm")
+}
+
+/// The full-text search vector of one encrypted text (A11a; Islestone's ADR
+/// 0008 D1, its owner decision 124): a work item's description (`commentId`
+/// NULL) or one live comment's body. Written only by `SearchVectorRepository`,
+/// in the transaction that writes the text, and by `pm-search-index-rebuild`.
+model SearchVector {
+  id         String                  @id @default(cuid())
+  tenantId   String
+  workItemId String
+  /// NULL for the description's row.
+  commentId  String?
+  /// PLAINTEXT stemmed words with positions, by decision 124: a derivative of
+  /// two encrypted fields (`PLAINTEXT_DERIVATIVES` of the manifest's guard).
+  lexemes    Unsupported("tsvector")
+  /// The text-search configuration it was built with (CHECK: `pm.pm_bg_en`).
+  configName String
+  /// The build's revision; the rebuild rewrites older rows.
+  revision   Int
+  /// When the source's text was last written: a rebuild keeps it, and the
+  /// match ranks the newest first (Islestone's decision 250).
+  updatedAt  DateTime                @updatedAt
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment  PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+
+  /// The item's rows and the item's cascade. One row per source, the GIN index
+  /// and the recency index are in SQL (partial).
+  @@index([tenantId, workItemId])
+  /// The comment's cascade.
+  @@index([tenantId, commentId])
+  /// The rebuild's stale rows.
+  @@index([tenantId, revision])
   @@schema("pm")
 }

@@ -88,6 +88,18 @@ describe('templateToCreateInput', () => {
         expect(p.skipped.filter((s) => s.startsWith('field:')).sort()).toEqual(['field:f-multi', 'field:f-person', 'field:f-select']);
     });
 
+    it("a repeat source's goal is kept while it is live, else skipped and named (A16b)", () => {
+        const from = (state?: 'live' | 'archived' | 'unreadable') => {
+            const p = templateToCreateInput({ ...source, goalId: 'g1' }, {}, { ...use, ...(state ? { goalStates: new Map([['g1', state]]) } : {}) });
+            return [p.goalId, p.skipped.filter((s) => s.startsWith('goal:'))];
+        };
+        expect(from('live')).toEqual(['g1', []]);
+        expect(from('archived')).toEqual([null, ['goal:archived']]);
+        expect(from('unreadable')).toEqual([null, ['goal:unreadable']]);
+        expect(from()).toEqual([null, ['goal:deleted']]);
+        expect(templateToCreateInput(source, {}, use).goalId).toBeNull();
+    });
+
     it('is deterministic and never mutates its inputs', () => {
         const before = JSON.stringify(source);
         expect(templateToCreateInput(source, {}, use)).toEqual(templateToCreateInput(source, {}, use));
@@ -104,7 +116,9 @@ describe('the template schemas', () => {
     it('a create names a name and a title; an update something to change; both are strict', () => {
         expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A', title: 'B' }).success).toBe(true);
         expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A' }).success).toBe(false);
-        expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A', title: 'B', estimatePoints: 3 }).success).toBe(false);
+        expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A', title: 'B', estimate: 3 }).success).toBe(false);
+        expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A', title: 'B', estimatePoints: 3 }).success).toBe(true);
+        expect(CreateWorkItemTemplateSchema.safeParse({ name: 'A', title: 'B', estimatePoints: 101 }).success).toBe(false);
         expect(UpdateWorkItemTemplateSchema.safeParse({}).success).toBe(false);
         expect(UpdateWorkItemTemplateSchema.safeParse({ archived: true }).success).toBe(true);
         expect(UpdateWorkItemTemplateSchema.safeParse({ position: { afterId: 'a', beforeId: 'b' } }).success).toBe(false);
@@ -162,5 +176,39 @@ describe('ProjectTemplateContentSchema (A7c2)', () => {
         expect(SaveProjectTemplateSchema.safeParse({ fromProjectId: 'p', name: 'Kit', includeItems: true }).success).toBe(true);
         expect(SaveProjectTemplateSchema.safeParse({ name: 'Kit' }).success).toBe(false);
         expect(UpdateProjectTemplateSchema.safeParse({}).success).toBe(false);
+    });
+});
+
+describe("templateToCreateInput and the estimate (A19a; Islestone's decision 258)", () => {
+    it("keeps the source's estimate in the column of the team's unit, and skips one in another unit, named", () => {
+        const points = { ...source, estimatePoints: 5, estimateMinutes: null };
+        expect(templateToCreateInput(points, {}, { ...use, estimateUnit: 'POINTS' })).toMatchObject({ estimatePoints: 5, estimateMinutes: null });
+        const skipped = templateToCreateInput(points, {}, { ...use, estimateUnit: 'HOURS' });
+        expect(skipped).toMatchObject({ estimatePoints: null, estimateMinutes: null });
+        expect(skipped.skipped).toContain('estimate:unit');
+        // A team that does not estimate, or a context that says nothing, skips it too.
+        expect(templateToCreateInput(points, {}, { ...use, estimateUnit: null }).skipped).toContain('estimate:unit');
+        expect(templateToCreateInput(points, {}, use).skipped).toContain('estimate:unit');
+    });
+
+    it('a hidden value beside the counted one is not copied and not named; no estimate names nothing', () => {
+        const both = templateToCreateInput({ ...source, estimatePoints: 3, estimateMinutes: 90 }, {}, { ...use, estimateUnit: 'HOURS' });
+        expect(both).toMatchObject({ estimatePoints: null, estimateMinutes: 90 });
+        expect(both.skipped).not.toContain('estimate:unit');
+        expect(templateToCreateInput(source, {}, { ...use, estimateUnit: 'POINTS' }).skipped).not.toContain('estimate:unit');
+    });
+
+    it('the request wins when it names the estimate', () => {
+        const p = templateToCreateInput({ ...source, estimatePoints: 5 }, { estimatePoints: 1 }, { ...use, estimateUnit: 'POINTS' });
+        expect(p).toMatchObject({ estimatePoints: 1, estimateMinutes: null });
+        expect(templateToCreateInput({ ...source, estimatePoints: 5 }, { estimatePoints: null }, { ...use, estimateUnit: 'POINTS' })).toMatchObject({ estimatePoints: null });
+    });
+
+    it("a project template's starter item may carry an estimate; content saved before has none", () => {
+        const content = { version: 1, customFields: [], milestones: [], itemTemplates: [], items: [] };
+        expect(ProjectTemplateContentSchema.safeParse(content).success).toBe(true);
+        const item = { title: 'x', description: null, typeName: null, priority: 'NONE', labelNames: [], dueInDays: null, subItems: [], milestoneIndex: null };
+        expect(ProjectTemplateContentSchema.safeParse({ ...content, items: [{ ...item, estimatePoints: 13 }] }).success).toBe(true);
+        expect(ProjectTemplateContentSchema.safeParse({ ...content, items: [{ ...item, estimatePoints: 101 }] }).success).toBe(false);
     });
 });

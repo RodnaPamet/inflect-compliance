@@ -73,6 +73,7 @@ const NOTICED = {
     project: 'Project',
     customFieldValue: 'CustomFieldValue',
     savedView: 'SavedView',
+    page: 'Page',
 } as const;
 
 const WRITE_VERBS = /^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/;
@@ -86,6 +87,12 @@ const EXEMPT: Record<string, string> = {
         'the nightly purge of items deleted more than 30 days ago: no live view shows them, and the Deleted view reads its list again on its next notice or focus',
     'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDeleteProject':
         'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#tombstoneProject':
+        'the same purge leaving a tombstone of a deleted project that time entries name (Islestone decision 281): no live view shows it',
+    'src/app-layer/repositories/pm/PageRepository.ts#purge':
+        'the nightly purge of pages deleted more than 30 days ago (A24): no live view shows them, and the Deleted list reads its tree again on its next notice or focus',
+    'src/app-layer/repositories/pm/PageContentRepository.ts#store':
+        "a page's content and `contentUpdatedAt` (A25): the editor's own document carries the change to everyone in it, and the `page` kind names deletes, moves and scope changes only",
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearPersonValues':
         "a member's removal clearing the person values naming them (A5a), in Platform's transaction, which binds no PM collector; as for `unassignAll`, the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearWaitingOnAll':

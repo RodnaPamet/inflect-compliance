@@ -3,11 +3,11 @@
  * validated on every write (Islestone module A5a; Islestone's
  * `src/lib/schemas/saved-view.ts`, same licensor, cut to what the module's
  * views have today: the work-item filters, the list's sorts (A5b), the
- * board's lanes, the list and board layouts). The request schemas
- * are `src/app-layer/schemas/pm/saved-view.schemas.ts`.
+ * board's lanes, the list, board, timeline (A15) and calendar (A17) layouts).
+ * The request schemas are `src/app-layer/schemas/pm/saved-view.schemas.ts`.
  *
  * A later area widens a list here when its views arrive (cycles A6,
- * milestones A7, waiting on A10, the timeline A15, the calendar A17).
+ * milestones A7, waiting on A10).
  * A stored configuration that no longer parses reads as the defaults, never as
  * a failed list (`toSavedViewDto`), so a narrowing never breaks a page.
  *
@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { isListOrder, LIST_SORTS } from './list-sorts';
 
 /** The filter keys a view stores: the work-item filters (`filter-defs.ts`) or a field's `cf.<fieldId>`. */
-export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'due'] as const;
+export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'goalId', 'initiativeId', 'due'] as const;
 
 /** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
 export const VIEW_ORDERS = LIST_SORTS;
@@ -30,8 +30,26 @@ export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'pro
 
 const FIELD_LANE = /^cf:[A-Za-z0-9_-]{1,64}$/;
 
-/** The layouts accepted until the timeline (A15) and the calendar (A17) arrive. */
-export const SAVED_VIEW_LAYOUTS = ['LIST', 'BOARD'] as const;
+/** The layouts a view stores: every one the database's `ViewLayout` holds. */
+export const SAVED_VIEW_LAYOUTS = ['LIST', 'BOARD', 'TIMELINE', 'CALENDAR'] as const;
+
+/** The timeline's zoom levels (A15). */
+export const TIMELINE_ZOOMS = ['day', 'week', 'month', 'quarter'] as const;
+
+export const TimelineConfigSchema = z
+    .object({
+        zoom: z.enum(TIMELINE_ZOOMS),
+        showCriticalPath: z.boolean(),
+        showNoDates: z.boolean(),
+    })
+    .strict();
+
+export const CalendarConfigSchema = z
+    .object({
+        showCycles: z.boolean(),
+        showMilestones: z.boolean(),
+    })
+    .strict();
 
 const FIELD_FILTER = /^cf\.[A-Za-z0-9_-]{1,64}$/;
 
@@ -63,6 +81,10 @@ export const PmSavedViewConfigSchema = z
             .default('none'),
         /** The list's visible column ids, in order. */
         columns: z.array(z.string().min(1).max(70)).max(60).optional(),
+        /** The timeline's settings (A15): its zoom, the critical path and the "No dates" list. */
+        timeline: TimelineConfigSchema.optional(),
+        /** The calendar's settings (A17): whether it shows cycles, and milestones and due dates. */
+        calendar: CalendarConfigSchema.optional(),
     })
     .strict();
 

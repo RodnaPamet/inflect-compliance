@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
+import { mayViewWorkload } from '@/app-layer/policies/pm/workload';
 import { confirmPmAccess } from '@/app-layer/usecases/pm/access';
 import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
 import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
@@ -30,12 +31,13 @@ export default async function PmHomePage({
     const config = await getPmWorkItemViewConfig(ctx);
     const t = await getTranslations('modules.pm');
     return (
-        <WorkConfigProvider config={config} affordances={workItemAffordances(ctx)}>
+        <WorkConfigProvider config={config} affordances={workItemAffordances(ctx)} live>
             <MyWorkView
                 userId={ctx.userId}
                 title={t('home.title')}
                 description={t('workItems.myWork.description')}
                 serverFilters={serverFiltersOf(await searchParams)}
+                showWorkload={mayViewWorkload(ctx)}
                 settingsHref={holdsPmKey(ctx, 'pm_admin', 'view') ? `/t/${tenantSlug}/admin/pm` : undefined}
             />
         </WorkConfigProvider>
