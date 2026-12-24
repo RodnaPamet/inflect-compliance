@@ -33,6 +33,27 @@ describe('the PM intake requester emails', () => {
         expect(email.bodyText.startsWith('Здравейте,')).toBe(true);
     });
 
+    it("acknowledges an emailed request with its reply address, never the request's own words (A9c)", async () => {
+        const fields = { formName: null, reference: 'AB12CD34', replyAddress: 'abcdefghjkmn+rtoken23456789@in.example.com' };
+        const en = await buildPmEmail('PM_INTAKE_RECEIVED_ACK', fields, 'en');
+        expect(en.subject).toContain('AB12CD34');
+        expect(en.bodyText).toContain('abcdefghjkmn+rtoken23456789@in.example.com');
+        const bg = await buildPmEmail('PM_INTAKE_RECEIVED_ACK', fields, 'bg');
+        expect(bg.bodyText).toContain('abcdefghjkmn+rtoken23456789@in.example.com');
+        expect(bg.bodyText.startsWith('Здравейте,')).toBe(true);
+        await expect(buildPmEmail('PM_INTAKE_RECEIVED_ACK', { formName: null, reference: 'AB12CD34' }, 'en')).rejects.toThrow('needs replyAddress');
+    });
+
+    it('says "by email" about a request that came by no form, in both languages (A9c)', async () => {
+        const fields = { formName: null, reference: 'AB12CD34', reasonLabel: 'Out of scope' };
+        for (const type of ['PM_INTAKE_ACCEPTED', 'PM_INTAKE_DECLINED', 'PM_INTAKE_MERGED'] as const) {
+            expect((await buildPmEmail(type, fields, 'en')).bodyText).toContain('Your request AB12CD34, sent by email, ');
+            const bg = (await buildPmEmail(type, fields, 'bg')).bodyText;
+            expect(bg).toContain('изпратена по имейл');
+            expect(bg).not.toContain('формуляр');
+        }
+    });
+
     it("keeps a form's name to one line in the subject and escapes it in the HTML", async () => {
         const email = await buildPmEmail('PM_INTAKE_CONFIRM_ADDRESS', { formName: 'Bugs\r\nBcc: x@y <b>', reference: 'AB12CD34', confirmUrl: 'https://app.example/c' }, 'en');
         expect(email.subject).not.toMatch(/[\r\n]/);
@@ -42,7 +63,7 @@ describe('the PM intake requester emails', () => {
     });
 
     it('refuses a type it has no template for, and a missing field', async () => {
-        await expect(buildPmEmail('PM_NOTIFICATION_DIGEST', {}, 'en')).rejects.toThrow('no template for PM_NOTIFICATION_DIGEST');
+        await expect(buildPmEmail('PM_PAGE_MENTIONED', {}, 'en')).rejects.toThrow('no template for PM_PAGE_MENTIONED');
         await expect(buildPmEmail('PM_INTAKE_ACCEPTED', { formName: 'x' }, 'en')).rejects.toThrow('needs reference');
     });
 });
@@ -61,5 +82,87 @@ describe("Platform's module email seam", () => {
         await expect(buildModuleEmail('PM_INTAKE_ACCEPTED', { formName: 'x' }, 'en')).rejects.toThrow('needs a PM payload');
         expect(isModuleEmailPayload({ module: 'PM', fields: {} })).toBe(true);
         expect(isModuleEmailPayload(null)).toBe(false);
+    });
+});
+
+describe("the PM emails to members (A12e)", () => {
+    const act = { name: 'Ana', who: 'Boris', label: '[WEB-1] Ship it (Bug)', link: 'https://app.example/t/a/pm/work-items/WEB-1' };
+
+    it('say who did what to which item, with one link, in both languages', async () => {
+        const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', act, 'en');
+        expect(en.subject).toBe('Assigned to you: [WEB-1] Ship it (Bug)');
+        expect(en.bodyText).toBe('Hi Ana,\n\nBoris assigned you a work item:\n\n  [WEB-1] Ship it (Bug)\n\nOpen the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        expect(en.bodyHtml).toContain('href="https://app.example/t/a/pm/work-items/WEB-1"');
+        expect((await buildPmEmail('PM_WORK_ITEM_WAITING_ON', act, 'bg')).bodyText).toContain('Boris отбеляза, че работен елемент изчаква вас:');
+        expect((await buildPmEmail('PM_WORK_ITEM_MENTIONED', { ...act, where: 'comment' }, 'en')).bodyText).toContain('Boris mentioned you in a comment on a work item:');
+        expect((await buildPmEmail('PM_WORK_ITEM_MENTIONED', { ...act, who: null, where: 'description' }, 'bg')).bodyText).toContain('Някой ви спомена в описанието на работен елемент:');
+    });
+
+    it('name nobody when a job or a key did it', async () => {
+        expect((await buildPmEmail('PM_WORK_ITEM_ASSIGNED', { ...act, who: null }, 'en')).bodyText).toContain('You were assigned a work item:');
+        expect((await buildPmEmail('PM_WORK_ITEM_WAITING_ON', { ...act, who: null }, 'en')).bodyText).toContain('A work item is now waiting on you:');
+    });
+
+    it('ask for a review and tell a return, naming the step and who, in both languages (A13d)', async () => {
+        const review = { ...act, step: 'Legal: "final"' };
+        const asked = await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', review, 'en');
+        expect(asked.subject).toBe('Your review is requested: [WEB-1] Ship it (Bug)');
+        expect(asked.bodyText).toContain('Boris asks you to review a work item at the step "Legal: "final"":\n\n  [WEB-1] Ship it (Bug)');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', { ...review, who: null }, 'en')).bodyText).toContain('You are asked to review a work item at the step');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', review, 'bg')).bodyText).toContain('Boris ви моли да прегледате работен елемент на етапа „Legal: "final"“:');
+        const returned = await buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', review, 'en');
+        expect(returned.subject).toBe('A work item was returned: [WEB-1] Ship it (Bug)');
+        expect(returned.bodyText).toContain('Boris returned a work item at the review step');
+        expect(returned.bodyText).toContain('Open the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', { ...review, who: null }, 'bg')).bodyText).toContain('Проверяващ върна работен елемент на етапа');
+        await expect(buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', act, 'en')).rejects.toThrow('needs step');
+    });
+
+    it('list the items of one action in one email', async () => {
+        const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
+        const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');
+        expect(en.subject).toBe('2 work items assigned to you');
+        expect(en.bodyText).toContain('Boris assigned you 2 work items:\n\n  [WEB-1] One\n  [WEB-2] Two');
+        expect((await buildPmEmail('PM_WORK_ITEM_ASSIGNED', { ...fields, who: null }, 'bg')).bodyText).toContain('Възложени са ви 2 работни елемента:');
+    });
+
+    it("escape a title in the HTML and keep it to one line in the subject", async () => {
+        const email = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', { ...act, label: '[WEB-1] <b>\r\nBcc: x@y' }, 'en');
+        expect(email.subject).not.toMatch(/[\r\n]/);
+        expect(email.bodyHtml).toContain('&lt;b&gt;');
+        expect(email.bodyHtml).not.toContain('<b>');
+    });
+
+    it('the digest groups the items due and words each bell in the workspace language', async () => {
+        const fields = {
+            name: 'Ana',
+            homeLink: 'https://app.example/t/a/pm',
+            preferencesLink: 'https://app.example/t/a/pm/inbox/notification-preferences',
+            due: [
+                { key: 'WEB-1', title: 'Late', dueDate: '2030-03-08', group: 'OVERDUE', waitingOnYou: null, link: 'https://app.example/1' },
+                { key: 'WEB-2', title: 'Soon', dueDate: '2030-03-12', group: 'SOON', waitingOnYou: 'yes', link: 'https://app.example/2' },
+            ],
+            moreDue: '3',
+            bells: [{ type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', message: 'WEB-3 "Board": new comment', link: 'https://app.example/3' }],
+            moreBells: '0',
+        };
+        const en = await buildPmEmail('PM_NOTIFICATION_DIGEST', fields, 'en');
+        expect(en.subject).toBe('Your daily digest: 5 work items due, 1 notification');
+        expect(en.bodyText).toContain('Overdue (1)\n  [WEB-1] Late, due Mar 8, 2030 https://app.example/1');
+        expect(en.bodyText).toContain('Due soon (1)\n  [WEB-2] Soon, due Mar 12, 2030 (waiting on you) https://app.example/2\nAnd 3 more');
+        expect(en.bodyText).not.toContain('Due today');
+        expect(en.bodyText).toContain('Change your notification preferences: https://app.example/t/a/pm/inbox/notification-preferences');
+        expect(en.bodyText).toContain('  Watched work item updated: WEB-3 "Board": new comment https://app.example/3');
+        const bg = await buildPmEmail('PM_NOTIFICATION_DIGEST', fields, 'bg');
+        expect(bg.subject).toBe('Дневен преглед: 5 работни елемента със срок, 1 известие');
+        expect(bg.bodyText).toContain('Промяна в наблюдаван работен елемент: WEB-3 "Board": нов коментар');
+        expect(bg.bodyText).toContain('(изчаква вас)');
+        // A day in a bell is written as the workspace's language writes one.
+        const dated = await buildPmEmail('PM_NOTIFICATION_DIGEST', { ...fields, bells: [{ type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', message: 'WEB-3 "Board": due date 2030-03-12', link: null }] }, 'bg');
+        expect(dated.bodyText).toContain('WEB-3 "Board": срок 12.03.2030');
+        // A sentence nobody can read back goes out as stored.
+        const odd = await buildPmEmail('PM_NOTIFICATION_DIGEST', { ...fields, due: [], moreDue: '0', bells: [{ type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Old title', message: 'old words', link: null }] }, 'bg');
+        expect(odd.bodyText).toContain('Old title: old words');
+        expect(odd.bodyText).not.toContain('Работни елементи със срок');
     });
 });

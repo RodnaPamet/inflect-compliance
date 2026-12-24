@@ -19,7 +19,7 @@
  * link's delete goes through the undo toast; a row's "Dependencies" in the
  * table adds and removes them by keyboard. Which rows may change is
  * `editableRows`, read from the rows and the field sets the server sent
- * (`useWorkConfig().fieldSetEntries`); every write is the API's
+ * (`useHiddenDates`); every write is the API's
  * (`useTimelineWrites`).
  */
 import { useTranslations } from 'next-intl';
@@ -35,14 +35,12 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/hooks';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { compileCalendar, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
-import { resolveFieldSet } from '@/lib/pm/work-items/field-sets';
 import { proposeDates, type ItemDates } from '@/lib/pm/work-items/reschedule';
 import type { TimelineRow } from '@/lib/pm/work-items/timeline';
 
 import type { WorkItemListFilters } from '../data/list-filters';
-import { useRefusalText } from '../data/use-field-sets';
+import { useHiddenDates, useRefusalText } from '../data/use-field-sets';
 import { useTimelineWrites } from '../data/use-timeline-writes';
-import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemTimeline } from '../data/use-work-item-timeline';
 import { ChangeDatesDialog, type ChangeDatesConfirm } from './ChangeDatesDialog';
 import { preloadTimelineChart, TimelineChart } from './TimelineChart';
@@ -119,22 +117,12 @@ export function TimelineView({ filters, scopeProjectId, settings, onSettingsChan
     useEffect(() => {
         if (mode === 'chart') preloadTimelineChart();
     }, [mode]);
-    const config = useWorkConfig();
     const writes = useTimelineWrites();
     const refusalText = useRefusalText();
     const toast = useToast();
     const data = timeline.data;
 
-    // A type's start and due date rules (built-in rules are the type's across the workspace), for the types in view.
-    const hiddenDates = useMemo(() => {
-        const byType = new Map(
-            [...new Set((data?.rows ?? []).map((r) => r.typeId))].map((typeId) => {
-                const set = resolveFieldSet(config.fieldSetEntries, typeId);
-                return [typeId, { startDate: set.builtIn.startDate === 'HIDDEN', dueDate: set.builtIn.dueDate === 'HIDDEN' }] as const;
-            }),
-        );
-        return (row: TimelineRow) => byType.get(row.typeId) ?? { startDate: false, dueDate: false };
-    }, [config.fieldSetEntries, data]);
+    const hiddenDates = useHiddenDates();
     const editable = useMemo(() => (data ? editableRows(data, { canEdit, hiddenDates }) : { dates: new Set<string>(), dependencies: new Set<string>() }), [data, canEdit, hiddenDates]);
     const rowById = useMemo(() => new Map((data?.rows ?? []).map((r) => [r.id, r])), [data]);
 

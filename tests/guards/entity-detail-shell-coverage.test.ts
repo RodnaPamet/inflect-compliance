@@ -75,6 +75,9 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
   { page: "src/components/pm/pages/PageView.tsx", entity: "PM page" },
+  // Islestone module A16d — a PM goal and a PM initiative.
+  { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
+  { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -267,11 +270,18 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // milestone's figures above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx",
+      // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
+      // list, under [projectKey] only because the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
       // Islestone module A24: a PM project's page tree (a DashboardLayout list,
       // under [projectKey] only because the project is in the path), and a page's
       // route file, which renders PageView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
+      // Islestone module A16d: a goal's and an initiative's route files, which
+      // render GoalView and InitiativeView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/goals/[goalId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/initiatives/[initiativeId]/page.tsx",
       // A PM work item's page renders WorkItemDetail, the module's component
       // (src/components/pm, the map's placement) that mounts
       // EntityDetailLayout and is listed as adopted above; the route file
@@ -283,6 +293,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A10b: a PM type's fields, the LIST of its field rules
       // on EntityListPage, under [typeId] only because the type is in the path.
       "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page.tsx",
+      // Islestone module A13d4: a PM type's review steps, the LIST of them on
+      // EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/review-steps/page.tsx",
       // Islestone module A14c: a team's working calendar, a settings form over
       // the team in the path, no entity of its own.
       "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",

@@ -28,7 +28,8 @@
  *      their old and new values, the change's `rescheduleId` and, on a pushed
  *      item, `pushedBy`; one `WORK_ITEMS_RESCHEDULED` on the dragged item.
  *
- * Each item's watchers hear of its new dates, as after any change of dates.
+ * Each item's watchers hear of its new dates, as after any change of dates,
+ * and one whose new due date is near reminds its people at once (A12c).
  * A person's act only: agents propose schedule changes (Islestone's ADR 0003,
  * its 7.5), never this.
  */
@@ -48,7 +49,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
 
-import { ringWatchers } from './bells';
+import { ringDue, ringWatchers } from './bells';
 import { checkWrite, loadFieldSets } from './field-set';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -207,6 +208,7 @@ export async function rescheduleWorkItems(ctx: RequestContext, input: Reschedule
                 });
                 const dates = dateChangePhrase(Object.fromEntries(changedFields.map((f) => [f, c[f]])));
                 if (dates) ringWatchers(db, ctx, c.id, 'updated', dates);
+                if (changedFields.includes('dueDate')) ringDue(db, ctx, c.id, parseDateOnly(c.dueDate));
             }
             await logEvent(db, ctx, {
                 action: 'WORK_ITEMS_RESCHEDULED',

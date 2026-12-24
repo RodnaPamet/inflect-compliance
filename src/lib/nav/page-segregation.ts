@@ -163,12 +163,14 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c) and intake (A8d), rail destinations as above.
+    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f) and the goals (A16d), rail destinations as above.
     '/pm',
     '/pm/cycles',
     '/pm/forms',
+    '/pm/inbox',
     '/pm/intake',
     '/pm/projects',
+    '/pm/roadmap',
     '/pm/time',
     '/pm/views',
     '/pm/work-items',
@@ -259,10 +261,13 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/teams/[teamId]',
     '/admin/pm/work-item-types',
     '/admin/pm/work-item-types/[typeId]',
+    // Islestone module A13d4: a type's default review steps.
+    '/admin/pm/work-item-types/[typeId]/review-steps',
     '/admin/pm/labels',
     '/admin/pm/projects',
     '/admin/pm/project-templates',
     '/admin/pm/intake',
+    '/admin/pm/recipient-lists',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/members',
@@ -378,17 +383,28 @@ export const SUBPAGES: readonly string[] = [
     '/pm/cycles/[cycleId]',
     // Islestone module A8c: a PM form's page opens from the Forms page.
     '/pm/forms/[formId]',
+    // Islestone module A12e: a person's own notification preferences, from the
+    // digest's email and the Inbox (A12f).
+    '/pm/inbox/notification-preferences',
     // Islestone module A8d: a PM project's Intake opens from settings → Intake.
     '/pm/projects/[projectKey]/intake',
     // Islestone module A7b: a PM project's milestones open from its page, a
     // milestone's page from them.
     '/pm/projects/[projectKey]/milestones',
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
+    // Islestone module A12g2: a PM project's recipient lists open from its page.
+    '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module A24: a PM project's pages open from its page, a page from
     // either tree; the workspace's pages join the rail with the editor (A25).
     '/pm/projects/[projectKey]/pages',
     '/pm/pages',
     '/pm/pages/[pageId]',
+    // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
+    // and an initiative's page, from the lists or an item's breadcrumb.
+    '/pm/roadmap/goals',
+    '/pm/roadmap/goals/[goalId]',
+    '/pm/roadmap/initiatives',
+    '/pm/roadmap/initiatives/[initiativeId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

@@ -1054,10 +1054,20 @@ export interface JobPayloadMap {
     'pm-work-item-recurrence': { tenantId: string };
     'pm-intake-snooze-wake': { tenantId: string };
     'pm-intake-purge': { tenantId: string };
+    /** Islestone module A12c: remind a workspace's people of PM work items due in a week, tomorrow and today. */
+    'pm-work-item-due': { tenantId: string };
+    /** Islestone module A12e: mail a workspace's members the PM daily digest. */
+    'pm-notification-digest': { tenantId: string };
+    /** Islestone module A12g: purge a workspace's PM notifications Done or read past the window. */
+    'pm-notification-purge': { tenantId: string };
+    /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
+    'pm-intake-email-fetch': { tenantId: string; inboundId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
     'pm-page-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
+    'pm-goal-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2267,6 +2277,39 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-work-item-due': {
+        // Retried: a reminder's key names its item, person, window and day, so
+        // a retry writes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-notification-digest': {
+        // Retried: a digest's key names its address and day, so a retry mails
+        // only whom the first attempt did not reach.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-notification-purge': {
+        // Retried: a row already deleted is not found again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-email-fetch': {
+        // Retried: the delivery is claimed per attempt by a conditional
+        // update, a settled one is skipped, and a message is stored once by
+        // its hash. The attempts are the usecase's `INBOUND_MAX_ATTEMPTS`,
+        // whose last one settles the delivery FAILED.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-page-purge': {
         // Retried: each pass deletes whole groups deleted before the window,
         // in its own transaction, so a retry deletes only what is left.
@@ -2278,6 +2321,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-page-sortkey-rebalance': {
         // Retried: one sibling group a transaction, keeping its order, so a
         // retry rewrites only the groups still holding a long key.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-goal-purge': {
+        // Retried: each pass deletes a page of rows deleted before the window,
+        // in its own transaction, so a retry deletes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

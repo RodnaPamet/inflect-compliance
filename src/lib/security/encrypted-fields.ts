@@ -852,6 +852,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // remark; A9b: a public form's requester's name and address (matched only
     // through `requesterAddressHash`).
     IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark', 'requesterDisplayName', 'requesterAddress'],
+    // A9c: a later email on an emailed request. An emailed request's own text,
+    // sender name and address are `IntakeRequest`'s fields above.
+    IntakeFollowUp: ['followUpBody'],
     // A7c2: a project template's content, one document encrypted as a whole.
     ProjectTemplate: ['contentJson'],
     // A24: a page's body — the encoded Yjs state as base64 text and its two
@@ -860,8 +863,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `state` is `yjsState` here: a manifest name encrypts by field name, and
     // `state` is a lookup column of eight other models.
     PageContent: ['yjsState', 'contentJson', 'plainText'],
+    // A16: a goal's and an initiative's description; the title and name are what lists sort and name them by.
+    Goal: ['description'],
+    Initiative: ['description'],
     // PM A19c — what a person wrote about the time they recorded.
     TimeEntry: ['description'],
+    // PM A13a — what a reviewer wrote when they signed off or returned a work item.
+    WorkItemReviewer: ['responseText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

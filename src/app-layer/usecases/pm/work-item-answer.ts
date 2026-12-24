@@ -40,6 +40,8 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { applyStateAudit, readWorkItem } from './work-item';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 /** 403 `NOT_A_PERSON`: an answer is a person's word. */
@@ -74,6 +76,8 @@ export async function markWorkItemAnswer(ctx: RequestContext, id: string, input:
         if (move) {
             const err = checkWorkflowStateTransition(move.from, move.to);
             if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+            // The type may require its review to finish before Done (A13b): the mark is refused whole.
+            await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: move.from.category, toCategory: move.to.category }]);
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
             answerCommentId: comment.id,
@@ -88,7 +92,11 @@ export async function markWorkItemAnswer(ctx: RequestContext, id: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['answerCommentId'] },
             metadata: { commentId: comment.id, fromCommentId: item.answerCommentId, ...(move ? { toStateId: move.to.id } : {}) },
         });
-        if (move) await applyStateAudit(db, ctx, item, move.from, move.to);
+        if (move) {
+            await applyStateAudit(db, ctx, item, move.from, move.to);
+            // Every state it moves to is Done, so an open review round ends (A13a).
+            await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
+        }
         ringWatchers(db, ctx, id, 'answered', watchPhrase('answered'));
         return readWorkItem(db, ctx, v, id);
     });

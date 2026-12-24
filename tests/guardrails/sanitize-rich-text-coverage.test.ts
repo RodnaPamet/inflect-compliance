@@ -260,11 +260,19 @@ const RICH_TEXT_COVERAGE: Readonly<
     WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
+    // A9c — an emailed request passes the same cleanTitle and cleanText, a
+    // later email on it cleanText, both in intake-request.ts.
+    IntakeFollowUp: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
     IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts', 'src/lib/pm/intake/requester-name.ts'], sanitizer: 'sanitizePlainText' },
     // A7c2 — a project template's texts: names through sanitizePlainText, descriptions through the same door.
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
     // A19c — a time entry's description.
     TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
+    // A13a — a review response's text.
+    WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
+    // Islestone module A16 — a goal's and an initiative's description, on create and on change.
+    Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
+    Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },

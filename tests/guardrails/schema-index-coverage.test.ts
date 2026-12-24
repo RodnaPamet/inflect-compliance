@@ -301,6 +301,24 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             "IntakeRepository.addressConfirmedOnForm and confirmAddressOnForm find one address's requests on a form by its keyed hash (A9b).",
     },
+    // ── The PM module's mentions (Islestone module A12d) ───────────
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'workItemId'],
+        justification:
+            "repositories/pm/MentionRepository.ts::listForSource reads whom an item's description, or one of its comments, mentions "
+            + '(equality on tenantId and workItemId, then commentId); the item\'s cascade.',
+    },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'commentId'],
+        justification: "MentionRepository.listForComments reads a page of comments' mentions in one query; the comment's cascade.",
+    },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'mentionedUserId', 'createdAt'],
+        justification: "The membership's cascade (a removed member's mentions), and the Inbox's \"mentioned you\", newest first (A12f).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
@@ -315,6 +333,18 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             "TimeEntryRepository.itemPage pages an item's entries, newest first (equality on tenantId and workItemId, ORDER BY "
             + 'workDate desc, id with a keyset cursor, take 51), and itemTotals sums them.',
+    },
+    {
+        model: 'IntakeInboundEmail',
+        fields: ['tenantId', 'projectId', 'createdAt'],
+        justification:
+            "IntakeEmailRepository.countInboundSince counts an address's emails of the last hour and day on every delivery (equality on "
+            + 'tenantId and projectId, a range on createdAt): the address throttle (A9c).',
+    },
+    {
+        model: 'IntakeInboundEmail',
+        fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
+        justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
     },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
@@ -794,6 +824,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WorkItemRelationRepository.ts lists one item's relations in each direction (equality on tenantId and "
         + 'fromId, or tenantId and toId, ORDER BY createdAt, id, take 100), served by the unique [tenantId, fromId, type, toId] '
         + 'and [tenantId, toId, type] (A2b).',
+    RecipientList:
+        "repositories/pm/RecipientListRepository.ts lists one scope's lists (equality on tenantId and projectId, archivedAt null, ORDER BY "
+        + 'projectId, name, id, take 200), or those usable on some projects (projectId null or IN, take 2,000), served by '
+        + '[tenantId, projectId, archivedAt] (A12g).',
+    RecipientListMember:
+        "repositories/pm/RecipientListRepository.ts reads some lists' people (equality on tenantId, listId IN, at most 500 a list), "
+        + 'served by [tenantId, listId] (A12g).',
+    PmNotificationPreference:
+        "repositories/pm/PmNotificationPreferenceRepository.ts reads the choices of the named people (equality on tenantId, "
+        + 'userId IN at most a page of members, type IN), served by the primary key [tenantId, userId, type] (A12e).',
     TenantModuleRole:
         'repositories/pm/PmMemberRepository.ts reads the PM roles of the people a work item names (equality on tenantId '
         + 'and module, userId IN at most the named people), served by the primary key [tenantId, userId, module] (A2b).',
@@ -827,6 +867,22 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeForm:
         "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
         + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
+    IntakeFollowUp:
+        "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
+        + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
+    IntakeBlockedSender:
+        "repositories/pm/IntakeEmailRepository.ts lists the workspace's and a set of projects' blocks (equality on tenantId, ORDER BY "
+        + 'createdAt desc, id, take 500) and looks one address up by [tenantId, addressHash]; a workspace holds tens (A9c).',
+    WorkItemReviewRound:
+        "repositories/pm/ReviewRepository.ts lists one item's rounds (equality on tenantId and workItemId, ORDER BY number desc, "
+        + 'take 50), served by the unique [tenantId, workItemId, number], and the open rounds of a state\'s items (status OPEN) '
+        + 'by [tenantId, status]; an item has a handful (A13a).',
+    WorkItemTypeReviewStep:
+        "repositories/pm/TypeReviewStepRepository.ts lists one type's default steps (equality on tenantId and typeId, ORDER BY "
+        + 'position, take 20), served by the unique [typeId, position] and [tenantId, typeId] (A13b).',
+    WorkItemReviewer:
+        "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
+        + 'still asked (equality on tenantId and userId, withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt] (A13a).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
@@ -846,6 +902,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'indexes Page_live_project_tree and Page_live_workspace_tree of its migration; a delete group by [tenantId, deletionId]. '
         + 'The title search reads one workspace\'s live pages, at most 50 returned, until the search areas bring its indexes. Each '
         + 'list is plan-checked nightly on the 10k seed (A24).',
+    Goal:
+        "repositories/pm/GoalRepository.ts lists the workspace's goals (equality on tenantId, ORDER BY id, take 2,000, sorted in "
+        + 'memory by status, due date and title), a goal\'s live children by [tenantId, parentId], a delete group by '
+        + '[tenantId, deletionId] and a member\'s goals on removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    Initiative:
+        "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
+        + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
+        + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

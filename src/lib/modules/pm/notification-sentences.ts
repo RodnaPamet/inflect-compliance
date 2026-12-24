@@ -1,7 +1,7 @@
 /**
- * The PM module's bells in words (Islestone module A12b; Islestone's copy in
- * `src/app-layer/notifications/{assignment,watcher,intake}.ts`, same
- * licensor): the English each row stores, and how it is read back in the
+ * The PM module's bells in words (Islestone module A12b to A12d; Islestone's
+ * copy in `src/app-layer/notifications/{assignment,watcher,work-item-due,mention,intake}.ts`,
+ * same licensor): the English each row stores, and how it is read back in the
  * reader's language. Reached by the platform only through
  * `src/lib/modules/notification-sentences.ts`; the module's writer
  * (`src/app-layer/notifications/pm/bells.ts`) fills these same templates.
@@ -10,8 +10,8 @@
  * a watched item's bell may carry the `en` message `stock.pmDetail.<phrase>`
  * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
  *
- * A bell names the item's key and title, a state, a date, a cycle or a
- * milestone: never a description's or a comment's text, which are encrypted
+ * A bell names the item's key and title, a state, a date, a cycle, a milestone
+ * or a review step: never a description's, a comment's or a response's text, which are encrypted
  * at rest while a notification row is not.
  *
  * Client-safe.
@@ -21,17 +21,48 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
 import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
 
-const sentences = <K extends string>(m: Record<K, ModuleNotificationSentence>): Readonly<Record<K, ModuleNotificationSentence>> => m;
+import type { PreferenceType } from './notification-preferences';
+
+/** A sentence of a type a member can choose about (A12e): a type with no preference has no sentence. */
+type PmSentence = ModuleNotificationSentence & { readonly type: PreferenceType };
+
+const sentences = <K extends string>(m: Record<K, PmSentence>): Readonly<Record<K, PmSentence>> => m;
 
 export const PM_BELLS = sentences({
     PM_WORK_ITEM_ASSIGNED: { type: 'PM_WORK_ITEM_ASSIGNED', title: 'You were assigned a work item', body: '{label} is now yours.' },
     PM_WORK_ITEM_WAITING_ON: { type: 'PM_WORK_ITEM_WAITING_ON', title: 'A work item is waiting on you', body: '{label} is waiting on you.' },
+    // The due reminder (A12c): one type, so one switch, in the assignee's words and in those of the person it waits on.
+    PM_WORK_ITEM_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due in one week', body: '{label} is due in one week.' },
+    PM_WORK_ITEM_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due tomorrow', body: '{label} is due tomorrow.' },
+    PM_WORK_ITEM_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due today', body: '{label} is due today.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due in one week', body: '{label} is waiting on you and is due in one week.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due tomorrow', body: '{label} is waiting on you and is due tomorrow.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due today', body: '{label} is waiting on you and is due today.' },
+    // A mention (A12d): who, and where, never the text (Islestone's decision 130).
+    PM_WORK_ITEM_MENTIONED_COMMENT: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in a comment on {label}.' },
+    PM_WORK_ITEM_MENTIONED_DESCRIPTION: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in the description of {label}.' },
+    // Reviews (A13a): who asks or returned, and the step, never a response's text.
+    PM_WORK_ITEM_REVIEW_REQUESTED: { type: 'PM_WORK_ITEM_REVIEW_REQUESTED', title: 'Review requested', body: '{who} asks you to review {label}, step "{step}".' },
+    PM_WORK_ITEM_REVIEW_STALLED: {
+        type: 'PM_WORK_ITEM_REVIEW_REQUESTED',
+        title: 'Review step has no reviewers left',
+        body: 'The review step "{step}" of {label} has nobody left to respond: skip it, add a reviewer or withdraw the round.',
+    },
+    // The review reminder (A13c): one title, so one switch, as in Islestone; the words tell the windows apart.
+    PM_WORK_ITEM_REVIEW_DUE_TODAY: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due today.' },
+    PM_WORK_ITEM_REVIEW_DUE_NEXT: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due on the next working day.' },
+    PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is overdue.' },
+    PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
+    PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
+
+/** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
+export const SOMEBODY = 'Someone';
 
 /**
  * What a watched item's bell says happened (Islestone's `detail` phrases). A
@@ -41,6 +72,8 @@ export const WATCH_PHRASES = {
     commented: 'new comment',
     answered: 'answered',
     answerCleared: 'answer cleared',
+    reviewSignedOff: 'review signed off',
+    reviewReturned: 'review returned',
     state: 'state {from} → {to}',
     assigneeChanged: 'assignee changed',
     assigneeCleared: 'assignee cleared',
@@ -57,6 +90,8 @@ export const WATCH_PHRASES = {
     cycle: 'cycle {name}',
     milestoneCleared: 'milestone cleared',
     milestone: 'milestone {name}',
+    goalCleared: 'goal cleared',
+    goal: 'goal {name}',
     estimateCleared: 'estimate cleared',
     estimatePoint: 'estimate 1 point',
     estimatePoints: 'estimate {points} points',
@@ -143,6 +178,7 @@ function watchBody(body: string, t: StockTranslator, day: DayText): string | nul
 
 export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
     sentences: PM_BELLS,
+    typeTitles: { PM_WORK_ITEM_DUE: { key: 'PM_WORK_ITEM_DUE', title: 'Work item due' } },
     localize(row, tTitles, tBodies, day = formatDate) {
         for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
             const s = PM_BELLS[kind];
@@ -152,6 +188,7 @@ export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
                 return message === null ? undefined : { title: tTitles(`stock.${kind}`), message };
             }
             const params = parseSentence(s.body, row.message);
+            if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
             if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
         }
         return undefined;

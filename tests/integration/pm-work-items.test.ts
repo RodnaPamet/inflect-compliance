@@ -121,6 +121,7 @@ describeFn('the PM work items', () => {
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
         // The bells the writes above rang (A12b).
         await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
@@ -380,7 +381,7 @@ describeFn('the PM work items', () => {
         // An AI_ADMIN holds no role in the module, so no picker offers them.
         expect(roster).toEqual(expect.arrayContaining([users.owner, users.member, users.viewer]));
         expect(roster).not.toContain(users.outsider);
-        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false, time: { view: true, track: false } });
+        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false, nameGoals: false, time: { view: true, track: false } });
         expect(workItemAffordances(as('member', 'MEMBER', A, 'EDITOR'))).toMatchObject({ create: true, edit: true, comment: true });
         // A workspace that does not hold the module reads none of it.
         expect(await reason(getPmWorkItemViewConfig(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');

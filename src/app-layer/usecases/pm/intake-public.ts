@@ -36,13 +36,14 @@
  *   only after they press the button on the confirmation page, which opens only
  *   for a link that still works (`intakeConfirmLinkOpens`). An address
  *   confirmed once on a form is not asked again on that form.
+ * - **Blocked senders (A9c).** An address the project or the workspace blocks
+ *   is asked for in the submit's transaction, before the daily caps, and
+ *   answered as if its request had been taken; nothing is stored or sent.
  *
  * Audit entries name ids, the channel and booleans, never a name, address,
  * title, text or answer.
  *
- * Not yet ported, each with its area: blocked senders, asked in the submit's
- * transaction and answered like the trap (A9c, with the inbound email that
- * brings their table); the automation events (A35).
+ * Not yet ported, with its area: the automation events (A35).
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 
@@ -52,6 +53,7 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { logEvent } from '@/app-layer/events/audit';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { enqueueEmail } from '@/app-layer/notifications/enqueue';
+import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -222,7 +224,7 @@ function sha256Hex(value: string): string {
 
 const REFERENCE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/** A reference no request has, in the alphabet of a real one (an id's last characters), so the trap's answer reads like any other. */
+/** A reference no request has, in the alphabet of a real one (an id's last characters), so the trap's and a blocked sender's answers read like any other. */
 function trapReference(): string {
     return Array.from({ length: 8 }, () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)]).join('');
 }
@@ -284,15 +286,18 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
     const created = await inIntakeWriteQueue(`public-submit:${form.tenantId}`, () =>
         runInPmContext(ctx, async (db) => {
             // The daily caps, counted under the form's row lock so two submits
-            // count one after the other. A blocked sender (A9c) is asked here,
-            // before the caps, and answered like the trap.
+            // count one after the other.
             if (!(await IntakeRepository.lockForm(db, ctx, form.id))) throw publicFormNotFound();
+            let confirmedBefore = false;
+            if (updatesRequested && addressHash) confirmedBefore = await IntakeRepository.addressConfirmedOnForm(db, ctx, form.id, addressHash);
+            const updates: PublicIntakeUpdates = !updatesRequested ? 'NONE' : confirmedBefore ? 'CONFIRMED' : 'CONFIRM_PENDING';
+            // A blocked sender (A9c) is answered like the trap: what a taken
+            // request would have answered, with nothing stored or sent.
+            if (addressHash && (await IntakeEmailRepository.isBlocked(db, ctx, form.projectId, addressHash))) return { reference: trapReference(), updates };
             const since = new Date(now.getTime() - CAP_WINDOW_MS);
             if ((await IntakeRepository.countFormRequestsSince(db, ctx, form.id, since)) >= form.dailyCap) throw formResting();
             if ((await IntakeRepository.countChannelSince(db, ctx, 'PUBLIC_FORM', since)) >= WORKSPACE_PUBLIC_DAILY_CAP) throw formResting();
 
-            let confirmedBefore = false;
-            if (updatesRequested && addressHash) confirmedBefore = await IntakeRepository.addressConfirmedOnForm(db, ctx, form.id, addressHash);
             const confirmToken = updatesRequested && !confirmedBefore ? randomBytes(32).toString('base64url') : null;
             const stored = storedAnswersOf(form.definition, input.answers);
 
@@ -353,11 +358,10 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
                     requestId: ctx.requestId,
                 });
             }
-            const updates: PublicIntakeUpdates = !updatesRequested ? 'NONE' : confirmedBefore ? 'CONFIRMED' : 'CONFIRM_PENDING';
-            return { id: row.id, updates };
+            return { reference: intakeReference(row.id), updates };
         }),
     );
-    return { reference: intakeReference(created.id), confirmation: form.definition.confirmation, updates: created.updates };
+    return { ...created, confirmation: form.definition.confirmation };
 }
 
 /**

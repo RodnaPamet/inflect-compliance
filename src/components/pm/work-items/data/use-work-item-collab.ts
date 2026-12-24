@@ -14,6 +14,9 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
+import type { WorkItemAncestry } from '@/lib/pm/goals/types';
+import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
@@ -30,11 +33,17 @@ export const itemPaths = (id: string) => {
         links: `${base}/links`,
         activity: `${base}/activity`,
         labels: `${base}/labels`,
+        ancestry: `${base}/ancestry`,
     };
 };
 
 export function useWorkItem(id: string | null) {
     return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
+}
+
+/** Why the item exists (A16c): the breadcrumb's one read. */
+export function useWorkItemAncestry(id: string | null) {
+    return useTenantSWR<WorkItemAncestry>(id ? itemPaths(id).ancestry : null);
 }
 
 export function useWorkItemComments(id: string) {
@@ -115,8 +124,8 @@ export function useWorkItemCollab(id: string) {
         }
 
         return {
-            /** A comment's text; the server keeps it as an item-text document by its lines. */
-            addComment(body: string) {
+            /** A comment's text, as the editor's document; the server validates it and records whom it mentions. */
+            addComment(body: ItemTextDocument) {
                 return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('POST', apiUrl(paths.comments), { body })).then((ok) => {
                     if (ok) {
                         void cache.revalidateItem(id);
@@ -125,7 +134,7 @@ export function useWorkItemCollab(id: string) {
                     return ok;
                 });
             },
-            editComment(commentId: string, body: string) {
+            editComment(commentId: string, body: ItemTextDocument) {
                 return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('PATCH', apiUrl(`${paths.comments}/${commentId}`), { body }));
             },
             deleteComment(commentId: string) {
@@ -147,6 +156,17 @@ export function useWorkItemCollab(id: string) {
                     if (ok && self) revalidateWatching();
                     return ok;
                 });
+            },
+            /** Copy a recipient list's people onto the watchers (A12g2); the server says who. */
+            async addRecipientList(listId: string) {
+                try {
+                    const { added, skipped } = await pmSend<RecipientListWatchersResult>('POST', apiUrl(`${paths.watchers}/recipient-list`), { listId });
+                    toast.success(skipped > 0 ? t('watchersAddedSome', { count: added.length, skipped }) : t('watchersAdded', { count: added.length }));
+                } catch (err) {
+                    fail(err);
+                }
+                await cache.revalidatePath(paths.watchers);
+                revalidateWatching();
             },
             removeWatcher(userId: string, self: boolean) {
                 removeWithUndo<WatcherRow[]>(

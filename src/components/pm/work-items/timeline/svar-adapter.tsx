@@ -45,9 +45,15 @@
  *     0 and only among those drawn, and called a list with expandable rows a
  *     plain `grid`. Only a row with rows under it is `open`.
  *
+ * **Two row models, one widget** (A16e, Islestone's decision 216): the item
+ * timeline's (`timeline-model.ts`) and the roadmap's (`roadmap-model.ts`:
+ * goals, initiatives and projects as bars, due dates as diamonds). The roadmap
+ * never edits (`editable` stays false, so the widget is `readonly` and every
+ * changing action is still refused); it supplies its own grid columns
+ * (`gridColumns`) and opens a record's timeline from `onSelect`.
+ *
  * Loaded with `next/dynamic` (`ssr: false`) from `TimelineChart`, so the
- * widget's code ships only on a timeline. The roadmap's rows, which Islestone
- * draws with the same widget, arrive with A16.
+ * widget's code ships only on a timeline or a roadmap.
  */
 import './timeline.css';
 
@@ -102,6 +108,21 @@ export interface TimelineAdapterProps {
     onLinkRefused?: () => void;
     /** A link's delete button: remove the relation behind the undo toast. */
     onLinkRemove?: (linkId: string) => void;
+    /**
+     * The grid's columns beside the widget's own title column (the roadmap's
+     * progress and health); omitted, the timeline's key and float.
+     */
+    gridColumns?: ReadonlyArray<GridColumn>;
+    /** Any row was chosen, whatever its id (the roadmap opens a record's timeline, decision 217). */
+    onSelect?: (id: string) => void;
+}
+
+/** One grid column the caller fills from its own rows, after the widget's title column. */
+export interface GridColumn {
+    id: string;
+    header: string;
+    width: number;
+    cell: (task: ChartTask) => string;
 }
 
 /** A chart cell (a local midnight) as the UTC day the date helpers print. */
@@ -174,8 +195,9 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
             ...toWidgetTask(t, floatLabel(t), labels.contextGroup, parents.has(t.id)),
             pmDraggable: editable && Boolean(props.draggableIds?.has(t.id)),
             pmLinkable: editable && Boolean(props.linkableIds?.has(t.id)),
+            pmCells: Object.fromEntries((props.gridColumns ?? []).map((c) => [c.id, c.cell(t)])),
         }));
-    }, [tasks, floatLabel, labels.contextGroup, redraw, editable, props.draggableIds, props.linkableIds]);
+    }, [tasks, floatLabel, labels.contextGroup, redraw, editable, props.draggableIds, props.linkableIds, props.gridColumns]);
     const widgetLinks = useMemo(() => links.map((l) => ({ id: l.id, source: l.source, target: l.target, type: 'e2s' as const, lag: 0 })), [links]);
     const asOfDay = useMemo(() => epochDayOfLocal(localDate(asOf)), [asOf]);
     const { cellWidth, scales } = useMemo(() => zoomScale(zoom, labels.quarter), [zoom, labels.quarter]);
@@ -196,14 +218,24 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
         [asOfDay, nonWorking, highlightRange],
     );
 
-    const columns = useMemo(
-        () => [
+    const { gridColumns } = props;
+    const columns = useMemo(() => {
+        const title = { id: 'text', header: labels.title, width: 170, flexgrow: 1 };
+        if (gridColumns) {
+            const cells = gridColumns.map((c) => ({
+                id: `pm-${c.id}`,
+                header: c.header,
+                width: c.width,
+                template: (_v: unknown, row: ITask) => String((row.pmCells as Record<string, string> | undefined)?.[c.id] ?? ''),
+            }));
+            return [title, ...cells];
+        }
+        return [
             { id: 'pmKey', header: labels.key, width: 80, template: (_v: unknown, row: ITask) => String(row.pmKey ?? '') },
-            { id: 'text', header: labels.title, width: 170, flexgrow: 1 },
+            title,
             { id: 'pmFloat', header: labels.float, width: 130, align: 'center' as const, template: (_v: unknown, row: ITask) => String(row.pmFloat ?? '') },
-        ],
-        [labels.key, labels.title, labels.float],
-    );
+        ];
+    }, [labels.key, labels.title, labels.float, gridColumns]);
 
     // Below md there is no room for both: the widget then shows the task list
     // alone, and its switch to the bars is an icon of the font that is not
@@ -248,6 +280,7 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
         api.on('select-task', (ev: { id?: unknown }) => {
             const id = typeof ev?.id === 'string' ? ev.id : null;
             if (id && !id.includes(':') && id !== 'context-group') latest.current.onOpen(id);
+            if (id) latest.current.onSelect?.(id);
         });
     }, []);
 

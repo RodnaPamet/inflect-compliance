@@ -1,0 +1,106 @@
+/**
+ * The PM module's emails to its members (Islestone module A12e; Islestone's
+ * `enqueueAssignedEmail`, `enqueueWaitingOnEmail` and the email halves of
+ * `emitMentionBells` and `emitReviewNotices` in `work-item-shared.ts`, same
+ * licensor; its owner decisions 130, 132, 133 and 161), on Platform's outbox
+ * (`enqueueEmail`).
+ *
+ * An email at once goes only to a person whose choice for that type, under
+ * the workspace's settings, is IMMEDIATE: the default for an assignment,
+ * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
+ * Several items assigned to one person by one action are one email.
+ *
+ * Every row names the module (`sourceModules`), so the outbox sends it only
+ * while the workspace still holds it.
+ */
+import { createHash } from 'node:crypto';
+
+import type { RequestContext } from '@/app-layer/types';
+import { appLink } from '@/app-layer/notifications/app-link';
+import { enqueueEmail } from '@/app-layer/notifications/enqueue';
+import { tenantPageLink } from '@/app-layer/notifications/tenant-link';
+import type { PrismaTx } from '@/lib/db-context';
+import type { ModuleEmailLine } from '@/lib/modules/email-templates';
+
+import type { DeliveryOf } from './deliveries';
+
+export interface MailContact {
+    name: string | null;
+    email: string;
+}
+
+/** One thing a person is told of at once: an item is theirs, waits on them, mentions them, asks for their review, or was returned to them. */
+export interface PmMailNotice {
+    kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON' | 'PM_WORK_ITEM_MENTIONED' | 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_RETURNED';
+    userId: string;
+    item: { id: string; key: string; title: string; typeName: string | null };
+    /** Where the item opens, from the site's root; null when the workspace has no address. */
+    path: string | null;
+    /** Who did it; null when a job or a key did, or when they gave no name. */
+    who: string | null;
+    /** A mention's comment; null for the description. */
+    commentId?: string | null;
+    /** A review's step: its name is said, a response's text never (Islestone's decision 157). */
+    step?: { id: string; name: string };
+}
+
+/** The module's home, where a person's own work is. */
+export const pmHomeLink = (slug: string | null): string | null => {
+    const path = tenantPageLink(slug, '/pm');
+    return path === null ? null : appLink(path);
+};
+
+/** The person's own notification preferences (A12e). */
+export const pmPreferencesLink = (slug: string | null): string | null => {
+    const path = tenantPageLink(slug, '/pm/inbox/notification-preferences');
+    return path === null ? null : appLink(path);
+};
+
+const itemLabel = ({ key, title, typeName }: PmMailNotice['item']) => `[${key}] ${title}${typeName ? ` (${typeName})` : ''}`;
+
+/** Enqueue the emails of one transaction's notices, to the people who take them at once. Answers how many were new. */
+export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: readonly PmMailNotice[], deliveryOf: DeliveryOf, contacts: ReadonlyMap<string, MailContact>, slug: string | null): Promise<number> {
+    const due = notices.filter((n) => n.path !== null && deliveryOf(n.userId, n.kind).email === 'IMMEDIATE' && contacts.get(n.userId)?.email);
+    // One email per person for everything one action assigned them; one each for the rest.
+    const groups = new Map<string, PmMailNotice[]>();
+    for (const n of due) {
+        const key = n.kind === 'PM_WORK_ITEM_ASSIGNED' ? `${n.kind}:${n.userId}` : `${n.kind}:${n.userId}:${n.item.id}:${n.commentId ?? n.step?.id ?? ''}`;
+        groups.set(key, [...(groups.get(key) ?? []), n]);
+    }
+    let enqueued = 0;
+    for (const group of groups.values()) {
+        const [first] = group as [PmMailNotice, ...PmMailNotice[]];
+        const to = contacts.get(first.userId)!;
+        const several = group.length > 1;
+        const home = pmHomeLink(slug);
+        // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address, event and day.
+        const written = await enqueueEmail(db, {
+            tenantId: ctx.tenantId,
+            type: first.kind,
+            toEmail: to.email,
+            entityId: several
+                ? `bulk:${createHash('sha256').update(group.map((n) => n.item.id).sort().join(',')).digest('hex').slice(0, 32)}`
+                : first.kind === 'PM_WORK_ITEM_MENTIONED'
+                  ? `${first.item.id}:${first.commentId ?? 'description'}`
+                  : first.step
+                    ? `${first.item.id}:${first.step.id}`
+                    : first.item.id,
+            payload: {
+                module: 'PM',
+                fields: {
+                    name: to.name || to.email,
+                    who: first.who,
+                    ...(several && home
+                        ? { items: group.map((n): ModuleEmailLine => ({ label: itemLabel(n.item) })), link: home }
+                        : { label: itemLabel(first.item), link: appLink(first.path!) }),
+                    ...(first.kind === 'PM_WORK_ITEM_MENTIONED' ? { where: first.commentId ? 'comment' : 'description' } : {}),
+                    ...(first.step ? { step: first.step.name } : {}),
+                },
+            },
+            sourceModules: ['PM'],
+            requestId: ctx.requestId,
+        });
+        if (written) enqueued += 1;
+    }
+    return enqueued;
+}

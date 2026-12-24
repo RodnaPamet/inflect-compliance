@@ -71,6 +71,10 @@ const SENSITIVITY_HEURISTIC =
  * is encrypted or removed.
  */
 const NOT_SENSITIVE: Readonly<Record<string, string>> = {
+    // Islestone module A12g: a recipient list's own sentence about what it is
+    // for, read by whoever reads projects; its people are member ids.
+    'RecipientList.description':
+        'What a PM recipient list is for, written by whoever manages it and read by every reader of projects, as its name is; no record or finding content.',
     'CrmLead.disqualifiedReason':
         'Why a seller closed a lead (Inflect Business P03.1): a fixed CODE from CRM_DISQUALIFY_REASONS ' +
         '(NOT_A_FIT, NO_BUDGET, …), checked by disqualifyCrmLead, never prose.',
@@ -320,8 +324,16 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the Finding this vulnerability was converted into (#4465), not content (heuristic matched "finding").',
     'KriReading.remediationTaskId':
         'FK — remediation Task id, not content (heuristic matched "remediation").',
+    'WorkItemReviewRound.endReason':
+        "PM A13a, why a review round of a work item ended (COMPLETED, RETURNED, ITEM_CLOSED, ITEM_DELETED, WITHDRAWN_BY_PERSON): a CHECKed code, never a person's words",
+    'WorkItemReviewStep.skipReason':
+        "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
+    'WorkItemReviewer.withdrawnReason':
+        "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'Mention.commentId':
+        'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 

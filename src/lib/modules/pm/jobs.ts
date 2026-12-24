@@ -7,6 +7,8 @@
  * system user, which holds the module's system role.
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
+import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
@@ -59,6 +61,38 @@ export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{
     return purgeDecidedRequests(ctx);
 }
 
+/** Remind one workspace's people of the items due in a week, tomorrow and today, and of the reviews still waiting for them (`pm-work-item-due`, A12c, A13c). */
+export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{ items: number; reminders: number; reviewers: number; reviewReminders: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { remindWorkspaceDueItems, remindWorkspaceDueReviews } = await import('@/app-layer/usecases/pm/work-item-due');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-due' });
+    const items = await remindWorkspaceDueItems(ctx);
+    const reviews = await remindWorkspaceDueReviews(ctx);
+    return { ...items, reviewers: reviews.reviewers, reviewReminders: reviews.reminders };
+}
+
+/** Mail one workspace's members their daily digest (`pm-notification-digest`, A12e). */
+export async function runPmNotificationDigest(payload: { tenantId: string }): Promise<{ members: number; digests: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { mailWorkspaceDigests } = await import('@/app-layer/usecases/pm/notification-digest');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-digest' });
+    return mailWorkspaceDigests(ctx);
+}
+
+/** Purge one workspace's PM notifications Done or read past the window (`pm-notification-purge`, A12g). */
+export async function runPmNotificationPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceBells } = await import('@/app-layer/usecases/pm/notification-retention');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-purge' });
+    return purgeWorkspaceBells(ctx);
+}
+
+/** Fetch one received email and make its intake request or follow-up (`pm-intake-email-fetch`, A9c; the usecase builds its own context). */
+export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
+    const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
+    return processInboundEmail(payload);
+}
+
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
 export async function runPmPagePurge(payload: { tenantId: string }): Promise<PagePurgeOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
@@ -73,4 +107,12 @@ export async function runPmPageSortKeyRebalance(payload: { tenantId: string }): 
     const { rebalanceWorkspacePageSortKeys } = await import('@/app-layer/usecases/pm/page-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-sortkey-rebalance' });
     return rebalanceWorkspacePageSortKeys(ctx);
+}
+
+/** Purge one workspace's goals and initiatives deleted past the window (`pm-goal-purge`, A16). */
+export async function runPmGoalPurge(payload: { tenantId: string }): Promise<GoalPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceGoals } = await import('@/app-layer/usecases/pm/goal-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-goal-purge' });
+    return purgeWorkspaceGoals(ctx);
 }

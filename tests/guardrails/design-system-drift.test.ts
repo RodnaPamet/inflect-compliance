@@ -87,11 +87,31 @@ const MIGRATED_PAGES = [
     // A19d: My time (components in src/components/pm/time/).
     'pm/time/page.tsx',
     'pm/time/loading.tsx',
+    // A12e, A12f: the Inbox and the person's own notification preferences
+    // (components in src/components/pm/inbox/).
+    'pm/inbox/page.tsx',
+    'pm/inbox/loading.tsx',
+    'pm/inbox/notification-preferences/page.tsx',
+    'pm/inbox/notification-preferences/loading.tsx',
+    // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
+    'pm/roadmap/page.tsx',
+    'pm/roadmap/loading.tsx',
+    'pm/roadmap/goals/page.tsx',
+    'pm/roadmap/goals/loading.tsx',
+    'pm/roadmap/goals/[goalId]/page.tsx',
+    'pm/roadmap/goals/[goalId]/loading.tsx',
+    'pm/roadmap/initiatives/page.tsx',
+    'pm/roadmap/initiatives/loading.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/page.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',
     'pm/pages/[pageId]/page.tsx',
     'pm/pages/[pageId]/loading.tsx',
+    // Islestone module A12g2 — a project's recipient lists.
+    'pm/projects/[projectKey]/recipient-lists/page.tsx',
+    'pm/projects/[projectKey]/recipient-lists/loading.tsx',
     'pm/projects/[projectKey]/pages/page.tsx',
     'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
@@ -106,10 +126,15 @@ const MIGRATED_PAGES = [
     // Islestone module A10b — a type's fields.
     'admin/pm/work-item-types/[typeId]/page.tsx',
     'admin/pm/work-item-types/[typeId]/loading.tsx',
+    // Islestone module A13d4 — a type's review steps, on EntityListPage.
+    'admin/pm/work-item-types/[typeId]/review-steps/page.tsx',
+    'admin/pm/work-item-types/[typeId]/review-steps/loading.tsx',
     'admin/pm/labels/page.tsx',
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',
     'admin/pm/intake/page.tsx',
+    // Islestone module A12g2 — the workspace's recipient lists.
+    'admin/pm/recipient-lists/page.tsx',
     'admin/pm/working-calendars/page.tsx',
     'admin/pm/working-calendars/[teamId]/page.tsx',
     'admin/pm/working-calendars/[teamId]/loading.tsx',

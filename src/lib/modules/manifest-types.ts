@@ -38,6 +38,13 @@ export interface ModuleNavItem {
      * refuse; the gate still decides.
      */
     readonly permission?: string;
+    /**
+     * A count shown beside the entry (Islestone module A12f, PM's Inbox): one
+     * of the module's own GET routes, answering `{ count }`, and the key of
+     * what it counts, said to a screen reader. Read only while the rail is
+     * drawn; nothing is shown at zero.
+     */
+    readonly count?: { readonly api: string; readonly labelKey: string };
 }
 
 /**
@@ -108,6 +115,13 @@ export interface GrantedModuleManifest {
      * with that workspace's `tenantId` (Islestone module A2d). Absent: none.
      */
     readonly nightlyJobs?: readonly string[];
+    /**
+     * The local time (`HH:MM` in `NOTIFICATIONS_TZ`) of a job of `nightlyJobs`
+     * whose work people read as it lands, a reminder: the nightly pass
+     * enqueues it delayed until then (Islestone module A12c). A job without
+     * one runs with the pass.
+     */
+    readonly nightlyJobTimes?: Readonly<Record<string, string>>;
     /** The search providers it feeds into the shared search (each checks the grant). */
     readonly search: readonly string[];
     /**

@@ -18,13 +18,15 @@
  *   never a title, text or answer.
  * - A member who sent one is made a watcher of the item it becomes. A public
  *   form's requester who confirmed their address (A9b, Islestone's decision
- *   89) is emailed "accepted", "declined" (never for spam) or "merged", from
- *   inside the deciding transaction (`enqueueRequesterNotices`); the email
- *   names the form and the reference, never the request's own text.
+ *   89) and an email's verified sender (A9c) are emailed "accepted",
+ *   "declined" (never for spam) or "merged", from inside the deciding
+ *   transaction (`enqueueRequesterNotices`); the email names the form and the
+ *   reference, never the request's own text.
+ * - A spam decline can block the requester's address on the request's project
+ *   (A9c), for a person who may also manage intake.
  *
- * Not yet ported, each with its area: the notify list's bell and the
- * snoozer's (A12, where the module's bells get their writer), blocked
- * senders (A9c), the request's files (A31) and the automation events (A35).
+ * Not yet ported, each with its area: the request's files (A31) and the
+ * automation events (A35).
  */
 import type { IntakeDeclineReason, IntakeRequestStatus, WorkItemPriority } from '@prisma/client';
 
@@ -43,9 +45,18 @@ import {
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueueEmail } from '@/app-layer/notifications/enqueue';
-import { assertCanAcceptIntake, assertCanReadIntake, assertCanSendInternalRequests, assertCanTriageIntake, mayReadIntake } from '@/app-layer/policies/pm/intake';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
+import {
+    assertCanAcceptIntake,
+    assertCanManageIntake,
+    assertCanReadIntake,
+    assertCanSendInternalRequests,
+    assertCanTriageIntake,
+    mayReadIntake,
+} from '@/app-layer/policies/pm/intake';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
+import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import {
     INTAKE_LIST_ORDER,
     IntakeRepository,
@@ -72,6 +83,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
+import { blockSenderInTx } from './intake-blocked-senders';
 import { formIsOpen } from './intake-form';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { createWorkItemInTx } from './work-item';
@@ -275,6 +287,18 @@ async function detailOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility,
         requesterName: r.requesterDisplayName,
         requesterEmail: r.requesterAddress,
         requesterUpdates: r.updatesConfirmedAt ? 'CONFIRMED' : r.updatesRequested ? 'ASKED' : 'NONE',
+        senderCheck: r.senderCheck,
+        attachmentsDropped: r.attachmentsDropped,
+        followUps:
+            r.channel === 'EMAIL'
+                ? (await IntakeEmailRepository.listFollowUps(db, ctx, r.id)).map((f) => ({
+                      id: f.id,
+                      body: f.followUpBody,
+                      attachmentsDropped: f.attachmentsDropped,
+                      createdAt: f.createdAt.toISOString(),
+                  }))
+                : [],
+        senderBlockable: r.requesterAddressHash !== null,
     };
 }
 
@@ -345,9 +369,9 @@ async function auditTriage(
 }
 
 /**
- * Inside a decision's transaction: email each of `ids` that is a public
- * request whose requester asked for updates and confirmed their address (A9b,
- * Islestone's decision 89). One outbox row per request (its id is the dedupe
+ * Inside a decision's transaction: email each of `ids` that is a request from
+ * outside whose requester asked for updates and confirmed their address (A9b,
+ * Islestone's decision 89), or wrote from a verified one (A9c). One outbox row per request (its id is the dedupe
  * entity); the workspace's email switch is honoured by `enqueueEmail`, and
  * the outbox sends the email only while the workspace holds PM. The email is
  * in the workspace's language and names the form and the reference, never the
@@ -400,6 +424,8 @@ export interface AcceptIntakeInput {
     /** A milestone of the target project (A7a), who the item waits on (A10a), and dates. */
     milestoneId?: string | null;
     waitingOnUserId?: string | null;
+    /** The item's own goal (A16b); naming one asks `pm_goals.view`. */
+    goalId?: string | null;
     /** The estimate (A19a), in the column of the target project's team's unit. */
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
@@ -432,6 +458,7 @@ async function inAcceptQueue<T>(ctx: RequestContext, id: string, projectId: stri
  */
 export async function acceptIntakeRequest(ctx: RequestContext, id: string, input: AcceptIntakeInput, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanAcceptIntake(ctx, id);
+    if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     // The item is numbered under the target project's key-sequence row, so an
     // accept waits its turn in that project's queue before it opens its
@@ -473,6 +500,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     labelIds: input.labelIds,
                     cycleId: input.cycleId ?? null,
                     milestoneId: input.milestoneId ?? null,
+                    goalId: input.goalId ?? null,
                     waitingOnUserId: input.waitingOnUserId ?? null,
                     ...(input.estimatePoints !== undefined ? { estimatePoints: input.estimatePoints } : {}),
                     ...(input.estimateMinutes !== undefined ? { estimateMinutes: input.estimateMinutes } : {}),
@@ -510,14 +538,24 @@ export interface DeclineIntakeInput {
     explanation?: string | null;
     /** Never sent. */
     remark?: string | null;
+    /** With SPAM: block the requester's address on the request's project (A9c; `pm_intake.manage`). */
+    blockSender?: boolean;
 }
 
 export async function declineIntakeRequest(ctx: RequestContext, id: string, input: DeclineIntakeInput, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanTriageIntake(ctx, id);
+    if (input.blockSender) {
+        if (input.reason !== 'SPAM') throw badRequest('Only a spam decline blocks the sender.');
+        // Blocked senders are managed under `pm_intake.manage` (decision 92), also from triage.
+        await assertCanManageIntake(ctx, id);
+    }
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const r = await lockForTriage(db, ctx, v, id, 'decline', expectedVersion);
+        if (input.blockSender && !r.requesterAddressHash) {
+            throw new ConflictError('The request has no sender address to block.', { reason: 'NO_SENDER_ADDRESS' });
+        }
         // A spam decline sends nothing, so it keeps no explanation.
         const explanation = input.reason === 'SPAM' ? null : cleanText(input.explanation);
         await claim(db, ctx, r, 'decline', {
@@ -532,6 +570,9 @@ export async function declineIntakeRequest(ctx: RequestContext, id: string, inpu
         // A confirmed public requester is told, with the explanation (A9b).
         if (input.reason !== 'SPAM') await enqueueRequesterNotices(db, ctx, [r.id], { kind: 'DECLINED', reason: input.reason, explanation });
         await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, input.reason);
+        if (input.blockSender && r.requesterAddressHash) {
+            await blockSenderInTx(db, ctx, { projectId: r.projectId, addressHash: r.requesterAddressHash, via: 'SPAM_DECLINE' });
+        }
         return detailOf(db, ctx, v, (await IntakeRepository.getRequest(db, ctx, v, id))!);
     });
 }

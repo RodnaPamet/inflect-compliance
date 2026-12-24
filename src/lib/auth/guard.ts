@@ -137,6 +137,11 @@ function isStaticAsset(pathname: string): boolean {
  *     emailed token names the workspace, and the handlers refuse, with one
  *     404, a deployment whose switch is off, a form that is not open and a
  *     workspace that does not hold PM. Metered first (`pmPublicIntakeRateKey`)
+ *   - `POST /api/pm-email/resend`                    — the inbound email
+ *     provider's webhook (Islestone module A9c): `admitResendWebhook` checks
+ *     the deployment's switch, a per-IP limit, a body cap and the Svix
+ *     signature before anything is read from the body, and the recipient's
+ *     address names the workspace, which must hold PM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
@@ -145,6 +150,7 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-quote-document\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
     /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
+    /^\/api\/pm-email\/resend$/,
 ];
 
 /**

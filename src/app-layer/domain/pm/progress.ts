@@ -1,7 +1,7 @@
 /**
- * Progress, derived and never stored (Islestone module A7a; Islestone's
- * `domain/progress.ts`, same licensor, cut to what milestones read; goals
- * add their paths with their own area).
+ * Progress, derived and never stored (Islestone module A7a, and A16 for goals'
+ * two paths; Islestone's `domain/progress.ts`, same licensor; its owner
+ * decisions 211 and 212).
  *
  * Pure: no database, no clock, no zone. The callers read grouped counts of
  * live, visible items by state category and pass them in; this module turns
@@ -9,7 +9,13 @@
  *
  *   - **scope** is every counted item that is not cancelled;
  *   - **done** the ones in a Done state, **started** the ones in a Started one;
- *   - zero items is "No items", never complete.
+ *   - zero items is "No items", never complete (`isComplete` needs a scope).
+ *
+ * A goal counts the items of its initiatives' projects (the project path) and
+ * the items naming it, or a goal below it, directly (decision 211), each item
+ * once. The reads group the project path by project and the direct path by
+ * goal AND project, so `goalProgress` adds a direct row only when its project
+ * is not already on the goal's project path.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -55,6 +61,51 @@ export function progressByKey<K>(rows: Iterable<CategoryCount & { key: K | null 
         add(p, r);
     }
     return out;
+}
+
+/** Several progresses added together (an initiative's projects; each item belongs to one project). */
+export function sumProgress(parts: Iterable<Progress | undefined>): Progress {
+    const p = { ...NO_PROGRESS };
+    for (const part of parts) {
+        if (!part) continue;
+        p.scope += part.scope;
+        p.done += part.done;
+        p.started += part.started;
+    }
+    return p;
+}
+
+/** A direct-goal count: items naming `goalId`, of project `projectId`, in a category. */
+export interface DirectGoalCount extends CategoryCount {
+    goalId: string;
+    projectId: string;
+}
+
+/**
+ * A goal's progress (decisions 211 and 212): the items of the projects on its
+ * project path (`projectIds`, the live projects of the live initiatives of the
+ * goal and of every live goal below it), plus the items naming one of
+ * `goalIds` (the goal and its live descendants) directly whose project is NOT
+ * on the project path. Each item is counted once: it has one project, and a
+ * direct row is added only when that project was not counted already.
+ */
+export function goalProgress(
+    projectIds: ReadonlySet<string>,
+    goalIds: ReadonlySet<string>,
+    byProject: ReadonlyMap<string, Progress>,
+    direct: Iterable<DirectGoalCount>,
+): Progress {
+    const p = sumProgress([...projectIds].map((id) => byProject.get(id)));
+    for (const r of direct) {
+        if (!goalIds.has(r.goalId) || projectIds.has(r.projectId)) continue;
+        add(p, r);
+    }
+    return p;
+}
+
+/** Every item in scope is done, and there is at least one (zero items is never complete). */
+export function isComplete(p: Progress): boolean {
+    return p.scope > 0 && p.done === p.scope;
 }
 
 /** Late: a due date before today with open items left (an undated thing is never late). */

@@ -1,5 +1,5 @@
 /**
- * The PM module's bells in words (Islestone module A12b): each English
+ * The PM module's bells in words (Islestone module A12b to A12d): each English
  * template is the `en` message of its kind and each phrase its `en` message,
  * Bulgarian words both, and what the module stores reads back in the reader's
  * language through Platform's one reader, `localizedStockNotification`.
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, estimatePhrase, PM_BELLS, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -71,6 +71,21 @@ describe('what the module stores reads back', () => {
     const PARAMS: Record<Exclude<PmBellKind, 'PM_WORK_ITEM_WATCH_UPDATE'>, Record<string, string>> = {
         PM_WORK_ITEM_ASSIGNED: { label: LABEL },
         PM_WORK_ITEM_WAITING_ON: { label: LABEL },
+        PM_WORK_ITEM_DUE_WEEK: { label: LABEL },
+        PM_WORK_ITEM_DUE_DAY: { label: LABEL },
+        PM_WORK_ITEM_DUE_TODAY: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_DAY: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { label: LABEL },
+        PM_WORK_ITEM_MENTIONED_COMMENT: { who: 'Ада Лъвлейс', label: LABEL },
+        PM_WORK_ITEM_MENTIONED_DESCRIPTION: { who: 'Ada', label: LABEL },
+        PM_WORK_ITEM_REVIEW_REQUESTED: { who: 'Ада Лъвлейс', label: LABEL, step: 'Legal: "final"' },
+        PM_WORK_ITEM_REVIEW_STALLED: { step: 'Legal', label: LABEL },
+        PM_WORK_ITEM_REVIEW_DUE_TODAY: { label: LABEL, step: 'Legal: "final"' },
+        PM_WORK_ITEM_REVIEW_DUE_NEXT: { label: LABEL, step: 'Legal' },
+        PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { label: LABEL, step: 'Legal, step two' },
+        PM_WORK_ITEM_REVIEW_RETURNED: { who: 'Ada', label: LABEL, step: 'Legal' },
+        PM_WORK_ITEM_REVIEW_COMPLETED: { round: '2', label: LABEL },
         PM_INTAKE_REQUEST_RECEIVED: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_INTAKE_REQUEST_WOKEN: { project: 'WEB', title: 'Printer: "jammed"' },
     };
@@ -119,6 +134,15 @@ describe('what the module stores reads back', () => {
         expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
     });
 
+    it('a mention by a person with no name says so in the reader’s language', () => {
+        const s = PM_BELLS.PM_WORK_ITEM_MENTIONED_COMMENT;
+        const row = { type: s.type, title: s.title, message: fillSentence(s.body, { who: SOMEBODY, label: LABEL }) };
+        expect(EN.notificationBodies.stock.pmSomebody).toBe(SOMEBODY);
+        expect(read(EN, row)?.message).toBe(row.message);
+        expect(read(BG, row)?.message).toBe(fillSentence(BG.notificationBodies.stock.PM_WORK_ITEM_MENTIONED_COMMENT!, { who: BG.notificationBodies.stock.pmSomebody!, label: LABEL }));
+        expect(BG.notificationBodies.stock.pmSomebody).toMatch(CYRILLIC);
+    });
+
     it('a day is written as the reader writes a date, and a title that is one is left alone', () => {
         const row = watched(dateChangePhrase({ dueDate: '2026-12-24' })!, '2026-12-24');
         expect(read(EN, row)?.message).toBe('2026-12-24: due date 24 Dec 2026');
@@ -136,7 +160,10 @@ describe('what the module stores reads back', () => {
 describe('what a workspace may switch off', () => {
     it('the held modules’ bells, each once, under a title it can word', () => {
         const types = moduleInAppNotificationTypes(['PM']);
-        expect(types.map((t) => t.type)).toEqual(KINDS.map((k) => PM_BELLS[k].type));
+        expect(types.map((t) => t.type)).toEqual([...new Set(KINDS.map((k) => PM_BELLS[k].type))]);
+        // Six sentences share the due reminder's one switch, so it goes by its own name.
+        expect(types.find((t) => t.type === 'PM_WORK_ITEM_DUE')?.title).toBe('Work item due');
+        expect(EN.notificationTitles.stock.PM_WORK_ITEM_DUE).toBe('Work item due');
         for (const t of types) expect(BG.notificationTitles.stock[moduleNotificationTitleKey(t.type, t.title)!.replace('stock.', '')]).toMatch(CYRILLIC);
     });
 

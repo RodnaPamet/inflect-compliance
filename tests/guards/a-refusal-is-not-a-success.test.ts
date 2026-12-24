@@ -201,9 +201,24 @@ describe('an executor that computes a refusal must report one', () => {
             // 83 since `pm-page-purge` and `pm-page-sortkey-rebalance`
             // (Islestone module A24), which refuse nothing: a page restored
             // first is not deleted or counted, and a failure throws.
-            callSites: 84,
+            // 84 since `pm-work-item-due` (Islestone module A12c), which refuses
+            // nothing: a person who may no longer see an item is not reminded,
+            // a reminder already written is not counted, and a failure throws.
+            // 84 since `pm-intake-email-fetch` (Islestone module A9c), which
+            // refuses nothing silently: an email that makes no request is
+            // settled with its reason and counted as skipped, and a failure
+            // throws.
+            // 87 since `pm-notification-digest` (Islestone module A12e), which
+            // refuses nothing: a person with nothing to read is not mailed, a
+            // digest already sent that day is not counted, and a failure throws.
+            // 88 since `pm-notification-purge` (Islestone module A12g), which
+            // refuses nothing: a row deleted first is not counted, and a
+            // failure throws.
+            // 87 since `pm-goal-purge` (Islestone module A16), which refuses
+            // nothing: a goal restored first is not deleted or counted, and a
+            callSites: 89,
             carryingASignal: 15,
-            withoutASignal: 69,
+            withoutASignal: 74,
         });
     });
 

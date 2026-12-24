@@ -10,10 +10,12 @@
  *      editor; one without the delete key gets no Delete.
  *   5. The item's project's live custom fields show with their values, and a
  *      change is a PUT of the one value naming the version read (A5c).
+ *   6. While a review round is open the item waits on its reviewers (A13d).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Editor } from '@tiptap/react';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -63,6 +65,18 @@ jest.mock('@/lib/api-client', () => ({
     ...jest.requireActual('@/lib/api-client'),
     apiGet: (...args: unknown[]) => mockApiGet(...args),
 }));
+
+// The description's editor (A12d2), its chunk loaded at once.
+jest.mock('next/dynamic', () => (load: () => Promise<React.ComponentType>) => {
+    const Lazy = React.lazy(async () => ({ default: await load() }));
+    return function Dynamic(props: Record<string, unknown>) {
+        return (
+            <React.Suspense fallback={null}>
+                <Lazy {...props} />
+            </React.Suspense>
+        );
+    };
+});
 
 jest.mock('@/components/ui/tooltip', () => ({
     __esModule: true,
@@ -154,6 +168,12 @@ function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemVie
     );
 }
 
+// jsdom lays nothing out, so a Range has no boxes; the editor asks for them to scroll to the caret.
+beforeAll(() => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
+
 const fetchMock = jest.fn();
 beforeEach(() => {
     fetchMock.mockReset();
@@ -194,6 +214,28 @@ describe('the PM work-item detail', () => {
         expect(init.method).toBe('PATCH');
         expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
         expect(JSON.parse(init.body as string)).toEqual({ title: 'Fix the footer links' });
+    });
+
+    it.each([
+        ['nobody else changed the item', {}, '"4"'],
+        ['someone changed its title meanwhile', { version: 5, title: 'Fix the page footer' }, '"5"'],
+        ['someone wrote another description meanwhile, which the server then refuses', { version: 5, description: { type: 'doc', content: [] } }, '"4"'],
+    ] as Array<[string, Partial<WorkItemDetailData>, string]>)('saves the description as a document: %s (A12d)', async (_when, meanwhile, version) => {
+        renderSheet();
+        await act(async () => void fireEvent.click(document.getElementById('pm-edit-description-w-1')!));
+        const box = (await screen.findByRole('textbox', { name: 'Description' })) as HTMLElement & { editor: Editor };
+        const save = screen.getByRole('button', { name: 'Save description' });
+        expect(save).toBeDisabled();
+        mockReads['/pm/work-items/w-1'] = { ...ITEM, ...meanwhile };
+        act(() => void box.editor.commands.insertContentAt(box.editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'personMention', attrs: { id: 'u-bob' } }] }));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, version: 6 }) });
+        await act(async () => void fireEvent.click(save));
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect([url, init.method]).toEqual(['/api/t/acme/pm/work-items/w-1', 'PATCH']);
+        expect((init.headers as Record<string, string>)['If-Match']).toBe(version);
+        expect(JSON.parse(init.body as string)).toEqual({
+            description: { type: 'doc', content: [...ITEM.description!.content!, { type: 'paragraph', content: [{ type: 'personMention', attrs: { id: 'u-bob' } }] }] },
+        });
     });
 
     it("offers Edit and Delete on a comment only where the server's answer says so", async () => {
@@ -303,6 +345,21 @@ describe('the PM work-item detail', () => {
         renderSheet(ALL, CONFIG, { stateCategory: 'DONE' });
         expect(screen.getByText('A closed item waits on nobody.')).toBeInTheDocument();
         expect(document.getElementById('pm-waiting-on-w-1')).toBeNull();
+    });
+
+    it('names the open review step\'s reviewers as whom the item waits on, with no picker, and shows the steps (A13d)', async () => {
+        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null };
+        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false };
+        const round = { id: 'r-1', number: 1, status: 'OPEN', version: 2, startedAt: '2026-12-18T10:00:00.000Z', startedByUserId: 'u-ana', endedAt: null, endedByUserId: null, endReason: null, steps: [step] };
+        mockReads['/pm/work-items/w-1/review'] = { workItemId: 'w-1', itemVersion: 4, rounds: [round], waitingOnReviewerIds: ['u-bob'], viewer: { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null } };
+        try {
+            renderSheet();
+            expect(screen.getByText('The reviewers of Peer review: Bob Stone')).toBeInTheDocument();
+            expect(document.getElementById('pm-waiting-on-w-1')).toBeNull();
+            expect(await screen.findByRole('list', { name: 'Reviewers of Peer review' })).toHaveTextContent('Bob Stone');
+        } finally {
+            delete mockReads['/pm/work-items/w-1/review'];
+        }
     });
 
     it("gives a reader the project's fields read-only", () => {

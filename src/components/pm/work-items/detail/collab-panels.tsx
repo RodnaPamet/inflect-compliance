@@ -8,8 +8,9 @@
  * the server's answer on the comment (`affordances`), never restated here. The
  * marked answer (A10c) is locked until it is cleared, and "Mark as answer" is
  * offered where the server says so.
- * Text is shown as written (its item-text editor and mention chips arrive
- * with A12).
+ * A comment is written in the item-text editor, loaded when the person starts
+ * writing, and shown with its mentions (A12d); in the Activity a mention is a
+ * name, never a chip.
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
@@ -19,12 +20,14 @@ import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
-import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
-import { itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
+import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useCurrentUserId } from '@/lib/tenant-context-provider';
 import type { RelationRow } from '@/lib/pm/work-items/types';
 
+import { ItemRichText } from '../../item-text/ItemRichText';
+import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
+import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
 import { AddMemberPicker } from '../pickers';
@@ -36,10 +39,8 @@ function useMemberName() {
     return (userId: string | null) => (userId ? (memberLabel(byId.get(userId)) ?? tName('detail.formerMember')) : tName('detail.system'));
 }
 
-function TextBody({ doc }: { doc: ItemTextDocument | null }) {
-    if (!doc) return null;
-    return <p className="whitespace-pre-wrap break-words text-sm text-content-default">{itemTextPlainText(doc)}</p>;
-}
+/** Whether a draft holds anything to send. */
+const says = (doc: ItemTextDocument | null): doc is ItemTextDocument => doc !== null && itemTextHasContent(doc);
 
 // ─── Comments ─────────────────────────────────────────────────────────────
 
@@ -54,11 +55,16 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
     const nameOf = useMemberName();
     const { data, error } = useWorkItemComments(workItemId);
     const collab = useWorkItemCollab(workItemId);
-    const [draft, setDraft] = useState('');
-    const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+    const [writing, setWriting] = useState(false);
+    const [draft, setDraft] = useState<ItemTextDocument | null>(null);
+    const [editing, setEditing] = useState<{ id: string; text: ItemTextDocument | null } | null>(null);
     const post = async () => {
-        if (!draft.trim()) return;
-        if (await collab.addComment(draft)) setDraft('');
+        if (!says(draft) || !(await collab.addComment(draft))) return;
+        setDraft(null);
+        setWriting(false);
+    };
+    const saveEdit = async () => {
+        if (editing && says(editing.text) && (await collab.editComment(editing.id, editing.text))) setEditing(null);
     };
     return (
         <section aria-labelledby={`comments-${workItemId}`} className="space-y-default">
@@ -67,8 +73,20 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
             </Heading>
             {canComment && (
                 <div className="space-y-tight">
-                    <Textarea id={`comment-input-${workItemId}`} aria-label={tComments('detail.commentPlaceholder')} placeholder={tComments('detail.commentPlaceholder')} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={20_000} />
-                    <Button id={`comment-post-${workItemId}`} variant="secondary" size="sm" text={tComments('detail.postComment')} disabled={!draft.trim()} onClick={() => void post()} />
+                    {writing ? (
+                        <ItemTextBox
+                            id={`comment-input-${workItemId}`}
+                            initial={null}
+                            onChange={setDraft}
+                            onSubmit={() => void post()}
+                            label={tComments('detail.commentPlaceholder')}
+                            placeholder={tComments('detail.commentPlaceholder')}
+                            autoFocus
+                        />
+                    ) : (
+                        <ItemTextPrompt id={`comment-open-${workItemId}`} label={tComments('detail.commentPlaceholder')} text={tComments('detail.commentPlaceholder')} onOpen={() => setWriting(true)} />
+                    )}
+                    <Button id={`comment-post-${workItemId}`} variant="secondary" size="sm" text={tComments('detail.postComment')} disabled={!says(draft)} onClick={() => void post()} />
                 </div>
             )}
             {error && <p role="alert">{tComments('detail.loadFailed')}</p>}
@@ -87,22 +105,20 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
                             </p>
                             {editing?.id === c.id ? (
                                 <div className="space-y-tight">
-                                    <Textarea aria-label={tComments('detail.editComment')} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} rows={3} maxLength={20_000} />
+                                    <ItemTextBox initial={c.body} onChange={(text) => setEditing({ id: c.id, text })} onSubmit={() => void saveEdit()} label={tComments('detail.editComment')} autoFocus />
                                     <div className="flex gap-tight">
                                         <Button
                                             variant="secondary"
                                             size="sm"
                                             text={tComments('detail.save')}
-                                            disabled={!editing.text.trim()}
-                                            onClick={async () => {
-                                                if (await collab.editComment(c.id, editing.text)) setEditing(null);
-                                            }}
+                                            disabled={!says(editing.text)}
+                                            onClick={() => void saveEdit()}
                                         />
                                         <Button variant="ghost" size="sm" text={tComments('detail.cancel')} onClick={() => setEditing(null)} />
                                     </div>
                                 </div>
                             ) : (
-                                <TextBody doc={c.body} />
+                                <ItemRichText document={c.body} mentions={c.mentions} />
                             )}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
                             {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (
@@ -116,7 +132,7 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
                                             onClick={() => answer.onMark(c.id)}
                                         />
                                     )}
-                                    {may.edit && <Button variant="ghost" size="sm" text={tComments('detail.edit')} onClick={() => setEditing({ id: c.id, text: c.body ? itemTextPlainText(c.body) : '' })} />}
+                                    {may.edit && <Button variant="ghost" size="sm" text={tComments('detail.edit')} onClick={() => setEditing({ id: c.id, text: c.body })} />}
                                     {may.delete && <Button variant="ghost" size="sm" text={tComments('detail.delete')} onClick={() => collab.deleteComment(c.id)} />}
                                 </div>
                             )}
@@ -157,7 +173,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
                             <span className="font-medium">{nameOf(e.actorUserId)}</span> {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
-                            {e.kind === 'comment' && e.comment.body && <div className="mt-1 text-content-muted"><TextBody doc={e.comment.body} /></div>}
+                            {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} className="mt-1" />}
                         </li>
                     );
                 })}
@@ -277,12 +293,13 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
 
 // ─── Watchers ─────────────────────────────────────────────────────────────
 
-export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; canEdit: boolean }) {
+export function WatchersPanel({ workItemId, projectId, canEdit }: { workItemId: string; projectId: string; canEdit: boolean }) {
     const tWatchers = useTranslations('modules.pm.workItems');
     const me = useCurrentUserId();
     const nameOf = useMemberName();
     const { data } = useWorkItemWatchers(workItemId);
     const collab = useWorkItemCollab(workItemId);
+    const { data: lists } = useUsableRecipientLists(canEdit ? projectId : null);
     const watching = (data ?? []).some((w) => w.userId === me);
     return (
         <section aria-labelledby={`watchers-${workItemId}`} className="space-y-default">
@@ -310,6 +327,18 @@ export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; can
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
             {canEdit && data && <AddMemberPicker label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
+            {canEdit && (lists ?? []).length > 0 && (
+                <Combobox
+                    id={`watchers-recipient-list-${workItemId}`}
+                    selected={null}
+                    setSelected={(o) => o && void collab.addRecipientList(o.value)}
+                    options={(lists ?? []).map((l) => ({ value: l.id, label: l.name }))}
+                    caret
+                    placeholder={tWatchers('detail.addRecipientList')}
+                    searchPlaceholder={tWatchers('detail.searchRecipientLists')}
+                    buttonProps={{ 'aria-label': tWatchers('detail.addRecipientList') }}
+                />
+            )}
         </section>
     );
 }

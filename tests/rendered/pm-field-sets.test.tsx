@@ -280,7 +280,7 @@ describe('the intake accept', () => {
             url: 'http://localhost/api/t/acme/pm/intake/requests/r-1/accept',
             json: async () => ({ error: { code: 'BAD_REQUEST', message: 'server words', details: { reason: 'FIELD_SET_UNMET', fields: ['dueDate'], fieldNames: ['Due date'] } } }),
         });
-        renderWith(<IntakeDialog kind="accept" request={request} open onOpenChange={jest.fn()} onDone={jest.fn()} openRequests={[]} />);
+        renderWith(<IntakeDialog kind="accept" request={request} open onOpenChange={jest.fn()} onDone={jest.fn()} openRequests={[]} mayBlockSender={false} />);
         const dialog = await screen.findByRole('dialog', { name: 'Accept the request' });
         expect(el('pm-intake-accept-priority')).toBeNull();
         expect(el('pm-intake-accept-due')).not.toBeNull();

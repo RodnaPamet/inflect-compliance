@@ -51,6 +51,46 @@ export class MilestoneRepository {
         });
     }
 
+    /**
+     * The dated milestones of the given projects (the roadmap's diamonds,
+     * A16e): an undated milestone has no diamond and is never late. By due
+     * date, then id; at most `take`.
+     */
+    static async datedForProjects(db: PrismaTx, ctx: Ctx, projectIds: readonly string[], take: number) {
+        if (projectIds.length === 0) return [];
+        return db.milestone.findMany({
+            where: { tenantId: ctx.tenantId, projectId: { in: [...projectIds] }, dueDate: { not: null } },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, name: true, dueDate: true },
+        });
+    }
+
+    /**
+     * The milestones of the named projects due in `[from, to]` (the
+     * calendar's markers, A17); by due date, then id; at most `take`.
+     */
+    static async datedInWindow(db: PrismaTx, ctx: Ctx, projectIds: readonly string[], from: Date, to: Date, take: number): Promise<MilestoneRow[]> {
+        if (projectIds.length === 0) return [];
+        return db.milestone.findMany({
+            where: { tenantId: ctx.tenantId, projectId: { in: [...projectIds] }, dueDate: { gte: from, lte: to } },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: milestoneSelect,
+        });
+    }
+
+    /** The named milestones (a calendar's `milestoneId` filter, A17), at most as many as named. */
+    static async byIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<MilestoneRow[]> {
+        if (ids.length === 0) return [];
+        return db.milestone.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] } },
+            orderBy: { id: 'asc' },
+            take: ids.length,
+            select: milestoneSelect,
+        });
+    }
+
     static async getById(db: PrismaTx, ctx: Ctx, id: string): Promise<MilestoneRow | null> {
         return db.milestone.findFirst({ where: { id, tenantId: ctx.tenantId }, select: milestoneSelect });
     }

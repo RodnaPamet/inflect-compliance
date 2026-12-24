@@ -6,10 +6,12 @@
  *   1. No file in `src/` outside the module's own directories names one. A
  *      Platform reader that must word or list a module's bell asks the
  *      registry, `src/lib/modules/notification-sentences.ts`, by prefix.
- *   2. Inside the module, the bell types are named by the sentences file and
- *      by the usecase that says who hears, and written by ONE writer, which
- *      asks the workspace's mute list first and tags the row with the module.
- *      No other module file touches Platform's notification table.
+ *   2. Inside the module, the bell types are named by the sentences file, by
+ *      the usecase that says who hears, and since A12e by the table of what
+ *      members may choose and by the file of the rows' keys. They are written
+ *      by ONE writer, which asks each person's choice under the workspace's
+ *      mute list first and tags the row with the module. One other module file
+ *      reads Platform's notification table, and it creates no row.
  *   3. A bell type has a sentence, or is on the list of those that wait for
  *      their area: a type is in exactly one of the two, so a new writer adds
  *      its sentence and takes its type off the list.
@@ -41,15 +43,16 @@ const MODULE_DIRS = [
 const SENTENCES = 'src/lib/modules/pm/notification-sentences.ts';
 const RECIPIENTS = 'src/app-layer/usecases/pm/bells.ts';
 const WRITER = 'src/app-layer/notifications/pm/bells.ts';
+/** What a member may choose per type, and the keys that say what a row is about (A12e). */
+const PREFERENCES = 'src/lib/modules/pm/notification-preferences.ts';
+const KEYS = 'src/app-layer/domain/pm/bell-key.ts';
+/** Reads the module's rows; never creates one (A12e). */
+const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
+/** The one read of the workspace's mute list and of members' choices. */
+const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
 /** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. */
 const AWAITING: readonly string[] = [
-    'PM_WORK_ITEM_DUE',
-    'PM_WORK_ITEM_MENTIONED',
-    'PM_WORK_ITEM_REVIEW_REQUESTED',
-    'PM_WORK_ITEM_REVIEW_DUE',
-    'PM_WORK_ITEM_REVIEW_RETURNED',
-    'PM_WORK_ITEM_REVIEW_COMPLETED',
     'PM_CALENDAR_CHANGE_NOT_APPLIED',
     'PM_TIMESHEET_SUBMITTED',
     'PM_TIMESHEET_RETURNED',
@@ -94,19 +97,24 @@ describe('the PM notification types', () => {
         // Four names are email types too; the module's emails name those.
         const only = naming(bells.filter((b) => !emails.includes(b)));
         const namers = sources.filter((f) => inModule(f.rel) && only.test(f.code)).map((f) => f.rel);
-        expect(namers.filter((rel) => rel !== SENTENCES && rel !== RECIPIENTS)).toEqual([]);
-        expect(namers).toEqual(expect.arrayContaining([SENTENCES, RECIPIENTS]));
+        expect(namers.sort()).toEqual([SENTENCES, RECIPIENTS, PREFERENCES, KEYS].sort());
     });
 
     it('one module file writes the notification table, and one file calls it', () => {
         const touches = /\b(?:db|tx|prisma|after)\.notification\b|INSERT\s+INTO\s+(?:"public"\.)?"Notification"/;
-        expect(sources.filter((f) => inModule(f.rel) && touches.test(f.code)).map((f) => f.rel)).toEqual([WRITER]);
+        expect(sources.filter((f) => inModule(f.rel) && touches.test(f.code)).map((f) => f.rel).sort()).toEqual([WRITER, READER].sort());
+        const creates = /\.notification\s*\.\s*(?:create|createMany|createManyAndReturn|upsert)\b|INSERT\s+INTO\s+(?:"public"\.)?"Notification"/;
+        expect(sources.filter((f) => inModule(f.rel) && creates.test(f.code)).map((f) => f.rel)).toEqual([WRITER]);
         expect(sources.filter((f) => /\bwritePmBells\b/.test(f.code)).map((f) => f.rel).sort()).toEqual([WRITER, RECIPIENTS].sort());
     });
 
-    it('the writer asks the mute list before it writes, and tags the row with the module', () => {
+    it("the writer asks each person's choice, under the mute list, before it writes, and tags the row with the module", () => {
+        const deliveries = sources.find((f) => f.rel === DELIVERIES)!.code;
+        expect(deliveries).toMatch(/tenantNotificationSettings\.findUnique\([^;]*mutedInAppTypes: true/);
+        expect(deliveries).toMatch(/resolveDelivery\(type, [^;]*, ceiling\)/);
         const writer = sources.find((f) => f.rel === WRITER)!.code;
-        const asked = writer.indexOf('await isInAppTypeEnabled(');
+        expect(writer).toMatch(/\.filter\(\(b\) => deliveryOf\(b\.userId, [^)]*\)\.inApp\)/);
+        const asked = writer.indexOf('await readDeliveries(');
         const wrote = writer.indexOf('.notification.createMany(');
         expect(asked).toBeGreaterThan(-1);
         expect(wrote).toBeGreaterThan(asked);

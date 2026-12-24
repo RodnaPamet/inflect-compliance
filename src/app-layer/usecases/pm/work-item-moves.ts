@@ -28,7 +28,7 @@ import type { WorkflowStateCategory } from '@prisma/client';
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
-import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCreateWorkItem, assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
@@ -46,6 +46,8 @@ import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { assertProjectWritable, keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 export interface Position {
@@ -118,6 +120,8 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 if (!to) throw notFound('Workflow state not found');
                 const err = checkWorkflowStateTransition(from!, to);
                 if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+                // The type may require its review to finish before Done (A13b).
+                await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
                 const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
                     stateId: to.id,
                     stateCategory: to.category,
@@ -125,6 +129,7 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 });
                 if (count === 0) await throwWriteConflict(db, ctx, v, id);
                 await applyStateAudit(db, ctx, item, from!, to);
+                if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
             }
             if (placing && input.position) {
                 await WorkItemRepository.setSortKey(db, ctx, v, item.projectId, id, await sortKeyForPosition(db, ctx, item.projectId, input.position, id));

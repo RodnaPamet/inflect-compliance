@@ -2,8 +2,8 @@
  * The PM module's work items (Islestone module A2; Islestone's
  * `WorkItemRepository.ts`, same licensor, at its 2.2 shape: cycles,
  * milestones, waiting on, custom fields, goals, estimates, answers, reviews,
- * search, the calendar and the workload reads arrive with their areas; the
- * timeline's came with A15).
+ * search and the workload reads arrive with their areas; the timeline's came
+ * with A15, the calendar's with A17).
  *
  * Every read and write carries `tenantId`, `deletedAt` and the caller's
  * project visibility EXPLICITLY in its own `where`: no soft-delete extension
@@ -70,8 +70,27 @@ export interface WorkItemFilters {
     cycleId?: string;
     /** Milestone ids and `none` (no milestone), comma-joined (A7a). */
     milestoneId?: string;
+    /**
+     * Goal ids, comma-joined (A16b). Never read here: the list usecase
+     * resolves it (`resolveListFiltersInTx`) into `goalScope`, and a where
+     * built with it unresolved is refused.
+     */
+    goalId?: string;
+    /** Initiative ids, comma-joined (A16b); resolved into `initiativeProjectIds` by the usecase, like `goalId`. */
+    initiativeId?: string;
+    /**
+     * INTERNAL, never from a request: the `goalId` filter resolved (Islestone's
+     * decisions 211 and 220). An item matches when its project is under one of
+     * the goals' live initiatives (`projectIds`) or it names one of the goals'
+     * live subtree directly (`goalIds`).
+     */
+    goalScope?: { projectIds: readonly string[]; goalIds: readonly string[] };
+    /** INTERNAL, never from a request: the `initiativeId` filter resolved to the initiatives' projects. */
+    initiativeProjectIds?: readonly string[];
     /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
     waitingOnId?: string;
+    /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
+    reviewerId?: string;
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -204,6 +223,8 @@ export const workItemListSelect = {
     cycleId: true,
     /** A7a: the project milestone the item counts towards. */
     milestoneId: true,
+    /** A16b: the goal the item names itself. */
+    goalId: true,
     /** A10a: the person a waiting item waits on. */
     waitingOnUserId: true,
     /** A10c: the comment marked as the item's answer. */
@@ -229,6 +250,25 @@ export const workItemListSelect = {
     updatedAt: true,
     project: { select: { keyPrefix: true } },
     labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
+    /**
+     * The review at a glance (A13d, `reviewSummaryOf`): the two newest rounds,
+     * each with its step count and its OPEN step (at most one a round) and
+     * that step's reviewers still asked, counted.
+     */
+    reviewRounds: {
+        select: {
+            number: true,
+            status: true,
+            _count: { select: { steps: true } },
+            steps: {
+                where: { status: 'OPEN' },
+                take: 1,
+                select: { name: true, dueOn: true, _count: { select: { reviewers: { where: { outcome: null, withdrawnAt: null } } } } },
+            },
+        },
+        orderBy: { number: 'desc' },
+        take: 2,
+    },
 } satisfies Prisma.WorkItemSelect;
 
 /**
@@ -273,6 +313,30 @@ export const workItemTimelineSelect = {
 
 export type WorkItemTimelineRow = Prisma.WorkItemGetPayload<{ select: typeof workItemTimelineSelect }>;
 
+/**
+ * What the calendar view reads per item (A17): never a description, a comment
+ * or a custom-field value (titles are plaintext).
+ */
+export const workItemCalendarSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    typeId: true,
+    stateCategory: true,
+    assigneeId: true,
+    parentId: true,
+    cycleId: true,
+    milestoneId: true,
+    startDate: true,
+    dueDate: true,
+    version: true,
+    project: { select: { keyPrefix: true, name: true, dueDate: true, archivedAt: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemCalendarRow = Prisma.WorkItemGetPayload<{ select: typeof workItemCalendarSelect }>;
+
 /** Whether a list reads its rows' values: it names exactly one project. */
 function listReadsValues(filters: WorkItemFilters): boolean {
     return filters.projectId !== undefined && /^[^,]+$/.test(filters.projectId.trim());
@@ -291,6 +355,7 @@ export const workItemGateSelect = {
     assigneeId: true,
     cycleId: true,
     milestoneId: true,
+    goalId: true,
     waitingOnUserId: true,
     answerCommentId: true,
     estimatePoints: true,
@@ -307,6 +372,21 @@ export const workItemGateSelect = {
 } satisfies Prisma.WorkItemSelect;
 
 export type WorkItemGateRow = Prisma.WorkItemGetPayload<{ select: typeof workItemGateSelect }>;
+
+/** What a due reminder reads: how the item is named, when it is due and whose it is (A12c). */
+const dueReminderSelect = {
+    id: true,
+    number: true,
+    title: true,
+    dueDate: true,
+    stateCategory: true,
+    assigneeId: true,
+    waitingOnUserId: true,
+    projectId: true,
+    project: { select: { keyPrefix: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type DueReminderRow = Prisma.WorkItemGetPayload<{ select: typeof dueReminderSelect }>;
 
 /** A write that changes what the item shows (version increases with it). */
 export type WorkItemPatch = Partial<{
@@ -328,6 +408,8 @@ export type WorkItemPatch = Partial<{
     cycleId: string | null;
     /** A7a: the item's milestone (`setWorkItemMilestone`). */
     milestoneId: string | null;
+    /** A16b: the goal it names (`setWorkItemGoal`). */
+    goalId: string | null;
     /** A10a: the person it waits on (`setWorkItemWaitingOn`, and null on a close). */
     waitingOnUserId: string | null;
     /** A10c: its marked answer (`work-item-answer.ts`). */
@@ -345,6 +427,40 @@ export function utcDay(d: Date): Date {
 /** `%`, `_` and `\` in a LIKE pattern match themselves. */
 export function escapeLike(text: string): string {
     return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** One row of an item's ancestry (`WorkItemRepository.ancestry`, A16b). Never a description. */
+export interface AncestryRow {
+    kind: 'item' | 'project' | 'initiative' | 'goal' | 'direct_goal';
+    id: string;
+    /** 0 for the item, its project, its initiative and the nearest goal of each chain; up from there. */
+    depth: number;
+    label: string;
+    /** An item's number. */
+    num: number | null;
+    /** A project's key prefix, or a goal's or an initiative's status. */
+    code: string | null;
+    archived: boolean;
+}
+
+/** The parent levels an ancestry walks, and the goal levels above the nearest goal. */
+export const ANCESTRY_ITEM_DEPTH = 5;
+export const ANCESTRY_GOAL_DEPTH = 2;
+
+/** One group of the roadmap's aggregate (`roadmapAggregate`, A16e). */
+export interface RoadmapAggregateRow {
+    /** `p`: the project path (per project, milestone, category); `g`: the direct path (per goal, project, team, category). */
+    path: 'p' | 'g';
+    projectId: string;
+    goalId: string | null;
+    milestoneId: string | null;
+    teamId: string | null;
+    stateCategory: WorkflowStateCategory;
+    count: number;
+    minStart: Date | null;
+    minDueOnly: Date | null;
+    maxDue: Date | null;
+    maxStartOnly: Date | null;
 }
 
 export class WorkItemRepository {
@@ -398,6 +514,14 @@ export class WorkItemRepository {
             else if (none) and.push({ milestoneId: null });
             else and.push({ milestoneId: { in: ids } });
         }
+        // Goals and initiatives (A16b): only their resolved forms are read.
+        if ((filters.goalId && !filters.goalScope) || (filters.initiativeId && !filters.initiativeProjectIds)) {
+            throw new Error('The goalId and initiativeId filters are resolved by the list usecase before the where is built.');
+        }
+        if (filters.initiativeProjectIds) and.push({ projectId: { in: [...filters.initiativeProjectIds] } });
+        if (filters.goalScope) {
+            and.push({ OR: [{ projectId: { in: [...filters.goalScope.projectIds] } }, { goalId: { in: [...filters.goalScope.goalIds] } }] });
+        }
         if (filters.waitingOnId !== undefined) {
             // `me` is the caller, read from the request context (My Work's "Waiting on me", A12a), as `watching=me` is.
             const members = [
@@ -414,6 +538,19 @@ export class WorkItemRepository {
             if (none && ids.length > 0) and.push({ OR: [{ waitingOnUserId: null }, { waitingOnUserId: { in: ids } }] });
             else if (none) and.push({ waitingOnUserId: null });
             else and.push({ waitingOnUserId: { in: ids } });
+        }
+        if (filters.reviewerId) {
+            const people = [
+                ...new Set(
+                    filters.reviewerId
+                        .split(',')
+                        .map((m) => m.trim())
+                        .filter(Boolean)
+                        .map((m) => (m === 'me' ? ctx.userId : m)),
+                ),
+            ];
+            // An OPEN step is only ever in an OPEN round: the engine ends steps before rounds.
+            and.push({ reviewers: { some: { tenantId: ctx.tenantId, userId: { in: people }, outcome: null, withdrawnAt: null, step: { status: 'OPEN' } } } });
         }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
@@ -587,6 +724,52 @@ export class WorkItemRepository {
         });
     }
 
+    // ── The calendar (A17) ───────────────────────────────────────────
+
+    /** The list's `where` with one more condition (the calendar's window, its undated items). */
+    private static _withCondition(base: Prisma.WorkItemWhereInput, extra: Prisma.WorkItemWhereInput): Prisma.WorkItemWhereInput {
+        const and = base.AND === undefined ? [] : Array.isArray(base.AND) ? base.AND : [base.AND];
+        return { ...base, AND: [...and, extra] };
+    }
+
+    /**
+     * The calendar's items: the list's `where` and a due date in `[from, to]`
+     * (both date-only, inclusive), by due date, then manual order, at most
+     * `take` (the caller reads one past its limit).
+     */
+    static async listForCalendar(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { from: Date; to: Date; take: number; keyHit?: KeyHit | null },
+    ): Promise<WorkItemCalendarRow[]> {
+        return db.workItem.findMany({
+            where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null), { dueDate: { gte: page.from, lte: page.to } }),
+            orderBy: [{ dueDate: 'asc' }, { sortKey: 'asc' }, { id: 'asc' }],
+            take: page.take,
+            select: workItemCalendarSelect,
+        });
+    }
+
+    /** How many items the calendar's window holds: the count a too-large calendar answers with. */
+    static async countForCalendar(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { from: Date; to: Date; keyHit?: KeyHit | null },
+    ): Promise<number> {
+        return db.workItem.count({
+            where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null), { dueDate: { gte: page.from, lte: page.to } }),
+        });
+    }
+
+    /** The scope's items with no due date: counted on the calendar's summary line, never drawn. */
+    static async countWithoutDueDate(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null = null): Promise<number> {
+        return db.workItem.count({ where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, keyHit), { dueDate: null }) });
+    }
+
     /** The Deleted view, newest first, `cap + 1` rows. */
     static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
         return db.workItem.findMany({
@@ -683,6 +866,22 @@ export class WorkItemRepository {
              WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${[...new Set(ids)]}::text[])
              ORDER BY "id"
                FOR UPDATE`;
+        return mintLockedWorkItemIds(rows.map((r) => r.id));
+    }
+
+    /**
+     * The items, deleted ones included, that name any of `goalIds` directly,
+     * locked in id order (decision 173) before a purge deletes the goals and
+     * the database clears their `goalId` (decision 219): what the purge
+     * unlinks, counted.
+     */
+    static async lockItemsNamingGoals(db: PrismaTx, ctx: RequestContext, goalIds: readonly string[]): Promise<LockedWorkItemIds> {
+        if (goalIds.length === 0) return mintLockedWorkItemIds([]);
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM pm."WorkItem"
+             WHERE "tenantId" = ${ctx.tenantId} AND "goalId" = ANY(${[...goalIds]}::text[])
+             ORDER BY "id"
+             FOR UPDATE`;
         return mintLockedWorkItemIds(rows.map((r) => r.id));
     }
 
@@ -810,15 +1009,74 @@ export class WorkItemRepository {
 
     /**
      * What a bell says about each item, read after the write it is about has
-     * committed (A12b): live items of live, unarchived projects, as a job
-     * sees them, since the reader checks each recipient itself.
+     * committed (A12b, A12c): live items of live, unarchived projects, as a
+     * job sees them, since the reader checks each recipient itself.
      */
     static async listForFanOut(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
         if (ids.length === 0) return [];
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             take: ids.length,
-            select: { id: true, number: true, title: true, version: true, project: { select: { keyPrefix: true } } },
+            select: { version: true, type: { select: { name: true } }, ...dueReminderSelect },
+        });
+    }
+
+    /**
+     * The daily digest's due items (A12e, Islestone's decision 133): open items
+     * assigned to, or waiting on, one of `userIds`, due on or before
+     * `dueOnOrBefore`, overdue included, the earliest first. Live, unarchived
+     * projects only, as a job sees them; the digest narrows each person to the
+     * projects they see.
+     */
+    static async digestDueItems(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], dueOnOrBefore: Date, take: number): Promise<DueReminderRow[]> {
+        if (userIds.length === 0) return [];
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { lte: dueOnOrBefore },
+                AND: [JOB_PROJECT_VISIBILITY_WHERE, { OR: [{ assigneeId: { in: [...userIds] } }, { waitingOnUserId: { in: [...userIds] } }] }],
+            },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: dueReminderSelect,
+        });
+    }
+
+    /** Of `ids`, the live items of live, unarchived projects, each with its project (what a stored bell is about, asked again before it is shown or mailed; A12e). */
+    static async projectsOfLiveItems(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, string>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
+            take: ids.length,
+            select: { id: true, projectId: true },
+        });
+        return new Map(rows.map((r) => [r.id, r.projectId]));
+    }
+
+    /**
+     * One page of the open items due on one of `dueDates` that have somebody
+     * to remind: an ACTIVE assignee, or an ACTIVE member they wait on
+     * (Islestone's `dueCandidates`, its decision 137). Live, unarchived
+     * projects only; keyset on `(dueDate, id)` (A12c).
+     */
+    static async dueCandidates(db: PrismaTx, ctx: RequestContext, dueDates: readonly Date[], after: { dueDate: Date; id: string } | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { in: [...dueDates] },
+                AND: [
+                    JOB_PROJECT_VISIBILITY_WHERE,
+                    { OR: [{ assignee: { status: 'ACTIVE' } }, { waitingOn: { status: 'ACTIVE' } }] },
+                    ...(after ? [{ OR: [{ dueDate: { gt: after.dueDate } }, { dueDate: after.dueDate, id: { gt: after.id } }] }] : []),
+                ],
+            },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: dueReminderSelect,
         });
     }
 
@@ -913,6 +1171,127 @@ export class WorkItemRepository {
 
     // ── Milestones (A7a) ────────────────────────────────────────────────
 
+    // ── Goals and initiatives (A16; decisions 211 and 212) ──
+
+    /**
+     * Live, visible, non-cancelled items per project and category: the
+     * project path of an initiative's and a goal's progress (decision
+     * 212). Archived projects count (finished projects are usually archived);
+     * deleted projects do not. Cancelled items never count towards progress,
+     * so the read leaves them out.
+     *
+     * Raw SQL so the predicate is the literal the partial
+     * `WorkItem_progress_project_path` is declared with: Prisma binds an enum
+     * as a cast of a text parameter, which the planner cannot prove implies
+     * the index's predicate. `tenantId`, `deletedAt` (the item's and the
+     * project's) and the caller's visibility are in its own `WHERE`.
+     */
+    static async countsByProjects(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectIds: readonly string[]) {
+        if (projectIds.length === 0) return [];
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<Array<{ projectId: string; stateCategory: WorkflowStateCategory; count: number }>>(Prisma.sql`
+            SELECT w."projectId", w."stateCategory", count(*)::int AS "count"
+              FROM pm."WorkItem" w
+              JOIN pm."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${t}
+               AND w."projectId" = ANY(${[...projectIds]}::text[])
+               AND w."deletedAt" IS NULL
+               AND w."stateCategory" <> 'CANCELLED'
+               AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+             GROUP BY w."projectId", w."stateCategory"`);
+        return rows.map((r) => ({ projectId: r.projectId, stateCategory: r.stateCategory, count: Number(r.count) }));
+    }
+
+    /**
+     * The roadmap's one aggregate (A16e; Islestone's decision 215): live,
+     * visible, non-cancelled items, grouped so the caller can derive every bar
+     * and count without loading an item.
+     *
+     *   - **The project path** (`path = 'p'`): per project, milestone and
+     *     category, the count and the four boundary dates `spanFromBounds`
+     *     needs (the earliest start of an item whose start is its first day,
+     *     the earliest due date of an item with no start or a start after its
+     *     due date, the latest due date, the latest start of an item with no
+     *     due date; `domain/pm/schedule/span.ts`, `boundsOf`). Projects' bars,
+     *     progress, "latest open item due after it" and their milestones'
+     *     progress all come from these rows.
+     *   - **The direct path** (`path = 'g'`, only when `goalIds` is given): the
+     *     same per direct goal, project, team and category (decision 211), for
+     *     a goal's bar and its progress counted once (`goalProgress`).
+     *
+     * Raw SQL so the project path names the literal `'CANCELLED'` the partial
+     * `WorkItem_progress_project_path` is declared with (A16a). `tenantId`,
+     * `deletedAt` (the item's and the project's) and the caller's visibility
+     * are in each branch's own `WHERE`; archived projects count. No title,
+     * description or field value is read.
+     */
+    static async roadmapAggregate(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        scope: { projectIds: readonly string[]; goalIds: readonly string[]; teamId?: string },
+    ): Promise<RoadmapAggregateRow[]> {
+        if (scope.projectIds.length === 0 && scope.goalIds.length === 0) return [];
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const t = ctx.tenantId;
+        const team = scope.teamId ?? null;
+        const bounds = Prisma.sql`count(*)::int AS "count",
+                   min(w."startDate") FILTER (WHERE w."startDate" IS NOT NULL AND (w."dueDate" IS NULL OR w."startDate" <= w."dueDate")) AS "minStart",
+                   min(w."dueDate") FILTER (WHERE w."dueDate" IS NOT NULL AND (w."startDate" IS NULL OR w."startDate" > w."dueDate")) AS "minDueOnly",
+                   max(w."dueDate") AS "maxDue",
+                   max(w."startDate") FILTER (WHERE w."dueDate" IS NULL) AS "maxStartOnly"`;
+        const projectPath = Prisma.sql`
+            SELECT 'p'::text AS "path", w."projectId", NULL::text AS "goalId", w."milestoneId", NULL::text AS "teamId", w."stateCategory", ${bounds}
+              FROM pm."WorkItem" w
+              JOIN pm."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${t}
+               AND w."projectId" = ANY(${[...scope.projectIds]}::text[])
+               AND w."deletedAt" IS NULL
+               AND w."stateCategory" <> 'CANCELLED'
+               AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+             GROUP BY w."projectId", w."milestoneId", w."stateCategory"`;
+        const directPath = Prisma.sql`
+            SELECT 'g'::text AS "path", w."projectId", w."goalId", NULL::text AS "milestoneId", w."teamId", w."stateCategory", ${bounds}
+              FROM pm."WorkItem" w
+              JOIN pm."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${t}
+               AND w."goalId" = ANY(${[...scope.goalIds]}::text[])
+               AND w."deletedAt" IS NULL
+               AND w."stateCategory" <> 'CANCELLED'
+               AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+               AND (${team}::text IS NULL OR w."teamId" = ${team}::text)
+             GROUP BY w."goalId", w."projectId", w."teamId", w."stateCategory"`;
+        const sql =
+            scope.projectIds.length === 0 ? directPath : scope.goalIds.length === 0 ? projectPath : Prisma.sql`${projectPath} UNION ALL ${directPath}`;
+        const rows = await db.$queryRaw<Array<Omit<RoadmapAggregateRow, 'count'> & { count: number | bigint }>>(sql);
+        return rows.map((r) => ({ ...r, count: Number(r.count) }));
+    }
+
+    /**
+     * Live, visible, non-cancelled items naming one of `goalIds` directly,
+     * per goal, project and category (decision 211): the direct path of a
+     * goal's progress. The project lets the caller count an item reached both
+     * ways once (`goalProgress` in `domain/progress.ts`). Served by
+     * `[tenantId, goalId, stateCategory]`.
+     */
+    static async countsByGoals(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, goalIds: readonly string[]) {
+        if (goalIds.length === 0) return [];
+        return db.workItem.groupBy({
+            by: ['goalId', 'projectId', 'stateCategory'],
+            where: {
+                tenantId: ctx.tenantId,
+                goalId: { in: [...goalIds] },
+                deletedAt: null,
+                stateCategory: { not: 'CANCELLED' },
+                AND: [projectVisibilityWhere(v, { includeArchived: true })],
+            },
+            _count: { _all: true },
+        });
+    }
+
     /**
      * Live, visible items per milestone and category: progress and "late".
      * Unlike a cycle's counts, an archived project's items count, as its
@@ -922,7 +1301,7 @@ export class WorkItemRepository {
         if (milestoneIds.length === 0) return [];
         return db.workItem.groupBy({
             by: ['milestoneId', 'stateCategory'],
-            where: { tenantId: ctx.tenantId, deletedAt: null, milestoneId: { in: [...milestoneIds] }, AND: [projectVisibilityWhere(v)] },
+            where: { tenantId: ctx.tenantId, deletedAt: null, milestoneId: { in: [...milestoneIds] }, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             _count: { _all: true },
         });
     }
@@ -1200,6 +1579,8 @@ export class WorkItemRepository {
             cycleId?: string | null;
             /** A7a: the milestone the new item counts towards. */
             milestoneId?: string | null;
+            /** A16b: the goal the new item names. */
+            goalId?: string | null;
             /** A10a: the person the new item waits on. */
             waitingOnUserId?: string | null;
             /** A19a: the new item's estimate, in the column of its team's unit. */
@@ -1302,6 +1683,75 @@ export class WorkItemRepository {
             )
             SELECT id, d::int AS d FROM anc ORDER BY d`;
         return rows.map((r) => r.id);
+    }
+
+    /**
+     * An item's ancestry in ONE statement (A16b; Islestone's 3.2a, its
+     * owner decisions 211 and 220): up `parentId` (at most 5
+     * levels), the project, its live initiative and up that initiative's goal
+     * (at most 3), and from the item's OWN `goalId` up again (at most 3; a
+     * parent's direct goal is not the sub-item's). Each term is depth-capped
+     * and path-guarded, and carries
+     * `tenantId` and `deletedAt` (the item's, each parent's, each goal's and
+     * the initiative's) and the caller's project visibility in its own
+     * `WHERE`. Never a description. Empty when the item is missing, deleted or
+     * invisible.
+     */
+    static async ancestry(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<AncestryRow[]> {
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<AncestryRow[]>(Prisma.sql`
+            WITH RECURSIVE item_up AS (
+                SELECT w."id", w."parentId", w."projectId", w."goalId", w."number", w."title", 0 AS depth, ARRAY[w."id"] AS path
+                  FROM pm."WorkItem" w
+                  JOIN pm."Project" vp ON vp."id" = w."projectId" AND vp."tenantId" = ${t} AND vp."deletedAt" IS NULL
+                 WHERE w."tenantId" = ${t} AND w."id" = ${id} AND w."deletedAt" IS NULL
+                   AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+                UNION ALL
+                SELECT p."id", p."parentId", p."projectId", p."goalId", p."number", p."title", u.depth + 1, u.path || p."id"
+                  FROM pm."WorkItem" p JOIN item_up u ON p."id" = u."parentId"
+                 WHERE p."tenantId" = ${t} AND p."deletedAt" IS NULL AND u.depth < ${ANCESTRY_ITEM_DEPTH} AND NOT p."id" = ANY(u.path)
+            ),
+            goal_up AS (
+                SELECT g."id", g."parentId", 0 AS depth, ARRAY[g."id"] AS path
+                  FROM item_up u
+                  JOIN pm."Project" pr ON pr."id" = u."projectId" AND pr."tenantId" = ${t} AND u.depth = 0
+                  JOIN pm."Initiative" i ON i."id" = pr."initiativeId" AND i."tenantId" = ${t} AND i."deletedAt" IS NULL
+                  JOIN pm."Goal" g ON g."id" = i."goalId" AND g."tenantId" = ${t} AND g."deletedAt" IS NULL
+                UNION ALL
+                SELECT g."id", g."parentId", gu.depth + 1, gu.path || g."id"
+                  FROM pm."Goal" g JOIN goal_up gu ON g."id" = gu."parentId"
+                 WHERE g."tenantId" = ${t} AND g."deletedAt" IS NULL AND gu.depth < ${ANCESTRY_GOAL_DEPTH} AND NOT g."id" = ANY(gu.path)
+            ),
+            direct_goal_up AS (
+                SELECT g."id", g."parentId", 0 AS depth, ARRAY[g."id"] AS path
+                  FROM item_up u
+                  JOIN pm."Goal" g ON g."id" = u."goalId" AND g."tenantId" = ${t} AND g."deletedAt" IS NULL AND u.depth = 0
+                UNION ALL
+                SELECT g."id", g."parentId", d.depth + 1, d.path || g."id"
+                  FROM pm."Goal" g JOIN direct_goal_up d ON g."id" = d."parentId"
+                 WHERE g."tenantId" = ${t} AND g."deletedAt" IS NULL AND d.depth < ${ANCESTRY_GOAL_DEPTH} AND NOT g."id" = ANY(d.path)
+            )
+            SELECT 'item' AS kind, u."id", u.depth, u."title" AS label, u."number" AS num, NULL::text AS code, false AS archived
+              FROM item_up u
+            UNION ALL
+            SELECT 'project', pr."id", 0, pr."name", NULL::int, pr."keyPrefix", pr."archivedAt" IS NOT NULL
+              FROM item_up u JOIN pm."Project" pr ON pr."id" = u."projectId" AND pr."tenantId" = ${t}
+             WHERE u.depth = 0
+            UNION ALL
+            SELECT 'initiative', i."id", 0, i."name", NULL::int, i."status"::text, i."archivedAt" IS NOT NULL
+              FROM item_up u
+              JOIN pm."Project" pr ON pr."id" = u."projectId" AND pr."tenantId" = ${t}
+              JOIN pm."Initiative" i ON i."id" = pr."initiativeId" AND i."tenantId" = ${t} AND i."deletedAt" IS NULL
+             WHERE u.depth = 0
+            UNION ALL
+            SELECT 'goal', g."id", gu.depth, g."title", NULL::int, g."status"::text, g."archivedAt" IS NOT NULL
+              FROM goal_up gu JOIN pm."Goal" g ON g."id" = gu."id" AND g."tenantId" = ${t}
+            UNION ALL
+            SELECT 'direct_goal', g."id", d.depth, g."title", NULL::int, g."status"::text, g."archivedAt" IS NOT NULL
+              FROM direct_goal_up d JOIN pm."Goal" g ON g."id" = d."id" AND g."tenantId" = ${t}`);
+        return rows.map((r) => ({ ...r, depth: Number(r.depth), num: r.num === null ? null : Number(r.num) }));
     }
 
     /** Soft-delete locked rows under one deletion id; a row deleted meanwhile is skipped. */

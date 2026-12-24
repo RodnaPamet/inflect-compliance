@@ -17,6 +17,8 @@
  *   - the requester (Islestone's decision 89): one confirmation email that
  *     never repeats the request's text, the confirmation by POST, single use,
  *     an address confirmed once on a form, and the notices;
+ *   - a blocked sender (A9c) is answered like anyone else, and nothing of it is
+ *     stored, sent or rung;
  *   - injection: hostile payloads in every field are stored sanitised, and no
  *     CR or LF reaches an outbox header;
  *   - a form is made public only while public forms are open;
@@ -24,8 +26,8 @@
  *
  * Islestone's `tests/integration/intake-public.test.ts` and the public-form
  * half of `intake-fuzz.test.ts`, same licensor, on the module's tables, keys
- * and contexts. Its blocked-address case comes with the block list (A9c), its
- * bell with notifications (A12).
+ * and contexts. Its bell is held with the others in `pm-bells.test.ts` (A12b),
+ * its block list by email in `pm-intake-email.test.ts` (A9c).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -36,6 +38,7 @@ import sanitizeHtml from 'sanitize-html';
 
 import { POST as confirmRoute } from '@/app/api/pm-intake/confirm/route';
 import { POST as submitRoute } from '@/app/api/pm-intake/forms/[publicId]/route';
+import { blockSender, unblockSender } from '@/app-layer/usecases/pm/intake-blocked-senders';
 import { createIntakeForm, updateIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { getPublicIntakeForm, intakeConfirmLinkOpens, submitPublicIntakeRequest, WORKSPACE_PUBLIC_DAILY_CAP } from '@/app-layer/usecases/pm/intake-public';
 import { acceptIntakeRequest, declineIntakeRequest, getIntakeRequest, mergeIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
@@ -670,6 +673,35 @@ describeFn('the PM public intake forms', () => {
             const mails = await prisma.notificationOutbox.findMany({ where: { tenantId }, select: { toEmail: true, subject: true } });
             expect(mails.length).toBeGreaterThanOrEqual(PAYLOADS.length);
             for (const m of mails) expect(`${m.toEmail}${m.subject}`).not.toMatch(/[\r\n]/);
+        });
+    });
+
+    describe('a blocked sender (A9c)', () => {
+        it('is answered as a taken request would be, with nothing stored, sent or rung, before the daily caps; unblocked, it is taken', async () => {
+            const [here, everywhere] = ['blocked-here@example.com', 'blocked-everywhere@example.com'];
+            const block = (await blockSender(owner(), { email: here, projectId })).row;
+            await blockSender(owner(), { email: everywhere, projectId: null });
+            const counts = async () => [
+                await countRequests(),
+                await prisma.notificationOutbox.count({ where: { tenantId } }),
+                await prisma.notification.count({ where: { tenantId } }),
+                await prisma.auditLog.count({ where: { tenantId } }),
+            ];
+            const before = await counts();
+            // Its spelling is the address's, not the sender's.
+            for (const requesterEmail of [here, everywhere, 'Blocked-Here@Example.com']) {
+                // guardrail-allow: n+1 — one submit per address.
+                const res = await submit(publicId, await envelope({ title: 'Blocked', requesterEmail, wantsUpdates: true }));
+                expect(res.status).toBe(201);
+                const body = (await res.json()) as { reference: string };
+                expect(body).toMatchObject({ confirmation: 'We read every request.', updates: 'CONFIRM_PENDING' });
+                expect(body.reference).toMatch(/^[0-9A-Z]{8}$/);
+            }
+            expect(await counts()).toEqual(before);
+            await unblockSender(owner(), block.id);
+            expect((await submit(publicId, await envelope({ title: 'Taken again', requesterEmail: here }))).status).toBe(201);
+            expect(await byTitle('Taken again')).toBeTruthy();
+            expect(await countRequests()).toBe(before[0]! + 1);
         });
     });
 

@@ -402,14 +402,34 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeNotifyMember: 'tests/integration/pm-intake.test.ts',
     IntakeForm: 'tests/integration/pm-intake.test.ts',
     IntakeRequest: 'tests/integration/pm-intake.test.ts',
+    IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
+    IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
+    IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',
+    // PM A16 — goals and initiatives.
+    Goal: 'tests/integration/pm-goals.test.ts',
+    Initiative: 'tests/integration/pm-goals.test.ts',
     // PM A14 — the working calendars and their holidays.
     WorkingCalendar: 'tests/integration/pm-working-calendars.test.ts',
     WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
     // PM A19c — time entries.
     TimeEntry: 'tests/integration/pm-time-entries.test.ts',
+    // PM A13a — a work item's review rounds, steps and reviewers.
+    WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
+    WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM A13b — a type's default review steps and whom each names.
+    WorkItemTypeReviewStep: 'tests/integration/pm-review-defaults.test.ts',
+    WorkItemTypeReviewStepReviewer: 'tests/integration/pm-review-defaults.test.ts',
+    // PM A12d — who a comment or a description mentions.
+    Mention: 'tests/integration/pm-mentions.test.ts',
+    // PM A12e — what each member hears about.
+    PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM A12g — recipient lists and their people.
+    RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
+    RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',
 };
 
 /**

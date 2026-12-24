@@ -1139,6 +1139,47 @@ executorRegistry.register('pm-intake-purge', async (payload) => {
     return makeResult('pm-intake-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
 });
 
+// Islestone module A12c: the PM due reminders of one workspace, in the morning (`nightlyJobTimes`).
+executorRegistry.register('pm-work-item-due', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWorkItemDue } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkItemDue({ tenantId });
+    return makeResult('pm-work-item-due', startedAt, startMs, r.items + r.reviewers, r.reminders + r.reviewReminders, 0, { tenantId, ...r });
+});
+
+// Islestone module A12e: the PM daily digest of one workspace, after the due reminders (`nightlyJobTimes`).
+executorRegistry.register('pm-notification-digest', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmNotificationDigest } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmNotificationDigest({ tenantId });
+    return makeResult('pm-notification-digest', startedAt, startMs, r.members, r.digests, 0, { tenantId, members: r.members, digests: r.digests });
+});
+
+// Islestone module A12g: enqueued nightly by module-maintenance-dispatch.
+executorRegistry.register('pm-notification-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmNotificationPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmNotificationPurge({ tenantId });
+    return makeResult('pm-notification-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
+});
+
+// Islestone module A9c: one received email, enqueued by the inbound webhook.
+executorRegistry.register('pm-intake-email-fetch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, inboundId } = payload;
+    const { runPmIntakeEmailFetch } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmIntakeEmailFetch({ tenantId, inboundId });
+    const stored = outcome === 'REQUEST_CREATED' || outcome === 'FOLLOW_UP_ADDED' ? 1 : 0;
+    return makeResult('pm-intake-email-fetch', startedAt, startMs, 1, stored, 1 - stored, { tenantId, inboundId, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
@@ -1156,6 +1197,17 @@ executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     const { runPmPageSortKeyRebalance } = await import('@/lib/modules/pm/jobs');
     const r = await runPmPageSortKeyRebalance({ tenantId });
     return makeResult('pm-page-sortkey-rebalance', startedAt, startMs, r.pages, r.pages, 0, { tenantId, groups: r.groups, pages: r.pages });
+});
+
+// Islestone module A16: the PM goals' and initiatives' purge for one workspace.
+executorRegistry.register('pm-goal-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmGoalPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmGoalPurge({ tenantId });
+    const purged = r.goals + r.initiatives;
+    return makeResult('pm-goal-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {

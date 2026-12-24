@@ -61,6 +61,8 @@ export const CreateWorkItemSchema = z
         cycleId: Id.nullish(),
         /** A milestone of the item's project (A7a). */
         milestoneId: Id.nullish(),
+        /** A live, unarchived goal (A16b); naming one also asks `pm_goals.view`. */
+        goalId: Id.nullish(),
         /** The active member the item waits on (A10a); refused into a closed state. */
         waitingOnUserId: Id.nullish(),
         /**
@@ -115,8 +117,14 @@ export const WorkItemQuerySchema = z
         cycleId: z.string().max(2000).optional(),
         /** Milestone ids and `none`, comma-joined (A7a). */
         milestoneId: z.string().max(2000).optional(),
+        /** Goal ids, comma-joined (A16b): items of the projects under those goals or their sub-goals, or naming one of them. Asks `pm_goals.view`. */
+        goalId: z.string().max(2000).optional(),
+        /** Initiative ids, comma-joined (A16b): items of their projects. Asks `pm_goals.view`. */
+        initiativeId: z.string().max(2000).optional(),
         /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
         waitingOnId: z.string().max(2000).optional(),
+        /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
+        reviewerId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),
@@ -158,6 +166,9 @@ export function splitListQuery(params: URLSearchParams): { rest: Record<string, 
     }
     return { rest, customFields };
 }
+
+/** The calendar view's window (A17): two dates, both inclusive; the usecase bounds its length. */
+export const CalendarWindowSchema = z.object({ from: DateOnly, to: DateOnly }).strict();
 
 export const PageQuerySchema = z
     .object({

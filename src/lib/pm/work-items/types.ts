@@ -1,7 +1,6 @@
 /**
  * The shapes the PM module's work-item views read from its API (Islestone
- * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor, cut to
- * what has landed: no reviews or goals yet). Client-safe on purpose: the list, the board and the
+ * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor). Client-safe on purpose: the list, the board and the
  * detail import these, and so does the server usecase that builds the view
  * configuration, so the two cannot drift. The row mirrors `toWorkItemDto`
  * (`src/app-layer/usecases/pm/work-item-shared.ts`) after JSON: dates are
@@ -10,13 +9,15 @@
  */
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
+import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { FieldSetEntry } from '@/lib/pm/work-items/field-sets';
 import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
-export type { WorkflowStateCategory, WorkItemPriority };
+export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary, WorkflowStateCategory, WorkItemPriority };
 
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
@@ -40,6 +41,8 @@ export interface WorkItemRow {
     cycleId: string | null;
     /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
     milestoneId: string | null;
+    /** The goal the item names itself (A16b), or none; absent on a row built before A16b. */
+    goalId?: string | null;
     /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
     waitingOnUserId?: string | null;
     /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
@@ -57,6 +60,8 @@ export interface WorkItemRow {
      */
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
+    /** Where the item's review stands (A13d, `reviewSummaryOf`): the list's column and the card's mark; absent on a row built before A13d. */
+    review?: ReviewSummary | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -78,6 +83,8 @@ export interface WorkItemPage {
 export interface WorkItemDetailData extends WorkItemRow {
     /** The description as an item-text document, or `null` for none. */
     description: ItemTextDocument | null;
+    /** Whom the description mentions (A12d): only they are shown as people. */
+    descriptionMentions?: string[];
     project: { id?: string; keyPrefix: string; name?: string; archivedAt?: string | null };
     state: { id: string; name: string; category: WorkflowStateCategory; archivedAt?: string | null };
     type: { id: string; name: string } | null;
@@ -85,7 +92,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
 }
 
 export interface ViewProject {
@@ -153,6 +160,9 @@ export interface WorkItemViewConfig {
     cycles: ViewCycle[];
     /** The visible projects' milestones (A7b), each project's in its order; none for a reader without `pm_projects.view`. */
     milestones: ViewMilestone[];
+    /** Live, unarchived goals and initiatives (A16c): the Goal picker and the two filters; absent or empty without `pm_goals.view`. */
+    goals?: ViewGoal[];
+    initiatives?: ViewInitiative[];
     /** Every type's built-in field rules, and the page's project's custom-field rules (A10b, `field-sets.ts`). */
     fieldSetEntries: FieldSetEntry[];
 }
@@ -174,6 +184,8 @@ export interface WorkItemAffordances {
     delete: boolean;
     /** Define the project's custom fields (`pm_projects.edit`, A5c). */
     manageCustomFields: boolean;
+    /** Name or clear an item's goal in a picker (`pm_work_items.edit` and `pm_goals.view`, A16c). */
+    nameGoals?: boolean;
     /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
     time?: { view: boolean; track: boolean };
 }
@@ -322,7 +334,7 @@ export interface SavedViewData {
     visibility: 'PERSONAL' | 'SHARED';
     projectId: string | null;
     project: { keyPrefix: string; name: string } | null;
-    layout: 'LIST' | 'BOARD' | 'TIMELINE';
+    layout: 'LIST' | 'BOARD' | 'TIMELINE' | 'CALENDAR';
     config: PmSavedViewConfig;
     createdByUserId: string;
     mine: boolean;
@@ -337,6 +349,8 @@ export interface CommentRow {
     authorUserId: string;
     /** The comment's text as an item-text document. */
     body: ItemTextDocument | null;
+    /** Whom it mentions (A12d): only they are shown as people. */
+    mentions?: string[];
     editedAt: string | null;
     createdAt: string;
     /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
@@ -418,4 +432,91 @@ export interface WorkItemSeriesData {
     occurrenceOf: { id: string; key: string; occurrenceOn: string | null } | null;
     /** Whether the viewer may set, change or stop the repeat (asked on the server). */
     viewer: { set: boolean; stop: boolean };
+}
+
+// ─── Reviews (A13) ────────────────────────────────────────────────────────
+
+export type ReviewStepStatusValue = 'PENDING' | 'OPEN' | 'COMPLETED' | 'RETURNED' | 'SKIPPED' | 'WITHDRAWN';
+
+/** One reviewer row of a step, as `GET …/pm/work-items/:id/review` returns it (A13a). */
+export interface ReviewerData {
+    userId: string;
+    outcome: ReviewOutcomeValue | null;
+    respondedAt: string | null;
+    /** Decrypted for readers of the item. */
+    responseText: string | null;
+    /** The item's version when they responded: a later version is "changed since signed off". */
+    itemVersionAt: number | null;
+    withdrawnAt: string | null;
+    withdrawnReason: string | null;
+}
+
+export interface ReviewStepData {
+    id: string;
+    position: number;
+    name: string;
+    mode: ReviewStepModeValue;
+    dueInWorkingDays: number;
+    status: ReviewStepStatusValue;
+    openedAt: string | null;
+    /** `YYYY-MM-DD`, set once when the step opens. */
+    dueOn: string | null;
+    endedAt: string | null;
+    skippedByUserId: string | null;
+    skipReason: string | null;
+    reviewers: ReviewerData[];
+    pendingUserIds: string[];
+    /** Open with nobody still asked: flagged, never completed. */
+    noReviewersLeft: boolean;
+}
+
+export interface ReviewRoundData {
+    id: string;
+    number: number;
+    status: ReviewRoundStatusValue;
+    version: number;
+    startedAt: string | null;
+    startedByUserId: string | null;
+    endedAt: string | null;
+    endedByUserId: string | null;
+    endReason: string | null;
+    steps: ReviewStepData[];
+}
+
+/** What the review section offers the viewer, decided on the server (`reviewAffordances`). */
+export interface ReviewViewerAffordances {
+    editSteps: boolean;
+    send: boolean;
+    withdraw: boolean;
+    skip: boolean;
+    respondStepId: string | null;
+}
+
+/** `GET …/pm/work-items/:id/review`, and the answer of every review write. */
+export interface WorkItemReviewData {
+    workItemId: string;
+    itemVersion: number;
+    /** Newest first; the live round, when there is one, is first. */
+    rounds: ReviewRoundData[];
+    /** While a round is open, the open step's pending reviewers. */
+    waitingOnReviewerIds: string[];
+    viewer: ReviewViewerAffordances;
+}
+
+/** One default review step of a type (A13b), and the members it names. */
+export interface TypeReviewStepData {
+    id: string;
+    position: number;
+    name: string;
+    mode: ReviewStepModeValue;
+    dueInWorkingDays: number;
+    memberIds: string[];
+}
+
+/** `GET`/`PUT …/pm/work-item-types/:typeId/review-steps` (A13b). */
+export interface TypeReviewStepsData {
+    typeId: string;
+    /** Review must finish before an item of this type moves to Done; cancelling is never held. */
+    reviewRequiredForDone: boolean;
+    steps: TypeReviewStepData[];
 }
