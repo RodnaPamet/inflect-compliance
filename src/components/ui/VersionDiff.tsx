@@ -64,25 +64,35 @@ export interface VersionDiffProps {
 // ─── Helpers ────────────────────────────────────────────────────────
 
 /**
- * Strip basic HTML tags + collapse `<br>` to newline so the diff
- * runs on plain text. We don't do a full HTML→text reflow because
- * that loses paragraph boundaries; emit one paragraph per line.
+ * A tag that ends a line: a break, a rule, and the end of a block. A heading,
+ * a list item and a quote as well as a paragraph, or a renamed heading diffs
+ * glued to the paragraph after it (#5309).
+ */
+const LINE_END_TAG = /^<\s*(?:(?:br|hr)\s*\/?|\/(?:p|h[1-6]|li|blockquote|pre)\s*)>$/i;
+
+const ENTITIES: Readonly<Record<string, string>> = {
+    nbsp: ' ',
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    '#39': "'",
+};
+
+/**
+ * The text of basic HTML, one block per line, so the diff runs on plain
+ * text. We don't do a full HTML→text reflow because that loses paragraph
+ * boundaries. The entities are decoded in one pass: a policy that writes
+ * about the markup itself holds `&amp;lt;`, which is the text `&lt;` and
+ * not `<`.
  */
 export function htmlToLines(html: string): string {
     return html
-        .replace(/<\s*br\s*\/?>/gi, '\n')
-        // Every block ends a line — a heading, a list item and a quote as
-        // well as a paragraph — or a renamed heading diffs glued to the
-        // paragraph after it (#5309). `<hr>` is a line of its own.
-        .replace(/<\/(p|h[1-6]|li|blockquote|pre)\s*>/gi, '\n')
-        .replace(/<\s*hr\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
+        .split(/(<[^>]+>)/)
+        // Every second part is a tag.
+        .map((part, i) => (i % 2 === 0 ? part : LINE_END_TAG.test(part) ? '\n' : ''))
+        .join('')
+        .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (whole, name: string) => ENTITIES[name] ?? whole)
         .trim();
 }
 
