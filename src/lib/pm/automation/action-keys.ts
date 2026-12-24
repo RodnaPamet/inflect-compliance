@@ -1,0 +1,41 @@
+/**
+ * The keys a rule's execution holds (Islestone module A35b; Islestone's
+ * `lib/automation/action-keys.ts`, sub-phase 5.1a, same licensor; its owner
+ * decision 617). They are the only keys it holds, and the ones the person who
+ * saves the rule must hold too, so a rule never does what its maker could not
+ * do by hand. Client-safe.
+ */
+import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contract/roles';
+
+import type { AutomationActionConfig, AutomationActionTypeName } from './action-config';
+
+/** A key of the module (`PmKey` of the gate, named here so this file stays client-safe). */
+export type AutomationKey = { [D in PmPermissionDomain]: readonly [D, keyof PmPermissionSet[D] & string] }[PmPermissionDomain];
+
+/** Each action's own keys. A notice asks none: who it reaches is decided by what each of them may read. */
+export const AUTOMATION_ACTION_KEYS: Readonly<Record<AutomationActionTypeName, readonly AutomationKey[]>> = {
+    NOTIFY: [],
+    SET_FIELD: [['pm_work_items', 'edit']],
+    ASSIGN: [['pm_work_items', 'assign']],
+    ADD_COMMENT: [['pm_work_items', 'comment']],
+    CREATE_WORK_ITEM: [['pm_work_items', 'create'], ['pm_projects', 'view']],
+};
+
+/** The reads every execution needs to find and test the item it acts on. */
+export const AUTOMATION_READ_KEYS: readonly AutomationKey[] = [['pm_work_items', 'view'], ['pm_projects', 'view']];
+
+/** The key a goal asks of whoever names one (its decisions 211 and 220). */
+const GOAL_KEY: AutomationKey = ['pm_goals', 'view'];
+
+/** The keys one rule's action needs: its type's, and `pm_goals.view` to set a goal. */
+export function actionKeysFor(action: AutomationActionConfig): AutomationKey[] {
+    const keys = [...AUTOMATION_ACTION_KEYS[action.actionType]];
+    if (action.actionType === 'SET_FIELD' && action.config.field === 'goal' && action.config.goalId !== null) keys.push(GOAL_KEY);
+    return keys;
+}
+
+/** The keys a rule's conditions need beyond the reads: filtering by a goal or an initiative names one. */
+export function conditionKeysFor(conditions: Readonly<Record<string, readonly string[]>> | null): AutomationKey[] {
+    const names = (key: string) => (conditions?.[key]?.length ?? 0) > 0;
+    return names('goalId') || names('initiativeId') ? [GOAL_KEY] : [];
+}

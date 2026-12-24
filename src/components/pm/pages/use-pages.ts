@@ -33,6 +33,7 @@ export const PAGE_PATHS = {
     collaborationToken: (id: string) => `/pm/pages/${encodeURIComponent(id)}/collaboration-token`,
     content: (id: string) => `/pm/pages/${encodeURIComponent(id)}/content`,
     comments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/comments`,
+    attachments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/attachments`,
     mentions: (id: string) => `/pm/pages/${encodeURIComponent(id)}/mentions`,
     watch: (id: string) => `/pm/pages/${encodeURIComponent(id)}/watch`,
     export: (id: string) => `/pm/pages/${encodeURIComponent(id)}/export?format=md`,

@@ -31,7 +31,12 @@
  * too); their time entries stay. Since A23b it also deletes their personal
  * dashboards; their shared ones stay. Since A18a it also ends their calendar
  * connections: torn down where a teardown can still run, deleted with their
- * tokens where it cannot.
+ * tokens where it cannot. Since A33b it also takes their name off the checklist
+ * sign-offs they have not given; one they gave stays.
+ *
+ * Since A35c, once the removal has committed, those who manage automation rules
+ * are told that whoever made some of them left: the rules act as the workspace's
+ * system user and go on, so somebody should look at them.
  *
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
@@ -41,16 +46,23 @@
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import type { MemberRemovalHook, RemovedMember } from '@/app-layer/usecases/member-removal-hooks';
+import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
+import { runInPmContext } from '@/lib/pm/db-context';
 
+import { tellRuleAuthorLeft } from './bells';
+import { clearSignOffsOfRemovedMemberInTx } from './checklist-record';
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
+
+/** The rules counted when whoever made them leaves (Islestone's `liveCreatedBy`). */
+const AUTHOR_RULES_READ = 50;
 
 /** Run `fn` with `PM` in the transaction's held modules, then restore them. */
 async function withPmRowsVisible<T>(db: PrismaTx, fn: () => Promise<T>): Promise<T> {
@@ -208,6 +220,11 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
             await stopTimerOfRemovedMemberInTx(db, ctx, member.userId);
             await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
             await endCalendarOfRemovedMemberInTx(db, ctx, member);
+            await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
         });
+    },
+    // A workspace that no longer holds the module reads no rule here, and tells nobody.
+    afterCommit: async (ctx, member) => {
+        await runInPmContext(ctx, async (db) => tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveNamesMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ)));
     },
 };

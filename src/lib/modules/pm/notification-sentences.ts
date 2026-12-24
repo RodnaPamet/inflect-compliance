@@ -82,10 +82,37 @@ export const PM_BELLS = sentences({
     PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: its project is archived.' },
     PM_CALENDAR_CHANGE_MILESTONE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Milestones cannot be moved from your calendar: {label}.' },
     // A file the malware check holds (A31b): to its uploader, or to the module's Owners once they left; never the file's name.
+    // On a page (A32a): "a page", never its title. These come first: an item's words would read them too.
+    PM_FILE_QUARANTINED_PAGE: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_PAGE_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    // Evidence of a checklist record's result (A32d): "a checklist record", neither its name nor the check's.
+    PM_FILE_QUARANTINED_RECORD: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_RECORD_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_UNCHECKED_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+    // An automation rule (A35c): its notice carries the words its maker wrote for it (Islestone's decision 624); the rest are to those who manage rules.
+    PM_AUTOMATION_NOTICE: { type: 'PM_AUTOMATION_NOTICE', title: 'Automation notice', body: '{words} (rule "{rule}")' },
+    PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
+    PM_AUTOMATION_RULE_HELD_PROJECT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: its project is archived or deleted.' },
+    PM_AUTOMATION_RULE_HELD_SETTING: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: something it names is gone.' },
+    PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
+    PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
+    // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.
+    PM_AUTOMATION_AUTHOR_LEFT_MORE: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} and {count} more left this workspace. The rules keep running.' },
+    PM_AUTOMATION_AUTHOR_LEFT: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} left this workspace. The rules keep running.' },
+    // A webhook put on hold (A37d): its name and its address's host, never the address's path or query, and never a payload.
+    PM_WEBHOOK_HELD_FAILURES: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: for three days its deliveries only failed. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_PROJECT: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_URL: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.' },
+    // An import that ended (A39a): counts and a closed code, never a word of the file.
+    PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
+    PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
