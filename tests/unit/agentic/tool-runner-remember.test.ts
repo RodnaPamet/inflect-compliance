@@ -13,6 +13,7 @@ jest.mock('@/app-layer/usecases/agent-memory', () => ({
     // The store's own rule for "the same fact".
     normaliseMemoryText: (text: string) =>
         (jest.requireActual('@/app-layer/usecases/agent-memory') as typeof import('@/app-layer/usecases/agent-memory')).normaliseMemoryText(text),
+    AGENT_MEMORY_MAX_TEXT: 1000,
 }));
 jest.mock('@/app-layer/usecases/agent-oversight-settings', () => ({
     readAgentOversightSettings: jest.fn(async () => ({ agentMemoryEnabled: true })),

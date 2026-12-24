@@ -11,11 +11,15 @@ const getTenantCtxMock = jest.fn();
 const sessionMock = jest.fn();
 const indexMock = jest.fn();
 const settingsMock = jest.fn();
+const targetsMock = jest.fn();
 jest.mock('next-auth', () => ({ getServerSession: (...a: unknown[]) => sessionMock(...a) }));
 jest.mock('@/auth', () => ({ authOptions: {} }));
 jest.mock('next-intl/server', () => ({ getTranslations: async () => (k: string) => k }));
 jest.mock('@/app-layer/context', () => ({ getTenantCtx: (...a: unknown[]) => getTenantCtxMock(...a) }));
-jest.mock('@/app-layer/usecases/agent-memory', () => ({ listAgentsWithMemories: (...a: unknown[]) => indexMock(...a) }));
+jest.mock('@/app-layer/usecases/agent-memory', () => ({
+    listAgentsWithMemories: (...a: unknown[]) => indexMock(...a),
+    listStartingFactsTargets: (...a: unknown[]) => targetsMock(...a),
+}));
 jest.mock('@/app-layer/usecases/agent-oversight-settings', () => ({
     oversightReadsFor: async () => ({ decisions: true, receipts: true, quarantine: true }),
     readAgentOversightSettings: (...a: unknown[]) => settingsMock(...a),
@@ -37,12 +41,15 @@ function signedInAs(membershipRole: string, keys: { view: boolean; manage: boole
     });
 }
 
+const TARGET = { agentId: 'ag-1', name: 'Helper', status: 'ACTIVE', profileVersion: 1, categories: ['FACT'], retentionDays: 90 };
+
 const page = () => AgentMemoryPage({ params: Promise.resolve({ tenantSlug: 'acme' }) });
 
 beforeEach(() => {
     jest.clearAllMocks();
     indexMock.mockResolvedValue({ agents: [], truncated: false });
     settingsMock.mockResolvedValue({ agentMemoryEnabled: false });
+    targetsMock.mockResolvedValue({ targets: [TARGET], truncated: true });
 });
 
 it.each(['EDITOR', 'READER', 'AUDITOR'])('both keys on an %s membership: refused, and nothing is read', async (role) => {
@@ -55,12 +62,19 @@ it.each(['OWNER', 'ADMIN', 'AI_ADMIN'])('both keys on an %s membership: opens, w
     signedInAs(role, { view: true, manage: true });
     const el = await page();
     expect(el.type).toBe(MemoryClient);
-    expect(el.props).toMatchObject({ canManage: true });
+    expect(el.props).toMatchObject({
+        canManage: true,
+        canAdd: true,
+        startingFactsTargets: [TARGET],
+        startingFactsTruncated: true,
+    });
 });
 
-it('the read key alone offers no delete, and no key opens nothing', async () => {
+it('the read key alone offers no delete and no starting facts, and no key opens nothing', async () => {
     signedInAs('ADMIN', { view: true, manage: false });
-    expect((await page()).props).toMatchObject({ canManage: false });
+    expect((await page()).props).toMatchObject({ canManage: false, canAdd: false });
+    // The read asks for the manage key, so it would refuse this viewer the whole page.
+    expect(targetsMock).not.toHaveBeenCalled();
     signedInAs('ADMIN', { view: false, manage: false });
     expect((await page()).type).not.toBe(MemoryClient);
 });

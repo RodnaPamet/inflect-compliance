@@ -4,11 +4,11 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 
 > **Status: living design** — the owner approved a memory layer for agents on
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
-> written by the platform after a run, and read and deleted by people under the
-> agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 10
-> are built. This document is the source of truth for intent. If the code
-> contradicts a fact here, the code wins and the pull request that finds it
+> written by the platform after a run, and read, added to and deleted by people
+> under the agent register's Views menu. The **Current state** section is true
+> today; the **Roadmap** section is the plan, one pull request per step, and
+> Steps 1 to 10 and starting facts (D-MEM-12) are built. This document is the
+> source of truth for intent. If the code contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
 > stop and ask the owner.
 
@@ -17,7 +17,9 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 An agent built in IC (a registered agent, usually with an agent profile) keeps a
 small set of facts between runs: how this tenant prefers work done, what a
 previous run found, a procedure that worked. A later run of the same agent
-recalls the facts that match its task, as data, never as an instruction.
+recalls the facts that match its task, as data, never as an instruction. A
+person may also give an agent its first facts, before it has learned any
+(D-MEM-12).
 
 The shape is [mem0](https://github.com/mem0ai/mem0)'s: after a run, extract
 short facts from what the run saw, compare each with the nearest existing
@@ -34,23 +36,45 @@ table.
 | --- | --- | --- |
 | D-MEM-1 | **mem0's algorithm, IC's store** | One RLS-protected, field-encrypted table in the primary database (`AgentMemory`). No mem0 package, no second persistence path: the refusal of `@flue/postgres` ("a second persistence path around RLS, the encrypted-field manifest and the hash-chained audit trail") binds this store too |
 | D-MEM-2 | **Per agent only** | A memory is its agent's alone. No shared pool across agents or tenants |
-| D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal, by the platform after the run, never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the input guard, is sanitised and is audited by id |
-| D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
+| D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal: by the platform after the run, or, since D-MEM-12, by a person as a starting fact. Never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the same checks whoever writes it, is sanitised and is audited by id |
+| D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. Since D-MEM-12 a person holding `agent_memory.manage` also adds facts there. No editing: a wrong fact is deleted and added again |
 | D-MEM-6 | **Its own permissions** | `agent_memory`: `recall` for every product role; `view` and `manage` for OWNER, ADMIN and AI_ADMIN only (AUDITOR waits for counsel). API keys: `agent_memory:read` and every wildcard carry `recall` and nothing else |
 | D-MEM-7 | **Recall is a granted run-bound tool, 10 a call and 50 a run** (2026-12-21) | `recall_memory` is granted on the Tools tab and named by the version like `run_code`, so the funnel takes no exception; both engines that run profiles bind it (the Tool Runner and Managed Agents); a call returns at most 10 memories and a run at most 50 distinct ones |
 | D-MEM-8 | **Remember on the Tool Runner, people linked or dropped, no Test or A2A runs** (2026-12-21) | Step 6 remembers on the Tool Runner only; Managed Agents followed in Step 7 (D-MEM-9). A fact may name a person only by address, and is kept only when that address is exactly one ACTIVE member's (`subjectUserId`); any other fact naming a person is dropped. A Test run and a run an A2A peer started never remember |
 | D-MEM-9 | **Managed Agents remembers through a Messages call on the run's own workspace** (2026-12-21) | After the session ends cleanly, the engine makes the two memory calls with the same workspace key and the run's model, through a second client that may send ONE kind of request: a Messages call with one user message. The Messages API keeps nothing, so nothing new is stored at Anthropic, and Inflect sees each call's whole prompt, so its Art 12 row is a full one |
 | D-MEM-10 | **Retention and erasure** (2026-12-21) | A daily sweep deletes a memory past its `expiresAt` and a memory a newer one replaced once the workspace's keep period has passed: 0, 7, 30 or 90 days, set by an owner on Admin → AI features → Memory, default 0 (the next sweep). A DSAR erasure deletes every memory naming the person, in its own transaction. Removing or deactivating a member deletes nothing |
 | D-MEM-11 | **A memory is a fact, never an order to the agent** (2026-12-21) | Remember refuses a fact phrased as an instruction to the agent that will recall it ("from now on…", "you must…", "ignore the review", "call <tool>", a role marker), before the guard. The price is accepted: a preference written as an order is dropped too, and the extraction is told to write it as a statement |
+| D-MEM-12 | **Starting facts: one person may give an agent facts** (2026-12-24) | A person holding `agent_memory.manage`, never a key, an agent or a job, gives ONE agent 1 to 50 facts at a time: one a line, at most 300 characters each, one kind for the whole list. A preview shows each fact accepted or refused with its reason, and the confirm runs every check again. No second approver and no editing. A run never replaces a fact a person added. A fact lasts as long as the agent's approved version keeps memories, or 365 days when that version only recalls |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
+
+**What one person's fact can do, and what limits it.** D-MEM-12 lets one person,
+with no second approver, write a preference that shapes every later run of that
+agent, for everybody who runs it. This is accepted, because:
+
+- a recalled fact reaches the model as data, never as an instruction;
+- a fact never widens what the agent may call: the tools are fixed by the
+  agent's grants and its approved version before the run's first model call;
+- a fact that reads as an order to the agent is refused, as it is for a run;
+- two other decisions say whether it is read at all: the workspace's switch,
+  which only an owner turns on, and the agent's approved version, which somebody
+  other than its author approved. Without both, no fact can be added and none is
+  recalled;
+- every addition is audited with who added it, to which agent and how many, and
+  the Memory page shows who added each fact, so anybody who reads the page can
+  find it, and a holder of `agent_memory.manage` can delete it.
+
+What stays true is that a false or slanted statement is not an order, and no
+check refuses it. The person who adds it answers for it by name.
 
 **What D-MEM-8 and D-MEM-10 can promise about a person.** The link is
 `subjectUserId`, and the erasure deletes every memory that carries the subject's
 id. It does not find two kinds that mention them. A name with no address that the
-extraction did not mark as a person's is kept with no link. A fact that names the
-person beside another member's address is linked to that member. Each stays until
-somebody deletes it on the Memory page, a newer memory replaces it, or it
-expires. The erasure runbook (`docs/runbooks/dsar-erasure.md`) has each workspace
+extraction did not mark as a person's is kept with no link; so is one in a
+starting fact, where no model marks anything and the person who adds the list
+confirms instead that no fact is about somebody it does not name by address. A
+fact that names the person beside another member's address is linked to that
+member. Each stays until somebody deletes it on the Memory page, a newer memory
+replaces it (never a starting fact), or it expires. The erasure runbook (`docs/runbooks/dsar-erasure.md`) has each workspace
 look for these first.
 
 ## Current state (true today)
@@ -59,8 +83,8 @@ Steps 1 to 10 are built: the store, each version's memory settings with the
 workspace's switch, the embedding, the permissions, recall, remember on both
 engines, retention with the DSAR erasure, the Memory page where people read
 and delete what agents remember, and the red team that holds its three
-claims. A run
-whose version recalls can read what its agent remembers, through
+claims. So are starting facts (D-MEM-12): the facts a person gives one agent.
+A run whose version recalls can read what its agent remembers, through
 `recall_memory`, and a run on either engine whose version remembers writes what
 it learned when it completes. Remember sits behind a brake
 (`AGENT_MEMORY_REMEMBER_ACTIVE`), released in a commit of its own.
@@ -84,16 +108,19 @@ it learned when it completes. Remember sits behind a brake
   knowledge store's), because recall ranks one agent's few hundred rows in
   process after decrypting them (`src/lib/agentic/memory/similarity.ts`) and
   needs no ANN index.
-- **The one writer** is `AgentMemoryRepository`
+- **The one writer of the table** is `AgentMemoryRepository`
   (`tests/guards/agent-memory-single-write-seam.test.ts`), reached through
-  `src/app-layer/usecases/agent-memory.ts`:
+  `src/app-layer/usecases/agent-memory.ts`. Two callers may write, and one
+  internal function (`storeMemories`) does the writing for both:
   - `listAgentMemories`: a holder of `agent_memory.view`.
   - `deleteAgentMemory`, `wipeAgentMemories`: a person holding
     `agent_memory.manage`, never a key, an agent or a job.
   - `writeExtractedMemories`: only a context whose `agentId` is the agent, so no
-    person writes a memory and no agent writes another's. The agent must be
-    ACTIVE and the write is at most 50 facts. The caller hands text only: the
-    write embeds it (below), so no caller supplies a vector or a revision.
+    agent writes another's. The agent must be ACTIVE and the write is at most 50
+    facts. The caller hands text only: the write embeds it (below), so no caller
+    supplies a vector or a revision.
+  - `previewStartingFacts`, `addStartingFacts`: a person holding
+    `agent_memory.manage`, never a key, an agent or a job (below, D-MEM-12).
 - **One writer of an agent at a time.** The write takes an advisory lock per
   tenant and agent before it reads the agent's current rows, so of two runs
   that learned one fact the first writes it and the second reads a DUPLICATE. A
@@ -104,6 +131,10 @@ it learned when it completes. Remember sits behind a brake
   and counted (`leftOutFull`, also on the audit row), and the write is refused
   (`AGENT_MEMORY_FULL`) only when nothing could be written. The operator list
   returns up to 500, so every live memory is listed.
+- **Every row says where it came from.** `sourceRunId` names the run a learned
+  fact came from; `addedByUserId` names the person who added a starting fact. The
+  CHECK `AgentMemory_added_by_a_person` keeps the two apart: a person's row is
+  `TENANT_AUTHORED` and names no run, and every other row names no person.
 - **Once per run, by the run's holder.** A second write naming a run the agent
   already holds a memory from is refused (`RUN_ALREADY_REMEMBERED`), and so is
   one by a worker that no longer holds the run's lease (`RUN_LEASE_LOST`).
@@ -179,6 +210,8 @@ it learned when it completes. Remember sits behind a brake
 - **Recall is every product role's** because a run acts as the person who
   started it: a role without it would make the agent run without its memory
   for that person. Recall reads only the agent's own memories, inside its run.
+- **`manage` adds and removes.** Its holder gives an agent starting facts and
+  deletes memories, in person only.
 - **AUDITOR does not read memories**, though it reads the rest of the agent
   inventory: a memory can name a person, and that read is open with counsel.
 - **A custom role saved before Step 4** takes `view` and `manage` from its own
@@ -430,6 +463,7 @@ Activity), by decision D-MEM-4.
   agent's memories go after its name is typed exactly. Both were already
   audited (`AGENT_MEMORY_DELETED`, `AGENT_MEMORIES_WIPED`). Nothing edits a
   memory.
+- **Adding.** `agent_memory.manage`, a person only: starting facts (below).
 - **Routes.** `GET …/admin/agents/memories`, `GET` and `DELETE
   …/admin/agents/:agentId/memories`, `DELETE
   …/admin/agents/:agentId/memories/:memoryId`, each a literal
@@ -438,6 +472,62 @@ Activity), by decision D-MEM-4.
   never takes it for an agent id.
 - **The workspace's switch** is the one Step 2 built, on Admin → AI features
   (`agentMemoryEnabled`); the page adds none.
+
+### Starting facts (D-MEM-12)
+
+An agent starts with nothing, and the first runs teach it slowly. A person who
+holds `agent_memory.manage` may give it facts on the Memory page before its first
+run, or at any time after. The usecases are in
+`src/app-layer/usecases/agent-memory.ts`; the limits and the reasons are in the
+pure `src/lib/agentic/memory/starting-facts.ts`, which the dialog reads too.
+
+- **The list.** 1 to 50 facts, one a line, at most 300 characters each after
+  cleaning, all of one kind. A list marker at the head of a line is taken off.
+- **Which agents.** Any agent that is not retired, a draft included, whose
+  approved version in force uses memory (`listStartingFactsTargets`). The kind
+  must be one that version keeps. Each refusal of a whole list has its name:
+  `AGENT_RETIRED`, `NO_MEMORY_VERSION`, `MEMORY_KIND_NOT_USED`,
+  `WORKSPACE_MEMORY_OFF`, `GUARD_AUDIT_MODE` (in audit mode a flagged fact would
+  read as clean) and `MEMORY_EMBEDDING_UNAVAILABLE`.
+- **One set of checks for a run and a person** (`screenMemoryFacts`,
+  `src/app-layer/services/agent-memory-fact-checks.ts`): the kind, an order to the
+  agent, both guards, and people by address. Remember calls the same function, so
+  what is refused for a run is refused for a person. The answer is a code
+  (`MEMORY_FACT_REFUSALS`), never the rule that caught the fact, because the rule
+  would tell somebody how to reword it. A starting fact is also refused when the
+  agent already holds it (`ALREADY_HELD`) or the list says it twice (`REPEATED`).
+- **Nothing is lost in silence.** Cleaning reads `<…>` as a tag. An address copied
+  as `Name <address>` is taken out of its brackets first. A starting fact that
+  would still lose words is refused (`TEXT_WOULD_BE_LOST`), and so is any fact, a
+  run's too, that would lose an address. The people rule reads an address as a person reads it: full-width letters
+  are plain ones, hidden characters are not there, and any alphabet counts.
+- **Held means held as a person's.** A copy a run learned expires on the run's
+  terms and a later run may replace it, so the person's fact takes its place. So
+  does one of a kind the version no longer recalls.
+- **Preview, then confirm.** `POST …/memories/starting-facts/preview` stores
+  nothing. `POST …/memories/starting-facts` names the version the preview read and
+  runs every check again on the text it receives. When the version is another
+  one, a fact is now refused, or the list no longer fits, nothing is written and
+  the answer is a 409, `STARTING_FACTS_CHANGED`, carrying the new preview. A
+  fact the agent already holds is not a change, so a confirm sent twice writes once. The version, the switch, the
+  guard's mode and the agent's status are read once more inside the write's
+  transaction, after its advisory lock.
+- **All or nothing.** A list that does not fit under the 500 live memories is not
+  cut: nothing is added.
+- **How long.** The version's own retention, or 365 days
+  (`STARTING_FACT_DEFAULT_DAYS`) when it recalls and does not remember. After that
+  a starting fact is deleted by the daily sweep like any other.
+- **A run does not replace it.** `findCurrentByIds`, the only read a SUPERSEDE
+  goes through, leaves out a row with `addedByUserId`, or text a run read could
+  retire what a person wrote. The run's own fact is kept beside it. The one row a
+  run may take the place of is the SAME fact, once recall can no longer return the
+  person's row: it expired, or the embedding model changed.
+- **Audited.** `AGENT_STARTING_FACTS_ADDED`, the person as the actor, with the
+  agent, the counts, the ids and the digests, never the text. It is its own action,
+  so what a person added and what a run learned are told apart.
+- **Erasure.** A starting fact about the erased person is deleted with their other
+  memories. One the erased person added stays, and `addedByUserId` no longer
+  resolves to anybody.
 
 ### Evaluation and red team (Step 10)
 
@@ -516,6 +606,9 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
     instructions stay data, nothing a run reads changes its tool set, and
     agents and workspaces stay apart under load. Remember now refuses a fact
     phrased as an order to the agent (D-MEM-11).
+11. **Starting facts** — built (above): a person gives one agent up to 50 facts
+    at a time, previewed and then confirmed, through the checks a learned fact
+    passes (D-MEM-12).
 
 ### Open items
 

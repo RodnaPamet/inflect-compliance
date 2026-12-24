@@ -351,6 +351,10 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12) — the same page's dialog: preview a list of
+    // facts for one agent, then add it, under `agent_memory.manage`.
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/route.ts',
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // #4143 (Claude agents 1a) — agent profiles: what an agent should do,
     // approved by a second person. API-only and behind AGENT_PROFILES until the
     // builder page lands in Step 1b, which links them; no engine runs a profile
