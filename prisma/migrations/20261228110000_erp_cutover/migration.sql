@@ -317,6 +317,9 @@ CREATE TABLE "ErpLostEffect" (
     "evidenceReference" TEXT,
     "settledByUserId" TEXT,
     "settledAt" TIMESTAMP(3),
+    "recordedTargetId" TEXT,
+    "recordedByUserId" TEXT,
+    "recordedAt" TIMESTAMP(3),
     "version" INTEGER NOT NULL DEFAULT 1,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -523,7 +526,10 @@ ALTER TABLE "ErpLostEffect" ADD CONSTRAINT "ErpLostEffect_shape" CHECK (
     AND (("effectState" = 'SETTLED') = ("settledCode" IS NOT NULL AND "settledByUserId" IS NOT NULL AND "settledAt" IS NOT NULL))
     AND ("settledCode" IS NULL OR "settledCode" IN ('RECORDED_AGAIN', 'CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'))
     AND ("settledCode" IS DISTINCT FROM 'RECORDED_AGAIN' OR "settledTargetId" IS NOT NULL)
-    AND ("settledCode" IS NULL OR "settledCode" = 'RECORDED_AGAIN' OR "evidenceReference" IS NOT NULL));
+    AND ("settledCode" IS NULL OR "settledCode" = 'RECORDED_AGAIN' OR "evidenceReference" IS NOT NULL)
+    AND ("settledCode" IS DISTINCT FROM 'RECORDED_AGAIN' OR "effectKind" <> 'PAYMENT_BATCH')
+    AND (("recordedTargetId" IS NULL) = ("recordedByUserId" IS NULL)) AND (("recordedTargetId" IS NULL) = ("recordedAt" IS NULL))
+    AND ("recordedTargetId" IS NULL OR ("settledCode" IS NOT DISTINCT FROM 'SETTLED_OUTSIDE' AND "effectKind" IN ('FILING', 'DECLARATION', 'REGISTER_RECORD'))));
 
 -- A Bulgarian number has ten digits and an integer holds nine. A double holds
 -- every whole number up to 9,999,999,999 exactly, and stays a plain number in
@@ -607,7 +613,7 @@ CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpCutoverDrill" FO
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpCutover" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('cutoverStatus', 'PLANNED', 'PLANNED>FROZEN,PLANNED>ABANDONED,FROZEN>PLANNED,FROZEN>ACTIVE,FROZEN>ABANDONED,ACTIVE>CLOSED,ACTIVE>RETURNED', 'tenantId,bookId,cutoverNo,cutoverDay,formerSystemLabel,withCrm,createKey,createFingerprint,createdByUserId,createdAt', '');
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpCutoverDomain" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('domainState', 'PLANNED', 'PLANNED>FROZEN,PLANNED>ABANDONED,FROZEN>PLANNED,FROZEN>NATIVE,FROZEN>ABANDONED,NATIVE>RETURNED', 'tenantId,cutoverId,bookId,domain,createdAt', 'nativeFrom,nativeByUserId,nativeAt');
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpCutoverItem" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('itemStatus', 'OPEN', 'OPEN>DONE,OPEN>NOT_NEEDED,DONE>OPEN,NOT_NEEDED>OPEN', 'tenantId,cutoverId,bookId,itemCode,itemSubject,createdAt', 'taskId');
-CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpLostEffect" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('effectState', 'OPEN', 'OPEN>SETTLED', 'tenantId,holdId,bookId,effectKind,effectReference,sourceReference,documentNumber,happenedOn,createdAt', '');
+CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpLostEffect" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('effectState', 'OPEN', 'OPEN>SETTLED', 'tenantId,holdId,bookId,effectKind,effectReference,sourceReference,documentNumber,happenedOn,createdAt', 'settledCode,settledTargetId,evidenceReference,settledByUserId,settledAt,recordedTargetId,recordedByUserId,recordedAt');
 
 -- One person deciding alone stays marked, and only where the owner allows it.
 CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpMigrationPack" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
@@ -673,6 +679,11 @@ BEGIN
          WHERE "tenantId" = NEW."tenantId" AND "cutoverId" = NEW."cutoverId" AND "capacity" IN ('OWNER', 'CONTROLLER')
            AND "signedHash" = c."freezeHash") < 2 THEN
         RAISE EXCEPTION 'ERP_CUTOVER_NOT_SIGNED: the owner and the controller sign first';
+    END IF;
+    IF (SELECT count(DISTINCT "signedByUserId") FROM "ErpCutoverSignature"
+         WHERE "tenantId" = NEW."tenantId" AND "cutoverId" = NEW."cutoverId" AND "capacity" IN ('OWNER', 'CONTROLLER')
+           AND "signedHash" = c."freezeHash") < 2 AND NOT erp_close_one_person_allowed(NEW."tenantId", NEW."bookId") THEN
+        RAISE EXCEPTION 'ERP_CUTOVER_TWO_PEOPLE: the owner and the controller are two people';
     END IF;
     RETURN NEW;
 END;

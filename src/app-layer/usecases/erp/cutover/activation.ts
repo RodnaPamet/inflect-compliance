@@ -17,6 +17,7 @@ import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
 import { ERP_AREA_RETURN_CODES, ERP_SERVICE_AREA, movedSections, sectionsToCompare, type ErpAreaReturnCode, type ErpFigures } from '@/lib/erp/cutover/plan';
 import { assertErpPerson } from '../policy';
 import { addErpIssuerRouteInTx } from '../routing';
+import { oneClosePersonAllowedInTx } from '../close/approver';
 import { oneOf } from '../tax-support';
 import { dayOfBook, isErpRehearsalInTx, lockErpEffectsAloneInTx } from './authority';
 import { cutoverHead, finishedRefusal } from './cutovers';
@@ -62,8 +63,13 @@ export async function activationRefusalInTx(
     const cutoverDay = dateAsDay(cutover.cutoverDay);
     const today = dayOfBook(book.timeZone, now);
     if (today < cutoverDay) return new ConflictError('The cutover day has not come yet.', { reason: 'ERP_CUTOVER_DAY_NOT_COME', cutoverDay });
-    const missing = missingCapacities(cutover, await readSignaturesInTx(db, ctx.tenantId, cutover));
+    const signatures = await readSignaturesInTx(db, ctx.tenantId, cutover);
+    const missing = missingCapacities(cutover, signatures);
     if (missing.length > 0) return new ConflictError('Somebody has not signed the frozen records yet.', { reason: 'ERP_CUTOVER_NOT_SIGNED', missing });
+    const signedBy = (capacity: string) => signatures.find((s) => s.capacity === capacity)?.signedByUserId;
+    if (signedBy('OWNER') === signedBy('CONTROLLER') && !(await oneClosePersonAllowedInTx(db, ctx, book.id))) {
+        return new ConflictError('The owner and the controller are two people.', { reason: 'ERP_CUTOVER_TWO_PEOPLE', capacity: 'CONTROLLER' });
+    }
     const name = area.domain as ErpArea;
     const lapsed = (await readCutoverItemsInTx(db, ctx.tenantId, cutover.id))
         .filter((i) => i.itemCode === 'SERVICE_SIGN_OFF' && ERP_SERVICE_AREA[i.itemSubject as keyof typeof ERP_SERVICE_AREA] === name && i.validUntil !== null && dateAsDay(i.validUntil) < today)
@@ -71,7 +77,7 @@ export async function activationRefusalInTx(
     if (lapsed.length > 0) return new ConflictError('The proof that a tax service works has run out.', { reason: 'ERP_CUTOVER_SIGN_OFF_EXPIRED', services: lapsed });
     const first = cutover.cutoverStatus === 'FROZEN';
     const running = first ? await db.erpCutoverDomain.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id, domainState: 'NATIVE' }, select: { id: true } }) : null;
-    const moved = movedSections(freeze.figures, await readFigures(), sectionsToCompare(name, first && !running));
+    const moved = movedSections(freeze.figures, await readFigures(), sectionsToCompare(name, first && !running, areasOf(cutover)));
     if (moved.length > 0) {
         return first
             ? new ConflictError('The figures moved since they were frozen. Take the freeze back, then freeze and sign again.', { reason: 'ERP_CUTOVER_FIGURES_MOVED', sections: moved })
@@ -147,6 +153,8 @@ export async function returnErpArea(ctx: RequestContext, cutoverId: string, inpu
         const { cutover, book } = await lockCutoverInTx(db, ctx, cutoverId);
         const area = areaOf(cutover, name);
         if (area.domainState === 'RETURNED') return { cutover: cutoverHead(cutover), replayed: true };
+        // While a restore holds ERP, what it did here may be missing from the records read below.
+        await assertModuleDispatchOpen(db, ctx.tenantId, 'ERP');
         // An act under way finishes first and is seen below. Acts take this lock last, so waiting for it with the book's held is safe.
         await lockErpEffectsAloneInTx(db, book.id);
         const refused = await returnRefusalInTx(db, ctx, book, cutover, area);

@@ -35,7 +35,7 @@ export const DeclarationBookQuery = z.object({ bookId: id }).strict();
 export const AttemptPrepareBody = z.object({ authorityId: id, ownerUserId: id, commandId }).strict();
 export const CertificateAttemptBody = z.object({ mandateId: id, commandId }).strict();
 export const AttemptHandOffBody = z
-    .object({ attempts: z.array(z.object({ attemptId: id, expectedVersion: version, signedSha256: hash.optional() }).strict()).min(1).max(2), commandId })
+    .object({ attempts: z.array(z.object({ attemptId: id, expectedVersion: version, signedSha256: hash.optional(), recordsLostEffectId: id.optional() }).strict()).min(1).max(2), commandId })
     .strict();
 /** One step a person reports, told apart by `step`. */
 export const AttemptStepBody = z.discriminatedUnion('step', [

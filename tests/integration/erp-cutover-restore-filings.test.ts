@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { mockedBrakes as mockDeclarationBrakes } from '../helpers/erp-declaration-brakes';
 import { filingWorld } from '../helpers/erp-filing-fixture';
-import { openFilingShop, sha, type FilingShop, type Tried } from '../helpers/erp-filing-review';
+import { openFilingShop, sha, type FilingShop } from '../helpers/erp-filing-review';
 import { filingDesk } from '../helpers/erp-filing-stand-in';
 import { asDate, todayPlus } from '../helpers/erp-hr-fixtures';
 import { egnOf } from '../helpers/erp-hr-routes';
@@ -23,6 +23,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { listErpLostEffects, settleErpLostEffect } from '@/app-layer/usecases/erp/cutover/lost-effects';
 import { recordErpFilingNotSent, recordErpFilingReceipt } from '@/app-layer/usecases/erp/filing/attempt-outcomes';
 import { handOffErpFilingAttempt, prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
+import { handOffAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
 import { recordEmploymentEventInTx } from '@/app-layer/usecases/erp/hr/events';
 import { lockEmploymentInTx } from '@/app-layer/usecases/erp/hr/records';
 import { approveSubmission, prepareSubmission, stepSubmission } from '@/app-layer/usecases/erp/hr/submissions';
@@ -77,9 +78,13 @@ describe('filings', () => {
         // The third was handed off after the restore point: here it still says it is ready to go.
         const placed = await placeErpRestoreHold({
             tenantSlug: w.T1, restoredFromAt: new Date(),
-            manifest: { contract: CONTRACT, books: await booksOf(w.T1), effects: filings.map((a) => ({ kind: 'FILING', bookId: a.bookId, reference: a.id, sourceReference: a.filingId, day: todayPlus(0) })) },
+            manifest: { contract: CONTRACT, books: await booksOf(w.T1), effects: [
+                ...filings.map((a) => ({ kind: 'FILING', bookId: a.bookId, reference: a.id, sourceReference: a.filingId, day: todayPlus(0) })),
+                // A second attempt at the first one's filing, made after the restore point.
+                ...filings.filter((a) => a.id === sent.attempt.id).map((a) => ({ kind: 'FILING', bookId: a.bookId, reference: 'attempt-lost', sourceReference: a.filingId, day: todayPlus(0) })),
+            ] },
         });
-        expect(placed).toMatchObject({ lostEffects: { FILING: 1 }, madeUncertain: { filings: 2, declarations: 0, registerRecords: 0, payments: 0 } });
+        expect(placed).toMatchObject({ lostEffects: { FILING: 2 }, madeUncertain: { filings: 2, declarations: 0, registerRecords: 0, payments: 0 } });
         const attemptOf = (id: string) => prisma.erpFilingAttempt.findUniqueOrThrow({ where: { id } });
         const held = await attemptOf(sent.attempt.id);
         expect(held.attemptStatus).toBe('UNKNOWN');
@@ -93,23 +98,30 @@ describe('filings', () => {
         const other = await attemptOf(unsent.attempt.id);
         await recordErpFilingNotSent(owner, other.id, { expectedVersion: other.version, code: 'NOT_IN_PORTAL', evidenceSha256: sha('list'), commandId: cmd() });
         expect(await codesOf(owner, 'FILINGS')).toEqual(['LOST_EFFECT_OPEN']);
-        const [line] = (await listErpLostEffects(owner, { state: 'OPEN' })).items;
-        expect(line).toMatchObject({ kind: 'FILING', reference: forgotten.attempt.id });
+        const lost = (await listErpLostEffects(owner, { state: 'OPEN' })).items;
+        const line = lost.find((e) => e.reference === forgotten.attempt.id)!;
+        const second = lost.find((e) => e.reference === 'attempt-lost')!;
+        // Not handed off here yet, and an older attempt about the same filing is not the lost one made again.
         expect(await reasonOf(settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: forgotten.attempt.id }))).toBe('ERP_LOST_EFFECT_TARGET');
+        expect(await reasonOf(settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: sent.attempt.id }))).toBe('ERP_LOST_EFFECT_TARGET');
+        await settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'PORTAL-LIST-1' });
         expect(await reasonOf(settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE' }))).toBe('ERP_FIELD_INVALID');
 
-        // It is recorded again as it was: handed off, and received under its own number.
-        const gone = await handOffErpFilingAttempt(owner, forgotten.attempt.id, { expectedVersion: forgotten.attempt.version, commandId: cmd() }).catch((err: unknown) => err as { details?: { reason?: string } });
-        if ('details' in gone) {
-            // While ERP is held nothing is handed off, so the portal's receipt settles the line instead.
-            expect(gone.details?.reason).toBe('MODULE_DISPATCH_HELD');
-            await settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE', evidenceReference: 'PORTAL-LIST-1' });
-        } else {
-            await settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: forgotten.attempt.id });
-            const now = await attemptOf(forgotten.attempt.id);
-            await recordErpFilingReceipt(owner, now.id, { expectedVersion: now.version, incomingNumber: '1600-3', receivedAt: new Date().toISOString(), acquisition: 'PORTAL', commandId: cmd() });
-        }
+        // While ERP is held nothing is handed off, so the portal's receipt settles the line.
+        const { id, version: expectedVersion } = forgotten.attempt;
+        const handOff = (more: { recordsLostEffectId?: string } = {}) => handOffErpFilingAttempt(owner, id, { expectedVersion, commandId: cmd(), ...more });
+        expect(await reasonOf(handOff())).toBe('MODULE_DISPATCH_HELD');
+        await settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE', evidenceReference: 'PORTAL-LIST-1' });
         await release(owner);
+
+        // Released, it is still the filing the portal has: not handed off again, only recorded, and by name.
+        expect(await reasonOf(handOff())).toBe('ERP_HAND_OFF_SETTLED_OUTSIDE');
+        expect(await reasonOf(handOff({ recordsLostEffectId: second.id }))).toBe('ERP_HAND_OFF_LOST_EFFECT');
+        expect(await handOff({ recordsLostEffectId: line.id })).toMatchObject({ id, replayed: false });
+        expect(await prisma.erpLostEffect.findUniqueOrThrow({ where: { id: line.id } })).toMatchObject({ settledCode: 'SETTLED_OUTSIDE', recordedTargetId: id, recordedByUserId: owner.userId });
+        expect(await prisma.auditLog.count({ where: { tenantId: w.T1, action: 'ERP_LOST_EFFECT_RECORDED_HERE', entityId: line.id } })).toBe(1);
+        const now = await attemptOf(id);
+        await recordErpFilingReceipt(owner, now.id, { expectedVersion: now.version, incomingNumber: '1600-3', receivedAt: new Date().toISOString(), acquisition: 'PORTAL', commandId: cmd() });
     });
 });
 
@@ -123,17 +135,17 @@ describe('payroll', () => {
     });
 
     /** A hire signed today, with everything its record is made of. */
-    async function hired(by: RequestContext): Promise<string> {
+    async function hired(by: RequestContext, nth: number): Promise<string> {
         const [tenantId, createdByUserId, today] = [s.w.tenantId, by.userId as string, todayPlus(0)];
-        const employeeId = await s.w.shop.ws.addEmployee('Synthetic Newcomer');
-        const personalIdentifier = egnOf(77);
+        const employeeId = await s.w.shop.ws.addEmployee(`Synthetic Newcomer ${nth}`);
+        const personalIdentifier = egnOf(76 + nth);
         await prisma.erpEmployeeStatutoryRecord.create({
             data: {
                 tenantId, employeeId, statutoryName: 'Синтетична Персона', identifierKind: 'EGN', personalIdentifier,
                 personalIdentifierHash: hashForLookup(`${tenantId}:${personalIdentifier}`), createdByUserId, updatedByUserId: createdByUserId,
             },
         });
-        const employmentNumber = 'E-9001';
+        const employmentNumber = `E-900${nth}`;
         const e = await prisma.erpEmployment.create({
             data: { tenantId, bookId: s.w.bookId, employeeId, employmentNumber, scheduledStartOn: asDate(todayPlus(10)), timeZone: 'Europe/Sofia', createdByUserId },
         });
@@ -160,37 +172,60 @@ describe('payroll', () => {
         expect(handed).toHaveLength(2);
 
         const authorityId = await s.w.shop.ws.addAuthority();
-        const eventId = await hired(clerk);
-        const [drafted] = (await prepareSubmission(clerk, eventId)).submissions;
-        const checked = (await stepSubmission(clerk, drafted.id, { step: 'VALIDATE', expectedVersion: drafted.version })).submissions[0];
-        const signed = (await approveSubmission(approver, drafted.id, { expectedVersion: checked.version })).submissions[0];
-        await stepSubmission(clerk, drafted.id, { step: 'HAND_OFF', authorityId, expectedVersion: signed.version });
+        const signedRecord = async (nth: number) => {
+            const eventId = await hired(clerk, nth);
+            const [made] = (await prepareSubmission(clerk, eventId)).submissions;
+            const checked = (await stepSubmission(clerk, made.id, { step: 'VALIDATE', expectedVersion: made.version })).submissions[0];
+            return { eventId, record: (await approveSubmission(approver, made.id, { expectedVersion: checked.version })).submissions[0] };
+        };
+        const { eventId, record: drafted } = await signedRecord(1);
+        await stepSubmission(clerk, drafted.id, { step: 'HAND_OFF', authorityId, expectedVersion: drafted.version });
+        // Handed off after the restore point: here it is still signed and waiting.
+        const waiting = await signedRecord(2);
 
         const placed = await placeErpRestoreHold({
             tenantSlug: tenantId, restoredFromAt: new Date(),
             manifest: {
                 contract: CONTRACT, books: await booksOf(tenantId),
-                // One the database still knows, and one declaration made and sent after the restore point.
+                // One the database still knows, a declaration made and sent after the restore point, a second filing of the one above, and a record.
                 effects: [
                     { kind: 'REGISTER_RECORD', bookId, reference: drafted.id, sourceReference: eventId, day: todayPlus(0) },
                     { kind: 'DECLARATION', bookId, reference: 'attempt-lost', sourceReference: 'declaration-lost', day: todayPlus(0) },
+                    { kind: 'DECLARATION', bookId, reference: 'attempt-again', sourceReference: declaration.id, day: todayPlus(0) },
+                    { kind: 'REGISTER_RECORD', bookId, reference: waiting.record.id, sourceReference: waiting.eventId, day: todayPlus(0) },
                 ],
             },
         });
-        expect(placed).toMatchObject({ lostEffects: { DECLARATION: 1, REGISTER_RECORD: 0 }, madeUncertain: { filings: 0, declarations: 2, registerRecords: 1 } });
+        expect(placed).toMatchObject({ lostEffects: { DECLARATION: 2, REGISTER_RECORD: 1 }, madeUncertain: { filings: 0, declarations: 2, registerRecords: 1 } });
         const attemptOf = (id: string) => prisma.erpDeclarationAttempt.findUniqueOrThrow({ where: { id } });
         const recordOf = () => prisma.erpEmploymentSubmission.findUniqueOrThrow({ where: { id: drafted.id } });
         expect((await attemptOf(handed[0].id)).attemptStatus).toBe('UNKNOWN');
         expect(await recordOf()).toMatchObject({ status: 'UNKNOWN', outcomeCode: 'RESTORE_UNCERTAIN' });
         expect(await codesOf(owner, 'PAYROLL')).toEqual(['LOST_EFFECT_OPEN', 'DECLARATION_UNRESOLVED', 'REGISTER_RECORD_UNRESOLVED']);
 
-        const [line] = (await listErpLostEffects(owner, { state: 'OPEN' })).items;
-        await settleErpLostEffect(owner, line.id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE', evidenceReference: 'PORTAL-LIST-2' });
-        for (const [i, a] of handed.entries()) {
-            const now: Tried = { ...a, version: (await attemptOf(a.id)).version, status: 'UNKNOWN' };
-            await s.receipt(now, `1700-${i}`);
-        }
+        const lines = new Map((await listErpLostEffects(owner, { state: 'OPEN' })).items.map((e) => [e.reference, e.id]));
+        const lineOf = (reference: string) => lines.get(reference) as string;
+        // The attempt the backup kept left before the restore point, so it is not the lost one.
+        expect(await reasonOf(settleErpLostEffect(owner, lineOf('attempt-again'), { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: handed[0].id }))).toBe('ERP_LOST_EFFECT_TARGET');
+        for (const id of lines.values()) await settleErpLostEffect(owner, id, { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE', evidenceReference: 'PORTAL-LIST-2' });
+        // The portal never had the pair the backup kept; it has the one made after the restore point.
+        for (const a of handed) await s.notSent({ ...a, version: (await attemptOf(a.id)).version, status: 'UNKNOWN' });
         await stepSubmission(clerk, drafted.id, { step: 'RECEIPT', portalReference: 'IN-1', receivedOn: todayPlus(0), expectedVersion: (await recordOf()).version });
         await release(owner);
+
+        // What the portals have is not handed off a second time, only recorded, each by naming its own missing record.
+        const { id: recordId, version: expectedVersion } = waiting.record;
+        const sendRecord = (recordsLostEffectId?: string) => stepSubmission(clerk, recordId, { step: 'HAND_OFF', authorityId, expectedVersion, recordsLostEffectId });
+        expect(await reasonOf(sendRecord())).toBe('ERP_HAND_OFF_SETTLED_OUTSIDE');
+        expect(await reasonOf(sendRecord(lineOf('attempt-again')))).toBe('ERP_HAND_OFF_LOST_EFFECT');
+        await sendRecord(lineOf(recordId));
+        expect((await prisma.erpEmploymentSubmission.findUniqueOrThrow({ where: { id: recordId } })).handedOffAt).not.toBeNull();
+
+        const again = Object.values(await s.ready(declaration.id));
+        const sendAgain = (recordsLostEffectId?: string) => handOffAttempts(clerk, {
+            attempts: again.map((a, i) => ({ attemptId: a.id, expectedVersion: a.version, ...(i === 0 && recordsLostEffectId ? { recordsLostEffectId } : {}) })), commandId: cmd(),
+        });
+        expect(await reasonOf(sendAgain())).toBe('ERP_HAND_OFF_SETTLED_OUTSIDE');
+        expect((await sendAgain(lineOf('attempt-again'))).attempts).toHaveLength(2);
     });
 });

@@ -196,10 +196,13 @@ export function movedSections(was: Partial<ErpFigures>, now: ErpFigures, only: r
 /**
  * What is compared when an area starts. Everything while the book stands still.
  * Once ERP writes in any area of the book its daily work moves the rest, so only
- * the area's own part must be as it was signed.
+ * the area's own part must be as it was signed. Goods come and go during a
+ * freeze, so what the warehouses hold and sent out is compared only when the
+ * stock changes over too; its value in the books is in the ledger anyway.
  */
-export function sectionsToCompare(area: ErpArea, bookStandsStill: boolean): readonly ErpFigureSection[] {
-    return bookStandsStill ? ERP_FIGURE_SECTIONS : [ERP_AREA_FIGURES[area]];
+export function sectionsToCompare(area: ErpArea, bookStandsStill: boolean, areas: readonly ErpArea[]): readonly ErpFigureSection[] {
+    if (!bookStandsStill) return [ERP_AREA_FIGURES[area]];
+    return areas.includes('STOCK') ? ERP_FIGURE_SECTIONS : ERP_FIGURE_SECTIONS.filter((s) => s !== 'dispatches' && s !== 'stock');
 }
 
 // ─── How it ends ──────────────────────────────────────────────────────────

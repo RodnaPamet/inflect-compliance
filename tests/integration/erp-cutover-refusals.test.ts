@@ -173,6 +173,20 @@ it('takes a signature only from who holds the part, on the records they read', a
     });
     const signed = await prisma.auditLog.findMany({ where: { ...T, entityId: id, action: 'ERP_CUTOVER_SIGNED' }, orderBy: { createdAt: 'asc' }, select: { detailsJson: true } });
     expect(signed.map((s) => s.detailsJson)).toEqual([expect.objectContaining({ capacity: 'OWNER', signedAlone: false }), expect.objectContaining({ capacity: 'CONTROLLER', signedAlone: true })]);
+    // The setting went off again: one person's two signatures start nothing, by the command or around it.
+    for (const part of ['OPERATIONS_LEAD', 'SECURITY_LEAD'] as const) await signAs(id, part, p.owner);
+    await signAs(id, 'ACCOUNTANT', p.clerk);
+    expect(await why(id)).toEqual({ 'ACTIVATE:SALES': 'ERP_CUTOVER_TWO_PEOPLE' });
+    expect(await reasonOf(activate(id, 'SALES'))).toBe('ERP_CUTOVER_TWO_PEOPLE');
+    await expect(prisma.erpCutoverDomain.updateMany({
+        where: { cutoverId: id, domain: 'SALES' }, data: { domainState: 'NATIVE', nativeFrom: new Date('2026-06-01'), nativeByUserId: p.w.user.owner, nativeAt: CUTOVER_NOW },
+    })).rejects.toThrow('ERP_CUTOVER_TWO_PEOPLE');
+}, 60_000);
+
+it('asks each part of who signs it', async () => {
+    const { id } = await p.ready({ areas: ['SALES'] });
+    await p.freeze(id);
+    for (const [part, by] of [['OWNER', p.owner], ['CONTROLLER', p.controller]] as const) await signAs(id, part, by);
     // The bookkeeper signs as the accountant.
     expect((await signAs(id, 'ACCOUNTANT', p.clerk)).missing).toEqual(['OPERATIONS_LEAD', 'SECURITY_LEAD']);
 }, 60_000);
@@ -203,6 +217,13 @@ it('starts an area only on its day, on the signed figures, by the owner', async 
         expect(await reasonOf(activate(id, 'SALES'))).toBe('MODULE_DISPATCH_HELD');
     });
     expect(await prisma.erpIssuerRoute.count({ where: { bookId } })).toBe(0);
+
+    // Goods sent out during the freeze are no concern of a cutover that leaves the stock where it is.
+    const warehouse = await stock.erpWarehouse();
+    await rawRows(prisma, [['ErpWarehouseBook', { ...T, warehouseId: warehouse.id, warehouseCode: warehouse.code, bookId, startAfterNumber: 0, openingDay: new Date('2026-06-01'), openingCount: 0, assignedByUserId: p.w.user.owner }]]);
+    await during('ErpStockMovement', { movementNumber: 900_002, kind: 'DISPATCH', sourceKind: 'DIRECT', warehouseId: warehouse.id, warehouseCode: warehouse.code, lineCount: 1, commandHash: hash }, async () => {
+        expect(await why(id)).toEqual({});
+    });
 
     // Once one area started, each other compares its own part, and one that moved is given up by itself.
     await activate(id, 'FILINGS');
@@ -287,6 +308,30 @@ it('keeps an area with ERP once ERP did something outside the company in it', as
             expect(await reasonOf(giveBack(id, area))).toBe('ERP_CUTOVER_LIVE_EFFECTS');
         });
     }
+    // An approved return is downloaded and filed at the portal first, and its hand-off is recorded later.
+    const said = { submittedByUserId: user.clerk, submittedAt: at, approvedByUserId: user.controller, approvedAt: at };
+    const lost = { bookId, holdId: 'hold', happenedOn: at, effectReference: 'gone' };
+    const settled = { effectState: 'SETTLED', settledByUserId: user.owner, settledAt: at, evidenceReference: 'E-1' };
+    const readFrom: [ErpArea, string, Record<string, unknown>][] = [
+        ['FILINGS', 'ErpTaxPackage', { bookId, taxService: 'VAT_RETURN', periodCode: '2026-06', currency: 'EUR', packageStatus: 'APPROVED', rulesetHash: hash, inputHash: hash, manifestHash: hash, packetHash: hash, blockerCount: 0, commandHash: hash, ...said }],
+        ['FILINGS', 'ErpFilingPacket', {
+            bookId, filingService: 'CIT_ANNUAL_RETURN', datasetKind: 'ANNUAL_RETURN', periodLabel: '2026', packetStatus: 'APPROVED', rulesetHash: hash, sourceHash: hash, contentHash: hash, packetHash: hash, contentJson: '{}', findingsJson: '[]',
+            blockerCount: 0, commandHash: hash, preparedByUserId: user.clerk, contributorUserIds: [user.clerk], warningCodes: [], acceptedWarnings: [], ...said,
+        }],
+        // What a restore lost happened, whether or not somebody settled it.
+        ['SALES', 'ErpLostEffect', { ...lost, ...settled, effectKind: 'SALES_DOCUMENT', documentNumber: 7, settledCode: 'SETTLED_OUTSIDE' }],
+        ['PAYMENTS', 'ErpLostEffect', { ...lost, effectKind: 'PAYMENT_BATCH' }],
+        ['PAYROLL', 'ErpLostEffect', { ...lost, effectKind: 'DECLARATION' }],
+    ];
+    for (const [area, table, row] of readFrom) {
+        await during(table, row, async () => expect([table, area, await reasonOf(giveBack(id, area))]).toEqual([table, area, 'ERP_CUTOVER_LIVE_EFFECTS']));
+    }
+    const back = async () => (await p.view(id)).can.return;
+    await during('ErpLostEffect', { ...lost, ...settled, effectKind: 'PAYMENT_BATCH', settledCode: 'CONFIRMED_ABSENT' }, async () => expect(await back()).toContain('PAYMENTS'));
+    // While a restore holds ERP nobody knows yet what the records are missing.
+    await during('ModuleDispatchHold', { module: 'ERP', holdReason: 'RESTORE', manifestJson: '{}' }, async () => {
+        expect(await reasonOf(giveBack(id, 'PAYMENTS'))).toBe('MODULE_DISPATCH_HELD');
+    });
     // The former system's own last days are not ERP's effects.
     await during(effects.SALES[0], { ...effects.SALES[1], issuedAt: new Date('2026-05-31T20:00:00.000Z') }, async () => {
         expect((await p.view(id)).can.return).toContain('SALES');

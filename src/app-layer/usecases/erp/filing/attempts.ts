@@ -32,6 +32,7 @@ import { filingPacketIsCurrentInTx, readApprovedPacketInTx, readFilingPacketInTx
 import { packetServiceOf } from './services';
 import { scopeInForceInTx } from './support';
 import { assertErpEffectsOpenInTx } from '../cutover/authority';
+import { assertHandOffNotLostInTx } from '../cutover/lost-effects';
 
 /** The approved packet, still true to its sources and still owed. Asked when an attempt starts and when it leaves. */
 async function fileablePacketInTx(db: PrismaTx, ctx: RequestContext, packetId: string, now: Date) {
@@ -127,15 +128,18 @@ async function handOffRegisterInTx(db: PrismaTx, ctx: RequestContext, a: Attempt
  * Hand an attempt off. For the portal this is a person's own act: from here
  * on, Inflect assumes the file may have arrived until somebody says what
  * happened. Were a direct channel ever approved, it is asked once, after the
- * commit and outside any transaction.
+ * commit and outside any transaction. A hand-off that records a filing made
+ * before a restore (`recordsLostEffectId`) asks no channel: it is there already.
  */
 export async function handOffErpFilingAttempt(
-    ctx: RequestContext, attemptId: string, input: { expectedVersion: number; commandId: string; signedSha256?: string; timestampSha256?: string }, now = new Date(),
+    ctx: RequestContext, attemptId: string,
+    input: { expectedVersion: number; commandId: string; signedSha256?: string; timestampSha256?: string; recordsLostEffectId?: string }, now = new Date(),
 ) {
     await assertErpPerson(ctx, 'filings_manage', 'ErpFilingAttempt', attemptId);
     const signedSha256 = cleanSha256(input.signedSha256, 'signedSha256');
     const timestampSha256 = cleanSha256(input.timestampSha256, 'timestampSha256');
-    const command = attemptCommand(ctx, input.commandId, { attemptId, step: 'HANDED_OFF', expectedVersion: input.expectedVersion, signedSha256, timestampSha256 });
+    const records = input.recordsLostEffectId ? { recordsLostEffectId: input.recordsLostEffectId } : {};
+    const command = attemptCommand(ctx, input.commandId, { attemptId, step: 'HANDED_OFF', expectedVersion: input.expectedVersion, signedSha256, timestampSha256, ...records });
     const left = await runInTenantContext(ctx, async (db) => {
         const a = await lockAttempt(db, ctx, attemptId);
         // A repeated click learns what happened. It never sends again.
@@ -153,11 +157,12 @@ export async function handOffErpFilingAttempt(
         await assertAttemptOwnerInTx(db, ctx, a.ownerUserId);
         assertStillRequired(await db.erpFilingObligation.findFirstOrThrow({ where: { id: a.filingId, tenantId: ctx.tenantId }, select: { status: true } }));
         await assertErpEffectsOpenInTx(db, ctx, { bookId: a.bookId, domain: 'FILINGS', act: 'SEND' });
+        await assertHandOffNotLostInTx(db, ctx, { bookId: a.bookId, kind: 'FILING', sourceReference: a.filingId, recordId: a.id, ...records });
         const row = await writeAttemptStep(db, ctx, a, command, {
             kind: 'HANDED_OFF', occurredAt: now, acquisition: 'INFLECT', signedSha256, timestampSha256, data: { dispatchedAt: now, dispatchedByUserId: ctx.userId },
         });
         await handOffRegisterInTx(db, ctx, row, now);
-        return { row, transport, replayed: false };
+        return { row, transport: input.recordsLostEffectId ? null : transport, replayed: false };
     });
     if (!left.transport) return { ...attemptView(left.row, now), replayed: left.replayed };
     const { row } = left;

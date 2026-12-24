@@ -34,6 +34,7 @@ import {
 import { asDeclarationRefusal, cleanSha256 } from './guards';
 import { assertContentIntactInTx, disputed, isCurrentInTx, isDisputedInTx, monthOf, readDeclarationInTx, sourceChanged, type DeclarationRow } from './declarations';
 import { assertErpEffectsOpenInTx } from '../../cutover/authority';
+import { assertHandOffNotLostInTx } from '../../cutover/lost-effects';
 
 export interface PreparedAttempts {
     readonly attempts: readonly AttemptView[];
@@ -165,7 +166,11 @@ function assertCertificateFileable(c: { readonly status: string; readonly decide
 }
 
 export interface HandOffInput {
-    readonly attempts: ReadonlyArray<{ readonly attemptId: string; readonly expectedVersion: number; readonly signedSha256?: string }>;
+    readonly attempts: ReadonlyArray<{
+        readonly attemptId: string; readonly expectedVersion: number; readonly signedSha256?: string;
+        /** The missing record of a restore this one records: it was filed already, outside ERP. */
+        readonly recordsLostEffectId?: string;
+    }>;
     readonly commandId: string;
 }
 
@@ -198,6 +203,12 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
             await assertFileableInTx(db, ctx, d, now);
         }
         await assertErpEffectsOpenInTx(db, ctx, { bookId: rows[0].bookId, domain: 'PAYROLL', act: 'SEND' });
+        // Those that record a filing already made go first, so the other form of the pair is asked about what is left.
+        const recording = rows.map((r, i) => ({ r, lost: asked[i].recordsLostEffectId })).sort((a, b) => Number(!a.lost) - Number(!b.lost));
+        for (const { r, lost } of recording) {
+            const sourceReference = r.declarationId ?? (r.certificateId as string);
+            await assertHandOffNotLostInTx(db, ctx, { bookId: r.bookId, kind: 'DECLARATION', sourceReference, recordId: r.id, recordsLostEffectId: lost });
+        }
         const filed: AttemptView[] = [];
         for (const [i, a] of rows.entries()) {
             if (a.certificateId) {

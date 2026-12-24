@@ -77,6 +77,7 @@ export const needsMonthStart = (day: string, areas: readonly ErpArea[]): boolean
 /** What may already have left ERP for good, so an area no longer goes back. */
 export const LIVE_EFFECTS = [
     'SALES_DOCUMENT', 'PAYMENT_BATCH', 'CASH_VOUCHER', 'FILING', 'FILING_ATTEMPT', 'PUBLICATION', 'PAY_RUN', 'DECLARATION', 'REGISTER_RECORD', 'STOCK_DISPATCH',
+    'TAX_PACKAGE', 'FILING_PACKET', 'LOST_IN_RESTORE',
 ] as const;
 
 /** What an unconfirmed effect is waiting on. */
@@ -284,9 +285,9 @@ export const isEffectRef = (value: string): boolean => /^[A-Za-z0-9._:/-]{1,80}$
 export const LAST_NUMBER_MAX = 9_999_999_999;
 export const isLastNumberText = (value: string): boolean => /^\d{1,10}$/.test(value.trim());
 
-/** The ways to settle an effect the restore lost. A sales document is recorded again on its own form. */
+/** The ways to settle an effect the restore lost. A sales document is recorded again on its own form, and a payment never is. */
 export const settlementsFor = (kind: string): readonly ErpLostEffectSettlement[] =>
-    kind === 'SALES_DOCUMENT' ? ['CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'] : ['RECORDED_AGAIN', 'CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'];
+    kind === 'SALES_DOCUMENT' || kind === 'PAYMENT_BATCH' ? ['CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'] : ['RECORDED_AGAIN', 'CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'];
 export const settleNeedsTarget = (settlement: ErpLostEffectSettlement): boolean => settlement === 'RECORDED_AGAIN';
 export const settleNeedsEvidence = (settlement: ErpLostEffectSettlement): boolean => settlement !== 'RECORDED_AGAIN';
 
@@ -370,7 +371,7 @@ export const CUTOVER_REFUSALS = [
     'ERP_RESTORE_OWNER_ONLY', 'ERP_RESTORE_NOT_HELD', 'ERP_RESTORE_CHECKS_FAILED', 'ERP_RESTORE_NUMBER_TAKEN', 'ERP_RESTORE_NUMBER_FREE', 'ERP_RESTORE_SOURCE_MISSING',
     'ERP_RESTORE_SOURCE_DIFFERS', 'ERP_RESTORE_DOCUMENT_DIFFERS', 'ERP_RESTORE_SALE_HELD',
     'ERP_LOST_EFFECT_SETTLED', 'ERP_LOST_EFFECT_TARGET', 'ERP_LOST_EFFECT_INVALID', 'ERP_LOST_EFFECT_LISTED', 'ERP_LOST_EFFECT_KNOWN', 'ERP_LOST_EFFECT_NOT_A_DOCUMENT',
-    'ERP_LOST_DOCUMENT_NEEDS_RECOVERY', 'ERP_LOST_PAYMENT_ITEM_MISSING', 'ERP_LOST_PAYMENT_PLANNED', 'ERP_LOST_PAYMENT_STILL_OWED',
+    'ERP_LOST_DOCUMENT_NEEDS_RECOVERY', 'ERP_LOST_PAYMENT_ITEM_MISSING', 'ERP_LOST_PAYMENT_PLANNED', 'ERP_LOST_PAYMENT_STILL_OWED', 'ERP_LOST_PAYMENT_NOT_AGAIN',
     'ERP_EFFECT_LOST_IN_RESTORE', 'ERP_EFFECT_SETTLED_OUTSIDE',
     'ERP_SALES_SOURCE_ISSUED', 'ERP_SOURCE_NOT_NATIVE', 'ERP_SOURCE_NOT_ISSUABLE', 'ERP_SOURCE_CURRENCY', 'ERP_SALES_LINES_DIFFER', 'ERP_SALES_BUYER_UNMAPPED',
     'ERP_SALES_ISSUE_DAY', 'ERP_SALES_NOTE_TARGET', 'ERP_SALES_NOTE_CURRENCY', 'ERP_SALES_CREDIT_EXCEEDS', 'ERP_SALES_DOCUMENT_STATE', 'ERP_SALES_CORRECT_BY_NOTE',

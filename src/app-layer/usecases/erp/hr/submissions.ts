@@ -45,6 +45,7 @@ import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDa
 import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
 import { settleStepsInTx } from './steps';
 import { assertErpEffectsOpenInTx } from '../cutover/authority';
+import { assertHandOffNotLostInTx } from '../cutover/lost-effects';
 
 const DIGEST_DOMAIN = 'erp-hr:register-record';
 
@@ -465,7 +466,11 @@ export async function stepSubmission(ctx: RequestContext, submissionId: string, 
             throw new ConflictError('This person started before that registered day.', { reason: 'ERP_HR_REGISTERED_START_AFTER_ACTUAL' });
         }
         const columns = await stepColumns(db, ctx, e, s, input, facts);
-        if (input.step === 'HAND_OFF') await assertErpEffectsOpenInTx(db, ctx, { bookId: e.employment.bookId, domain: 'PAYROLL', act: 'SEND' });
+        if (input.step === 'HAND_OFF') {
+            const { bookId } = e.employment;
+            await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'PAYROLL', act: 'SEND' });
+            await assertHandOffNotLostInTx(db, ctx, { bookId, kind: 'REGISTER_RECORD', sourceReference: e.id, recordId: s.id, recordsLostEffectId: input.recordsLostEffectId });
+        }
         await asHrRefusal(async () => {
             await db.erpEmploymentSubmission.update({ where: { id: s.id }, data: { ...columns, status: to, version: { increment: 1 } }, select: { id: true } });
             await applyResult(db, ctx.tenantId, e, input, start);

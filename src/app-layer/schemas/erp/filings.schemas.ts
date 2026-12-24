@@ -32,7 +32,8 @@ export const ErpFilingCreateBody = z
     })
     .strict();
 
-export const ErpFilingHandOffBody = z.object({ authorityId: z.string().max(40), expectedVersion: version }).strict();
+/** `recordsLostEffectId`: the filing was made before a restore and settled outside ERP, and this records it here. */
+export const ErpFilingHandOffBody = z.object({ authorityId: z.string().max(40), expectedVersion: version, recordsLostEffectId: z.string().max(40).optional() }).strict();
 
 export const ErpFilingOutcomeBody = z
     .object({

@@ -430,6 +430,10 @@ model ErpLostEffect {
   evidenceReference String?
   settledByUserId   String?
   settledAt         DateTime?
+  /// The record made here afterwards for a filing settled outside, set once.
+  recordedTargetId  String?
+  recordedByUserId  String?
+  recordedAt        DateTime?
   version           Int       @default(1)
   createdAt         DateTime  @default(now())
 

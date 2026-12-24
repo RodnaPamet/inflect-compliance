@@ -138,6 +138,9 @@ describe('unconfirmed effects', () => {
 
     it('settles a sales document only by recording it again on its own form', () => {
         expect(settlementsFor('SALES_DOCUMENT')).not.toContain('RECORDED_AGAIN');
+        // A payment made again is a second payment.
+        expect(settlementsFor('PAYMENT_BATCH')).toEqual(['CONFIRMED_ABSENT', 'SETTLED_OUTSIDE']);
+        expect(settlementsFor('FILING')).toContain('RECORDED_AGAIN');
         for (const kind of ERP_LOST_EFFECT_KINDS) for (const s of settlementsFor(kind)) expect(ERP_LOST_EFFECT_SETTLEMENTS).toContain(s);
     });
 });
@@ -182,8 +185,10 @@ describe('what a person types', () => {
 });
 
 describe('refusals', () => {
-    /** Said only to the operator's script or the nightly job, or a fallback no page meets. */
-    const NOT_SAID = new Set(['ERP_REFUSED', 'ERP_RESTORE_BOOK_UNLISTED', 'ERP_RESTORE_WORKSPACE_NOT_FOUND', 'ERP_AUTHORITY_TASK_KEY_REUSED']);
+    /** Said only to the operator's script, the nightly job or the page that files something, or a fallback no page meets. */
+    const NOT_SAID = new Set([
+        'ERP_REFUSED', 'ERP_RESTORE_BOOK_UNLISTED', 'ERP_RESTORE_WORKSPACE_NOT_FOUND', 'ERP_AUTHORITY_TASK_KEY_REUSED', 'ERP_HAND_OFF_SETTLED_OUTSIDE', 'ERP_HAND_OFF_LOST_EFFECT',
+    ]);
     it('has a sentence for every reason the usecases of these pages give', () => {
         const files = repoRelativeFiles().filter((f) =>
             /^src\/app-layer\/usecases\/erp\/(cutover\/(cutovers|checklist|freeze|signatures|activation|views|support|lost-effects|lost-document|recover-document|unsettled-effects|authority-check)|restore-hold|restore-checks|release-gate)\.ts$/.test(f));

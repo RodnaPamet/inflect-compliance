@@ -62,6 +62,7 @@ const lineOf = (batchId: string) => prisma.erpPaymentInstruction.findFirstOrThro
 
 test('a payment on its way is held, and a forgotten one is settled only once its item is no longer owed', async () => {
     const [bill, forgotten] = [await b.payable('IN-FLIGHT', '50.00'), await b.payable('FORGOTTEN', '70.00')];
+    const parts = await b.payable('IN-PARTS', '100.00');
     const payee = await b.payee('Alfa EOOD');
     const sending = await b.approved([b.line(bill, payee, '50.00')]);
     mockCrash.on = true;
@@ -72,9 +73,9 @@ test('a payment on its way is held, and a forgotten one is settled only once its
     const kept = await b.approved([b.line(forgotten, payee, '70.00')]);
     const books = (await prisma.erpBook.findMany({ where: { tenantId: w.T1 } })).map((x) => ({ bookId: x.id, highestNumber: 0 }));
     const paid = (reference: string, sourceReference: string) => ({ kind: 'PAYMENT_BATCH', bookId: b.bookId, reference, sourceReference, day: payDay() });
-    const manifest = { contract: 'erp-restore-manifest/1', books, effects: [paid(kept.id, forgotten), paid('lostbatch0001', 'lostbill0001'), paid(sending.id, bill)] };
+    const manifest = { contract: 'erp-restore-manifest/1', books, effects: [paid(kept.id, forgotten), paid('lostbatch0001', 'lostbill0001'), paid('partbatch0001', parts), paid('partbatch0002', parts), paid(sending.id, bill)] };
     const placed = await placeErpRestoreHold({ tenantSlug: w.T1, restoredFromAt: new Date(), manifest });
-    expect(placed).toMatchObject({ lostEffects: { PAYMENT_BATCH: 2 }, madeUncertain: { payments: 1 }, numberFloors: 0 });
+    expect(placed).toMatchObject({ lostEffects: { PAYMENT_BATCH: 4 }, madeUncertain: { payments: 1 }, numberFloors: 0 });
     expect(await lineOf(sending.id)).toMatchObject({ lineState: 'UNKNOWN', stateCode: 'RESTORE_UNCERTAIN', holdOwnerUserId: w.user.owner });
     expect(await prisma.erpPaymentDispatch.findFirstOrThrow({ where: { batchId: sending.id } })).toMatchObject({ dispatchState: 'UNKNOWN' });
 
@@ -91,7 +92,7 @@ test('a payment on its way is held, and a forgotten one is settled only once its
     const second = open.find((e) => e.sourceReference === forgotten)!;
     const third = open.find((e) => e.sourceReference === 'lostbill0001')!;
     const outside = { expectedVersion: 1, settlement: 'SETTLED_OUTSIDE' as const, evidenceReference: 'STATEMENT-1' };
-    expect(await reasonOf(settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: kept.id }))).toBe('ERP_LOST_EFFECT_TARGET');
+    expect(await reasonOf(settleErpLostEffect(owner, second.id, { expectedVersion: 1, settlement: 'RECORDED_AGAIN', targetId: kept.id }))).toBe('ERP_LOST_PAYMENT_NOT_AGAIN');
     expect(await reasonOf(settleErpLostEffect(owner, second.id, outside))).toBe('ERP_LOST_PAYMENT_PLANNED');
     await cancelErpPaymentBatch(await b.clerk(), kept.id, { expectedVersion: kept.version, cancelCode: 'NOT_NEEDED' });
     expect(await reasonOf(settleErpLostEffect(owner, second.id, outside))).toBe('ERP_LOST_PAYMENT_STILL_OWED');
@@ -108,6 +109,15 @@ test('a payment on its way is held, and a forgotten one is settled only once its
     await b.matched(await b.movedOut('30.00'), [{ openItemId: entered, amount: '30.00' }]);
     expect(await settleErpLostEffect(owner, third.id, { ...outside, targetId: entered })).toMatchObject({ settledTargetId: entered });
 
+    // Two part payments of one item: each is settled by its own line on the statement, never both by one.
+    const [partA, partB] = open.filter((e) => e.sourceReference === parts);
+    expect(await reasonOf(settleErpLostEffect(owner, partA.id, outside))).toBe('ERP_LOST_PAYMENT_STILL_OWED');
+    await b.matched(await b.movedOut('40.00'), [{ openItemId: parts, amount: '40.00' }]);
+    expect(await settleErpLostEffect(owner, partA.id, outside)).toMatchObject({ settledTargetId: parts });
+    expect(await reasonOf(settleErpLostEffect(owner, partB.id, outside))).toBe('ERP_LOST_PAYMENT_STILL_OWED');
+    await b.matched(await b.movedOut('35.00'), [{ openItemId: parts, amount: '35.00' }]);
+    expect(await settleErpLostEffect(owner, partB.id, outside)).toMatchObject({ settledTargetId: parts });
+
     const passed = await runErpRestoreChecks(owner);
     expect(passed.hold?.lastChecks?.filter((c) => !c.passed)).toEqual([]);
     await releaseErpRestoreHold(owner, { expectedVersion: passed.hold?.version as number }, { republish: async () => ({ queued: 0, failed: 0 }) });
@@ -115,7 +125,7 @@ test('a payment on its way is held, and a forgotten one is settled only once its
 
     // Nothing left twice: one request went out, and no bill can be paid again.
     expect(mockSubmitted).toHaveLength(1);
-    for (const [item, amount] of [[bill, '50.00'], [forgotten, '70.00'], [entered, '30.00']]) {
+    for (const [item, amount] of [[bill, '50.00'], [forgotten, '70.00'], [entered, '30.00'], [parts, '40.00']]) {
         expect(await reasonOf(b.approved([b.line(item, payee, amount)]))).toBe('ERP_PAYMENT_EXCEEDS');
     }
 });

@@ -14,6 +14,7 @@ import { prismaTestClient } from '../helpers/db';
 import { effectGate, refusalOf } from '../helpers/erp-cutover-guard';
 import { filingWorld } from '../helpers/erp-filing-fixture';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
+import { duringRawRow } from '../helpers/erp-raw-rows';
 import { command, sha, statementsFixture } from '../helpers/erp-statements-fixture';
 import { taxWorld, type TaxBook } from '../helpers/erp-tax-fixture';
 import { activateNapAuthority, createErpFiling, handOffErpFiling, requestNapAuthority } from '@/app-layer/usecases/erp/filings';
@@ -108,6 +109,19 @@ it('hands a social insurance filing off where ERP does the payroll, whoever file
     const filing = await createErpFiling(owner, { bookId: book.bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: PERIOD, deadline: '2026-02-25' });
     await gate.returned('FILINGS');
     expect(await gate.refusesUntilNative('PAYROLL', 'SEND', () => handOffErpFiling(owner, filing.id, { authorityId: authority.id, expectedVersion: filing.version }))).toMatchObject({ status: 'HANDED_OFF' });
+
+    // A filing a restore lost and somebody settled outside ERP is only recorded here, by naming it.
+    const next = await createErpFiling(owner, { bookId: book.bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-02', deadline: '2026-03-25' });
+    const lost = {
+        id: 'lost-filing-1', tenantId: w.T1, bookId: book.bookId, holdId: 'hold-1', effectKind: 'FILING', effectReference: next.id, sourceReference: next.id, happenedOn: new Date(),
+        effectState: 'SETTLED', settledCode: 'SETTLED_OUTSIDE', evidenceReference: 'PORTAL-1', settledByUserId: w.user.owner, settledAt: new Date(),
+    };
+    await duringRawRow(prisma, 'ErpLostEffect', lost, async () => {
+        const handOff = (more: { recordsLostEffectId?: string } = {}) => handOffErpFiling(owner, next.id, { authorityId: authority.id, expectedVersion: next.version, ...more });
+        expect(await refusalOf(handOff())).toMatchObject({ reason: 'ERP_HAND_OFF_SETTLED_OUTSIDE' });
+        expect(await handOff({ recordsLostEffectId: lost.id })).toMatchObject({ status: 'HANDED_OFF' });
+        expect((await prisma.erpLostEffect.findUniqueOrThrow({ where: { id: lost.id } })).recordedTargetId).toBe(next.id);
+    });
     await gate.frozen('FILINGS');
     await gate.native('FILINGS');
 });

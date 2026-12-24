@@ -55,6 +55,7 @@ import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
 import { lockTaxBook, sofiaDay } from './tax-support';
 import { assertErpEffectsOpenInTx } from './cutover/authority';
+import { assertHandOffNotLostInTx } from './cutover/lost-effects';
 
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 // Latin or Cyrillic letters: a portal reference may carry either.
@@ -434,12 +435,14 @@ async function lockFiling(db: PrismaTx, ctx: RequestContext, filingId: string) {
 /**
  * Hand a filing off through the signed portal under a live authority. The
  * package itself is prepared and signed outside Inflect; this records that
- * it was handed off, by whom and under which authority.
+ * it was handed off, by whom and under which authority. `recordsLostEffectId`
+ * records a filing made before a restore and settled outside ERP: without it
+ * that filing is not handed off again.
  */
 export async function handOffErpFiling(
     ctx: RequestContext,
     filingId: string,
-    input: { authorityId: string; expectedVersion: number },
+    input: { authorityId: string; expectedVersion: number; recordsLostEffectId?: string },
     now: Date = new Date(),
 ) {
     await assertErpPerson(ctx, 'filings_manage', 'ErpFilingObligation', filingId);
@@ -464,6 +467,7 @@ export async function handOffErpFiling(
         if (isPackagedService(f.service)) await assertApprovedPackageInTx(db, ctx.tenantId, f.bookId, f.service, f.periodLabel);
         // Social insurance is filed by whoever runs the payroll, which moves to ERP on its own day.
         await assertErpEffectsOpenInTx(db, ctx, { bookId: f.bookId, domain: f.service === 'SOCIAL_INSURANCE_DECLARATION' ? 'PAYROLL' : 'FILINGS', act: 'SEND' });
+        await assertHandOffNotLostInTx(db, ctx, { bookId: f.bookId, kind: 'FILING', sourceReference: f.id, recordId: f.id, recordsLostEffectId: input.recordsLostEffectId });
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: { status: 'HANDED_OFF', authorityId: input.authorityId, handedOffAt: now, handedOffByUserId: ctx.userId, version: f.version + 1 },

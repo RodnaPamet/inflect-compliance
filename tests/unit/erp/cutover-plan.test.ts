@@ -63,9 +63,15 @@ describe('who signs and what is compared', () => {
         const figures = Object.fromEntries(ERP_FIGURE_SECTIONS.map((s) => [s, { count: 1, last: 'a' }])) as ErpFigures;
         const later: ErpFigures = { ...figures, ledger: { last: 'a', count: 2 }, payroll: { last: 'a', count: 1 } };
         // The order of the names inside a part says nothing.
-        expect(movedSections(figures, later, sectionsToCompare('SALES', true))).toEqual(['ledger']);
-        expect(movedSections(figures, later, sectionsToCompare('SALES', false))).toEqual([]);
-        expect(movedSections({}, later, sectionsToCompare('SALES', false))).toEqual(['numbering']);
+        expect(movedSections(figures, later, sectionsToCompare('SALES', true, ERP_AREAS))).toEqual(['ledger']);
+        expect(movedSections(figures, later, sectionsToCompare('SALES', false, ERP_AREAS))).toEqual([]);
+        expect(movedSections({}, later, sectionsToCompare('SALES', false, ERP_AREAS))).toEqual(['numbering']);
+    });
+
+    it('compares what the warehouses hold and sent out only where the stock changes over too', () => {
+        const only = sectionsToCompare('SALES', true, ['SALES', 'PAYMENTS']);
+        expect(ERP_FIGURE_SECTIONS.filter((s) => !only.includes(s))).toEqual(['dispatches', 'stock']);
+        expect(sectionsToCompare('SALES', true, ['SALES', 'STOCK'])).toEqual(ERP_FIGURE_SECTIONS);
     });
 
     it('closes only when nothing waits and ERP kept an area', () => {

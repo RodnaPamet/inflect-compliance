@@ -7,8 +7,10 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { startOfLocalDay } from '@/lib/tasks/deadline';
+import { dateAsDay } from '@/lib/erp/books';
 import type { ErpArea } from '@/lib/erp/cutover/areas';
 import type { ErpFigures } from '@/lib/erp/cutover/plan';
+import { ERP_RESTORE_MANIFEST_MAX, type ErpLostEffectKind } from '@/lib/erp/restore-hold';
 
 const PAYROLL_SERVICES = ['SOCIAL_INSURANCE_DECLARATION', 'EMPLOYMENT_REGISTER'] as const;
 
@@ -116,7 +118,10 @@ export interface LiveEffect {
 /**
  * The first thing ERP did in the area since it started there, seen by somebody
  * outside: a document, a payment, a filing, an approved payroll, goods that left.
- * Work kept inside ERP, and an availability answer to CRM, is not one.
+ * Work kept inside ERP, and an availability answer to CRM, is not one. An
+ * approved return is one: its file is downloaded and filed at the portal, and
+ * the hand-off is recorded later. So is what a restore lost, unless somebody
+ * confirmed it never happened: the records here no longer show it.
  */
 export async function readFirstLiveEffectInTx(
     db: PrismaTx, tenantId: string, book: { readonly id: string; readonly timeZone: string }, area: ErpArea, nativeFrom: string,
@@ -138,6 +143,8 @@ export async function readFirstLiveEffectInTx(
         }))?.handedOffAt);
         add('FILING_ATTEMPT', (await db.erpFilingAttempt.findFirst({ where: { ...where, createdAt: { gte } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }))?.createdAt);
         add('PUBLICATION', (await db.erpPublicationPackage.findFirst({ where: { ...where, createdAt: { gte } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }))?.createdAt);
+        add('TAX_PACKAGE', (await db.erpTaxPackage.findFirst({ where: { ...where, approvedAt: { gte } }, orderBy: { approvedAt: 'asc' }, select: { approvedAt: true } }))?.approvedAt);
+        add('FILING_PACKET', (await db.erpFilingPacket.findFirst({ where: { ...where, approvedAt: { gte } }, orderBy: { approvedAt: 'asc' }, select: { approvedAt: true } }))?.approvedAt);
     } else if (area === 'PAYROLL') {
         add('PAY_RUN', (await db.erpPayRun.findFirst({
             where: { ...where, runStatus: 'APPROVED', decidedAt: { gte } }, orderBy: { decidedAt: 'asc' }, select: { decidedAt: true },
@@ -158,5 +165,29 @@ export async function readFirstLiveEffectInTx(
         });
         add(`STOCK_${left?.kind}`, left?.recordedAt);
     }
+    const lost = await readLostEffectOfAreaInTx(db, where, area);
+    if (lost) add('LOST_IN_RESTORE', startOfLocalDay(dateAsDay(lost.happenedOn), book.timeZone));
     return found.sort((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null;
+}
+
+const LOST_KINDS: Readonly<Record<ErpArea, readonly ErpLostEffectKind[]>> = {
+    SALES: ['SALES_DOCUMENT'], PAYMENTS: ['PAYMENT_BATCH'], FILINGS: ['FILING'], PAYROLL: ['DECLARATION', 'REGISTER_RECORD', 'FILING'], STOCK: [],
+};
+
+/**
+ * The first effect of the area a restore lost, settled or not, unless it was
+ * confirmed never to have happened. Whose filing it was, the tax's or the
+ * payroll's, its obligation says; without the obligation it counts for both.
+ */
+async function readLostEffectOfAreaInTx(db: PrismaTx, where: { tenantId: string; bookId: string }, area: ErpArea): Promise<{ happenedOn: Date } | null> {
+    if (LOST_KINDS[area].length === 0) return null;
+    const lost = await db.erpLostEffect.findMany({
+        where: { ...where, effectKind: { in: [...LOST_KINDS[area]] }, OR: [{ settledCode: null }, { settledCode: { not: 'CONFIRMED_ABSENT' } }] },
+        orderBy: [{ happenedOn: 'asc' }, { id: 'asc' }], select: { effectKind: true, sourceReference: true, happenedOn: true }, take: ERP_RESTORE_MANIFEST_MAX,
+    });
+    const sources = lost.filter((e) => e.effectKind === 'FILING').map((e) => e.sourceReference ?? '');
+    const services = new Map(sources.length === 0 ? [] : (await db.erpFilingObligation.findMany({
+        where: { ...where, id: { in: sources } }, select: { id: true, service: true }, take: ERP_RESTORE_MANIFEST_MAX,
+    })).map((o) => [o.id, (PAYROLL_SERVICES as readonly string[]).includes(o.service) ? 'PAYROLL' : 'FILINGS'] as const));
+    return lost.find((e) => e.effectKind !== 'FILING' || (services.get(e.sourceReference ?? '') ?? area) === area) ?? null;
 }
