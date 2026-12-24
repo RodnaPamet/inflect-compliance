@@ -57,7 +57,8 @@ reason. Steps 5 and 8 are yours to check.
    The erasure deletes the memories linked to them, and no other. A memory that
    only gives their name may carry no link, or a link to another member whose
    address it gives (`docs/dsar.md`). The command neither finds nor reports
-   either kind.
+   either kind. This holds for the facts an agent learned and for the starting
+   facts a person gave it.
    - Ask an Owner, Admin or AI admin of each workspace the plan lists to open
      **Agents › Views › Memory** and read what each agent remembers, with
      **Show replaced and expired** on.
@@ -67,6 +68,9 @@ reason. Steps 5 and 8 are yours to check.
      is removed (check 4), it reads "a person no longer in this workspace" for
      them, as for every other former member. The erasure deletes the ones linked
      to them, so one already deleted by hand does no harm.
+   - A fact the person **added** is not one about them. It stays, and afterwards
+     the page no longer names who added it. Delete it only if its text mentions
+     them.
 
 ## Run it in production
 

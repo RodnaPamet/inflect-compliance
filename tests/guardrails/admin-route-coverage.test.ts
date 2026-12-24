@@ -356,6 +356,10 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
+    // agent_memory.manage.
+    'admin/agents/[agentId]/memories/starting-facts/route.ts',
+    'admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // Filing that pack into the evidence library (#2467). The SAME
     // `admin/agents` subtree rule gates it — the rules are path-only, so they
     // cover this POST exactly as they cover the GET above. Listed separately

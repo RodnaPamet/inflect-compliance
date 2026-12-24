@@ -5,7 +5,8 @@
  * memories, how many are live (recall returns them) and how many in all,
  * replaced and expired ones included. A row opens the agent's memories in a
  * side sheet (`?agent=<id>`), where they are read, and deleted by a holder of
- * `agent_memory.manage`. No editing (D-MEM-4).
+ * `agent_memory.manage`. No editing (D-MEM-4). The same holder may give one
+ * agent its starting facts (`StartingFactsDialog`, D-MEM-12).
  *
  * The rows come from the server through the usecase (counts only). After a
  * delete commits, the sheet asks the index again through
@@ -17,8 +18,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { Plus } from 'lucide-react';
 
 import { Book2 } from '@inflect/ui/components/ui/icons/glyphs';
+import { Button } from '@/components/ui/button';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
@@ -26,13 +29,16 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import type { StartingFactsTarget } from '@/lib/agentic/memory/starting-facts';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { AgentsViewsMenu } from '../AgentsViewsMenu';
 import { AgentMemorySheet } from './AgentMemorySheet';
+import { StartingFactsDialog } from './StartingFactsDialog';
 import { buildMemoryFilters, MEMORY_FILTER_KEYS } from './filter-defs';
 import {
     filterMemoryAgents,
     MEMORY_INDEX_PATH,
+    STATUS_LABEL_KEY,
     type AgentWithMemoriesWire,
 } from './memory-ui';
 
@@ -44,6 +50,11 @@ interface Props {
     memoryEnabled: boolean;
     /** `agentMemoryAffordances`: offers the delete controls. */
     canManage: boolean;
+    /** `agentMemoryAffordances`: offers the starting facts dialog. */
+    canAdd?: boolean;
+    /** The agents that can be given facts, read only when `canAdd`. */
+    startingFactsTargets?: readonly StartingFactsTarget[];
+    startingFactsTruncated?: boolean;
     canReviewProposals: boolean;
     canCompose: boolean;
     canInvestigate: boolean;
@@ -51,18 +62,13 @@ interface Props {
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
 }
 
+const NO_TARGETS: readonly StartingFactsTarget[] = [];
+
 const STATUS_VARIANT: Record<string, StatusBadgeVariant> = {
     DRAFT: 'neutral',
     ACTIVE: 'success',
     SUSPENDED: 'warning',
     RETIRED: 'neutral',
-};
-
-const STATUS_LABEL_KEY: Readonly<Record<string, 'memory.status.DRAFT' | 'memory.status.ACTIVE' | 'memory.status.SUSPENDED' | 'memory.status.RETIRED'>> = {
-    DRAFT: 'memory.status.DRAFT',
-    ACTIVE: 'memory.status.ACTIVE',
-    SUSPENDED: 'memory.status.SUSPENDED',
-    RETIRED: 'memory.status.RETIRED',
 };
 
 function useMemoryFilters() {
@@ -101,6 +107,9 @@ function MemoryInner({
     truncated,
     memoryEnabled,
     canManage,
+    canAdd = false,
+    startingFactsTargets = NO_TARGETS,
+    startingFactsTruncated = false,
     canReviewProposals,
     canCompose,
     canInvestigate,
@@ -123,6 +132,10 @@ function MemoryInner({
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
     /** Per agent, why its last delete failed. */
     const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
+
+    const [addingFacts, setAddingFacts] = useState(false);
+    /** Raised when facts were added, so an open sheet reads again. */
+    const [factsAdded, setFactsAdded] = useState(0);
 
     const rows = useMemo(
         () => filterMemoryAgents(agents, (state.status ?? []) as string[], search),
@@ -152,7 +165,7 @@ function MemoryInner({
 
     /** The newest index read asked for; an older one's answer is dropped. */
     const newestIndexRead = useRef(0);
-    /** Read the index again after a delete commits, so the counts follow. */
+    /** Read the index again after a delete or an add commits, so the counts follow. */
     const reloadIndex = useCallback(async () => {
         const mine = ++newestIndexRead.current;
         try {
@@ -253,6 +266,17 @@ function MemoryInner({
                     </>
                 ),
                 description: t('memory.description'),
+                actions: canAdd ? (
+                    <Button
+                        type="button"
+                        id="starting-facts-btn"
+                        variant="primary"
+                        icon={<Plus />}
+                        onClick={() => setAddingFacts(true)}
+                    >
+                        {t('memory.startingFacts.open')}
+                    </Button>
+                ) : undefined,
             }}
             banner={
                 !memoryEnabled || truncated ? (
@@ -299,7 +323,7 @@ function MemoryInner({
                     <EmptyState
                         icon={Book2}
                         title={hasActive ? t('memory.emptyMatchingTitle') : t('memory.emptyTitle')}
-                        description={hasActive ? t('memory.emptyMatchingDesc') : t('memory.emptyDesc')}
+                        description={hasActive ? t('memory.emptyMatchingDesc') : t(canAdd ? 'memory.emptyDescCanAdd' : 'memory.emptyDesc')}
                     />
                 ),
             }}
@@ -317,6 +341,26 @@ function MemoryInner({
                     onFailure={setFailure}
                     onClose={() => setOpen(null)}
                     onChanged={reloadIndex}
+                    onAddFacts={
+                        canAdd && memoryEnabled && startingFactsTargets.some((a) => a.agentId === openAgent.agentId)
+                            ? () => setAddingFacts(true)
+                            : null
+                    }
+                    readAgain={factsAdded}
+                />
+            )}
+            {canAdd && addingFacts && (
+                <StartingFactsDialog
+                    memoryEnabled={memoryEnabled}
+                    targets={startingFactsTargets}
+                    truncated={startingFactsTruncated}
+                    initialAgentId={openAgentId}
+                    onClose={() => setAddingFacts(false)}
+                    onAdded={() => {
+                        setAddingFacts(false);
+                        setFactsAdded((n) => n + 1);
+                        void reloadIndex();
+                    }}
                 />
             )}
         </EntityListPage>

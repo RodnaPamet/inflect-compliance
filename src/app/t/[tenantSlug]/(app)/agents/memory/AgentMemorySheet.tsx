@@ -5,7 +5,8 @@
  *
  * Read through `GET …/admin/agents/:agentId/memories`, which audits each read
  * (`AGENT_MEMORIES_READ`, ids and a count). The text is rendered as React text,
- * never as markdown or HTML: an agent wrote it from what a run saw.
+ * never as markdown or HTML: an agent wrote it from what a run saw, or a person
+ * typed it (D-MEM-12), which the entry says.
  *
  * A holder of `agent_memory.manage` deletes one memory with the Epic 67 undo
  * toast (the DELETE is sent when the window closes; Undo shows the row again).
@@ -17,6 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -35,6 +37,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
     agentMemoriesPath,
+    MEMORY_KIND_LABEL_KEY,
     MEMORY_LIVE_LIMIT,
     memoryAlreadyGone,
     wipeConfirmed,
@@ -55,12 +58,9 @@ const STATE_LABEL_KEY = {
     EXPIRED: 'memory.state.EXPIRED',
 } as const;
 
-const CATEGORY_LABEL_KEY: Readonly<Record<string, 'behaviour.memory.category.FACT' | 'behaviour.memory.category.PREFERENCE' | 'behaviour.memory.category.PROCEDURE' | 'behaviour.memory.category.OUTCOME'>> = {
-    FACT: 'behaviour.memory.category.FACT',
-    PREFERENCE: 'behaviour.memory.category.PREFERENCE',
-    PROCEDURE: 'behaviour.memory.category.PROCEDURE',
-    OUTCOME: 'behaviour.memory.category.OUTCOME',
-};
+/** Read by a stored string, which a later build may widen. */
+const CATEGORY_LABEL_KEY: Readonly<Record<string, (typeof MEMORY_KIND_LABEL_KEY)[keyof typeof MEMORY_KIND_LABEL_KEY]>> =
+    MEMORY_KIND_LABEL_KEY;
 
 type Load =
     | { kind: 'loading' }
@@ -78,6 +78,8 @@ export function AgentMemorySheet({
     onFailure,
     onClose,
     onChanged,
+    onAddFacts,
+    readAgain,
 }: {
     tenantSlug: string;
     agent: AgentWithMemoriesWire;
@@ -92,6 +94,10 @@ export function AgentMemorySheet({
     onClose: () => void;
     /** A delete committed: the index reads its counts again. */
     onChanged: () => void;
+    /** Open the starting facts dialog on this agent; null when it cannot be given any. */
+    onAddFacts: (() => void) | null;
+    /** Changes when facts were added to this agent: the sheet reads once more. */
+    readAgain: number;
 }) {
     const t = useTranslations('agents');
     const tCommon = useTranslations('common');
@@ -132,7 +138,7 @@ export function AgentMemorySheet({
         // never synchronously in this effect.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         void read();
-    }, [read]);
+    }, [read, readAgain]);
 
     const deleteMemory = (memory: AgentMemoryWire) => {
         onFailure(agent.agentId, null);
@@ -284,7 +290,7 @@ export function AgentMemorySheet({
                                             {CATEGORY_LABEL_KEY[m.category] ? t(CATEGORY_LABEL_KEY[m.category]) : m.category}
                                         </StatusBadge>
                                     </div>
-                                    {/* Plain text: an agent wrote it. */}
+                                    {/* Plain text: an agent or a person wrote it. */}
                                     <p
                                         id={`agent-memory-text-${m.id}`}
                                         className="whitespace-pre-wrap break-words text-sm text-content-default"
@@ -306,6 +312,15 @@ export function AgentMemorySheet({
                                                 <dd className="inline">
                                                     {m.subjectName ??
                                                         t(m.subjectIsMember ? 'memory.sheet.unnamedMember' : 'memory.sheet.formerMember')}
+                                                </dd>
+                                            </div>
+                                        )}
+                                        {m.addedByUserId !== null && (
+                                            <div>
+                                                <dt className="inline">{t('memory.sheet.addedBy')}: </dt>
+                                                <dd className="inline">
+                                                    {m.addedByName ??
+                                                        t(m.addedByIsMember ? 'memory.sheet.unnamedMember' : 'memory.sheet.formerMember')}
                                                 </dd>
                                             </div>
                                         )}
@@ -344,7 +359,18 @@ export function AgentMemorySheet({
                 </div>
             </Sheet.Body>
             {canManage && (
-                <Sheet.Footer>
+                <Sheet.Footer className="flex-wrap">
+                    {onAddFacts && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            icon={<Plus />}
+                            onClick={onAddFacts}
+                            data-testid="agent-memory-add-facts"
+                            text={t('memory.startingFacts.open')}
+                        />
+                    )}
                     <Button
                         type="button"
                         variant="destructive"

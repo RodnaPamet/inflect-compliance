@@ -63,6 +63,7 @@ jest.mock('@/components/ui/hooks', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemoryClient } from '@/app/t/[tenantSlug]/(app)/agents/memory/MemoryClient';
+import type { StartingFactsPreview } from '@/lib/agentic/memory/starting-facts';
 import type { AgentMemoryWire, AgentWithMemoriesWire } from '@/app/t/[tenantSlug]/(app)/agents/memory/memory-ui';
 
 const agent = (agentId: string, name: string, total: number): AgentWithMemoriesWire => ({
@@ -80,6 +81,9 @@ const memory = (id: string): AgentMemoryWire => ({
     category: 'FACT',
     profileVersion: 1,
     sourceRunId: null,
+    addedByUserId: null,
+    addedByName: null,
+    addedByIsMember: false,
     subjectUserId: null,
     subjectName: null,
     subjectIsMember: false,
@@ -105,6 +109,11 @@ beforeEach(() => {
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         const ok = (body: unknown) => ({ ok: true, json: async () => body });
+        if (url.endsWith('/starting-facts/preview')) return ok(PREVIEW);
+        if (url.endsWith('/starting-facts')) {
+            stored['ag-1'] = [...stored['ag-1'], 'm-new'];
+            return ok({ status: 'ADDED', added: 1, alreadyHeld: 0, expiresAt: PREVIEW.expiresAt });
+        }
         if (url === '/api/t/acme/admin/agents/memories') {
             return ok({ agents: index(), truncated: false });
         }
@@ -118,6 +127,21 @@ beforeEach(() => {
     });
     (global as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch;
 });
+
+const TARGETS = [
+    { agentId: 'ag-1', name: 'Evidence helper', status: 'ACTIVE', profileVersion: 3, categories: ['FACT' as const], retentionDays: 90 },
+];
+const PREVIEW: StartingFactsPreview = {
+    agentId: 'ag-1',
+    profileVersion: 3,
+    category: 'FACT',
+    retentionDays: 90,
+    expiresAt: '2027-03-24T00:00:00.000Z',
+    facts: [{ outcome: 'ACCEPTED', text: 'Reports go to the board.', namesMember: false, memberName: null }],
+    accepted: 1,
+    free: 10,
+    fits: true,
+};
 
 const NAMES: Record<string, string> = { 'ag-1': 'Evidence helper', 'ag-2': 'Risk helper' };
 const index = () =>
@@ -265,6 +289,53 @@ it('Delete all closes the sheet and leaves the URL naming no agent', async () =>
     await waitFor(() => expect(mockQuery).toBe(''));
     expect(mockToast.success).toHaveBeenCalledWith('1 memory of Risk helper was deleted.');
     await waitFor(() => expect(screen.queryByTestId('memory-agent-ag-2')).toBeNull());
+});
+
+describe('starting facts', () => {
+    const button = () => screen.queryByRole('button', { name: 'Starting facts' });
+
+    it('are offered only to a viewer who may add them', () => {
+        const { unmount } = renderPage();
+        expect(button()).toBeNull();
+        unmount();
+        renderPage({ canAdd: true, startingFactsTargets: TARGETS });
+        expect(button()).toBeTruthy();
+    });
+
+    it.each([
+        ['memory is off', { memoryEnabled: false, startingFactsTargets: TARGETS }, 'An owner turns it on under Admin → AI features.'],
+        ['no agent uses memory', { startingFactsTargets: [] }, 'set its memory on the Behaviour tab'],
+    ])('while %s the button is there and the dialog says why nothing can be added', async (_why, props, says) => {
+        renderPage({ canAdd: true, ...props });
+        fireEvent.click(button()!);
+        expect((await screen.findByTestId('starting-facts-unavailable')).textContent).toContain(says);
+        expect(screen.queryByTestId('starting-facts-write')).toBeNull();
+        expect(document.getElementById('starting-facts-preview')).toBeNull();
+    });
+
+    it('opened from an agent’s sheet start on that agent, and once added the sheet and the counts read again', async () => {
+        mockQuery = 'agent=ag-1';
+        renderPage({ canAdd: true, startingFactsTargets: TARGETS });
+        fireEvent.click(await screen.findByTestId('agent-memory-add-facts'));
+        expect(document.getElementById('starting-facts-agent')?.textContent).toContain('Evidence helper');
+        fireEvent.change(document.getElementById('starting-facts-text')!, { target: { value: 'Reports go to the board.' } });
+        fireEvent.click(document.getElementById('starting-facts-preview')!);
+        await screen.findByTestId('starting-facts-review');
+        fireEvent.click(document.getElementById('starting-facts-people')!);
+        fireEvent.click(document.getElementById('starting-facts-add')!);
+
+        expect(await screen.findByTestId('agent-memory-m-new')).toBeTruthy();
+        expect(screen.queryByTestId('starting-facts-review')).toBeNull();
+        expect(mockToast.success).toHaveBeenCalledWith('1 fact was added to Evidence helper.', undefined);
+        expect(fetchMock.mock.calls.filter(([url]) => url === '/api/t/acme/admin/agents/memories')).toHaveLength(1);
+    });
+
+    it('are not offered on the sheet of an agent that cannot be given any', async () => {
+        mockQuery = 'agent=ag-2';
+        renderPage({ canAdd: true, startingFactsTargets: TARGETS });
+        await screen.findByTestId('agent-memory-m-9');
+        expect(screen.queryByTestId('agent-memory-add-facts')).toBeNull();
+    });
 });
 
 it('says memory is off for the workspace only while it is', () => {

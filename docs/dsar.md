@@ -378,10 +378,11 @@ is in scope for Art. 17.
 
 ## Agent memories linked to the person
 
-An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is not content
-the person authored: it is a fact an agent drew from a run. A fact recognised as
-being about a member carries their id (`subjectUserId`, owner decision D-MEM-8).
-The erasure
+An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is a short fact
+the agent keeps between runs. The agent drew it from a run, or a person gave it to
+the agent (a starting fact, owner decision D-MEM-12). A fact recognised as
+being about a member carries their id (`subjectUserId`, owner decision D-MEM-8),
+whoever wrote it. The erasure
 **deletes** every memory linked to the subject that way, in every workspace,
 inside its own transaction (owner decision D-MEM-10, agent memory Step 8), through
 `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam. A
@@ -389,15 +390,26 @@ refused erasure rolls the delete back with everything else. The receipt and
 the operator command report the count (`agentMemoriesDeleted`), never a memory.
 The column has no foreign key, so `planErasure` never lists it as a blocker.
 
+**A fact the person added stays.** A starting fact names who added it by a plain
+id (`addedByUserId`). It is data they authored about the work, not data about
+them, so the erasure keeps it, as it keeps their comments. The id stays on the
+row and no longer resolves to anybody, and the Memory page then says that the
+person who added it is no longer in the workspace. A starting fact that is about
+the subject is deleted like any other memory linked to them.
+
 **A memory that mentions the person without a link to them is not found.**
 Remember links a fact by the work email address in it and drops one the model
-marked as naming a person without an address. Two kinds stay behind:
+marked as naming a person without an address. A starting fact is linked by the
+same address rule, but no model marks it: the person who adds it confirms that no
+fact is about somebody it does not name by address. Two kinds stay behind:
 
-- a name with no address that the model did not mark is kept with no link;
+- a name with no address that neither the model marked nor the person who added
+  it noticed is kept with no link;
 - a fact that names the person beside another member's address is linked to that
   other member ("ana@example.com covers for Ivan Petrov" is linked to Ana).
 
 Each stays until somebody deletes it on the Memory page, a newer memory replaces
-it, or it expires (at most 365 days after it was kept).
+it (a run never replaces a fact a person added), or it expires (at most 365 days
+after it was kept).
 So the operator has each workspace look for such mentions before the erasure:
 `docs/runbooks/dsar-erasure.md`, step 8.
