@@ -142,16 +142,21 @@ export async function readFirstLiveEffectInTx(
         add('PAY_RUN', (await db.erpPayRun.findFirst({
             where: { ...where, runStatus: 'APPROVED', decidedAt: { gte } }, orderBy: { decidedAt: 'asc' }, select: { decidedAt: true },
         }))?.decidedAt);
+        // Social insurance handed off from the filing list is the payroll's, so FILINGS above leaves it out.
+        add('FILING', (await db.erpFilingObligation.findFirst({
+            where: { ...where, service: { in: [...PAYROLL_SERVICES] }, handedOffAt: { gte } }, orderBy: { handedOffAt: 'asc' }, select: { handedOffAt: true },
+        }))?.handedOffAt);
         add('DECLARATION', (await db.erpDeclarationAttempt.findFirst({ where: { ...where, createdAt: { gte } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }))?.createdAt);
         add('REGISTER_RECORD', (await db.erpEmploymentSubmission.findFirst({
             where: { tenantId, employment: { bookId: book.id }, handedOffAt: { gte } }, orderBy: { handedOffAt: 'asc' }, select: { handedOffAt: true },
         }))?.handedOffAt);
     } else {
         const houses = await db.erpWarehouseBook.findMany({ where, select: { warehouseId: true }, orderBy: { id: 'asc' }, take: 500 });
-        add('STOCK_DISPATCH', (await db.erpStockMovement.findFirst({
-            where: { tenantId, warehouseId: { in: houses.map((h) => h.warehouseId) }, kind: 'DISPATCH', recordedAt: { gte } },
-            orderBy: { recordedAt: 'asc' }, select: { recordedAt: true },
-        }))?.recordedAt);
+        const left = await db.erpStockMovement.findFirst({
+            where: { tenantId, warehouseId: { in: houses.map((h) => h.warehouseId) }, kind: { in: ['DISPATCH', 'SUPPLIER_RETURN'] }, recordedAt: { gte } },
+            orderBy: { recordedAt: 'asc' }, select: { kind: true, recordedAt: true },
+        });
+        add(`STOCK_${left?.kind}`, left?.recordedAt);
     }
     return found.sort((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null;
 }

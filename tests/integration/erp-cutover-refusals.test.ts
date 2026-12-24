@@ -286,6 +286,17 @@ it('keeps an area with ERP once ERP did something outside the company in it', as
             expect(await reasonOf(giveBack(id, area))).toBe('ERP_CUTOVER_LIVE_EFFECTS');
         });
     }
+    // Social insurance is the payroll's filing wherever it was handed off, and goods sent back to a supplier left as well.
+    const alsoLive: [ErpArea, string, Record<string, unknown>][] = [
+        ['PAYROLL', effects.FILINGS[0], { ...effects.FILINGS[1], service: 'SOCIAL_INSURANCE_DECLARATION' }],
+        ['STOCK', effects.STOCK[0], { ...effects.STOCK[1], kind: 'SUPPLIER_RETURN' }],
+    ];
+    for (const [area, table, row] of alsoLive) {
+        await during(table, row, async () => {
+            expect((await p.view(id)).blocked.areas).toEqual([{ area, act: 'RETURN', reason: 'ERP_CUTOVER_LIVE_EFFECTS' }]);
+            expect(await reasonOf(giveBack(id, area))).toBe('ERP_CUTOVER_LIVE_EFFECTS');
+        });
+    }
     // The former system's own last days are not ERP's effects.
     await during(effects.SALES[0], { ...effects.SALES[1], issuedAt: new Date('2026-05-31T20:00:00.000Z') }, async () => {
         expect((await p.view(id)).can.return).toContain('SALES');
