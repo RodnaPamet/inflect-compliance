@@ -336,7 +336,7 @@ CREATE OR REPLACE FUNCTION erp_tax_filer_profile_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF to_jsonb(NEW) - 'taxFilerJson' = to_jsonb(OLD) - 'taxFilerJson'
-       AND (NEW."taxFilerJson" = OLD."taxFilerJson" OR (OLD."taxFilerJson" ~ '^v[12]:' AND NEW."taxFilerJson" ~ '^v[12]:')) THEN
+       AND (NEW."taxFilerJson" = OLD."taxFilerJson" OR (OLD."taxFilerJson" ~ '^v[12]:' AND (NEW."taxFilerJson" ~ '^v2:' OR (OLD."taxFilerJson" ~ '^v1:' AND NEW."taxFilerJson" ~ '^v1:')))) THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'ERP_TAX_WRITTEN_ONCE: a filer revision is written once';
@@ -348,7 +348,7 @@ CREATE OR REPLACE FUNCTION erp_tax_signoff_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF to_jsonb(NEW) - 'signoffNote' = to_jsonb(OLD) - 'signoffNote'
-       AND (NEW."signoffNote" IS NOT DISTINCT FROM OLD."signoffNote" OR (OLD."signoffNote" ~ '^v[12]:' AND NEW."signoffNote" ~ '^v[12]:')) THEN
+       AND (NEW."signoffNote" IS NOT DISTINCT FROM OLD."signoffNote" OR (OLD."signoffNote" ~ '^v[12]:' AND (NEW."signoffNote" ~ '^v2:' OR (OLD."signoffNote" ~ '^v1:' AND NEW."signoffNote" ~ '^v1:')))) THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'ERP_TAX_WRITTEN_ONCE: a sign-off is written once';
@@ -363,7 +363,7 @@ DECLARE
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF to_jsonb(NEW) - 'taxFileBase64' = to_jsonb(OLD) - 'taxFileBase64'
-           AND (NEW."taxFileBase64" = OLD."taxFileBase64" OR (OLD."taxFileBase64" ~ '^v[12]:' AND NEW."taxFileBase64" ~ '^v[12]:')) THEN
+           AND (NEW."taxFileBase64" = OLD."taxFileBase64" OR (OLD."taxFileBase64" ~ '^v[12]:' AND (NEW."taxFileBase64" ~ '^v2:' OR (OLD."taxFileBase64" ~ '^v1:' AND NEW."taxFileBase64" ~ '^v1:')))) THEN
             RETURN NEW;
         END IF;
         RAISE EXCEPTION 'ERP_TAX_WRITTEN_ONCE: a package file is written once';
