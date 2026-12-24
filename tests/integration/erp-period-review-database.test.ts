@@ -463,10 +463,17 @@ describe('the database refuses it without the application', () => {
         expect(TABLES.filter((table) => table in ENCRYPTED_FIELDS)).toEqual([]);
         // Writes outside the manifest are encrypted by field NAME: a shared name would turn these columns into ciphertext.
         const encrypted = new Set(Object.values(ENCRYPTED_FIELDS).flat());
-        const columns = await prisma.$queryRawUnsafe<Array<{ t: string; c: string }>>(
-            `SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND data_type IN ('text', 'jsonb') AND table_name = ANY($1)`, TABLES);
+        const columns = await prisma.$queryRawUnsafe<Array<{ t: string; c: string; kind: string }>>(
+            `SELECT table_name AS t, column_name AS c, data_type AS kind FROM information_schema.columns WHERE table_schema = 'public' AND data_type IN ('text', 'jsonb') AND table_name = ANY($1)`, TABLES);
         expect(new Set(columns.map((x) => x.t)).size).toBe(TABLES.length);
-        expect(columns.filter((x) => encrypted.has(x.c))).toEqual([]);
+        const shared = columns.filter((x) => encrypted.has(x.c));
+        expect(shared.filter((x) => x.kind === 'text')).toEqual([]);
+        // Only a string is ever encrypted, so a shared name on a JSON column is safe while the column holds an object.
+        expect(shared.map((x) => `${x.t}.${x.c}`).sort()).toEqual(['ErpCloseAdjustment.contentJson', 'FixedAssetEvent.contentJson']);
+        for (const { t, c } of shared) {
+            const kinds = await prisma.$queryRawUnsafe<Array<{ kind: string }>>(`SELECT DISTINCT jsonb_typeof("${c}") AS kind FROM "${t}"`);
+            expect([t, kinds]).toEqual([t, [{ kind: 'object' }]]);
+        }
         const TEXT: ReadonlyArray<[string, string, string]> = [
             ['ActiveAsset', 'FixedAsset', 'sourceReference'], ['FixedAssetEvent', 'FixedAssetEvent', 'evidenceReference'], ['ErpCloseImport', 'ErpCloseImport', 'evidenceReference'],
             ['ErpCloseAdjustment', 'ErpCloseAdjustment', 'evidenceReference'], ['ErpPeriodReopening', 'ErpPeriodReopening', 'evidenceReference'],

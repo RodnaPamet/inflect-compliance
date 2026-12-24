@@ -300,7 +300,8 @@ describe('who reaches a stock value route', () => {
             .filter((f) => /^src\/(?:app-layer\/(?:jobs|automation|ai)|lib\/(?:mcp|agentic|modules|crm)|app-layer\/usecases\/(?:crm|search|audit))/.test(f) && /\.tsx?$/.test(f))
             .filter((f) => /from '[^']*usecases\/erp\/costing[^']*'/.test(codeOf(readFileSync(join(process.cwd(), f), 'utf8'))));
         expect(reaching).toEqual([]);
-        expect(ERP_MANIFEST.jobs).toEqual([]);
+        // ERP's one job answers CRM's invoice requests; the scan above shows that no job values stock.
+        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
         expect(ERP_MANIFEST.apis.filter((a) => a.includes('stock-costing')).sort()).toEqual([...new Set(ROUTES.map((x) => `erp/${x.name.slice(x.method.length + 1)}`))].sort());
         const before = await counts();
         const job = await buildTenantSystemJobContext({ tenantId: w.T1, tenantSlug: w.T1, job: 'stock-costing' });

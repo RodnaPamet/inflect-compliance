@@ -83,7 +83,7 @@ describe('the kind-to-page maps', () => {
     it('classify every task link kind, proposal kind, task type and task source', () => {
         const unnamed = (values: string[], pageOf: (v: string) => unknown) => values.filter((v) => !pageOf(v)).sort();
         expect(unnamed(Object.values(TaskLinkEntityType), pageOfRecordKind)).toEqual([
-            'ACCOUNT', 'DEAL', 'FILE', 'PURCHASE_ORDER', 'REORDER_PROPOSAL', 'STOCK_EXCEPTION',
+            'ACCOUNT', 'CLOSE_ITEM', 'DEAL', 'FILE', 'PURCHASE_ORDER', 'REORDER_PROPOSAL', 'STOCK_EXCEPTION',
         ]);
         expect(unnamed(Object.values(AgentProposalKind), pageOfRecordKind)).toEqual(['EXTERNAL_WRITE', 'MODULE']);
         expect(unnamed(Object.values(TaskType), (v) => LEGACY_TASK_TYPE_PAGE[v])).toEqual(['IMPROVEMENT', 'TASK']);
