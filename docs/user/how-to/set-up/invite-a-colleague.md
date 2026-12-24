@@ -8,7 +8,7 @@ Invite a colleague when they need their own access to this workspace. You choose
 - Have your colleague's email address ready, the one they sign in to Inflect with. The invite works only for that address.
 - Decide which role they need. You can invite someone as an Admin, Editor, Auditor or Reader.
 - You cannot invite someone straight in as an Owner or an AI admin. An Owner can make a member an AI admin once they have joined.
-- You can invite someone whose membership was deactivated. Accepting the invite makes them an active member again.
+- You can invite someone whose membership was deactivated. Accepting the invite makes them an active member again, without the line of defence, payroll and bank access or module role they had before.
 
 ## Steps
 

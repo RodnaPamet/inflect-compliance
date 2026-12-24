@@ -187,8 +187,10 @@ describe('Epic O-4 — org shell structural contract', () => {
     it('getOrgServerContext collapses missing-org and non-membership to a single NotFoundError shape', () => {
         // Anti-enumeration: both paths throw the same NotFoundError
         // with a generic message that never echoes the slug. ForbiddenError
-        // is no longer used here — its 403 response would have leaked
-        // org existence to non-members.
+        // is not used for either — its 403 response would have leaked
+        // org existence to non-members. (The one 403 here, a code still owed,
+        // is decided before the slug is looked up:
+        // tests/unit/session-mfa-server-gates.test.ts.)
         const src = read(SERVER_CTX_PATH);
         expect(src).toMatch(/throw\s+externalNotFound\(\)/);
         expect(src).not.toMatch(/throw new ForbiddenError/);

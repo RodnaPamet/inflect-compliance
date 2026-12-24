@@ -161,52 +161,62 @@ export function htmlToSections(html: string): ParsedSection[] {
         inline = '';
     };
 
-    const walk = (nodes: ChildNode[]) => {
-        for (const node of nodes) {
-            if (node.type === 'text') {
-                // Top-level prose used to be SKIPPED (#5305), so it was missing
-                // from the PDF with no sign that anything was left out.
-                inline += (node as Text).data;
-                continue;
-            }
-            if (node.type !== 'tag') continue;
-            const el = node as Element;
-            const tag = el.name.toLowerCase();
-            if (/^h[1-3]$/.test(tag)) {
-                flushInline();
-                if (current) sections.push(current);
-                current = { title: clean(textContent(el)) || 'Section', body: '' };
-            } else if (/^h[4-6]$/.test(tag)) {
-                // A sub-clause heading (a Word "Heading 4" pulled from
-                // SharePoint) stays in its section as its own paragraph. It
-                // used to be dropped, so the exported policy silently differed
-                // from the stored one (#5305).
-                flushInline();
-                appendParagraph(clean(textContent(el)));
-            } else if (tag === 'ul' || tag === 'ol') {
-                flushInline();
-                const items = el.children
-                    .filter((c): c is Element => c.type === 'tag' && c.name.toLowerCase() === 'li')
-                    .map((li) => `• ${clean(textContent(li))}`)
-                    .filter((s) => s.length > 2);
-                if (items.length) appendParagraph(items.join('\n'));
-            } else if (UNWRAPPED_TAGS.has(tag)) {
-                flushInline();
-                walk(el.children); // unwrap layout wrappers
-                flushInline();
-            } else if (tag === 'p' || tag === 'blockquote' || tag === 'table' || tag === 'pre') {
-                flushInline();
-                appendParagraph(clean(textContent(el)));
-            } else if (tag === 'hr') {
-                flushInline();
-            } else if (!NO_TEXT_TAGS.has(tag)) {
-                // Inline or unrecognised: its text joins the running paragraph.
-                inline += textContent(el);
-            }
-        }
+    // The nodes still to read, next one last; `null` marks the end of an
+    // unwrapped wrapper. A list rather than recursion: a policy may nest its
+    // wrappers deeper than the call stack goes.
+    const pending: (ChildNode | null)[] = [];
+    const readNext = (nodes: readonly ChildNode[]) => {
+        for (let k = nodes.length - 1; k >= 0; k--) pending.push(nodes[k]);
     };
+    readNext(doc.children as ChildNode[]);
+    while (pending.length > 0) {
+        const node = pending.pop();
+        if (!node) {
+            flushInline();
+            continue;
+        }
+        if (node.type === 'text') {
+            // Top-level prose used to be SKIPPED (#5305), so it was missing
+            // from the PDF with no sign that anything was left out.
+            inline += (node as Text).data;
+            continue;
+        }
+        if (node.type !== 'tag') continue;
+        const el = node as Element;
+        const tag = el.name.toLowerCase();
+        if (/^h[1-3]$/.test(tag)) {
+            flushInline();
+            if (current) sections.push(current);
+            current = { title: clean(textContent(el)) || 'Section', body: '' };
+        } else if (/^h[4-6]$/.test(tag)) {
+            // A sub-clause heading (a Word "Heading 4" pulled from
+            // SharePoint) stays in its section as its own paragraph. It
+            // used to be dropped, so the exported policy silently differed
+            // from the stored one (#5305).
+            flushInline();
+            appendParagraph(clean(textContent(el)));
+        } else if (tag === 'ul' || tag === 'ol') {
+            flushInline();
+            const items = el.children
+                .filter((c): c is Element => c.type === 'tag' && c.name.toLowerCase() === 'li')
+                .map((li) => `• ${clean(textContent(li))}`)
+                .filter((s) => s.length > 2);
+            if (items.length) appendParagraph(items.join('\n'));
+        } else if (UNWRAPPED_TAGS.has(tag)) {
+            flushInline();
+            pending.push(null); // unwrap layout wrappers
+            readNext(el.children);
+        } else if (tag === 'p' || tag === 'blockquote' || tag === 'table' || tag === 'pre') {
+            flushInline();
+            appendParagraph(clean(textContent(el)));
+        } else if (tag === 'hr') {
+            flushInline();
+        } else if (!NO_TEXT_TAGS.has(tag)) {
+            // Inline or unrecognised: its text joins the running paragraph.
+            inline += textContent(el);
+        }
+    }
 
-    walk(doc.children as ChildNode[]);
     flushInline();
     if (current) sections.push(current);
     if (sections.length === 0) return [{ title: 'Policy', body: '' }];

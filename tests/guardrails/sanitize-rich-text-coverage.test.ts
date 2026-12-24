@@ -256,6 +256,29 @@ const RICH_TEXT_COVERAGE: Readonly<
     // writers call it; their files join here with them.
     WorkItem: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     PmComment: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
+    // A7c1 — an item template's description passes the same door through itemTextFromInput.
+    WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
+    // A31a — a file's name: `cleanFileName` before an upload's row is written; the stored file copies that row's.
+    // (`allowReason` is written from A32 on.)
+    FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    // A9b — a public form's request passes the same cleanTitle, cleanText and
+    // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
+    // A9c — an emailed request passes the same cleanTitle and cleanText, a
+    // later email on it cleanText, both in intake-request.ts.
+    IntakeFollowUp: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
+    IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts', 'src/lib/pm/intake/requester-name.ts'], sanitizer: 'sanitizePlainText' },
+    // A7c2 — a project template's texts: names through sanitizePlainText, descriptions through the same door.
+    ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
+    // A19c — a time entry's description.
+    TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
+    // A20a — why a week was returned or reopened.
+    Timesheet: { usecases: ['src/app-layer/usecases/pm/timesheet.ts'], sanitizer: 'sanitizePlainText' },
+    // A13a — a review response's text.
+    WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
+    // Islestone module A16 — a goal's and an initiative's description, on create and on change.
+    Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
+    Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
@@ -327,6 +350,22 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    CalendarConnection:
+        "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
+        'and read by the sync jobs alone; no response and no page carries it.',
+    TimeOff:
+        'offType is one of three closed codes (Islestone module A21a), held to them by TimeOffTypeSchema and padded by ' +
+        'padTimeOffType in lib/pm/workload/time-off.ts, never free text.',
+    PageContent:
+        'A create writes a page\'s content row empty, and its one other writer is the collaboration server\'s store ' +
+        '(storePageContent in usecases/pm/page-content-store.ts, held to one caller by pm-page-content-write-seam). yjsState ' +
+        'is the encoded state of the collaborative editor, never HTML; contentJson and plainText are built from it by ' +
+        'src/lib/pm/pages/projection.ts, which keeps only the page schema\'s nodes, marks and checked attributes, drops a ' +
+        'link outside the sanitiser\'s schemes, and stores no projection of a document the schema refuses.',
+    PageVersion:
+        'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
+        'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
+        'restore validates it against the page schema again (Islestone module A27a).',
     ErpTaxPackageFile:
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +

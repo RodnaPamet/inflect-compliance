@@ -58,8 +58,9 @@ export type TlsFetchOutcome = (typeof TLS_FETCH_OUTCOMES)[number];
 
 /**
  * Why a REFUSED fetch was refused, when the site said so in policy rather than
- * at its door: `ROBOTS` — its robots.txt disallows the monitor's product token,
- * so the homepage was never requested (Web Bot Auth Phase 2, D-L1-6).
+ * at its door: `ROBOTS` — its robots.txt disallows the monitor's product token
+ * (Web Bot Auth Phase 2, D-L1-6), or asks it for a longer crawl-delay than the
+ * monitor waits (D-L1-13), so the page was never requested.
  */
 export const TLS_REFUSAL_REASONS = ['ROBOTS'] as const;
 export type TlsRefusalReason = (typeof TLS_REFUSAL_REASONS)[number];

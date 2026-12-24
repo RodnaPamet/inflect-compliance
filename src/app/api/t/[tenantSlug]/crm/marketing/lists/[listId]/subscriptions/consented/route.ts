@@ -7,8 +7,8 @@ import { addConsentedCrmListSubscriptions } from '@/app-layer/usecases/crm/marke
 import { CrmListConsentedAddBody } from '@/app-layer/schemas/crm/marketing.schemas';
 
 /**
- * Put on a list everybody whose latest consent fact for its purpose is a
- * grant, each with that grant as their basis (P09.1). An address naming no
+ * Put on a list everybody who consented to its purpose and has not withdrawn,
+ * each with their latest grant as their basis (P09.1). An address naming no
  * person, several people or a private one is skipped and only counted.
  */
 export const POST = withApiErrorHandling(

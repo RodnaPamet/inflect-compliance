@@ -488,10 +488,10 @@ describe('<NotificationsBell> — SSE health governs the fallback poll', () => {
      * leave the running countdown alone.
      *
      * It matters because neither handler fires once per state change.
-     * `EventSource.onerror` fires on every reconnect ATTEMPT (the browser's
-     * default backoff is ~3s, and `/api/notifications/stream` sends no
-     * `retry:` field to widen it), so a stream that cannot connect asks for
-     * the 60s cadence roughly twenty times a minute. A non-idempotent `arm`
+     * `EventSource.onerror` fires on every reconnect ATTEMPT (a few seconds
+     * apart: the browser's own ~3s, or the `retry:` the stream sent when it
+     * last opened), so a stream that cannot connect asks for the 60s cadence
+     * roughly twenty times a minute. A non-idempotent `arm`
      * restarts the interval on each of those, the 60s deadline is never
      * reached, and the fallback poll is silently dead in precisely the
      * situation it exists to cover — the inverse of its documented purpose.
@@ -638,33 +638,60 @@ describe('<NotificationsBell> — SSE health governs the fallback poll', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    /**
-     * KNOWN RESIDUAL, pinned deliberately rather than left to be met at the
-     * flag-flip. `arm`'s equality check makes a REPEATED request for the
-     * running cadence free, which is what closes the two flat cases above.
-     * It does nothing for a stream that ALTERNATES, because there every
-     * transition is a genuine change of cadence and so does clear and
-     * reinstall the interval.
-     *
-     * This test asserts the CURRENT behaviour, not the desired one: a stream
-     * dropping and recovering every 30s starves a 60s poll indefinitely. If
-     * somebody carries the remaining delay across a cadence change — the real
-     * fix — this test SHOULD go red, and its replacement is
-     * `toBeGreaterThan(1)`. That is the point of pinning it: the next person
-     * to touch `arm` learns the limitation from a failing assertion instead of
-     * from production.
-     *
-     * It is latent today. `NEXT_PUBLIC_NOTIFICATIONS_SSE` is inlined at build
-     * time and is set in no Dockerfile ARG and no CI build-arg, so `sseEnabled`
-     * is compile-time false in the shipped image and none of this block runs.
-     */
-    it('KNOWN GAP: an alternating stream still starves the poll', async () => {
+    it('reads the list when a dropped stream opens again, and not on the first open', async () => {
+        // The server ends every stream from time to time, on purpose, and a
+        // stream replays nothing: a notification published between two of them
+        // was sent to nobody, and at the healthy cadence the poll that would
+        // find it is up to five minutes away.
+        const es = await mountAndGetStream();
+        await act(async () => {
+            es.onopen?.();
+            await settle();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            es.onerror?.();
+            await settle();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            es.onopen?.();
+            await settle();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('an ended stream that is refused on the way back leaves the 60s poll, and asks nothing else', async () => {
+        // What a browser does with a non-200 on reconnect: one `error`, and no
+        // retry. The poll is then what finds the session gone, and stops.
+        const es = await mountAndGetStream();
+        await act(async () => {
+            es.onopen?.();
+            es.onerror?.();
+            es.onerror?.();
+            await settle();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+        for (let i = 0; i < 5; i += 1) {
+            await act(async () => {
+                jest.advanceTimersByTime(60_000);
+                await settle();
+            });
+        }
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it('a stream that keeps dropping and recovering still keeps the list current', async () => {
+        // Every open and every drop is a genuine change of cadence, so each
+        // reinstalls the interval and the poll itself never fires. The read on
+        // each re-open is what stands in for it.
         const es = await mountAndGetStream();
 
-        // Ten open→error pairs at 30s each — five minutes of wall clock, five
-        // whole 60s poll periods. Each transition is a real cadence change
-        // (300s → 60s → 300s …), so each one reinstalls the interval and
-        // discards the countdown that was part-way through.
+        // Ten open→error pairs at 30s each.
         for (let i = 0; i < 10; i += 1) {
             await act(async () => {
                 jest.advanceTimersByTime(30_000);
@@ -678,8 +705,8 @@ describe('<NotificationsBell> — SSE health governs the fallback poll', () => {
             });
         }
 
-        // Still only the mount-time seed fetch. Five minutes, no poll.
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        // The mount-time seed, and one for each of the nine re-opens.
+        expect(fetchMock).toHaveBeenCalledTimes(10);
     });
 
     it('closes the stream on unmount', async () => {

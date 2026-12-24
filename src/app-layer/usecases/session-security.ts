@@ -19,24 +19,37 @@
  *     the only way to sign out a person's OTHER sessions and keep this one.
  *
  * A session belongs to the person, not to a tenant: either mechanism signs the
- * person out of every workspace they belong to.
+ * person out of every workspace they belong to. So an administrator uses them
+ * only on somebody they may reach that far (`lib/auth/membership-agreement.ts`):
+ * a member who joined this workspace themselves, or who belongs to no other
+ * customer. For anybody else the sign-ins opened for THIS workspace are
+ * revoked (`UserSession.tenantId`), and the result says it was limited to
+ * them. A person's own sign-out always reaches all of their sessions.
  */
 import { prisma } from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import { forbidden, notFound } from '@/lib/errors/types';
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import { logEvent } from '../events/audit';
 import {
     isOwnerManagedRole,
     OWNER_MANAGED_SESSION_REVOKE_REFUSAL,
     ownerManagedSessionRevokeMessage,
 } from '@/lib/roles';
+import { readPersonReach, splitByReach, type PersonReach } from '@/lib/auth/membership-agreement';
 import { assertActingAsPerson } from '../policies/person-only.policies';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
 export interface SessionRevocationResult {
     userId: string;
-    newSessionVersion: number;
+    /** NULL when the version was left alone (`reach` is `THIS_WORKSPACE`). */
+    newSessionVersion: number | null;
+    /**
+     * `THIS_WORKSPACE`: only the sign-ins opened for this workspace were
+     * revoked, and the person's others are still live.
+     */
+    reach: PersonReach;
 }
 
 export interface OtherSessionsRevocationResult {
@@ -55,6 +68,11 @@ export interface OtherSessionsRevocationResult {
 export interface BulkRevocationResult {
     /** ACTIVE members whose sessions were revoked, the caller included. */
     usersAffected: number;
+    /**
+     * How many of them were signed out of this workspace only, their other
+     * sign-ins left live.
+     */
+    usersLimitedToThisWorkspace: number;
     /**
      * Whether the session making the request is still signed in. FALSE only
      * when the caller is an ACTIVE member whose current session could not be
@@ -101,6 +119,14 @@ function revokeEverySession(userIds: string[], reason: string, now: Date) {
             data: { revokedAt: now, revokedReason: reason },
         }),
     ];
+}
+
+/** The live rows these users opened for this workspace — no version bump. */
+function revokeSessionsOpenedFor(tenantId: string, userIds: string[], reason: string, now: Date) {
+    return prisma.userSession.updateMany({
+        where: { tenantId, userId: { in: userIds }, revokedAt: null },
+        data: { revokedAt: now, revokedReason: reason },
+    });
 }
 
 /** Every live row of this user's except the one named — no version bump. */
@@ -155,7 +181,8 @@ export async function assertMayRevokeSessionsOfUser(ctx: RequestContext, targetU
  * Revokes all sessions for a target user by incrementing their sessionVersion
  * and stamping their live session rows.
  * - Self: always allowed
- * - Other user: ADMIN-only, and target must be in the same tenant
+ * - Other user: ADMIN-only, and target must be in the same tenant. One this
+ *   workspace may not reach everywhere is signed out of it alone (`reach`).
  * - An OWNER or AI_ADMIN target: only a holder of `admin.owner_management`
  *   (`assertMayRevokeSessionsOf`)
  */
@@ -187,37 +214,48 @@ export async function revokeUserSessions(
         assertMayRevokeSessionsOf(ctx, { userId: effectiveUserId, role: membership.role });
     }
 
-    const [updated] = await prisma.$transaction([
-        prisma.user.update({
-            where: { id: effectiveUserId },
-            data: { sessionVersion: { increment: 1 } },
-            select: { id: true, sessionVersion: true },
-        }),
-        prisma.userSession.updateMany({
-            where: { userId: effectiveUserId, revokedAt: null },
-            data: {
-                revokedAt: new Date(),
-                revokedReason: effectiveUserId === ctx.userId ? 'user:self' : `admin:${ctx.userId}`,
-            },
-        }),
-    ]);
+    const isSelf = effectiveUserId === ctx.userId;
+    const reach: PersonReach = isSelf ? 'EVERYWHERE' : await readPersonReach(ctx.tenantId, effectiveUserId);
+    const reason = isSelf ? 'user:self' : `admin:${ctx.userId}`;
+    const now = new Date();
+
+    let newSessionVersion: number | null = null;
+    if (reach === 'EVERYWHERE') {
+        const [updated] = await prisma.$transaction([
+            prisma.user.update({
+                where: { id: effectiveUserId },
+                data: { sessionVersion: { increment: 1 } },
+                select: { id: true, sessionVersion: true },
+            }),
+            prisma.userSession.updateMany({
+                where: { userId: effectiveUserId, revokedAt: null },
+                data: { revokedAt: now, revokedReason: reason },
+            }),
+        ]);
+        newSessionVersion = updated.sessionVersion;
+    } else {
+        await revokeSessionsOpenedFor(ctx.tenantId, [effectiveUserId], reason, now);
+    }
+
+    await announceSessionsRevoked([effectiveUserId]);
 
     // Audit
-    const action = effectiveUserId === ctx.userId ? 'CURRENT_SESSION_REVOKED' : 'SESSIONS_REVOKED_FOR_USER';
+    const action = isSelf ? 'CURRENT_SESSION_REVOKED' : 'SESSIONS_REVOKED_FOR_USER';
     try {
         await logEvent(prisma, ctx, {
             action,
             entityType: 'User',
             entityId: effectiveUserId,
-            details: `Sessions revoked. New sessionVersion: ${updated.sessionVersion}`,
-            detailsJson: { category: 'custom', event: 'unknown' },
+            details:
+                reach === 'EVERYWHERE'
+                    ? `Sessions revoked. New sessionVersion: ${newSessionVersion}`
+                    : 'Sessions opened for this workspace revoked. The person has not joined it themselves, ' +
+                      'so their other sessions were left alone.',
+            detailsJson: { category: 'custom', event: 'unknown', reach },
         });
     } catch { /* audit is best-effort */ }
 
-    return {
-        userId: updated.id,
-        newSessionVersion: updated.sessionVersion,
-    };
+    return { userId: effectiveUserId, newSessionVersion, reach };
 }
 
 // ─── Revoke Other Sessions ──────────────────────────────────────────
@@ -246,6 +284,7 @@ export async function revokeOtherSessions(
             revokeEverySession([ctx.userId], 'user:sign-out-all', now),
         );
         const sessionsRevoked = rows.count;
+        await announceSessionsRevoked([ctx.userId]);
         try {
             await logEvent(prisma, ctx, {
                 action: 'CURRENT_SESSION_REVOKED',
@@ -265,6 +304,7 @@ export async function revokeOtherSessions(
     }
 
     const rows = await revokeSessionsExcept(ctx.userId, kept, 'user:sign-out-others', now);
+    await announceSessionsRevoked([ctx.userId]);
     try {
         await logEvent(prisma, ctx, {
             action: 'OTHER_SESSIONS_REVOKED',
@@ -290,6 +330,8 @@ export async function revokeOtherSessions(
  *
  * - A session belongs to the PERSON, so each member is signed out of every
  *   workspace they belong to, not only this one. The confirm dialog says so.
+ *   A member this workspace may not reach that far is signed out of it alone,
+ *   and counted in `usersLimitedToThisWorkspace`.
  * - DEACTIVATED, REMOVED and INVITED members are left alone: they cannot open
  *   this workspace, and revoking their sessions would only sign them out of
  *   the other workspaces they still work in.
@@ -312,19 +354,29 @@ export async function revokeAllTenantSessions(
     const memberIds = memberships.map((m) => m.userId);
 
     if (memberIds.length === 0) {
-        return { usersAffected: 0, currentSessionKept: true };
+        return { usersAffected: 0, usersLimitedToThisWorkspace: 0, currentSessionKept: true };
     }
 
     const callerIsMember = memberIds.includes(ctx.userId);
     const kept = callerIsMember ? await liveOwnSession(ctx.userId, currentSessionId) : null;
     const everyone = kept ? memberIds.filter((id) => id !== ctx.userId) : memberIds;
+    // The caller signing themselves out reaches all of their own sessions.
+    const { thisWorkspace } = await splitByReach(
+        ctx.tenantId,
+        everyone.filter((id) => id !== ctx.userId),
+    );
+    const limited = new Set(thisWorkspace);
+    const everywhere = everyone.filter((id) => !limited.has(id));
     const reason = `admin:revoke-all:${ctx.userId}`;
     const now = new Date();
 
     await prisma.$transaction([
-        ...(everyone.length > 0 ? revokeEverySession(everyone, reason, now) : []),
+        ...(everywhere.length > 0 ? revokeEverySession(everywhere, reason, now) : []),
+        ...(thisWorkspace.length > 0 ? [revokeSessionsOpenedFor(ctx.tenantId, thisWorkspace, reason, now)] : []),
         ...(kept ? [revokeSessionsExcept(ctx.userId, kept, reason, now)] : []),
     ]);
+
+    await announceSessionsRevoked(kept ? [...everyone, ctx.userId] : everyone);
 
     const usersAffected = everyone.length + (kept ? 1 : 0);
 
@@ -336,14 +388,24 @@ export async function revokeAllTenantSessions(
             entityId: ctx.tenantId,
             details:
                 `Revoked sessions for ${usersAffected} active members` +
+                (limited.size > 0 ? `, ${limited.size} of them for this workspace only` : '') +
                 (kept ? '; the current session was kept.' : '.'),
-            detailsJson: { category: 'access', operation: 'all_tenant_sessions_revoked', detail: 'ALL_TENANT_SESSIONS_REVOKED' },
+            detailsJson: {
+                category: 'access',
+                operation: 'all_tenant_sessions_revoked',
+                detail: 'ALL_TENANT_SESSIONS_REVOKED',
+                usersLimitedToThisWorkspace: limited.size,
+            },
         });
     } catch { /* audit is best-effort */ }
 
     // FALSE only when the caller was signed out with everyone else: a caller
     // who is not an ACTIVE member here was not revoked at all.
-    return { usersAffected, currentSessionKept: kept !== null || !callerIsMember };
+    return {
+        usersAffected,
+        usersLimitedToThisWorkspace: limited.size,
+        currentSessionKept: kept !== null || !callerIsMember,
+    };
 }
 
 // ─── Get Session Version ────────────────────────────────────────────

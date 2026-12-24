@@ -1,7 +1,7 @@
 /**
  * The PM module's projects (Islestone module A2; Islestone's `project.ts`,
- * same licensor; templates, initiatives, due dates, pages and calendar sync
- * join with their areas).
+ * same licensor; project templates joined with A7c2, due dates with A14 and
+ * the initiative with A16; pages and calendar sync join with their areas).
  *
  *   - A project's key prefix is unique in the workspace and never reused:
  *     every prefix it has had stays in `ProjectKeyPrefix`, so old keys keep
@@ -12,12 +12,24 @@
  *     a 404. A restore brings every item back as it was.
  *   - Archiving keeps the items readable but out of the default list, and
  *     refuses writes with `PROJECT_ARCHIVED` (409).
+ *   - A project's due date (A14; Islestone's decision 188) is optional and
+ *     date-only: a deadline for the schedule and nothing else. It moves no
+ *     item or milestone, is never refused against their dates, and rings
+ *     nothing. Set on create (`pm_projects.create`) and on edit
+ *     (`pm_projects.edit`); audited by naming the field. Returned as
+ *     `YYYY-MM-DD`.
+ *   - A project names at most one initiative (A16): on create here, which
+ *     also asks `pm_goals.view`, and later through `setProjectInitiative`
+ *     (`initiative.ts`).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -25,7 +37,26 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { syncCalendars } from './calendar-sync-enqueue';
+import { lockLinkableInitiative } from './initiative';
+import { applyProjectTemplateInTx } from './project-template';
+import { dateOnly } from './work-item-shared';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
+
+/** A project as the API returns it: the due date as `YYYY-MM-DD` (never through a time zone). */
+function toProjectDto<T extends { dueDate: Date | null }>(row: T): Omit<T, 'dueDate'> & { dueDate: string | null } {
+    return { ...row, dueDate: dateOnly(row.dueDate) };
+}
+
+/** A request's `YYYY-MM-DD` as the date-only column's value; a non-date is a 400. */
+function parseProjectDueDate(raw: string | null): Date | null {
+    if (raw === null) return null;
+    try {
+        return new Date(toEpochDay(raw) * 86_400_000);
+    } catch {
+        throw badRequest(`${raw} is not a date.`, { reason: 'DUE_DATE_INVALID' });
+    }
+}
 
 function checkedPrefix(raw: string): string {
     const prefix = normaliseKeyPrefix(raw);
@@ -51,7 +82,7 @@ function checkedName(raw: string): string {
 
 export async function listProjects(ctx: RequestContext, opts: { teamId?: string; includeArchived?: boolean } = {}) {
     await assertCanReadWorkConfig(ctx);
-    return runInPmReadContext(ctx, async (db) => ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts));
+    return runInPmReadContext(ctx, async (db) => (await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts)).map(toProjectDto));
 }
 
 export async function getProject(ctx: RequestContext, projectId: string) {
@@ -59,33 +90,76 @@ export async function getProject(ctx: RequestContext, projectId: string) {
     return runInPmReadContext(ctx, async (db) => {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
-        return project;
+        return toProjectDto(project);
     });
 }
 
-export async function createProject(ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }) {
+/**
+ * A project template applies fields, milestones, item templates and up to
+ * hundreds of starter items in the create's one transaction; the default
+ * interactive-transaction timeout (5 s) is for single writes.
+ */
+const TEMPLATE_TX = { timeout: 60_000 };
+
+export async function createProject(
+    ctx: RequestContext,
+    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null; initiativeId?: string | null },
+) {
     await assertCanCreateProject(ctx);
+    if (input.initiativeId) await assertCanReadGoals(ctx, 'Initiative', input.initiativeId);
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
-    return runInPmContext(ctx, async (db) => {
-        if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
-        await assertPrefixFree(db, ctx, keyPrefix);
-        await ensureDefaultWorkItemTypes(db, ctx);
-        const project = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
-        await logEvent(db, ctx, {
-            action: 'PROJECT_CREATED',
-            entityType: 'Project',
-            entityId: project.id,
-            details: `Created project ${name} (${keyPrefix})`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
-            metadata: { teamId: input.teamId, keyPrefix },
-        });
-        return project;
-    });
+    const dueDate = input.dueDate !== undefined ? parseProjectDueDate(input.dueDate) : undefined;
+    return runInPmContext(
+        ctx,
+        async (db) => {
+            if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
+            await assertPrefixFree(db, ctx, keyPrefix);
+            // Live and unarchived, read FOR KEY SHARE; one project's initiative moves no item.
+            const initiative = input.initiativeId ? await lockLinkableInitiative(db, ctx, input.initiativeId) : null;
+            await ensureDefaultWorkItemTypes(db, ctx);
+            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate, initiativeId: initiative?.id ?? null });
+            // A project template (A7c2) is applied in this transaction: a failure
+            // part-way leaves no project. What it named and the workspace does not
+            // hold is reported in the response and in the PROJECT_CREATED entry.
+            // The project is new and seen by no one else, so its starter items'
+            // parent links need no graph lock. Its due-date offset (decision 188)
+            // applies unless the request names a due date.
+            const fromTemplate = input.templateId
+                ? await applyProjectTemplateInTx(db, ctx, { id: created.id, teamId: input.teamId, keyPrefix, dueDateNamed: dueDate !== undefined }, input.templateId)
+                : null;
+            const project = toProjectDto(fromTemplate?.projectDueDate !== undefined ? { ...created, dueDate: fromTemplate.projectDueDate } : created);
+            await logEvent(db, ctx, {
+                action: 'PROJECT_CREATED',
+                entityType: 'Project',
+                entityId: project.id,
+                details: `Created project ${name} (${keyPrefix})`,
+                detailsJson: {
+                    category: 'entity_lifecycle',
+                    entityName: 'Project',
+                    operation: 'created',
+                    ...(project.dueDate || initiative ? { changedFields: [...(project.dueDate ? ['dueDate'] : []), ...(initiative ? ['initiativeId'] : [])] } : {}),
+                },
+                metadata: {
+                    teamId: input.teamId,
+                    keyPrefix,
+                    ...(initiative ? { initiativeId: initiative.id } : {}),
+                    ...(fromTemplate ? { projectTemplateId: fromTemplate.projectTemplateId, ...fromTemplate.counts, templateSkipped: fromTemplate.skipped } : {}),
+                },
+            });
+            return { ...project, ...(fromTemplate ? { fromTemplate: { counts: fromTemplate.counts, skipped: fromTemplate.skipped } } : {}) };
+        },
+        input.templateId ? TEMPLATE_TX : undefined,
+    );
 }
 
-export async function updateProject(ctx: RequestContext, projectId: string, input: { name?: string; keyPrefix?: string; teamId?: string }) {
+export async function updateProject(
+    ctx: RequestContext,
+    projectId: string,
+    input: { name?: string; keyPrefix?: string; teamId?: string; dueDate?: string | null },
+) {
     await assertCanEditProject(ctx, projectId);
+    const requestedDue = input.dueDate !== undefined ? parseProjectDueDate(input.dueDate) : undefined;
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const project = await ProjectRepository.getVisible(db, ctx, v, projectId);
@@ -102,9 +176,11 @@ export async function updateProject(ctx: RequestContext, projectId: string, inpu
                 keyPrefix = next;
             }
         }
-        if ((name === undefined || name === project.name) && keyPrefix === undefined) return project;
+        const dueDate =
+            requestedDue !== undefined && (requestedDue?.getTime() ?? null) !== (project.dueDate?.getTime() ?? null) ? requestedDue : undefined;
+        if ((name === undefined || name === project.name) && keyPrefix === undefined && dueDate === undefined) return toProjectDto(project);
         await ProjectRepository.lock(db, ctx, projectId);
-        await ProjectRepository.update(db, ctx, projectId, { name, keyPrefix, previousPrefix: project.keyPrefix });
+        await ProjectRepository.update(db, ctx, projectId, { name, keyPrefix, previousPrefix: project.keyPrefix, dueDate });
         await logEvent(db, ctx, {
             action: 'PROJECT_UPDATED',
             entityType: 'Project',
@@ -114,11 +190,15 @@ export async function updateProject(ctx: RequestContext, projectId: string, inpu
                 category: 'entity_lifecycle',
                 entityName: 'Project',
                 operation: 'updated',
-                changedFields: [...(name !== undefined && name !== project.name ? ['name'] : []), ...(keyPrefix ? ['keyPrefix'] : [])],
+                changedFields: [
+                    ...(name !== undefined && name !== project.name ? ['name'] : []),
+                    ...(keyPrefix ? ['keyPrefix'] : []),
+                    ...(dueDate !== undefined ? ['dueDate'] : []),
+                ],
             },
             metadata: keyPrefix ? { fromPrefix: project.keyPrefix, toPrefix: keyPrefix } : undefined,
         });
-        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+        return toProjectDto((await ProjectRepository.getVisible(db, ctx, v, projectId))!);
     });
 }
 
@@ -128,8 +208,10 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         const v = await visibleProjects(ctx, db);
         const project = await ProjectRepository.getVisible(db, ctx, v, projectId);
         if (!project) throw notFound('Project not found');
-        if (Boolean(project.archivedAt) === archived) return project;
+        if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
             entityType: 'Project',
@@ -137,7 +219,7 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
             details: `${archived ? 'Archived' : 'Unarchived'} project ${project.name}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['archivedAt'] },
         });
-        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+        return toProjectDto((await ProjectRepository.getVisible(db, ctx, v, projectId))!);
     });
 }
 
@@ -147,6 +229,8 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_DELETED',
             entityType: 'Project',
@@ -168,6 +252,8 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_RESTORED',
             entityType: 'Project',
@@ -175,6 +261,6 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             details: `Restored project ${project.name}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'restored' },
         });
-        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+        return toProjectDto((await ProjectRepository.getVisible(db, ctx, v, projectId))!);
     });
 }

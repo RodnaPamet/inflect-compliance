@@ -6,6 +6,9 @@
  * as unedited everywhere. Every setting is varied here, and the record is
  * keyed by the fields' own type, so a new one does not compile until it is.
  */
+import { createHash } from 'node:crypto';
+
+import { canonicalJson } from '@/lib/canonical-json';
 import { personaSourceMarkFor } from '@/app-layer/usecases/agent-profiles';
 import { AGENT_PERSONAS } from '@/lib/agentic/personas';
 import { personaComparableHash, storedPersonaMark, type PersonaComparableFields } from '@/lib/agentic/personas/source-mark';
@@ -50,19 +53,37 @@ const VARIED: { readonly [K in keyof PersonaComparableFields]: PersonaComparable
 };
 
 /**
- * Each persona's content hash at its version. A changed persona fails here
+ * Everything a persona says: the settings its mark hashes, and what the picker
+ * shows and an adoption files beside them (the purpose goes to the AI system
+ * register). The mark itself stays the settings alone, because the rest is not
+ * a version's, and would make every version read as edited.
+ */
+const wholePersona = (p: (typeof AGENT_PERSONAS)[number]): string =>
+    createHash('sha256')
+        .update(
+            canonicalJson({
+                mark: personaSourceMarkFor(p.key).personaContentHash,
+                intendedPurpose: p.intendedPurpose,
+                line: p.line,
+                domains: [...p.domains],
+            }),
+        )
+        .digest('hex');
+
+/**
+ * Each persona's whole content at its version. A changed persona fails here
  * until its `version` is raised and a line for the new version replaces the
  * old one: a mark that says "version 1" must always mean one text.
  */
 const PINNED: Readonly<Record<string, string>> = {
-    'control-drafting@1': 'fd6b38aed391ac21a4627a1d52499ac41cd2db5bbb3e997d22af3655ce86060b',
-    'evidence-collection@1': 'b67dfa157947027cfc86733ea53794e19f760bd767a5e0c8fc5e8fee801e6b6c',
-    'risk-analysis@1': 'e8cfa7493c8e5be5be0089a01d26834b8697bfd7dae0611ccbb8873d94c3e957',
-    'compliance-monitoring@1': 'ca9ba7d9fc59b733ae2b5af5907709ce9484040e5764927d01e932bfb06ae82e',
-    'privacy-assessment@1': 'e67867e4227e70025892f3779ebbffbe0cb6204f461db82e74737db3ac7ba413',
-    'ai-governance@1': 'b7fed32ca0cc7295a6eba77f1384badacb25fd26368ddee2c4d2a5adffaa47df',
-    'third-party-risk@1': '9fcdb36f0ca6d6632d247ebf983dd340d4586306af1880ea694bf321496ffea4',
-    'audit-evidence@1': 'e7a5229248869f91cd49dee43a5e5e3734f728d489d895a45db720391ba5b762',
+    'control-drafting@2': '1d11755d0c36c5b8d2d22e1eb7eec34fec70a56569dbfa90bc0f52715410617d',
+    'evidence-collection@2': '6f1c9080d803b7bd1cdc0c9d39fadc1cee25fca3b1448cd17832969f0b161bab',
+    'risk-analysis@2': 'f1b5d54f12b7151c73649bb5a344d3a0b7fb415e0bd2ab5215cd0b759379e0c4',
+    'compliance-monitoring@2': 'e604afddbbc6c9bba769b326c10d144db212d51612badc09b7217e9254b5f01c',
+    'privacy-assessment@2': 'c85c138c23678de8068c99522d41ad435f5fb10c1deacbe560e9c833e581357b',
+    'ai-governance@2': 'dde9a044f602329b118958ae5c546ae7c3d0a0892a2d73469cdf2c5c3c1c3d99',
+    'third-party-risk@2': 'ebae5b2aecf6400cb6aeb9f7c35cf46c605722c1fe2a083432a7b36865d37e7e',
+    'audit-evidence@2': 'ce9ee4479da7687f46c300110868b1a8d5a6b2ade92be0cb1e9d745637b23d22',
 };
 
 describe('the persona comparable hash', () => {
@@ -86,9 +107,9 @@ describe('the persona comparable hash', () => {
 });
 
 describe('the mark of each persona in the catalogue', () => {
-    it('is pinned to its version, so changed text needs a raised version', () => {
+    it('is pinned to its version, so a changed text, setting or purpose needs a raised version', () => {
         const now = Object.fromEntries(
-            AGENT_PERSONAS.map((p) => [`${p.key}@${p.version}`, personaSourceMarkFor(p.key).personaContentHash]),
+            AGENT_PERSONAS.map((p) => [`${p.key}@${p.version}`, wholePersona(p)]),
         );
         expect(now).toEqual(PINNED);
     });

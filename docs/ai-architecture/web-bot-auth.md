@@ -30,10 +30,10 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 ```mermaid
 flowchart LR
   P0{{"Phase 0 · read and decide<br/>D-L1-5, D-L1-6, D-L1-7<br/>monitor on safeFetch: landed<br/>refused vs unreachable"}}:::gate
-  P1["Phase 1 · key and directory<br/>one deployment Ed25519 key<br/>signed JWKS at .well-known<br/>absent key builds nothing"]:::todo
-  P2["Phase 2 · sign the monitor<br/>one bot seam, honest UA<br/>bot page, robots.txt: landed<br/>registration open"]:::todo
+  P1["Phase 1 · key and directory<br/>one deployment Ed25519 key<br/>signed JWKS at .well-known<br/>Cloudflare's validator, weekly"]:::done
+  P2["Phase 2 · sign the monitor<br/>one bot seam, honest UA<br/>bot page, robots.txt: landed<br/>registration and measurement open"]:::todo
   REG["Operator registers<br/>Cloudflare Verified Bots<br/>method: Request Signature"]:::gate
-  P3["Phase 3 · verify at the door<br/>trust center labels signed agents<br/>never authorization"]:::todo
+  P3["Phase 3 · verify at the door<br/>trust center labels signed agents<br/>never authorization"]:::done
   REC["Conformance record<br/>reference verifier + vectors"]:::eval
   IAM["agentic IAM<br/>a web tool signs here"]:::ext
   AP["mastercard-agent-pay P2<br/>agent key directories"]:::ext
@@ -86,10 +86,11 @@ network allowlist, so **Phase 0.1 re-reads both before any code is written**.
   ships an `http-signature-directory` CLI that validates a directory. Since
   2026-07-01 "signed agents" are part of the Verified Bots programme,
   distinguished by a metadata field rather than a separate category.
-- **Reference implementation.** Cloudflare's `web-bot-auth` on npm, 0.2.0
-  (Apache-2.0, published 2026-08-31), depending on `http-message-sig` 0.3.0,
-  `jsonwebkey-thumbprint` and `structured-headers` 2.0.3. Not a dependency of
-  this repository.
+- **Reference implementation.** Cloudflare's `web-bot-auth` on npm
+  (Apache-2.0), depending on `http-message-sig`, `jsonwebkey-thumbprint` and
+  `structured-headers`. An exactly pinned devDependency here (0.3.0), used
+  only as the oracle of the conformance tests, in both directions. No
+  application code loads it.
 
 ### What Inflect sends to third-party websites today
 
@@ -156,14 +157,24 @@ opposite rule, for the opposite reason (D-L1-5).
 ### What reaches Inflect's own door
 
 - **The anonymous public surfaces** are the trust center page `/trust/<slug>`
-  (edge rate limit `trust:<slug>` per IP through `checkApiReadRateLimit`,
+  (edge rate limit `trust` per IP through `checkApiReadRateLimit`,
   applied before the public allow), the anonymous `/api/trust/…` endpoints,
-  and `/robots.txt`. No request signature is read anywhere; automated
-  traffic is known only by IP and User-Agent.
+  and `/robots.txt`.
+- **A signed request to the trust center is labelled, and nothing else
+  happens** (2026-12-21, Phase 3). `src/lib/web-bot-auth/verify.ts` judges
+  the three headers; `directory-reader.ts` reads the operator's key directory
+  through `safeFetch`, cached and capped. A verified visit adds one to
+  `TrustCenterAgentVisitDay` (tenant, UTC day, operator origin, count), which
+  the trust-center admin page shows. Every other outcome is a metric,
+  `web_bot_auth.inbound{surface,outcome,reason}`. The work that needs a
+  network runs after the answer has been sent. No other public surface reads a
+  signature.
 - **`/api/mcp` and `/api/a2a` authenticate with credentials** (`iflk_`,
   `iflp_`); a signature would add identity, never authority, there.
-- **There is no `/.well-known/http-message-signatures-directory`**, and no
-  `/.well-known/` path is on the public allowlist in `src/lib/auth/guard.ts`.
+- **`/.well-known/http-message-signatures-directory` serves the deployment's
+  own public keys** when `WEB_BOT_AUTH_SIGNING_KEY` is set, and answers 404
+  when it is not (Phase 1). It is the one `/.well-known/` path of this
+  protocol on the public allowlist in `src/lib/auth/guard.ts`.
 - **Cloudflare is not in front of the app.** The repository mentions it only
   as an S3-compatible option (R2) and as one fallback header
   (`cf-connecting-ip`) in session tracking.
@@ -261,10 +272,9 @@ makes a refusal visible either way.
       on `node:crypto`**; `web-bot-auth@0.2.0` (Apache-2.0, 0.x, one npm
       maintainer, "not audited") is an exactly pinned devDependency used only
       as the conformance oracle, and Cloudflare's Rust validator runs in CI
-      as a tool, not an app dependency. The inbound parser stays a Phase 3
-      decision on the same review, with an exact-pinned `structured-headers`
-      (MIT, no dependencies, the parser the reference library uses) as the
-      default carried there.
+      as a tool, not an app dependency. The inbound parser was left to Phase 3
+      with an exact-pinned `structured-headers` as the default; Phase 3 wrote
+      its own instead (3.1 says why). The oracle is pinned at 0.3.0 today.
 - [x] 0.4 Make the monitor's refusals visible **before** signing anything
       (2026-11-11; see "What Inflect sends to third-party websites today" and
       `docs/implementation-notes/2026-11-11-vendor-monitor-tls-fetch-outcome.md`).
@@ -338,36 +348,49 @@ it left open is named on each line.
       one, and in production a published test seed. The route's loader asks
       the same again and fails closed, because tests and
       `SKIP_ENV_VALIDATION` builds skip the schema.
-- [ ] 1.2 `src/lib/web-bot-auth/`, pure: `seed.ts` (strict decoding and the
+- [x] 1.2 `src/lib/web-bot-auth/`, pure: `seed.ts` (strict decoding and the
       refusals), `key.ts` (seed to key, public JWK, RFC 7638 thumbprint as
       `keyid`), `message-signature.ts` (the RFC 9421 signature base,
-      `@signature-params` and Ed25519 members, which both the directory and a
-      later request signer use), and `directory.ts` (the JWKS document,
-      current key plus previous key during the grace) are on `main`.
-      **Open:** `signRequest(request, key, now)`, the three request headers,
-      waits for 0.1's reading of the covered components, the window and the
-      `Signature-Agent` form, and has no caller until Phase 2.
+      `@signature-params` and Ed25519 members, which both the directory and
+      the request signer use), `directory.ts` (the JWKS document, current key
+      plus previous key during the grace), and `sign.ts`. *(Ticked 2026-12-21:
+      `signRequest` waited for 0.1's wire format and landed with its first
+      caller in Phase 2 on 2026-11-12, held by the request half of the
+      conformance record. Only this box had not been ticked.)*
 - [x] 1.3 `GET /.well-known/http-message-signatures-directory`
       (`src/app/.well-known/…/route.ts`): the media type
       `application/http-message-signatures-directory+json`, the response
-      signed once per published key over `"@authority";req` with
-      `tag="http-message-signatures-directory"`, the authority taken from
+      signed once per published key over `("@authority";req "content-digest")`
+      with `tag="http-message-signatures-directory"`, a `Content-Digest`
+      header (RFC 9530, SHA-256 of the body as sent), the authority taken from
       `APP_URL` and never from the request's `Host`, `Cache-Control:
-      public, max-age=300` inside a one-hour signature, the exact path added
+      public, max-age=300, no-transform` inside a one-hour signature (a proxy
+      that re-encoded the body would break the digest), the exact path added
       to `PUBLIC_PATH_EXACT`. GET only. The per-IP read budget
       (`API_READ_LIMIT`) is charged in the handler rather than at the edge,
-      so `src/middleware.ts` did not change.
-- [ ] 1.4 Conformance as a record (G11). **Landed:** the vector set
+      so `src/middleware.ts` did not change. *(`content-digest` was added on
+      2026-12-21: until then the proof covered the authority alone and
+      Cloudflare's validator refused it.)*
+- [x] 1.4 Conformance as a record (G11): the vector set
       `evals/web-bot-auth/vectors.json`: RFC 8037 A.3's thumbprint, RFC
       8032 TEST 1, and RFC 9421 B.2.6's signature base and signature,
       reproduced byte for byte, plus regression vectors of the served
       directory judged by an independent verifier
-      (`tests/helpers/web-bot-auth-verifier.ts`). **Open:** the reference
-      verifier from 0.3 and Cloudflare's `http-signature-directory`
-      validator against a CI-built instance, and the record under
-      `evals/web-bot-auth/records/` they produce. The draft gives no test
-      vector of its own as far as could be read; the primary texts were
-      unreachable from this session too.
+      (`tests/helpers/web-bot-auth-verifier.ts`); and, since 2026-12-21,
+      Cloudflare's own validator, `http-signature-directory` 0.9.0, run
+      against the bytes this code serves:
+      `evals/web-bot-auth/records/2026-12-21-directory-validator.json`. It
+      accepts the directory with one key and with two during a rotation, and
+      refuses the response as it was before `content-digest` was covered and
+      one signed for another authority. A unit test recomputes the accepted
+      bytes, so a change to what is served fails until the validator is run
+      again. Since 2026-12-22 the validator is also a standing check,
+      `.github/workflows/web-bot-auth-directory.yml`, weekly and by hand: it
+      judges the directory this code serves
+      (`scripts/web-bot-auth/validate-directory.ts`, which also writes the
+      record), judges the one production serves, and fails when Cloudflare has
+      published a newer validator than the pinned one. It is not a pull
+      request check, because the unit test already stops a change there.
 - [x] 1.5 The tenant-free assertion, for the directory: requests carrying
       different tenants' cookies, slugs, hosts and forwarded hosts get a
       byte-identical body, `Signature-Input` and `Signature`. The route
@@ -443,24 +466,38 @@ it left open is named on each line.
       request; a 4xx restricts nothing; a 5xx or network failure requests
       nothing (complete disallow) and is `UNREACHABLE`. The reason reaches
       `vendor_monitor.tls_fetch{reason,signed}` and the sweep's audit row.
-      `crawl-delay` is not honoured: the decisions note proposed it to the
-      owner and it has not been adopted. **Open:** a column for the reason,
-      so the vendor page can say the site opted out.
+      A `crawl-delay` is honoured since 2026-12-21 (D-L1-13, adopted by the
+      owner on 2026-11-12, which Cloudflare's conduct policy asks for): every
+      request to the origin waits its turn, a retry, a same-origin redirect
+      and the next organisation's check in the same process included; one
+      grade waits at most 30 seconds in all, and a site that asks for more is
+      `REFUSED` with reason `ROBOTS`. **Open:** a column for the reason, so
+      the vendor page can say the site opted out.
 - [ ] 2.4 Operator act: register the directory with Cloudflare Verified Bots
-      (verification method "Request Signature", the directory URL) and with
-      any other verifier that asks. **Landed:** the runbook section
-      "Registering with Cloudflare Verified Bots" in
-      `docs/vendor-monitoring.md`. **Open:** the registration itself, and
-      before it the directory's response signature must also cover
-      `content-digest`, which Cloudflare's validator requires and the Phase 1
-      directory does not yet carry.
+      and with any other verifier that asks. **The code no longer blocks it**
+      (2026-12-21): the directory's proof covers `content-digest`, and
+      Cloudflare's validator accepts it (1.4). **What the operator does**, in
+      full in `docs/vendor-monitoring.md`, "Registering with Cloudflare
+      Verified Bots":
+      1. Once the release that carries `content-digest` is live, check that
+         `<APP_URL>/.well-known/http-message-signatures-directory` answers 200
+         with a `Content-Digest` header, and that
+         `VENDOR_MONITOR_TLS_PROVIDER` is `header-grade` (with the default,
+         `stub`, the monitor sends nothing to recognise).
+      2. In the Cloudflare dashboard, open **Manage Account → Configurations →
+         Bot Submission Form**, choose the verification method **Request
+         Signature** (a newer copy of the documentation calls it **Web Bot
+         Auth**), give that directory URL, the User-Agent
+         `InflectCompliance-VendorMonitor`, the kind **Direct** and the
+         behaviour **Monitoring & Operations**, and submit.
+      3. Write the submission date under 2.5: its 14 days start there.
 - [ ] 2.5 Measure: the `REFUSED` share (`reason="NONE"`) for 14 days after
-      registration against Phase 0's baseline, recorded in the phase's
-      implementation note, whatever the result.
+      registration against Phase 0's baseline, recorded here, whatever the
+      result.
 - [x] The request half of the conformance record (G11, gates signed
       crawling): `evals/web-bot-auth/records/2026-11-12-request-signing.json`,
       recomputed by `tests/unit/web-bot-auth/request-signing-conformance.test.ts`.
-      The pinned devDependency `web-bot-auth@0.2.0` verifies our request and
+      The pinned devDependency `web-bot-auth` (0.3.0) verifies our request and
       refuses it at another path, authority or method, with another
       `Signature-Agent`, after its window and under another key.
 
@@ -497,29 +534,54 @@ monitor still works unsigned).
 
 ### Phase 3 — Verify signed agents at the public door
 
-**Sub-phases.**
-- [ ] 3.1 `verifySignedRequest(request)` in the Node runtime, for
-      `/trust/<slug>` and the anonymous `/api/trust/…` endpoints. The cheap
-      checks run first and fetch nothing: the headers parse under a strict
-      structured-field parser, the tag is `web-bot-auth`, the window is
-      current, and the covered components include the authority. An
-      unsigned or malformed request costs no network call.
-- [ ] 3.2 The directory named by `Signature-Agent` is a URL the requester
-      chose, so fetching it is an SSRF and amplification surface. It is
-      fetched through `safeFetch` (https only, byte cap, deadline), cached by
-      URL with a TTL and a negative cache, and bounded per directory host.
-      D-L1-7 decides between an open directory fetch under those bounds and
-      an allowlist of known operators.
-- [ ] 3.3 The result is a label and nothing else: `{ directoryOrigin, keyid }`
-      or none, recorded on the trust-center visit count by operator origin.
-      It grants nothing. Gated documents keep their access-request token,
-      and no tenant setting turns a signature into access.
-- [ ] 3.4 Rate limits stay as they are at first (IP at the edge). A separate
-      per-verified-operator budget is considered only after measurement: the
-      `/api/mcp` lesson is that hosted agents share egress addresses, so a
+**Sub-phases.** Built on 2026-12-21
+(`docs/implementation-notes/2026-12-21-web-bot-auth-inbound-verification.md`).
+- [x] 3.1 `src/lib/web-bot-auth/verify.ts`, in the Node runtime, for
+      `/trust/<slug>` and the two anonymous `/api/trust/…` endpoints.
+      `prepareSignedRequest` runs every check that needs no key and does no
+      I/O: size caps, a strict structured-field parse, `tag="web-bot-auth"`,
+      the window, the covered components (the authority is mandatory, and is
+      `APP_URL`'s, never the request's `Host`), the algorithm. An unsigned or
+      malformed request costs no network call. `settleSignedRequest` then
+      reads the key and checks the signature. Four outcomes, kept apart:
+      `unsigned`; `invalid` (the signature is wrong); `unverified` (nobody
+      can say); `verified`, the only one that is labelled. Both forms of
+      `Signature-Agent` are read, the legacy String and the draft's
+      Dictionary, each proved against the reference library. The parser is
+      in-house (`structured-fields.ts`) rather than `structured-headers`: it
+      needs four shapes of the grammar and no runtime dependency, and 400,000
+      mutated headers found none it accepts that the library refuses.
+- [x] 3.2 `src/lib/web-bot-auth/directory-reader.ts`: the directory named by
+      `Signature-Agent` is a URL the requester chose, so it is an https origin
+      on a public DNS name, only the well-known path there is read, and only
+      through `safeFetch` with `publicOnly` (a deployment's own private-network
+      allowlist does not apply to a stranger's URL), no redirect followed, 5
+      seconds, 64,000 bytes, 100 keys. Cached by URL for an hour, a failure
+      for five minutes; at most 200 directories and 500 failures held, one
+      fetch at a time with four waiting, 30 a minute for the process, and
+      concurrent reads of one directory share one fetch. A failed refresh
+      never evicts a cached directory (D-L1-14). An open fetch under those
+      bounds, not an allowlist (D-L1-7). `fetchKeyDirectory` and
+      `parseKeyDirectory` are exported for
+      [`mastercard-agent-pay.md`](./mastercard-agent-pay.md) 2.4.
+- [x] 3.3 The result is a label and nothing else, recorded as a count by
+      operator origin. There was no visit count to add it to, so
+      `TrustCenterAgentVisitDay` holds one row per tenant, UTC day and
+      operator, with a number: no address, no user agent, no key, no row per
+      visit. At most 50 operators are named a day; later ones count as
+      `other`. Kept 365 days. The callers get no verdict back
+      (`noteSignedVisit` returns nothing), so none can branch on one, and a
+      test proves that a verified request reaches no gated document without
+      its token.
+- [x] 3.4 Changes nothing, on purpose: rate limits stay as they are, by IP at
+      the edge. A separate per-verified-operator budget is considered only
+      after measurement (3.5's counts and the `web_bot_auth.inbound` metric):
+      the `/api/mcp` lesson is that hosted agents share egress addresses, so a
       verified agent may deserve its own bucket rather than its IP's.
-- [ ] 3.5 The trust-center admin page shows signed-agent visits by operator
-      (counts only). No blocking control until the counts justify one.
+- [x] 3.5 The trust-center admin page shows signed-agent visits by operator
+      for the last 30 days, counts only, under the page's own permission. When
+      there are none it says so, and that agents which do not sign are not
+      counted. No blocking control until the counts justify one.
 
 **Prompt.**
 ```text
@@ -556,10 +618,10 @@ names the invariant), D-L1-7 (a label is never authorization).
 | What | How | Record |
 | --- | --- | --- |
 | Signing conformance | reference verifier accepts our requests; draft examples reproduce byte for byte | `evals/web-bot-auth/records/` (G11), gates Phase 2 |
-| Directory validity | Cloudflare's `http-signature-directory` validator against a CI-built instance | same record |
+| Directory validity | Cloudflare's `http-signature-directory` validator over the served bytes, recomputed by a unit test on every pull request; weekly by `web-bot-auth-directory.yml`, production's directory included | same folder |
 | Tenant-free identity | headers, signature base and directory identical across tenant contexts | CI |
-| Effect on the monitor | `REFUSED` share, 14 days after registration against the Phase 0 baseline | the Phase 2 implementation note |
-| Inbound safety | zero fetches for unsigned requests; the negative vectors; private-address directory refused | CI |
+| Effect on the monitor | `REFUSED` share, 14 days after registration against the Phase 0 baseline | here, under 2.5 |
+| Inbound safety | zero fetches for unsigned requests; the negative vectors; private-address directory refused; a request signed by the reference library verifies | CI, over `evals/web-bot-auth/vectors.json` |
 
 ## Updating the master
 
@@ -581,3 +643,12 @@ primary texts:
 - [Cloudflare blog: signed agents](https://blog.cloudflare.com/signed-agents/)
   and [message signatures in the Verified Bots programme](https://blog.cloudflare.com/verified-bots-with-cryptography/)
 - [`web-bot-auth` on npm](https://www.npmjs.com/package/web-bot-auth) (0.2.0)
+
+Read again on 2026-12-21, from the primary pages: Cloudflare's
+[Web Bot Auth](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/)
+documentation, the
+[directory draft](https://datatracker.ietf.org/doc/html/draft-meunier-webbotauth-httpsig-directory-00),
+and the source of the validator (0.9.0) in
+[cloudflare/web-bot-auth](https://github.com/cloudflare/web-bot-auth). The
+documentation does not mention `content-digest`; the draft makes it a SHOULD
+and the validator requires it. Cloudflare's dashboard itself was not opened.

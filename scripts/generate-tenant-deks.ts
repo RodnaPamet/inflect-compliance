@@ -22,6 +22,10 @@
  *
  * ## Safety
  *   - `--dry-run` is the default. Writes require `--execute`.
+ *   - `--execute` refuses to run without the deployment's own
+ *     `DATA_ENCRYPTION_KEY`: a DEK wrapped under the development key
+ *     cannot be unwrapped there. `--allow-dev-key` is for a local
+ *     database whose app runs on that key too.
  *   - UPDATE uses `WHERE id = ? AND encryptedDek IS NULL`, so a
  *     race with another writer (another script invocation, or the
  *     lazy-init path) simply no-ops for the loser.
@@ -46,6 +50,7 @@ const {
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { assertNoUnknownArgs, readValueFlag } from './lib/value-flag';
+import { assertWriteKey } from './lib/write-target';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -227,7 +232,7 @@ function parseArgs(argv: readonly string[]): TenantDekBackfillOptions {
 
     // Refused rather than ignored, and either spelling accepted (#5647) —
     // the usage block documents `--batch-size 50`.
-    assertNoUnknownArgs(args, ['execute'], ['batch-size']);
+    assertNoUnknownArgs(args, ['execute', 'allow-dev-key'], ['batch-size']);
 
     let batchSize = 100;
     const batchArg = readValueFlag(args, 'batch-size');
@@ -275,6 +280,7 @@ function printReport(
 
 async function main(): Promise<void> {
     const options = parseArgs(process.argv);
+    assertWriteKey(process.argv.slice(2), process.env);
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? '' }) });
     try {
         const deps: TenantDekBackfillDeps = {

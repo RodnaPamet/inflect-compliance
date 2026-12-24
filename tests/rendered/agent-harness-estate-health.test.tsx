@@ -158,6 +158,7 @@ const NO_SCANS: HarnessMatrixView = {
 const renderTab = (estateHealth: HarnessEstateHealthView) =>
     render(
         <ReportsClient
+            canReadMemories={false}
             tab="harness"
             tenantSlug="acme"
             harness={NO_SCANS}

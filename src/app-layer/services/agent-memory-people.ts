@@ -16,8 +16,8 @@ import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { hashForLookup } from '@/lib/security/encryption';
 
-/** The most addresses one pass looks up: one per fact. */
-const MAX_ADDRESSES = 20;
+/** The most addresses one pass looks up: one per fact, and one write carries at most 50 (`AGENT_MEMORY_MAX_PER_WRITE`). */
+export const MAX_ADDRESSES = 50;
 
 /**
  * The ACTIVE member each address belongs to in this workspace, keyed by the
@@ -28,11 +28,10 @@ export async function membersByEmail(
     ctx: RequestContext,
     emails: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
-    const normalised = [...new Set(emails.map((e) => e.toLowerCase().trim()).filter((e) => e.length > 0))].slice(
-        0,
-        MAX_ADDRESSES,
-    );
+    const normalised = [...new Set(emails.map((e) => e.toLowerCase().trim()).filter((e) => e.length > 0))];
     if (normalised.length === 0) return new Map();
+    // Refused rather than cut: an address left out would read as nobody's here.
+    if (normalised.length > MAX_ADDRESSES) throw new Error('membersByEmail: more addresses than one pass carries');
     const hashOf = new Map(normalised.map((e) => [hashForLookup(e), e]));
     const rows = await runInTenantContext(ctx, (db) =>
         db.tenantMembership.findMany({

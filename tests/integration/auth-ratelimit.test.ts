@@ -68,7 +68,7 @@ describe('Auth Rate Limit Integration (Middleware Direct)', () => {
 
         // Send 70 requests to a non-auth API route
         for (let i = 0; i < 70; i++) {
-            const req = createMockRequest('/api/files/test.png', ip);
+            const req = createMockRequest('/api/evidence', ip);
             const res = await middleware(req as any, {} as any) as any;
             expect(res?.status).not.toBe(429);
         }

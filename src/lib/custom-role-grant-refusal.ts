@@ -1,13 +1,15 @@
 /**
- * The refusal a custom-role write gets when the role would grant a permission
- * its author does not hold (#4467).
+ * The refusal a grant gets when it would give somebody a permission its author
+ * does not hold (#4467): a custom role on create, update and assign
+ * (`assertGrantWithinOwnAuthority` in `usecases/custom-roles.ts`), and a
+ * built-in role, a cleared custom role or an API key's scopes
+ * (`policies/role-grant.policies.ts`).
  *
- * "You cannot grant what you do not hold" is `assertGrantWithinOwnAuthority` in
- * `usecases/custom-roles.ts`, asked on create, update and assign. Its message
- * names the permissions as engineering keys (`admin.tenant_lifecycle`), which
- * the custom roles page used to show the user verbatim. The refusal now also
- * carries this reason and the keys in `error.details`, so the page can name
- * the permissions by their grid labels in the user's language.
+ * The message names the permissions as engineering keys
+ * (`admin.tenant_lifecycle`), which the custom roles page used to show the user
+ * verbatim. The refusal also carries this reason and the keys in
+ * `error.details`, so the page can name the permissions by their grid labels in
+ * the user's language.
  *
  * Client-safe: no server imports, so the roles page can read the reason.
  */

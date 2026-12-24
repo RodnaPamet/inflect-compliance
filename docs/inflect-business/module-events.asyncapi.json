@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "Inflect Business module events",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "Every event a module appends to its transactional outbox, by name and version. Generated from each module's\ndeclaration (src/lib/modules/<module>/events.ts); do not edit by hand.\n\nAn event is written in the transaction of the change it reports, so it exists exactly when that change\ncommitted. It carries identifiers only: the consumer reloads the record under the workspace's current\ngrant. Delivery is at least once; a consumer applies an event once by stamping it in the transaction of its\neffect. An event is published only while the workspace holds its module, and one held back is never\npublished later. A worker that does not know an event's contract at its version leaves it for one that does."
   },
   "defaultContentType": "application/json",
@@ -64,6 +64,16 @@
       "messages": {
         "crm.marketing.sink_events_received.v1": {
           "$ref": "#/components/messages/crm.marketing.sink_events_received.v1"
+        }
+      }
+    },
+    "erp-crm-request-answer": {
+      "address": "erp-crm-request-answer",
+      "title": "erp-crm-request-answer",
+      "description": "The ERP background job `erp-crm-request-answer`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "erp.sales_document.answers_crm_request.v1": {
+          "$ref": "#/components/messages/erp.sales_document.answers_crm_request.v1"
         }
       }
     }
@@ -212,6 +222,30 @@
         }
       ],
       "summary": "`crm-marketing-sink-events` applies it once, while the workspace holds CRM."
+    },
+    "erp.sales_document.answers_crm_request.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/erp-crm-request-answer"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-crm-request-answer/messages/erp.sales_document.answers_crm_request.v1"
+        }
+      ],
+      "summary": "ERP writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds ERP."
+    },
+    "erp.sales_document.answers_crm_request.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/erp-crm-request-answer"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/erp-crm-request-answer/messages/erp.sales_document.answers_crm_request.v1"
+        }
+      ],
+      "summary": "`erp-crm-request-answer` applies it once, while the workspace holds ERP."
     }
   },
   "components": {
@@ -558,6 +592,63 @@
           }
         },
         "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "erp.sales_document.answers_crm_request.v1": {
+        "name": "erp.sales_document.answers_crm_request",
+        "title": "erp.sales_document.answers_crm_request (version 1)",
+        "summary": "An invoice ERP issued for a CRM invoice request was issued or voided; the consumer answers the request by value.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "ErpSalesDocument"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "erp.sales_document.answers_crm_request"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "ERP",
         "x-inflect-event-version": 1
       }
     }

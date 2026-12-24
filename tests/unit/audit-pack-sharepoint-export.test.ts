@@ -9,6 +9,7 @@ const mockDb = {
     integrationExecution: { create: jest.fn() },
     evidence: { findMany: jest.fn() },
     fileRecord: { findMany: jest.fn() },
+    accessReview: { findMany: jest.fn() },
 };
 const mockClient = { uploadNewFile: jest.fn() };
 const mockGetPack = jest.fn();
@@ -59,8 +60,13 @@ jest.mock('@/app-layer/services/file-distribution', () => ({
 
 import { exportAuditPackToSharePoint } from '@/app-layer/usecases/audit-pack-sharepoint-export';
 
-const admin = { tenantId: 't1', userId: 'u1', permissions: { canAdmin: true } } as any;
-const reader = { tenantId: 't1', userId: 'u2', permissions: { canAdmin: false } } as any;
+const grants = (evidence: Record<string, boolean> = {}) => ({
+    audits: { view: true, manage: true },
+    evidence: { view: true, upload: true, edit: true, download: true, ...evidence },
+    admin: { agent_registry: true },
+});
+const admin = { tenantId: 't1', userId: 'u1', role: 'ADMIN', permissions: { canRead: true, canAdmin: true }, appPermissions: grants() } as any;
+const reader = { tenantId: 't1', userId: 'u2', role: 'READER', permissions: { canRead: true, canAdmin: false }, appPermissions: grants() } as any;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -73,11 +79,22 @@ beforeEach(() => {
     mockDb.integrationExecution.create.mockResolvedValue({});
     mockDb.evidence.findMany.mockResolvedValue([]);
     mockDb.fileRecord.findMany.mockResolvedValue([]);
+    mockDb.accessReview.findMany.mockResolvedValue([]);
 });
 
 describe('exportAuditPackToSharePoint', () => {
     it('rejects a non-admin', async () => {
         await expect(exportAuditPackToSharePoint(reader, 'p1', { driveId: 'd1' })).rejects.toBeDefined();
+    });
+
+    it.each([
+        ['evidence.view', { view: false }],
+        ['evidence.download', { download: false }],
+    ])('refuses a custom role without %s, before anything is read or sent', async (_key, over) => {
+        const restricted = { ...admin, appPermissions: grants(over) };
+        await expect(exportAuditPackToSharePoint(restricted, 'p1', { driveId: 'd1' })).rejects.toMatchObject({ status: 403 });
+        expect(mockGetPack).not.toHaveBeenCalled();
+        expect(mockClient.uploadNewFile).not.toHaveBeenCalled();
     });
 
     it('refuses a non-FROZEN pack', async () => {
@@ -208,7 +225,7 @@ describe('exportAuditPackToSharePoint', () => {
      * any one alone still leaves the auditor holding an incomplete pack.
      */
     describe('partial exports are reported, not swallowed', () => {
-        async function exportWith(files: any[], readImpl?: () => any) {
+        async function exportWith(files: any[], readImpl?: () => any, ctx: any = admin) {
             const { Readable } = await import('node:stream');
             mockGetPack.mockResolvedValueOnce({
                 id: 'p1', name: 'Q2', status: 'FROZEN', frozenAt: new Date('2026-01-01'),
@@ -219,7 +236,7 @@ describe('exportAuditPackToSharePoint', () => {
                 readImpl ?? (() => Readable.from([Buffer.from('PDFDATA')])),
             );
             return exportAuditPackToSharePoint(
-                admin, 'p1', { driveId: 'd1' }, { now: () => new Date('2026-06-09T00:00:00Z') },
+                ctx, 'p1', { driveId: 'd1' }, { now: () => new Date('2026-06-09T00:00:00Z') },
             );
         }
 
@@ -294,6 +311,24 @@ describe('exportAuditPackToSharePoint', () => {
             expect(mockReadStream).not.toHaveBeenCalledWith(
                 'tenants/OTHER-TENANT/evidence/k2',
             );
+        });
+
+        it('leaves out an agent recertification file the exporter may not read, and says so', async () => {
+            const campaignFile = { ...clean('k1'), id: 'f-agent' };
+            const files = [campaignFile, { ...clean('k2'), id: 'f-other' }];
+            mockDb.accessReview.findMany.mockResolvedValue([
+                { evidenceFileRecordId: 'f-agent', reviewerUserId: 'somebody-else' },
+            ]);
+            const noRegister = { ...admin, appPermissions: { ...grants(), admin: { agent_registry: false } } };
+
+            const res = await exportWith(files, undefined, noRegister);
+            expect(res.skipped.restricted).toBe(1);
+            expect(res.skippedTotal).toBe(1);
+            expect(res.bundled).toBe(1);
+            expect(mockReadStream).not.toHaveBeenCalledWith(campaignFile.pathKey);
+
+            // The register's holder may read it, so it goes in.
+            await expect(exportWith(files)).resolves.toMatchObject({ bundled: 2, skippedTotal: 0 });
         });
 
         it('records PASSED and zero skips when the whole pack bundles', async () => {

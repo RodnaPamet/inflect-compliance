@@ -174,8 +174,9 @@ describe('copying evidence requests forward (Infleqt Audit 1d)', () => {
                     { id: people.client2, name: 'client2' },
                 ],
                 controlDropped: false,
+                firmFieldsDropped: [],
             },
-            { label: 'R-2', title: 'Bank confirmations', peopleDropped: [], controlDropped: true },
+            { label: 'R-2', title: 'Bank confirmations', peopleDropped: [], controlDropped: true, firmFieldsDropped: [] },
         ]);
 
         const copies = await requestsIn(thisYear);

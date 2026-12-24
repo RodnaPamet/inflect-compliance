@@ -10,7 +10,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodBounds, periodOfDay } from '@/lib/erp/books';
@@ -281,7 +281,7 @@ function periodWanted(draft: Draft, asked: string | undefined): string {
     return wanted;
 }
 
-function auditDetails(event: string, e: EntryRow, more: Record<string, unknown> = {}) {
+function auditDetails(event: string, e: EntryRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: e.bookId, sourceKind: e.sourceKind, sourceId: e.sourceId, periodCode: e.periodCode,
         entryStatus: e.entryStatus, holdCode: e.holdCode, blockCode: e.blockCode, exclusionCode: e.exclusionCode, contentHash: e.contentHash, ...more,

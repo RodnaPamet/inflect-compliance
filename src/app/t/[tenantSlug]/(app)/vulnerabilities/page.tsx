@@ -1,6 +1,7 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listVulnerabilitiesForPage, VULN_STATUSES } from '@/app-layer/usecases/vulnerability';
 import { VulnerabilitiesClient, type VulnRow } from './VulnerabilitiesClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,9 @@ export default async function VulnerabilitiesPage({
     const resolved = await params;
     const sp = await searchParams;
     const ctx = await getTenantCtx(resolved);
+    if (!ctx.appPermissions.assets.view) {
+        return <ForbiddenPage />;
+    }
     // Deep-link support: the asset page's "See all vulnerabilities" link lands
     // here with ?assetId=<id>, scoping the global view to that asset's CVE
     // matches. (The assets list's Vulns badge now opens the asset's own

@@ -1,0 +1,200 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's time (Islestone; module map, A19c; Islestone's sub-phase
+//  3.4b, same licensor; its ADR 0012 §2 and owner decisions 260 to 267, 277
+//  and 278), in the `pm` schema: one row per piece of time a person records
+//  on a work item. Personal data: who worked, on what, when and how long.
+//
+//  What Prisma cannot declare (the item's link clearing only its own column,
+//  the one running timer per person, the CHECKs, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20261225110000_pm_time_entries`. Timers are started and stopped from
+//  A19d.
+//
+//  A20a (Islestone's 3.4c; its ADR 0012 §5 and owner decisions 256, 268 to
+//  270 and 276): a person's week submitted and decided, and the workspace's
+//  time tracking settings. A submitted or approved week's entries do not
+//  change: the trigger `time_entry_week_frozen`, with the CHECKs, in
+//  migration `20270104100000_pm_timesheets`.
+// ─────────────────────────────────────────────────────────────────
+
+/// How an entry came to be: typed by hand, or counted by a timer (A19d).
+enum TimeEntrySource {
+  MANUAL
+  TIMER
+
+  @@schema("pm")
+}
+
+/// Time a person recorded on a work item, for themselves (Islestone's
+/// decision 267). Deleted for good by its person (its decision 277); never by
+/// anyone else.
+model TimeEntry {
+  id              String          @id @default(cuid())
+  tenantId        String
+  /// The person whose time it is. FK → `User`, RESTRICT, like the module's
+  /// other authorship links. No FK to the membership: removing a member
+  /// keeps their entries (decision 277).
+  userId          String
+  /// FK `(workItemId, tenantId)` → `WorkItem`, `ON DELETE SET NULL
+  /// ("workItemId")` in SQL: a purged item leaves the entry, which then reads
+  /// "Deleted item" (decision 261).
+  workItemId      String?
+  /// The project the time was recorded in. Not moved when the item moves
+  /// (decision 261).
+  projectId       String
+  /// The day the time counts on, date-only; never passed through a zone
+  /// after it is set (decision 263).
+  workDate        DateTime        @db.Date
+  /// 1 to 1,440 (CHECK), never rounded (decision 264). NULL only while a
+  /// timer is on.
+  minutes         Int?
+  /// When the timer started; set for TIMER entries only (CHECK).
+  timerStartedAt  DateTime?
+  source          TimeEntrySource
+  billable        Boolean         @default(false)
+  /// A20b: the hourly rate, in minor units, a billable entry of an approved
+  /// week was approved at, and the level it came from (decision 273): both or
+  /// neither, on a billable entry only (CHECKs). Written by the approval,
+  /// cleared by a reopening.
+  frozenRateMinor Int?
+  frozenRateLevel BillableRateLevel?
+  /// ENCRYPTED (manifest), sanitised, at most 2,000 characters (checked on
+  /// the plaintext in the usecase). Never audited or logged.
+  description     String?
+  /// Optimistic concurrency for edits (`If-Match`).
+  version         Int             @default(1)
+  /// Who wrote it: always the person whose time it is (a CHECK holds it
+  /// equal to `userId`).
+  createdByUserId String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User      @relation("PmTimeEntryPerson", fields: [userId], references: [id], onDelete: Restrict)
+  workItem WorkItem? @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  project  Project   @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id, tenantId])
+  /// A person's week and their day's total.
+  @@index([tenantId, userId, workDate])
+  /// An item's time: its total and its entries, newest first.
+  @@index([tenantId, workItemId, workDate])
+  /// A project's time (the purge's hold; A20b's totals).
+  @@index([tenantId, projectId, workDate])
+  /// A20b: Time totals over a window, read from the index alone.
+  @@index([tenantId, workDate, projectId, userId, workItemId, minutes, billable], map: "TimeEntry_window_totals_idx")
+  @@schema("pm")
+}
+
+/// Where a submitted week stands (Islestone's decisions 256 and 270). A week
+/// with no row was never submitted.
+enum TimesheetStatus {
+  SUBMITTED
+  APPROVED
+  RETURNED
+  WITHDRAWN
+
+  @@schema("pm")
+}
+
+/// One person's Monday-to-Sunday week, once submitted for approval (A20a). A
+/// decision is history: `app_user` holds no DELETE.
+model Timesheet {
+  id                String          @id @default(cuid())
+  tenantId          String
+  /// The person whose week it is. FK → `User`, RESTRICT. No FK to the
+  /// membership: a removed member's weeks stay.
+  userId            String
+  /// The Monday that starts the week (CHECK), date-only.
+  weekStart         DateTime        @db.Date
+  status            TimesheetStatus
+  /// When the person last submitted it.
+  submittedAt       DateTime
+  /// When it was approved, returned or reopened; NULL while SUBMITTED or WITHDRAWN.
+  decidedAt         DateTime?
+  /// Who decided it: an actor stamp, no FK; never the week's own person (CHECK).
+  decidedByUserId   String?
+  /// Why it was returned or reopened. ENCRYPTED (manifest), sanitised, 1 to
+  /// 2,000 characters (checked on the plaintext in the usecase); set exactly
+  /// while RETURNED (CHECK). Never audited, logged or notified.
+  returnExplanation String?
+  /// Optimistic concurrency for the acts (`If-Match`).
+  version           Int             @default(1)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("PmTimesheetPerson", fields: [userId], references: [id], onDelete: Restrict)
+
+  /// One per person and week; also a person's weeks.
+  @@unique([tenantId, userId, weekStart])
+  @@unique([id, tenantId])
+  /// The weeks waiting for a decision, oldest first, and the decided ones.
+  @@index([tenantId, status, weekStart])
+  @@schema("pm")
+}
+
+/// A workspace's time tracking settings (A20a); no row is the defaults.
+model TenantTimeSettings {
+  tenantId                String   @id
+  /// "Timesheets need approval" (decision 268): off until an Admin of the module turns it on.
+  approvalRequired        Boolean  @default(false)
+  /// The workspace recipient list told of submitted weeks (decision 269);
+  /// none: whoever holds `pm_time.approve`. `ON DELETE SET NULL
+  /// ("approvalRecipientListId")` in SQL.
+  approvalRecipientListId String?
+  /// A20b: the one ISO 4217 currency every rate is in (decision 273); none
+  /// until chosen, and not changed while a rate exists (the usecase).
+  currency                String?
+  version                 Int      @default(1)
+  updatedAt               DateTime @updatedAt
+
+  tenant                Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  approvalRecipientList RecipientList? @relation(fields: [approvalRecipientListId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([tenantId, approvalRecipientListId])
+  @@schema("pm")
+}
+
+/// Whose rate a `BillableRate` is (A20b; Islestone's decision 272).
+enum BillableRateLevel {
+  WORKSPACE
+  PROJECT
+  MEMBER
+
+  @@schema("pm")
+}
+
+/// A billable hourly rate, in force from its date until the scope's next row
+/// (A20b; Islestone's decisions 272 and 273). Read and written only with
+/// `pm_time.rates`.
+model BillableRate {
+  id              String            @id @default(cuid())
+  tenantId        String
+  /// Names its scope (CHECK): the workspace's neither id, a project's only
+  /// `projectId`, a member's only `userId`.
+  level           BillableRateLevel
+  projectId       String?
+  /// FK → `User`, RESTRICT. No FK to the membership: a removed member's rates
+  /// still price the time they recorded.
+  userId          String?
+  /// Whole minor units of the workspace's currency, 0 to 2,000,000,000
+  /// (CHECK). NULL: no rate at this level from this date.
+  hourlyRateMinor Int?
+  effectiveFrom   DateTime          @db.Date
+  /// Who last set it: an actor stamp, no FK.
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  user    User?    @relation("PmBillableRateMember", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([id, tenantId])
+  /// One rate per scope and date; `NULLS NOT DISTINCT` in SQL.
+  @@unique([tenantId, level, projectId, userId, effectiveFrom])
+  @@index([tenantId, level, effectiveFrom])
+  @@index([tenantId, projectId, effectiveFrom])
+  @@index([tenantId, userId, effectiveFrom])
+  @@schema("pm")
+}

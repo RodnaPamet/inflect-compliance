@@ -3,6 +3,7 @@ import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug 
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
+import { requestIdOrNew } from '@/lib/observability/request-id';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
     checkApiReadRateLimit,
@@ -31,6 +32,7 @@ import {
     clientRefusalSlug,
     clientHome,
     PATHNAME_HEADER,
+    pmPublicIntakeRateKey,
 } from '@/lib/auth/guard';
 import { generateNonce, buildCspHeader, CSP_NONCE_HEADER, CSP_REPORT_PATH, LEGACY_CSP_REPORT_PATH, CSP_REPORT_GROUP, getCspHeaderName, isCspReportOnly } from '@/lib/security/csp';
 import { applySecurityHeaders } from '@/lib/security/headers';
@@ -83,28 +85,26 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     // ── 0. Public Trust Center — rate-limit at the edge, THEN allow. ──
     // /trust/<slug> is intentionally public + unauthenticated + indexable.
     // Because it's public it's a scraping/DoS target, so it is edge-rate-
-    // limited (keyed per-IP + per-slug) BEFORE the public-path allow below.
+    // limited BEFORE the public-path allow below. Per IP alone, as every
+    // anonymous surface here is: the slug is text the caller chose, and a key
+    // that carried it would open a fresh budget for each one named.
     // The page itself reads ONLY the curated TrustCenter row — never tenant
     // data (enforced by tests/guardrails/trust-center-coverage.test.ts).
     if (pathname.startsWith('/trust/')) {
-        const slug = pathname.split('/')[2] ?? '';
-        const rl = await checkApiReadRateLimit(req, null, `trust:${slug}`);
+        const rl = await checkApiReadRateLimit(req, null, 'trust');
         if (!rl.ok && rl.response) {
             return rl.response;
         }
         return NextResponse.next();
     }
 
-    // ── 0b. Public Trust Center API — rate-limit (per-IP + per-slug), THEN
+    // ── 0b. Public Trust Center API — rate-limit (per-IP), THEN
     // allow. These anonymous endpoints (`/api/trust/<slug>/access-request`,
     // `/api/trust/download/<token>`) authenticate in-handler (slug/enabled +
     // single-use token); the edge limit protects the allowlist-probing +
     // token-guessing surface before the handler runs.
     if (pathname.startsWith('/api/trust/')) {
-        // /api/trust/<slug>/access-request → slug at [3]; /api/trust/download/<token> → 'download'.
-        const key = pathname.startsWith('/api/trust/download/')
-            ? 'apitrust:download'
-            : `apitrust:${pathname.split('/')[3] ?? ''}`;
+        const key = pathname.startsWith('/api/trust/download/') ? 'apitrust-download' : 'apitrust';
         const rl = await checkApiReadRateLimit(req, null, key);
         if (!rl.ok && rl.response) {
             return rl.response;
@@ -112,13 +112,13 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         return NextResponse.next();
     }
 
-    // ── 0c. Device-agent posture report — rate-limit (per-IP + per-token),
-    // THEN allow. A device agent authenticates with a Bearer device token and
-    // no session cookie; the token verify runs in-handler. Key by a truncated
-    // token so many devices behind one NAT get independent buckets.
+    // ── 0c. Device-agent posture report — rate-limit (per-IP), THEN allow. A
+    // device agent authenticates with a Bearer device token and no session
+    // cookie; the token verify runs in-handler, so nothing here may key by it.
+    // The handler's own per-address mutation budget (60/min) is the tighter of
+    // the two for devices behind one NAT.
     if (/^\/api\/t\/[^/]+\/devices\/report$/.test(pathname)) {
-        const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-        const rl = await checkApiReadRateLimit(req, null, `devreport:${bearer.slice(0, 16)}`);
+        const rl = await checkApiReadRateLimit(req, null, 'devreport');
         if (!rl.ok && rl.response) {
             return rl.response;
         }
@@ -126,27 +126,20 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     }
 
     // ── 0d. External vendor-assessment respondent surface — rate-limit
-    // (per-IP + per-assessment), THEN allow. The page
+    // (per-IP), THEN allow. The page
     // (`/vendor-assessment/<id>?t=…`) and its API
     // (`/api/vendor-assessment/<id>`, `…/<id>/submit`) are anonymous and
     // token-gated in-handler, exactly like the Trust Center pair above.
     // Without a limit here the token brute-force, assessment-id enumeration
     // and repeated bulk-answer submit surfaces are all unthrottled — the
     // token check is constant-time but not free, and one submit carries up
-    // to 500 answers. Keyed by assessment id so a noisy respondent cannot
-    // starve another tenant's.
+    // to 500 answers. Not keyed by the assessment id: the id is whatever the
+    // caller typed, and a budget per id is no budget for a caller naming many.
     if (
         pathname.startsWith('/vendor-assessment/') ||
         pathname.startsWith('/api/vendor-assessment/')
     ) {
-        const isApi = pathname.startsWith('/api/');
-        // /vendor-assessment/<id> → id at [2]; /api/vendor-assessment/<id> → [3].
-        const assessmentId = pathname.split('/')[isApi ? 3 : 2] ?? '';
-        const rl = await checkApiReadRateLimit(
-            req,
-            null,
-            `vendorassess:${assessmentId}`,
-        );
+        const rl = await checkApiReadRateLimit(req, null, 'vendorassess');
         if (!rl.ok && rl.response) {
             return rl.response;
         }
@@ -167,6 +160,26 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             return rl.response;
         }
         return NextResponse.next();
+    }
+
+    // ── 0d3. A PM public intake form and its address confirmation (Islestone
+    // module A9b). The pages `/pm-forms/<publicId>` and
+    // `/pm-forms/confirm/<token>` (`PUBLIC_PATH_PREFIXES`) and their POSTs
+    // `/api/pm-intake/forms/<publicId>` and `/api/pm-intake/confirm`
+    // (`PUBLIC_API_REGEXES`) are anonymous at the edge, so the read tier's
+    // budget is applied here, for every method, before the allowlist returns:
+    // for the address alone, never by a form's id or a token. The handlers keep
+    // their own stricter limits, and the daily caps are counted from the
+    // database. Falls through: the allowlist stays the only thing making these
+    // paths public.
+    {
+        const intakeKey = pmPublicIntakeRateKey(pathname);
+        if (intakeKey) {
+            const rl = await checkApiReadRateLimit(req, null, intakeKey);
+            if (!rl.ok && rl.response) {
+                return rl.response;
+            }
+        }
     }
 
     // ── 0e. CSP violation report — meter the operator GET, leave the
@@ -195,11 +208,9 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     //
     // Keyed by IP alone — `checkApiReadRateLimit` folds the client IP into
     // the bucket and userId is null because no JWT has been read at this
-    // point. Deliberately NOT keyed by the presented credential the way 0c
-    // keys by the device bearer token: a device token is ISSUED, so keying by
-    // it gives each device a fair bucket behind one NAT, whereas here the
-    // credential is the thing an attacker varies — keying by it would hand
-    // every guess a fresh budget.
+    // point. Deliberately NOT keyed by the presented credential: it is the
+    // thing a caller varies, so keying by it would hand every guess a fresh
+    // budget.
     //
     // Budget: API_READ_LIMIT (120/min), the same preset 0–0d use. Operator
     // use of this endpoint is a human refreshing a debug view — single digits
@@ -258,8 +269,7 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     // to the cookie, so presenting `Bearer iflk_garbage` buys nothing.
     //
     // Rate limit keyed per-key (hashed — see `matchTenantApiKeyRequest`) so
-    // many partner keys behind one NAT get independent buckets, exactly as
-    // 0c gives each device its own.
+    // many partner keys behind one NAT get independent buckets.
     const apiKeyScope = matchTenantApiKeyRequest(
         pathname,
         req.headers.get('authorization'),
@@ -276,16 +286,17 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         // pre-#2224 it was a free edge refusal. Block 0e sixty lines above
         // writes down exactly this reasoning; 0f must not contradict it.
         //
-        // So the per-key bucket is checked for fairness, and an IP-only bucket
-        // is checked for containment. Order matters only for which 429 is
-        // returned; both must pass.
-        const perKey = await checkApiReadRateLimit(req, null, apiKeyScope);
-        if (!perKey.ok && perKey.response) {
-            return perKey.response;
-        }
+        // So the IP-only bucket is checked first, for containment, and the
+        // per-key bucket after it, for fairness. The order is what bounds the
+        // number of per-key buckets one address can open: a request over its
+        // address budget never reaches the second.
         const perIp = await checkApiReadRateLimit(req, null, 'apikey-ip');
         if (!perIp.ok && perIp.response) {
             return perIp.response;
+        }
+        const perKey = await checkApiReadRateLimit(req, null, apiKeyScope);
+        if (!perKey.ok && perKey.response) {
+            return perKey.response;
         }
         return NextResponse.next();
     }
@@ -664,8 +675,8 @@ export default async function middleware(
     const cspReportOnly = isCspReportOnly(process.env.CSP_REPORT_ONLY);
     const cspHeaderName = getCspHeaderName(cspReportOnly);
 
-    // ── Request ID (reuse from upstream or generate) ──
-    const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
+    // ── Request ID (reuse the caller's when it has an id's shape, or generate) ──
+    const requestId = requestIdOrNew(req.headers.get('x-request-id'));
 
     // ── Pass nonce to server components via request header ──
     const requestHeaders = new Headers(req.headers);

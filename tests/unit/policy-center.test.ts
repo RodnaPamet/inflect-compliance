@@ -13,6 +13,8 @@
  * and the approval/publish workflow.
  */
 import { AppError } from '@/lib/errors/types';
+import { getPermissionsForRole } from '@/lib/permissions';
+import type { Role } from '@prisma/client';
 
 // ─── Mock Prisma + DB context ───
 
@@ -30,6 +32,7 @@ const mockCtx = (role: string, overrides?: any) => ({
         canAudit: ['ADMIN', 'AUDITOR'].includes(role),
         canExport: role === 'ADMIN',
     },
+    appPermissions: getPermissionsForRole(role as Role),
     ...overrides,
 });
 

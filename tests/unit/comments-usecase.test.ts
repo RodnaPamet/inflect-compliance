@@ -46,6 +46,10 @@ jest.mock('@/app-layer/policies/client-scope', () => ({
         ctx.client ? { userId: ctx.userId, level: ctx.client.level } : null,
 }));
 
+// A person's own bell for a request counts only in the audit edition (decision 168).
+const mockEdition = jest.fn<Promise<string | null>, []>(async () => 'AUDIT');
+jest.mock('@/lib/edition/tenant-edition', () => ({ readTenantEdition: () => mockEdition() }));
+
 const mockWarn = jest.fn();
 jest.mock('@/lib/observability/logger', () => ({
     logger: { warn: (...args: unknown[]) => mockWarn(...args), info: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -93,6 +97,7 @@ function requestRow(over: Record<string, unknown> = {}) {
         id: 'req-1',
         number: 7,
         status: 'OPEN',
+        openedAt: CREATED,
         auditId: 'aud-1',
         audit: { deletedAt: null, status: 'IN_PROGRESS' },
         restrictClientVisibility: false,
@@ -353,21 +358,35 @@ describe('a firm member on an evidence request', () => {
         );
     });
 
-    it('hides a draft from a reader who does no fieldwork', async () => {
-        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(requestRow({ status: 'DRAFT' }));
+    it.each([
+        ['a draft', { status: 'DRAFT', openedAt: null }],
+        ['a cancelled draft', { status: 'CANCELLED', openedAt: null }],
+    ])('hides %s from a reader who does no fieldwork', async (_name, over) => {
+        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(requestRow(over));
         const err = await caught(listComments(makeRequestContext('READER'), target));
         expect((err as Error).message).toBe('Evidence request not found');
         expect(mockDb.comment.findMany).not.toHaveBeenCalled();
     });
 
-    it('tells only the requesters of a draft, and no Client', async () => {
-        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(requestRow({ status: 'DRAFT' }));
-        mockDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'firm-1', role: 'AUDITOR', customRole: null }]);
+    it('still shows a reader a request that was sent and then cancelled', async () => {
+        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(requestRow({ status: 'CANCELLED' }));
+        await expect(listComments(makeRequestContext('READER'), target)).resolves.toBeDefined();
+    });
+
+    it.each([
+        ['a draft', { status: 'DRAFT', openedAt: null }],
+        ['a cancelled draft', { status: 'CANCELLED', openedAt: null }],
+    ])('tells only the requesters of %s, and nobody asked', async (_name, over) => {
+        // Asked of a member who reads audits, as outside the audit edition: only the request's own state keeps them out.
+        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(requestRow({ ...over, requestees: [{ userId: 'asked-1' }] }));
+        mockDb.tenantMembership.findMany.mockImplementationOnce(async ({ where }: { where: { userId: { in: string[] } } }) =>
+            where.userId.in.map((userId) => ({ userId, role: 'AUDITOR', customRole: null })),
+        );
         await addComment(makeRequestContext('ADMIN'), { targetType: 'EVIDENCE_REQUEST', targetId: 'req-1', body: 'Draft note' });
         expect(mockNotify).toHaveBeenCalledWith(
             db,
             ['firm-1'],
-            expect.objectContaining({ linkUrl: '/t/acme/audits?selected=aud-1' }),
+            expect.objectContaining({ linkUrl: '/t/acme/audits/requests/req-1?tab=discussion' }),
         );
         expect(mockNotify.mock.calls[0][2].clientUserIds ?? []).toEqual([]);
     });
@@ -382,7 +401,7 @@ describe('a firm member on an evidence request', () => {
         const [, recipients, payload] = mockNotify.mock.calls[0];
         expect([...recipients].sort()).toEqual(['client-1', 'firm-1']);
         expect(payload).toEqual(
-            expect.objectContaining({ clientUserIds: ['client-1'], clientLinkUrl: '/t/acme/client/requests/req-1' }),
+            expect.objectContaining({ clientUserIds: ['client-1'], clientLinkUrl: '/t/acme/client/requests/req-1?tab=discussion' }),
         );
     });
 });
@@ -527,7 +546,7 @@ describe('a Client on a request', () => {
             ['client-2', 'firm-1'],
             expect.objectContaining({
                 isReply: true,
-                clientLinkUrl: '/t/acme/client/requests/req-1',
+                clientLinkUrl: '/t/acme/client/requests/req-1?tab=discussion',
                 clientUserIds: ['client-1', 'client-2'],
             }),
         );
@@ -590,25 +609,34 @@ describe('commentRecipients', () => {
         expect(mockDb.auditEvidenceRequest.findFirst).not.toHaveBeenCalled();
     });
 
-    it('adds the people whose bell is on, but not on a draft', async () => {
-        const bellOn = () => {
-            mockDb.auditEvidenceRequestBell.findMany.mockResolvedValueOnce([
-                { requestId: 'req-1', userId: 'watcher', bellOn: true },
-            ]);
-            mockDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'watcher', role: 'AUDITOR', customRole: null }]);
+    it('outside the audit edition no stored bell choice counts', async () => {
+        mockEdition.mockResolvedValueOnce(null);
+        mockDb.auditEvidenceRequestBell.findMany.mockResolvedValueOnce([
+            { requestId: 'req-1', userId: 'owner', bellOn: false },
+            { requestId: 'req-1', userId: 'watcher', bellOn: true },
+        ]);
+        mockDb.tenantMembership.findMany.mockImplementation(async ({ where }: { where: { userId: { in: string[] } } }) =>
+            where.userId.in.map((userId) => ({ userId, role: 'AUDITOR', customRole: null })),
+        );
+        const out = await commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, ['owner'], null);
+        expect(out).toEqual(['owner']);
+    });
+
+    it('adds the people whose bell is on, but not on a request never sent', async () => {
+        mockDb.auditEvidenceRequestBell.findMany.mockResolvedValue([{ requestId: 'req-1', userId: 'watcher', bellOn: true }]);
+        // Whoever is asked about is an auditor, so only the request's own state can leave the watcher out.
+        mockDb.tenantMembership.findMany.mockImplementation(async ({ where }: { where: { userId: { in: string[] } } }) =>
+            where.userId.in.map((userId) => ({ userId, role: 'AUDITOR', customRole: null })),
+        );
+        const heardOn = (request: { status: string; openedAt: Date | null } | null) => {
+            mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(request);
+            return commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, [], null);
         };
 
-        bellOn();
-        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce({ status: 'OPEN' });
-        mockDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'watcher', role: 'AUDITOR', customRole: null }]);
-        expect(await commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, [], null)).toEqual(['watcher']);
-
-        bellOn();
-        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce({ status: 'DRAFT' });
-        expect(await commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, [], null)).toEqual([]);
-
-        bellOn();
-        mockDb.auditEvidenceRequest.findFirst.mockResolvedValueOnce(null);
-        expect(await commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, [], null)).toEqual([]);
+        expect(await heardOn({ status: 'OPEN', openedAt: CREATED })).toEqual(['watcher']);
+        expect(await heardOn({ status: 'CANCELLED', openedAt: CREATED })).toEqual(['watcher']);
+        expect(await heardOn({ status: 'DRAFT', openedAt: null })).toEqual([]);
+        expect(await heardOn({ status: 'CANCELLED', openedAt: null })).toEqual([]);
+        expect(await heardOn(null)).toEqual([]);
     });
 });

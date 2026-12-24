@@ -53,7 +53,7 @@ describe('Audit Issue Schemas', () => {
         it('accepts source field', () => {
             const result = CreateIssueSchema.safeParse({
                 title: 'Finding 3', type: 'AUDIT_FINDING',
-                source: 'AUDIT',
+                source: 'INTEGRATION',
             });
             expect(result.success).toBe(true);
         });

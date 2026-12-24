@@ -42,7 +42,7 @@ graph LR
 | Job | Trigger | Needs Postgres? | Blocks merge? | What it does |
 |---|---|---|---|---|
 | Lint | PR + push | No | ✅ Yes | `next lint` (ESLint) |
-| Typecheck | PR + push | No | ✅ Yes | `tsc --noEmit` |
+| Typecheck | PR + push | No | ✅ Yes | `npm run typecheck`: what `tsc --noEmit` reports, in less memory |
 | Test | PR + push | ✅ Yes | ✅ Yes | Jest (unit + integration) + architectural guard tests |
 | Build | PR + push | No | ✅ Yes | `next build` (production) |
 | E2E | After Build | ✅ Yes | ✅ Yes | Playwright against `next start` |

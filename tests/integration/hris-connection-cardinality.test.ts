@@ -19,7 +19,7 @@
  * connection's population. TERMINATED is what makes an employee a candidate for
  * a real directory disable on the 05:00 leaver pass.
  */
-import { PrismaClient, Role, MembershipStatus } from '@prisma/client';
+import { PrismaClient, Role, MembershipStatus, type Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
@@ -29,6 +29,7 @@ import {
     upsertIntegrationConnection,
     removeIntegrationConnection,
 } from '@/app-layer/usecases/integrations';
+import { hrisConnectionLockKey } from '@/app-layer/usecases/hris-connection-lock';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 
@@ -382,5 +383,88 @@ describeFn('one enabled HRIS connection per tenant (integration)', () => {
             select: { provider: true },
         });
         expect(enabledHris).toEqual([{ provider: 'workday' }]);
+    });
+
+    // ── Two saves at once ─────────────────────────────────────────────
+
+    /**
+     * Hold the tenant's HRIS lock in a transaction of its own until `release()`,
+     * running `first` inside it: what a save already under way looks like to the
+     * ones issued meanwhile.
+     */
+    async function holdLock(first: (tx: Prisma.TransactionClient) => Promise<unknown> = async () => undefined) {
+        let release!: () => void;
+        const held = new Promise<void>((r) => (release = r));
+        let ready!: () => void;
+        const isReady = new Promise<void>((r) => (ready = r));
+        const done = globalPrisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext($1))`, hrisConnectionLockKey(TENANT_ID));
+            await first(tx);
+            ready();
+            await held;
+        }, { timeout: 30_000, maxWait: 30_000 });
+        await isReady;
+        return async () => {
+            release();
+            await done;
+        };
+    }
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const enabled = () =>
+        globalPrisma.integrationConnection.findMany({
+            where: { tenantId: TENANT_ID, isEnabled: true },
+            select: { name: true },
+        });
+
+    it('a save waits for the one under way, then is refused by what it committed', async () => {
+        const release = await holdLock((tx) =>
+            tx.integrationConnection.create({
+                data: { tenantId: TENANT_ID, provider: 'bamboohr', name: 'BambooHR prod', configJson: {}, isEnabled: true },
+            }),
+        );
+        const second = Promise.allSettled([
+            upsertIntegrationConnection(ctx, {
+                provider: 'workday',
+                name: 'Workday migration',
+                configJson: { host: 'acme.workday.com' },
+            }),
+        ]);
+        await sleep(300);
+        await release();
+
+        const [outcome] = await second;
+        expect(await enabled()).toEqual([{ name: 'BambooHR prod' }]);
+        expect(outcome).toMatchObject({ status: 'rejected', reason: { status: 409 } });
+    });
+
+    it('two connections switched on at once leave exactly one on', async () => {
+        const ids = {
+            workday: await seedConnection({ provider: 'workday', name: 'Workday', isEnabled: false }),
+            orangehrm: await seedConnection({ provider: 'orangehrm', name: 'OrangeHRM', isEnabled: false }),
+        };
+        const release = await holdLock();
+        const both = Promise.allSettled([
+            upsertIntegrationConnection(ctx, { id: ids.workday, provider: 'workday', isEnabled: true }),
+            upsertIntegrationConnection(ctx, { id: ids.orangehrm, provider: 'orangehrm', isEnabled: true }),
+        ]);
+        await sleep(300);
+        await release();
+
+        const outcomes = await both;
+        expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+        expect(outcomes.find((o) => o.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+        expect(await enabled()).toHaveLength(1);
+    });
+
+    it('switching one off never waits for a save under way', async () => {
+        const id = await seedConnection({ provider: 'bamboohr', name: 'BambooHR prod', isEnabled: true });
+        const release = await holdLock();
+        try {
+            await removeIntegrationConnection(ctx, id);
+            await upsertIntegrationConnection(ctx, { id, provider: 'bamboohr', name: 'Old HR', isEnabled: false });
+        } finally {
+            await release();
+        }
+        expect(await enabled()).toEqual([]);
     });
 });

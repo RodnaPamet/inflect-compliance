@@ -65,13 +65,24 @@ function cleanName(raw: string | null): string | null {
     return name;
 }
 
-function cleanLabel(raw: string): { label: string; key: string } {
+function cleanLabel(raw: string): string {
     const label = sanitizePlainText(raw).trim();
     if (!label) throw badRequest('Give the value a name.', { reason: 'FIRM_FIELD_VALUE_EMPTY' });
     if (label.length > FIRM_FIELD_VALUE_MAX) {
         throw badRequest(`A value is at most ${FIRM_FIELD_VALUE_MAX} characters.`, { reason: 'FIRM_FIELD_VALUE_TOO_LONG' });
     }
-    return { label, key: label.toLowerCase() };
+    return label;
+}
+
+/**
+ * The key one live value per field is held by. The database lowers the label,
+ * not JavaScript: the table's CHECK compares the key with Postgres's own
+ * `lower()`, and the two disagree on some letters (the dotted I of 'İstanbul',
+ * a Greek word ending in a capital sigma), which refused the row outright.
+ */
+async function labelKeyOf(tx: Prisma.TransactionClient, label: string): Promise<string> {
+    const [row] = await tx.$queryRaw<Array<{ key: string }>>`SELECT lower(btrim(${label}::text)) AS "key"`;
+    return row.key;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -153,7 +164,7 @@ export async function addFirmRequestFieldValue(
 ): Promise<FirmRequestFieldsView> {
     assertAuditFirm(ctx);
     assertManager(ctx);
-    const { label, key } = cleanLabel(rawLabel);
+    const label = cleanLabel(rawLabel);
     const field = await fieldIn(ctx, slot);
     const count = await prisma.auditFirmRequestFieldValue.count({ where: { fieldId: field.id } });
     if (count >= FIRM_FIELD_VALUE_CAP) {
@@ -161,10 +172,17 @@ export async function addFirmRequestFieldValue(
     }
     let valueId: string;
     try {
-        const value = await prisma.auditFirmRequestFieldValue.create({
-            data: { organizationId: ctx.organizationId, fieldId: field.id, valueLabel: label, labelKey: key },
-            select: { id: true },
-        });
+        const value = await prisma.$transaction(async (tx) =>
+            tx.auditFirmRequestFieldValue.create({
+                data: {
+                    organizationId: ctx.organizationId,
+                    fieldId: field.id,
+                    valueLabel: label,
+                    labelKey: await labelKeyOf(tx, label),
+                },
+                select: { id: true },
+            }),
+        );
         valueId = value.id;
     } catch (err) {
         if (isUniqueViolation(err)) labelTaken();
@@ -191,13 +209,15 @@ export async function renameFirmRequestFieldValue(
 ): Promise<FirmRequestFieldsView> {
     assertAuditFirm(ctx);
     assertManager(ctx);
-    const { label, key } = cleanLabel(rawLabel);
+    const label = cleanLabel(rawLabel);
     const value = await valueOf(ctx, valueId);
     try {
-        await prisma.auditFirmRequestFieldValue.update({
-            where: { id: value.id },
-            data: { valueLabel: label, labelKey: key },
-        });
+        await prisma.$transaction(async (tx) =>
+            tx.auditFirmRequestFieldValue.update({
+                where: { id: value.id },
+                data: { valueLabel: label, labelKey: await labelKeyOf(tx, label) },
+            }),
+        );
     } catch (err) {
         if (isUniqueViolation(err)) labelTaken();
         throw err;

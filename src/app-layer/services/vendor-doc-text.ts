@@ -4,24 +4,18 @@
  * for the AI extractor. Kept separate from the AI + usecase layers so the
  * PDF dependency is isolated and swappable.
  */
-import type { PrismaClient } from '@prisma/client';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { getProviderByName, assertTenantKey } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import type { StorageProviderType } from '@/lib/storage/types';
-import { forbidden } from '@/lib/errors/types';
-
-/** The subset of the client this service needs — accepts a tx client too. */
-type FileReader = { fileRecord: Pick<PrismaClient['fileRecord'], 'findFirst'> };
+import { runInTenantContext } from '@/lib/db-context';
+import { badRequest, forbidden, rateLimited } from '@/lib/errors/types';
+import type { RequestContext } from '../types';
+import { readPdfText } from './pdf-text';
 
 /**
- * Hard ceiling on bytes pulled out of storage for text extraction.
- *
- * `pdf-parse` is a synchronous CPU-bound parser: handing it an arbitrarily
- * large buffer blocks the event loop for as long as it takes. The read is
- * also fully buffered in memory before parsing, so an oversized object is a
- * memory event as well as a latency one. 25 MB comfortably covers a SOC 2 /
- * pen-test report while bounding both.
+ * Hard ceiling on bytes pulled out of storage for text extraction. The file is
+ * buffered whole before it is read, and 25 MB comfortably covers a SOC 2 /
+ * pen-test report.
  */
 const MAX_EXTRACT_BYTES = 25 * 1024 * 1024;
 
@@ -32,13 +26,62 @@ const MAX_EXTRACT_BYTES = 25 * 1024 * 1024;
  */
 const READ_TIMEOUT_MS = 30_000;
 
-/** Pages beyond this are ignored — a defence against pathological PDFs. */
+/** Pages beyond this are ignored. */
 const MAX_PDF_PAGES = 500;
 
-/** Extract text from a PDF buffer. */
-export async function extractPdfText(buffer: Buffer): Promise<string> {
-    const result = await pdfParse(buffer, { max: MAX_PDF_PAGES });
-    return result.text ?? '';
+/** Text beyond this is dropped. The extractor sends the model 60,000 characters at most. */
+const MAX_TEXT_CHARS = 500_000;
+
+/**
+ * What reading one PDF may take. A 500-page report needs about a second and
+ * under 80 MB; a file that needs far more is refused, because its size on disk
+ * says nothing about what its pages unpack to.
+ */
+const PDF_DEADLINE_MS = 10_000;
+const PDF_MAX_MEMORY_BYTES = 128 * 1024 * 1024;
+
+/** One document is read at a time in this process; this many may wait. */
+const MAX_WAITING = 4;
+
+const tooLargeToRead = () =>
+    badRequest('This document is too large or too complex to read. Split it into smaller documents.', {
+        reason: 'DOCUMENT_TOO_LARGE_TO_READ',
+    });
+
+let waiting = 0;
+let previous: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run `read` once the reads before it have ended, so the cost of reading stays
+ * the cost of ONE document however many are asked for at once.
+ */
+async function inTurn<T>(read: () => Promise<T>): Promise<T> {
+    if (waiting > MAX_WAITING) {
+        throw rateLimited('Other documents are being read. Try again in a minute.');
+    }
+    waiting += 1;
+    const turn = previous.then(read, read);
+    previous = turn;
+    try {
+        return await turn;
+    } finally {
+        waiting -= 1;
+    }
+}
+
+/** Extract text from a PDF, within the page, text, time and memory limits. */
+async function extractPdfText(bytes: Buffer): Promise<string> {
+    const result = await readPdfText(bytes, {
+        maxPages: MAX_PDF_PAGES,
+        maxChars: MAX_TEXT_CHARS,
+        deadlineMs: PDF_DEADLINE_MS,
+        maxMemoryBytes: PDF_MAX_MEMORY_BYTES,
+    });
+    if (result.ok) return result.text;
+    if (result.reason === 'LIMIT') throw tooLargeToRead();
+    throw badRequest('This PDF cannot be read. It may be damaged or password-protected.', {
+        reason: 'PDF_UNREADABLE',
+    });
 }
 
 /**
@@ -65,9 +108,7 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
                 typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
             total += buf.length;
             if (total > MAX_EXTRACT_BYTES) {
-                throw new Error(
-                    `vendor-doc-text: file exceeds the ${MAX_EXTRACT_BYTES}-byte extraction limit`,
-                );
+                throw tooLargeToRead();
             }
             chunks.push(buf);
         }
@@ -81,22 +122,23 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
  * Read the text of a stored file by its FileRecord id. Parses PDFs via
  * pdf-parse; returns other mime types' bytes as UTF-8 text (plain-text
  * reports). Returns null when the file can't be resolved.
+ *
+ * It opens its own short transaction for the row and holds none while it reads
+ * the file, which can take longer than a transaction may stay open.
  */
-export async function getFileRecordText(
-    db: FileReader,
-    tenantId: string,
-    fileId: string,
-): Promise<string | null> {
-    const file = await db.fileRecord.findFirst({
-        where: { id: fileId, tenantId },
-        select: {
-            pathKey: true,
-            mimeType: true,
-            storageProvider: true,
-            status: true,
-            scanStatus: true,
-        },
-    });
+export async function getFileRecordText(ctx: RequestContext, fileId: string): Promise<string | null> {
+    const file = await runInTenantContext(ctx, (db) =>
+        db.fileRecord.findFirst({
+            where: { id: fileId, tenantId: ctx.tenantId },
+            select: {
+                pathKey: true,
+                mimeType: true,
+                storageProvider: true,
+                status: true,
+                scanStatus: true,
+            },
+        }),
+    );
     if (!file) return null;
 
     // Only fully-stored files have a byte stream worth reading. An UPLOADING
@@ -118,12 +160,12 @@ export async function getFileRecordText(
     // backfill, a bug in an upload path, a tampered row) would otherwise be
     // read straight out of the wrong bucket. This is the guard evidence.ts
     // and file.ts already apply before any storage operation.
-    assertTenantKey(file.pathKey, tenantId);
+    assertTenantKey(file.pathKey, ctx.tenantId);
 
     const provider = getProviderByName((file.storageProvider ?? 'local') as StorageProviderType);
-    const buffer = await streamToBuffer(provider.readStream(file.pathKey));
-    if (file.mimeType === 'application/pdf' || file.pathKey.toLowerCase().endsWith('.pdf')) {
-        return extractPdfText(buffer);
-    }
-    return buffer.toString('utf-8');
+    const isPdf = file.mimeType === 'application/pdf' || file.pathKey.toLowerCase().endsWith('.pdf');
+    return inTurn(async () => {
+        const buffer = await streamToBuffer(provider.readStream(file.pathKey));
+        return isPdf ? extractPdfText(buffer) : buffer.toString('utf-8').slice(0, MAX_TEXT_CHARS);
+    });
 }

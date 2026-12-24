@@ -36,9 +36,9 @@ Green: decided, or on `main`. Blue: a phase not yet on `main`; it turns green (`
 ```mermaid
 flowchart LR
   P0(["Phase 0 · decided 2026-11-11<br/>D-L4-1 pgvector first<br/>D-L4-2 vectors only"]):::done
-  P1["Phase 1 · pgvector in Postgres<br/>image carrying the extension<br/>KnowledgeChunk + embedding table<br/>VectorRepository sole SQL seam<br/>RLS two-tenant test"]:::todo
-  P2["Phase 2 · index pipeline<br/>knowledge-index job<br/>chunk text encrypted<br/>rebuildable from Postgres"]:::todo
-  P3["Phase 3 · guarded query path<br/>search_knowledge read tool<br/>through the funnel and guards<br/>mount gate on the Ragas record<br/>floors measured"]:::todo
+  P1["Phase 1 · pgvector in Postgres<br/>image carrying the extension<br/>KnowledgeChunk + embedding table<br/>VectorRepository sole SQL seam<br/>RLS two-tenant test"]:::done
+  P2["Phase 2 · index pipeline<br/>knowledge-index job<br/>chunk text encrypted<br/>rebuildable from Postgres"]:::done
+  P3["Phase 3 · guarded query path<br/>search_knowledge read tool<br/>through the funnel and guards<br/>mount gate on the Ragas record<br/>floors measured"]:::done
   P4["Phase 4 · Weaviate<br/>only if a floor is missed<br/>same seam, vectors only"]:::optional
   EMB["nemotron-retriever P1<br/>embedding seam"]:::ext
   RER["nemotron-retriever P2<br/>reranker"]:::ext
@@ -532,17 +532,21 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       held only in Postgres and its backups. *Landed 2026-11-16* as the
       classification table's "Business (derivative)" row and the section
       under it.
-- [ ] 2.5 First sources, in this order: `PolicyVersion.contentText` (approved
+- [x] 2.5 First sources, in this order: `PolicyVersion.contentText` (approved
       versions only), evidence file text (post-ClamAV, via the parser seam),
       control descriptions, the questionnaire answer library. *2026-11-16:*
       `PolicyVersion` is indexed (`services/knowledge-sources.ts`; HTML
-      flattened to text, Markdown kept). Evidence file text waits on
-      [`ragflow.md`](./ragflow.md): the parser seam's code is on `main` (1.1,
-      1.2, 1.4, 1.7), but its service (1.3) is a nightly window that a queued
-      document must WAIT for rather than be indexed from the stub, and the
-      evidence wiring with its chunk metadata migration is that roadmap's own
-      Phase 2. Control descriptions and the answer library come after it in
-      this order.
+      flattened to text, Markdown kept). *2026-12-04:* evidence files, through
+      [`ragflow.md`](./ragflow.md) Phase 2. *2026-12-24*
+      ([note](../implementation-notes/2026-12-24-controls-and-saved-answers-in-the-knowledge-index.md)):
+      controls (code, name, objective, success criteria, testing methodology;
+      the workspace's own, live and applicable) and the answer library (the
+      newest answer to each question, with its question). Both are indexed when
+      they are written and re-offered by `scripts/knowledge-backfill.ts`, and
+      NEITHER IS SEARCHED YET: `search_knowledge` reads only the sources the
+      record that opened its gate measured (`measuredSources`), and the
+      committed record's set asks about policies alone. Growing the set to ask
+      about both is [`ragas.md`](./ragas.md) 0.5.
 
 **Decisions.**
 

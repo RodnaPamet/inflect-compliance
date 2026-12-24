@@ -106,6 +106,7 @@ describe('erasureWorkspacesFrom — a removal names the person (#5940)', () => {
     it('lists the removal and deactivation writers by their actions', () => {
         expect(Object.keys(TARGET_RECORD_ACTIONS).sort()).toEqual([
             'ACCESS_REVIEW_DECISION_EXECUTED',
+            'FIRM_STAFF_UNASSIGNED',
             'MEMBER_DEACTIVATED',
             'MEMBER_REMOVED',
             'ORG_ADMIN_DEPROVISIONED',

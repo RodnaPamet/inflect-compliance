@@ -140,6 +140,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Positive control BEFORE the destructive step. Six fixtures, including
       # the two that matter: an unreadable queue must cancel nothing, and of two

@@ -82,7 +82,7 @@ function lint(cases: readonly Case[]): LintResult[] {
         const eslint = new ESLint({
             cwd: process.cwd(),
             ruleFilter: ({ ruleId }) => ruleId === ${JSON.stringify(RULE_ID)},
-            overrideConfig: { languageOptions: { parserOptions: { projectService: false } } },
+            overrideConfig: { languageOptions: { parserOptions: { project: null } } },
         });
         (async () => {
             const out = [];

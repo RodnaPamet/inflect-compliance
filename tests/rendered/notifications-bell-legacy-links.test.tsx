@@ -34,6 +34,9 @@ const ROWS: Array<[id: string, linkUrl: string]> = [
     ['absolute', 'https://example.com/policies/p1'],
     ['protocol-relative', '//example.com/policies/p1'],
     ['account', '/account/security'],
+    ['script', 'javascript:void(0)'],
+    ['split-script', 'java\tscript:void(0)'],
+    ['mail', 'mailto:someone@example.test'],
     ['not-a-segment', '/policiesx/p1'],
     ['other-audit', '/audits/cycles/c1'],
 ];
@@ -86,10 +89,17 @@ describe('<NotificationsBell> — legacy tenant-relative links', () => {
         expect(hrefs.prefixed).toBe('/t/other/tasks/t1');
         expect(hrefs.org).toBe('/org/acme-group');
         expect(hrefs.absolute).toBe('https://example.com/policies/p1');
-        expect(hrefs['protocol-relative']).toBe('//example.com/policies/p1');
         expect(hrefs.account).toBe('/account/security');
         expect(hrefs['not-a-segment']).toBe('/policiesx/p1');
         expect(hrefs['other-audit']).toBe('/audits/cycles/c1');
+    });
+
+    it('shows a row whose stored link is neither an in-app path nor http(s) without a link', async () => {
+        const hrefs = await openBellAndReadHrefs();
+        for (const id of ['script', 'split-script', 'mail', 'protocol-relative']) {
+            expect(hrefs[id]).toBeNull();
+            expect(screen.getByTestId(`notification-row-${id}`).tagName).toBe('BUTTON');
+        }
     });
 
     it('rewrites nothing where there is no current workspace (the org chrome)', async () => {

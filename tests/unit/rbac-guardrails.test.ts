@@ -57,7 +57,7 @@ describe('RBAC Guardrail Scans', () => {
         test('controls server page resolves appPerms and passes to client island', () => {
             const content = readFile('app/t/[tenantSlug]/(app)/controls/page.tsx');
             // Server component must resolve permissions via ctx.appPermissions (from custom role resolution)
-            expect(content).toMatch(/ctx\.appPermissions\.controls/);
+            expect(content).toMatch(/controls:\s*ctx\.appPermissions\.controls,/);
             // Must pass appPermissions (including controls) to client island
             // The ASSIGNMENT, not the word: the identifier appears in the
             // import, the read and the prop pass (#3364).

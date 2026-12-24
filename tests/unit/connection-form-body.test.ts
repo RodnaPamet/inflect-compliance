@@ -8,7 +8,12 @@
  * real types, an `act()` wrapper, a `scrollIntoView` shim — and still timed out.
  * The blockers are on #4008. Here it is a pure function and the cases are plain.
  */
-import { buildConnectionBody, isConnectionNameCharacterRefusal } from '@/lib/integrations/config-form-values';
+import {
+    buildConnectionBody,
+    isConnectionNameCharacterRefusal,
+    isIdentityConnectionOwnerRefusal,
+    isStoredCredentialHostRefusal,
+} from '@/lib/integrations/config-form-values';
 
 const base = {
     provider: 'mcp-server',
@@ -185,5 +190,40 @@ describe('isConnectionNameCharacterRefusal — reading the name refusal off a 40
             }),
         ).toBe(false);
         expect(isConnectionNameCharacterRefusal(null)).toBe(false);
+    });
+});
+
+describe('isStoredCredentialHostRefusal — reading the moved-address refusal off a 400', () => {
+    it("reads the usecase's reason", () => {
+        expect(
+            isStoredCredentialHostRefusal({
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: 'x',
+                    details: { reason: 'STORED_CREDENTIAL_HOST_CHANGED', field: 'host' },
+                },
+            }),
+        ).toBe(true);
+    });
+
+    it('is false for any other refusal, and for a test that ran and failed', () => {
+        expect(isStoredCredentialHostRefusal({ error: { code: 'BAD_REQUEST', message: 'x' } })).toBe(false);
+        expect(
+            isStoredCredentialHostRefusal({ error: { code: 'BAD_REQUEST', details: [{ path: ['host'] }] } }),
+        ).toBe(false);
+        expect(isStoredCredentialHostRefusal({ valid: false, error: 'The host did not answer' })).toBe(false);
+        expect(isStoredCredentialHostRefusal(null)).toBe(false);
+    });
+});
+
+describe('isIdentityConnectionOwnerRefusal — reading the owner-only refusal off a 403', () => {
+    it("reads the usecase's reason, and no other", () => {
+        const refused = (reason: string) => ({
+            error: { code: 'FORBIDDEN', message: 'x', details: { reason, fields: ['host'] } },
+        });
+        expect(isIdentityConnectionOwnerRefusal(refused('IDENTITY_CONNECTION_IS_OWNER_TIER'))).toBe(true);
+        expect(isIdentityConnectionOwnerRefusal(refused('STORED_CREDENTIAL_HOST_CHANGED'))).toBe(false);
+        expect(isIdentityConnectionOwnerRefusal({ error: { code: 'FORBIDDEN', message: 'x' } })).toBe(false);
+        expect(isIdentityConnectionOwnerRefusal(null)).toBe(false);
     });
 });

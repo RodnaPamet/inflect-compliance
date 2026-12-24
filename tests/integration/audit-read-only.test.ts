@@ -28,6 +28,8 @@ let otherCtx: RequestContext;
 /** An AUDITOR member of T1 (#6035): fieldwork through `audits.fieldwork`. */
 let auditorCtx: RequestContext;
 
+const OWN_EMAILS = [...TENANTS.map((t) => `editor-${t}@audit-read-only.test`), `auditor-${T1}@audit-read-only.test`];
+
 async function clearOwnRows() {
     await prisma.task.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await prisma.finding.deleteMany({ where: { tenantId: { in: TENANTS } } });
@@ -36,7 +38,8 @@ async function clearOwnRows() {
     await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: '@audit-read-only.test' } } });
+    // By hash: the email column is encrypted, so matching on its text finds nobody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: OWN_EMAILS.map((e) => hashForLookup(e)) } } });
 }
 
 beforeAll(async () => {
@@ -115,6 +118,26 @@ describe('updateAudit on a closed audit', () => {
             where: { tenantId: T1, type: 'AUDIT_FINDING', title: 'Remediate finding: Access reviewed' },
         })).toBeGreaterThanOrEqual(1);
     }, 30_000);
+
+    it.each(['COMPLETED', 'CANCELLED'] as const)(
+        'an open audit’s edit leaves the checklist of a %s audit alone, and records its own items',
+        async (status) => {
+            const open = await auditWith('IN_PROGRESS');
+            const closed = await auditWith(status);
+            await updateAudit(ctx, open.auditId, {
+                checklistUpdates: [
+                    { id: closed.itemId, result: 'FAIL', notes: 'recorded elsewhere' },
+                    { id: open.itemId, result: 'PASS' },
+                ],
+            });
+            expect(await prisma.auditChecklistItem.findUniqueOrThrow({ where: { id: closed.itemId } })).toMatchObject({
+                result: 'NOT_TESTED',
+                notes: null,
+            });
+            expect(await prisma.finding.count({ where: { auditId: closed.auditId } })).toBe(0);
+            expect((await prisma.auditChecklistItem.findUniqueOrThrow({ where: { id: open.itemId } })).result).toBe('PASS');
+        },
+    );
 
     it('another tenant’s audit is not found, whatever its status', async () => {
         const { auditId } = await auditWith('PLANNED');

@@ -498,7 +498,12 @@ receipt is attributed to the agent its submitting API key is bound to, never to
 the agent the mediator's record names; a decision record to the agent stamped on
 it at insert from the writing request's key, which the append-only trigger keeps
 from changing. A record with neither is counted in the tenant-wide artefact
-only. Retirement withdraws the agent's per-agent artefacts whose month is still
+only. A third per-agent kind, `AGENT_SPENDING_AUTHORITY_PER_AGENT` (Agent Pay
+3.1), has no tenant-wide twin: it is the month of each agent that held a
+declared spending authority in it, with that authority's limits, reviews and
+changes, the findings about its spending and the kills that reached it. Its
+controls and what makes a month `APPROVED` are in
+[`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md), Phase 3. Retirement withdraws the agent's per-agent artefacts whose month is still
 open, with reason `AGENT_RETIRED`, archiving their Evidence behind a dated
 notice and deleting nothing; the summary row records how many and the basis
 `PER_AGENT_OPEN_PERIODS`. Its artefacts for closed months stay as they are,
@@ -821,8 +826,10 @@ a sibling of the grant endpoint. It advertises two tools: `disable_service_princ
 which sets `accountEnabled` to false and nothing else, and its paired prior-state
 read, `read_service_principal_state`. The endpoint is reached only through an
 `mcp-server` connection configured for it, so the disable has its own rung. It
-takes the grant endpoint's per-connection token, refuses a token whose connection
-names another endpoint, and writes `AUTHZ_DENIED` for every refusal it can
+takes a token Inflect issued for that connection and this endpoint (an owner
+issues it on the connection's external-write page; a value typed in the
+connection form is refused), sends a write only while the connection's rung is
+PROPOSE_ONLY or AUTOMATIC, and writes `AUTHZ_DENIED` for every refusal it can
 attribute to a tenant. It refuses to disable a principal that is already
 disabled, the principal the Entra connection authenticates as, and a Microsoft
 first-party principal.
@@ -895,8 +902,10 @@ auditee (rule 8).
   setting their own line. Every change writes a hash-chained
   `MEMBER_LINE_OF_DEFENCE_CHANGED` row with the line before and after; setting
   the same value writes nothing. ADMIN and `AI_ADMIN` are refused, and no API
-  key carries the key. Every membership-creating path leaves the line NULL. It
-  is API surface only: the members page does not show it.
+  key carries the key. Every membership-creating path leaves the line NULL, and
+  ending or bringing back a membership clears it (`clearLinesOfDefenceInTx`,
+  called by `usecases/membership-standing.ts`), named in the act's audit row. An
+  OWNER sets it on the members page.
 - **An auditor agent.** `RegisteredAgent.isAuditor` marks an agent that
   re-performs procedures. Every other agent that is not RETIRED and not
   soft-deleted is an audited agent, DRAFT and SUSPENDED included. An agent is
@@ -913,15 +922,16 @@ auditee (rule 8).
   author.
 - **A later break raises a finding.** A completed ownership transfer,
   registering an agent (through any path, the intake included) to an auditor's
-  owner, unmarking another auditor of the same owner, and an OWNER moving the
-  owner's line each reconcile the ACTIVE auditors of the owner concerned. A
+  owner, unmarking another auditor of the same owner, an OWNER moving the
+  owner's line, and the end of an owner's membership that had a line each reconcile the ACTIVE auditors of the owner concerned. A
   break opens one HIGH `NONCONFORMITY` finding per auditor (`sourceKind`
   `AUDITOR_INDEPENDENCE`, `sourceRef` the agent id), or reopens a closed one. It
   does not suspend the auditor or refuse the change, and it closes nothing when
   the break is fixed: closing is a person's act. Every path that can make or
   break independence takes a per-tenant advisory lock first, and the trigger
   takes the same key, so a concurrent activation and registration serialise.
-  An owner who leaves is the owner-orphan pass's case, not this one.
+  Stopping the agents of an owner who has left stays the owner-orphan pass's
+  act; the finding stops nothing.
 - **The workpaper record.** `AuditWorkpaper`, in
   `prisma/schema/audit-workflow.prisma`, holds what the catalogue says a
   workpaper records, as codes, identifiers and counts, with no free-text
@@ -1118,6 +1128,12 @@ the whole queue, and whether an expired dissent proposal is raised again.
   workpaper is never agreement, INDETERMINATE and UNASSIGNED are excluded and
   shown beside the rates, and with nothing concluded both rates are
   NOT_ASSESSED, never 100%.
+
+Report 7 of the pack (`spending-authority`, Agent Pay 3.2) is about the
+register, not the auditor: which agents may spend, by means of payment, each
+limit's last second-person review, and the open findings about spending. Its
+count of agents that can pay undeclared is NOT_ASSESSED until a scan that looks
+for payment clients has read agent code in full in the window.
 
 ### External reliance on the auditor's workpapers
 
@@ -1638,7 +1654,7 @@ The first shipped in `2c` (#3671), the second in `4b` (#3679):
 
 | Endpoint (step) | Gate | Why |
 |---|---|---|
-| `read_service_principal_state` and `disable_service_principal`, on the sibling route `/api/mcp/entra-service-principal` (`2c`, shipped) | The per-connection token, as on the grant endpoint, and the token's connection must be configured for this endpoint | The only client is Inflect's own external-write dispatch. The header of `src/app/api/mcp/entra-grant/route.ts` sets the precedent: the gate is the token, and every refusal that can be attributed to a tenant writes the `AUTHZ_DENIED` row `requirePermission` would have written. A sibling rather than the grant endpoint, because the rung is per connection. |
+| `read_service_principal_state` and `disable_service_principal`, on the sibling route `/api/mcp/entra-service-principal` (`2c`, shipped) | A token Inflect issued for this connection and this endpoint, as on the grant endpoint; the write also needs the connection's rung to be PROPOSE_ONLY or AUTOMATIC | The only client is Inflect's own external-write dispatch. The header of `src/app/api/mcp/entra-grant/route.ts` sets the precedent: the gate is the token, and every refusal that can be attributed to a tenant writes the `AUTHZ_DENIED` row `requirePermission` would have written. A sibling rather than the grant endpoint, because the rung is per connection. |
 | The inbound A2A task endpoint, `POST /api/a2a/:tenantSlug/peers/:peerId` (`4b`, shipped) | The peer's live `iflp_` credential, its signature over the exact body verified against its registered key, and admission against its approved card, all before the body is parsed (`handleInboundA2a` in `src/app-layer/usecases/a2a-inbound.ts`) | The caller is another organisation's agent, and its reach is the receiving agent's grants (decision 4), not a key of its own. Every refusal that can be attributed to a tenant writes `AUTHZ_DENIED`. |
 
 Each is triaged into the `PROTOCOL_CREDENTIAL` class of
@@ -1659,7 +1675,7 @@ holder of a narrower key keeps the standalone verb they hold today.
 | Freeze its policy card | No further `AgentPolicyCardVersion` | `admin.agent_policy_card`, at `/admin/agents/[agentId]/policy-card` |
 | Revoke its harness scanner signing keys | `AgentHarnessScannerKey.revokedAt` set where `agentId` is the agent (added by `2a`, #3698: an unrevoked key keeps verifying reports after its scanner is retired) | `admin.agent_registry`, at `/admin/agents/harness-scanner-keys/[keyId]` |
 | Cancel its open ownership transfer | `AgentOwnershipTransfer.status` moved from `PENDING` to `CANCELLED`, by the retiring actor; a lapsed one to `EXPIRED`, with no actor (added by `2a`, #3698: a retired agent can never be completed into) | `admin.agent_ownership` (`admin.tenant_lifecycle` until #3699), at `/admin/agents/[agentId]/ownership-transfer` |
-| Withdraw its evidence artefacts | Its per-agent artefacts (`AGENT_ACTION_RECEIPTS_PER_AGENT`, `AI_DECISION_RECORDS_PER_AGENT`) whose period is still open move to `WITHDRAWN` with reason `AGENT_RETIRED`, their Evidence archived with a notice; closed periods and every tenant-wide artefact are untouched, and nothing is deleted (`2a-evidence`, #3700, following decision 13). The summary audit row records the count and the basis `PER_AGENT_OPEN_PERIODS`; #3698's retirements recorded `POPULATION_LEVEL_ONLY` | No key: only the emission usecase writes the table (`withdrawRetiredAgentEvidenceInTx` in `src/app-layer/usecases/agentic-evidence-emission.ts`), called by the cascade |
+| Withdraw its evidence artefacts | Its per-agent artefacts (`AGENT_ACTION_RECEIPTS_PER_AGENT`, `AI_DECISION_RECORDS_PER_AGENT`, `AGENT_SPENDING_AUTHORITY_PER_AGENT`) whose period is still open move to `WITHDRAWN` with reason `AGENT_RETIRED`, their Evidence archived with a notice; closed periods and every tenant-wide artefact are untouched, and nothing is deleted (`2a-evidence`, #3700, following decision 13). The summary audit row records the count and the basis `PER_AGENT_OPEN_PERIODS`; #3698's retirements recorded `POPULATION_LEVEL_ONLY` | No key: only the emission usecase writes the table (`withdrawRetiredAgentEvidenceInTx` in `src/app-layer/usecases/agentic-evidence-emission.ts`), called by the cascade |
 
 `2a` shipped the cascade (#3698): `retireRegisteredAgent` no longer refuses while
 a proposal is `PENDING`, and its docstring records why the old refusal went.

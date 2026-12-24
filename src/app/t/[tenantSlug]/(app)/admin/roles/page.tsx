@@ -40,6 +40,8 @@ import {
 } from '@/lib/custom-role-admin-base-rule';
 import { Card, cardVariants } from '@/components/ui/card';
 import { useTenantApiUrl, useTenantContext, useTenantHref, usePermissions } from '@/lib/tenant-context-provider';
+import { pageOfPermissionDomain } from '@/lib/modules/legacy-surfaces';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { GRANTED_MODULE_ROOTS, type GrantedModuleRoot } from '@/lib/modules/gate';
 import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import {
@@ -294,14 +296,19 @@ function PermissionGrid({
     // A module's domain (`crm`, `erp_…`) is offered only where the workspace
     // holds the module: elsewhere its keys are switched off (`withHeldModules`),
     // and a role's stored value for one is kept, not shown.
+    // A GRC domain is offered where its page is: not in an EXPLICIT module workspace.
     const { modules } = useTenantContext();
+    const offersPage = useOffersPage();
     // A role-layered module's domain (`pm`, `pm_…`) is never a custom role's
     // (owner decision 819): its keys come from the person's role in the
     // module, and the server refuses a role granting one.
     const domainOffered = (resource: string) => {
         if (layerOfPermissionDomain(resource) !== null) return false;
         const owner = moduleOfPermissionDomain(resource);
-        if (owner === null) return true;
+        if (owner === null) {
+            const page = pageOfPermissionDomain(resource);
+            return page === null || offersPage(page);
+        }
         const root = (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[]).find(
             (r) => GRANTED_MODULE_ROOTS[r] === owner,
         );
@@ -780,7 +787,12 @@ export default function CustomRolesPage() {
             const res = await fetch(apiUrl(`/admin/roles/${role.id}`), { method: 'DELETE' });
             if (!res.ok) {
                 const body = await res.json().catch(() => null);
-                setError(apiErrorMessage(body, t('roles.deleteFailed')));
+                const exceeded = grantExceedingKeys(body);
+                setError(
+                    exceeded && exceeded.length > 0
+                        ? t('roles.deleteGrantRefused', { permissions: exceeded.map(labels.permission).join(', ') })
+                        : apiErrorMessage(body, t('roles.deleteFailed')),
+                );
                 return;
             }
             const result = await res.json();

@@ -67,7 +67,7 @@ execution environment is ephemeral — only committed files survive.
 # Development
 npm run dev               # Start Next.js dev server
 npm run build             # Validate env + build
-npm run typecheck         # tsc --noEmit
+npm run typecheck         # what tsc --noEmit reports, in less memory (scripts/typecheck.mjs)
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 
 # Database
@@ -126,7 +126,9 @@ of `VM check` — dispatch it from `main` with one action from its fixed
 list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
 container retirement, the proving server's recreation and removal, a rollback to
-the newest compose backup that differs from the live file), the owner
+the newest compose backup that differs from the live file, and continuous
+backup's preflight / on / off, which is OFF until the owner runs it, see
+`docs/disaster-recovery.md`), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
 unmodified branch: a dispatch runs the files of the ref it names, so
@@ -311,7 +313,24 @@ POST/PUT/DELETE/PATCH by default. Stricter presets (`LOGIN_LIMIT`,
 `API_KEY_CREATE_LIMIT`, `EMAIL_DISPATCH_LIMIT`) are applied via
 `{ rateLimit: { config, scope } }` options on specific routes. Keyed `(scope, IP)` — the key shape is `<scope>:ip:<ip>:<actor>`, but `actor` is `anon` on every route except `agents/questions`, the only one that supplies the optional `getUserId` resolver, so co-NAT'd users share a budget. Storage: in-process Map (Node runtime).
 
+Two A2A doors do not get this tier from the wrapper and count callers themselves, by address, before anything is looked up or recorded: the gRPC listener (`API_MUTATION_LIMIT`, scope `a2a-grpc`, keyed on the `x-real-ip` Caddy SETS, else the socket's own address; over it is RESOURCE_EXHAUSTED) and a GET on the HTTP+JSON binding (`API_READ_LIMIT`, scope `a2a-rest-read`). A new door to a core that writes an audit row for a refused caller does the same.
+
 `/api/mcp` replaces this tier with two budgets, because a hosted MCP client calls from its provider's egress addresses and an IP-keyed bucket would make every customer agent hosted there share one. Before authentication, `MCP_IP_CEILING_LIMIT` (600/min per IP, scope `mcp-ip`) is containment. After it, `MCP_PER_KEY_LIMIT` (60/min) is keyed on the VERIFIED `apiKeyId` with no IP, through `enforceApiKeyRateLimit`, and charged per JSON-RPC message, all or nothing, so a batch cannot carry more than a minute's budget. It is charged BEFORE the invocation is built (`verifyMcpCredential`, then the charge, then `completeMcpAuthentication`): building it sends a live `tools/list` to every external connection the agent is granted, and a malformed request is charged one unit and builds nothing (#4205). Never key a budget on a digest of a presented token after the fact: it is the value an unauthenticated caller varies.
+
+**Inbound webhooks are outside this tier**, because their routes are not
+wrapped, so they ask `src/lib/security/webhook-admission.ts` themselves:
+`WEBHOOK_INBOUND_LIMIT` (600/min per IP, a ceiling: a provider delivers for all
+its customers from a few addresses) on the integration and SharePoint webhooks,
+and on every webhook a body read through a stream that ends at
+`WEBHOOK_MAX_BODY_BYTES` (1 MiB, 413), never `req.text()` and a length check. An
+integration delivery is stored only after a connection's secret verifies it, with
+an allow-list of headers; an unverified one leaves a hash, a size and an outcome,
+bounded per provider and hour (`webhook-processor.ts`). `data-lifecycle` deletes
+both by age (90 and 7 days). A delivery STARTS a check and is never its result:
+the processor queues the automation runner for the keys it concerns and writes no
+execution or evidence itself, and every reader of recent results leaves out a
+recorded delivery (`DELIVERY_ONLY_EXECUTION`,
+`src/app-layer/integrations/execution-rows.ts`).
 
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
 through `API_READ_LIMIT` (120/min) at the Edge middleware via
@@ -328,7 +347,15 @@ the ordering + exclusion list.
 **Auth tier** (covered separately by `src/lib/rate-limit/authRateLimit.ts`).
 Tiered per-endpoint policy at the Edge: 10/min for sign-in callbacks,
 30/min for session probes, 60/min for csrf/providers. Keyed `(IP,
-ua-hash)` because it runs pre-authentication.
+ua-hash)` because it runs pre-authentication, behind an IP-only ceiling
+of ten times each number asked first, because the user agent is the
+caller's own text. For the same reason every anonymous edge surface
+(`trust`, `apitrust`, `devreport`, `vendorassess`, …) is a FIXED scope
+keyed by IP: never put a slug, an id, a link token or a presented bearer
+in one, which would open a fresh budget per value and write it to the
+429 log line. Both edge limiters' stores are bounded
+(`src/lib/rate-limit/window-counters.ts`): swept on a caller's turn, no
+timer, a hard cap with eviction.
 
 429 responses carry `Retry-After` + `X-RateLimit-*`; the mutation- and read-tier 429s also carry `x-request-id`. The auth-tier 429 does NOT — `middleware()` returns it early (src/middleware.ts, the `/api/auth/` block) before the request-id header is stamped on the response.
 Body never contains IP/userId/tenantSlug. Bypass via
@@ -376,17 +403,54 @@ encrypted columns outside it. Add a model here ⇒ its manifest
 fields encrypt on every write and decrypt on every read
 transparently.
 
+**A write to one of these fields is always sealed; its text is never
+asked.** What a caller hands over is text, also when it begins with
+`v1:` or `v2:`. Never bring back a "skip it, it is already encrypted"
+test on a write (`isEncryptedValue` answers for a value read RAW out of
+a column, and for nothing else). Code that must store an envelope as it
+is, the rotation sweeps and the backfills, writes with raw SQL, which the
+extension does not see. A value is sealed once because Prisma copies the
+arguments for each extension, one operation records which field of which
+object it sealed (`SealRecord`), and a client carries each encryption
+layer once; so no column may be named by two layers
+(`tests/guardrails/encryption-layers-own-disjoint-columns.test.ts`). A
+read opens the same fields a write seals, through real relations only,
+and only a value with the SHAPE of an envelope (`isSealedEnvelope`): a
+shorter or malformed one is text and is returned as stored, and one with
+the shape that does not decrypt still refuses the read. Rows written
+before this rule that begin with a prefix are repaired with
+`scripts/seal-prefixed-text.ts` (dry run by default;
+`docs/epic-b-encryption.md`, "Values that begin with a prefix"); a key
+rotation seals the ones in the rows it sweeps.
+
+**Anything that walks stored ciphertext walks `encryptedColumns()`**
+(`src/lib/db/encrypted-columns.ts`), never the manifest: the extension also
+encrypts a column that only shares a manifest field's name
+(`Policy.description`, `Cve.summary`). Both rotation sweeps walked the manifest
+alone, and a workspace rotation left such values under the key it then dropped.
+A write-once trigger on any of those columns must admit the re-wrap, to `v1:`
+as well as `v2:` (older ones admit only `v2:`, so the master-key sweep seals
+under the tenant's DEK a row that refuses `v1:`).
+
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via
 `createTenantWithDek` (from `src/lib/security/tenant-key-manager.ts`);
 existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
+A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
+under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
+the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts`, `false` until every container
+reads the new form; turning it on is a one-line change of its own, and the
+next master-key rotation then re-wraps every existing DEK.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
 process whose `DATA_ENCRYPTION_KEY` is missing, shorter than 32
-chars, or equal to the documented dev fallback:
+chars, equal to the documented dev fallback, or still a template's
+placeholder (`isPlaceholderEncryptionKey`; the primary key only, so a
+deployment can rotate off one):
 
   1. zod schema in `src/env.ts` — fires at module load, `superRefine`
      on the field reads `process.env.NODE_ENV` directly.
@@ -441,9 +505,12 @@ Admins trigger the v1→v2 re-encryption sweep via
 `POST /api/t/{slug}/admin/key-rotation`, which enqueues the
 background job in `src/app-layer/jobs/key-rotation.ts`. The job
 re-encrypts every `v1:` ciphertext under the new primary KEK and
-re-wraps the per-tenant DEK. When every tenant reports zero `v1:`
-rows under the old key, remove `DATA_ENCRYPTION_KEY_PREVIOUS` from
-env.
+re-wraps the tenant's DEKs, the previous one too while a DEK rotation is
+open, only while the row still holds the wraps it read. Tables with no
+`tenantId` are swept by `scripts/rotate-global-pii.ts`. When every tenant,
+deleted and purged ones included (their kept records need their DEK),
+reports zero `v1:` rows under the old key and that script ran clean,
+remove `DATA_ENCRYPTION_KEY_PREVIOUS` from env.
 
 Per-tenant DEK rotation (generating a fresh DEK for a single
 compromised tenant without touching the global KEK) is implemented
@@ -454,8 +521,14 @@ atomic UPDATE moves the old wrapped DEK into
 `Tenant.previousEncryptedDek` and writes a fresh wrapped DEK to
 `Tenant.encryptedDek`; the response is 202 + a job id for the
 `tenant-dek-rotation` BullMQ sweep that re-encrypts every v2
-ciphertext under the new DEK and clears `previousEncryptedDek` on
-completion. Mid-flight reads remain correct via
+ciphertext under the new DEK. **A key is retired only once nothing is
+sealed under it**: other processes use the key they cached for up to 30
+seconds (an earlier build's, for as long as it runs), so the previous DEK
+stays for 24 hours (`tenant_previous_key_hold()`; the trigger
+`tenant_data_key_guard` refuses an earlier clear from any writer). The
+daily `data-lifecycle` job then runs the sweep again, and it clears
+`previousEncryptedDek` only after reading every value back under the new
+key alone. A second rotation is refused until then. Mid-flight reads remain correct via
 `decryptWithKeyOrPrevious` in the encryption layer — primary first,
 fall back to previous on AES-GCM auth failure. The per-tenant DEK
 fallback is locked in by
@@ -591,7 +664,28 @@ ONE person out — per-user or one device — of an OWNER or AI_ADMIN needs
 `admin.owner_management`, as deactivating one does
 (`assertMayRevokeSessionsOf`, `REVOKING_OWNER_MANAGED_SESSIONS_IS_OWNER_TIER`;
 owner decision, 2026-10-25); Revoke All does not ask it, being the incident
-lever.
+lever. Both, and a workspace's removal from its organization, end EVERY session
+only of a person this workspace may reach that far (`splitByReach`, Epic 1
+"Membership creation is explicit"); for anybody else they stamp only the
+`UserSession` rows opened for this workspace, bump nothing, and say so
+(`reach: 'THIS_WORKSPACE'`, `usersLimitedToThisWorkspace`).
+
+**An open stream answers to the authority that opened it.** A
+`text/event-stream` response outlives the check that admitted it, so the bell's
+stream, the run tail and the assistant's turn each hold `guardStream`
+(`src/lib/http/stream-guard.ts`) over `streamAuthority`
+(`src/app-layer/stream-authority.ts`: the session row, `sessionVersion`, the
+ACTIVE membership, or the key and its agent, and the route's permission). It
+asks before anything is delivered on an answer older than 5 seconds, and once a
+minute while idle, and ends the stream after 15 minutes; a refusal and an
+unreadable answer both end it. It never touches `lastActiveAt`: an open tab is
+not a person at work. PM's change notices, A2A and MCP `subscriptions/listen`
+keep their own re-checks. A new stream holds the guard or names its own in
+`tests/guards/open-streams-reask-authority.test.ts`.
+
+**Personal notifications are a person's.** Listing, marking and streaming them
+refuse an API key and an agent (`assertActingAsPerson`, 403 `NOT_A_PERSON`),
+whatever the key's scopes: a key's `userId` is its creator, not its holder.
 
 **C.4 — Audit event streaming.** Every committed audit row is
 fired through `streamAuditEvent` into a per-tenant in-memory
@@ -601,7 +695,11 @@ zero for tenants without streaming configured). Flush happens on
 (`X-Inflect-Signature: sha256=<hex>`), POSTed to
 `TenantSecuritySettings.auditStreamUrl`. The HMAC secret is on
 the same row (`auditStreamSecretEncrypted`), encrypted at rest via
-the Epic B field-encryption manifest. Fail-safe — the audit row is
+the Epic B field-encryption manifest. A flush reads that row in the
+tenant's OWN context (`runWithAuditContext`), never in the one its timer
+inherited, and settings it cannot read keep the batch in the buffer,
+counted as a failed delivery and logged, and are asked again with a
+back-off. Fail-safe — the audit row is
 already committed, so a broken SIEM never undoes the write.
 Privacy-aware payload — free-text `details` is dropped, only
 structured `detailsJson` ships. The Prisma audit extension's diff
@@ -916,6 +1014,31 @@ allowlisted in `tests/guardrails/no-auto-join.test.ts` with a
 one-line reason; a ninth-not-listed site fails CI. `OrgMembership` has
 its own `ALLOWLISTED_ORG_MEMBERSHIP_SITES` list in the same file.
 
+**SCIM invites a person who already has an account.** `POST /Users` makes an
+ACTIVE membership only for a new account, for an earlier membership here, or
+for an ACTIVE member of another workspace of the same organization. Anybody
+else gets an invitation (`usecases/scim-invited-users.ts`): the `TenantInvite`,
+marked `scimProvisionedAt`, is the SCIM resource, its id stays the person's
+after they join, and it says `active: false` until they accept. Not an INVITED
+membership: `resolveTenantContext` refuses only DEACTIVATED and REMOVED. The
+answer is built from the request and the invitation, never from the account,
+and signing in does not redeem it (the link does).
+
+**A membership does not say the person agreed to it; `acceptedAt` does.**
+`TenantMembership.acceptedAt` is set only by the person's own act (a redeemed
+link, creating the workspace, signing up with it; an invitation redeemed at
+sign-in counts only for somebody who belongs to no other customer) or copied
+from the organization's row. SSO JIT, a SCIM-made account and a direct
+organization add leave it NULL.
+`src/lib/auth/membership-agreement.ts` is its one reader for an administrator's
+acts that land on the ACCOUNT (`sessionVersion`, every `UserSession`,
+`User.name`): allowed when it is set or the person belongs to no other
+customer, else limited to this workspace and reported as such. The
+data-subject register applies the first half in SQL, twice, and the two change
+together: `scopedToTenantMembers` and the table's row policy, which also admit
+a request recorded here (`recordedInTenantId`). A new writer of the account
+from a workspace asks `readPersonReach`.
+
 **Middleware tenant-access gate.** `/t/:slug/**` and
 `/api/t/:slug/**` require the URL's slug to appear in the JWT's
 `memberships[]` array — R-1 replaced the old single-slug `tenantSlug`
@@ -946,7 +1069,10 @@ and a kill state that cannot be read fails the request. Before it, only the
 MCP funnel read the agent, so killing or suspending an agent left its key
 reading over REST. It does NOT hold a key to its agent's tool grants on REST:
 REST reach is still the key's scopes intersected with its principal. So a key
-meant for `/api/mcp` carries only the scopes its grants need.
+meant for `/api/mcp` carries only the scopes its grants need. `/api/mcp` asks the
+same two questions of everything it answers with content: a tool call, a resource
+and its list, templates and completions, a prompt, and each poll of a
+subscription (`assertAgentNotStopped` in `src/lib/mcp/authorize.ts`).
 
 **A key can be made to reach MCP tools only through an exchanged token** (#5004).
 `TenantApiKey.requiresTokenExchange` is set at creation (only on a key with an MCP
@@ -979,7 +1105,12 @@ because it runs after the lock.
 
 **Invitation flow.** Admin POSTs to `/api/t/:slug/admin/invites` →
 `createInviteToken` creates a 256-bit base64url token with 7-day
-expiry. User clicks `/invite/<token>` → preview page → "Sign in to
+expiry. The token is in the returned link (`url`) and nowhere else: the row
+holds its SHA-256 (`tokenHash`, physical column `token`,
+`src/lib/auth/invite-token.ts`), as `OrgInvite`'s does, and no write or listing
+returns even that (`INVITE_SELECT` / `ORG_INVITE_SELECT`). So a link is shown
+once, and sending it again is inviting the address again, which mints a new
+one. User clicks `/invite/<token>` → preview page → "Sign in to
 accept" sets a 10-min HttpOnly cookie and redirects to `/login`.
 After OAuth, the signIn callback reads the cookie and calls
 `redeemInvite`. Step 1 (atomic claim) commits standalone so
@@ -1129,11 +1260,13 @@ new tenant-membership creation path).
   **Its frame** (3a, #6236): `t/[tenantSlug]/client/layout.tsx`, beside
   `(app)`. It leads with the client company (the workspace) and names the
   audit firm (its organization) beside it, read by `loadClient` and nothing
-  else of the firm; it carries `LocaleSwitcher`, a link to `/account/profile`
-  and a sign-out, and one navigation link, Requests (3b).
+  else of the firm; it carries `LocaleSwitcher`, a link to `/account/profile`,
+  a Help link to the client's guides on the help site (5b,
+  `src/lib/edition/help-links.ts`; an audit firm's account menu has a Help row
+  to its own) and a sign-out, and one navigation link, Requests (3b).
   **Its requests** (3b, #6237; owner decisions 61-66):
   `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
-  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); each item a client adds carries a description (4Um, #6456: `itemDescription`, encrypted, at most 500 characters, refused rather than cut; given with the upload or link and changed only by its adder under `clientItemRemovalRefusal`'s rule, `describeClientRequestItem`, POST `…/client/requests/:id/items/:itemId/description`, the tenth write template, audited `EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED` without the text; shown on both sides, a name-only file included; acceptance copies it into the Evidence row's description before the provenance sentence, and the freeze trigger then admits only a re-wrap); both lists export what they show as an Excel file (4Un, #6457: `usecases/evidence-request-export.ts`, narrowed by the list's own functions in `lib/audit-evidence-requests/list-filter.ts` from the state the button sends, so the file and the screen cannot differ; a Client's read is `readClientRequestsForExport` under the 2b scope, never a note, a tag or a draft; the firm's notes go in as a count; a list past the 500-request read refuses, never exports part; the auditors' one-audit CSV is unchanged); the firm relates requests to each other (4Uo, #6458: `AuditEvidenceRequestRelation`, one row per pair in id order (CHECK), any two requests of the workspace whatever their audits, one writer `usecases/evidence-request-relations.ts`, audit edition only, fieldwork links and unlinks at any status while neither audit is closed, at most 20 a request, never copied forward, firm only: the Related tab is on the auditor's page and no client read selects one); an audit's request titles and descriptions take a find and replace (4Up, #6459: `previewEvidenceRequestReplace` / `replaceInEvidenceRequests`, pure rules in `lib/audit-evidence-requests/find-replace.ts`, the text found literally, case ignored unless asked; each request decided by the edit rule, so only the caller's own drafts, open and returned requests change and the rest are listed with a reason; the apply names each request with its preview's fingerprint and a compare-and-set, so a request changed since is skipped, never changed blind; audited per request as an edit (`via: 'find_replace'`) plus `EVIDENCE_REQUESTS_REPLACED`, at most 500 at once, nobody told, audit edition only); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
+  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); each item a client adds carries a description (4Um, #6456: `itemDescription`, encrypted, at most 500 characters, refused rather than cut; given with the upload or link and changed only by its adder under `clientItemRemovalRefusal`'s rule, `describeClientRequestItem`, POST `…/client/requests/:id/items/:itemId/description`, the tenth write template, audited `EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED` without the text; shown on both sides, a name-only file included; acceptance copies it into the Evidence row's description before the provenance sentence, and the freeze trigger then admits only a re-wrap); both lists export what they show as an Excel file (4Un, #6457: `usecases/evidence-request-export.ts`, narrowed by the list's own functions in `lib/audit-evidence-requests/list-filter.ts` from the state the button sends, so the file and the screen cannot differ; a Client's read is `readClientRequestsForExport` under the 2b scope, never a note, a tag or a draft; the firm's notes go in as a count; a list past the 500-request read refuses, never exports part; the auditors' one-audit CSV is unchanged); the firm relates requests to each other (4Uo, #6458: `AuditEvidenceRequestRelation`, one row per pair in id order (CHECK), any two requests of the workspace whatever their audits, one writer `usecases/evidence-request-relations.ts`, audit edition only, fieldwork links and unlinks at any status while the audit of the request acted FROM is live (this year's request may name one of last year's completed audit), at most 20 a request, never copied forward, firm only: the Related tab is on the auditor's page and no client read selects one); an audit's request titles and descriptions take a find and replace (4Up, #6459: `previewEvidenceRequestReplace` / `replaceInEvidenceRequests`, pure rules in `lib/audit-evidence-requests/find-replace.ts`, the text found literally, case ignored unless asked; each request decided by the edit rule, so only the caller's own drafts, open and returned requests change and the rest are listed with a reason; the apply names each request with its preview's fingerprint and a compare-and-set, so a request changed since is skipped, never changed blind; audited per request as an edit (`via: 'find_replace'`) plus `EVIDENCE_REQUESTS_REPLACED`, at most 500 at once, nobody told, audit edition only); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
   item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
@@ -1149,6 +1282,36 @@ new tenant-membership creation path).
   (`listClientRequestComments` / `addClientRequestComment` in `comments.ts`).
   `ctx.client` is a permission bag to `route-authorization-graph`, so keep the
   scope asserts reading it inline, as `ctx.externalAudit`'s are.
+  **What the request screens hold** (4UH, #6460; both products, decision 171):
+  a request never sent is the auditors' own, cancelled or not (`neverSent` /
+  `NEVER_SENT_WHERE` in `lib/audit-evidence-requests/rules.ts`; never test
+  `status === 'DRAFT'` for visibility); an edit form sends only what changed
+  with `expectedUpdatedAt`, and a request that moved since is refused 409
+  `EVIDENCE_REQUEST_CHANGED`, so whatever changes what a form would put back
+  moves `updatedAt`; every client write locks the request's row first
+  (`lockVisibleRequest`), and so do the auditors' steps and evidence links
+  (`lockRequest`); a decision names the submission it was made on
+  (`expectedSubmittedAt`: another one is 409 `EVIDENCE_REQUEST_CHANGED`, and an
+  ACCEPT that names none is refused while the client holds items on the
+  request), which the page sends from `useReadSubmission`; a list cut at 500 is read again with the audits and
+  statuses chosen applied by the database (`listNarrowing`), newest audit first,
+  and an export judges its cap after that; an act over many requests writes them
+  together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
+  in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
+  `lib/audit-lifecycle.ts`).
+  **What only an audit firm has** (4UH, decision 168): My Day, notes, template
+  files, tags, primary people, release dates, the per-request bell, the
+  restrictions and the Excel export. Each usecase asks `assertInEdition` in its
+  own file, after the caller's permission and before any input or row, and
+  refuses `NOT_IN_EDITION`; an answer in Inflect Compliance LEAVES THE KEY OUT
+  (`toView`), never null. The screens ask once (`useAuditRequestFeatures`) and
+  are never the gate. What a Compliance workspace already stores stays, hidden;
+  a stored bell choice is ignored there, and a stored release date still runs.
+  The list, page, form and CSV are both products'
+  (`evidence-requests-in-compliance.test.ts` holds the answers in both kinds of
+  Compliance workspace, `request-edition-surfaces.test.tsx` the screens in both
+  editions, each feature's own suite its answers in the audit edition). In Bulgarian a
+  request is „заявка“ (decision 170, `evidence-request-wording.test.ts`).
   **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
   the request page (`addClientRequestColleagues`, the seventh write template),
   only adding, ACTIVE Clients only, five at most; each one added gets the
@@ -1185,7 +1348,12 @@ new tenant-membership creation path).
   `TenantMembership.clientWeeklySummary` (default on), one writer
   `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
   at `…/client/notification-settings` (the ninth write template), from Email
-  settings on the requests page.
+  settings on the requests page. Every email about an audit firm's workspace
+  links to the audit domain (5a, decision 183): templates link against
+  `APP_URL` through `appLink`, and the SEND moves those links
+  (`rebaseAppLinks`, `src/lib/edition/workspace-email-links.ts`, in
+  `processOutbox` and the invitation email), so never build an audit link in
+  a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
   `uploadLimits` (`services/file-safety.ts`, the deployment's own
   `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
@@ -1199,6 +1367,12 @@ new tenant-membership creation path).
   runs the whole exchange with two auditors and two client users, in a client
   workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
   has `canRead` false, as the real context builds it.
+  Since 4UH (#6460) every act the request modules export has a row in
+  `tests/integration/evidence-request-refusals.test.ts` saying who is refused it
+  (a client, a sibling workspace of the same firm, somebody not asked), and
+  every answer of the Client namespace is held to an exact list of keys in
+  `client-request-payloads.test.ts`. A new act or a new key fails there until
+  somebody decides who may see it.
   **Its dashboard** (4c, #6244; decisions 89-92): `getClientDashboard`
   (`usecases/client-dashboard.ts`) reads only through
   `clientEvidenceRequestWhere`, over planned and in-progress audits, and the
@@ -1220,6 +1394,14 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+- **A read that turns members into recipients names the role.** A person
+  re-invited as an External auditor or a Client can still be named on older
+  records, and opens none of them, so the read carries
+  `role: { notIn: [...CONFINED_ROLES] }` (`src/lib/roles.ts`), or one stored
+  person goes through `resolveWorkspaceRecipient`. The exception is an evidence
+  request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
+  `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
+  no exemption list.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1281,6 +1463,15 @@ new tenant-membership creation path).
   `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
   writer. A later phase's restricted key joins the same list and CHECK; it never
   becomes a role default. The custom-role grid offers none of them.
+- **What was given to a membership ends with it**: `restrictedAccess`,
+  `lineOfDefence` and its `TenantModuleRole` rows, which no role brings.
+  Whatever ends a membership (members page, SCIM, access-review close, the
+  organization's fan-in, a firm's unassign or handover, a workspace's removal)
+  or brings one back clears them in the same transaction and names them in its
+  audit row (`standingCleared`), through `usecases/membership-standing.ts`; each
+  one-writer file holds a clear-only function that only that module calls. Take
+  `lockAuditorIndependence` first, before the owner lock.
+  `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -1308,6 +1499,68 @@ new tenant-membership creation path).
   removal takes no tenant access with it. Keep the trigger function VOLATILE:
   its count reads a fresh snapshot only because it runs after the lock.
 - `appPermissions` on `RequestContext` is already custom-role–aware
+- **Nobody hands out, to anyone including themselves, authority they do not
+  hold.** A custom role can give an ADMIN less than ADMIN has, so a built-in role
+  and a cleared custom role are grants too, not only the custom roles
+  `assertGrantWithinOwnAuthority` judges. `assertMayGrantBuiltInRole` /
+  `assertMayGrant` (`src/app-layer/policies/role-grant.policies.ts`) is asked by
+  the members-page role change, an invitation (and the custom role a
+  re-invitation puts back in force), a campaign MODIFY when it is recorded and
+  again at the close, an Entra group mapping (created, moved to another role, or
+  raised in priority), and every path that clears a custom role: `assignCustomRole`
+  with null, a role deletion for each carrier, one's own membership included. 403,
+  `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`, with the keys in `details.exceeded`. It
+  judges only what the change ADDS to what the person already has, and masks both
+  sides with the workspace's modules, so a demotion always passes and a built-in
+  OWNER or ADMIN is refused nothing they could do before. Clearing a legacy custom
+  role from an AI_ADMIN is exempt, as before. The OWNER-tier rules are asked first
+  and stay where they are. `tests/unit/built-in-role-grant-writers.test.ts` lists
+  every writer of a built-in role, and why the platform's, an organization's,
+  SCIM's and SSO's do not ask: a new writer joins that list.
+- **An API key is created by a person, and grants nothing they lack.**
+  `createApiKey` refuses a key, an agent and a job (`NOT_A_PERSON`, with an
+  `AUTHZ_DENIED` row), then asks `assertMayGrant` about `scopesToPermissions` of
+  the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
+  own set, so there is no exception list; a new scope that is not would refuse
+  ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
+- **A domain's own key is asked on every path to it.** `ctx.permissions`
+  (`canRead`, `canWrite`, …) comes from the role a custom role is BASED on; the
+  custom role's own choice is `ctx.appPermissions.<domain>.<action>`. So a
+  usecase of a domain that has keys asks the domain's assert in
+  `src/app-layer/policies/` (view for a read, create or edit for a write),
+  lists, detail, sub-reads, exports, bulk verbs and the flat routes alike,
+  never `assertCanRead` / `assertCanWrite` alone; the page renders
+  `<ForbiddenPage />`, and a delete, restore or purge route takes
+  `admin.manage` AND the domain's edit key, so the refusal is an
+  `AUTHZ_DENIED` row. Another domain's rows inside a record or a list (a risk's
+  controls, an audit's findings) are left out for a reader without that domain's
+  view key (`canViewDomain`), and a withheld count is `null`, never 0; the
+  composed dashboards' counts stay for every reader,
+  following the owner's decision for the coverage page (#5442). Audits writes ask
+  `audits.view` and framework progress `frameworks.view` beside the coarse
+  write tier, because the built-in Editor does that work without
+  `audits.manage` / `frameworks.install`. Business continuity, processes and AI
+  systems have no view key, by owner decision.
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it for
+  every keyed domain, evidence and its files included.
+- **Evidence answers to its own keys on every path.** Every evidence read asks
+  `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
+  file's bytes or a signed URL to a member also asks `evidence.download`
+  (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
+  `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
+  control, a risk or another record leaves it out (`canReadEvidence`). A task's
+  link list and an audit's evidence request still name a linked record by its
+  title, under their own keys. Publishing a file through the trust center asks
+  for what downloading it asks for. Deleting, restoring and purging evidence, and
+  its retention sweep, take `evidence.edit` beside the ADMIN tier; approving it
+  takes `evidence.view` beside that tier. No route
+  serves a file by its storage key, and the local storage provider has no signed
+  URL: a file is reached through the record that holds it. An access review's
+  own page serves its closing report under `access_reviews.view`.
+  An edit or a file replacement of APPROVED or SUBMITTED evidence writes a
+  `SUBMITTED` review row for whoever made it, in the same transaction, and
+  everybody who submitted since the last decision is refused its approval,
+  single and bulk.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -1410,6 +1663,30 @@ All structured logging, tracing, and metrics flow through `src/lib/observability
 
 NextAuth v4.24.15 (stable, exact-pinned in `package.json`) is configured in `src/auth.ts`. Providers: Google OAuth, Microsoft Entra ID (via the v4 `azure-ad` provider — same OAuth endpoints, Microsoft renamed the product), enterprise SSO — SAML and OIDC (via `src/app/api/auth/sso/saml/` and `src/app/api/auth/sso/oidc/`), and Credentials. The JWT carries `tenantId`, `role`, `mfaPending`, `memberships[]`, and the Epic C.3 `userSessionId`. Token refresh logic lives in `src/lib/auth/refresh.ts`.
 
+**Every sign-in owes one code** (owner decision, 2026-12-22;
+`src/lib/auth/second-factor-floor.ts`), whatever the method and whatever a workspace's policy
+says: `everySignInOwesACode()` holds `mfaPending` at the PRIMARY workspace from the sign-in, and
+a workspace's `mfaPolicy` only adds its own ask to it. It is not read from the database, so a
+failed policy read lets nobody through. One code per sign-in: the other workspaces go on asking
+by their own policy, a verified first enrolment records this session's pass
+(`verifyMfaEnrollment`), and a primary that changes mid-session asks only when the session has
+passed nowhere. `MFA_REQUIRED_FOR_EVERYONE=0` is the rollback; unset is ON except under
+`AUTH_TEST_MODE=1`, and that file is its only reader.
+
+**A passkey is the other second factor** (owner decision, 2026-12-22;
+`usecases/passkeys.ts`, `UserPasskey`), beside the authenticator app and never a sign-in on its
+own. Whether a person holds a factor is asked only through `src/lib/auth/second-factors.ts`, which
+counts both kinds: a reader of `UserMfaEnrollment` alone would treat a passkey holder as not
+enrolled and open the first set-up to a stolen password. It is per person AND workspace, as the
+app is, because a workspace's own SSO signs people in there. Its RP ID is the request's host, and
+only one the deployment names (`passkey-host.ts`): never build it from a header alone. Each
+challenge is single-use, five minutes, hashed in `VerificationToken` and bound to purpose, person,
+workspace, session and host; user verification is required on every check; attempts spend the
+codes' two budgets. Adding a factor while already holding one needs a session that gave it
+(`assertMayAddSecondFactor`), and so does removing one's own; under REQUIRED the last factor
+stays. An admin's reset removes the app and every passkey in that workspace. See
+`docs/mfa-session-security.md`, "Passkeys".
+
 **MFA is asked of every workspace a session can reach** (`src/lib/auth/workspace-mfa.ts`).
 `mfaPending` is the PRIMARY workspace's flag (the oldest membership): it holds the whole
 session at that workspace's challenge. Every OTHER workspace whose policy wants a code
@@ -1422,6 +1699,17 @@ Do not narrow it back to the primary. The membership claim is capped, so a works
 cap is never asked at sign-in and the edge cannot hold it: `getTenantCtx` asks it instead
 (`workspaceStillAsksThisSession`), refusing an API request and sending a page to that
 workspace's challenge until this session passes it. A workspace in the claim costs no query.
+The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacyCtx`,
+`getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
+(`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
+builds no context asks for itself: the password change and `/api/org` refuse while any
+workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+primary's is (`assertAccountWideWriteInScope`). An act on every workspace at once also reads the ones past a
+cut-short claim: the password change (`workspacesPastTheClaimStillAsk`) and every organization
+gate, `/api/org` included (`assertOrganizationMfaSatisfied`, which leaves out a workspace whose
+enforced SSO or Entra gate does not admit the session, as the claim does). And a static file is public by WHERE it lives
+(the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
+in `.json`.
 
 **A challenge pass belongs to the session that answered it** (`verifyMfaChallenge`). The pass
 is recorded on that session's own `UserSession.mfaPassedTenantIds`, and the jwt callback clears
@@ -1431,6 +1719,11 @@ token's `iat`, so the real person passing the challenge also cleared an older pa
 session. A code is accepted once: `lastAcceptedTotpStep` records the step of the last accepted
 code (enrolment included), and the claim is a conditional `updateMany` on a LATER step. Do not go
 back to a time comparison, and do not accept a pass for a request that names no live session.
+A verified authenticator is never started over, and its owner removes it only in a session that
+gave THAT workspace's code; the membership claim does not answer for one's own removal, because
+the authenticator may have been added since sign-in. Codes are counted per person and workspace,
+and wrong ones also per person across all workspaces, which no correct code clears
+(`MFA_WRONG_CODE_LIMIT`).
 
 **An OAuth email counts only when its provider vouches for it** (`src/lib/auth/oauth-email-trust.ts`,
 owner decisions 2026-11-12). The `signIn` callback links a Google or Microsoft sign-in to an
@@ -1440,10 +1733,32 @@ multi-tenant endpoint any directory's admin can set the plain `email`). Otherwis
 account is not linked (`OAuthAccountNotLinked`) and only the emailed invite link redeems. A
 vouched sign-in CLAIMS an account whose `emailVerified` is NULL and that carries a competing
 credential (a password or another provider link): the password and the other links are removed,
-every session is revoked and reset links are spent, audited `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
+every session is revoked, reset links are spent and memberships lose `acceptedAt`, audited
+`AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
 account with no competing credential is only stamped verified. MFA enrolments are kept. Do not
 widen the trusted providers or drop the claim: an unverified registration is somebody else's
-address until proved.
+address until proved. It vouches only for the `email` claim it sent, so that claim must equal the
+stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the session already in
+the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
+created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
+
+**A sign-in started on a configured audit host ends on it** (Infleqt Audit 5a,
+owner decision 2026-12-22). NextAuth v4 has one origin, `NEXTAUTH_URL`, so the
+catch-all route calls `handleNextAuthRequest` (`src/lib/auth/next-auth-host-route.ts`),
+next-auth's public handler in its Pages Router form (`NextAuth(req, res,
+options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
+reading as `signInOrigin`'s choice while it computes its origin: the request's
+host when it is EXACTLY one
+of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+Microsoft are sent back to that host, and the four SSO routes build their
+callbacks from `signInBaseUrl`. Every await happens before the swap and the
+variable is restored as the call returns, because `AuthHandler` reads it in its
+synchronous prefix; `tests/unit/next-auth-host-route.test.ts` runs the real
+handler for both hosts at once, a whole OAuth sign-in included, and pins
+next-auth 4.24.15, so re-read that prefix before any next-auth bump. Never import
+next-auth by a `node_modules` path: its export map hides `core`, and a written
+path breaks in a worktree. Never widen the host test past the exact
+list: the origin becomes a redirect and an identity provider's callback.
 
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity
@@ -1460,7 +1775,9 @@ identity provider is configured by that tenant's admin and can assert any
 email, so its session carries only that tenant's membership and no org
 memberships, and `getTenantCtx` / `getLegacyCtx` / `getTenantServerContext` /
 `getOrgCtx` / `getOrgServerContext` refuse anything else. The hand-off links
-no account and redeems no invite. Do not widen the scope to "every tenant the
+no account and redeems no invite, and the session neither lists nor creates an
+organization nor accepts an invitation (`src/lib/account/sso-scope.ts`, asked
+before the invitation is claimed). Do not widen the scope to "every tenant the
 account belongs to": that is the cross-tenant takeover the scope exists to stop.
 The round trip is BOUND to the browser that started it (`src/lib/auth/sso-flow.ts`):
 `/start` seals the flow, PKCE verifier included, into an HMAC-signed HttpOnly
@@ -1516,6 +1833,8 @@ signed its subject in from any browser.
 
 `src/env.ts` uses `@t3-oss/env-nextjs` for type-safe env vars. Tests set `SKIP_ENV_VALIDATION=1` to bypass this. Never add raw `process.env` access — add the var to an env module first.
 
+**Production refuses a secret published in an `.env*.example` template** (`src/lib/security/template-secrets.ts`): `AUTH_SECRET`, `JWT_SECRET` and the password in the Redis and database URLs. Its one pattern is held to the template files by `tests/unit/security/template-secrets.test.ts`, so a new placeholder starts with one of its forms or widens it; a message names the variable and never prints the value.
+
 **There are TWO env modules, and which one you add to is a bundle-size decision** (#4764). `src/env.ts` holds the ~90 server variables; `src/env-client.ts` holds the `NEXT_PUBLIC_` ones. A server variable's VALUE never reaches a browser, but its SCHEMA is ordinary module code, so anything `next build` bundles for the client carries every key name and `z.string()` call in the module it imports. Measured: one `'use client'` component importing `@/env` for a single feature flag put the whole server schema into 124 of 183 routes' First Load JS, and four optional strings added in #4759 then failed the per-route budget on a page unrelated to them.
 
 So: a client-reachable module imports `@/env-client` and nothing else — which costs it nothing, because `NEXT_PUBLIC_` is the only kind of variable readable in a browser anyway. `tests/guards/client-reachable-modules-import-no-server-env.test.ts` walks the import graph from every `'use client'` file and fails, naming the path, if `@/env` is reachable; it has no allowlist. Both modules' `runtimeEnv` blocks are parsed by `tests/guardrails/sub-processor-coverage.test.ts`, so a client variable cannot escape sub-processor triage by living in the smaller file. Both specifiers map to `tests/mocks/env.ts` in all three Jest projects — `@t3-oss/env-nextjs` is ESM-only, so a suite reaching either real module fails to load at all.
@@ -1559,6 +1878,30 @@ that had run an agent could be purged); it now admits exactly the FK action's
 write, from a nested trigger with every other column unchanged.
 `tests/integration/tenant-purge-retained-set-null-admitted.test.ts` exercises
 every such FK against its table's real triggers, from the live catalogue.
+Once a tenant's rows commit, never inside the transaction, the purge deletes its
+stored files by the prefix `tenants/<tenantId>/` on every provider in reach
+(`services/tenant-stored-files.ts`), and tries again the next day for any the
+provider refused. Every tombstone is selected every day, so the first run also
+deletes what workspaces purged before this left behind (owner decision,
+2026-12-22).
+One workspace that cannot be purged keeps everything and never holds back the
+later ones: each is caught on its own, counted, logged by id and code (never the
+error's text, which can quote a row), and the run throws at the end so the job
+fails. Each purge is one transaction of at most `TENANT_PURGE_TX_TIMEOUT_MS`;
+Prisma's default of five seconds would roll back any sizeable workspace.
+**A stored file's bytes go only through `services/stored-file-release.ts`**, when
+nothing holds the `FileRecord` any more: one record can back many, because
+identical uploads share it. Holders are every foreign key onto it, read from the
+live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
+key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
+claim is made in the transaction that removes the holder and the bytes go after
+the commit. The versions a file replaced (`previousFileRecordId`) are claimed
+with it: only the newer file names them, so one left behind is never found
+again. Code that points a record at an existing file calls
+`FileRepository.holdForAttach` first, in its own transaction. An upload records
+its stored bytes through `runWithWrittenFile` (`services/written-file.ts`), which
+deletes them when that transaction's work is refused, and keeps them when only
+the commit failed, because a row may name them.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
@@ -1566,7 +1909,9 @@ D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
 `agentMemoryReplacedKeepDays` has passed: 0, 7, 30 or 90, default 0, an owner's
 agent oversight setting), attested per tenant and basis by a COUNT; and the DSAR
 erasure, which deletes every memory whose `subjectUserId` is the subject inside
-its transaction. Removing a member deletes none. A person reads and deletes
+its transaction (a mention the extraction did not mark carries no link and is not
+found, so never write "every memory naming the person"; the erasure runbook has
+each workspace look for those). Removing a member deletes none. A person reads and deletes
 them on the Memory page (`/agents/memory`, Step 9; `agent_memory.view` to read,
 `agent_memory.manage` and a person to delete), and every read of one agent's
 memories writes `AGENT_MEMORIES_READ` with ids and a count, never the text.
@@ -1575,6 +1920,10 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.manage` may give one agent starting facts
+(D-MEM-12, `addStartingFacts`): the same checks as a learned fact
+(`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
+one (`findCurrentByIds` leaves out `addedByUserId`).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -1698,7 +2047,28 @@ sequence.
 | --- | --- |
 | `ConnectedIdentityAccount` | `identity-sync.ts` (upsert + the deprovision `updateMany`) and `identity-account-protection.ts` (the never-offboard flag) — nothing else |
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
-| `Employee` | `personnel.ts::createEmployee` (MANUAL), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
+| `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
+
+**Choosing the systems the passes act on is Owner-tier while either direction is
+above DISABLED** (`usecases/identity-connection-trust.ts`, reason
+`IDENTITY_CONNECTION_IS_OWNER_TIER`, a 403 and an `AUTHZ_DENIED` row): the HRIS
+connection both passes believe, and the directory connection they write through
+(`WRITABLE_IDENTITY_PROVIDERS`). Creating or switching one on, changing any of
+its configuration or its credential, or granting a directory
+`writesEnabled` / `joinerWritesEnabled` then needs `admin.tenant_lifecycle`.
+Naming one, the settings only its own checks read (`NOT_A_TRUST_FIELD`; a field
+not listed there is held), an HRIS write-back opt-in, preparing one switched off,
+sync and Test stay on `admin.manage`, and so do the two brakes, withdrawing a
+write grant and switching one OFF. Every writer asks it: the connection upsert,
+inside its own transaction, and the Workday and OrangeHRM consents, at the start
+and again before the code is spent. While both directions are DISABLED an ADMIN
+sets all of it up, so the write-policy page names each enabled feed and
+directory, and what the directory permits, before an owner widens.
+
+**One enabled HRIS connection per tenant is held under a lock.** A save that
+leaves one enabled takes `lockHrisConnections` (`usecases/hris-connection-lock.ts`,
+an advisory transaction lock) before it reads anything, because the check counts
+other rows and then writes its own. Switching one off never waits for it.
 
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
@@ -2129,7 +2499,9 @@ that nearly went wrong:
 - **Any new origin rule kind MUST go in `ORIGIN_KINDS`.** That `Set` is the whole
   population of `originFieldsFor`, which is the whole population of
   `redirectsStoredCredential`. A host-bearing field outside it can be repointed at
-  an attacker's host while keeping the stored credential. `originFieldsFor` used to
+  an attacker's host while keeping the stored credential. A field that names WHOSE
+  account at the vendor's one host the credential is presented to is an origin
+  too: `vendorSubdomain`, or `vendorTenant` for an id in the request path. `originFieldsFor` used to
   filter on two kinds spelled out inline beneath a docstring promising a third
   would be covered automatically — it would not have been, and adding
   `publicOrigin` is what proved it.
@@ -2855,6 +3227,12 @@ wrote nothing. Rules that are easy to undo:
   under `admin.agent_registry`, while every role holds `access_reviews.view`.
   Every read of them — detail, subject list, packs, the evidence read tool, the
   evidence file route — narrows to the campaign's reviewer or a register reader.
+  The rule follows the FILE, not the route: the closed campaign's Evidence row is
+  listed for every evidence reader, and whatever hands out its bytes (the
+  register's download, the External auditor's, the SharePoint pack bundle) asks
+  the same predicate (`services/agent-campaign-evidence-access.ts`); the
+  knowledge index never takes such a file. A new path that reads a stored
+  evidence file asks it too.
 
 **A2A peers** (`usecases/peer-agents.ts`, since #3673) are agents in another
 organisation, registered for identity and attribution and never for authority
@@ -2958,6 +3336,16 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
   `adapterFor` runs BEFORE the read/write split, so every send takes the ladder
   whatever the tool declares. Nothing is sent from the call; the dispatch pass is
   the only sender, through `wirePost`.
+- **A stopped agent's queued write does not leave** (`agentStopRefusalAtSend`,
+  `usecases/external-write-agent-stop.ts`, asked by every sender of a journalled
+  external write: the dispatch pass, the A2A send, the in-run Work IQ send). A
+  platform or tenant kill holds every row; an agent kill, an agent that is not
+  ACTIVE, or an open circuit breaker holds a row no person approved, and for an
+  A2A task an agent kill holds an approved one too. A held row settles FAILED by
+  name and is never sent later; a stop that cannot be read sends nothing. The
+  orphan pass's own service-principal disable is the one exemption. A new sender
+  asks it too, and claims the row before it sends (an A2A task before its receipt
+  is kept), so two passes send once and a lost send settles INDETERMINATE.
 - **`ctx.a2aInbound` only narrows.** A peer-started run's external writes are
   clamped to `PROPOSE_ONLY` (`clampForInboundA2a`, R17) and it gets no A2A send
   (R14). `executeFrom` restores it from `WorkflowRun.inboundPeerId`; a resume
@@ -3002,7 +3390,7 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
   card fresh, or every pin breaks at the next re-read, and never re-sign a
   stored signature that fails to verify: the card is refused instead.
 - **Write-once triggers on encrypted columns must admit the re-wrap.** The
-  tenant-DEK and master-KEK sweeps rewrite every manifest ciphertext with a raw
+  tenant-DEK and master-KEK sweeps rewrite every ciphertext with a raw
   UPDATE; the receipt, kill and key triggers let through ciphertext → `v2:`
   ciphertext with every other column unchanged, and nothing else. A new
   write-once table with an encrypted column needs the same exception.
@@ -3081,6 +3469,9 @@ AI_ADMIN and AUDITOR hold it. Three rules in it are easy to undo:
 `TenantSecuritySettings`, set on Admin → AI features under
 `admin.tenant_lifecycle`, never by an API key or an agent):
 
+- **Only a person decides a proposal.** Approve, reject and bulk reject ask
+  `assertPersonDecides` first: an API key, a context acting for an agent and a job
+  are refused (`agent_proposal_human_review_required`, with an `AUTHZ_DENIED` row).
 - **A composed request needs another approver** while
   `agentComposeNeedsSecondApprover` is on, its default. `/agents/compose` writes
   `AgentProposal.composedByUserId`, and `approveAgentProposal` refuses that user
@@ -3100,6 +3491,36 @@ AI_ADMIN and AUDITOR hold it. Three rules in it are easy to undo:
   the receipts API, which used to answer every member, now follows the page.
   Pages and the views menu read `oversightReadsFor`. Do not copy the rule into a
   page.
+
+**Text written from a person's own records is shown to that person only**
+(`services/personal-run-text.ts`, `lib/mcp/personal-reads.ts`). A module's
+record can be one person's alone, and Work IQ answers with one member's mail
+and files, so a key to the run page or the decision log is standing over the
+record, not over what the run read. Rules that are easy to undo:
+
+- **The read funnel marks the run before it releases the result.** Any module
+  read tool (by name), any Work IQ tool and a `list_tasks` that returned a
+  module's task call `recordPersonalRead`, which sets
+  `WorkflowRun.readPersonalData` (written `false` at creation, one-way by
+  trigger). A run this worker no longer holds cannot be marked, so the call is
+  refused (`PERSONAL_READ_NOT_RECORDED`). An assistant turn's row carries
+  `AiDecisionLog.readPersonalData`, written at insert and frozen; a turn with
+  history in a workspace holding a module is marked too.
+- **Every reader of run text asks `runsWithheldFrom`**: the decision log, the
+  run list, page and step feed, the ad-hoc answer, code files and proposing one
+  as Evidence. The reader is the person who started the run, in their own
+  session, or the very key that started it; an OWNER is not. A withheld text is
+  null beside a flag that says so, never shown empty, and the Agent 365 export
+  sends placeholders. A new reader of run text asks it too.
+- **A row that does not say is not "no".** NULL is "not recorded": a run is
+  judged by its step ledger, an assistant turn from 2026-12-13 on is its
+  asker's, and an earlier row is shown, because nothing it could read existed.
+- **Such a run remembers nothing** (`PERSONAL_SOURCE` in `rememberRefusal`, both
+  engines): an agent's memories reach everybody it runs for, and the final
+  answer can repeat what a tool returned.
+- **`get_tenant_context` never returns a module's audit rows**, to anybody: a row
+  cannot say whether its record is private. An entity its map does not name
+  needs `admin.view`.
 
 **A Flue run's declared input reaches the model as data**
 (`src/lib/agentic/flue/run-message.ts`): the definition's `requiredInput` keys
@@ -3122,7 +3543,8 @@ auditor is not the auditee". Five rules, each held by a test:
   caller inserts around it; the trigger `registered_agent_auditor_independence`
   backs all three. DRAFT and SUSPENDED agents are audited agents. Every LATER
   break — transfer completion, an agent registered to the owner, an auditor
-  unmarked, the owner's line moved — raises one HIGH finding per auditor
+  unmarked, the owner's line moved, the owner's membership ended — raises one
+  HIGH finding per auditor
   (`sourceKind = AUDITOR_INDEPENDENCE`) and never suspends or refuses. Do not
   turn the finding into a refusal: it would block an accountability handover two
   people agreed.
@@ -3487,8 +3909,11 @@ from being undone:
 - **Attribution is our binding, never the record's claim.** A receipt is the
   agent's whose SUBMITTING key is bound to it (`mcpKeyId` → `TenantApiKey.agentId`,
   read at emission — so a verb that re-binds a key must first stamp receipts at
-  ingest), never pipelock's `agent_id` (its namespace, a run nonce at worst,
-  sender-chosen on an unverified receipt). A decision is `AiDecisionLog.agentId`,
+  ingest), never pipelock's `agent_id` (its namespace, sender-chosen on an
+  unverified receipt; the run nonce is never stored as one). One verified receipt
+  is one row and one audit entry: `signatureDigest`, over the DECODED signature,
+  is unique per tenant, and posting it again returns the stored row (200,
+  `replayed`) with the first submission's attribution. A decision is `AiDecisionLog.agentId`,
   stamped by `logAiDecision` from `ctx.agentId ?? null` and in the append-only
   trigger's column set. It has no FK on purpose: the log survives a tenant purge.
 - **One read, cut in memory.** The per-agent facts are partitions of the
@@ -3509,6 +3934,29 @@ from being undone:
   lives there and carries no gate of its own: retirement is one act under
   `admin.agent_registry`, and borrowing the emitter's `assertCanWrite` would add
   a gate nobody decided.
+- **`AGENT_SPENDING_AUTHORITY_PER_AGENT` (Agent Pay 3.1) has no tenant-wide
+  twin, and its source is a row CHANGED IN PLACE.** A closed month is re-emitted
+  only for an agent none of whose envelopes changed after the month ended
+  (`loadSpendingAuthorityMonth`); drop that filter and December's limits are
+  printed as October's. Its body carries limits, currency and merchant COUNTS;
+  the fact types in `spending-authority-evidence.ts` are the complete set of
+  fields it may render, so do not add a token requestor or reference, a merchant,
+  a person, an agent name or free text to them.
+- **"No agent pays undeclared" is a number only when a scan LOOKED**
+  (`paymentDiscoveryBasis`, read by that body and by report 7): every trusted
+  scanner that reads code read it in full, under a contract that reports payment
+  clients (`/4` on, `AgentHarnessScan.contract`; NULL is not known to have
+  looked). Otherwise it is NOT_ASSESSED, and an open finding is still counted.
+
+**An agent's signing key directory** (Agent Pay 2.4,
+`usecases/agent-signing-directory.ts`, the only writer of
+`AgentSigningDirectory`) is read outside every transaction and recorded only
+while the row still names the address that was read. Two rules there are easy to
+undo. Its finding, `AGENT_SIGNING_DIRECTORY_INVALID`, closes only on a valid read
+or a person's withdrawal of the agent's last live envelope: clearing or changing
+the address, or an envelope that expires, HOLDS it. And VALID means the site
+listed a usable key, never that the keys are this agent's, so nothing may read it
+as proof of identity or as authority.
 
 **The integration passport** (#3672, `docs/integration-passport.md` is the
 specification) is one record per `mcp-server` connection, built by the pure
@@ -3629,8 +4077,25 @@ each one careless edit from being undone:
   pairing and the journal are.
 - **It has its own connection, so it has its own rung.** Do not move the two tools
   onto the grant endpoint: the rung is per connection, and a tenant at AUTOMATIC
-  for grants would be at AUTOMATIC for disables. `endpointBindingRefusal` refuses
-  a token whose connection is configured for a different endpoint.
+  for grants would be at AUTOMATIC for disables.
+- **Both outbound endpoints admit only a token Inflect issued for that connection
+  and that endpoint** (`src/lib/integrations/outbound-endpoint.ts`,
+  `authenticateGrantCaller`). The credential sits in the connection's secret, a
+  field a form can write, so the stored value alone proves nothing:
+  `mintMcpServerToken` (OWNER, "Issue token" on the connection's external-write
+  page) also stores a SHA-256 over the endpoint path and the secret in
+  `IntegrationConnection.outboundTokenHash`, and a caller is admitted only on
+  that digest. That usecase is the column's ONE writer
+  (`tests/guards/outbound-token-hash-single-writer.test.ts`), and no form,
+  import or save reaches it. A typed value is `token_not_issued`; a token for
+  the other endpoint is `wrong_endpoint`. The write tools also ask the rung
+  (`outboundWriteRefusal`) and act only at PROPOSE_ONLY or AUTOMATIC.
+- **What an owner decided about a server ends when the connection calls another
+  one.** The rung, pins, parameter sets and prior-state pairings are keyed by
+  the connection and name no address, so a save that changes the address sets
+  the rung to DISABLED and removes the rest in its own transaction
+  (`resetExternalWriteForNewAddress`), and the dispatch and the reconcile refuse
+  a journal row whose `endpointUrl` is not the connection's current one.
 - **The request opens rows and sends nothing.** DISABLED reads nothing; DRY_RUN
   `recordIntent`; PROPOSE_ONLY `createAgentProposal` (EXTERNAL_WRITE, prior state
   in the payload, `agentId` null); AUTOMATIC `openAutomaticExternalWrite` under
@@ -3897,7 +4362,8 @@ Rules that are each one careless edit from being undone:
 - **A code file is served under the run page's gate, and never as markup.**
   `GET …/agent-runs/:id/code-files/:artefactId` (`admin.view` or
   `admin.agent_registry_view`, then `mayReadAgentActivity` in
-  `usecases/agent-run-code.ts`) shows inline only PNG, JPEG, GIF and WebP
+  `usecases/agent-run-code.ts`, then the run's own readers, `RUN_TEXT_WITHHELD`)
+  shows inline only PNG, JPEG, GIF and WebP
   whose magic bytes match their name (`code-file-kind.ts`); everything else,
   SVG included, is an `octet-stream` attachment, and every answer carries
   `nosniff` and a `sandbox` CSP. Do not add SVG or HTML to the inline list:
@@ -4292,6 +4758,28 @@ that are each one careless edit from being undone:
     passed in, spread or computed are `null` facts, never the SDK's defaults,
     and make the source `UNPARSEABLE`. Reading an unseen option as its default
     would raise a finding the code does not support, or hide one it does.
+
+**An agent persona is a starting point for a profile, adopted in one place**
+(`docs/agent-personas.md`; `src/lib/agentic/personas/`, eight personas). Rules
+that are each one careless edit from being undone:
+
+  - **`adoptPersona` (`usecases/agent-persona-adoption.ts`) is the only caller
+    that passes `createAgentProfile` a source**, so the person check, the
+    version-as-shown check and the brake cannot be gone around. It grants
+    nothing: an ungranted tool is refused by name, never dropped. It fills
+    `AiSystem.purpose` only where it is empty and the version is the persona
+    unedited, in the profile's transaction.
+  - **The source mark is the catalogue's, frozen, and never decides anything.**
+    "Edited" is derived from it. Changing a persona's text or settings raises its
+    `version` (a unit test pins each `key@version` to its hash).
+  - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
+    functions ask first; `true` since the red team passed, and reverting that
+    one change is the rollback.
+  - **Each persona has an evaluation set** (`evals/personas/sets/`), tied to its
+    version and text, in the skills' format; a record comes only from
+    `npm run skills:evaluate -- --personas`. What a persona may CALL never rests
+    on a model: `tests/integration/agent-persona-red-team.test.ts` runs all eight
+    against one that obeys planted orders.
 
 **An agent profile is what the agent should DO, never what it may reach**
 (Step 1a, #4143; `usecases/agent-profiles.ts` is the only writer,
@@ -5043,7 +5531,10 @@ undone:
   `ManagedAgentsCleanup` row in `PURGED_KEY_DESTROYED_UNFINISHED`, ids only,
   with the `AgenticManagedAgentsCleanupUnfinished` alert; nothing retries it (a
   CHECK keeps a purge record from being OPEN). Do not add a retry that needs a
-  key: there is none after the purge, by decision.
+  key: there is none after the purge, by decision. A purge whose transaction
+  failed still has its rows and the key, so the next run attempts again and
+  CONTINUES that purge's one record per connection: never a second one, and the
+  metric and the alert only when its status changes.
 - **Done is removed or 404, and nothing else.** A 401/403 is `AUTH_REFUSED`, a
   running session `SESSION_STILL_RUNNING`, a cut-off pass `DEADLINE`; each keeps
   the record open. A removal or DSAR record is retried by `data-lifecycle`,
@@ -5394,6 +5885,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   builders and in the `(app)` layout. The allowlists in
   `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
   (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
+  A Platform surface that names a GRC record kind, permission domain, provider
+  or job asks `module-policy-surface.server.ts` (a screen, `useOffersPage`, over
+  the list the server computed), never a copied list; `legacy-surfaces.ts` maps
+  each kind to its page, and a new kind is classified there.
 - **A module's task is seen only where the module is held** (P02.2a, U23).
   `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
   creation and frozen by trigger; the RESTRICTIVE row policy
@@ -5414,8 +5909,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
   transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`, also the task
-  metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
+  person whenever a module is readable (`taskRowScopeKey`), and so does
+  every cached payload carrying task rows or counts: the task, control and
+  risk lists, an aggregate depending on `task` (`rowScope`; its `scopeKey`
+  stays the bare tenant id, which names the counters writes bump) and every
+  `cachedSsrPayload` page (`scope`). A cache hit skips RLS and the usecase's
+  assertion, so both helpers also require `authorize`, run before the cache
+  is read: the assertions the usecases behind `compute` make
+  (`tests/guards/cached-reads-ask-for-every-reader.test.ts`,
+  `docs/response-caching.md`). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
   for CRM's own writer: the generic link path and its schema refuse both.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
@@ -5524,9 +6026,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Notification_read_at_with_read`), so never set one without the other in raw
   SQL; `archivedAt` is the Inbox's Done, and the bell (`listMine`) lists no row
   that has it. The PM module's types are `PM_`-prefixed values of Platform's
-  `NotificationType` and `EmailNotificationType`, added readers-first: nothing
-  writes them until A12, and `tests/guards/pm-notification-types-not-written.test.ts`
-  refuses a writer outside the module. A new module's types take its own prefix.
+  `NotificationType` and `EmailNotificationType`. Since A12b the module's one
+  bell writer (`src/app-layer/notifications/pm/bells.ts`) writes the bells, and
+  nothing else does: `tests/guards/pm-notification-types-writers.test.ts` holds
+  which files may name a type, that only that one creates the rows, and that it
+  asks each person's own choice under the workspace's mute list (A12e). A new
+  module's types take its own prefix.
 - **The Islestone module's gate** (PM; module map, F1). Every PM usecase calls
   `pmGate` or `assertPm(ctx, [domain, action])` first
   (`src/app-layer/usecases/pm/policy.ts`): the workspace holds PM (404
@@ -5541,7 +6046,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
   writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
   every read, list and suggestion takes `visibleRecordWhere` /
-  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  `visiblePersonWhere`, and an unseen record is a 404, never named. Who sees a
+  TEAM account or person, and who owns it, is changed only by its owner or a
+  `crm.team_manage` holder (`assertMayPlaceRecord`, 403 `CRM_RECORD_NOT_YOURS`;
+  a record nobody owns is the manager's to give), and an account stays the
+  team's while an open deal there is not the caller's own (409
+  `CRM_ACCOUNT_HAS_OTHERS_DEALS`); its other fields stay any
+  `crm.accounts_manage` holder's. A lead is
   its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
   lead by a version bump FIRST, so a replay or a concurrent loser returns the
   first result; the database keeps one `LEAD_CONVERTED` per lead (partial
@@ -5571,9 +6082,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   lead). A new lead goes to the first listed assignee who can still work
   leads, else to the review queue (no owner). Consent is a history per
   contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
-  on a person: the latest applicable fact decides (`consentEligibility`, a
-  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
-  database read returns that fact (`readDecidingConsentFacts`). A grant
+  on a person: any applicable withdrawal outranks every grant, earlier or
+  later (`consentEligibility`; a `*` withdrawal covers every purpose), because
+  a public form does not show that its sender holds the address: a form sent
+  in after a withdrawal is recorded as evidence and makes nothing eligible.
+  One database read returns the deciding fact (`readDecidingConsentFacts`),
+  and every other reader orders as it does, the sink's record included. A grant
   exists only from a form, with the version and a hash of the words agreed
   to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
   merge can withdraw and never grant. Versions, submissions and consent are
@@ -5728,9 +6242,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **A module task is written only by its module** (P05.1b, U23). The
   generic task usecases refuse a module task by name (409
   `MODULE_TASK_OWN_ROUTES`: edit, status, assign, delete, every bulk verb,
-  links, comments, watchers, evidence and the checklist), through
-  `refuseModuleTaskWrite` in `usecases/task-module.ts`, the Platform writer a
-  module calls. `bindModuleTaskWriter` names the module for the transaction
+  links, comments, watchers, evidence (an upload naming the task included)
+  and the checklist), through `refuseModuleTaskWrite` in
+  `usecases/task-module.ts`, the Platform writer a module calls.
+  `bindModuleTaskWriter` names the module for the transaction
   (`app.task_writer_module`, only for a held module and a person), and the
   RESTRICTIVE `module_task_writer_*` policies on `Task` and its three
   children admit an `app_user` write of a module row only under that name.
@@ -5760,8 +6275,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `crm_private_note_author` against `app.user_id`, the OWNER included),
   never on the timeline, and no audit row carries the body; the import
   reversal learns only WHICH accounts carry one, through the SECURITY
-  DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
-  module tasks (`sourceModule: null`), so a CRM task is reminded only by
+  DEFINER `crm_accounts_with_private_notes`. The legacy due email and
+  deadline digest skip module tasks (`sourceModule: null`), so a CRM task is reminded only by
   P05.3's per-due-version notices. The routes (P05.1c) are `crm/tasks`
   (GET list, POST create), `crm/tasks/[taskId]` (GET, PATCH title and
   description) and one POST per command (`start`, `complete`, `reopen`,
@@ -5856,7 +6371,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   current, and any change after insert (a key-rotation re-wrap of its three
   encrypted columns apart). Within the workspace's limits
   (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
-  approval; `approvalForCustomLines`) a SUBMIT goes straight to APPROVED;
+  approval; `approvalForCustomLines`; only a person changes either, a key is
+  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`, and only a person adds a product or
+  changes its price or currency, which the discount is measured against, a key
+  is 403 `CRM_PRODUCT_PRICE_NEEDS_A_PERSON`) a SUBMIT goes straight to APPROVED;
   otherwise to PENDING_APPROVAL, refused at a PRIVATE account
   (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
   (OWNER and ADMIN by default, no API-key scope) approves or returns, and
@@ -5937,6 +6455,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
+  ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
+  marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
+  (command id `erp-issued/<documentId>`, asked under the row lock); one handed
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
+  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -6164,6 +6688,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
   continue. Nothing issues a fiscal receipt or files a return, and no
   document is deleted or issued again by itself.
+  After a restore, an invoice the book holds under a tag no attempt records is
+  recorded again by finance (`usecases/crm/invoice-recovery.ts`, route
+  `crm/finance/book-recoveries`): only while CRM is held (usecase and trigger),
+  sending nothing, on the entry a person names, never by itself; the attempt
+  keeps the tag and settles ACCEPTED as `RECOVERED_FROM_BOOK`
+  (`recoveredFromBookAt`) with its link in one transaction.
 - **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
   `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
   `usecases/crm/invoice-status{,-view}.ts`, routes
@@ -6332,8 +6862,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   asks everything again under the connection's and the reply's locks (author
   still active, sees the conversation and may reply; mailbox live, unpaused
   and still allowed to send; text still kept; recipient not suppressed) and
-  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
-  latest consent fact for the address under purpose `mail_reply` or `*`;
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is a
+  withdrawal of the address from purpose `mail_reply` or `*`;
   no record is not suppression. Before the provider is asked the reply is
   committed SENDING, so the attempt is on record first. The answer settles it
   once: SENT (with the provider's id and an OUTBOUND copy on the
@@ -6483,7 +7013,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   The AUDIENCE is never stored: `decideAudienceInTx` decides it on every
   read from the list's ACTIVE subscriptions, the segment's strict rules
   (languages, account statuses, subscribed between), and per address the
-  latest consent fact for the purpose (a withdrawal from `*` counts) and the
+  deciding consent fact for the purpose (a withdrawal from `*` counts) and the
   latest suppression, each one batched read. Reasons are asked in one order
   (RESTRICTED, NO_ADDRESS, DUPLICATE_ADDRESS, SUPPRESSED, then consent), and
   anything not known is excluded (NO_CONSENT_RECORDED). A reviewer gets
@@ -6638,9 +7168,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   unsubscribe withdraws consent for the message's purpose at the time it
   happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
   sink like every stop. A late event never overrides a later decision: a
-  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
-  person who agreed again after an unsubscribe stays agreed
-  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`). A form
+  sent in after an unsubscribe is no such decision, so the withdrawal is
+  recorded (`GRANTED_SINCE` is on older rows only), and an address already stopped or withdrawn is not
   stopped twice. The stop or withdrawal takes its id from the event
   (`deliveryEventFactId`), so recording an event again after CRM was
   restored finds the fact the read-back wrote back under that id
@@ -7261,6 +7791,17 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
+  `erp_routed_source_guard`). A source revision is bound once to the issuer in
+  force on its day, and a settled binding is final with ONE exception: a held
+  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
+  afterwards, once, naming the version read, and stays REVIEWED
+  (`takesReferenceAfterReview`; a voided or native one never). It counts as
+  issued outside for the second-approver rule either way.
+  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
+  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
+  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
+  is held.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -7733,6 +8274,15 @@ stands for that PR only — not as a precedent.
   so a compatibility shim cannot quietly restore the two-names state.
   The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
   alias set, listed there as a downward ratchet.
+- **A task that will change a record on completion is pointed at it with that
+  record's permission.** Completing a task closes its finding, stamps a
+  `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,
+  under the task keys alone (`completionTargetsOf`,
+  `src/app-layer/domain/task-completion-targets.ts`). So `createTask`,
+  `updateTask` and `addTaskLink` ask for the record's own write permission when
+  the pointer is SET, never at completion. A producer that raises the task from
+  the record calls `createSourceRemediationTask` instead, and
+  `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.

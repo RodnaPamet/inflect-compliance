@@ -14,13 +14,13 @@
  * write in the customer's own tenant. That is the write-policy class of
  * authority, not the configuration-editing class of the integrations CRUD.
  *
- * ── POST, AND THE SECRET IS IN THE BODY ─────────────────────────────────────
+ * ── POST, AND THE TOKEN IS NOT IN THE ANSWER ────────────────────────────────
  *
  * POST because it MUTATES: it overwrites any previous value, so running it
- * twice is the rotation path. And because a GET returning a credential invites
- * a browser, a proxy or a log to keep it — `cfnetwork-logs-the-query-string`
- * records how unsuppressable a URL-borne secret is; a body is not logged the
- * same way.
+ * twice is the rotation path. The token is stored encrypted on the connection,
+ * and the dispatch presents it to this deployment's own endpoint, so no person
+ * ever needs it. The answer says only whether an earlier one was replaced:
+ * every extra copy of the token is another place it can leak from.
  *
  * ── params ARE ALREADY RESOLVED HERE ────────────────────────────────────────
  *
@@ -36,37 +36,32 @@ import { NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { badRequest } from '@/lib/errors/types';
+import { publicBaseUrl } from '@/lib/http/public-base-url';
 import { describeMintRefusal, mintMcpServerToken } from '@/app-layer/usecases/mcp-server-token';
 
 type TokenParams = { tenantSlug: string; connectionId: string };
 
 const postHandler = requirePermission<TokenParams>(
     'admin.tenant_lifecycle',
-    async (_req, { params }, ctx) => {
+    async (req, { params }, ctx) => {
         const { connectionId } = params;
         if (!connectionId) throw badRequest('connectionId is required');
 
-        const outcome = await mintMcpServerToken(ctx, connectionId);
+        const outcome = await mintMcpServerToken(ctx, connectionId, publicBaseUrl(req));
         if (!outcome.ok) {
             // 404 for a row that is not there, 409 for one that is but cannot
             // take a token. Distinguished because one is fixed by picking a
             // different connection and the other by editing this one.
             const status = outcome.refusal.kind === 'not_found' ? 404 : 409;
             return NextResponse.json(
-                { error: describeMintRefusal(outcome.refusal) },
+                // The kind beside the sentence, so a page can word it in the
+                // reader's language.
+                { error: describeMintRefusal(outcome.refusal), reason: outcome.refusal.kind },
                 { status },
             );
         }
 
-        return NextResponse.json({
-            // RETURNED ONCE. Not because it becomes unrecoverable — it is
-            // stored encrypted and readable, since the endpoint compares
-            // against it — but because every extra copy is another place it can
-            // leak from. A surface that claims it is gone would be asserting
-            // something untrue.
-            token: outcome.token,
-            rotated: outcome.rotated,
-        });
+        return NextResponse.json({ rotated: outcome.rotated });
     },
 );
 

@@ -48,10 +48,18 @@ describe('deleteKnowledgeOfPurgedRow', () => {
         expect(calls[0].values).toEqual(['tenant-1', 'f-1']);
     });
 
+    it.each(['Control', 'QuestionnaireAnswerLibrary'])('a purged %s row takes its own chunks (vector store Phase 2.5)', async (model) => {
+        const { db, calls } = recorder();
+        await deleteKnowledgeOfPurgedRow(db, model, 'tenant-1', 'row-1');
+        expect(calls).toHaveLength(1);
+        expect(calls[0].sql.endsWith(`"sourceModel" = '${model}' AND "sourceId" = $2`)).toBe(true);
+        expect(calls[0].values).toEqual(['tenant-1', 'row-1']);
+    });
+
     it('every other soft-delete model, and a row with no tenant, sends no statement', async () => {
         const { db, calls } = recorder();
         for (const model of SOFT_DELETE_MODELS) {
-            if (model === 'Policy' || model === 'FileRecord') continue;
+            if (model === 'Policy' || (KNOWLEDGE_SOURCE_MODELS as readonly string[]).includes(model)) continue;
             await expect(deleteKnowledgeOfPurgedRow(db, model, 'tenant-1', 'x')).resolves.toBe(0);
         }
         await expect(deleteKnowledgeOfPurgedRow(db, 'Policy', null, 'x')).resolves.toBe(0);

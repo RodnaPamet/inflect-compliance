@@ -42,6 +42,8 @@ const serverContext = (tenantSlug: string) =>
         ssoTenantId: null,
         signInMethod: 'credentials',
         entraGateDeniedTenantIds: null,
+        mfa: {},
+        pathname: null,
     });
 const notificationTitles = async (tenantId: string) =>
     (await listMyNotifications(ctxFor(tenantId))).map((n) => n.title).sort();

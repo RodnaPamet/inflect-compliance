@@ -7,8 +7,10 @@
  *     relates to itself; at most 20 a request;
  *   - firm only: someone doing fieldwork links and unlinks, a reader is refused
  *     with a recorded denial, and no client read carries a relation;
- *   - a completed audit's request can no longer be linked or unlinked;
- *   - a draft a reader may not see is left out of their list;
+ *   - this year's request is related to one of last year's completed audit,
+ *     and unlinked from this year's side; from the completed side nothing is
+ *     linked or unlinked;
+ *   - a draft a reader may not see, cancelled or not, is left out of their list;
  *   - every link and unlink is audited; nothing is copied forward;
  *   - outside the audit edition it is refused;
  *   - two tenants: a request of another workspace can never be linked, and
@@ -24,6 +26,7 @@ import {
     copyEvidenceRequestsForward,
     createEvidenceRequest,
     openEvidenceRequests,
+    transitionEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
 import { getClientEvidenceRequest } from '@/app-layer/usecases/client-evidence-requests';
 import {
@@ -176,6 +179,15 @@ describe('firm only (decision 161)', () => {
         await linkRelatedRequest(ctx.auditor, open, draft);
         expect((await listRelatedRequests(ctx.auditor, open)).related.map((r) => r.title)).toEqual(['Still a draft']);
         expect((await listRelatedRequests(ctx.reader, open)).related).toEqual([]);
+
+        // Cancelling the draft does not publish it; a request that was sent stays read.
+        await transitionEvidenceRequest(ctx.auditor, draft, { transition: 'CANCEL' });
+        const sent = await request(thisYear, 'Sent, then cancelled');
+        await transitionEvidenceRequest(ctx.auditor, sent, { transition: 'CANCEL' });
+        await linkRelatedRequest(ctx.auditor, open, sent);
+        expect((await listRelatedRequests(ctx.auditor, open)).related).toHaveLength(2);
+        expect((await listRelatedRequests(ctx.reader, open)).related.map((r) => r.title)).toEqual(['Sent, then cancelled']);
+        await expect(reasonOf(listRelatedRequests(ctx.reader, draft))).resolves.toBe(404);
     });
 
     it('a client read carries no relation, and a client is refused the relation read', async () => {
@@ -189,16 +201,22 @@ describe('firm only (decision 161)', () => {
 });
 
 describe('when it can change', () => {
-    it('a completed audit’s request can no longer be linked or unlinked', async () => {
+    it('this year’s request is linked to and unlinked from a completed audit’s, never from the completed side', async () => {
         const old = await request(closed, 'Closed audit request');
         const live = await request(thisYear, 'Live request');
-        await linkRelatedRequest(ctx.auditor, live, old);
         await prisma.audit.update({ where: { id: closed }, data: { status: 'COMPLETED' } });
         try {
-            const another = await request(thisYear, 'Another live');
-            await expect(reasonOf(linkRelatedRequest(ctx.auditor, another, old))).resolves.toBe('AUDIT_READ_ONLY');
+            await expect(reasonOf(linkRelatedRequest(ctx.auditor, old, live))).resolves.toBe('AUDIT_READ_ONLY');
+            const linked = await linkRelatedRequest(ctx.auditor, live, old);
+            expect(linked.related.map((r) => r.id)).toEqual([old]);
+            expect(linked.editable).toBe(true);
+
+            const fromOld = await listRelatedRequests(ctx.auditor, old);
+            expect(fromOld.related.map((r) => r.id)).toEqual([live]);
+            expect(fromOld.editable).toBe(false);
             await expect(reasonOf(unlinkRelatedRequest(ctx.auditor, old, live))).resolves.toBe('AUDIT_READ_ONLY');
-            expect((await listRelatedRequests(ctx.auditor, old)).editable).toBe(false);
+
+            expect((await unlinkRelatedRequest(ctx.auditor, live, old)).related).toEqual([]);
         } finally {
             await prisma.audit.update({ where: { id: closed }, data: { status: 'IN_PROGRESS' } });
         }

@@ -368,16 +368,33 @@ describe('GitHub Branch Protection Provider', () => {
         const provider = new GitHubProvider();
         const ctx = { tenantId: 'tenant-1', userId: 'sys', requestId: 'test-req-1', role: 'ADMIN' as const, permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true }, appPermissions: getPermissionsForRole('ADMIN') };
 
-        it('triggers branch_protection check on rule edit', async () => {
-            const result = await provider.handleWebhook(ctx, {
-                provider: 'github',
-                eventType: 'branch_protection_rule',
-                headers: {},
-                body: { action: 'edited' },
-                receivedAt: new Date(),
-            }, {});
-            expect(result.status).toBe('processed');
-            expect(result.triggeredKeys).toContain('github.branch_protection');
+        const ruleEvent = (body: Record<string, unknown>) => provider.handleWebhook(ctx, {
+            provider: 'github',
+            eventType: 'branch_protection_rule',
+            headers: {},
+            body: { repository: { full_name: 'acme/api' }, ...body },
+            receivedAt: new Date(),
+        }, { owner: 'acme', repo: 'api', branch: 'release' });
+
+        it.each([
+            ['created', 'release'],
+            ['deleted', 'release'],
+            ['deleted', 'rel*'],
+            // An edit can move a rule off the branch as well as onto it.
+            ['edited', 'main'],
+        ])('starts the branch protection check for a rule %s on %s', async (action, name) => {
+            const result = await ruleEvent({ action, rule: { name } });
+            expect(result).toMatchObject({ status: 'processed', triggeredKeys: ['github.branch_protection'] });
+        });
+
+        it.each([
+            ['another branch', { action: 'deleted', rule: { name: 'main' } }],
+            ['another repository', { action: 'edited', rule: { name: 'release' }, repository: { full_name: 'acme/site' } }],
+            ['no repository', { action: 'edited', rule: { name: 'release' }, repository: undefined }],
+        ])('ignores a rule of %s', async (_label, body) => {
+            const result = await ruleEvent(body);
+            expect(result.status).toBe('ignored');
+            expect(result.triggeredKeys ?? []).toEqual([]);
         });
 
         it('ignores unrelated events', async () => {

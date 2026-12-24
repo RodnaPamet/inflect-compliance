@@ -28,6 +28,9 @@ jest.mock('@/app/t/[tenantSlug]/(app)/agents/AgentsViewsMenu', () => ({ AgentsVi
 jest.mock('@/components/layout/PageHeader', () => ({
     PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
+jest.mock('@/lib/agentic/viewer-agent-memory', () => ({
+    viewerAgentMemoryAffordances: async () => ({ canRead: false, canManage: false }),
+}));
 jest.mock('@/app-layer/context', () => ({
     getTenantCtx: async () => ({
         tenantId: 't1',

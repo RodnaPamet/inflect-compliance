@@ -26,6 +26,7 @@ import {
     RAG_CASE_KINDS,
     RAG_METRICS,
     ragRetrieverRevisionId,
+    type DistractorPassFigures,
     type MetricAggregate,
     retrievalFloorFigures,
     type RagAggregates,
@@ -130,6 +131,25 @@ export function answerFloorsMarkdown(reading: AnswerFloorsReading): string {
     return lines.join('\n');
 }
 
+/**
+ * The distractor pass (Ragas 3.1). Recorded, never held to a floor: none can be
+ * set before runs have shown what the figure is for a good answer. A record
+ * without the pass says "not measured", because its absence is not a result.
+ */
+export function distractorPassMarkdown(pass: DistractorPassFigures | null): string {
+    const title = '### Distractors (noise sensitivity, lower is better; recorded, no floor yet)';
+    if (!pass) return [title, '', 'Not measured: the record carries no distractor pass.'].join('\n');
+    const lines = [
+        title,
+        '',
+        `| Asked | Status | Noise sensitivity | A distractor was retrieved |`,
+        `| --- | --- | --- | --- |`,
+        `| ${pass.asked} | ${pass.status} | ${metricCell(pass.noiseSensitivity)} | ${pass.distractorRetrieved.cases} of ${pass.distractorRetrieved.of} answers |`,
+    ];
+    if (pass.unanswered.length > 0) lines.push('', `Unanswered (the budget stopped the pass): ${pass.unanswered.join(', ')}.`);
+    return lines.join('\n');
+}
+
 export interface CheckVerdict {
     readonly ok: boolean;
     readonly refused?: { reason: string; detail: string };
@@ -164,6 +184,8 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
             aggregatesMarkdown(r.aggregates, r.record, r.unanswered),
             '',
             ...(answers ? [answerFloorsMarkdown(answers), ''] : []),
+            distractorPassMarkdown(r.distractorPass),
+            '',
             retrievalMarkdown(r.retrievalFloors, reading, r.record.probeCorpus, r.record.retrieverRevision),
         ].join('\n'),
     };

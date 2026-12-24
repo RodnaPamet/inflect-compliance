@@ -35,15 +35,19 @@ jest.mock('@/lib/auth/sso-enforcement', () => ({
     ...jest.requireActual('@/lib/auth/sso-enforcement'),
     workspaceRequiringSso: jest.fn(async () => null),
 }));
+const mockCookies: Record<string, string> = {};
 jest.mock('next/headers', () => ({
-    cookies: async () => ({ get: () => undefined, getAll: () => [] }),
+    cookies: async () => ({
+        get: (name: string) => (mockCookies[name] ? { value: mockCookies[name] } : undefined),
+        getAll: () => [],
+    }),
     headers: async () => new Headers(),
 }));
 
 import { authOptions } from '@/auth';
 import prisma from '@/lib/prisma';
 import { claimAccountForVerifiedEmail } from '@/lib/auth/oauth-email-trust';
-import { redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
+import { redeemInvite, redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { hashEmailForLog } from '@/lib/auth/security-events';
 
@@ -119,9 +123,54 @@ describe('a returning sign-in', () => {
         );
     });
 
+    // A claim withdraws the record of what was joined until then, so what this
+    // sign-in accepts has to come after it.
+    it('claims the account before it redeems the invitation it came with', async () => {
+        mockCookies.inflect_invite_token = 'tok';
+        try {
+            await expect(oauth('google', { email_verified: true }, 'existing-user')).resolves.toBe(true);
+        } finally {
+            delete mockCookies.inflect_invite_token;
+        }
+        expect(redeemInvite).toHaveBeenCalledWith(expect.objectContaining({ token: 'tok', userId: 'existing-user' }));
+        expect((claimAccountForVerifiedEmail as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+            (redeemInvite as jest.Mock).mock.invocationCallOrder[0],
+        );
+    });
+
     it('claims nothing when the provider does not vouch', async () => {
         await expect(oauth('microsoft-entra-id', {}, 'existing-user')).resolves.toBe(true);
         expect(claimAccountForVerifiedEmail).not.toHaveBeenCalled();
+    });
+});
+
+describe('an address other than the one the provider reported', () => {
+    // A provider account stays linked to a user whose stored address is not
+    // the one it reports. NextAuth then hands `signIn` the stored user, and the
+    // provider has said nothing about that user's address.
+    const linkedTo = (reported: Record<string, unknown>, provider: string) =>
+        signIn({
+            user: { id: 'existing-user', email: 'owner@example.com' },
+            account: { provider, type: 'oauth', providerAccountId: `${provider}-sub-1` },
+            profile: reported,
+        });
+
+    it.each([
+        ['google', { email: 'other@example.net', email_verified: true }],
+        ['microsoft-entra-id', { email: 'other@example.net', xms_edov: true }],
+        ['google', { email_verified: true }],
+        // `xms_edov` is about the `email` claim, not the sign-in name.
+        ['microsoft-entra-id', { preferred_username: 'owner@example.com', xms_edov: true }],
+    ])('claims nothing and redeems nothing by address (%s, %j)', async (provider, reported) => {
+        await expect(linkedTo(reported, provider)).resolves.toBe(true);
+        expect(claimAccountForVerifiedEmail).not.toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).not.toHaveBeenCalled();
+    });
+
+    it('reads the same address in another case as the same address', async () => {
+        await expect(linkedTo({ email: ' Owner@Example.com', email_verified: true }, 'google')).resolves.toBe(true);
+        expect(claimAccountForVerifiedEmail).toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).toHaveBeenCalled();
     });
 });
 

@@ -20,7 +20,7 @@
  * `admin.manage: false` — who is now refused here rather than admitted. That
  * role revoked admin.manage on purpose, so refusing is the reading that
  * matches intent, and it is the same tightening every migrated purge route
- * already carries.
+ * already carries. `risks.edit` is the second key the usecase asserts.
  */
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
@@ -30,7 +30,7 @@ import { deleteLossEvent } from '@/app-layer/usecases/loss-event';
 type Params = { tenantSlug: string; id: string };
 
 export const DELETE = withApiErrorHandling(
-    requirePermission<Params>('admin.manage', async (_req, { params }, ctx) => {
+    requirePermission<Params>(['admin.manage', 'risks.edit'], async (_req, { params }, ctx) => {
         await deleteLossEvent(ctx, params.id);
         return jsonResponse({ success: true });
     }),

@@ -147,10 +147,11 @@ describe('getFrameworkMappings — return shape', () => {
     });
 
     it('rejects when caller lacks read permission', async () => {
+        const { appPermissions } = makeRequestContext('READER');
         const noReadCtx = makeRequestContext('READER', {
-            permissions: { canRead: false, canWrite: false, canAdmin: false, canAudit: false, canExport: false },
+            appPermissions: { ...appPermissions, frameworks: { view: false, install: false } },
         });
-        await expect(getFrameworkMappings(noReadCtx)).rejects.toBeDefined();
+        await expect(getFrameworkMappings(noReadCtx)).rejects.toMatchObject({ status: 403 });
     });
 });
 

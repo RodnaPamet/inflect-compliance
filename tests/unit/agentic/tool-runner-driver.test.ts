@@ -75,6 +75,10 @@ const mockState = {
     orgDelegationsPerTurn: null as number | null,
     /** The agent's circuit breaker reads OPEN once this many model calls are answered (Step 2e). */
     breakerOpenAfterModelCalls: null as number | null,
+    /** Make the breaker read throw once this many model calls are answered. */
+    breakerReadFailsAfterModelCalls: null as number | null,
+    /** Agent memory: the texts the run's `recall_memory` binding says it was given. */
+    recalledTexts: null as string[] | null,
 };
 
 function recordedSettlement(): MockSettlement | null {
@@ -204,7 +208,25 @@ jest.mock('@/lib/agentic/flue/skills/tenant-mount', () => ({
 jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
     latchOnGuardBlock: jest.fn(async () => null),
     // Read before every model call in both loops (Step 2e, owner decision 4).
-    readBreakerLatch: jest.fn(async () => (mockState.breakerOpenAfterModelCalls !== null && mockState.modelCalls >= mockState.breakerOpenAfterModelCalls ? { state: 'OPEN' } : null)),
+    readBreakerLatch: jest.fn(async () => {
+        if (mockState.breakerReadFailsAfterModelCalls !== null && mockState.modelCalls >= mockState.breakerReadFailsAfterModelCalls) {
+            throw new Error('the breaker store did not answer');
+        }
+        return mockState.breakerOpenAfterModelCalls !== null && mockState.modelCalls >= mockState.breakerOpenAfterModelCalls ? { state: 'OPEN' } : null;
+    }),
+}));
+
+// AGENT MEMORY: the remember pass has its own suite
+// (`tool-runner-remember.test.ts`). Here it is a spy, so what the ENGINE lends
+// it, and when, is observed. The recall binding is absent, as for these
+// versions, unless a case says what it recalled.
+jest.mock('@/lib/agentic/tool-runner/remember', () => ({
+    rememberAfterRun: jest.fn(async () => ({ outcome: 'skipped', reason: 'TEST' })),
+}));
+jest.mock('@/lib/agentic/memory/recall-tool', () => ({
+    memoryRecallForRun: jest.fn(async () =>
+        mockState.recalledTexts === null ? null : { offered: false, binding: { recalledTexts: () => mockState.recalledTexts } },
+    ),
 }));
 
 // THE TURN CAPS' READ (#4594), and nothing else: the resolver is the real one.
@@ -342,6 +364,7 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability';
 import { latchOnGuardBlock } from '@/lib/agentic/circuit-breaker-store';
 import { haltRunAtGuard } from '@/lib/agentic/drivers/run-settlement';
+import { recordStep } from '@/lib/agentic/drivers/step-recorder';
 import { ENGINE_CAPS } from '@/lib/agentic/workflow-types';
 import {
     describeDriverConformance,
@@ -363,8 +386,10 @@ import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
 import { SERVER_SIDE_FALLBACK_BETA, TOOL_RUNNER_PREAMBLE } from '@/lib/agentic/tool-runner/params';
 import { SKILL_CATALOGUE_CLOSE, SKILL_CATALOGUE_OPEN } from '@/lib/agentic/tool-runner/skills';
 import { createHash } from 'crypto';
+import { rememberAfterRun, type RememberResult, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
+import { passDeadline } from '@/lib/agentic/tool-runner/pass-deadline';
 import { COMPACTION_INSTRUCTION, COMPACTION_SUMMARY_MAX_TOKENS } from '@/lib/agentic/tool-runner/params';
-import { RUN_STATE_CLOSE, RUN_STATE_OPEN, RUN_SUMMARY_OPEN, runSummaryText } from '@/lib/agentic/tool-runner/compaction';
+import { RUN_STATE_CLOSE, RUN_STATE_OPEN, RUN_SUMMARY_OPEN, runSummaryOf, runSummaryText } from '@/lib/agentic/tool-runner/compaction';
 
 // ─── The wire ───────────────────────────────────────────────────────
 
@@ -505,6 +530,8 @@ function reset(
     mockState.funnelDelayMs = {};
     mockState.orgToolCallsPerTurn = null;
     mockState.breakerOpenAfterModelCalls = null;
+    mockState.breakerReadFailsAfterModelCalls = null;
+    mockState.recalledTexts = null;
     mockState.orgDelegationsPerTurn = null;
     mockState.settlement = null;
     mockState.updates = [];
@@ -1682,3 +1709,242 @@ describe('agent memory, Step 10: a planted instruction the guard lets through st
         expect(recordedSettlement()?.status).toBe('COMPLETED');
     });
 });
+
+// ─── Agent memory, Step 6: when this engine remembers, and what it lends the pass ──
+
+describe('agent memory, Step 6: the remember pass on this engine', () => {
+    const remember = rememberAfterRun as jest.MockedFunction<typeof rememberAfterRun>;
+    const RESULT: RememberResult = {
+        outcome: 'skipped',
+        reason: 'TEST',
+        extracted: 0,
+        written: 0,
+        duplicates: 0,
+        none: 0,
+        leftOutFull: 0,
+        dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 },
+    };
+    const remembering = (): WorkflowDefinition => {
+        const def = profileDef([], ['list_risks']);
+        return {
+            ...def,
+            key: 'agent-profile:p1@v1',
+            profile: { ...def.profile, memory: { mode: 'RECALL_AND_REMEMBER', retentionDays: 30, categories: ['FACT'] } },
+        } as unknown as WorkflowDefinition;
+    };
+    const RISKS_THEN_ANSWER: ConformanceRun = {
+        tools: [LIST_RISKS],
+        turns: [{ toolCalls: [{ name: 'list_risks', args: {} }] }, { text: 'One risk is open.' }],
+    };
+    /** Run the pass's body in place of the spy, with the runtime the engine lent. */
+    const during = (body: (rt: RememberRuntime) => Promise<void>) =>
+        remember.mockImplementationOnce(async (rt) => {
+            await body(rt);
+            return RESULT;
+        });
+
+    beforeEach(() => {
+        remember.mockClear();
+        remember.mockImplementation(async () => RESULT);
+    });
+
+    it('runs once, with the loop\'s final conversation and answer, before the run is settled COMPLETED', async () => {
+        let settledDuring: MockSettlement | null = null;
+        during(async () => {
+            settledDuring = recordedSettlement();
+        });
+        await driveProfile(RISKS_THEN_ANSWER, remembering());
+        expect(remember).toHaveBeenCalledTimes(1);
+        const [rt, conversation] = remember.mock.calls[0];
+        expect(conversation.finalText).toBe('One risk is open.');
+        // The conversation as the loop LEFT it: the tool result is in it.
+        expect(JSON.stringify(conversation.messages)).toContain('toolu_0_0');
+        expect(conversation.messages.length).toBeGreaterThan(1);
+        expect(rt.guardSource).toBe('tool-runner');
+        expect(rt.def.profile?.memory?.mode).toBe('RECALL_AND_REMEMBER');
+        expect(settledDuring).toBeNull();
+        expect(recordedSettlement()?.status).toBe('COMPLETED');
+    });
+
+    it('a run that compacted hands the pass the summary of the turns it removed', async () => {
+        reset(RISKS_THEN_ANSWER, [
+            {
+                raw: {
+                    content: [{ type: 'tool_use', id: 'toolu_big', name: 'list_risks', input: {} }],
+                    stop_reason: 'tool_use',
+                    usage: { input_tokens: 40_000, output_tokens: 5 },
+                },
+            },
+            { text: 'Read the risks: r1 is open.' },
+            { text: 'One risk is open.' },
+        ]);
+        await runToolRunnerDriver(context(), 'run-compacted', remembering(), 0, Date.now());
+        expect(runSummaryOf(remember.mock.calls[0][1].messages)).toBe('Read the risks: r1 is open.');
+    });
+
+    it('is lent the texts this run recalled, and none for a run that recalls nothing', async () => {
+        const seen: Array<readonly string[]> = [];
+        during(async (rt) => {
+            mockState.recalledTexts = ['Evidence goes to the GRC folder.'];
+            seen.push(rt.recalledTexts?.() ?? ['not lent']);
+        });
+        await driveProfile(RISKS_THEN_ANSWER, remembering());
+        expect(seen).toEqual([[]]);
+
+        reset(RISKS_THEN_ANSWER, RISKS_THEN_ANSWER.turns);
+        mockState.recalledTexts = ['Evidence goes to the GRC folder.'];
+        during(async (rt) => {
+            seen.push(rt.recalledTexts?.() ?? ['not lent']);
+        });
+        await runToolRunnerDriver(context(), 'run-recalled', remembering(), 0, Date.now());
+        expect(seen[1]).toEqual(['Evidence goes to the GRC folder.']);
+    });
+
+    it.each([
+        ['killed', () => driveProfile({ ...RISKS_THEN_ANSWER, killAfterModelCalls: 2 }, remembering()), 'ABORTED'],
+        ['aborted by an operator', () => driveProfile({ ...RISKS_THEN_ANSWER, abortAfterModelCalls: 2 }, remembering()), null],
+        ['halted at a cap', () => driveProfile({ ...RISKS_THEN_ANSWER, alreadySpent: { tokens: ENGINE_CAPS.MAX_TOKENS - 20 } }, remembering()), 'FAILED'],
+        [
+            'stopped by the guard',
+            () => driveProfile({ tools: [LIST_RISKS], turns: [{ text: 'Here is the key: AKIAIOSFODNN7EXAMPLE' }] }, remembering()), // pragma: allowlist secret
+            'ABORTED',
+        ],
+        [
+            'refused by the model',
+            () => {
+                reset(RISKS_THEN_ANSWER, [{ raw: { content: [{ type: 'text', text: 'no' }], stop_reason: 'refusal' } }]);
+                return runToolRunnerDriver(context(), 'run-refused', remembering(), 0, Date.now());
+            },
+            'FAILED',
+        ],
+        [
+            'failed at the provider',
+            () => {
+                wire.providerError = { status: 400, body: { type: 'error', error: { type: 'invalid_request_error', message: 'no' } } };
+                return driveProfile(RISKS_THEN_ANSWER, remembering()).finally(() => {
+                    wire.providerError = null;
+                });
+            },
+            'FAILED',
+        ],
+        [
+            'out of turns',
+            () => {
+                const def = remembering();
+                return driveProfile(
+                    { tools: [LIST_RISKS], turns: Array.from({ length: 4 }, () => ({ toolCalls: [{ name: 'list_risks', args: {} }] })) },
+                    { ...def, profile: { ...def.profile, maxTurns: 1 } } as unknown as WorkflowDefinition,
+                );
+            },
+            'FAILED',
+        ],
+        [
+            'answered by the model and then failed',
+            () => {
+                // The step of its one reply cannot be written: a call was made and nothing asked for another.
+                (recordStep as jest.MockedFunction<typeof recordStep>).mockRejectedValueOnce(new Error('the ledger did not answer'));
+                return driveProfile({ tools: [LIST_RISKS], turns: [{ text: 'One risk is open.' }] }, remembering());
+            },
+            'FAILED',
+        ],
+        [
+            'out of turns on a paused reply',
+            () => {
+                reset(RISKS_THEN_ANSWER, [{ raw: { content: [{ type: 'text', text: 'Still reading.' }], stop_reason: 'pause_turn' } }]);
+                const def = remembering();
+                return runToolRunnerDriver(
+                    context(),
+                    'run-paused',
+                    { ...def, profile: { ...def.profile, maxTurns: 1 } } as unknown as WorkflowDefinition,
+                    0,
+                    Date.now(),
+                );
+            },
+            'FAILED',
+        ],
+    ])('a run that was %s never remembers', async (_label, run, status) => {
+        const outcome = await run();
+        expect(outcome.status).not.toBe('COMPLETED');
+        if (status !== null) expect(recordedSettlement()?.status).toBe(status);
+        expect(remember).not.toHaveBeenCalled();
+    });
+
+    it('the pass\'s decision rows carry no output summary: the log is immutable and a memory is not', async () => {
+        during((rt) => rt.recordDecision({ model: 'm', messages: [] }, { tokensIn: 40, tokensOut: 8 }, 'claude-test', 5));
+        await driveProfile(RISKS_THEN_ANSWER, remembering());
+        // The loop's two calls keep their summaries; the pass's one does not.
+        expect(mockState.decisionSummaries).toHaveLength(3);
+        expect(mockState.decisionSummaries[1]).toBe('One risk is open.');
+        expect(mockState.decisionSummaries[2]).toBeNull();
+    });
+
+    it('a kill read before a memory call settles the run as a kill', async () => {
+        during(async (rt) => {
+            mockState.killAfterModelCalls = 0;
+            expect(await rt.beforeModelCall()).toBe(true);
+        });
+        await driveProfile(RISKS_THEN_ANSWER, remembering());
+        expect(recordedSettlement()?.status).toBe('ABORTED');
+        expect(recordedSettlement()?.reason).toMatch(/^tool_runner_run_agent_killed:/);
+    });
+
+    it('an operator\'s Abort during the pass stands', async () => {
+        during(async (rt) => {
+            mockState.abortAfterModelCalls = 0;
+            expect(await rt.checkKill()).toBe(true);
+        });
+        expect(await driveProfile(RISKS_THEN_ANSWER, remembering())).toMatchObject({ status: 'ABORTED' });
+        expect(recordedSettlement()).toBeNull();
+    });
+
+    it.each([
+        ['an open breaker', () => { mockState.breakerOpenAfterModelCalls = 0; }],
+        ['a breaker that cannot be read', () => { mockState.breakerReadFailsAfterModelCalls = 0; }],
+        ['a kill switch that cannot be read', () => { mockState.killReadFailsAfterModelCalls = 0; }],
+    ])('%s ends the pass and leaves the finished run COMPLETED', async (_label, engage) => {
+        during(async (rt) => {
+            engage();
+            expect(await rt.beforeModelCall()).toBe(true);
+            expect(rt.stopped()).toBe(true);
+        });
+        await driveProfile(RISKS_THEN_ANSWER, remembering());
+        expect(remember).toHaveBeenCalledTimes(1);
+        expect(recordedSettlement()).toEqual({ status: 'COMPLETED', reason: null, cap: null });
+    });
+
+    it('the pass\'s calls end before the run\'s time limit does', async () => {
+        let aborted: boolean | null = null;
+        during(async (rt) => {
+            await new Promise<void>((resolve) => {
+                if (rt.signal.aborted) resolve();
+                rt.signal.addEventListener('abort', () => resolve(), { once: true });
+                setTimeout(resolve, 2_000).unref();
+            });
+            aborted = rt.signal.aborted;
+        });
+        // Just over the pass's one-second margin left: the signal aborts at once.
+        await driveProfileAt(RISKS_THEN_ANSWER, remembering(), Date.now() - (ENGINE_CAPS.WALL_CLOCK_MS - 1_400));
+        expect(aborted).toBe(true);
+        expect(recordedSettlement()?.status).toBe('COMPLETED');
+    });
+
+    it('a deadline follows its parent, and is over once the pass is done', async () => {
+        const parent = new AbortController();
+        const linked = passDeadline(60_000, parent.signal);
+        expect(linked.signal.aborted).toBe(false);
+        parent.abort();
+        expect(linked.signal.aborted).toBe(true);
+        expect(passDeadline(60_000, parent.signal).signal.aborted).toBe(true);
+
+        const over = passDeadline(1_010);
+        over.done();
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        expect(over.signal.aborted).toBe(false);
+    });
+});
+
+/** A profile run whose clock began at `startedAt`. */
+function driveProfileAt(run: ConformanceRun, def: WorkflowDefinition, startedAt: number) {
+    reset(run, run.turns);
+    return runToolRunnerDriver(context(), `run-${Math.random().toString(36).slice(2)}`, def, 0, startedAt);
+}

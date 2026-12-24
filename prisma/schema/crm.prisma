@@ -241,7 +241,7 @@ model CrmTimelineEvent {
 // the exact fields and words the prospect saw. Consent is a history per
 // contact point (an address or a number, by its keyed hash) and purpose, never
 // a flag on a person: a merge of two people cannot revive what either
-// withdrew, and the latest event decides.
+// withdrew, and a withdrawal outranks every grant, earlier or later.
 
 /// A form a workspace publishes to collect leads.
 model CrmIntakeForm {
@@ -329,7 +329,7 @@ model CrmIntakeSubmission {
 
 /// One fact in a contact point's consent history: granted (only by a form,
 /// with the words agreed to) or withdrawn. Never changed or deleted by the
-/// application; the latest event for a contact point and purpose decides.
+/// application; for a contact point and purpose, any withdrawal decides.
 model CrmConsentEvent {
   id               String            @id @default(cuid())
   tenantId         String
@@ -1105,8 +1105,9 @@ model CrmInvoiceIntent {
   /// The route it is issued through, fixed the first time finance takes it
   /// (P07.1) and never changed afterwards (trigger): `MANUAL`, finance's own
   /// books by hand (a handoff file or a reference attached by hand), or
-  /// `CONNECTION` (P07.3), an accounting connection CRM issues through. Null
-  /// exactly while it is QUEUED or HELD.
+  /// `CONNECTION` (P07.3), an accounting connection CRM issues through, or
+  /// `ERP`: ERP issued the invoice itself, as it told CRM by value
+  /// (`crm-invoice-issued/1`). Null exactly while it is QUEUED or HELD.
   issuer               String?
   issuerLockedAt       DateTime?
   /// The accounting connection a `CONNECTION` issuer issues through (P07.3),
@@ -1266,7 +1267,10 @@ model CrmInvoiceLink {
   intentId             String
   /// How it was recorded: `MANUAL` (attached by finance), or `PROVIDER`
   /// (P07.3: the invoice an issue attempt created in a connected book,
-  /// confirmed by reading it back, or found there by reconciliation).
+  /// confirmed by reading it back, or found there by reconciliation), or
+  /// `ERP` (the invoice ERP issued for this intent's request; its issuer key
+  /// is `erp:<bookId>` and its command id `erp-issued/<documentId>`, so an
+  /// ERP document makes one link at most).
   linkSource           String
   /// A `PROVIDER` link's connection, attempt and the book's invoice id
   /// (exactly then; trigger: the intent's own attempt on its own connection).
@@ -1283,7 +1287,7 @@ model CrmInvoiceLink {
   /// The time the external record carries.
   sourceTimestamp      DateTime
   state                CrmInvoiceLinkState
-  /// Why it entered review (`REFERENCE_DIFFERS`, `REFERENCE_ON_ANOTHER_INTENT`), or null.
+  /// Why it entered review (`REFERENCE_DIFFERS`, `REFERENCE_ON_ANOTHER_INTENT`, `ISSUED_BY_ERP`), or null.
   reviewReasonCode     String?
   /// The other intent its reference was effective on when it entered review.
   conflictingIntentId  String?
@@ -1460,7 +1464,8 @@ model CrmInvoiceAttempt {
   attemptReference          String
   state                     CrmInvoiceAttemptState @default(DISPATCHING)
   /// Why it settled as it did: the adapter's failure code, or `UNVERIFIED`,
-  /// `NO_INVOICE_ID`, `AMOUNT_MISMATCH`… Null while DISPATCHING or ACCEPTED.
+  /// `NO_INVOICE_ID`, `AMOUNT_MISMATCH`… Null while DISPATCHING or ACCEPTED,
+  /// except an attempt recorded again from the book (`RECOVERED_FROM_BOOK`).
   outcomeCode               String?
   /// The HTTP status the book answered with, when it answered.
   answerStatus              Int?
@@ -1489,6 +1494,11 @@ model CrmInvoiceAttempt {
   bookCheckedAt             DateTime?
   resolveCommandId          String?
   resolveCommandFingerprint String?
+  /// Set when a database restore lost the attempt and finance recorded it
+  /// again from the invoice the book holds under its tag: when CRM read that
+  /// invoice. Nothing was sent; written only while CRM is held after a
+  /// restore, and settled ACCEPTED in the same transaction (triggers).
+  recoveredFromBookAt       DateTime?
 
   tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   intent     CrmInvoiceIntent        @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)

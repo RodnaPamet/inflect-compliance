@@ -19,6 +19,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { runInTenantContext } from '@/lib/db-context';
+import { claimUnheldFiles } from '@/app-layer/services/stored-file-release';
 import type { RequestContext } from '@/app-layer/types';
 import { createErpBook } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
@@ -174,6 +175,14 @@ describe('ERP supplier bills', () => {
         expect(payables).toBe(1);
         expect(await prisma.erpSupplierBill.count({ where: { tenantId: w.T1, supplierId, id: { in: [first.id, rescan.id] } } })).toBe(2);
         expect(await reasonOf(rejectErpSupplierBill(clerk, rescan.id, { expectedVersion: 2, rejectCode: 'OTHER' }))).toBe('ERP_BILL_STATE');
+    });
+
+    test('a bill holds its original, so deleting another record on that file keeps the bytes', async () => {
+        const bill = await capture(await w.ctxOf(w.T1, 'clerk'), document({ NUMBER: 'HF-1 @9900' }));
+        const { fileRecordId } = await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: bill.id }, select: { fileRecordId: true } });
+        const claim = await prisma.$transaction((tx) => claimUnheldFiles(tx as never, { tenantId: w.T1, fileRecordIds: [fileRecordId] }));
+        expect(claim).toEqual({ claimed: [], held: 1 });
+        expect((await prisma.fileRecord.findUniqueOrThrow({ where: { id: fileRecordId } })).status).toBe('STORED');
     });
 
     test('approval is a second person\'s, names the version read and a posting account', async () => {

@@ -125,8 +125,8 @@ export const GET = withApiErrorHandling(
             escapeCSV(controlRefs),
             escapeCSV(owners),
             escapeCSV(frequencies),
-            String(entry.evidenceCount),
-            String(entry.openTaskCount),
+            String(entry.evidenceCount ?? ''),
+            String(entry.openTaskCount ?? ''),
             escapeCSV(entry.lastTestResult),
         ];
         const lead = [

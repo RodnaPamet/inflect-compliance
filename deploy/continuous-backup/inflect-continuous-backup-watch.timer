@@ -1,0 +1,14 @@
+#
+# Every minute after the last run ended. The alert policy wants a point a minute.
+#
+[Unit]
+Description=Continuous backup: every minute
+
+[Timer]
+OnActiveSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=inflect-continuous-backup-watch.service
+
+[Install]
+WantedBy=timers.target

@@ -43,14 +43,55 @@ tenants/{tenantId}/{domain}/{yyyy}/{mm}/{uuid}_{sanitizedFilename}
 Key generation: `buildTenantObjectKey(tenantId, domain, filename)`
 Key validation: `assertTenantKey(key, tenantId)` — throws on cross-tenant access or path traversal.
 
+A file the books must keep after the workspace is purged (the original of a
+supplier bill in an ERP book) is written outside that prefix:
+
+```
+statutory/{tenantId}/{yyyy}/{mm}/{uuid}_{sanitizedFilename}
+```
+
+Key generation: `buildStatutoryObjectKey(tenantId, filename)`. The record that
+keeps the file carries the key, because the purge removes its `FileRecord`. A
+bucket policy or lifecycle rule scoped to `tenants/` does not cover these files.
+
 ## File Lifecycle
 
 ```
 PENDING → STORED (scanStatus=PENDING) → scanStatus=CLEAN/INFECTED/SKIPPED
                                        → INFECTED: auto-quarantine (status=FAILED)
                 → FAILED
-                → DELETED
+                → DELETED (deletedAt stamped once the bytes are gone)
 ```
+
+## Deleting Stored Files
+
+Once a file is stored and recorded, its bytes are deleted in one of two ways.
+(An upload that fails part way deletes only what it had just written.)
+
+- **One file**, by `services/stored-file-release.ts`, once no record in the
+  workspace holds it. The `FileRecord` is marked `DELETED` in the transaction
+  that removes its last holder; the bytes go after the commit and `deletedAt` is
+  stamped when they are gone. The daily `data-lifecycle` job retries a file that
+  is `DELETED` with no `deletedAt`.
+- **A whole workspace**, by `deletePrefix('tenants/<tenantId>/')`, after the
+  tenant purge has committed. The provider refuses any prefix that is not
+  exactly one tenant's, trailing slash included, so one tenant's id cannot match
+  another's objects. `statutory/<tenantId>/` is not such a prefix, so those
+  files stay.
+
+A record that starts to point at a stored file takes it through
+`FileRepository.holdForAttach`, which refuses a file that is being deleted.
+
+**Permissions.** The S3 credential needs `s3:ListBucket` on the bucket as well as
+`s3:DeleteObject` on its objects. Without it the prefix delete is refused, logged
+and tried again each day.
+
+**What a delete removes.** The local provider unlinks the file. On S3 a delete
+removes the current object. In a bucket with versioning on, the earlier versions
+stay until the bucket's own lifecycle rule expires them, and object lock keeps a
+locked version for its term. A deployment that uses either sets a
+noncurrent-version expiry that matches its own deletion commitments; the
+application does not list or delete versions.
 
 ## AV Scanning
 

@@ -289,3 +289,51 @@ describe('external write ladder — refusals in words, the evidence condition, a
     });
 });
 
+describe("the token for Inflect's own endpoint", () => {
+    const answer = (status: number, body: unknown) => {
+        (global.fetch as jest.Mock).mockResolvedValue({
+            ok: status < 400,
+            status,
+            json: async () => body,
+        });
+    };
+
+    it('is not mentioned for a connection to any other server', () => {
+        payload = { ...makePayload(), outboundToken: null };
+        render(<ExternalWriteLadderClient connectionId="conn_1" />);
+        expect(document.getElementById('external-write-outbound-token')).toBeNull();
+    });
+
+    it('says a connection without one is refused, and issues it', async () => {
+        payload = { ...makePayload(), outboundToken: 'NOT_ISSUED' };
+        answer(200, { rotated: false });
+        render(<ExternalWriteLadderClient connectionId="conn_1" />);
+        expect(screen.getByText(/every call it makes is refused/)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Issue token' }));
+        await waitFor(() => expect(swrMutate).toHaveBeenCalled());
+        expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/admin/mcp-server-token/conn_1', {
+            method: 'POST',
+        });
+    });
+
+    it('offers a replacement once one is issued', () => {
+        payload = { ...makePayload(), outboundToken: 'ISSUED' };
+        render(<ExternalWriteLadderClient connectionId="conn_1" />);
+        expect(screen.queryByText(/every call it makes is refused/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Issue a new token' })).toBeEnabled();
+    });
+
+    it.each([
+        ['oauth_configured', /set up for OAuth/],
+        ['not_own_endpoint', /not an endpoint of this Inflect deployment/],
+    ])('words the refusal %s itself', async (reason, sentence) => {
+        payload = { ...makePayload(), outboundToken: 'NOT_ISSUED' };
+        answer(409, { error: 'the server sentence', reason });
+        render(<ExternalWriteLadderClient connectionId="conn_1" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Issue token' }));
+        expect(await screen.findByText(sentence)).toBeInTheDocument();
+        expect(screen.queryByText('the server sentence')).toBeNull();
+        expect(swrMutate).not.toHaveBeenCalled();
+    });
+});

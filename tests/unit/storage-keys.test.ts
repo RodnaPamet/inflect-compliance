@@ -21,8 +21,10 @@ import {
     buildTenantObjectKey,
     generatePathKey,
     assertTenantKey,
+    buildStatutoryObjectKey,
     parseTenantKey,
 } from '@/lib/storage/index';
+import { isTenantPrefix } from '@/lib/storage/tenant-prefix';
 import type { StorageDomain } from '@/lib/storage/index';
 
 // ═══════════════════════════════════════════════════════════════
@@ -115,6 +117,18 @@ describe('assertTenantKey', () => {
     it('passes for matching tenant', () => {
         const key = buildTenantObjectKey('tenant-abc', 'evidence', 'file.pdf');
         expect(() => assertTenantKey(key, 'tenant-abc')).not.toThrow();
+    });
+
+    it('passes for the tenant\'s statutory key, and only for that tenant', () => {
+        const key = buildStatutoryObjectKey('tenant-abc', 'bill.pdf', { date: new Date('2026-03-15T10:00:00Z') });
+        expect(key).toMatch(/^statutory\/tenant-abc\/2026\/03\/[a-f0-9-]{36}_bill\.pdf$/);
+        expect(() => assertTenantKey(key, 'tenant-abc')).not.toThrow();
+        expect(() => assertTenantKey(key, 'tenant-ab')).toThrow('Tenant isolation violation');
+        expect(isTenantPrefix('statutory/tenant-abc/')).toBe(false);
+    });
+
+    it('builds no statutory key for an id that is not one path segment', () => {
+        for (const id of ['', '..', 'a/b']) expect(() => buildStatutoryObjectKey(id, 'bill.pdf')).toThrow();
     });
 
     it('throws for wrong tenant', () => {

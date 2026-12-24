@@ -20,6 +20,8 @@ export interface FakeExecution {
     status: string;
     completedAt?: Date | null;
     executedAt?: Date | null;
+    triggeredBy?: string;
+    jobRunId?: string | null;
 }
 
 /** The subset of Prisma filter shapes these two call sites actually build. */
@@ -30,6 +32,7 @@ export interface FakeWhere {
     status?: ValueFilter;
     connectionId?: ValueFilter;
     OR?: FakeWhere[];
+    NOT?: { triggeredBy: string; jobRunId: string | null };
 }
 
 export interface FakeGroupRow {
@@ -50,6 +53,11 @@ function allowed(filter: ValueFilter | undefined, value: string): boolean {
 
 function clauseMatches(exec: FakeExecution, clause: FakeWhere): boolean {
     if (clause.OR !== undefined && !clause.OR.some((c) => clauseMatches(exec, c))) return false;
+    if (
+        clause.NOT !== undefined &&
+        clause.NOT.triggeredBy === (exec.triggeredBy ?? 'scheduled') &&
+        clause.NOT.jobRunId === (exec.jobRunId ?? null)
+    ) return false;
     return allowed(clause.status, exec.status) && allowed(clause.connectionId, exec.connectionId);
 }
 

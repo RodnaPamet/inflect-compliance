@@ -30,8 +30,9 @@
  * requester picker offers up to four more. Whether each person may stand on
  * their side is the server's question, and its answer is shown if it refuses.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,7 @@ import {
 } from './RequestFormFirmFields';
 import { RequestFormTags } from './RequestTagsField';
 import { RestrictionChoices } from './RequestRestrictions';
-import { useEdition } from '@/lib/edition/use-edition';
+import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 import {
     NO_RESTRICTIONS,
     REQUEST_RESTRICTIONS,
@@ -81,7 +82,7 @@ import {
     hasTemplateChanges,
     type TemplateChanges,
 } from './RequestFormTemplates';
-import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, refusalMessage, type EvidenceRequestRow } from './request-types';
+import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, WHOLE_CHOICE, refusalOf, type EvidenceRequestRow } from './request-types';
 
 interface AuditChoice {
     id: string;
@@ -203,6 +204,71 @@ export function restrictionsBody(
     return changed.length > 0 ? { restrictions: Object.fromEntries(changed.map((k) => [k, form[k]])) } : {};
 }
 
+/** The request's own values as the form holds them. */
+function formOf(r: EvidenceRequestRow): FormState {
+    return {
+        title: r.title,
+        description: r.description ?? '',
+        dueDate: r.dueDate ? r.dueDate.slice(0, 10) : '',
+        requesterIds: r.requesters.map((p) => p.id),
+        requesteeIds: r.requestees.map((p) => p.id),
+        primaryRequesterId: r.requesters.find((p) => p.primary)?.id ?? '',
+        primaryRequesteeId: r.requestees.find((p) => p.primary)?.id ?? '',
+        auditChecklistItemId: r.checklistItem?.id ?? '',
+        firmValues: picksOf(r),
+        tags: [],
+        release: r.release ? { on: r.release.on, notifyByEmail: r.release.notifyByEmail } : { on: null, notifyByEmail: true },
+        restrictions: r.clientRestrictions?.set ?? NO_RESTRICTIONS,
+    };
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * What saving an edit sends (4UH): only what the person changed, measured
+ * against the request the form was FILLED from (`filledFrom`), never the row
+ * the page has read since. Measured against a newer row, a colleague's change
+ * would look like this person undoing it: a restriction lifted, a release date
+ * put back, a client's colleague removed. `expectedUpdatedAt` has the server
+ * refuse the save when the request changed since. `offered` names what the form
+ * showed: a side's primary moves by itself when its first person is taken off,
+ * and a form that shows no primaries must not send that. Null when nothing
+ * changed. Exported for tests.
+ */
+export function editBody(
+    form: FormState,
+    filledFrom: EvidenceRequestRow,
+    firmFields: readonly FirmFieldDefinition[],
+    offered: { restrictions: boolean; primaries: boolean },
+): Record<string, unknown> | null {
+    const before = formOf(filledFrom);
+    const requesters = !sameIds(form.requesterIds, before.requesterIds);
+    const requestees = !sameIds(form.requesteeIds, before.requesteeIds);
+    const primaryRequester = offered.primaries ? effectivePrimary(form.primaryRequesterId, form.requesterIds) : null;
+    const primaryRequestee = offered.primaries ? effectivePrimary(form.primaryRequesteeId, form.requesteeIds) : null;
+    const firm = firmFieldsBody(firmFields, form.firmValues, before.firmValues);
+    const changes: Record<string, unknown> = {
+        ...(form.title.trim() !== before.title ? { title: form.title.trim() } : {}),
+        ...(form.description.trim() !== before.description.trim() ? { description: form.description.trim() || null } : {}),
+        ...(form.dueDate !== before.dueDate ? { dueDate: form.dueDate || null } : {}),
+        ...(form.auditChecklistItemId !== before.auditChecklistItemId
+            ? { auditChecklistItemId: form.auditChecklistItemId || null }
+            : {}),
+        ...(requesters ? { requesterIds: form.requesterIds } : {}),
+        ...(requestees ? { requesteeIds: form.requesteeIds } : {}),
+        ...(primaryRequester && primaryRequester !== effectivePrimary(before.primaryRequesterId, before.requesterIds)
+            ? { primaryRequesterId: primaryRequester }
+            : {}),
+        ...(primaryRequestee && primaryRequestee !== effectivePrimary(before.primaryRequesteeId, before.requesteeIds)
+            ? { primaryRequesteeId: primaryRequestee }
+            : {}),
+        ...(firm ? { firmFields: firm } : {}),
+        ...releaseBody(form.release, filledFrom),
+        ...restrictionsBody(form.restrictions, filledFrom, offered.restrictions),
+    };
+    return Object.keys(changes).length > 0 ? { ...changes, expectedUpdatedAt: filledFrom.updatedAt } : null;
+}
+
 /** A request's field values as the form holds them. */
 function picksOf(r: EvidenceRequestRow): FirmFieldPicks {
     const picks = { ...NO_FIRM_FIELD_PICKS };
@@ -245,6 +311,7 @@ export function RequestFormPage({
     const apiUrl = useTenantApiUrl();
     const me = useCurrentUserId();
     const push = useGuardedPush();
+    const router = useRouter();
     const toast = useToast();
     const editing = requestId !== undefined;
     const backHref = safeBackHref(tenantSlug, back);
@@ -252,7 +319,12 @@ export function RequestFormPage({
     const existingQuery = useTenantSWR<EvidenceRequestRow>(
         editing ? `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}` : null,
     );
-    const existing = existingQuery.data;
+    // Tags, templates, primaries, the release date, firm fields and the
+    // restrictions are the audit edition's only (decision 168): elsewhere the
+    // form shows none, sends none and asks for none.
+    const auditFeatures = useAuditRequestFeatures();
+    const asShown = useCallback((row: EvidenceRequestRow) => (auditFeatures ? row : sharedRequestRow(row)), [auditFeatures]);
+    const existing = useMemo(() => existingQuery.data && asShown(existingQuery.data), [existingQuery.data, asShown]);
     const auditsQuery = useTenantSWR<CappedList<AuditChoice> | AuditChoice[]>(editing ? null : CACHE_KEYS.audits.list());
     const auditOptions = useMemo<ComboboxOption[] | undefined>(() => {
         if (!auditsQuery.data) return undefined;
@@ -267,6 +339,10 @@ export function RequestFormPage({
     const checklistItems = useMemo(() => auditQuery.data?.checklist ?? [], [auditQuery.data]);
 
     const [form, setForm] = useState<FormState>(EMPTY);
+    // The request the form was filled from: what a save is measured against (4UH).
+    const [filledFrom, setFilledFrom] = useState<EvidenceRequestRow | null>(null);
+    // The save was refused because somebody changed the request meanwhile.
+    const [stale, setStale] = useState(false);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [askEmail, setAskEmail] = useState(false);
@@ -274,39 +350,63 @@ export function RequestFormPage({
     const [templates, setTemplates] = useState<TemplateChanges>(NO_TEMPLATE_CHANGES);
     const [pickerKey, setPickerKey] = useState(0);
     const titleRef = useRef<HTMLInputElement>(null);
-    const loadedFor = useRef<string | null>(null);
 
-    // Fill the form once from the request being edited.
-    useEffect(() => {
-        if (!existing || loadedFor.current === existing.id) return;
-        loadedFor.current = existing.id;
-        setForm({
-            title: existing.title,
-            description: existing.description ?? '',
-            dueDate: existing.dueDate ? existing.dueDate.slice(0, 10) : '',
-            requesterIds: existing.requesters.map((p) => p.id),
-            requesteeIds: existing.requestees.map((p) => p.id),
-            primaryRequesterId: existing.requesters.find((p) => p.primary)?.id ?? '',
-            primaryRequesteeId: existing.requestees.find((p) => p.primary)?.id ?? '',
-            auditChecklistItemId: existing.checklistItem?.id ?? '',
-            firmValues: picksOf(existing),
-            tags: [],
-            release: existing.release
-                ? { on: existing.release.on, notifyByEmail: existing.release.notifyByEmail }
-                : { on: null, notifyByEmail: true },
-            restrictions: existing.clientRestrictions?.set ?? NO_RESTRICTIONS,
-        });
-    }, [existing]);
+    const fill = useCallback((row: EvidenceRequestRow) => {
+        setFilledFrom(row);
+        setForm(formOf(row));
+        setStale(false);
+    }, []);
+
+    /** The request as the server holds it now; null when it cannot be read. */
+    async function readLatest(): Promise<EvidenceRequestRow | null> {
+        try {
+            const res = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId ?? '')}`));
+            return res.ok ? asShown((await res.json()) as EvidenceRequestRow) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    async function loadLatest() {
+        setError('');
+        // Read here rather than through the cache, whose re-read answers with
+        // the row it already had when the read fails.
+        const latest = await readLatest();
+        if (!latest) {
+            setError(t('evidenceRequests.form.loadLatestFailed'));
+            return;
+        }
+        fill(latest);
+        void existingQuery.mutate(latest, { revalidate: false });
+    }
 
     const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
     // The firm's named fields and their lists (4Ug); none outside an audit firm.
-    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(`${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields`);
+    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(
+        auditFeatures ? `${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields` : null,
+    );
     const firmFields = firmFieldsQuery.data?.fields ?? [];
     // Restrictions on the client (4Ul): an audit firm's client workspace only;
     // an edit shows them while the server says the caller may change them.
-    const edition = useEdition();
-    const restrictionsOffered = editing ? existing?.clientRestrictions?.editable === true : edition === 'AUDIT';
+    const restrictionsOffered = editing ? filledFrom?.clientRestrictions?.editable === true : auditFeatures;
+    const offered = { restrictions: restrictionsOffered, primaries: auditFeatures };
+
+    // Fill the form from the request being edited. The page's cached copy can
+    // be old, so a newer read replaces it while nothing was typed; once
+    // something was, what was typed stays and the person is told at once.
+    const untouched = editing && filledFrom !== null && editBody(form, filledFrom, firmFields, offered) === null;
+    useEffect(() => {
+        if (!existing || busy) return;
+        if (filledFrom?.id !== existing.id) {
+            fill(existing);
+            return;
+        }
+        const newer = existing.updatedAt > filledFrom.updatedAt;
+        const fuller = existing.updatedAt === filledFrom.updatedAt && !!existing.clientRestrictions && !filledFrom.clientRestrictions;
+        if ((newer || fuller) && untouched) fill(existing);
+        else if (newer) setStale(true);
+    }, [existing, filledFrom, untouched, busy, fill]);
 
     const checklistOptions = useMemo<ComboboxOption[]>(
         () => [
@@ -324,23 +424,24 @@ export function RequestFormPage({
     const primaryRequestee = effectivePrimary(form.primaryRequesteeId, form.requesteeIds);
 
     const canSave =
-        form.title.trim().length > 0 && !busy && !!effectiveAuditId && (!editing || form.requesterIds.length > 0);
+        form.title.trim().length > 0 && !busy && !!effectiveAuditId && (!editing || (!!filledFrom && form.requesterIds.length > 0));
 
-    function body(extra: Record<string, unknown>) {
+    /** What creating a request sends. */
+    function createBody(extra: Record<string, unknown>) {
         return {
             title: form.title.trim(),
             description: form.description.trim() || null,
             dueDate: form.dueDate || null,
             auditChecklistItemId: form.auditChecklistItemId || null,
             requesteeIds: form.requesteeIds,
-            requesterIds: editing ? form.requesterIds : requesterPicks,
-            ...(primaryRequester ? { primaryRequesterId: primaryRequester } : {}),
-            ...(primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
-            firmFields: firmFieldsBody(firmFields, form.firmValues, editing && existing ? picksOf(existing) : null),
-            ...(!editing && form.tags.length > 0 ? { tags: form.tags } : {}),
+            requesterIds: requesterPicks,
+            ...(auditFeatures && primaryRequester ? { primaryRequesterId: primaryRequester } : {}),
+            ...(auditFeatures && primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
+            firmFields: firmFieldsBody(firmFields, form.firmValues, null),
+            ...(form.tags.length > 0 ? { tags: form.tags } : {}),
             // A release date belongs to a draft (4Uj): never sent with "Request", which opens it now.
-            ...(extra.open === true ? {} : releaseBody(form.release, editing ? (existing ?? null) : null)),
-            ...restrictionsBody(form.restrictions, editing ? (existing ?? null) : null, restrictionsOffered),
+            ...(extra.open === true ? {} : releaseBody(form.release, null)),
+            ...restrictionsBody(form.restrictions, null, restrictionsOffered),
             ...extra,
         };
     }
@@ -348,30 +449,62 @@ export function RequestFormPage({
     async function send(extra: Record<string, unknown>) {
         setBusy(true);
         setError('');
+        setStale(false);
         // Asked of the client with files to attach: save as a draft, attach, then open.
         const openAfterFiles = !editing && extra.open === true && templates.pending.length > 0;
         const createExtra = openAfterFiles ? { open: false } : extra;
         try {
-            const res = editing
-                ? await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`), {
-                      method: 'PATCH',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(body({})),
-                  })
-                : await fetch(apiUrl(EVIDENCE_REQUESTS_ENDPOINT), {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(body({ auditId: effectiveAuditId, ...createExtra })),
-                  });
-            setAskEmail(false);
-            if (!res.ok) {
-                setError(await refusalMessage(res, t('evidenceRequests.form.failed')));
-                return;
+            let row: { id: string; label: string };
+            // An edit's saved request, kept as the page's own copy of it.
+            let saved: EvidenceRequestRow | null = null;
+            const changes = editing && filledFrom ? editBody(form, filledFrom, firmFields, offered) : null;
+            if (editing && filledFrom && !changes) {
+                // Nothing of the request changed; its files may have.
+                row = filledFrom;
+            } else {
+                const res = editing
+                    ? await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`), {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(changes),
+                      })
+                    : await fetch(apiUrl(EVIDENCE_REQUESTS_ENDPOINT), {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(createBody({ auditId: effectiveAuditId, ...createExtra })),
+                      });
+                setAskEmail(false);
+                if (!res.ok) {
+                    const refusal = await refusalOf(res, t('evidenceRequests.form.failed'));
+                    if (refusal.reason !== 'EVIDENCE_REQUEST_CHANGED') {
+                        setError(refusal.message);
+                        return;
+                    }
+                    // Changed since, perhaps by this person's own save whose
+                    // answer was lost: with nothing left to change, it is done.
+                    const latest = await readLatest();
+                    if (!latest || editBody(form, latest, firmFields, offered)) {
+                        // What was typed stays; the person chooses when to load the newer request.
+                        setStale(true);
+                        return;
+                    }
+                    saved = latest;
+                    row = latest;
+                } else {
+                    const answered = (await res.json()) as EvidenceRequestRow;
+                    if (editing) saved = asShown(answered);
+                    row = answered;
+                }
             }
-            const row = (await res.json()) as EvidenceRequestRow;
             const failed = hasTemplateChanges(templates)
                 ? await applyTemplateChanges(apiUrl, row.id, templates, existing?.templates ?? [])
                 : [];
+            if (editing && filledFrom) {
+                // So the request's page, and the next edit, start from what was saved.
+                const current = saved ?? filledFrom;
+                setFilledFrom(current);
+                void existingQuery.mutate(current, { revalidate: hasTemplateChanges(templates) });
+            }
             let openFailed = false;
             if (openAfterFiles) {
                 const opened = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/open`), {
@@ -388,14 +521,18 @@ export function RequestFormPage({
                 if (failed.length > 0) toast.error(tTemplates('formFailed', { names: failed.join(', ') }));
                 if (openFailed) toast.error(tTemplates('openFailed', { label: row.label }));
                 push(`/t/${tenantSlug}/audits/requests/${encodeURIComponent(row.id)}`);
+                router.refresh();
                 return;
             }
             if (!editing && addAnother) {
                 setForm((f) => nextRequestForm(f));
                 titleRef.current?.focus();
+                router.refresh();
                 return;
             }
             push(backHref);
+            // After the push, so the page gone back to is read again: it may be one kept from before.
+            router.refresh();
         } catch {
             setError(t('evidenceRequests.form.failed'));
             setAskEmail(false);
@@ -432,12 +569,8 @@ export function RequestFormPage({
                 </InlineNotice>
             ) : (
                 <form id="evidence-request-form" onSubmit={submit} className="space-y-section">
-                    {error && (
-                        <InlineNotice variant="error" id="evidence-request-form-error">
-                            {error}
-                        </InlineNotice>
-                    )}
-                    <fieldset disabled={busy || (editing && !existing)} className="m-0 space-y-section border-0 p-0">
+                    {/* `min-w-0`: a fieldset is as wide as its widest line, so one long name pushed the form off a phone. */}
+                    <fieldset disabled={busy || (editing && !filledFrom)} className="m-0 min-w-0 space-y-section border-0 p-0">
                         <FormSection eyebrow={t('evidenceRequests.form.sectionRequest')} data-testid="evidence-request-form-request">
                             {lockedAudit ? (
                                 <FormField label={t('evidenceRequests.form.labelAudit')}>
@@ -462,7 +595,7 @@ export function RequestFormPage({
                                         placeholder={t('evidenceRequests.chooseAudit.placeholder')}
                                         matchTriggerWidth
                                         forceDropdown
-                                        buttonProps={{ className: 'w-full' }}
+                                        {...WHOLE_CHOICE}
                                         caret
                                     />
                                 </FormField>
@@ -515,13 +648,15 @@ export function RequestFormPage({
                             </div>
                         </FormSection>
 
-                        <RequestFormTemplates
-                            existing={existing?.templates ?? []}
-                            changes={templates}
-                            onChange={setTemplates}
-                            pickerKey={pickerKey}
-                            onPicked={() => setPickerKey((k) => k + 1)}
-                        />
+                        {auditFeatures && (
+                            <RequestFormTemplates
+                                existing={existing?.templates ?? []}
+                                changes={templates}
+                                onChange={setTemplates}
+                                pickerKey={pickerKey}
+                                onPicked={() => setPickerKey((k) => k + 1)}
+                            />
+                        )}
 
                         <RequestFormFirmFields
                             fields={firmFields}
@@ -529,14 +664,14 @@ export function RequestFormPage({
                             onChange={(next) => update('firmValues', next)}
                         />
 
-                        {!editing && (
+                        {auditFeatures && !editing && (
                             <FormSection eyebrow={t('evidenceRequests.tags.formSection')} data-testid="evidence-request-form-tags">
                                 <RequestFormTags labels={form.tags} onChange={(next) => update('tags', next)} />
                             </FormSection>
                         )}
 
                         {/* A release date (4Uj): for a new request saved as a draft, or a draft. */}
-                        {(!editing || existing?.status === 'DRAFT') && (
+                        {auditFeatures && (!editing || existing?.status === 'DRAFT') && (
                             <FormSection eyebrow={t('evidenceRequests.release.formSection')} data-testid="evidence-request-form-release">
                                 <ReleaseFields
                                     idPrefix="evidence-request-form-release"
@@ -568,6 +703,7 @@ export function RequestFormPage({
                                     tenantSlug={tenantSlug}
                                     multiple
                                     selectedIds={requesterPicks}
+                                    placeholder={t('evidenceRequests.form.requestersPlaceholder')}
                                     maxSelected={otherRequesterCap}
                                     // Nobody stands on both sides; on a new request the caller is implied.
                                     filter={(m) => !form.requesteeIds.includes(m.id) && (editing || m.id !== me)}
@@ -585,6 +721,7 @@ export function RequestFormPage({
                                     audience="evidence-requestee"
                                     multiple
                                     selectedIds={form.requesteeIds}
+                                    placeholder={t('evidenceRequests.form.requesteesPlaceholder')}
                                     maxSelected={MAX_PEOPLE_PER_SIDE}
                                     filter={(m) => !allRequesters.includes(m.id)}
                                     onChange={(ids) => update('requesteeIds', ids)}
@@ -593,7 +730,7 @@ export function RequestFormPage({
                                 />
                             </FormField>
                             {/* Each side's primary (4Ui), once there is a choice to make. */}
-                            {allRequesters.length > 1 && (
+                            {auditFeatures && allRequesters.length > 1 && (
                                 <FormField label={t('evidenceRequests.form.labelPrimaryRequester')} hint={t('evidenceRequests.form.primaryHint')}>
                                     <UserCombobox
                                         id="evidence-request-primary-requester"
@@ -606,7 +743,7 @@ export function RequestFormPage({
                                     />
                                 </FormField>
                             )}
-                            {form.requesteeIds.length > 1 && (
+                            {auditFeatures && form.requesteeIds.length > 1 && (
                                 <FormField label={t('evidenceRequests.form.labelPrimaryRequestee')} hint={t('evidenceRequests.form.primaryHint')}>
                                     <UserCombobox
                                         id="evidence-request-primary-requestee"
@@ -623,6 +760,20 @@ export function RequestFormPage({
                         </FormSection>
                     </fieldset>
 
+                    {/* Beside the buttons: the form is long, and a notice above it is off screen when Save is pressed. */}
+                    {error && (
+                        <InlineNotice variant="error" id="evidence-request-form-error">
+                            {error}
+                        </InlineNotice>
+                    )}
+                    {stale && (
+                        <InlineNotice variant="warning" id="evidence-request-form-stale">
+                            <p>{t('evidenceRequests.form.stale')}</p>
+                            <Button type="button" variant="secondary" size="sm" className="mt-tight" onClick={() => void loadLatest()} id="evidence-request-form-load-latest">
+                                {t('evidenceRequests.form.loadLatest')}
+                            </Button>
+                        </InlineNotice>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-default border-t border-border-subtle pt-default">
                         {!editing ? (
                             <label className="flex items-center gap-tight text-sm text-content-default" htmlFor="evidence-request-add-another">

@@ -42,6 +42,21 @@ const B = 'client-colleagues-it-b';
 const C = 'client-colleagues-it-c';
 const ORG = 'client-colleagues-it-org';
 const EMAIL = '@client-colleagues-it.test';
+const PEOPLE = [
+    'auditor',
+    'auditor2',
+    'contributor',
+    'colleague',
+    'colleague2',
+    'manager',
+    'leaver',
+    'outsider',
+    'cAuditor',
+    'cAuditor2',
+    'cAnswer',
+    'extra',
+    'extra2',
+];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -61,7 +76,8 @@ async function clear() {
     await deleteAuditRowsForTenants(prisma, [A, B, C]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B, C] } } });
     await prisma.organization.deleteMany({ where: { id: ORG } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // The address is encrypted at rest, so a suffix match finds nothing: delete by the lookup hash.
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function member(key: string, tenantId: string, role: Role, clientLevel?: ClientLevel) {
@@ -171,6 +187,14 @@ describe('a Client manager adds colleagues', () => {
         expect(trail[0].detailsJson).toMatchObject({ addedUserIds: [people.colleague], by: 'client' });
         // The colleague now acts on it.
         expect((await getClientEvidenceRequest(ctx.colleague, requestId)).actions.SUBMIT).toBe(true);
+    });
+
+    it('moves the request’s own updatedAt, so an auditor’s edit form opened before it is refused', async () => {
+        const id = await openRequest(A, 'auditor', 'auditor2', ['contributor']);
+        const at = async () => (await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id } })).updatedAt.getTime();
+        const before = await at();
+        await addClientRequestColleagues(ctx.manager, id, { userIds: [people.colleague2] });
+        expect(await at()).toBeGreaterThan(before);
     });
 
     it('keeps the request to five people', async () => {

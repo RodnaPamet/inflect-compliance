@@ -111,6 +111,7 @@ function renderRegister() {
     return render(
         <TooltipProvider delayDuration={0}>
             <AgentsClient
+                canReadMemories={false}
                 initialRows={ROWS}
                 tenantSlug="acme"
                 owners={[{ id: 'user-1', label: 'Dana Iveagh' }]}

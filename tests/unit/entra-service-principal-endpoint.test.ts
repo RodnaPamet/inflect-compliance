@@ -21,7 +21,7 @@
 const authMock = jest.fn();
 jest.mock('@/app-layer/usecases/entra-grant-auth', () => ({
     ...jest.requireActual('@/app-layer/usecases/entra-grant-auth'),
-    authenticateGrantCaller: (h: string | null) => authMock(h),
+    authenticateGrantCaller: (h: string | null, path: string) => authMock(h, path),
 }));
 
 // SPREAD requireActual, never a subset: the barrel re-exports the no-silent-drop
@@ -37,12 +37,10 @@ jest.mock('@/lib/audit', () => ({
 
 const disableMock = jest.fn();
 const readMock = jest.fn();
-const bindingMock = jest.fn();
 jest.mock('@/app-layer/usecases/entra-service-principal-dispatch', () => ({
     ...jest.requireActual('@/app-layer/usecases/entra-service-principal-dispatch'),
     disableServicePrincipal: (c: unknown, a: unknown) => disableMock(c, a),
     readServicePrincipalState: (c: unknown, a: unknown) => readMock(c, a),
-    endpointBindingRefusal: (c: unknown, id: unknown) => bindingMock(c, id),
 }));
 
 import { NextRequest } from 'next/server';
@@ -90,8 +88,8 @@ beforeEach(() => {
         tenantId: 'tenant-A',
         connectionId: CONN,
         connectionName: 'SP endpoint',
+        writeMode: 'PROPOSE_ONLY',
     });
-    bindingMock.mockResolvedValue(null);
     disableMock.mockResolvedValue({ ok: true });
     readMock.mockResolvedValue({
         ok: true,
@@ -142,7 +140,8 @@ describe('the endpoint authenticates a per-connection token bound to THIS endpoi
     it('an authenticated, bound caller reaches the handler', async () => {
         const res = await call({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
         expect(res.status).toBe(200);
-        expect(bindingMock).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-A' }), CONN);
+        // The endpoint names ITSELF: a token is for one endpoint.
+        expect(authMock).toHaveBeenCalledWith(TOKEN, SERVICE_PRINCIPAL_ENDPOINT_PATH);
     });
 
     it.each([
@@ -159,7 +158,10 @@ describe('the endpoint authenticates a per-connection token bound to THIS endpoi
     });
 
     it("a token whose connection names ANOTHER endpoint is refused — the grant connection cannot disable", async () => {
-        bindingMock.mockResolvedValue('That connection is not configured to call this endpoint.');
+        authMock.mockResolvedValue({
+            ok: false,
+            refusal: { kind: 'wrong_endpoint', attributable: true, tenantId: 'tenant-A' },
+        });
         const res = await toolCall(DISABLE_TOOL, { servicePrincipalId: SP });
         expect(res.status).toBe(401);
         expect(disableMock).not.toHaveBeenCalled();
@@ -169,6 +171,25 @@ describe('the endpoint authenticates a per-connection token bound to THIS endpoi
             endpoint: 'entra-service-principal',
             reason: 'wrong_endpoint',
         });
+    });
+
+    it.each(['DISABLED', 'DRY_RUN'])('the disable is refused in-band at %s, audited, and disables nothing', async (writeMode) => {
+        authMock.mockResolvedValue({
+            ok: true, tenantId: 'tenant-A', connectionId: CONN, connectionName: 'SP endpoint', writeMode,
+        });
+        const res = await toolCall(DISABLE_TOOL, { servicePrincipalId: SP });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.result.isError).toBe(true);
+        expect(body.result.content[0].text).toContain(writeMode);
+        expect(disableMock).not.toHaveBeenCalled();
+        expect((auditMock.mock.calls[0][0] as Record<string, unknown>).detailsJson).toEqual({
+            endpoint: 'entra-service-principal',
+            reason: 'write_not_permitted_at_rung',
+        });
+        // The read answers there: a dry run records the prior state.
+        await toolCall(READ_TOOL, { servicePrincipalId: SP });
+        expect(readMock).toHaveBeenCalledTimes(1);
     });
 
     it('an attributable refusal writes AUTHZ_DENIED against the connection, with no credential in it', async () => {

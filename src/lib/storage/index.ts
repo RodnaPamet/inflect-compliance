@@ -15,6 +15,7 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { badRequest, tenantIsolationViolation } from '@/lib/errors/types';
 import type { StorageProvider, StorageProviderType } from './types';
+import { isTenantPrefix } from './tenant-prefix';
 
 // Re-export types for consumers
 export type {
@@ -23,6 +24,7 @@ export type {
     WriteResult,
     WriteOptions,
     HeadResult,
+    PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
@@ -189,13 +191,58 @@ export function buildTenantObjectKey(
         throw badRequest('originalName is required for object key generation');
     }
 
-    const now = opts?.date ?? new Date();
+    return `tenants/${tenantId}/${domain}/${datedObjectName(originalName, opts?.date)}`;
+}
+
+/** `<yyyy>/<mm>/<uuid>_<sanitizedName>` — the part every key shares. */
+function datedObjectName(originalName: string, date?: Date): string {
+    const now = date ?? new Date();
     const yyyy = now.getFullYear().toString();
     const mm = (now.getMonth() + 1).toString().padStart(2, '0');
-    const uuid = crypto.randomUUID();
-    const safe = sanitizeFileName(originalName);
+    return `${yyyy}/${mm}/${crypto.randomUUID()}_${sanitizeFileName(originalName)}`;
+}
 
-    return `tenants/${tenantId}/${domain}/${yyyy}/${mm}/${uuid}_${safe}`;
+/**
+ * Key for a file the law requires the books to keep after the workspace is
+ * gone: `statutory/<tenantId>/<yyyy>/<mm>/<uuid>_<sanitizedName>`.
+ *
+ * Outside `tenants/<tenantId>/` on purpose. The tenant purge deletes everything
+ * under that prefix, and `deletePrefix` accepts no other, so an object written
+ * here outlives the purge. Only for the original of a record in
+ * `TENANT_PURGE_RETAINED`, and that record has to carry the key itself: the
+ * `FileRecord` that names the object is purged.
+ * `tests/guards/statutory-object-key-writers.test.ts` lists who may call it.
+ */
+export function buildStatutoryObjectKey(tenantId: string, originalName: string, opts?: { date?: Date }): string {
+    if (!/^[A-Za-z0-9_-]+$/.test(tenantId)) throw badRequest('tenantId is required for object key generation');
+    if (!originalName) throw badRequest('originalName is required for object key generation');
+    return `statutory/${tenantId}/${datedObjectName(originalName, opts?.date)}`;
+}
+
+/**
+ * The prefix every object of one tenant is stored under, for
+ * `StorageProvider.deletePrefix`. Refuses an id that is not one plain path
+ * segment: the prefix decides what a purge deletes.
+ */
+export function tenantObjectPrefix(tenantId: string): string {
+    const prefix = `tenants/${tenantId}/`;
+    if (!isTenantPrefix(prefix)) {
+        throw badRequest('tenantId is not usable as a storage prefix');
+    }
+    return prefix;
+}
+
+/**
+ * The providers that may hold a tenant's objects: the configured one, and the
+ * others this deployment can reach, because moving from one provider to
+ * another leaves the old objects where they were written.
+ */
+export function storageProvidersInReach(): StorageProviderType[] {
+    return [...new Set<StorageProviderType>([
+        (env.STORAGE_PROVIDER || 's3') as StorageProviderType,
+        'local',
+        ...(env.S3_BUCKET ? (['s3'] as const) : []),
+    ])];
 }
 
 /**
@@ -211,13 +258,15 @@ export function generatePathKey(tenantId: string, originalName: string): string 
 const TENANT_KEY_REGEX = /^tenants\/([^/]+)\/(evidence|reports|exports|temp|general)\/\d{4}\/\d{2}\/[a-f0-9-]+_.+$/;
 
 /**
- * Runtime guard: asserts a key belongs to the expected tenant.
+ * Runtime guard: asserts a key belongs to the expected tenant, under its own
+ * prefix or its statutory one (identical bytes attached elsewhere reuse the
+ * stored file, so any reader may meet a statutory key).
  * Use this before any storage operation to prevent cross-tenant access.
  *
  * @throws Error if key doesn't match expected tenant prefix
  */
 export function assertTenantKey(pathKey: string, expectedTenantId: string): void {
-    if (!pathKey.startsWith(`tenants/${expectedTenantId}/`)) {
+    if (!pathKey.startsWith(`tenants/${expectedTenantId}/`) && !pathKey.startsWith(`statutory/${expectedTenantId}/`)) {
         throw tenantIsolationViolation(`Tenant isolation violation: key "${pathKey}" does not belong to tenant "${expectedTenantId}"`);
     }
 }

@@ -14,12 +14,12 @@ import {
     getRestoreValidator,
     type RestorableModel,
 } from '../domain/restore-validators';
-import { purgeEvidenceBlobs } from '../services/evidence-blob-purge';
+import { claimUnheldFiles, releaseClaimedFiles, type FileClaim } from '../services/stored-file-release';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
 
 /** Minimal delegate interface for dynamic model access by string key */
 interface ModelDelegate {
-    findFirst(args: object): Promise<{ id: string; tenantId: string; deletedAt: Date | null } | null>;
+    findFirst(args: object): Promise<{ id: string; tenantId: string; deletedAt: Date | null; fileRecordId?: string | null } | null>;
     update(args: object): Promise<unknown>;
 }
 
@@ -88,12 +88,13 @@ export async function restoreEntity(
  */
 export async function purgeEntity(
     ctx: RequestContext,
-    model: SoftDeletableModel,
+    // A file is never purged by itself: it goes when its last holder does.
+    model: Exclude<SoftDeletableModel, 'FileRecord'>,
     id: string,
 ) {
     assertCanAdmin(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const files = await runInTenantContext(ctx, async (db): Promise<FileClaim | null> => {
         const delegate = (db as unknown as Record<string, ModelDelegate>)[model.charAt(0).toLowerCase() + model.slice(1)];
 
         // Find the record (including deleted)
@@ -104,17 +105,6 @@ export async function purgeEntity(
         if (!record.deletedAt) {
             throw notFound(`${model} must be soft-deleted before purging`);
         }
-
-        // Reclaim the stored bytes BEFORE dropping the row. Evidence is the
-        // only SOFT_DELETE_MODELS member whose rows point at an object
-        // (`fileRecordId` -> `FileRecord.pathKey`), and this purge used to
-        // delete the row alone — so the audit entry below attested a
-        // destruction that had not happened. See `purgeEvidenceBlobs` for the
-        // SHA-256 dedup constraint that makes this more than a delete call.
-        const blobs =
-            model === 'Evidence'
-                ? await purgeEvidenceBlobs(db, [id])
-                : null;
 
         // The row's knowledge chunks, which name it polymorphically and so
         // leave with no FK (services/knowledge-purge.ts). Before the DELETE: a
@@ -128,6 +118,17 @@ export async function purgeEntity(
             ctx.tenantId,
         );
 
+        // Evidence is the one model here with a stored file. The file is only
+        // claimed in this transaction; its bytes go after the commit.
+        const claim = model === 'Evidence'
+            ? await claimUnheldFiles(db, {
+                tenantId: ctx.tenantId,
+                fileRecordIds: [record.fileRecordId],
+                removing: { Evidence: [id] },
+                deletedByUserId: ctx.userId,
+            })
+            : null;
+
         await logEvent(db, ctx, {
             action: 'ENTITY_PURGED',
             entityType: model,
@@ -138,13 +139,15 @@ export async function purgeEntity(
                 operation: 'purged',
                 model,
                 reason: 'Manual purge via admin action',
-                // Recorded on the audit row itself: a `failed` above zero
-                // means the row is gone but bytes remain, which is exactly the
-                // discrepancy a reviewer needs to see rather than infer.
-                ...(blobs ? { blobPurge: blobs } : {}),
+                // What was decided about the file. That its bytes are gone is
+                // the file's own DATA_PURGED row, written once they are.
+                ...(claim ? { files: { released: claim.claimed.length, held: claim.held } } : {}),
             },
         });
 
-        return { success: true, purged: true };
+        return claim;
     });
+    if (files) await releaseClaimedFiles(files);
+
+    return { success: true, purged: true };
 }

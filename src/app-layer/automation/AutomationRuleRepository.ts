@@ -3,6 +3,7 @@ import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { badRequest } from '@/lib/errors/types';
 import { moduleOfAutomationEvent } from './events';
+import { decidesWhatItDoes } from './acting-person';
 
 /** A module's own event (P11.3a) is refused on every generic write path. */
 function refuseModuleEvent(triggerEvent: string | undefined): void {
@@ -130,6 +131,7 @@ export class AutomationRuleRepository {
                 actionConfigJson: input.actionConfig as unknown as Prisma.InputJsonValue,
                 // Encrypted at rest by the Epic B extension.
                 webhookSecretEncrypted: input.webhookSecret ?? null,
+                webhookDestinationEncrypted: input.webhookDestination ?? null,
                 status: input.status ?? 'DRAFT',
                 priority: input.priority ?? 0,
                 slaWindowMinutes: input.slaWindowMinutes ?? null,
@@ -179,6 +181,26 @@ export class AutomationRuleRepository {
                 input.actionConfig as unknown as Prisma.InputJsonValue;
         }
         if (input.webhookSecret !== undefined) data.webhookSecretEncrypted = input.webhookSecret;
+        if (input.webhookDestination !== undefined) {
+            data.webhookDestinationEncrypted = input.webhookDestination;
+        }
+        // Whoever decides what the rule does is who it acts as from now on.
+        const decides = decidesWhatItDoes(existing, {
+            triggerEvent: input.triggerEvent ?? existing.triggerEvent,
+            triggerFilterJson: input.triggerFilter === undefined ? existing.triggerFilterJson : input.triggerFilter,
+            scheduleConfigJson: input.scheduleConfig === undefined ? existing.scheduleConfigJson : input.scheduleConfig,
+            actionType: input.actionType ?? existing.actionType,
+            actionConfigJson: input.actionConfig ?? existing.actionConfigJson,
+            webhookDestinationEncrypted:
+                input.webhookDestination === undefined
+                    ? existing.webhookDestinationEncrypted
+                    : input.webhookDestination,
+            webhookSecretEncrypted:
+                input.webhookSecret === undefined ? existing.webhookSecretEncrypted : input.webhookSecret,
+        });
+        if (decides || (input.status === 'ENABLED' && existing.status !== 'ENABLED')) {
+            data.decidedByUserId = ctx.userId;
+        }
         if (input.status !== undefined) data.status = input.status;
         if (input.priority !== undefined) data.priority = input.priority;
         if (input.slaWindowMinutes !== undefined) data.slaWindowMinutes = input.slaWindowMinutes;
@@ -236,6 +258,9 @@ export class AutomationRuleRepository {
      * terminal soft-deleted state; resurrection would need an explicit
      * un-archive flow, not a status toggle. Returns null when the rule
      * is missing or archived.
+     *
+     * Turning a rule on decides that it runs, so it acts as whoever did
+     * (`acting-person.ts`); pausing one decides nothing.
      */
     static async toggle(
         db: PrismaTx,
@@ -251,7 +276,13 @@ export class AutomationRuleRepository {
         }
         return db.automationRule.update({
             where: { id },
-            data: { status, updatedByUserId: ctx.userId },
+            data: {
+                status,
+                updatedByUserId: ctx.userId,
+                ...(status === 'ENABLED' && existing.status !== 'ENABLED'
+                    ? { decidedByUserId: ctx.userId }
+                    : {}),
+            },
         });
     }
 

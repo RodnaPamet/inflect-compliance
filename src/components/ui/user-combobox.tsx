@@ -34,6 +34,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Combobox, type ComboboxOption } from "./combobox";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
+import { startsWithCiphertext } from "@/lib/security/ciphertext-start";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -178,15 +179,12 @@ export function useTenantMembers(
  * with the OLD fail-mode, OR — observed on prod 2026-04-29 — the
  * middleware not running on the read path at all). Treat ciphertext
  * the same as missing: the user shouldn't see encryption artefacts.
+ * A name somebody typed that only begins "v2:" is a name, and is shown.
  */
-function isCiphertextEnvelope(value: string): boolean {
-    return value.startsWith('v1:') || value.startsWith('v2:');
-}
-
 function readableField(value: string | null | undefined): string | null {
     const trimmed = value?.trim();
     if (!trimmed) return null;
-    if (isCiphertextEnvelope(trimmed)) return null;
+    if (startsWithCiphertext(trimmed)) return null;
     return trimmed;
 }
 

@@ -3,7 +3,10 @@ import { getTenantCtx } from '@/app-layer/context';
 import { listPolicyCategories, listPolicyKpiCounts, listPolicies } from '@/app-layer/usecases/policy';
 import type { PolicyFilters } from '@/app-layer/repositories/PolicyRepository';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanReadPolicies } from '@/app-layer/policies/policy.policies';
 import { PoliciesClient } from './PoliciesClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +37,9 @@ export default async function PoliciesPage({
         getTranslations('policies'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.policies.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch.
     // `filters` is the STRING record handed to the client as its initial URL
@@ -60,7 +66,14 @@ export default async function PoliciesPage({
     const policies =
         Object.keys(filters).length > 0
             ? await fetchPolicies()
-            : await cachedSsrPayload({ tenantId: ctx.tenantId, route: 'policies', ttlSeconds: 30, compute: fetchPolicies });
+            : await cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'policies',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanReadPolicies(ctx),
+                ttlSeconds: 30,
+                compute: fetchPolicies,
+            });
 
     // KPI counts are computed here too, not derived client-side from
     // `policies`. That array is capped at SSR_PAGE_LIMIT while every card's

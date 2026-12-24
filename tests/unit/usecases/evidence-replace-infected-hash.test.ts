@@ -72,6 +72,8 @@ const scanUploadOrRefuseMock = jest.fn(async (..._a: unknown[]) => undefined as 
 const logEventMock = jest.fn(async (..._a: unknown[]) => undefined);
 
 const mockDb = {
+    // `holdForAttach`: every file asked for is still there.
+    $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
     fileRecord: {
         findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
             // Copy on read, as Prisma does. Handing back the live object would
@@ -155,6 +157,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         filterExistingControlIds: jest.fn(async () => new Set<string>()),
         create: jest.fn(async () => ({ id: 'ev-1', title: 'updated.pdf' })),
         createControlLinks: jest.fn(async () => undefined),
+        addReview: jest.fn(async () => undefined),
     },
 }));
 

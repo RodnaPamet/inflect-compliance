@@ -168,6 +168,7 @@ day.
 | Identity chain | Daily 03:00, 04:00, 04:30, 05:00 | Fixed | Sync, HRIS, joiner, leaver | Execution rows; the directory write journal |
 | Owner-orphan pass | Daily 05:15 | The OWNER sets the mode | `agent-owner-orphan-pass` | Execution rows; at AUTOMATIC, `OWNER_DEPARTED` kills and suspensions |
 | Credential hygiene | Daily 06:00 | Rotation age by the OWNER or ADMIN | `agent-credential-hygiene` | Findings, never a credential change |
+| Signing key directory check | Daily 06:19 | Fixed | `agent-signing-directory-check` | Each recorded directory's last read; a `HIGH` `AGENT_SIGNING_DIRECTORY_INVALID` finding for an agent that holds spending authority |
 | Kill-switch drill | Daily 06:00 | Fixed | `agent-kill-switch-drill` | A drill row and Evidence each run; a `CRITICAL` finding on failure |
 | Agentic evidence emission | Daily 06:30 | Fixed | `agentic-evidence-emission` | Per-period evidence artefacts |
 | Integration passport | Weekly, Sunday 05:45 | Fixed | `integration-passport-sweep` | Drift findings; the week's passports as Evidence |

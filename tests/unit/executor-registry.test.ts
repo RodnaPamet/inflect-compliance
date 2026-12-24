@@ -98,6 +98,11 @@ jest.mock('@/app-layer/usecases/managed-agents-cleanup', () => ({
     retryOpenManagedAgentsCleanups: jest.fn(async () => ({ attempted: 0, done: 0, abandoned: 0, open: 0 })),
     reconcileLostSessionDeletes: jest.fn(async () => ({ checked: 0, lost: 0, deleted: 0, failed: 0, retried: 0, retriedDeleted: 0, retriedLeft: 0 })),
 }));
+// data-lifecycle seals webhook rules stored before their address was encrypted;
+// the sweep has its own integration test.
+jest.mock('@/app-layer/automation/webhook-backfill', () => ({
+    sealWebhookRules: jest.fn().mockResolvedValue({ scanned: 0, sealed: 0, skipped: 0, failedTenants: 0 }),
+}));
 // Agent 365 Step 5a: data-lifecycle sweeps expired Work IQ tokens; the sweep is
 // proved against a real schema in tests/integration/agent-365-work-iq-token.test.ts.
 jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
@@ -128,8 +133,8 @@ jest.mock('@/app-layer/jobs/dailyEvidenceExpiry', () => {
     };
 });
 jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
-    purgeSoftDeletedOlderThan: jest.fn(async () => [{ scanned: 0, purged: 0 }]),
-    purgeExpiredEvidenceOlderThan: jest.fn(async () => ({ scanned: 0, purged: 0 })),
+    purgeSoftDeletedOlderThan: jest.fn(async () => [{ scanned: 0, purged: 0, failed: 0 }]),
+    purgeExpiredEvidenceOlderThan: jest.fn(async () => ({ scanned: 0, purged: 0, failed: 0 })),
     // #2843 finding 27's step. Absent, this factory was a SUBSET of the module
     // and the failure surfaced as `purgeIdentityArtefactsOlderThan is not a
     // function` thrown from the executor — a defect reported against the code
@@ -137,6 +142,10 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
     purgeIdentityArtefactsOlderThan: jest.fn(async () => [
         { model: 'IdentityWriteJournal', scanned: 0, purged: 0, dryRun: false },
         { model: 'IntegrationExecution', scanned: 0, purged: 0, dryRun: false },
+    ]),
+    purgeIntegrationWebhookEventsOlderThan: jest.fn(async () => [
+        { model: 'IntegrationWebhookEvent', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+        { model: 'IntegrationWebhookEvent:UNVERIFIED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
     // #3317's step, and the SAME class of omission as the one above: without
     // it this factory is a subset again and the executor throws
@@ -153,6 +162,11 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    // Stored files whose bytes a request could not delete.
+    finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
+    purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
+        { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
+    )),
     runRetentionSweep: jest.fn(async () => [{ scanned: 0, expired: 0 }]),
 }));
 jest.mock('@/app-layer/jobs/policyReviewReminder', () => ({
@@ -200,8 +214,10 @@ jest.mock('@/app-layer/jobs/key-rotation', () => ({
 jest.mock('@/app-layer/jobs/tenant-dek-rotation', () => ({
     runTenantDekRotation: jest.fn(async () => ({
         totalScanned: 0, totalRewritten: 0, totalSkipped: 0, tenantId: 't',
-        previousEncryptedDekCleared: true, perField: {}, totalErrors: 0, jobRunId: 'j',
+        previousEncryptedDekCleared: true, previousDekHeldUntil: null,
+        perField: {}, totalErrors: 0, jobRunId: 'j',
     })),
+    resumeHeldDekRotations: jest.fn(async () => ({ due: 0, enqueued: 0 })),
 }));
 jest.mock('@/app-layer/jobs/automation-event-dispatch', () => ({
     runAutomationEventDispatch: jest.fn(async () => ({
@@ -386,6 +402,36 @@ describe('executorRegistry.execute — dispatch + fault isolation', () => {
     });
 });
 
+describe('data-lifecycle — a record that could not be purged', () => {
+    it('runs every later step, then ends as failed without a queue retry', async () => {
+        const lifecycle = jest.requireMock('@/app-layer/jobs/data-lifecycle');
+        const { purgeSoftDeletedTenants } = jest.requireMock('@/app-layer/usecases/tenant-purge');
+        lifecycle.purgeSoftDeletedOlderThan.mockResolvedValueOnce([
+            { model: 'Risk', scanned: 3, purged: 2, blocked: 0, failed: 1, dryRun: false },
+        ]);
+        lifecycle.purgeExpiredEvidenceOlderThan.mockResolvedValueOnce(
+            { model: 'Evidence', scanned: 2, purged: 1, blocked: 0, failed: 1, dryRun: false },
+        );
+        lifecycle.runRetentionSweep.mockClear();
+        purgeSoftDeletedTenants.mockClear();
+
+        const result = await reg.execute('data-lifecycle', {});
+
+        expect(lifecycle.runRetentionSweep).toHaveBeenCalledTimes(1);
+        expect(purgeSoftDeletedTenants).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ success: false, noRetry: true, itemsActioned: 3 });
+        expect(result.errorMessage).toBe('data-lifecycle: 2 record(s) could not be purged');
+    });
+
+    it('ends as a success when a record is only held by a child', async () => {
+        const lifecycle = jest.requireMock('@/app-layer/jobs/data-lifecycle');
+        lifecycle.purgeSoftDeletedOlderThan.mockResolvedValueOnce([
+            { model: 'Control', scanned: 1, purged: 0, blocked: 1, failed: 0, dryRun: false },
+        ]);
+        expect(await reg.execute('data-lifecycle', {})).toMatchObject({ success: true });
+    });
+});
+
 describe('integration jobs report failure as failure', () => {
     // These usecases CATCH their own provider errors and return
     // `status: 'ERROR'` in a result object rather than throwing. `makeResult`
@@ -545,6 +591,16 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         expect(result.jobName).toBe(name);
     });
 
+    it('data-lifecycle finishes the stored-file deletions left owed, and not on a dry run', async () => {
+        const { finishFileReleases } = jest.requireMock('@/app-layer/jobs/data-lifecycle') as { finishFileReleases: jest.Mock };
+        finishFileReleases.mockClear();
+        await reg.execute('data-lifecycle', { tenantId: 't1', dryRun: true });
+        expect(finishFileReleases).not.toHaveBeenCalled();
+        const result = await reg.execute('data-lifecycle', { tenantId: 't1' });
+        expect(finishFileReleases).toHaveBeenCalledWith({ tenantId: 't1' });
+        expect(result.details).toMatchObject({ fileReleases: { deleted: 0, held: 0, failed: 0 } });
+    });
+
     // #5299 — a sweep that hit errors used to report success, so the job
     // history read green while a tenant still depended on the old key.
     it.each([
@@ -557,6 +613,20 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         const result = await reg.execute(name, { tenantId: 't1', initiatedByUserId: 'u1' });
         expect(result.success).toBe(false);
         expect(result.errorMessage).toMatch(/3/);
+    });
+
+    it('data-lifecycle finishes the key rotations whose hold is over, and a dry run does not', async () => {
+        const resume = jest.requireMock('@/app-layer/jobs/tenant-dek-rotation')
+            .resumeHeldDekRotations as jest.Mock;
+        resume.mockClear();
+        resume.mockResolvedValueOnce({ due: 2, enqueued: 2 });
+        const result = await reg.execute('data-lifecycle', { dryRun: false });
+        expect(resume).toHaveBeenCalledWith({ tenantId: undefined });
+        expect(result.details).toMatchObject({ heldKeyRotations: { due: 2, enqueued: 2 } });
+
+        resume.mockClear();
+        await reg.execute('data-lifecycle', { dryRun: true });
+        expect(resume).not.toHaveBeenCalled();
     });
 
     // #5307 — a fan-out sweep that isolated failures used to report success,

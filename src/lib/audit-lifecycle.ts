@@ -25,6 +25,13 @@ export const AUDIT_CANCELLED_READ_ONLY = 'AUDIT_CANCELLED_READ_ONLY' as const;
 
 export type AuditReadOnlyReason = typeof AUDIT_COMPLETED_READ_ONLY | typeof AUDIT_CANCELLED_READ_ONLY;
 
+/**
+ * The audits work is still going on in: what is due on one is due, and its
+ * people are reminded. The complement of `isAuditReadOnly`; every list, job
+ * and dashboard that means "a live audit" reads this one.
+ */
+export const LIVE_AUDIT_STATUSES = ['PLANNED', 'IN_PROGRESS'] as const;
+
 /** True when an audit in this status accepts no edit to its fields or checklist. */
 export function isAuditReadOnly(status: string): boolean {
     return status === 'COMPLETED' || status === 'CANCELLED';

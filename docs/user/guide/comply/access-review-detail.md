@@ -52,6 +52,8 @@ Click **{{ui:accessReviews.decidePrompt}}** on a row and choose:
 
 Add a justification, then click **{{ui:accessReviews.submitDecision}}**. A justification is optional for a confirmation and recommended for anything else.
 
+Nobody decides their own access, even as an Owner or Admin. In a review of a directory or an application, that covers any account known to be yours: one under your own email address, or one linked to you as an employee. The row then reads {{ui:accessReviews.ownRowCannotDecide}}.
+
 Nothing changes when you decide. Every revocation and role change is carried out together when the campaign closes.
 
 ### Review registered agents
@@ -94,6 +96,7 @@ A campaign with no subjects, or with any subject still undecided, cannot be clos
 | **{{ui:accessReviews.agentPacksPreparationFailed}}** | The background preparation of the reviewer packs stopped | Click **{{ui:accessReviews.agentPreparePacks}}** again |
 | **{{ui:accessReviews.agentPacksPreparationUnknown}}** | The page could not read whether the packs are being prepared | Reload the page in a moment |
 | **{{ui:accessReviews.submitFailed}}**, **{{ui:accessReviews.closeFailed}}**, or a reason the server gave | The decision was not recorded, or the campaign was not closed | Follow the reason given, then try again |
+| **Cannot close**, with a message that a recorded decision on an account cannot be changed | A person's decision on their own directory or application account is stored in this campaign | Review those accounts in a new campaign, with somebody else deciding them |
 
 ## Related
 

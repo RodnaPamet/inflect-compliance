@@ -52,6 +52,7 @@ jest.mock('@/lib/auth/api-key-auth', () => ({
         keyPrefix: 'inf_key_',
     })),
     validateScopes: jest.fn(() => []),
+    scopesToPermissions: jest.requireActual('@/lib/auth/api-key-auth').scopesToPermissions,
 }));
 
 jest.mock('../../../src/app-layer/events/audit', () => ({

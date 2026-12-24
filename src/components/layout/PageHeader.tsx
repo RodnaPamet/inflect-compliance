@@ -70,6 +70,7 @@ import {
     BACK_LINK_ATTR,
     PHONE_TRAIL_CLASS,
     useBreadcrumbs,
+    useShownBreadcrumbs,
 } from "@/components/layout/breadcrumbs-store";
 import { PageActions } from "@/components/layout/PageActions";
 import { BackAffordance } from "@/components/nav/BackAffordance";
@@ -203,6 +204,7 @@ export function PageHeader({
     // `md:hidden` class on its wrapper so we don't show two
     // breadcrumb trails at once.
     useBreadcrumbs(breadcrumbs);
+    const shownCrumbs = useShownBreadcrumbs(breadcrumbs ?? []);
 
     // Subtitle-led headers apply to MAIN pages only (top-level nav
     // destinations): the H1 is kept in the DOM as the a11y landmark but
@@ -211,7 +213,7 @@ export function PageHeader({
     // the repo's own MAIN vs SUBPAGE source of truth (page-segregation).
     const pathname = usePathname();
     const titleHidden = classifyRoute(pathname ?? "") === "main";
-    const mobileCrumbs = breadcrumbs && breadcrumbs.length > 0;
+    const mobileCrumbs = shownCrumbs.length > 0;
 
     return (
         <header
@@ -231,7 +233,7 @@ export function PageHeader({
                     // way back, in one place (#5822, `PHONE_TRAIL_CLASS`).
                     <div className={PHONE_TRAIL_CLASS}>
                         <Breadcrumbs
-                            items={breadcrumbs}
+                            items={shownCrumbs}
                             className="mb-1"
                             data-testid="page-header-breadcrumbs"
                         />
