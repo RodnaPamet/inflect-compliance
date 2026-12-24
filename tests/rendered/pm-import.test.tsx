@@ -35,6 +35,7 @@ import { ImportSettings } from '@/components/pm/import/ImportSettings';
 import { ImportView } from '@/components/pm/import/ImportView';
 import { IMPORT_POLL_MS } from '@/components/pm/import/use-imports';
 import { ImportedChanges } from '@/components/pm/work-items/detail/imported-changes';
+import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { ImportSourceDto, JiraImportView, LinearImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
@@ -176,6 +177,8 @@ beforeEach(() => {
     mockLocale = 'en';
     mockPush.mockClear();
 });
+// A removal is sent when its undo window closes, five seconds later: not into the next test.
+afterEach(() => __resetPendingUndoToastsForTest());
 
 describe("a column's target", () => {
     it('leaves the column that had it, except labels, comments and custom fields, which many columns may hold', () => {
