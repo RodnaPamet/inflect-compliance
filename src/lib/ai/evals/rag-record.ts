@@ -120,6 +120,15 @@ const CASE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SOURCE_KEY = /^[a-z0-9][a-z0-9-]{0,127}$/;
 
 /**
+ * What a ground-truth passage may be drawn from, each named by a stable seed
+ * key: a seed policy by its slug, a seed control by its code in lower case, a
+ * row of the seed answer library by its key. The mount gate offers a source
+ * only when the set asks about it (`knowledge-search-mount.ts`).
+ */
+export const RAG_GROUND_TRUTH_MODELS = ['Policy', 'Control', 'QuestionnaireAnswerLibrary'] as const;
+export type RagGroundTruthModel = (typeof RAG_GROUND_TRUTH_MODELS)[number];
+
+/**
  * Where a ground-truth passage lives. `sourceKey` is a STABLE seed key (a
  * policy's slug), never a row id: seed ids are cuids minted per database, so a
  * set keyed on them would describe one developer's machine.
@@ -132,7 +141,7 @@ const SOURCE_KEY = /^[a-z0-9][a-z0-9-]{0,127}$/;
  */
 const GroundTruthRef = z
     .object({
-        sourceModel: z.enum(['Policy']),
+        sourceModel: z.enum(RAG_GROUND_TRUTH_MODELS),
         sourceKey: z.string().regex(SOURCE_KEY),
         passage: z.string().min(20).max(2_048),
     })
@@ -472,6 +481,15 @@ export const RagEvaluationRecordSchema = z
          * the mount gate does not read it.
          */
         corpusHash: z.string().regex(SHA256).optional(),
+        /**
+         * Added with the vector store's 2.5, OPTIONAL: the index sources
+         * (Prisma model names) the run's corpus held, all of which its searches
+         * ran over. The mount gate lets the product search a source only when
+         * the record that opened the gate names it here and the set asks about
+         * it. Absent: a record written while policies and evidence files were
+         * the only two sources.
+         */
+        corpusSources: z.array(z.string().min(1).max(64)).min(1).max(16).optional(),
         cases: z.array(RecordCaseSchema).max(MAX_RAG_CASES),
     })
     .strict();

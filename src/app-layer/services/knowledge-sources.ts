@@ -9,11 +9,17 @@
  * holds no text is NOT indexable, and the job then removes whatever chunks the
  * row had, so the index follows the source down as well as up.
  *
- * The roadmap's order is `PolicyVersion.contentText` (approved versions only),
- * evidence file text (post-ClamAV, via the parser seam — `FileRecord`, document
- * parsing Phase 2.1), control descriptions,
- * the questionnaire answer library. A source is added here, with its reader,
- * in the pull request that also enqueues the job for it.
+ * The roadmap's four, in its order: `PolicyVersion.contentText` (approved
+ * versions only), evidence file text (post-ClamAV, via the parser seam —
+ * `FileRecord`, document parsing Phase 2.1), a control's own description
+ * (`Control`), and the questionnaire answer library
+ * (`QuestionnaireAnswerLibrary`). A source is added here, with its reader, in
+ * the pull request that also enqueues the job for it.
+ *
+ * Indexed is not searchable. `search_knowledge` searches a source only once a
+ * committed evaluation record measured it (`measuredSources`,
+ * `knowledge-search-mount.ts`), so a source added here is indexed at once and
+ * stays out of every answer until then.
  *
  * @module app-layer/services/knowledge-sources
  */
@@ -24,7 +30,7 @@ import type { RequestContext } from '../types';
 import { agentCampaignFileIds } from './agent-campaign-evidence-access';
 
 /** Every model the index reads, by its Prisma model name. */
-export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord'] as const;
+export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary'] as const;
 export type KnowledgeSourceModel = (typeof KNOWLEDGE_SOURCE_MODELS)[number];
 
 export function isKnowledgeSourceModel(value: string): value is KnowledgeSourceModel {
@@ -47,12 +53,14 @@ export type NotIndexableReason =
     | 'NOT_STORED'
     /** A file the virus scan has not passed as CLEAN. Only CLEAN bytes are parsed. */
     | 'NOT_SCANNED_CLEAN'
-    /** A file a newer version replaced (`previousFileRecordId` names it). */
+    /** A file a newer version replaced (`previousFileRecordId` names it), or a saved answer a later one to the same question replaced. */
     | 'REPLACED'
     /** A file no live, unarchived evidence record holds. */
     | 'NO_LIVE_EVIDENCE'
     /** An agent recertification's evidence, which its own rule serves to few (`agent-campaign-evidence-access`). */
-    | 'RESTRICTED_FILE';
+    | 'RESTRICTED_FILE'
+    /** A control the workspace marked not applicable: its text describes nothing the workspace does. */
+    | 'NOT_APPLICABLE';
 
 /** The stored file a `FileRecord` source names: what the index job reads and parses. */
 export interface IndexableFile {
@@ -171,9 +179,99 @@ async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: strin
     };
 }
 
+/**
+ * A control's text: its heading (code and name), then each description field
+ * it holds, labelled, one paragraph each, which is what the paragraph chunker
+ * splits on. The status is NOT part of the text: a status write would have to
+ * re-index the control, and a passage saying "implemented" would go on saying
+ * it until that ran. The citation carries the status as it is read.
+ */
+export function controlIndexText(control: {
+    readonly code: string | null;
+    readonly name: string;
+    readonly objective: string | null;
+    readonly successCriteria: string | null;
+    readonly testingMethodology: string | null;
+}): string {
+    const labelled = (label: string, value: string | null): string | null => {
+        const text = value ? htmlToIndexText(value).trim() : '';
+        return text ? `${label}: ${text}` : null;
+    };
+    return [
+        `Control ${controlTitle(control)}`,
+        labelled('Objective', control.objective),
+        labelled('Success criteria', control.successCriteria),
+        labelled('Testing methodology', control.testingMethodology),
+    ]
+        .filter((part): part is string => part !== null)
+        .join('\n\n');
+}
+
+function controlTitle(control: { readonly code: string | null; readonly name: string }): string {
+    const name = sanitizePlainText(control.name).trim();
+    const code = control.code?.trim();
+    return code ? `${code} ${name}` : name;
+}
+
+/**
+ * A `Control` the workspace owns. A catalogue row (`tenantId` NULL) belongs to
+ * no workspace and is never read here. A soft-deleted control reads as gone,
+ * and one marked not applicable is not indexed: a passage from either would
+ * answer "what do we do about X" with something the workspace does not do.
+ */
+async function readControl(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
+    const control = await db.control.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId, deletedAt: null },
+        select: {
+            code: true,
+            name: true,
+            objective: true,
+            successCriteria: true,
+            testingMethodology: true,
+            applicability: true,
+        },
+    });
+    if (!control) return { indexable: false, reason: 'GONE' };
+    if (control.applicability !== 'APPLICABLE') return { indexable: false, reason: 'NOT_APPLICABLE' };
+    return { indexable: true, text: controlIndexText(control) };
+}
+
+/** Of the library's rows for these questions, the id of the newest one per question. */
+async function newestAnswerIds(db: PrismaTx, ctx: RequestContext, questions: readonly string[]): Promise<Set<string>> {
+    const rows = await db.questionnaireAnswerLibrary.findMany({
+        where: { tenantId: ctx.tenantId, questionText: { in: [...new Set(questions)] } },
+        select: { id: true },
+        distinct: ['questionText'],
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: questions.length,
+    });
+    return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * A row of the questionnaire answer library: an answer a person accepted
+ * (`acceptQuestionnaireItem`), with the question it answered, since the answer
+ * alone often reads "Yes, annually". Accepting the same question again adds a
+ * row rather than changing one, so only the NEWEST answer to a question is
+ * indexed; an earlier one would be found beside it and read as current.
+ */
+async function readLibraryAnswer(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
+    const row = await db.questionnaireAnswerLibrary.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId },
+        select: { questionText: true, answerText: true },
+    });
+    if (!row) return { indexable: false, reason: 'GONE' };
+    if (!(await newestAnswerIds(db, ctx, [row.questionText])).has(sourceId)) return { indexable: false, reason: 'REPLACED' };
+    const answer = sanitizePlainText(row.answerText).trim();
+    if (!answer) return { indexable: false, reason: 'NO_INLINE_TEXT' };
+    return { indexable: true, text: `Question: ${sanitizePlainText(row.questionText).trim()}\n\nAnswer: ${answer}` };
+}
+
 export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceReader>> = {
     PolicyVersion: readPolicyVersion,
     FileRecord: readFileRecord,
+    Control: readControl,
+    QuestionnaireAnswerLibrary: readLibraryAnswer,
 };
 
 /**
@@ -182,12 +280,21 @@ export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceRead
  * the chunk's text, hydrated separately from `KnowledgeChunk`.
  */
 export interface KnowledgeCitation {
-    /** The citable parent: the policy a version belongs to, the evidence record a file is held by. */
-    readonly kind: 'policy' | 'evidence';
+    /**
+     * The citable parent: the policy a version belongs to, the evidence record
+     * a file is held by, the control itself, the saved questionnaire answer.
+     */
+    readonly kind: 'policy' | 'evidence' | 'control' | 'questionnaire-answer';
     readonly id: string;
     readonly title: string;
     /** The version of the parent the passage was cut from, when the source is versioned. */
     readonly version: number | null;
+    /**
+     * A control's status when the hit was read (`ControlStatus`), and present
+     * for a control alone: its text says what the control requires, and only
+     * the status says whether it is in place.
+     */
+    readonly status?: string;
 }
 
 /**
@@ -261,7 +368,51 @@ async function citeFileRecords(
     return out;
 }
 
+/** A control is cited by itself, while it is live and applicable (the reader's own rules). */
+async function citeControls(
+    db: PrismaTx,
+    ctx: RequestContext,
+    sourceIds: readonly string[],
+): Promise<Map<string, KnowledgeCitation>> {
+    if (sourceIds.length === 0) return new Map();
+    const rows = await db.control.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, deletedAt: null, applicability: 'APPLICABLE' },
+        select: { id: true, code: true, name: true, status: true },
+        take: sourceIds.length,
+    });
+    return new Map(
+        rows.map((r) => [r.id, { kind: 'control' as const, id: r.id, title: controlTitle(r), version: null, status: r.status }]),
+    );
+}
+
+/** The longest question a saved answer is cited by; the passage holds the whole of it. */
+const ANSWER_TITLE_MAX = 160;
+
+/** A saved answer is cited by the question it answered, while it is the newest answer to it. */
+async function citeLibraryAnswers(
+    db: PrismaTx,
+    ctx: RequestContext,
+    sourceIds: readonly string[],
+): Promise<Map<string, KnowledgeCitation>> {
+    if (sourceIds.length === 0) return new Map();
+    const rows = await db.questionnaireAnswerLibrary.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] } },
+        select: { id: true, questionText: true },
+        take: sourceIds.length,
+    });
+    const newest = rows.length > 0 ? await newestAnswerIds(db, ctx, rows.map((r) => r.questionText)) : new Set<string>();
+    return new Map(
+        rows.filter((r) => newest.has(r.id)).map((r) => {
+            const question = sanitizePlainText(r.questionText).trim();
+            const title = question.length > ANSWER_TITLE_MAX ? `${question.slice(0, ANSWER_TITLE_MAX - 1)}…` : question;
+            return [r.id, { kind: 'questionnaire-answer' as const, id: r.id, title, version: null }];
+        }),
+    );
+}
+
 export const KNOWLEDGE_CITATIONS: Readonly<Record<KnowledgeSourceModel, CitationReader>> = {
     PolicyVersion: citePolicyVersions,
     FileRecord: citeFileRecords,
+    Control: citeControls,
+    QuestionnaireAnswerLibrary: citeLibraryAnswers,
 };

@@ -30,6 +30,7 @@ import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewReq
 import { getQuestionnaireProvider, type GroundingSnippet } from '@/app-layer/ai/questionnaire';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { relevance } from '@/app-layer/ai/questionnaire/types';
+import { enqueueKnowledgeIndexForLibraryAnswers } from '../jobs/knowledge-index-enqueue';
 
 const CONFIDENCE_FLOOR = 0.4;
 const LIBRARY_MATCH_FLOOR = 0.6;
@@ -239,7 +240,7 @@ export const AcceptItemSchema = z.object({ answer: z.string().max(5000).optional
 /** Accept an item's answer (edited or as-drafted); feed it to the answer library. */
 export async function acceptQuestionnaireItem(ctx: RequestContext, itemId: string, input: z.infer<typeof AcceptItemSchema>) {
     if (!ctx.permissions?.canWrite) throw forbidden('You do not have permission to accept answers.');
-    return runInTenantContext(ctx, async (db) => {
+    const libraryIds = await runInTenantContext(ctx, async (db) => {
         const item = await db.inboundQuestionnaireItem.findFirst({ where: { id: itemId, tenantId: ctx.tenantId }, select: { id: true, questionText: true, draftAnswer: true, sourceCitation: true } });
         if (!item) throw notFound('Item not found.');
         const finalAnswer = sanitizePlainText(input.answer ?? item.draftAnswer ?? '');
@@ -247,6 +248,16 @@ export async function acceptQuestionnaireItem(ctx: RequestContext, itemId: strin
         await db.inboundQuestionnaireItem.updateMany({ where: { id: itemId, tenantId: ctx.tenantId }, data: { acceptedAnswer: finalAnswer, status: 'ACCEPTED' } });
         // Feed the answer library (feedback loop).
         await db.questionnaireAnswerLibrary.create({ data: { tenantId: ctx.tenantId, questionText: item.questionText, answerText: finalAnswer, sourceRefsJson: [], confidence: 0.9 } });
-        return { itemId, accepted: true };
+        // The new row, and the answer it replaces if this question had one: the
+        // knowledge index keeps only the newest (`readLibraryAnswer`).
+        const same = await db.questionnaireAnswerLibrary.findMany({
+            where: { tenantId: ctx.tenantId, questionText: item.questionText },
+            select: { id: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 2,
+        });
+        return same.map((r) => r.id);
     });
+    await enqueueKnowledgeIndexForLibraryAnswers(ctx, libraryIds);
+    return { itemId, accepted: true };
 }

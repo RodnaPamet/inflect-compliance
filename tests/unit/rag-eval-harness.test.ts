@@ -31,7 +31,7 @@ import {
     readRetrievalFloors,
 } from '@/lib/ai/evals/rag-retrieval-floors';
 import { annQuery, retrieverRevision, searchSettings } from '../../scripts/rag-eval/search-seam';
-import { assertPlansMatchRevision, hnswParamsFrom, indexNamesIn, indexParamsFromPlans, ProbeRefusal, toChunkRefs } from '../../scripts/rag-eval/probe';
+import { assertPlansMatchRevision, corpusSourcesOf, hnswParamsFrom, indexNamesIn, indexParamsFromPlans, ProbeRefusal, toChunkRefs } from '../../scripts/rag-eval/probe';
 import {
     chooseTemplate,
     distractorParagraphs,
@@ -43,7 +43,9 @@ import {
     passagesMissingFrom,
     PDF_SOURCE_KEY,
 } from '../../scripts/rag-eval/corpus';
+import type { CorpusManifest } from '../../scripts/rag-eval/corpus';
 import { slugOf } from '../../scripts/rag-eval/rerun';
+import type { KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
 import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 
@@ -140,6 +142,24 @@ describe('probeCorpus is additive', () => {
 
     it('the multiple is null over an empty tenant, never infinite', () => {
         expect(probeCorpusFigures({ host: 'h', tenantChunks: 0, tableChunks: 0, tenants: 1 }).tableToTenantMultiple).toBeNull();
+    });
+});
+
+describe('corpusSources is additive, and says what the corpus held', () => {
+    it('a record without it still parses; an empty list is refused, because a run over nothing measured nothing', () => {
+        const { corpusSources: _drop, ...older } = GOLDEN;
+        expect(checkRagEvaluationRecord(older, MINI_SET).ok).toBe(true);
+        expect(RagEvaluationRecordSchema.safeParse({ ...GOLDEN, corpusSources: [] }).success).toBe(false);
+    });
+
+    it('names each source once, in index order, from both tenants the metrics are read in', () => {
+        const tenant = (...models: KnowledgeSourceModel[]) =>
+            ({ id: 't', slug: 't', sources: models.map((sourceModel) => ({ sourceModel })) }) as unknown as CorpusManifest['answerTenant'];
+        expect(corpusSourcesOf({ answerTenant: tenant('PolicyVersion', 'FileRecord', 'PolicyVersion'), probeTenant: tenant('PolicyVersion') })).toEqual([
+            'PolicyVersion',
+            'FileRecord',
+        ]);
+        expect(corpusSourcesOf({ answerTenant: tenant('PolicyVersion'), probeTenant: tenant('Control', 'PolicyVersion') })).toEqual(['PolicyVersion', 'Control']);
     });
 });
 
