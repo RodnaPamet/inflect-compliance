@@ -42,11 +42,11 @@ describe('what stops a package', () => {
     it('a changed source, a held entry and a blocked one each stop it; a document outside the period only warns', () => {
         const counts: PackageInput['counts'] = {
             ...COUNTS, unresolved: [{ kind: 'SUPPLIER_BILL', id: 's1', why: 'SOURCE_CHANGED' }], held: ['h1'], blocked: [{ id: 'k1', why: 'EVIDENCE_MISSING' }],
-            outside: [{ kind: 'LATE_DOCUMENT', id: 'o1', documentNumber: '0000000009' } as PackageInput['counts']['outside'][number]],
+            outside: [{ kind: 'BILL_NOT_APPROVED', id: 'o1', documentNumber: '0000000009' }],
         };
         expect(found(input([plain()], { counts }))).toEqual([
             ['SOURCE_CHANGED', 'BLOCKER', 's1', 'SUPPLIER_BILL'], ['ENTRY_HELD', 'BLOCKER', 'h1', null], ['ENTRY_BLOCKED', 'BLOCKER', 'k1', 'EVIDENCE_MISSING'],
-            ['LATE_DOCUMENT', 'WARNING', 'o1', '0000000009'],
+            ['BILL_NOT_APPROVED', 'WARNING', 'o1', '0000000009'],
         ]);
         // Nothing decided yet is not a month with no activity.
         expect(found(input([], { counts: { ...COUNTS, unresolved: [{ kind: 'SALES_DOCUMENT', id: 's2', why: 'NO_DECISION' }] } })).map((f) => f[0])).toEqual(['UNRESOLVED_SOURCE']);
