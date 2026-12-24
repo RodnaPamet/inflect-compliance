@@ -191,6 +191,11 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is the inner rows sub-table of one CRM import',
     'crm/imports/[importId]/ImportKeptPanel.tsx':
         'detail page — DataTable is the inner kept-records sub-table of one CRM import reversal',
+    // Inflect Business P15.3b — one ERP journal's lines; one account's ledger.
+    'erp/journals/[journalId]/JournalLinesTable.tsx':
+        'detail page — DataTable is the inner lines sub-table of one ERP journal',
+    'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
+        "detail page — DataTable is the inner posted-lines sub-table of one ERP account's ledger",
     // Inflect Business P06.3c — the lines of one CRM quote revision.
     'crm/quotes/QuoteLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one CRM quote revision',

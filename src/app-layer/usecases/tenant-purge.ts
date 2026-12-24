@@ -141,6 +141,14 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpAccountingPolicy',
     'ErpBook',
     'ErpFiscalPeriod',
+    // P15.1a: a book's chart of accounts and dimension values are what its
+    // ledger lines name; they cascade only from the retained book.
+    'ErpAccount',
+    'ErpDimensionValue',
+    'ErpJournal',
+    'ErpJournalLine',
+    'ErpSourceEvent',
+    'ErpOpenItem',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an

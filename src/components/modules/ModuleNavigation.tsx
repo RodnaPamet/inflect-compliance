@@ -26,6 +26,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
     BadgeCheck,
+    Book2,
     BoxArchive,
     BulletList,
     Calendar6,
@@ -82,6 +83,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
+    'erp/ledger': Book2,
+    'erp/journals': BulletList,
     pm: SquareLayoutGrid5,
     'pm/time': Timer2,
     'pm/work-items': BulletList,
