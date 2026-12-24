@@ -29,6 +29,8 @@ const rule = (over: Partial<AutomationRuleData> = {}): AutomationRuleData => ({
     triggerEvent: 'WORK_ITEM_STATE_CHANGED',
     triggerFilter: { logic: 'AND', conditions: [{ field: 'toCategory', operator: 'in', value: ['DONE', 'CANCELLED'] }] },
     conditions: { priority: ['HIGH'] },
+    scheduleConfig: null,
+    nextFireAt: null,
     actionType: 'SET_FIELD',
     actionConfig: { field: 'dueDate', value: { offsetDays: 3 } },
     nextRuleId: 'r2',
@@ -57,6 +59,7 @@ describe('a saved rule through the form', () => {
             triggerEvent: 'WORK_ITEM_STATE_CHANGED',
             triggerFilter: r.triggerFilter,
             conditions: { priority: ['HIGH'] },
+            scheduleConfig: null,
             actionType: 'SET_FIELD',
             actionConfig: { field: 'dueDate', value: { offsetDays: 3 } },
             nextRuleId: 'r2',
@@ -99,10 +102,45 @@ describe('a saved rule through the form', () => {
         ['ASSIGN', { assignee: { kind: 'creator' } }],
         ['ASSIGN', { assignee: { kind: 'nobody' } }],
         ['ADD_COMMENT', { body: 'Returned: {title}' }],
+        ['ADD_REVIEW_STEP', { name: 'Safety', mode: 'ANY', dueInWorkingDays: 5, memberIds: ['u1'], recipientListIds: ['l1'] }],
+        ['WEBHOOK', { webhookId: 'w1' }],
     ])('reads the %s it writes: %j', (actionType, actionConfig) => {
         const parsed = parseActionConfig(actionType, actionConfig);
         expect(parsed).not.toBeNull();
         expect(actionConfigOf(draftFromRule(rule({ actionType, actionConfig })))).toEqual(parsed?.config);
+    });
+});
+
+describe('a rule on its own date or schedule', () => {
+    const timed = (over: Partial<AutomationRuleData>) => draftFromRule(rule({ projectId: null, triggerFilter: null, conditions: null, actionType: 'NOTIFY', actionConfig: { words: 'x', userIds: ['u1'], recipientListIds: [], roles: [] }, ...over }));
+
+    it.each<[AutomationRuleData['triggerEvent'], NonNullable<AutomationRuleData['scheduleConfig']>]>([
+        ['WORK_ITEM_DUE', { kind: 'DATE', offsetDays: -3 }],
+        ['MILESTONE_DUE', { kind: 'DATE', offsetDays: 0 }],
+        ['CYCLE_STARTED', { kind: 'DATE', offsetDays: 2 }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'DAILY', time: '09:00' }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'WORKING_DAYS', time: '16:45' }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1, 5] }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 28 }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 'LAST' }],
+    ])('%s comes back with the schedule it had: %j', (triggerEvent, scheduleConfig) => {
+        const d = timed({ triggerEvent, scheduleConfig });
+        const body = draftToBody(d, { includeProject: true });
+        expect([body.scheduleConfig, draftProblems(d)]).toEqual([scheduleConfig, []]);
+        expect(CreateAutomationRuleSchema.safeParse(body).success).toBe(true);
+    });
+
+    it('sends none for a change, whatever the form still holds', () => {
+        const d = timed({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } });
+        expect(draftToBody({ ...d, triggerEvent: 'WORK_ITEM_CREATED' }, { includeProject: false }).scheduleConfig).toBeNull();
+    });
+
+    it('asks how many days, never reading none as "on the day", and for a day of the week', () => {
+        const due = timed({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } });
+        const asked = ['', '0', '366', '365'].map((days) => draftProblems({ ...due, schedule: { ...due.schedule, days } }));
+        expect(asked).toEqual([['schedule'], ['schedule'], ['schedule'], []]);
+        const weekly = timed({ triggerEvent: 'RULE_SCHEDULE_FIRED', scheduleConfig: { kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1] } });
+        expect(draftProblems({ ...weekly, schedule: { ...weekly.schedule, weekdays: [] } })).toEqual(['schedule']);
     });
 });
 
@@ -121,6 +159,7 @@ describe("the form's own checks", () => {
     it("refuses on a project's rule what only the workspace's may have", () => {
         const people = { words: 'Done', userIds: ['u1'], recipientListIds: [], roles: [] };
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_COMPLETED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
+        expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_STARTED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
         const elsewhere = { ...emptyDraft().createItem, projectId: 'p2', typeId: 't1', title: 'Next' };
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'WORK_ITEM_CREATED', actionType: 'CREATE_WORK_ITEM', createItem: elsewhere }))).toEqual(['createElsewhere']);
         expect(draftProblems(named({ projectId: null, triggerEvent: 'WORK_ITEM_CREATED', actionType: 'CREATE_WORK_ITEM', createItem: elsewhere }))).toEqual([]);
@@ -133,6 +172,9 @@ describe("the form's own checks", () => {
         expect(draftKeys(goal, [...reads, 'pm_work_items.edit', 'pm_goals.view']).missing).toEqual([]);
         const notice = draftFromRule(rule({ actionType: 'NOTIFY', actionConfig: { words: 'x', roles: ['ASSIGNEE'] }, conditions: { goalId: ['g1'] } }));
         expect(draftKeys(notice, reads)).toEqual({ needs: [], missing: ['pm_goals.view'] });
+        // A webhook asks its saver for the right to manage webhooks, which the rule never acts with.
+        const calls = draftFromRule(rule({ actionType: 'WEBHOOK', actionConfig: { webhookId: 'w1' }, conditions: null }));
+        expect(draftKeys(calls, reads)).toEqual({ needs: [], missing: ['pm_integrations.manage'] });
     });
 
     it('runs on an item only for a trigger about the item itself, and has an item for a comment', () => {
@@ -148,7 +190,7 @@ describe('what the pages offer', () => {
     const viewer = (role: 'OWNER' | 'ADMIN' | 'MEMBER' | 'GUEST') => automationPageAffordances({ appPermissions: withModuleRoles(getPermissionsForRole('READER'), { PM: role }) });
 
     it('lets Owners and Admins make rules with every key one may need, and Members read them', () => {
-        const every = ['pm_goals.view', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.view'];
+        const every = ['pm_goals.view', 'pm_integrations.manage', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.view'];
         const owner = viewer('OWNER');
         expect({ manage: owner.manage, held: [...owner.heldKeys].sort() }).toEqual({ manage: true, held: every });
         expect(viewer('ADMIN').manage).toBe(true);

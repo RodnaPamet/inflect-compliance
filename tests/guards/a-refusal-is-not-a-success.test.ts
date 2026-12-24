@@ -270,9 +270,17 @@ describe('an executor that computes a refusal must report one', () => {
             // dry run and an undo that stopped are the import's own FAILED row,
             // with its code and a bell, and count as skipped here with the
             // outcome; the watchdog and the purge refuse nothing.
-            callSites: 116,
-            carryingASignal: 23,
-            withoutASignal: 93,
+            // 117 since `pm-import-source-expiry` (Islestone module A39d), which
+            // refuses nothing: a source used since is not due, and a failure throws.
+            // 117 since `pm-checklist-record-pdf` (Islestone module A32f), which
+            // says PASSED in words when there is nothing to draw: the record has
+            // its PDF, or is gone. A store that does not answer throws.
+            // 119 since `pm-automation-date-sweep` (Islestone module A36a), which
+            // names its outcome though its details hold no refusal: a rule that
+            // could not be fired is an error, so the job is tried again.
+            callSites: 119,
+            carryingASignal: 24,
+            withoutASignal: 95,
         });
     });
 

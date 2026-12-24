@@ -367,6 +367,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'PageSearchVector.commentId':
         'FK — the page PmComment a search vector was built from, NULL for the page\'s body (Islestone module A11d), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'AttachmentSearchVector.commentId':
+        'FK — the PmComment whose file a name\'s search vector was built from, NULL for an item\'s or a page\'s own file (Islestone module A32g), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'SearchVector.commentId':
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
@@ -506,6 +508,11 @@ const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: st
         doc: 'docs/encryption-data-protection.md',
         decision: "Islestone's decision 347: the stemmed words of a PM page's body and of its comments, with positions, are readable in the database and its backups, so they can be searched.",
         sources: ['PageContent.plainText', 'PmComment.body'],
+    },
+    'AttachmentSearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 452: the stemmed words of the name of a file attached to a PM work item, a page or a comment are readable in the database and its backups, so they can be searched. Its decision 477 keeps evidence out.",
+        sources: ['StoredFile.fileName'],
     },
 };
 

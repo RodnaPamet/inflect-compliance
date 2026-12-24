@@ -26,13 +26,16 @@ import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { prisma } from '@/lib/prisma';
 
+import { PDF_WINDOW_MS } from '@/app-layer/usecases/pm/checklist-record-pdf-queue';
 import { projectPrefix, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
 import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
+import { epochDayToDate, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
-import { ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
+import { ImportedChangeRepository, ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
@@ -139,6 +142,8 @@ const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => a
 const open = 'BACKLOG,UNSTARTED,STARTED';
 /** The words every content search asks (A11): two common Bulgarian words of the seed's texts, stemmed. */
 const CONTENT_QUERY = 'задачата проекта';
+/** A word of a twelfth of the seeded file names (`scripts/pm-seed-scale/attachments.ts`). */
+const FILE_NAME_QUERY = 'договор';
 
 let w: PerfWorld;
 
@@ -209,6 +214,25 @@ const RUNNERS: Record<string, Runner> = {
         await PageRepository.findSearchRows(db, c, v, hits.map((h) => h.pageId));
         await PageContentRepository.searchSnippetTexts(db, c, v, hits.filter((h) => h.commentId === null).slice(0, 5).map((h) => h.pageId));
         return PageCommentRepository.searchSnippetBodies(db, c, v, hits.flatMap((h) => (h.commentId ? [h.commentId] : [])).slice(0, 5));
+    },
+    // As `searchFiles` and `searchPageFiles` read them: the names' matches, the owners' rows, the matched names.
+    'search: attachment names': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const { matches } = await AttachmentSearchVectorRepository.matchItems(db, c, v, FILE_NAME_QUERY, 20);
+        await WorkItemRepository.findSearchRows(db, c, v, matches.map((m) => m.ownerId));
+        return matches;
+    },
+    'search: page attachment names': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const { matches } = await AttachmentSearchVectorRepository.matchPages(db, c, v, FILE_NAME_QUERY, 20);
+        await PageRepository.findSearchRows(db, c, v, matches.map((m) => m.ownerId));
+        return matches;
+    },
+    // One page with each vector probed (a forced one never reads the vectors), then a whole page's names.
+    "job: the search-index rebuild's attachment names": async (db, c) => {
+        await AttachmentSearchVectorRepository.stalePage(db, c, 'c', { force: false });
+        const page = await AttachmentSearchVectorRepository.stalePage(db, c, 'c', { force: true });
+        return AttachmentSearchVectorRepository.names(db, c, page.ids);
     },
     "job: the search-index rebuild's pages": async (db, c) => {
         const bodies = await PageContentRepository.storedBodyPage(db, c, null, 500);
@@ -289,6 +313,12 @@ const RUNNERS: Record<string, Runner> = {
     },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: due reminders': (db, c) => WorkItemRepository.dueCandidates(db, c, dueDatesRemindedOn(new Date(new Date().toISOString().slice(0, 10))), null, 500),
+    'job: automation rules on a due date': async (db, c) => {
+        const today = toEpochDay(new Date());
+        const window = { from: epochDayToDate(today - 1), to: epochDayToDate(today) };
+        await WorkItemRepository.dueForAutomation(db, c, window, w.projectId, 2_001);
+        return WorkItemRepository.dueForAutomation(db, c, window, null, 2_001);
+    },
     'job: the daily digest': (db, c) => WorkItemRepository.digestDueItems(db, c, [w.heavyUserId], new Date(Date.now() + 3 * 86_400_000), 200),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {
@@ -486,6 +516,8 @@ const RUNNERS: Record<string, Runner> = {
         await ChecklistRecordRepository.countForItem(db, c, w.recordItemId);
         return ChecklistRecordRepository.resultsNamingItem(db, c, w.recordItemId);
     },
+    'checklist record PDF: its evidence files (300 checks)': (db, c) => ChecklistRecordRepository.evidenceFilesOf(db, c, w.recordId),
+    'checklist record PDFs: those to file, or to draw once more': (db, c) => ChecklistRecordRepository.pdfsDue(db, c, new Date(), new Date(Date.now() - PDF_WINDOW_MS)),
     // The chunk's hundred items; the walks' first page from the import's start.
     "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
     'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),
@@ -495,6 +527,14 @@ const RUNNERS: Record<string, Runner> = {
         const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
         await WorkItemRepository.importStates(db, c, v, ids);
         return WorkItemRepository.liveChildrenOf(db, c, v, ids);
+    },
+    "imports: an item's imported changes": async (db, c) => {
+        await ImportedChangeRepository.forItem(db, c, w.imported.changedItemId, null, 101);
+        return ImportedEntityRepository.sourceOfItem(db, c, w.imported.changedItemId);
+    },
+    'imports: the files a page of items holds': async (db, c) => {
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        return FileRepository.countOwnOfItems(db, c, [w.attachedItemId, ...ids]);
     },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };

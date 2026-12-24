@@ -27,6 +27,7 @@ const IMPORT_PATHS = [
     /^src\/lib\/pm\/import\//,
     /^src\/components\/pm\/import\//,
     /^src\/app\/api\/t\/\[tenantSlug\]\/pm\/imports\//,
+    /^src\/app\/api\/t\/\[tenantSlug\]\/pm\/import-sources\//,
 ];
 const HTTP_MODULE = 'src/app-layer/integrations/providers/pm-import/provider-http.ts';
 const FETCH_CALL = /\b\w*fetch\s*\(/gi;
