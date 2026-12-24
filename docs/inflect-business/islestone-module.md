@@ -3961,7 +3961,7 @@ As built (A15b, the timeline in the browser):
   with `If-Match`; ticked it is `POST /pm/work-items/bulk/dates` behind the
   undo toast. A drawn link asks "WEB-1 blocks WEB-2?" and goes through the
   relation route, whose refusal of a cycle is shown.
-- **The chart is `@svar-ui/react-gantt` 2.8.3**, MIT core only, pinned exactly
+- **The chart is `@svar-ui/react-gantt` 2.8.5** (built on 2.8.3, moved 2026-12-24), MIT core only, pinned exactly
   and imported by one file (`timeline/svar-adapter.tsx`; decision 182). It
   never writes: every action that would change a task or a link is refused in
   the adapter and handed to the module. No request goes to the vendor. Critical
