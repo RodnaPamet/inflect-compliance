@@ -1,0 +1,506 @@
+// Inflect Business ERP master records (P14.1): customers, suppliers, the tax
+// registrations they carry, items and their units, explicit mappings from
+// CRM records, and the import batches that wrote any of them. Owned by the
+// ERP module (docs/inflect-business/ownership-map.json). Read and written
+// only by ERP's usecases (src/app-layer/usecases/erp/), each of which asks
+// the module gate first; the RESTRICTIVE row policy `module_visibility` on
+// every table admits a row only to a transaction whose context holds ERP.
+//
+// ERP runs alone: nothing here keys into CRM, GRC or Audit. A CRM record is
+// named by an explicit mapping (`ErpCrmMapping`, plain ids, no foreign key),
+// and a supplier names the GRC vendor it is (`ErpSupplier.vendorId`, a plain
+// id, one supplier per vendor) without a foreign key, so neither side's
+// delete or purge reaches the other.
+//
+// Employee records are not here: they stay in restricted HR storage (P22),
+// behind the restricted `erp.payroll_view` key.
+
+/// A customer ERP invoices. Owned by ERP whether it was typed, imported or
+/// mapped from a CRM account.
+model ErpCustomer {
+  id              String          @id @default(cuid())
+  tenantId        String
+  /// Allocated per workspace under an advisory lock, without gaps.
+  customerNumber  Int
+  /// As invoiced. A sole trader's or a private person's own name.
+  legalName       String
+  /// `legalName` lower-cased with diacritics removed, for search and the duplicate check.
+  legalNameKey    String
+  partyKind       ErpPartyKind    @default(COMPANY)
+  /// ISO 3166-1 alpha-2, upper case.
+  countryCode     String
+  /// ISO 4217, upper case: the currency ERP invoices this customer in.
+  currency        String          @default("EUR")
+  status          ErpRecordStatus @default(ACTIVE)
+  source          ErpRecordSource @default(DIRECT)
+  /// Optimistic concurrency: every edit names the version it read.
+  version         Int             @default(1)
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  taxRegistrations ErpTaxRegistration[]
+  crmMappings      ErpCrmMapping[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerNumber])
+  @@index([tenantId, status, legalNameKey])
+  @@schema("public")
+}
+
+/// A supplier ERP pays. Where the workspace keeps the same company in the GRC
+/// vendor register, the supplier NAMES that vendor (`vendorId`), and one
+/// vendor is at most one supplier: the vendor owns its risk, assessments and
+/// contacts, the supplier owns what ERP pays by (legal name as invoiced, tax
+/// registrations, payment terms, currency, status in ERP).
+model ErpSupplier {
+  id               String          @id @default(cuid())
+  tenantId         String
+  supplierNumber   Int
+  legalName        String
+  legalNameKey     String
+  partyKind        ErpPartyKind    @default(COMPANY)
+  countryCode      String
+  currency         String          @default("EUR")
+  /// Days from the invoice date to payment, 0..365.
+  paymentTermsDays Int             @default(30)
+  /// The GRC vendor this supplier is, by id (no foreign key: ERP never
+  /// writes the vendor register, and a vendor's purge never reaches ERP).
+  vendorId         String?
+  status           ErpRecordStatus @default(ACTIVE)
+  source           ErpRecordSource @default(DIRECT)
+  version          Int             @default(1)
+  createdByUserId  String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  taxRegistrations ErpTaxRegistration[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, supplierNumber])
+  @@unique([tenantId, vendorId])
+  @@index([tenantId, status, legalNameKey])
+  @@schema("public")
+}
+
+/// A VAT or company registration a customer or a supplier carries, valid from
+/// a date and, once ended, to one. Exactly one party (CHECK). At most one live
+/// registration of a kind and number per workspace: two parties claiming one
+/// VAT number is a duplicate to resolve, never two records.
+model ErpTaxRegistration {
+  id               String                 @id @default(cuid())
+  tenantId         String
+  customerId       String?
+  supplierId       String?
+  registrationKind ErpTaxRegistrationKind
+  /// ISO 3166-1 alpha-2 of the registering state.
+  countryCode      String
+  /// Normalised: upper case, no spaces or separators, no country prefix.
+  registrationNumber String
+  validFrom        DateTime               @db.Date
+  validTo          DateTime?              @db.Date
+  createdByUserId  String?
+  createdAt        DateTime               @default(now())
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer ErpCustomer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: NoAction)
+  supplier ErpSupplier? @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+
+  @@index([tenantId, customerId])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, registrationKind, countryCode, registrationNumber])
+  @@schema("public")
+}
+
+/// A unit a quantity counts (`pc`, `h`, `kg`), with how many decimals a
+/// quantity in it may carry.
+model ErpUnit {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Short code, unique in the workspace (`pc`, `h`, `бр.`).
+  unitCode        String
+  unitLabel       String
+  /// 0..6 decimals a quantity may carry.
+  quantityDecimals Int     @default(0)
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  ErpItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, unitCode])
+  @@schema("public")
+}
+
+/// Something ERP sells or buys: goods or a service, counted in a unit, with a
+/// list price and a VAT rate. A document copies what it uses, so an edit never
+/// moves a document already written.
+model ErpItem {
+  id              String          @id @default(cuid())
+  tenantId        String
+  /// The workspace's stock-keeping code, unique in the workspace.
+  sku             String
+  itemLabel       String
+  itemLabelKey    String
+  itemKind        ErpItemKind     @default(GOODS)
+  unitId          String
+  /// Decimal text in major units of `currency`, as entered.
+  listPrice       String
+  currency        String          @default("EUR")
+  /// 0..10000 basis points (2000 = 20%).
+  vatRateBp       Int
+  status          ErpRecordStatus @default(ACTIVE)
+  source          ErpRecordSource @default(DIRECT)
+  version         Int             @default(1)
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit        ErpUnit         @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
+  crmMappings ErpCrmMapping[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sku])
+  @@index([tenantId, unitId])
+  @@index([tenantId, status, itemLabelKey])
+  @@schema("public")
+}
+
+/// An explicit mapping from a CRM record to an ERP one: a CRM account to an
+/// ERP customer, a CRM product to an ERP item. The CRM side is a plain id with
+/// no foreign key (ERP reads no CRM table); the mapping is the only way a CRM
+/// reference reaches ERP. One EFFECTIVE mapping per CRM record and per ERP
+/// record (partial uniques); a mapping is REPLACED or UNLINKED, never rewritten
+/// or deleted.
+model ErpCrmMapping {
+  id                 String             @id @default(cuid())
+  tenantId           String
+  crmEntity          ErpCrmMappingEntity
+  /// The CRM record's id, as CRM's versioned handoff names it.
+  crmRecordId        String
+  customerId         String?
+  itemId             String?
+  state              ErpCrmMappingState @default(EFFECTIVE)
+  /// The mapping this one replaced, when it did.
+  replacesMappingId  String?
+  commandId          String
+  commandFingerprint String
+  createdByUserId    String?
+  createdAt          DateTime           @default(now())
+  endedAt            DateTime?
+  endedByUserId      String?
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer ErpCustomer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: NoAction)
+  item     ErpItem?     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, crmEntity, crmRecordId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// One import of customers, suppliers or items. The same import key and file
+/// replay the batch; another file under the key is refused. Each line's
+/// outcome is recorded: a line never overwrites a record, so a line naming an
+/// existing record (by number, VAT number or SKU) is UNCHANGED when it agrees
+/// and a CONFLICT when it does not.
+model ErpImportBatch {
+  id              String          @id @default(cuid())
+  tenantId        String
+  importKind      ErpImportKind
+  importKey       String
+  /// SHA-256 of the kind and the canonical lines.
+  fingerprint     String
+  lineCount       Int
+  createdCount    Int
+  unchangedCount  Int
+  conflictCount   Int
+  refusedCount    Int
+  /// One entry per line: `{ line, outcome, recordId?, code? }`. Ids and codes only.
+  outcomesJson    Json
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, importKey])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
+// ─── Books, fiscal periods and accounting policies (P14.2) ─────────────────
+//
+// A book is one legal entity's accounting register. Its periods are calendar
+// months, opened in order and closed for good, each carrying the currency its
+// entries were kept in (the lev before 2026-01-01, the euro from it). Its
+// accounting policy is a timeline of approved revisions, each frozen at
+// approval, so the VAT status, conversion rule, document series and time zone
+// a historical entry was made under can always be read back.
+//
+// All three are statutory accounting records (Accountancy Act, ten years,
+// U21): the tenant purge retains them (`TENANT_PURGE_RETAINED`), so their only
+// foreign keys are to the Tenant tombstone and to each other.
+
+/// One legal entity's accounting register.
+model ErpBook {
+  id              String        @id @default(cuid())
+  tenantId        String
+  /// Short code, unique in the workspace (`MAIN`, `BG01`).
+  code            String
+  /// The entity's legal name as the book shows it.
+  entityLabel     String
+  /// The entity's ЕИК / БУЛСТАТ, digits only.
+  taxpayerId      String
+  /// `BG` and the digits, when VAT-registered at opening.
+  vatNumber       String?
+  /// The book's functional currency today. Periods carry their own.
+  baseCurrency    String        @default("EUR")
+  /// IANA zone the book's dates are read in.
+  timeZone        String        @default("Europe/Sofia")
+  status          ErpBookStatus @default(OPEN)
+  version         Int           @default(1)
+  /// Plain id: a person's account is not purged with the tenant, and a
+  /// retained row must not hold a foreign key to a table the purge deletes.
+  createdByUserId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  periods  ErpFiscalPeriod[]
+  policies ErpAccountingPolicy[]
+  filings  ErpFilingObligation[]
+  issuerRoutes   ErpIssuerRoute[]
+  routedSources  ErpRoutedSource[]
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@schema("public")
+}
+
+/// One calendar month of a book.
+model ErpFiscalPeriod {
+  id              String          @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// `YYYY-MM`.
+  periodCode      String
+  startsOn        DateTime        @db.Date
+  endsOn          DateTime        @db.Date
+  /// The currency the period's entries were kept in: BGN before 2026-01-01,
+  /// EUR from it (CHECK).
+  currency        String
+  status          ErpPeriodStatus @default(OPEN)
+  version         Int             @default(1)
+  createdByUserId String?
+  closedAt        DateTime?
+  closedByUserId  String?
+  createdAt       DateTime        @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, periodCode])
+  @@index([tenantId, bookId, startsOn])
+  @@schema("public")
+}
+
+/// One revision of a book's accounting policy, in force from `effectiveFrom`
+/// until the next approved revision's.
+model ErpAccountingPolicy {
+  id                 String          @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// 1, 2, … per book, allocated under an advisory lock.
+  revision           Int
+  effectiveFrom      DateTime        @db.Date
+  vatStatus          ErpVatStatus
+  /// Named rule, e.g. `BGN_EUR_FIXED/1` (1 EUR = 1.95583 BGN).
+  conversionRule     String
+  /// `[{ documentKind, prefix, nextNumber }]`, sorted by kind.
+  documentSeriesJson Json
+  timeZone           String
+  /// SHA-256 of the canonical content above.
+  contentHash        String
+  status             ErpPolicyStatus @default(DRAFT)
+  draftedByUserId    String
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  /// A closed code when REJECTED.
+  rejectionCode      String?
+  createdAt          DateTime        @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, revision])
+  @@index([tenantId, bookId, status])
+  @@schema("public")
+}
+
+// ─── НАП filing register and authorities (P14.2b) ─────────────────────────
+//
+// The register lists what a book's taxpayer must file with НАП, by service,
+// period, deadline and channel, under which authority. An authority is the
+// record that a representative may file a service for a taxpayer: it holds a
+// REFERENCE to the signing secret in an approved vault (never the secret),
+// the delegation evidence, validity of at most 365 days and its last check.
+// It is requested by one person and activated by ANOTHER with a one-time
+// code; expired or revoked, it blocks every handoff at once.
+//
+// Both are regulatory records (who filed what, under whose mandate): the
+// tenant purge retains them, and their only foreign keys are to the Tenant
+// tombstone, the book and each other.
+
+/// One НАП obligation of a book's taxpayer.
+model ErpFilingObligation {
+  id                String           @id @default(cuid())
+  tenantId          String
+  bookId            String
+  service           ErpFilingService
+  /// `YYYY-MM`, or `YYYY` for an annual service.
+  periodLabel       String
+  /// The last day to file.
+  deadline          DateTime         @db.Date
+  channel           ErpFilingChannel @default(PORTAL_HANDOFF)
+  status            ErpFilingStatus  @default(OPEN)
+  /// The authority the filing is (to be) made under.
+  authorityId       String?
+  version           Int              @default(1)
+  handedOffAt       DateTime?
+  handedOffByUserId String?
+  /// The portal's incoming number or receipt reference.
+  filingReference   String?
+  filedOn           DateTime?        @db.Date
+  recordedByUserId  String?
+  createdByUserId   String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  authority ErpNapAuthority? @relation(fields: [authorityId], references: [id], onDelete: Restrict)
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, service, periodLabel])
+  @@index([tenantId, status, deadline])
+  @@index([tenantId, authorityId])
+  @@schema("public")
+}
+
+/// A representative's authority to file НАП services for a taxpayer.
+model ErpNapAuthority {
+  id                     String                @id @default(cuid())
+  tenantId               String
+  /// ЕИК / БУЛСТАТ of the taxpayer filed for, digits only.
+  taxpayerId             String
+  /// Who files: a role or firm reference, never a person's name.
+  representativeRef      String
+  /// The services covered, sorted.
+  services               ErpFilingService[]
+  channel                ErpFilingChannel      @default(PORTAL_HANDOFF)
+  /// `vault://<store>/<path>`: where the signing secret lives. Never the secret.
+  secretRef              String
+  /// The delegation evidence: the authorization's incoming number or document id.
+  delegationEvidenceRef  String
+  validFrom              DateTime              @db.Date
+  validTo                DateTime              @db.Date
+  status                 ErpNapAuthorityStatus @default(REQUESTED)
+  /// SHA-256 of the one-time activation code; NULL once spent.
+  activationCodeHash     String?
+  activationCodeExpiresAt DateTime?
+  requestedByUserId      String
+  activatedByUserId      String?
+  activatedAt            DateTime?
+  lastCheckedAt          DateTime?
+  /// `OK`, `MISMATCH` or `UNREACHABLE`, recorded by a person.
+  lastCheckOutcome       String?
+  revokedAt              DateTime?
+  revokedByUserId        String?
+  /// A closed code when REVOKED.
+  revocationCode         String?
+  version                Int                   @default(1)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  filings ErpFilingObligation[]
+  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, taxpayerId, status])
+  @@schema("public")
+}
+
+/// One revision of a book's issuer authority (Inflect Business P14.3): from
+/// `effectiveFrom` on, this issuer issues the book's sales documents.
+/// Written once and never changed (trigger); revisions only move forward in
+/// time, one per day, never inside a closed period, so two issuers are never
+/// in force on one day.
+model ErpIssuerRoute {
+  id              String    @id @default(cuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookId          String
+  book            ErpBook   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  revision        Int
+  issuer          ErpIssuer
+  effectiveFrom   DateTime  @db.Date
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  sources         ErpRoutedSource[]
+
+  @@unique([bookId, revision])
+  @@unique([bookId, effectiveFrom])
+  @@index([tenantId, bookId, effectiveFrom])
+  @@schema("public")
+}
+
+/// One approved source revision bound to the issuer route in force on its
+/// day (P14.3): a native order, a manual entry or a CRM invoice request
+/// accepted by value through a versioned contract. One binding per source
+/// revision, so it yields at most one document whatever the route; the
+/// route and issuer are fixed at the first binding and a replay keeps them.
+/// A late prior-period correction and an unresolved external result wait
+/// for review.
+model ErpRoutedSource {
+  id                  String           @id @default(cuid())
+  tenantId            String
+  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookId              String
+  book                ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  routeId             String
+  route               ErpIssuerRoute   @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  issuer              ErpIssuer
+  sourceKind          ErpSourceKind
+  sourceRef           String
+  sourceRevision      Int
+  sourceHash          String
+  contractVersion     String
+  eventId             String
+  documentDay         DateTime         @db.Date
+  currency            String
+  grossMinor          Int
+  status              ErpRoutingStatus @default(ROUTED)
+  holdCode            String?
+  externalDocumentRef String?
+  reviewCode          String?
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
+  boundByUserId       String
+  version             Int              @default(1)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@unique([tenantId, sourceKind, sourceRef, sourceRevision])
+  @@unique([tenantId, eventId])
+  @@index([tenantId, bookId, status])
+  @@index([tenantId, routeId])
+  @@schema("public")
+}

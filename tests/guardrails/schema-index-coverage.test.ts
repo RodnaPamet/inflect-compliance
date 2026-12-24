@@ -912,6 +912,48 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── ERP's master records (Inflect Business P14.1) ──
+    ErpCustomer:
+        'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
+        'ORDER BY customerNumber, id with a cursor, take + 1, served by the unique [tenantId, customerNumber]; a status ' +
+        'filter and a name-key search narrow the same rows ([tenantId, status, legalNameKey] serves the import\'s duplicate check).',
+    ErpSupplier:
+        'usecases/erp/master-records.ts::listErpSuppliers, the same shape as ErpCustomer over the unique ' +
+        '[tenantId, supplierNumber]; the Vendor link is the unique [tenantId, vendorId].',
+    ErpItem:
+        'usecases/erp/master-records.ts::listErpItems pages items: equality on tenantId, ORDER BY sku, id with a cursor, ' +
+        'take + 1, served by the unique [tenantId, sku].',
+    ErpUnit:
+        'usecases/erp/master-records.ts::listErpUnits lists a workspace\'s units (equality on tenantId, ORDER BY unitCode, ' +
+        'take 200), served by the unique [tenantId, unitCode].',
+    ErpTaxRegistration:
+        'usecases/erp/master-records.ts reads one record\'s registrations (equality on tenantId and customerId or ' +
+        'supplierId, take 50), served by [tenantId, customerId] / [tenantId, supplierId].',
+    ErpCrmMapping:
+        'usecases/erp/record-mappings.ts reads the mappings in force for one CRM or ERP record (served by the partial uniques ' +
+        'and [tenantId, crmEntity, crmRecordId]) and lists a workspace\'s mappings bounded at take 200 over [tenantId, ...].',
+    ErpBook:
+        'usecases/erp/books.ts::listErpBooks lists a workspace\'s books (equality on tenantId, ORDER BY createdAt, take 100), ' +
+        'served by [tenantId, status] and the unique [tenantId, code]: a workspace keeps a handful of books.',
+    ErpFiscalPeriod:
+        'usecases/erp/books.ts reads one book\'s periods (equality on tenantId and bookId, ORDER BY startsOn, take 1200), ' +
+        'served by [tenantId, bookId, startsOn].',
+    ErpFilingObligation:
+        'usecases/erp/filings.ts::listErpFilings lists a workspace\'s register (equality on tenantId, optional bookId/status, ORDER BY deadline, take 200); ' +
+        '@@index([tenantId, status, deadline]) leads on tenantId, and a workspace holds a few dozen obligations a year.',
+    ErpNapAuthority:
+        'usecases/erp/filings.ts::listNapAuthorities lists a workspace\'s authorities (equality on tenantId, ORDER BY validTo, take 200); ' +
+        '@@index([tenantId, taxpayerId, status]) leads on tenantId, and a workspace holds a handful of authorities.',
+    ErpIssuerRoute:
+        'usecases/erp/routing.ts reads one book\'s authority timeline (equality on tenantId and bookId, ORDER BY revision, take 500), ' +
+        'served by [tenantId, bookId, effectiveFrom] and the uniques on [bookId, revision] and [bookId, effectiveFrom].',
+    ErpRoutedSource:
+        'usecases/erp/routing.ts::listErpRoutedSources lists a workspace\'s bindings (equality on tenantId, optional bookId/status, ' +
+        'ORDER BY createdAt, take 200), served by [tenantId, bookId, status]; the replay reads use the uniques on ' +
+        '[tenantId, eventId] and [tenantId, sourceKind, sourceRef, sourceRevision].',
+    ErpAccountingPolicy:
+        'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
+        'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

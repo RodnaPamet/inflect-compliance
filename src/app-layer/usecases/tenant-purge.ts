@@ -133,6 +133,25 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'AuditWorkpaperFinding',
     'AuditWorkpaperNarrative',
     'AuditWorkpaperSampleReview',
+    // Inflect Business P14.2 (U21): an ERP book, its fiscal periods and its
+    // accounting policy revisions are statutory accounting records, kept ten
+    // years (`ERP_STATUTORY_RETENTION_YEARS`). The periods and policies
+    // cascade only from the book, which is retained with them; people are
+    // plain ids, so nothing the purge deletes reaches them.
+    'ErpAccountingPolicy',
+    'ErpBook',
+    'ErpFiscalPeriod',
+    // P14.2b: the НАП filing register and the authorities a filing was
+    // handed off under are the record of what was filed, when and by whose
+    // mandate. An obligation cascades only from its retained book; an
+    // authority from nothing but the Tenant tombstone.
+    'ErpFilingObligation',
+    // P14.3: the issuer authority timeline and the source bindings record
+    // which issuer issued each tax document; both cascade only from the
+    // retained book.
+    'ErpIssuerRoute',
+    'ErpNapAuthority',
+    'ErpRoutedSource',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

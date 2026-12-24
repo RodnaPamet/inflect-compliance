@@ -218,6 +218,13 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // `campaigns_approve` (P09.2): approving a campaign is a person's act.
     // Nor is `fulfilment` (P10.3): issuing a delivery note is a person's act.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
+    // ERP's books (Inflect Business P14). `read` reads the master records,
+    // books and the filing register; `write` keeps the master records (an
+    // import client). Keeping the books, approving and the НАП authority
+    // register are a person's acts: `accounting_manage`,
+    // `accounting_approve` and `filings_manage` are in no group, and their
+    // usecases refuse a key whatever it holds.
+    erp_accounting: { read: ['view'], write: ['records_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant
