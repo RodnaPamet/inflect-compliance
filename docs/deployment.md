@@ -225,14 +225,16 @@ would split a page's editors.
   never routes it.
 - **What it admits**: an upgrade whose `Origin` is the app's own (`APP_URL`,
   `AUTH_URL` or `NEXTAUTH_URL`), at most 30 a minute from one address; then a
-  signed 60-second token for one page, checked against the session, the
-  workspace's modules, the membership and the page, again every 45 seconds. Its
-  limits are in `src/lib/pm/collab/limits.ts`.
+  signed 60-second token for one page or one item's presence room, checked
+  against the session, the workspace's modules, the membership and the page or
+  item, again every 45 seconds. A presence room is never read from or written to
+  the database. Its limits are in `src/lib/pm/collab/limits.ts`.
 - **What it needs**: Postgres, Redis (the module's change notices,
   `pm:notices:*`) and the same encryption key as `app`, or it refuses to start.
 - **Without it the app serves everything else.** Nothing depends on it at
   start or in a health check. A page opens read only, with its last stored
   content and a message, and turns editable by itself when the server answers.
+  "Here now" shows nobody on an item or a page.
 - **A restart loses nothing that was acknowledged.** On SIGTERM it stores every
   page with pending changes within 12 seconds; the container's
   `stop_grace_period` is 20. A crash loses at most the last 10 seconds of
@@ -241,8 +243,11 @@ would split a page's editors.
   (2026-12-22): 205 MiB of live heap before a page is open, 0.5 MiB more for an
   ordinary open page, about 50 MiB for one at the 4 MB cap. Re-measure from the
   capacity recorder after a week of use.
-- Metrics: `pm.collab.connections.open`, `pm.collab.refusals` by reason,
+- Metrics: `pm.collab.connections.open` by kind (a page, an item's presence
+  room), `pm.collab.refusals` by reason,
   `pm.collab.store.duration` and `pm.collab.store.state_bytes` by outcome.
+  A canvas adds `pm.canvas.records_refused` (records the schema does not take)
+  and `pm.canvas.store_refused` by the cap it passed.
 - Watchtower updates it with `app` and `worker`. **First deployment, in this
   order**: (1) release the image that carries `dist/collab.mjs` and let
   Watchtower pull it; (2) `CONFIRM=1 deploy/apply.sh` (or the `VM apply`
@@ -451,6 +456,61 @@ Resend receives the mail, so this switch adds a sub-processor.
 
 Closed again, the webhook answers 200 and reads nothing, so an email that arrives
 meanwhile is not taken in later. The projects keep their addresses.
+
+### Calendar sync (`PM_CALENDAR_SYNC`)
+
+Open, a member can have their own open items, and the milestones of their
+projects, in a calendar of its own in their Google or Outlook account. It uses the
+sign-in apps this deployment already has; one of the two is enough.
+
+1. **Google**, in the Cloud project of `GOOGLE_CLIENT_ID`: enable the Google
+   Calendar API, add the redirect URI
+   `https://<the app's host>/api/pm-calendar/callback` to the client, and add the
+   scope `https://www.googleapis.com/auth/calendar.app.created` to the consent
+   screen. Google may want to review the app before people outside your
+   organization can use it.
+2. **Microsoft**, in the app registration of `MICROSOFT_CLIENT_ID`: add the same
+   address as a Web redirect URI, and the delegated permissions
+   `Calendars.ReadWrite` and `offline_access`. An administrator of each workspace
+   then authorizes their organization once, in Admin, Integrations.
+3. Update the module's row in [`docs/sub-processors.md`](./sub-processors.md),
+   which says that it is not in use.
+4. Set `PM_CALENDAR_SYNC=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when neither sign-in app is complete.
+5. In the workspace: Settings, Calendar sync, "Allow members to sync their
+   calendars". Each member then connects their own calendar in their notification
+   preferences.
+
+**Before closing it**, turn it off in each workspace and wait for the events to go:
+that is what takes them out of members' calendars. Once the switch is closed no job
+runs, and the events stay where they are.
+
+### Files (`PM_FILES`)
+
+Open, files can be attached in the module. A file is stored only after its type is
+read from its bytes and the malware scanner has passed it.
+
+1. **The store and the scanner** are the ones evidence uses: `STORAGE_PROVIDER`
+   (with `S3_BUCKET` when it is not `local`) and `CLAMAV_HOST` must be set.
+2. **The staging directory**, where an upload waits for its check, is
+   `PM_FILE_UPLOAD_STAGING_PATH`. The Compose file sets it, on the volume `app` and
+   `worker` share, so apply that file first (`VM apply`, action `preflight`, then
+   `apply`). On another deployment, give every service of this image that reads the
+   environment file the same path.
+3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
+   with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
+   disk is short; never set the first above 100 MB, the most the scanner reads.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
+   production VM nothing copies that volume off its disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
+   before people rely on them.
+4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
+   production process refuses to start with it when one of the three is missing, and
+   says which.
+5. In the workspace: Settings, Files shows the limits and the room used. Attach a
+   file to an item and see that it can be opened after its check.
+
+Closed again, every file is "not found" and none is deleted.
 
 ---
 
@@ -1132,14 +1192,27 @@ image's superuser; if the VM's `.env.prod` names another role, run
 that carries the migration, and its own statement is then a no-op. Check
 which role the URL names before that apply; the repository cannot see it.
 
+**The Bulgarian dictionary.** The image also carries the bgOffice Hunspell
+files the PM module's search configuration `pm.pm_bg_en` is made of (Islestone
+module A11, owner decision 841). The migration
+`20270116100000_pm_search_configuration` refuses a server without them, with a
+message naming the two actions above, and a refused migration keeps `app` from
+starting. So the VM's Postgres must run an image with the dictionary BEFORE the
+release that carries it: run `postgres-refresh-preflight`, then
+`postgres-refresh`, then merge. Afterwards the startup checks of `app` and
+`worker` and the `search` check of `/api/readyz` ask for it only while a
+workspace holds the PM module.
+
 **Rolling back.** Point the line tag at the previous build
 (`docker buildx imagetools create -t ghcr.io/rodnapamet/postgres-pgvector:16-alpine
 ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and run
 `postgres-refresh`, which then sees a registry digest that differs from the
 running one, or revert the reference to `postgres:16-alpine` and apply (a
-changed `image:` line is one `apply` does act on). Either keeps the volume. Once a migration has run `CREATE EXTENSION vector`, the official image
-can still start on the volume, but any query touching a `vector` column fails
-until an image with the extension returns.
+changed `image:` line is one `apply` does act on). Either keeps the volume.
+Once a migration has run `CREATE EXTENSION vector`, the official image can
+still start on the volume, but any query touching a `vector` column fails until
+an image with the extension returns. The same holds for the dictionary: without
+it no PM description or comment can be written or searched.
 
 ### `deploy/.env.prod.example` describes a different deployment
 
@@ -1356,9 +1429,12 @@ and `infra/helm/` and `infra/terraform/` do not exist.
    only on a passing scan pushes it to GHCR as `:latest` and `:sha-<short>`.
    A running publish is never cancelled by the next push (#4280). A push that
    lands while one is building waits, and only the newest waiting push is built.
-3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the `app` and
-   `worker` containers onto a new image. It updates only those two. A change to
-   the stack's structure goes through `deploy/apply.sh`.
+3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the containers
+   that carry its label in `deploy/docker-compose.prod.yml` onto a new image: the
+   four that run this repository's image, `app`, `worker`, `a2a-grpc` and `collab`.
+   It updates no other. It replaces them one after another, so for a short while
+   some run the new image and some the old one. A change to the stack's structure
+   goes through `deploy/apply.sh`.
 4. The `app` container runs `prisma migrate deploy` when it starts
    (`scripts/entrypoint.sh`), so a merged migration applies when the new image
    first starts.
@@ -1369,11 +1445,14 @@ No approval sits between steps 1 and 3. See
 ### Rolling back
 
 - **The image.** Every published image keeps its `:sha-<short>` tag in GHCR. To
-  run a previous image, pin `app` and `worker` to that tag in
-  `deploy/docker-compose.prod.yml` and apply it with `deploy/apply.sh`, as for
-  any structural change. A pinned tag never moves, so Watchtower finds nothing
-  newer for those two services until the pin is removed. Merging a revert also
-  works, but builds a new image.
+  run a previous image, pin `app`, `worker`, `a2a-grpc` and `collab` to that tag
+  in `deploy/docker-compose.prod.yml`, all four to the same one, and apply it with
+  `deploy/apply.sh`, as for any structural change. One left on `:latest` keeps
+  running the release you are leaving. A pinned tag never moves, so Watchtower
+  finds nothing newer for those four services until the pins are removed. An image
+  from before a service existed does not carry its program: when going back that
+  far, take the service and its Caddy route out instead of pinning it. Merging a
+  revert also works, but builds a new image.
 - **The schema does not roll back.** Running an image older than a migration
   runs old code against the new schema, so write migrations
   **expand-and-contract**:
@@ -1391,8 +1470,8 @@ No approval sits between steps 1 and 3. See
   database and the uploads is built and off. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
-- **Scaling** is vertical: one VM, one `app` container and one `worker`
-  container, with no autoscaling. More capacity means a larger machine type.
+- **Scaling** is vertical: one VM and one container of each service (`collab` must
+  never be two), with no autoscaling. More capacity means a larger machine type.
 
 ### Read-only checks without a key
 

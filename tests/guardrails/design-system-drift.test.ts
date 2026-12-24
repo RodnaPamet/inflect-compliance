@@ -93,6 +93,10 @@ const MIGRATED_PAGES = [
     'pm/time/totals/page.tsx',
     'pm/time/totals/loading.tsx',
     'admin/pm/time-tracking/page.tsx',
+    // A31c: the storage used, the limits and the switch.
+    'admin/pm/files/page.tsx',
+    // A18c: calendar sync's switch.
+    'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
     // (components in src/components/pm/inbox/).
     'pm/inbox/page.tsx',
@@ -120,6 +124,9 @@ const MIGRATED_PAGES = [
     'pm/roadmap/initiatives/loading.tsx',
     'pm/roadmap/initiatives/[initiativeId]/page.tsx',
     'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
+    // A11c: search (the results are src/components/pm/search/PmSearchView.tsx).
+    'pm/search/page.tsx',
+    'pm/search/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',

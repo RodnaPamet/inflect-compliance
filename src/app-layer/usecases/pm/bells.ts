@@ -1,11 +1,11 @@
 /**
  * Who hears about a change in the PM module (Islestone module A12b to A12e;
- * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts` and
- * `intake-jobs.ts`, same licensor).
+ * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts`,
+ * `intake-jobs.ts` and `attachment-effects.ts`, same licensor).
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -38,6 +38,7 @@ import { mailPageMentioned, mailPmNotices, mailTimesheetReturned, type PmMailNot
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
@@ -51,7 +52,7 @@ import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
-import { SOMEBODY, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
@@ -62,7 +63,7 @@ import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 // ─── Work items ───────────────────────────────────────────────────────────
 
 /** What kind of change a watcher hears about (Islestone's `WatcherActivityKind`). */
-export type WatcherActivity = 'commented' | 'state_changed' | 'assigned' | 'updated' | 'answered' | 'reviewed';
+export type WatcherActivity = 'commented' | 'attached' | 'state_changed' | 'assigned' | 'updated' | 'answered' | 'reviewed';
 
 /** What a review tells one person: its sentence, whom it reaches, and the row it is about (`about`), rung once each. */
 interface ReviewEvent {
@@ -173,7 +174,8 @@ function gatherReview(db: PrismaTx, ctx: RequestContext, event: Omit<ReviewEvent
 /**
  * Something happened to the item its watchers want to hear: a phrase of
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
- * text. `eventId` names an event of its own (a comment); every other change
+ * text. `eventId` names an event of its own (a comment, or one person's files of
+ * one hour); every other change
  * is told apart by the item's version. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
  * people the same write mentions, who hear that instead; a person the same
@@ -604,6 +606,81 @@ export function ringTimeOffChanged(db: PrismaTx, ctx: RequestContext, userId: st
                     dedupeKey: bellKeys.timeOffChanged(ctx.tenantId, userId, change, ctx.requestId),
                 },
             ]);
+        }).then(() => undefined),
+    );
+}
+
+// ─── Calendar sync ────────────────────────────────────────────────────────
+
+/** Why a day a member moved in their calendar was not applied (A18b), each its own sentence. */
+const CALENDAR_REFUSALS = {
+    STALE: 'PM_CALENDAR_CHANGE_STALE',
+    NO_EDIT: 'PM_CALENDAR_CHANGE_NO_EDIT',
+    FIELD_HIDDEN: 'PM_CALENDAR_CHANGE_FIELD_HIDDEN',
+    ITEM_CLOSED: 'PM_CALENDAR_CHANGE_ITEM_CLOSED',
+    START_AFTER_DUE: 'PM_CALENDAR_CHANGE_START_AFTER_DUE',
+    PROJECT_ARCHIVED: 'PM_CALENDAR_CHANGE_PROJECT_ARCHIVED',
+    MILESTONE: 'PM_CALENDAR_CHANGE_MILESTONE',
+} as const satisfies Record<string, PmBellKind>;
+export type CalendarChangeRefusal = keyof typeof CALENDAR_REFUSALS;
+
+/**
+ * A day the member moved in their own calendar was not applied, and the push
+ * puts Islestone's date back (A18b; Islestone's decisions 227 and 230): the
+ * member alone, in the app alone, with the item's key or the milestone's name and
+ * why. Written with the mark that has the day pushed again. Once per event and
+ * day, not per run: a calendar is read every quarter of an hour.
+ */
+export async function ringCalendarChangeNotApplied(
+    db: PrismaTx,
+    ctx: RequestContext,
+    userId: string,
+    change: { reason: CalendarChangeRefusal; label: string; path: string; clientEventId: string; movedTo: string },
+): Promise<void> {
+    await writePmBells(db, ctx.tenantId, [
+        {
+            kind: CALENDAR_REFUSALS[change.reason],
+            userId,
+            params: { label: change.label },
+            linkUrl: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), change.path),
+            dedupeKey: bellKeys.calendarChange(ctx.tenantId, change.clientEventId, userId, change.movedTo),
+        },
+    ]);
+}
+
+// ─── Files ────────────────────────────────────────────────────────────────
+
+/**
+ * An item's own file is available (A31b): its watchers hear "new attachment",
+ * never the name, once per uploader, item and hour, so a batch rings once;
+ * never the uploader. A comment's file rings nothing of its own: the comment's
+ * bell told them.
+ */
+export function ringAttached(db: PrismaTx, ctx: RequestContext, workItemId: string, uploaderId: string, now: Date): void {
+    ringWatchers(db, ctx, workItemId, 'attached', watchPhrase('attached'), { eventId: `${uploaderId}:${now.toISOString().slice(0, 13)}`, skip: [uploaderId] });
+}
+
+/** How many Owners hear of a file whose uploader left. */
+const OWNERS_TOLD = 50;
+
+/**
+ * The malware check holds a file (A31b; Islestone's decisions 462 and 463): in
+ * the bell alone, to whoever uploaded it, or to the module's Owners once that
+ * person left. Never the file's name. A file whose item is gone rings nobody:
+ * nobody can open it to see why.
+ */
+export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTINED' | 'UNCHECKED', file: { id: string; uploadedByUserId: string }): void {
+    const type = `PM_FILE_${check}` as const;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const workItemId = await FileRepository.itemOfFile(after, ctx, file.id);
+            const [item] = workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [workItemId]) : [];
+            if (!item) return;
+            const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
+            const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
+            const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
+            const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
         }).then(() => undefined),
     );
 }

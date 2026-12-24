@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { badRequest } from '@/lib/errors/types';
+import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
@@ -236,7 +237,8 @@ export const RescheduleWorkItemsSchema = z
 
 // ── A2c: comments, watchers and links ──
 
-export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
+/** `uploadIds` (A31b): the files the author sent while writing, taken by the comment all or none. */
+export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000), uploadIds: z.array(Id).max(COMMENT_UPLOADS_MAX).optional() }).strict();
 export const EditCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
 
 /** `PAGE`: `location` is a page's id (A26a). */

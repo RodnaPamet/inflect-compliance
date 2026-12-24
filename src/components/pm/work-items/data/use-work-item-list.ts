@@ -2,11 +2,11 @@
 
 /**
  * THE PM work-item list query (Islestone module A3; Islestone's
- * `use-work-item-list.ts`, same licensor; the live placement arrives with
- * A28). The list layout, each board column and the sub-items table all read
- * through it: cursor pages of `GET /pm/work-items` in the one SWR cache,
- * registered with `work-item-cache.ts` so a mutation in any view reaches every
- * loaded list.
+ * `use-work-item-list.ts`, same licensor). The list layout, each board column
+ * and the sub-items table all read through it: cursor pages of
+ * `GET /pm/work-items` in the one SWR cache,
+ * registered with `work-item-cache.ts` so a mutation in any view, or a change
+ * notice of somebody else's (A28b), reaches every loaded list.
  *
  * `keepPreviousData` is off: a failed fetch for new filters shows the error,
  * never the previous filters' rows.
@@ -21,11 +21,13 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import useSWRInfinite, { unstable_serialize } from 'swr/infinite';
 
+import { useLiveResync } from '@/components/pm/live/live-updates';
 import { apiGet, type ApiClientError } from '@/lib/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { listQueryString, normaliseFilters, type WorkItemListFilters } from './list-filters';
+import { useLiveWorkItems } from './use-live-work-items';
 import { registerWorkItemList } from './work-item-cache';
 
 export interface UseWorkItemListOptions {
@@ -45,6 +47,8 @@ export interface WorkItemListResult {
     hasMore: boolean;
     loadMore: () => void;
     revalidate: () => void;
+    /** With `q` (A11c): only the most recent description and comment matches were searched. */
+    contentMatchesBounded: boolean;
 }
 
 export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkItemListOptions = {}): WorkItemListResult {
@@ -98,12 +102,19 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
         return registerWorkItemList({
             filters: normalised,
             path,
+            pages: () => (infiniteKey ? (cache.get(infiniteKey)?.data as WorkItemPage[] | undefined) : undefined),
             update: (fn) => apply(fn),
             revalidate: () => {
                 void mutateRef.current();
             },
         });
-    }, [enabled, normalised, apply, path]);
+    }, [enabled, normalised, apply, path, infiniteKey, cache]);
+    // Live (A28b): a changed item's row is placed on its notice; after a gap the
+    // pages are read again (the provider's own catch-up does not reach them).
+    useLiveWorkItems(enabled);
+    useLiveResync(() => {
+        if (enabled) void mutateRef.current();
+    });
 
     // The first answer is in: apply what was held for it.
     useEffect(() => {
@@ -139,5 +150,6 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
         revalidate: () => {
             void mutate();
         },
+        contentMatchesBounded: data?.[0]?.contentMatchesBounded === true,
     };
 }

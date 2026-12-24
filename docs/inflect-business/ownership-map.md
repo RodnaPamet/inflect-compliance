@@ -113,12 +113,14 @@ owner of its schema file unless `modelOverrides` names it.
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
    workspace language and shows what the booking link route answers. PM has
-   three roots outside its own in the same way: a public intake form's submit
+   four roots outside its own in the same way: a public intake form's submit
    and its requester's address confirmation (`flat:pm-intake`, Islestone module
    A9b), where the form or the emailed token names the workspace, the pages
    they are sent from (`public:pm-forms`, A9b2), and the inbound email
    provider's signed webhook (`flat:pm-email`, A9c), where the recipient's
-   address names the workspace. No
+   address names the workspace, and where Google and Microsoft return after a
+   member connects their calendar (`flat:pm-calendar`, A18a), where a sealed
+   cookie names the workspace and the session the member. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
@@ -278,7 +280,9 @@ the form's (`public:pm-forms/[publicId]`) and the confirmation's
 anything, and read `REFUSE`. A9c added the inbound email
 webhook (`flat:pm-email/resend`, POST): its usecase asks the module gate of the
 recipient address's workspace, and what it refuses is stored nowhere, though
-the provider is answered the same 200.
+the provider is answered the same 200. A18a added the calendar connection's
+return (`flat:pm-calendar/callback`, GET): a signed-in route whose usecase asks
+the module gate of the workspace the sealed state names.
 
 ### Changing a row
 

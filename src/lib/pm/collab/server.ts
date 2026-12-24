@@ -1,6 +1,6 @@
 /**
- * The PM module's collaboration server (Islestone module A25, A26a, A27a;
- * Islestone's `src/collab/server.ts`, sub-phases 4.1b, 4.1c and 4.1e, same
+ * The PM module's collaboration server (Islestone module A25, A26a, A27a, A28c;
+ * Islestone's `src/collab/server.ts`, sub-phases 4.1b, 4.1c, 4.1e and 4.3c, same
  * licensor; its ADR 0005 §6 and ADR 0015 §6 and §9, owner decisions 354, 357 to 363 and
  * 438).
  *
@@ -44,7 +44,24 @@
  * (its caller answers 503) and keeps a restore's request for the next store,
  * because the restored content is already in the live document.
  *
- * An item's presence room comes with A28, canvases with A29.
+ * Presence (A28c; Islestone's sub-phase 4.3c, its ADR 0005 §5, decisions 433 to
+ * 436): an item's room is a document named `<tenantId>/item/<workItemId>`,
+ * authenticated with a presence token and `authorizeItemPresence`, always
+ * read-only. It is never loaded and never stored; content sent to it closes its
+ * connection (`presence-only`); and each state keeps the user the server sets
+ * and the client's `doing` and `idle`, nothing else. A page's "Here now" reads
+ * the page's own awareness.
+ *
+ * Canvases (A29a; its sub-phase 4.2b, decisions 387 to 390): a page of kind
+ * `CANVAS` keeps the same document name, token, caps and caret colours. Its
+ * document is stored through the canvas schema (`storeCanvasContent`), which
+ * leaves out and counts what it refuses; past the canvas's own caps nothing is
+ * stored, its editors are told which (`canvas-full`) and closed, and the
+ * document takes no more. Its awareness holds who, idle, a pointer and the
+ * selected shapes, nothing else. A canvas stored under an older schema is carried
+ * to this one when it is loaded, before any client syncs it (A30a,
+ * `upgradeCanvasDoc`). It names nobody, and keeps versions as a text page does
+ * (A30b, its decision 395).
  *
  * Logs carry page ids, sizes and reasons; never an update, a projection, a
  * name or a token.
@@ -54,18 +71,35 @@ import type { IncomingMessage } from 'node:http';
 import { Server, type Hocuspocus } from '@hocuspocus/server';
 import * as Y from 'yjs';
 
+import type { PageKind } from '@prisma/client';
+
 import type { PageVersionRequest } from '@/app-layer/domain/pm/page-version';
+import { storeCanvasContent, type CanvasStoreOutcome } from '@/app-layer/usecases/pm/canvas-content-store';
 import { authorizeCollaboration, loadPageContentState } from '@/app-layer/usecases/pm/page-collaboration';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
+import { authorizeItemPresence } from '@/app-layer/usecases/pm/work-item-presence';
 import { logger } from '@/lib/observability/logger';
+import { canvasPresenceState } from '@/lib/pm/canvas/presence';
+import { canvasDropTotal } from '@/lib/pm/canvas/projection';
+import { upgradeCanvasDoc } from '@/lib/pm/canvas/schema-upgrade';
 import { pageOpTouchesAccess, type ChangeNotice } from '@/lib/pm/live/notice-schema';
 import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 import { statePageRevision } from '@/lib/pm/pages/schema-revision';
 
 import { ClientClaims, mentionDelta, mentionNodesOf } from './attribution';
 import { AuditWindow, COLLAB_LIMITS, ConnectionRate, ConnectionRegistry, WindowCounter } from './limits';
-import { recordCollabRefusal, recordCollabStore, startCollabConnectionsReporting } from './metrics';
-import { COLLAB_TOKEN_TTL_MS, parsePageDocumentName, verifyCollabToken, type CollabAccess, type CollabTokenClaims } from './token';
+import { recordCanvasRecordsRefused, recordCanvasStoreRefused, recordCollabRefusal, recordCollabStore, startCollabConnectionsReporting } from './metrics';
+import { itemPresenceState } from './presence';
+import {
+    COLLAB_TOKEN_TTL_MS,
+    parseItemDocumentName,
+    parsePageDocumentName,
+    verifyCollabToken,
+    verifyPresenceToken,
+    type CollabAccess,
+    type CollabTokenClaims,
+    type PresenceTokenClaims,
+} from './token';
 
 /** Close events the editor reads (`src/components/pm/pages/editor/use-page-collaboration.ts`). */
 export const CLOSE = {
@@ -79,6 +113,8 @@ export const CLOSE = {
     tooLarge: { code: 4413, reason: 'page-too-large' },
     /** The server could not ask or load just now (its database): not a refusal, the client asks again. */
     tryAgain: { code: 4503, reason: 'try-again' },
+    /** Content sent to an item's presence room, which carries presence only (A28c). */
+    presenceOnly: { code: 4400, reason: 'presence-only' },
 } as const;
 
 /** What a page connection carries (Hocuspocus's context). */
@@ -99,6 +135,24 @@ export interface PageConnectionContext {
     };
 }
 
+/** What a connection to an item's presence room carries (A28c). */
+export interface ItemConnectionContext {
+    kind: 'item';
+    tenantId: string;
+    workItemId: string;
+    userId: string;
+    socketId: string;
+    state: {
+        claims: PresenceTokenClaims;
+        expiresAt: number;
+        displayName: string;
+        /** The item's project, as the last authorisation read it (its deletion re-checks the room). */
+        projectId: string;
+        rate: ConnectionRate;
+        awarenessClientId: number | null;
+    };
+}
+
 /** What the server-side write path's direct connection carries. */
 export interface DirectConnectionContext {
     kind: 'direct';
@@ -107,7 +161,8 @@ export interface DirectConnectionContext {
     userId: string;
 }
 
-type Context = PageConnectionContext | DirectConnectionContext;
+type PersonContext = PageConnectionContext | ItemConnectionContext;
+type Context = PersonContext | DirectConnectionContext;
 
 export interface CollabServerOptions {
     /** The app's origins; an upgrade with any other `Origin` is refused. */
@@ -132,6 +187,8 @@ export interface VersionOutcome {
 }
 
 interface DocState {
+    /** Set when the document is loaded: whose schema it is stored through. */
+    kind: PageKind;
     contributors: Set<string>;
     lastVector: Uint8Array | null;
     overCap: boolean;
@@ -141,6 +198,14 @@ interface DocState {
     seenMentions: Set<string>;
     /** Versions asked for and not yet stored (A27a). */
     pending: Array<{ request: PageVersionRequest; resolve: (outcome: VersionOutcome) => void }>;
+}
+
+/** Tell whoever asked for a version what the store that ran made of it. */
+function answerPending(pending: DocState['pending'], outcome: Pick<CanvasStoreOutcome, 'stored' | 'versions'>): void {
+    pending.forEach((p, i) => {
+        const version = outcome.versions.find((v) => v.request === i);
+        p.resolve({ stored: outcome.stored, version: version ? { id: version.id, number: version.number } : null });
+    });
 }
 
 function connectionKey(socketId: string, documentName: string): string {
@@ -173,17 +238,36 @@ function denyToken(metric: string, reason: string): Error & { reason: string } {
 }
 
 /** Run a read the connection waits for. Its failure (the database) is no answer about the person, so it is never told as one. */
-async function asked<T>(metric: string, pageId: string, read: () => Promise<T>): Promise<T> {
+async function asked<T>(metric: string, id: { pageId: string } | { workItemId: string }, read: () => Promise<T>): Promise<T> {
     try {
         return await read();
     } catch (err) {
-        logger.warn('pm collab: a read failed; the client is asked to try again', { component: 'pm-collab', pageId, read: metric, error: err instanceof Error ? err.name : 'unknown' });
+        logger.warn('pm collab: a read failed; the client is asked to try again', { component: 'pm-collab', ...id, read: metric, error: err instanceof Error ? err.name : 'unknown' });
         throw deny(metric, CLOSE.tryAgain);
     }
 }
 
 function isPage(context: unknown): context is PageConnectionContext {
     return !!context && typeof context === 'object' && (context as { kind?: unknown }).kind === 'page';
+}
+
+function isItem(context: unknown): context is ItemConnectionContext {
+    return !!context && typeof context === 'object' && (context as { kind?: unknown }).kind === 'item';
+}
+
+/** A person's connection: a page's or an item's presence room (never the direct connection). */
+function isPerson(context: unknown): context is PersonContext {
+    return isPage(context) || isItem(context);
+}
+
+/** Does an update carry content: any struct or any deletion? An unreadable one does. */
+function carriesContent(update: Uint8Array): boolean {
+    try {
+        const { structs, ds } = Y.decodeUpdate(update);
+        return structs.length > 0 || ds.clients.size > 0;
+    } catch {
+        return true;
+    }
 }
 
 function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
@@ -221,6 +305,8 @@ export interface CollabServer {
     requestVersion(documentName: string, request: PageVersionRequest): Promise<VersionOutcome>;
     /** Who changed the open document since its last store (A27a). */
     editorsOf(documentName: string): string[];
+    /** Is an open document past a cap, so that it takes no further change (A29a)? */
+    isOverCap(documentName: string): boolean;
     /** Stop: no new upgrades, store what is pending, close every connection. */
     stop(): Promise<void>;
 }
@@ -234,16 +320,27 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
     const docState = (name: string): DocState => {
         let s = docs.get(name);
         if (!s) {
-            s = { contributors: new Set(), lastVector: null, overCap: false, claims: new ClientClaims(), seenMentions: new Set(), pending: [] };
+            s = { kind: 'TEXT', contributors: new Set(), lastVector: null, overCap: false, claims: new ClientClaims(), seenMentions: new Set(), pending: [] };
             docs.set(name, s);
         }
         return s;
     };
     let sweepTimer: NodeJS.Timeout | null = null;
-    startCollabConnectionsReporting(() => registry.size);
+    startCollabConnectionsReporting(() => ({ page: registry.count('page'), item: registry.count('item') }));
 
     async function reauthorize(connection: { context: unknown; readOnly: boolean; close: (e?: { code: number; reason: string }) => void; sendStateless: (p: string) => void }): Promise<void> {
         const context = connection.context;
+        if (isItem(context)) {
+            const result = await authorizeItemPresence(context.state.claims);
+            if (!result.ok) {
+                recordCollabRefusal(`item_revoked_${result.reason.toLowerCase()}`);
+                connection.close(CLOSE.forbidden);
+                return;
+            }
+            context.state.displayName = result.displayName;
+            context.state.projectId = result.projectId;
+            return;
+        }
         if (!isPage(context)) return;
         const result = await authorizeCollaboration(context.state.claims);
         if (!result.ok) {
@@ -259,6 +356,115 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         context.state.access = access;
         connection.readOnly = access === 'read';
         if (changed) connection.sendStateless(JSON.stringify({ type: 'access', access }));
+    }
+
+    /** An item's presence room: its token, its name, the caps, then the item's authorisation. */
+    async function authenticateItem(
+        token: string,
+        room: { tenantId: string; workItemId: string },
+        socketId: string,
+        connectionConfig: { readOnly: boolean },
+    ): Promise<ItemConnectionContext> {
+        const checked = verifyPresenceToken(token, now());
+        if (!checked.ok) throw denyToken('item_token', checked.reason);
+        const claims = checked.claims;
+        // A name alone grants nothing: the token must name it.
+        if (room.tenantId !== claims.tenantId || room.workItemId !== claims.workItemId) throw deny('item_token_document');
+        const capped = registry.refusal(claims.tenantId, claims.userId);
+        if (capped) throw deny(capped.toLowerCase());
+        const result = await asked('item_auth_failed', { workItemId: claims.workItemId }, () => authorizeItemPresence(claims));
+        if (!result.ok) throw deny(`item_auth_${result.reason.toLowerCase()}`);
+        // A room takes no content from anyone.
+        connectionConfig.readOnly = true;
+        return {
+            kind: 'item',
+            tenantId: claims.tenantId,
+            workItemId: claims.workItemId,
+            userId: claims.userId,
+            socketId,
+            state: {
+                claims,
+                expiresAt: claims.issuedAt + COLLAB_TOKEN_TTL_MS,
+                displayName: result.displayName,
+                projectId: result.projectId,
+                rate: new ConnectionRate(now()),
+                awarenessClientId: null,
+            },
+        };
+    }
+
+    async function refreshItem(token: string, context: ItemConnectionContext): Promise<void> {
+        const checked = verifyPresenceToken(token, now());
+        if (!checked.ok) throw denyToken('item_refresh', checked.reason);
+        const claims = checked.claims;
+        if (claims.tenantId !== context.tenantId || claims.workItemId !== context.workItemId || claims.userId !== context.userId) {
+            throw deny('item_refresh_identity');
+        }
+        const result = await asked('item_refresh_failed', { workItemId: claims.workItemId }, () => authorizeItemPresence(claims));
+        if (!result.ok) throw deny(`item_refresh_${result.reason.toLowerCase()}`);
+        context.state.claims = claims;
+        context.state.expiresAt = claims.issuedAt + COLLAB_TOKEN_TTL_MS;
+        context.state.displayName = result.displayName;
+        context.state.projectId = result.projectId;
+    }
+
+    /** The store hook's canvas branch (A29a): the state is within the page's cap; the canvas's own caps are the store path's. */
+    async function storeCanvas(input: {
+        tenantId: string;
+        pageId: string;
+        document: { getConnections: () => Array<{ sendStateless: (p: string) => void; close: (e?: { code: number; reason: string }) => void }> };
+        s: DocState;
+        state: Uint8Array;
+        vector: Uint8Array;
+        contributors: readonly string[];
+        /** The versions asked for since the last store, and what answers them when this one fails. */
+        pending: DocState['pending'];
+        failPending: () => void;
+        contentChanged: boolean;
+        started: number;
+    }): Promise<void> {
+        const { pageId, s, state, contributors, pending } = input;
+        const due = auditWindow.takeDue(pageId, [...contributors], now());
+        const stored = (outcome: 'stored' | 'refused' | 'failed') => recordCollabStore({ outcome, durationMs: now() - input.started, stateBytes: state.byteLength });
+        try {
+            const outcome = await storeCanvasContent({
+                tenantId: input.tenantId,
+                pageId,
+                state,
+                auditFor: due,
+                contributors,
+                versionRequests: pending.map((p) => p.request),
+                contentChanged: input.contentChanged,
+            });
+            if (outcome.over) {
+                input.failPending();
+                auditWindow.release(pageId, due);
+                s.overCap = true;
+                recordCollabRefusal(`canvas_${outcome.over.cap}`);
+                recordCanvasStoreRefused(outcome.over.cap);
+                stored('refused');
+                logger.warn('pm collab: a canvas is past a cap; not stored', { component: 'pm-collab', pageId, ...outcome.over });
+                for (const connection of input.document.getConnections()) {
+                    connection.sendStateless(JSON.stringify({ type: 'canvas-full', ...outcome.over }));
+                    connection.close(CLOSE.tooLarge);
+                }
+                return;
+            }
+            answerPending(pending, outcome);
+            s.lastVector = input.vector;
+            for (const c of contributors) s.contributors.delete(c);
+            stored(outcome.stored ? 'stored' : 'refused');
+            if (canvasDropTotal(outcome.drops) > 0) {
+                for (const [reason, count] of Object.entries(outcome.drops)) recordCanvasRecordsRefused(reason, count);
+                logger.info('pm collab: stored a canvas without the records the schema refused', { component: 'pm-collab', pageId, ...outcome.drops });
+            }
+        } catch (err) {
+            input.failPending();
+            auditWindow.release(pageId, due);
+            stored('failed');
+            logger.error('pm collab: a canvas store failed', { component: 'pm-collab', pageId, error: err instanceof Error ? err.message : String(err) });
+            throw err;
+        }
     }
 
     const server = new Server<Context>({
@@ -285,6 +491,8 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         },
 
         async onAuthenticate({ token, documentName, connectionConfig, socketId }) {
+            const room = parseItemDocumentName(documentName);
+            if (room) return authenticateItem(token, room, socketId, connectionConfig);
             const checked = verifyCollabToken(token, now());
             if (!checked.ok) throw denyToken('token', checked.reason);
             const claims = checked.claims;
@@ -293,7 +501,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             if (!named || named.tenantId !== claims.tenantId || named.pageId !== claims.pageId) throw deny('token_document');
             const capped = registry.refusal(claims.tenantId, claims.userId);
             if (capped) throw deny(capped.toLowerCase());
-            const result = await asked('auth_failed', claims.pageId, () => authorizeCollaboration(claims));
+            const result = await asked('auth_failed', { pageId: claims.pageId }, () => authorizeCollaboration(claims));
             if (!result.ok) throw deny(`auth_${result.reason.toLowerCase()}`);
             connectionConfig.readOnly = result.access === 'read';
             const context: PageConnectionContext = {
@@ -315,7 +523,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         },
 
         async connected({ context, documentName, socketId }) {
-            if (isPage(context)) registry.add(connectionKey(socketId, documentName), context.tenantId, context.userId);
+            if (isPerson(context)) registry.add(connectionKey(socketId, documentName), context.tenantId, context.userId, context.kind);
         },
 
         async onDisconnect({ documentName, socketId }) {
@@ -324,6 +532,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
 
         async onTokenSync({ token, connection }) {
             const context = connection.context;
+            if (isItem(context)) return refreshItem(token, context);
             if (!isPage(context)) return;
             const checked = verifyCollabToken(token, now());
             if (!checked.ok) throw denyToken('refresh', checked.reason);
@@ -331,7 +540,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             if (claims.tenantId !== context.tenantId || claims.pageId !== context.pageId || claims.userId !== context.userId) {
                 throw deny('refresh_identity');
             }
-            const result = await asked('refresh_failed', claims.pageId, () => authorizeCollaboration(claims));
+            const result = await asked('refresh_failed', { pageId: claims.pageId }, () => authorizeCollaboration(claims));
             if (!result.ok) throw deny(`refresh_${result.reason.toLowerCase()}`);
             context.state.claims = claims;
             context.state.expiresAt = claims.issuedAt + COLLAB_TOKEN_TTL_MS;
@@ -340,29 +549,33 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         },
 
         async onLoadDocument({ document, documentName }) {
+            // A presence room is never loaded from the database: it starts, and stays, empty.
+            if (parseItemDocumentName(documentName)) return document;
             const named = parsePageDocumentName(documentName);
             if (!named) throw deny('document_name');
-            const { state, stateBytes } = await asked('load_failed', named.pageId, () => loadPageContentState(named.tenantId, named.pageId));
+            const { state, stateBytes, kind } = await asked('load_failed', { pageId: named.pageId }, () => loadPageContentState(named.tenantId, named.pageId));
             if (stateBytes > COLLAB_LIMITS.stateBytes || (state && state.byteLength > COLLAB_LIMITS.stateBytes)) {
                 logger.warn('pm collab: a stored page state is past the cap; not loaded', { component: 'pm-collab', pageId: named.pageId, stateBytes });
                 throw deny('state_too_large');
             }
-            // A page says which schema it is at before any client syncs it, so an older editor never opens it for writing.
-            statePageRevision(document);
+            // A text page says which schema it is at before any client syncs it, so an older editor never opens it for writing.
+            if (kind === 'TEXT') statePageRevision(document);
             if (state) Y.applyUpdate(document, state);
+            if (kind === 'CANVAS') upgradeCanvasDoc(document);
             const s = docState(documentName);
+            s.kind = kind;
             s.lastVector = Y.encodeStateVector(document);
             // The server's own document writes for nobody (the direct connection, decision
             // 361); the mentions already stored were recorded when they were written.
             s.claims.reserve(document.clientID);
-            s.seenMentions = new Set(mentionNodesOf(document.getXmlFragment(PAGE_FRAGMENT)).map((n) => n.key));
+            if (kind === 'TEXT') s.seenMentions = new Set(mentionNodesOf(document.getXmlFragment(PAGE_FRAGMENT)).map((n) => n.key));
             return document;
         },
 
         async beforeHandleMessage({ connection, update }) {
             const context = connection.context;
             // Per document on a socket (decision 438): each document's connection holds its own rates.
-            if (!isPage(context)) return;
+            if (!isPerson(context)) return;
             const refusal = context.state.rate.message(update.byteLength, now());
             if (refusal) {
                 recordCollabRefusal(refusal.toLowerCase());
@@ -372,6 +585,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
 
         async beforeSync({ connection, type, documentName, document, payload }) {
             if (type !== 1 && type !== 2) return;
+            // A presence room carries no content: an empty sync answer passes, anything else closes the connection.
+            if (isItem(connection.context)) {
+                if (!carriesContent(payload)) return;
+                recordCollabRefusal('presence_only');
+                throw { ...CLOSE.presenceOnly };
+            }
             // A read-only connection's content is never applied, so it is not refused for the page's size and claims nothing.
             if (connection.readOnly) return;
             const s = docState(documentName);
@@ -390,8 +609,8 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             }
         },
 
-        async beforeHandleAwareness({ context, states, removedClients }) {
-            if (!isPage(context)) return;
+        async beforeHandleAwareness({ context, documentName, states, removedClients }) {
+            if (!isPerson(context)) return;
             if (!context.state.rate.awarenessUpdate(now())) {
                 // Past its rate the update is dropped, never the connection closed: an
                 // awareness flood costs a client its presence updates, not its edits
@@ -409,7 +628,11 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                 }
                 // A person cannot appear as someone else: the user is the connection's,
                 // named as the server read it (ADR 0005 §5).
-                state.user = { id: context.userId, name: context.state.displayName, color: caretColour(context.userId) };
+                const user = { id: context.userId, name: context.state.displayName, color: caretColour(context.userId) };
+                // An item's state is who, what they are doing and whether they are idle; nothing else (decision 435).
+                if (isItem(context)) states.set(clientId, itemPresenceState(state, user));
+                else if (docState(documentName).kind === 'CANVAS') states.set(clientId, canvasPresenceState(state, user));
+                else state.user = user;
             }
             for (const clientId of removedClients) {
                 if (clientId !== context.state.awarenessClientId) removedClients.delete(clientId);
@@ -422,6 +645,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         },
 
         async onStoreDocument({ document, documentName }) {
+            // A presence room is never stored: its name is not a page's.
             const named = parsePageDocumentName(documentName);
             if (!named) return;
             const s = docState(documentName);
@@ -450,6 +674,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                 return;
             }
             const contributors = [...s.contributors];
+            // A deletion alone leaves the state vector as it was, so its editor says it (Islestone reads the vector only).
+            const contentChanged = !unchanged || contributors.length > 0;
+            if (s.kind === 'CANVAS') {
+                await storeCanvas({ ...named, document, s, state, vector, contributors, pending, failPending, contentChanged, started });
+                return;
+            }
             const due = auditWindow.takeDue(named.pageId, contributors, now());
             const mentions = mentionDelta(document.getXmlFragment(PAGE_FRAGMENT), s.seenMentions, s.claims);
             try {
@@ -461,13 +691,9 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                     mentions: { named: mentions.named, added: mentions.added },
                     contributors,
                     versionRequests: pending.map((p) => p.request),
-                    // A deletion alone leaves the state vector as it was, so its editor says it (Islestone reads the vector only).
-                    contentChanged: !unchanged || contributors.length > 0,
+                    contentChanged,
                 });
-                pending.forEach((p, i) => {
-                    const version = outcome.versions.find((v) => v.request === i);
-                    p.resolve({ stored: outcome.stored, version: version ? { id: version.id, number: version.number } : null });
-                });
+                answerPending(pending, outcome);
                 // A content that did not project records nobody: its new mentions are asked again by the next store.
                 if (outcome.projected) s.seenMentions = mentions.seen;
                 s.lastVector = vector;
@@ -499,18 +725,21 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
     const hocuspocus = server.hocuspocus;
 
     /** Can this notice take the connection's access away? Every other kind is the live views'. */
-    function noticeTouches(notice: ChangeNotice, context: PageConnectionContext): boolean {
+    function noticeTouches(notice: ChangeNotice, context: PersonContext): boolean {
         if (notice.kind === 'access') return context.userId === notice.userId;
-        return notice.kind === 'page' && pageOpTouchesAccess(notice.op) && context.pageId === notice.pageId;
+        if (isPage(context)) return notice.kind === 'page' && pageOpTouchesAccess(notice.op) && context.pageId === notice.pageId;
+        // An item's room: its item deleted, or its project.
+        if (notice.kind === 'workItem') return notice.op === 'delete' && context.workItemId === notice.id;
+        return notice.kind === 'project' && notice.op === 'delete' && context.state.projectId === notice.id;
     }
 
     async function handleNotice(tenantId: string, notice: ChangeNotice): Promise<void> {
         const pending: Promise<void>[] = [];
         for (const document of hocuspocus.documents.values()) {
-            if (parsePageDocumentName(document.name)?.tenantId !== tenantId) continue;
+            if ((parsePageDocumentName(document.name) ?? parseItemDocumentName(document.name))?.tenantId !== tenantId) continue;
             for (const connection of document.getConnections()) {
                 const context = connection.context;
-                if (!isPage(context) || !noticeTouches(notice, context)) continue;
+                if (!isPerson(context) || !noticeTouches(notice, context)) continue;
                 pending.push(reauthorize(connection).catch((err) => {
                     logger.warn('pm collab: a notice re-check failed; the token refresh is the backstop', { component: 'pm-collab', error: err instanceof Error ? err.message : String(err) });
                 }));
@@ -524,7 +753,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         for (const document of hocuspocus.documents.values()) {
             for (const connection of document.getConnections()) {
                 const context = connection.context;
-                if (isPage(context) && t > context.state.expiresAt) {
+                if (isPerson(context) && t > context.state.expiresAt) {
                     recordCollabRefusal('token_lapsed');
                     connection.close(CLOSE.expired);
                 }
@@ -551,5 +780,9 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         return [...(docs.get(documentName)?.contributors ?? [])];
     }
 
-    return { server, hocuspocus, handleNotice, sweep, stop, requestVersion, editorsOf };
+    function isOverCap(documentName: string): boolean {
+        return docs.get(documentName)?.overCap ?? false;
+    }
+
+    return { server, hocuspocus, handleNotice, sweep, stop, requestVersion, editorsOf, isOverCap };
 }

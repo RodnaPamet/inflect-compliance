@@ -19936,7 +19936,20 @@
       "toggleTheme": "Toggle theme",
       "signOut": "Sign out"
     },
-    "searchFailed": "Search failed. Try again in a moment."
+    "searchFailed": "Search failed. Try again in a moment.",
+    "moduleKinds": {
+      "PM": {
+        "workItem": "Work items",
+        "project": "Projects",
+        "page": "Pages"
+      }
+    },
+    "matchedIn": {
+      "description": "In the description",
+      "comment": "In a comment",
+      "body": "In the page"
+    },
+    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -21296,6 +21309,17 @@
       "PM_TIME_OFF_SET": "Time off changed for you",
       "PM_TIME_OFF_REMOVED_MANY": "Time off changed for you",
       "PM_TIME_OFF_REMOVED": "Time off changed for you",
+      "PM_CALENDAR_CHANGE_STALE": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_NO_EDIT": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_FIELD_HIDDEN": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_ITEM_CLOSED": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_START_AFTER_DUE": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_PROJECT_ARCHIVED": "Calendar change not applied",
+      "PM_CALENDAR_CHANGE_MILESTONE": "Calendar change not applied",
+      "PM_FILE_QUARANTINED": "A file was quarantined",
+      "PM_FILE_QUARANTINED_OWNERS": "A file was quarantined",
+      "PM_FILE_UNCHECKED": "A file could not be checked",
+      "PM_FILE_UNCHECKED_OWNERS": "A file could not be checked",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22207,6 +22231,7 @@
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
+      "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -22225,6 +22250,21 @@
       "MEMBER_CAPACITY_REMOVED": "Member's capacity change removed",
       "TIME_OFF_SET": "Time off recorded",
       "TIME_OFF_REMOVED": "Time off removed",
+      "CALENDAR_SYNC_SETTINGS_SET": "Calendar sync setting changed",
+      "CALENDAR_CONNECTION_REVOKED": "Calendar connection refused by the provider",
+      "CALENDAR_REMOVED_AT_PROVIDER": "Islestone calendar deleted at the provider",
+      "CALENDAR_RESYNCED": "Calendar resync asked for",
+      "CALENDAR_RECREATED": "Deleted calendar asked for again",
+      "CALENDAR_CONNECTIONS_TORN_DOWN_ON_MEMBER_REMOVAL": "Calendars disconnected on member removal",
+      "FILE_UPLOAD_STARTED": "File upload started",
+      "FILE_UPLOAD_CANCELLED": "File upload stopped",
+      "FILE_UPLOADS_EXPIRED": "Unfinished file uploads expired",
+      "ATTACHMENT_ADDED": "Attachment added",
+      "ATTACHMENT_REMOVED": "Attachment removed",
+      "FILE_DOWNLOADED": "File downloaded",
+      "FILE_UNCHECKED": "File held: it could not be checked for malware",
+      "FILES_REMOVED": "Removed files deleted",
+      "FILE_SETTINGS_CHANGED": "File settings changed",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -22304,6 +22344,8 @@
       "PAGE_COMMENT_REOPENED": "Page comment reopened",
       "NOTIFICATIONS_PURGED": "PM notifications past retention purged",
       "PAGE_VERSIONS_COMPACTED": "Automatic page versions thinned",
+      "SEARCH_INDEX_REBUILT": "Search index rebuilt",
+      "SEARCH_INDEX_REBUILD_REQUESTED": "Search index rebuild requested",
       "PAGES_PURGED": "Deleted pages purged",
       "GOAL_CREATED": "Goal created",
       "GOAL_UPDATED": "Goal changed",
@@ -22786,6 +22828,8 @@
       "label": "Label",
       "work_item_label": "Work item label",
       "pm_comment": "Work item comment",
+      "page_search_vector": "Page search index",
+      "search_vector": "Search index",
       "work_item_watcher": "Work item watcher",
       "work_item_link": "Work item link",
       "crm_automation_rule_revision": "CRM idle-deal rule revision",
@@ -22831,6 +22875,15 @@
       "pm_notification_preference": "Project notification preferences",
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
+      "tenant_calendar_settings": "Calendar sync settings",
+      "calendar_connection": "Calendar connection",
+      "calendar_synced_event": "Synced calendar event",
+      "stored_file": "Stored file",
+      "attachment": "Attachment",
+      "file_upload": "File upload",
+      "tenant_file_usage": "File usage",
+      "tenant_file_settings": "File settings",
+      "stored_file_removal": "File waiting to be deleted",
       "audit_evidence_request_relation": "Related evidence requests",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
@@ -23654,9 +23707,21 @@
       "PM_TIME_OFF_SET": "{who} recorded time off for you on {days}.",
       "PM_TIME_OFF_REMOVED_MANY": "{who} removed your time off on {count} dates from {from} to {to}.",
       "PM_TIME_OFF_REMOVED": "{who} removed your time off on {days}.",
+      "PM_CALENDAR_CHANGE_STALE": "Your calendar change to {label} was not applied: the due date changed in Islestone.",
+      "PM_CALENDAR_CHANGE_NO_EDIT": "Your calendar change to {label} was not applied: you cannot edit this item.",
+      "PM_CALENDAR_CHANGE_FIELD_HIDDEN": "Your calendar change to {label} was not applied: this item's type does not show a due date.",
+      "PM_CALENDAR_CHANGE_ITEM_CLOSED": "Your calendar change to {label} was not applied: the item is closed.",
+      "PM_CALENDAR_CHANGE_START_AFTER_DUE": "Your calendar change to {label} was not applied: the new due date is before its start date.",
+      "PM_CALENDAR_CHANGE_PROJECT_ARCHIVED": "Your calendar change to {label} was not applied: its project is archived.",
+      "PM_CALENDAR_CHANGE_MILESTONE": "Milestones cannot be moved from your calendar: {label}.",
+      "PM_FILE_QUARANTINED": "A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.",
+      "PM_FILE_QUARANTINED_OWNERS": "A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.",
+      "PM_FILE_UNCHECKED": "A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.",
+      "PM_FILE_UNCHECKED_OWNERS": "A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
+        "attached": "new attachment",
         "answered": "answered",
         "answerCleared": "answer cleared",
         "reviewSignedOff": "review signed off",
@@ -28997,7 +29062,8 @@
         "inbox": "Inbox",
         "roadmap": "Roadmap",
         "analytics": "Analytics",
-        "workload": "Workload"
+        "workload": "Workload",
+        "search": "Search"
       },
       "home": {
         "title": "Islestone",
@@ -29055,7 +29121,8 @@
           "linkRemoved": "Link removed",
           "answerCleared": "Answer of {key} cleared",
           "watchersAdded": "Watchers added: {count}.",
-          "watchersAddedSome": "Watchers added: {count}. People on the list who cannot see this item: {skipped}."
+          "watchersAddedSome": "Watchers added: {count}. People on the list who cannot see this item: {skipped}.",
+          "fileRemoved": "Removed {name}"
         },
         "detail": {
           "unassigned": "Unassigned",
@@ -29125,7 +29192,9 @@
           "searchRecipientLists": "Search recipient lists…",
           "linkPage": "Link a page",
           "noAccessPage": "No access to this page",
-          "mentionedInPages": "Mentioned in pages"
+          "mentionedInPages": "Mentioned in pages and canvases",
+          "mentionedInTextPages": "Pages",
+          "mentionedInCanvases": "Canvases"
         },
         "filters": {
           "category": "Category",
@@ -29192,7 +29261,8 @@
           "resource": "work item",
           "resourcePlural": "work items",
           "loadingAria": "Loading work items",
-          "loadMore": "Load more"
+          "loadMore": "Load more",
+          "recentMatches": "Many descriptions and comments match this search: showing the most recent of those matches. Titles and keys are searched in full."
         },
         "new": {
           "title": "New work item",
@@ -29995,6 +30065,36 @@
             "withdrawn": "Withdrawn",
             "cardMark": "Review: {state}"
           }
+        },
+        "attachments": {
+          "heading": "Attachments",
+          "attach": "Attach files",
+          "commentFiles": "Files attached to {name}'s comment",
+          "empty": "No files attached",
+          "emptyCanAttach": "No files attached. Choose, drop or paste them here",
+          "loadFailed": "The attachments could not be loaded.",
+          "checking": "Checking for malware…",
+          "heldQuarantined": "Held: the malware check found something in this file. It cannot be opened or downloaded.",
+          "heldUnchecked": "Held: this file could not be checked for malware. It cannot be opened or downloaded.",
+          "preview": "Preview",
+          "previewNamed": "Preview {name}",
+          "previewLoading": "Loading the preview…",
+          "previewFailed": "This file cannot be previewed here.",
+          "pdfPage": "Page {page} of {total} of {name}",
+          "pdfMorePages": "The first {shown} of {total} pages are shown. Download the file to read the rest.",
+          "download": "Download",
+          "downloadNamed": "Download {name}",
+          "removeNamed": "Remove {name}",
+          "uploading": "Files being uploaded",
+          "progressNamed": "Uploading {name}",
+          "uploaded": "Uploaded, {size}",
+          "stop": "Stop",
+          "stopNamed": "Stop uploading {name}",
+          "dismiss": "Dismiss",
+          "dismissNamed": "Dismiss {name}",
+          "uploadFailed": "The upload failed. Try again.",
+          "tooLarge": "This file is larger than this deployment accepts.",
+          "paperclip": "{count, plural, one {# file attached} other {# files attached}}"
         }
       },
       "settings": {
@@ -30045,6 +30145,11 @@
             "body": "Named sets of people to notify: add one to an item's watchers, or have a project's intake ring it.",
             "open": "Manage recipient lists"
           },
+          "calendarSync": {
+            "title": "Calendar sync",
+            "body": "Whether members may sync their open items and their projects' milestones to their own Google or Outlook calendar.",
+            "open": "Manage calendar sync"
+          },
           "timeTracking": {
             "title": "Time tracking",
             "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
@@ -30054,6 +30159,11 @@
             "title": "Workload",
             "body": "The default hours a week, each member's capacity from a date, and anyone's time off.",
             "open": "Manage workload"
+          },
+          "files": {
+            "title": "Files",
+            "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
+            "open": "Manage files"
           }
         },
         "common": {
@@ -30192,8 +30302,10 @@
           "intake": "Intake",
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
+          "calendarSync": "Calendar sync",
           "timeTracking": "Time tracking",
-          "workload": "Workload"
+          "workload": "Workload",
+          "files": "Files"
         },
         "projects": {
           "title": "Projects",
@@ -30607,6 +30719,30 @@
           "empty": "No default review steps. New items of this type start with none",
           "resource": "review step",
           "resourcePlural": "review steps"
+        },
+        "files": {
+          "title": "Files",
+          "description": "How much the workspace stores, its limits, and whether files can be attached.",
+          "closed": "Attachments are not switched on for this deployment, so there is nothing to set yet.",
+          "readOnly": "You can see these settings; changing them is for the people who manage them.",
+          "loadFailed": "The file settings could not be loaded.",
+          "saved": "File settings saved.",
+          "failed": "The file settings could not be saved.",
+          "usage": "Storage used",
+          "usageLine": "{used} of {total} used.",
+          "reservedLine": "{reserved} more is reserved by uploads on their way.",
+          "storageMissing": "This deployment has no file storage, so nothing can be attached yet.",
+          "scannerMissing": "This deployment has no malware scanner, so nothing can be attached yet.",
+          "limits": "Limits",
+          "limitsHint": "Each limit is in megabytes. Leave one empty to use this deployment's own; neither may be higher. A lower limit refuses new uploads only: nothing stored is removed.",
+          "maxFile": "Largest file (MB)",
+          "maxWorkspace": "Workspace total (MB)",
+          "ceiling": "This deployment allows at most {ceiling}. In force now: {inForce}.",
+          "limitInvalid": "Enter a whole number of megabytes, at least 1, or leave the field empty.",
+          "saveLimits": "Save limits",
+          "switch": "Attachments",
+          "attachmentsOn": "Allow new attachments",
+          "attachmentsOnHint": "Off stops new uploads. Everything already stored stays readable."
         }
       },
       "views": {
@@ -31057,6 +31193,7 @@
         "projectTitle": "{project} pages",
         "projectDescription": "The pages of {project}, nested under each other and ordered by hand.",
         "new": "Page",
+        "newCanvas": "Canvas",
         "treeHeading": "Pages",
         "archived": "This project is archived: its pages can be read, not changed.",
         "empty": "No pages yet",
@@ -31099,6 +31236,9 @@
           "create": "Create page",
           "rename": "Rename page",
           "created": "Page created",
+          "createCanvasTitle": "New canvas",
+          "createCanvas": "Create canvas",
+          "canvasCreated": "Canvas created",
           "renamed": "Page renamed",
           "failed": "That did not work. Try again."
         },
@@ -31123,6 +31263,77 @@
           "meta": "deleted {date}, {count, plural, one {# page} other {# pages}}",
           "restore": "Restore",
           "restoreNamed": "Restore {title}"
+        },
+        "canvas": {
+          "label": "Canvas",
+          "smallScreen": "Read only. Open on a larger screen to edit.",
+          "failedToLoad": "The canvas could not be loaded. Reload the page to try again.",
+          "itsText": "Its text:",
+          "fullShapes": "This canvas is full: that makes {count, number} shapes, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "fullConnectors": "This canvas is full: that makes {count, number} connector ends, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "fullItems": "This canvas is full: that makes {count, number} work items, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "refused": "{count, plural, one {# change was} other {# changes were}} not kept: a canvas does not take that content.",
+          "status": {
+            "connecting": "Connecting…",
+            "reconnecting": "Reconnecting…",
+            "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
+            "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
+            "readOnly": "Read only: you can see this canvas, not change it.",
+            "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
+            "tooLarge": "This canvas is too large. Changes after this point were not saved.",
+            "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
+            "otherVersion": "This canvas was saved by a newer version of the app. Reload the page to keep editing."
+          },
+          "items": {
+            "bar": "Work items on this canvas",
+            "add": "Add work item",
+            "create": "Create work items",
+            "createCount": "Create work items ({count, number})",
+            "dependency": "Make it a dependency",
+            "open": "Open {key}",
+            "addTitle": "Add work items",
+            "find": "Find work items",
+            "chosen": "Chosen work items",
+            "place": "Place {count, plural, one {# work item} other {# work items}}",
+            "placeNone": "Place work items",
+            "room": "A canvas holds at most {limit, number} work items: {room, plural, one {# more fits} other {# more fit}} on this one.",
+            "full": "A canvas holds at most {limit, number} work items, and this one is full. Remove some to add more.",
+            "unknownKey": "{key} is not a work item you can see.",
+            "unknownAddress": "That address is not a work item you can see.",
+            "createTitle": "Create work items from shapes",
+            "createDescription": "One work item for each shape. Each shape becomes its work item, in the same place and with its connectors.",
+            "titles": "Titles",
+            "rowTitle": "Title {number, number}",
+            "titleRequired": "Give every work item a title.",
+            "tooMany": "At most {max, number} shapes at a time: {count, number} are selected.",
+            "descriptionRequired": "This type requires a description, which a work item made from a shape does not have. Choose another type, or create them one at a time.",
+            "submit": "Create {count, plural, one {# work item} other {# work items}}",
+            "createFailed": "The work items could not be created. Try again.",
+            "created": "{count, plural, one {# work item created} other {# work items created}}: {keys}",
+            "notPlaced": "{count, plural, one {# work item was created but is not on the canvas} other {# work items were created but are not on the canvas}}: {keys}",
+            "placeThem": "Place them",
+            "dependencyAdded": "{from} now blocks {to}.",
+            "dependencyFailed": "The dependency could not be added. Try again."
+          },
+          "tools": {
+            "label": "Canvas tools",
+            "tidyUp": "Tidy up",
+            "tidySelection": "Tidies the {count, number} selected shapes",
+            "tidyCanvas": "Tidies the whole canvas",
+            "leftToRight": "Left to right",
+            "topToBottom": "Top to bottom",
+            "nothingToTidy": "There is nothing to tidy: the shapes are already in place.",
+            "tidyFailed": "The canvas could not be tidied. Try again.",
+            "export": "Export",
+            "exportSelection": "Exports {count, plural, one {# selected shape} other {# selected shapes}}",
+            "exportCanvas": "Exports the whole canvas",
+            "pngLight": "PNG, light",
+            "pngDark": "PNG, dark",
+            "svgLight": "SVG, light",
+            "svgDark": "SVG, dark",
+            "nothingToExport": "There is nothing on this canvas to export.",
+            "exportFailed": "The canvas could not be exported. Try again."
+          }
         },
         "editor": {
           "placeholder": "Write, or type / to insert a block…",
@@ -31215,6 +31426,7 @@
           "failed": "The comment could not be saved. Try again.",
           "onSelection": "Comment on selection",
           "onWholePage": "Comment on the whole page",
+          "onCanvas": "Comment on the canvas",
           "selectFirst": "Select some text in the page first.",
           "editorNotReady": "The page is still loading, or cannot be reached. Try again in a moment.",
           "commentingOn": "Commenting on the selected text",
@@ -31298,6 +31510,36 @@
             "noChanges": "No changes between {from} and {to}",
             "bodyLabel": "Changes from {from} to {to}",
             "failed": "The versions could not be compared."
+          },
+          "canvas": {
+            "drawing": "Canvas: {version}",
+            "previewFailed": "This version could not be drawn.",
+            "compareDrawing": "{version}, its changes outlined",
+            "legend": "Changes by kind",
+            "changes": "Changes",
+            "count": {
+              "added": "{count, number} added",
+              "removed": "{count, number} removed",
+              "moved": "{count, number} moved",
+              "modified": "{count, number} changed"
+            },
+            "change": {
+              "added": "Added",
+              "removed": "Removed",
+              "moved": "Moved",
+              "modified": "Changed"
+            },
+            "kind": {
+              "text": "Text",
+              "note": "Sticky note",
+              "geo": "Shape",
+              "frame": "Frame",
+              "arrow": "Connector",
+              "draw": "Drawing",
+              "line": "Line",
+              "workItem": "Work item",
+              "end": "Connector end"
+            }
           }
         },
         "exportMarkdown": "Download Markdown",
@@ -31652,7 +31894,10 @@
           "PM_TIMESHEET_RETURNED": "Your timesheet returned",
           "PM_TIMESHEET_APPROVED": "Your timesheet approved",
           "PM_TIMESHEET_REMINDER": "Your timesheet to submit",
-          "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else"
+          "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else",
+          "PM_CALENDAR_CHANGE_NOT_APPLIED": "Calendar changes not applied",
+          "PM_FILE_QUARANTINED": "Files quarantined",
+          "PM_FILE_UNCHECKED": "Files that could not be checked"
         },
         "preferences": {
           "title": "Notification preferences",
@@ -32397,6 +32642,75 @@
           }
         }
       },
+      "calendarSync": {
+        "member": {
+          "heading": "Calendar sync",
+          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Islestone. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
+          "google": "Google Calendar",
+          "microsoft": "Outlook Calendar",
+          "connect": "Connect {provider}",
+          "reconnect": "Reconnect {provider}",
+          "disconnect": "Disconnect {provider}",
+          "disconnectToast": "Disconnecting: your events will be removed from the Islestone calendar",
+          "disconnectFailed": "The calendar could not be disconnected. Try again.",
+          "connectFailed": "The calendar could not be connected. Try again.",
+          "undo": "Undo",
+          "loadFailed": "Calendar sync could not be loaded. Try again.",
+          "syncOff": "Calendar sync is off for this workspace. An Owner or Admin turns it on in Settings.",
+          "readOnly": "You cannot edit work items here, so nothing is read back from your calendar: an event you move returns to Islestone's date at the next sync.",
+          "readBack": "Moving one of your items to another day in the calendar changes its due date here, as your own edit, while its due date has not changed in Islestone since the last sync. Milestones and anything else you change in the calendar are put back.",
+          "revokedHelp": "Reconnect to resume, or remove the Islestone calendar yourself.",
+          "googleRemoval": "Disconnecting removes Islestone's events and deletes the token kept here; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
+          "capped": "{limit, number} of {count, number} items are in your calendar: the nearest ones.",
+          "resync": "Resync {provider}",
+          "recreate": "Recreate the Islestone calendar in {provider}",
+          "resyncQueued": "Resyncing: the events you deleted come back within a few minutes.",
+          "recreateQueued": "A new Islestone calendar is being created: your items appear within a few minutes.",
+          "actFailed": "That did not work. Try again.",
+          "calendarRemovedHelp": "Nothing is synced until you recreate it. You can also disconnect.",
+          "removedInCalendar": "{count, plural, one {# event you deleted in your calendar is not put back until its due date changes} other {# events you deleted in your calendar are not put back until their due dates change}}. Resync to put them back.",
+          "state": {
+            "CONNECTED": "Connected: your items are in the Islestone calendar.",
+            "REVOKED": "Access was withdrawn at the provider.",
+            "DISCONNECTING": "Removing your events…",
+            "CALENDAR_REMOVED": "The Islestone calendar was deleted from your account."
+          },
+          "unavailable": {
+            "NOT_CONFIGURED": "Not available on this deployment.",
+            "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft administrator has not authorised calendar access yet. Ask an Owner or Admin."
+          },
+          "outcome": {
+            "connected": "Your calendar is connected. Your items appear within a few minutes.",
+            "declined": "The calendar was not connected: access was declined at the provider.",
+            "failed": "The calendar could not be connected. Try again.",
+            "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
+            "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
+            "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
+            "refused": "The provider refused the connection. Try again."
+          }
+        },
+        "settings": {
+          "title": "Calendar sync",
+          "description": "Whether members may put their open items and their projects' milestones into their own Google or Outlook calendar.",
+          "closed": "Calendar sync is not available on this deployment.",
+          "managersOnly": "Only Owners and Admins can see and change calendar sync.",
+          "loadFailed": "The calendar sync settings could not be loaded. Try again.",
+          "switchHeading": "Members' calendars",
+          "allow": "Allow members to sync their calendars",
+          "allowHelp": "Each member chooses to connect their own calendar. Turning this off removes every synced event from members' calendars.",
+          "connected": "Connected: {google, number} Google, {microsoft, number} Outlook.",
+          "removing": "Removing the events from {count, plural, one {# calendar} other {# calendars}}…",
+          "providerMissing": "No calendar provider is configured on this deployment.",
+          "microsoftHeading": "Microsoft 365",
+          "microsoftGranted": "Microsoft 365 is authorised for your organisation's directory.",
+          "microsoftNotGranted": "Microsoft 365 is not authorised yet: members cannot connect Outlook calendars.",
+          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. Withdrawing it there removes every Outlook connection and its events.",
+          "openIntegrations": "Open Integrations",
+          "turnedOn": "Calendar sync turned on",
+          "turnedOff": "Calendar sync turned off: members' events are being removed",
+          "failed": "The change could not be saved. Try again."
+        }
+      },
       "workload": {
         "title": "Workload",
         "description": "Each person's work by week against the hours they can work: their hours a week, less holidays and time off.",
@@ -32569,6 +32883,45 @@
             "loadFailed": "The item could not be read. Try again."
           }
         }
+      },
+      "search": {
+        "title": "Search",
+        "description": "Work items by title, key, description and comment, projects by name and key, and pages by title, text and comment, among what you can see.",
+        "loadingAria": "Loading the search",
+        "label": "Words, a phrase in quotes, or a key",
+        "placeholder": "Search work items, projects and pages…",
+        "submit": "Search",
+        "hint": "Type a word, a phrase in quotes, or a key such as WEB-12.",
+        "emptyTitle": "Nothing found",
+        "emptyDescription": "Nothing you can see matches “{query}”.",
+        "capped": "The best {count} are shown. Narrow the search to see others.",
+        "group": {
+          "workItem": "Work items",
+          "project": "Projects",
+          "page": "Pages"
+        },
+        "matchedIn": {
+          "description": "In the description",
+          "comment": "In a comment",
+          "body": "In the page"
+        },
+        "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
+      },
+      "hereNow": {
+        "label": "Here now",
+        "viewing": "Viewing",
+        "editingDescription": "Editing the description",
+        "writingComment": "Writing a comment",
+        "personDoing": "{name}: {doing}",
+        "personAway": "{name} (away)",
+        "personDoingAway": "{name}: {doing} (away)",
+        "unnamed": "Unnamed person",
+        "more": "+{count}",
+        "moreLabel": "{count} more: {names}"
+      },
+      "liveUpdates": {
+        "paused": "Updates paused",
+        "pausedTooltip": "Changes from others appear when the connection returns"
       }
     }
   },

@@ -31,17 +31,20 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
+import { syncWindow } from '@/app-layer/usecases/pm/calendar-sync-run';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
@@ -52,14 +55,18 @@ import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
+import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
+import { mostAttachedItem } from '../../scripts/pm-seed-scale/attachments';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
+import { CALENDAR_SYNC_ITEM_LIMIT } from '@/lib/pm/calendar-sync/types';
 import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
@@ -105,6 +112,8 @@ interface PerfWorld {
     mentionedItemId: string;
     /** A26b: the page with the most comments. */
     commentedPageId: string;
+    /** A31b: the item with the most files, its comments' included. */
+    attachedItemId: string;
     namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
@@ -115,6 +124,8 @@ const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, 
 const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => async (db, c) =>
     WorkItemRepository.list(db, c, await visibleProjects(c, db), filters, page(order));
 const open = 'BACKLOG,UNSTARTED,STARTED';
+/** The words every content search asks (A11): two common Bulgarian words of the seed's texts, stemmed. */
+const CONTENT_QUERY = 'задачата проекта';
 
 let w: PerfWorld;
 
@@ -143,6 +154,54 @@ const recordScope = async (db: PrismaTx, c: RequestContext, over: Partial<Record
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
+    // As the list's filters are resolved (`resolveListFiltersInTx`): stemmed titles and contents, then the substring, then the list.
+    'list: q (titles, stemmed titles, contents)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const titles = await WorkItemRepository.titleFullTextIds(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP);
+        const contents = (await SearchVectorRepository.matchItems(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP)).matches;
+        const substring = await WorkItemRepository.titleSubstringIds(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP);
+        const fullTextMatchIds = [...new Set([...titles, ...contents.map((m) => m.workItemId)])];
+        const titleSubstringMatchIds = substring.length < SEARCH_MATCH_CAP ? substring : undefined;
+        return WorkItemRepository.list(db, c, v, { q: CONTENT_QUERY, fullTextMatchIds, titleSubstringMatchIds }, page('manual'));
+    },
+    // As `searchWorkspace` reads them: the candidates, then their rows by id.
+    'search: titles (trigram and full text)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = await WorkItemRepository.searchTitleIds(db, c, v, 'проект', { limit: 20 });
+        return WorkItemRepository.findSearchRows(db, c, v, hits.map((h) => h.id));
+    },
+    'search: contents and snippets': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = (await SearchVectorRepository.matchItems(db, c, v, CONTENT_QUERY, 20)).matches;
+        await WorkItemRepository.findSearchRows(db, c, v, hits.map((h) => h.workItemId));
+        return WorkItemRepository.searchSnippetSources(db, c, v, {
+            descriptionItemIds: hits.filter((h) => h.commentId === null).slice(0, 5).map((h) => h.workItemId),
+            commentIds: hits.flatMap((h) => (h.commentId ? [h.commentId] : [])).slice(0, 5),
+        });
+    },
+    // One page of each kind through the keyset (after 'c', before every id): a page reads its own rows only.
+    'job: the search-index rebuild': async (db, c) => {
+        await SearchVectorRepository.staleDescriptionPage(db, c, 'c', { force: false });
+        return SearchVectorRepository.staleCommentPage(db, c, 'c', { force: true });
+    },
+    'pages: titles (trigram and full text)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = await PageRepository.searchTitleIds(db, c, v, 'проект', { limit: 100 });
+        return PageRepository.findSearchRows(db, c, v, hits.map((h) => h.id));
+    },
+    // As `searchPages` reads them: the content matches, their rows by id, the best hits' snippets.
+    'search: page contents and snippets': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = (await PageSearchVectorRepository.matchPages(db, c, v, CONTENT_QUERY, 20)).matches;
+        await PageRepository.findSearchRows(db, c, v, hits.map((h) => h.pageId));
+        await PageContentRepository.searchSnippetTexts(db, c, v, hits.filter((h) => h.commentId === null).slice(0, 5).map((h) => h.pageId));
+        return PageCommentRepository.searchSnippetBodies(db, c, v, hits.flatMap((h) => (h.commentId ? [h.commentId] : [])).slice(0, 5));
+    },
+    "job: the search-index rebuild's pages": async (db, c) => {
+        const bodies = await PageContentRepository.storedBodyPage(db, c, null, 500);
+        await PageSearchVectorRepository.staleBodies(db, c, bodies.ids, { force: false });
+        return PageSearchVectorRepository.staleCommentPage(db, c, null, { force: false });
+    },
     'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
     'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
     'list: project, by created': (db, c) => list({ projectId: w.projectId }, 'created')(db, c),
@@ -243,6 +302,14 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.listForCalendar(db, c, v, { projectId: w.projectId }, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
         return WorkItemRepository.countWithoutDueDate(db, c, v, { projectId: w.projectId });
     },
+    // A18a: the push window as a calendar sync run reads it, 30 days back and a year ahead.
+    "calendar sync: a member's items and projects": async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const window = syncWindow();
+        await WorkItemRepository.listAssignedForCalendarSync(db, c, v, w.heavyUserId, { ...window, take: CALENDAR_SYNC_ITEM_LIMIT + 1 });
+        await WorkItemRepository.countAssignedForCalendarSync(db, c, v, w.heavyUserId, window);
+        return WorkItemRepository.projectsWithOpenAssigned(db, c, v, w.heavyUserId, 1_000);
+    },
     // A22a: twelve weeks of the record, as the Analytics page first reads it.
     'analytics: completions in a window, workspace': async (db, c) => {
         await WorkItemTransitionRepository.completionsPerDay(db, c, await recordScope(db, c), analyticsWindow());
@@ -305,7 +372,24 @@ const RUNNERS: Record<string, Runner> = {
     },
     'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
         PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
+    // As `listWorkItems` reads them (A31b): the page, then one grouped count of its items' own files.
+    "list: the page's paperclip counts": async (db, c) => {
+        const rows = await WorkItemRepository.list(db, c, await visibleProjects(c, db), { projectId: w.projectId }, page('manual'));
+        return FileRepository.countListedByItems(db, c, [w.attachedItemId, ...rows.slice(0, 50).map((r) => r.id)]);
+    },
+    // As the detail reads them (A31b): the item's own files, then its first page of comments'.
+    "attachments: an item's and its comments'": async (db, c) => {
+        await FileRepository.listItemAttachments(db, c, w.attachedItemId);
+        const comments = await CommentRepository.list(db, c, w.attachedItemId, { limit: 50 });
+        return FileRepository.listCommentAttachments(db, c, w.attachedItemId, comments.map((x) => x.id));
+    },
+    // Both pages as the purge takes them: every seeded file is attached and none was removed ninety days ago, so the cost is finding that out.
+    'job: the attachment purge': async (db, c) => {
+        await FileRepository.purgeRemovedAttachments(db, c, new Date(Date.now() - 90 * DAY_MS));
+        return FileRepository.lockUnattachedFiles(db, c);
+    },
     "pages: a page's comments": (db, c) => PageCommentRepository.listForPage(db, c, w.commentedPageId, PAGE_COMMENTS_MAX + 1),
+    'live: the rows read (100 ids)': async (db, c) => WorkItemRepository.rowsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
@@ -423,14 +507,16 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
-/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments. */
-async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId'>> {
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b: the item with the most files. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId'>> {
     const hot = await mostNamedItem(tenantId);
     if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
     const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
     const busy = await busiestPage(tenantId);
     if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
-    return { commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+    const attached = await mostAttachedItem(tenantId);
+    if (!attached) throw new Error('pm-perf: no item holds a file (run the seed again)');
+    return { attachedItemId: attached.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');

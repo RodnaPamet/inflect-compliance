@@ -102,6 +102,34 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker runs the PM module's calendar sync (Islestone module
+        // A18a): refuse the switch without a provider's credentials.
+        const { checkProductionPmCalendarSync } = await import('../src/lib/security/startup-pm-calendar-sync-check');
+        const calendarSync = checkProductionPmCalendarSync(process.env);
+        if (!calendarSync.ok) {
+            log.fatal('[startup] FATAL: ' + calendarSync.reason);
+            process.exit(1);
+        }
+
+        // The worker checks the PM module's files (Islestone module A31a):
+        // refuse the switch without a store, a scanner or a staging directory.
+        const { checkProductionPmFiles } = await import('../src/lib/security/startup-pm-files-check');
+        const pmFiles = checkProductionPmFiles(process.env);
+        if (!pmFiles.ok) {
+            log.fatal('[startup] FATAL: ' + pmFiles.reason);
+            process.exit(1);
+        }
+
+        // The worker rebuilds the PM module's search vectors (Islestone module
+        // A11a): refuse a database without their configuration, only while a
+        // workspace holds the module.
+        const { checkProductionPmSearch } = await import('../src/lib/security/startup-pm-search-check');
+        const pmSearch = await checkProductionPmSearch(process.env);
+        if (!pmSearch.ok) {
+            log.fatal('[startup] FATAL: ' + pmSearch.reason);
+            process.exit(1);
+        }
+
         log.info('encryption key check passed (presence + sentinel round-trip)');
     })();
 }

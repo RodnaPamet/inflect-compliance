@@ -1068,10 +1068,28 @@ export interface JobPayloadMap {
     'pm-page-sortkey-rebalance': { tenantId: string };
     /** Islestone module A27a: thin a workspace's automatic PM page versions. */
     'pm-page-version-compaction': { tenantId: string };
+    /** Islestone module A11a: a workspace's PM search vectors that are missing or of an older revision; with a requester, every one, as that admin. */
+    'pm-search-index-rebuild': { tenantId: string; force?: boolean; requestedByUserId?: string };
     /** Islestone module A20d: on a Monday, remind a workspace's people of last week's time they have not submitted. */
     'pm-timesheet-reminder': { tenantId: string };
     /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
     'pm-goal-purge': { tenantId: string };
+    /** Islestone module A18a: each module's quarter-hour jobs, once for every live workspace holding it, while the deployment opens them. */
+    'module-quarter-hour-dispatch': Record<string, never>;
+    /** Islestone module A18a: queue a workspace's PM calendar runs and teardowns. */
+    'pm-calendar-sync-dispatch': { tenantId: string };
+    /** Islestone module A18a: bring one member's connected calendar up to date. */
+    'pm-calendar-sync-connection': { tenantId: string; connectionId: string };
+    /** Islestone module A18a: remove what was pushed to a calendar being disconnected, then its token and its rows. */
+    'pm-calendar-teardown': { tenantId: string; connectionId: string };
+    /** Islestone module A31a: detect, scan and store one finished upload. */
+    'pm-file-check': { tenantId: string; uploadId: string };
+    /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
+    'pm-file-thumbnail': { tenantId: string; storedFileId: string };
+    /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
+    'pm-file-sweep': { tenantId: string };
+    /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
+    'pm-attachment-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2330,6 +2348,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-search-index-rebuild': {
+        // Retried: one page a transaction, each source written over its own
+        // row, so a retry writes only what is still missing or of an older revision.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-page-sortkey-rebalance': {
         // Retried: one sibling group a transaction, keeping its order, so a
         // retry rewrites only the groups still holding a long key.
@@ -2348,6 +2374,70 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-goal-purge': {
         // Retried: each pass deletes a page of rows deleted before the window,
         // in its own transaction, so a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'module-quarter-hour-dispatch': {
+        // ONE attempt: the next pass is a quarter of an hour away, and the
+        // bucketed job ids keep a re-run in it from enqueueing twice.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'pm-calendar-sync-dispatch': {
+        // ONE attempt, as above: the next quarter of an hour queues what this one could not.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-sync-connection': {
+        // Retried: an insert is recorded before it is sent and looked up
+        // before it is sent again, so a retry never makes a second event. A
+        // refused token and a throttle return and are not retried here.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-teardown': {
+        // Retried: an event's row goes only after the event did, so a retry
+        // removes what is left. After the last attempt the dispatcher queues it again.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-check': {
+        // ONE attempt: a check that got no answer writes when its next one is
+        // due and queues it with that delay, and the quarter-hour sweep queues
+        // whatever stopped half way once its lease lapses.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-thumbnail': {
+        // Retried: a store that did not answer. An image that cannot be read is
+        // not: it ends with no copies, and the file is still downloaded.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-attachment-purge': {
+        // Retried: a page a transaction, deleting only what is past the window,
+        // so a retry finds only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

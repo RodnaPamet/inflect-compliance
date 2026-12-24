@@ -95,8 +95,9 @@ describe('Executor Registry — tenantId propagation audit', () => {
             // audit context, by the row's tenantId.
             // module-maintenance-dispatch (Islestone module A2d) reads only the ids
             // of live workspaces holding a module and enqueues their nightly jobs,
-            // each carrying tenantId.
-            if (['module-subscription-lifecycle', 'module-automation-sweep-dispatch', 'health-check', 'sync-pull', 'schedule-trigger-sweep', 'sharepoint-delta-sync-dispatch', 'sharepoint-subscription-renew', 'risk-appetite-monitor', 'risk-snapshot', 'report-delivery', 'dau-mau-aggregator', 'onboarding-abandonment-sweep', 'nvd-cve-sync', 'compliance-posture-summary-dispatch', 'identity-sync-dispatch', 'hris-sync-dispatch', 'cloud-posture-collect-dispatch', 'identity-leaver-dispatch', 'identity-joiner-dispatch', 'calendar-push-dispatch', 'module-maintenance-dispatch'].includes(jobName)) continue;
+            // each carrying tenantId; module-quarter-hour-dispatch (A18a) is the
+            // same every quarter of an hour.
+            if (['module-quarter-hour-dispatch', 'module-subscription-lifecycle', 'module-automation-sweep-dispatch', 'health-check', 'sync-pull', 'schedule-trigger-sweep', 'sharepoint-delta-sync-dispatch', 'sharepoint-subscription-renew', 'risk-appetite-monitor', 'risk-snapshot', 'report-delivery', 'dau-mau-aggregator', 'onboarding-abandonment-sweep', 'nvd-cve-sync', 'compliance-posture-summary-dispatch', 'identity-sync-dispatch', 'hris-sync-dispatch', 'cloud-posture-collect-dispatch', 'identity-leaver-dispatch', 'identity-joiner-dispatch', 'calendar-push-dispatch', 'module-maintenance-dispatch'].includes(jobName)) continue;
 
             // If the parameter is named _payload, it means tenantId is being ignored
             if (paramName.startsWith('_')) {

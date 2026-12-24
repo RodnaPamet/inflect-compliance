@@ -4,11 +4,15 @@
  * The PM view configuration (projects, teams, workflow states, types, labels)
  * the server page read once, and the member roster the pickers read
  * (Islestone module A3; Islestone's `use-work-config.tsx`, same licensor, cut
- * to A1's model; the live refresh arrives with A28). Small sets, so filter
- * options and lane headers never depend on which rows a cursor page loaded.
+ * to A1's model). Small sets, so filter options and lane headers never depend
+ * on which rows a cursor page loaded. On the live pages (`live`, A28b) a
+ * project, cycle or milestone somebody changes refreshes it, at most once a
+ * second.
  */
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
+import { useChangeNotices } from '@/components/pm/live/live-updates';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
@@ -85,9 +89,50 @@ export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAff
 
 const ConfigContext = createContext<WorkConfigIndex | null>(null);
 
-export function WorkConfigProvider({ config, affordances, children }: { config: WorkItemViewConfig; affordances: WorkItemAffordances; children: ReactNode }) {
+/** The notices that change what the view configuration holds. */
+export const CONFIG_NOTICE_KINDS = ['project', 'cycle', 'milestone'] as const;
+/** A burst of configuration notices is one refresh. */
+export const CONFIG_REFRESH_MS = 1_000;
+
+/** The configuration is a server read, so it is refreshed as one: the page's client state stays. */
+function LiveConfigRefresh() {
+    const router = useRouter();
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+        () => () => {
+            if (timer.current) clearTimeout(timer.current);
+        },
+        [],
+    );
+    useChangeNotices(CONFIG_NOTICE_KINDS, () => {
+        if (timer.current) return;
+        timer.current = setTimeout(() => {
+            timer.current = null;
+            router.refresh();
+        }, CONFIG_REFRESH_MS);
+    });
+    return null;
+}
+
+export function WorkConfigProvider({
+    config,
+    affordances,
+    live = false,
+    children,
+}: {
+    config: WorkItemViewConfig;
+    affordances: WorkItemAffordances;
+    /** The page follows what others change (A28b). */
+    live?: boolean;
+    children: ReactNode;
+}) {
     const value = useMemo(() => indexConfig(config, affordances), [config, affordances]);
-    return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
+    return (
+        <ConfigContext.Provider value={value}>
+            {live && <LiveConfigRefresh />}
+            {children}
+        </ConfigContext.Provider>
+    );
 }
 
 export function useWorkConfig(): WorkConfigIndex {

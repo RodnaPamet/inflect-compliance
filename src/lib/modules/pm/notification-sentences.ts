@@ -73,6 +73,19 @@ export const PM_BELLS = sentences({
     PM_TIME_OFF_SET: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {days}.' },
     PM_TIME_OFF_REMOVED_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {count} dates from {from} to {to}.' },
     PM_TIME_OFF_REMOVED: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {days}.' },
+    // A day moved in the person's own calendar and put back (A18b): the item's key or the milestone's name and why, never a title of the item.
+    PM_CALENDAR_CHANGE_STALE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the due date changed in Islestone.' },
+    PM_CALENDAR_CHANGE_NO_EDIT: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: you cannot edit this item.' },
+    PM_CALENDAR_CHANGE_FIELD_HIDDEN: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: "Your calendar change to {label} was not applied: this item's type does not show a due date." },
+    PM_CALENDAR_CHANGE_ITEM_CLOSED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the item is closed.' },
+    PM_CALENDAR_CHANGE_START_AFTER_DUE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: the new due date is before its start date.' },
+    PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: its project is archived.' },
+    PM_CALENDAR_CHANGE_MILESTONE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Milestones cannot be moved from your calendar: {label}.' },
+    // A file the malware check holds (A31b): to its uploader, or to the module's Owners once they left; never the file's name.
+    PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
@@ -86,6 +99,7 @@ export const SOMEBODY = 'Someone';
  */
 export const WATCH_PHRASES = {
     commented: 'new comment',
+    attached: 'new attachment',
     answered: 'answered',
     answerCleared: 'answer cleared',
     reviewSignedOff: 'review signed off',

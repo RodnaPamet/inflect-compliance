@@ -9,12 +9,13 @@
  * A tombstone (`purgedAt`, what the purge leaves of a project time names) is
  * read by `labelsForTime` alone.
  */
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
+import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
 
 export const PROJECT_LIST_TAKE = 200;
@@ -70,7 +71,55 @@ export function withTeam<T extends { teamId: string | null }>(row: T): T & { tea
     return row as T & { teamId: string };
 }
 
+/** One search row (`ProjectRepository.findSearchRows`, after `searchNameIds`). */
+export interface ProjectSearchRow {
+    id: string;
+    name: string;
+    keyPrefix: string;
+}
+
 export class ProjectRepository {
+    /**
+     * Live, visible, unarchived projects whose name holds the query
+     * (substring, `Project_search_name_trgm`) or all of its words (full text
+     * through `pm.pm_bg_en`, `Project_search_name_fts`), or whose key
+     * prefix is the query, as ids in candidate order (prefix, exact name,
+     * name prefix, rank, similarity, id); bounded by `limit` (at most
+     * `SEARCH_ROW_CAP`, which the function also caps). The read is the
+     * SECURITY DEFINER function `search_project_names` (Islestone's decision
+     * 245): it reads the workspace from `app.tenant_id` and
+     * filters it, `deletedAt`, `archivedAt` and visibility itself. The query
+     * and the patterns are bind parameters.
+     */
+    static async searchNameIds(
+        db: PrismaTx,
+        _ctx: RequestContext,
+        v: ProjectVisibility,
+        query: string,
+        opts: { limit: number },
+    ): Promise<Array<{ id: string; ordinal: number }>> {
+        const limit = Math.min(Math.max(1, Math.floor(opts.limit)), SEARCH_ROW_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string; ordinal: number }>>(Prisma.sql`
+            SELECT t."id", t."ordinal"
+              FROM "pm"."search_project_names"(${query}::text, ${containsPattern(query)}::text, ${prefixPattern(query)}::text,
+                                        ${projectVisibilityArgs(v)}, ${limit}::integer) t
+             ORDER BY t."ordinal"`);
+        return rows.map((r) => ({ id: r.id, ordinal: Number(r.ordinal) }));
+    }
+
+    /**
+     * The search rows of projects found by `searchNameIds`: live, visible,
+     * unarchived, by id, under row-level security; at most `SEARCH_ROW_CAP`.
+     */
+    static async findSearchRows(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<ProjectSearchRow[]> {
+        if (ids.length === 0) return [];
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, AND: [projectRowVisibilityWhere(v)] },
+            take: SEARCH_ROW_CAP,
+            select: { id: true, name: true, keyPrefix: true },
+        });
+    }
+
     static async list(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, opts: { teamId?: string; includeArchived?: boolean } = {}) {
         const rows = await db.project.findMany({
             where: {

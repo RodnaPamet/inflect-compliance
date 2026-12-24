@@ -5,17 +5,27 @@
  * Islestone's `PageBody.tsx`, sub-phase 4.1b, same licensor): the live
  * document and its editor are loaded with `next/dynamic` and `ssr: false`, so
  * Yjs, the provider and Tiptap ship only with an opened page, and are held
- * behind an error boundary that says the editor could not load.
+ * behind an error boundary that says the editor could not load. A canvas's body
+ * (A29b, `components/pm/canvas/CanvasBody.tsx`) is loaded the same way, by the
+ * page's kind; it takes comments on the whole canvas, so no bridge.
  */
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { Component, type ReactNode } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
+import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
+import type { PageKindValue } from '@/lib/pm/pages/types';
 
 import type { CommentBridgeSlot } from '../comments/comment-bridge';
 
 const PageBody = dynamic(() => import('./PageBody').then((m) => m.PageBody), {
+    ssr: false,
+    loading: () => <Skeleton className="h-64 w-full" />,
+});
+
+const CanvasBody = dynamic(() => import('@/components/pm/canvas/CanvasBody').then((m) => m.CanvasBody), {
     ssr: false,
     loading: () => <Skeleton className="h-64 w-full" />,
 });
@@ -30,12 +40,26 @@ class EditorBoundary extends Component<{ fallback: ReactNode; children: ReactNod
     }
 }
 
-export function PageBodySlot({ pageId, comments }: { pageId: string; comments: CommentBridgeSlot }) {
+export function PageBodySlot({
+    pageId,
+    kind,
+    comments,
+    canvas,
+    onProvider,
+}: {
+    pageId: string;
+    kind: PageKindValue;
+    comments: CommentBridgeSlot;
+    /** What a canvas offers with work items (A30a). */
+    canvas?: CanvasPageItems;
+    /** The page's connection while it is open, for "Here now" beside the title (A28c). */
+    onProvider: (provider: HocuspocusProvider | null) => void;
+}) {
     const t = useTranslations('modules.pm.pages.editor');
     return (
         // Another page is another document: nothing of the last one is kept.
         <EditorBoundary key={pageId} fallback={<p className="text-sm text-content-muted">{t('failedToLoad')}</p>}>
-            <PageBody pageId={pageId} comments={comments} />
+            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} onProvider={onProvider} />}
         </EditorBoundary>
     );
 }

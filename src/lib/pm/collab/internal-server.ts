@@ -23,13 +23,28 @@
  * record a before-restore version of what it replaced. It answers `stored:
  * false` when the store failed: the restored content is in the live document,
  * and the next store records the version.
+ *
+ * A canvas (A29a) takes its operation set (`../canvas/operations.ts`; its
+ * decision 397), applied whole in one transaction or refused whole (422 with
+ * the reason), and never a text; a text page never takes one (400 `kind`). Its
+ * versions are saved and restored as a text page's (A30b, its decision 395): a
+ * restore writes the version's records over the live ones in one transaction
+ * (`../canvas/restore.ts`), and the version recorded before it keeps what the
+ * canvas held. A canvas past a cap takes nothing (422).
  */
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
+
+import * as Y from 'yjs';
+
+import type { PageKind } from '@prisma/client';
 
 import { EMPTY_PAGE_CONTENT_JSON } from '@/app-layer/domain/pm/page-version';
 import { authorizeServerWrite, loadPageVersionForRestore } from '@/app-layer/usecases/pm/page-collaboration';
 import type { RequestContext } from '@/app-layer/types';
 import { logger } from '@/lib/observability/logger';
+import { applyCanvasOperations, type CanvasOperation } from '@/lib/pm/canvas/operations';
+import { projectCanvasDoc } from '@/lib/pm/canvas/projection';
+import { applyCanvasRestore, canvasVersionRecords } from '@/lib/pm/canvas/restore';
 import { projectDoc, replaceDocContent } from '@/lib/pm/pages/projection';
 
 import {
@@ -82,28 +97,50 @@ async function saveVersion(collab: CollabServer, res: ServerResponse, context: D
     send(res, 200, { stored: true, version: saved.version });
 }
 
+/** What a restore replaced, for the version recorded before it. */
+type Replaced = { beforeContentJson: string; beforeState?: string };
+
+/** Write a version over a live document in one transaction, answering what it replaced; null when the version cannot be read. */
+function writeVersion(doc: Y.Doc, version: { contentJson: string; yjsState: string | null }, canvas: boolean, pageId: string): Replaced | null {
+    if (canvas) {
+        const records = canvasVersionRecords(version);
+        if (!records) return null;
+        const before = { beforeContentJson: JSON.stringify(projectCanvasDoc(doc).content), beforeState: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64') };
+        applyCanvasRestore(doc, records, null);
+        return before;
+    }
+    const projected = projectDoc(doc);
+    if (!replaceDocContent(doc, JSON.parse(version.contentJson))) return null;
+    if (!projected.ok) logger.warn('pm collab: the content a restore replaced did not project; its version is empty', { component: 'pm-collab', pageId });
+    return { beforeContentJson: projected.ok ? JSON.stringify(projected.contentJson) : EMPTY_PAGE_CONTENT_JSON };
+}
+
 /** Put a version's content back as a new change, after recording what it replaces. */
-async function restoreVersion(collab: CollabServer, res: ServerResponse, context: DirectConnectionContext, ctx: RequestContext, versionId: string): Promise<void> {
+async function restoreVersion(
+    collab: CollabServer,
+    res: ServerResponse,
+    context: DirectConnectionContext,
+    { ctx, kind }: { ctx: RequestContext; kind: PageKind },
+    versionId: string,
+): Promise<void> {
     const target = await loadPageVersionForRestore(ctx, context.pageId, versionId);
     if (!target) return send(res, 404, { error: 'not_found' });
     const documentName = pageDocumentName(context.tenantId, context.pageId);
+    // A canvas already past a cap is not stored, so it takes nothing more (its editors are being closed).
+    if (kind === 'CANVAS' && collab.isOverCap(documentName)) return send(res, 422, { error: 'canvas', reason: 'OVER_CAP' });
     const connection = await collab.hocuspocus.openDirectConnection(documentName, context);
     let outcome: Promise<VersionOutcome> | null = null;
     try {
         const editorsBefore = collab.editorsOf(documentName).filter((id) => id !== context.userId);
-        let before: string | null = null;
-        let applied = false;
+        const replaced: { by: Replaced | null } = { by: null };
         await connection.transact((doc) => {
-            const projected = projectDoc(doc);
-            before = projected.ok ? JSON.stringify(projected.contentJson) : null;
-            applied = replaceDocContent(doc, JSON.parse(target.contentJson));
+            replaced.by = writeVersion(doc, target, kind === 'CANVAS', context.pageId);
         });
-        if (applied) {
-            if (before === null) logger.warn('pm collab: the content a restore replaced did not project; its version is empty', { component: 'pm-collab', pageId: context.pageId });
+        if (replaced.by) {
             outcome = collab.requestVersion(documentName, {
                 origin: 'BEFORE_RESTORE',
                 actorUserId: context.userId,
-                beforeContentJson: before ?? EMPTY_PAGE_CONTENT_JSON,
+                ...replaced.by,
                 editorsBefore,
                 restored: { id: target.id, number: target.number },
             });
@@ -114,6 +151,26 @@ async function restoreVersion(collab: CollabServer, res: ServerResponse, context
     if (!outcome) return send(res, 400, { error: 'content' });
     const stored = await outcome;
     send(res, 200, { applied: true, stored: stored.stored, version: { id: target.id, number: target.number }, beforeRestoreVersion: stored.version });
+}
+
+/** Apply an operation set to a canvas, whole or not at all. */
+async function changeCanvas(collab: CollabServer, res: ServerResponse, context: DirectConnectionContext, operations: readonly CanvasOperation[]): Promise<void> {
+    const documentName = pageDocumentName(context.tenantId, context.pageId);
+    const connection = await collab.hocuspocus.openDirectConnection(documentName, context);
+    let refusal: string | null = 'OVER_CAP';
+    try {
+        // A canvas already past a cap is not stored, so it takes nothing more (its editors are being closed).
+        if (!collab.isOverCap(documentName)) {
+            await connection.transact((doc) => {
+                const result = applyCanvasOperations(doc, operations, null);
+                refusal = result.ok ? null : result.reason;
+            });
+        }
+    } finally {
+        await connection.disconnect();
+    }
+    if (refusal !== null) return send(res, 422, { error: 'canvas', reason: refusal });
+    send(res, 200, { applied: true });
 }
 
 async function apply(collab: CollabServer, req: IncomingMessage, res: ServerResponse, pageId: string): Promise<void> {
@@ -131,14 +188,17 @@ async function apply(collab: CollabServer, req: IncomingMessage, res: ServerResp
     }
     if (!parsed.success || parsed.data.pageId !== pageId) return send(res, 400, { error: 'body' });
     const { change, ...by } = parsed.data;
-    const ctx = await authorizeServerWrite({ tenantId: by.tenantId, userId: by.actorUserId, pageId });
-    if (!ctx) {
+    const authorized = await authorizeServerWrite({ tenantId: by.tenantId, userId: by.actorUserId, pageId });
+    if (!authorized) {
         recordCollabRefusal('internal_forbidden');
         return send(res, 403, { error: 'forbidden' });
     }
+    // A canvas takes its operations and never a text; a text page never takes an operation. Either keeps versions.
+    if (change.kind === (authorized.kind === 'CANVAS' ? 'replace' : 'canvas')) return send(res, 400, { error: 'kind' });
     const context: DirectConnectionContext = { kind: 'direct', tenantId: by.tenantId, pageId, userId: by.actorUserId };
     if (change.kind === 'saveVersion') return saveVersion(collab, res, context, change.name);
-    if (change.kind === 'restoreVersion') return restoreVersion(collab, res, context, ctx, change.versionId);
+    if (change.kind === 'restoreVersion') return restoreVersion(collab, res, context, authorized, change.versionId);
+    if (change.kind === 'canvas') return changeCanvas(collab, res, context, change.operations);
     const connection = await collab.hocuspocus.openDirectConnection(pageDocumentName(by.tenantId, pageId), context);
     let applied = false;
     try {
