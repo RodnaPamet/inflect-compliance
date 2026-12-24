@@ -1,7 +1,7 @@
 {
-  "distractors": "seed-policies-near-misses",
+  "distractors": "seed-corpus-near-misses",
   "version": "1",
-  "set": "seed-policies",
+  "set": "seed-corpus",
   "corpus": "seed",
   "documents": [
     {
