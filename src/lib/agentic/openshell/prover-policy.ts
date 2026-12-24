@@ -50,9 +50,31 @@
  * silence. A translator that quietly discards a field makes the proof vacuous
  * in exactly the direction nobody checks.
  *
+ * ═══════════════════════════════════════════════════════════════════════════
+ * THE BINARIES ARE IN THE PROOF — #5331 item 1.3
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * Version 1 HAS a `binaries` list per rule, and the prover decides it: a
+ * candidate naming one more executable than the boundary answers
+ * `exceeds_boundary`, with that executable in the counterexample. Measured
+ * 2026-12-22 on the checksum-verified 0.1.10 binary.
+ *
+ * Until then this translation dropped the list and did NOT say so. The list
+ * lives in `COLLECTOR_EGRESS_BINARIES` rather than on `CollectorSandboxPolicy`,
+ * so the exhaustiveness assertions below, which read that type, could not see
+ * it go. The verdict was `within_boundary` for a policy without the one term
+ * that decides which process may dial out.
+ *
+ * What a named binary admits, from the 0.1.10 supervisor's own rule
+ * (`sandbox-policy.rego`, `binary_allowed`) and from the prover's
+ * `ancestor_binary`: the process at that path AND every process descended from
+ * it. A program the dialer starts inherits its reach, so the list keeps out a
+ * planted process beside the dialer, not one the dialer launched.
+ *
  * @module lib/agentic/openshell/prover-policy
  */
 
+import { COLLECTOR_EGRESS_BINARIES } from './collector-egress-binaries';
 import type { CollectorSandboxPolicy, PolicyEndpoint } from './collector-policy';
 
 /** The authored-policy shape `openshell-prover check` accepts. Version 1 only. */
@@ -76,7 +98,13 @@ export interface ProverPolicyV1 {
     };
     readonly landlock: { readonly compatibility: 'best_effort' | 'hard_requirement' };
     readonly network_policies: Readonly<
-        Record<string, { readonly endpoints: ReadonlyArray<{ readonly host: string; readonly port: number }> }>
+        Record<
+            string,
+            {
+                readonly endpoints: ReadonlyArray<{ readonly host: string; readonly port: number }>;
+                readonly binaries: ReadonlyArray<{ readonly path: string }>;
+            }
+        >
     >;
 }
 
@@ -152,6 +180,7 @@ export const TRANSLATED_ENDPOINT_FIELDS = HANDLED_ENDPOINT_FIELDS;
  */
 export function toProverPolicyV1(policy: CollectorSandboxPolicy): TranslatedProverPolicy {
     const { provider, networkPolicies, landlock, filesystem, runAs } = policy;
+    const binaries = COLLECTOR_EGRESS_BINARIES.map((path) => ({ path }));
 
     return {
         policy: {
@@ -185,14 +214,22 @@ export function toProverPolicyV1(policy: CollectorSandboxPolicy): TranslatedProv
             // Keyed by provider for a human reading the file. The key is NOT
             // load-bearing: the prover compares endpoint SETS and ignores the
             // name, measured by renaming the key and getting the same verdict.
-            network_policies: {
-                [provider]: {
-                    endpoints: networkPolicies.map((e) => ({
-                        host: e.host,
-                        port: PROVER_ENDPOINT_PORT,
-                    })),
-                },
-            },
+            //
+            // NO BINARY, NO RULE, as `toGatewayPolicy` decides it: a rule that
+            // names none authorises nothing (#6151), so proving one would prove
+            // a policy the gateway is never sent.
+            network_policies:
+                binaries.length > 0
+                    ? {
+                          [provider]: {
+                              endpoints: networkPolicies.map((e) => ({
+                                  host: e.host,
+                                  port: PROVER_ENDPOINT_PORT,
+                              })),
+                              binaries,
+                          },
+                      }
+                    : {},
         },
         unrepresentable: [...UNREPRESENTABLE_FIELDS],
     };

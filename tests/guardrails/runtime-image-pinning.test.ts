@@ -87,10 +87,6 @@ const BASELINE: Readonly<Record<string, string>> = {
     'node': 'Docker Official Image. Build and test stages only.',
     'clamav/clamav':
         'Cisco-maintained, the upstream for the scanner itself. Pinned to the 1.4 line.',
-    'edoburu/pgbouncer':
-        'Community image for the connection pooler. Referenced twice, once as `:latest` in a '
-        + 'non-production file — flagged for review in the issue, not fixed here, because '
-        + 'this decision was explicitly scoped to new images.',
     'containrrr/watchtower':
         'The deploy mechanism itself, on `:latest`. Pinning it would freeze the component '
         + 'that performs updates.',

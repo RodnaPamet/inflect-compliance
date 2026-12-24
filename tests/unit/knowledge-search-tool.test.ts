@@ -36,6 +36,7 @@ import { MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { listReadToolDescriptors, loadableReadTools } from '@/lib/mcp/tools/registry';
 import { unmountedReadTools } from '@/lib/mcp/mount-gated-tools';
+import { hashToolManifest } from '@/lib/mcp/tool-manifest';
 import { searchKnowledgeTool } from '@/lib/mcp/tools/knowledge-tools';
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -294,5 +295,28 @@ describe('5. a reranked result reaches the model, and the guard passes it (Retri
         const down = { available: false as const, reason: 'NOT_EVALUATED' as const, detail: 'NO_RECORD' };
         expect(modelFacingSearchResult(dense)).toBe(dense);
         expect(modelFacingSearchResult(down)).toBe(down);
+    });
+});
+
+describe('4. what the model is told is changed on purpose, never as a side effect', () => {
+    const live = () => {
+        const { name, description, inputSchema } = searchKnowledgeTool;
+        return hashToolManifest({ name, description, inputSchema });
+    };
+
+    // Every workspace that has called the tool is refused it (`tool_manifest_unapproved`)
+    // once either hash moves, until an administrator there approves the new text.
+    // Before changing a value here, say that in the pull request and tell administrators.
+    it('keeps the description and the schema a workspace approved', () => {
+        const { descriptionHash, schemaHash } = live();
+        expect({ descriptionHash, schemaHash }).toEqual({
+            descriptionHash: '8223ecee8bda070971762f483d9cb31b571dcf9f95125b009325f0ebc1bf729b',
+            schemaHash: 'd46f4d2843a6300d696d0f057ef0c1d791f6de51acacf8be32eca029d54d54c9',
+        });
+    });
+
+    it('names no source beyond the two every workspace has, so a new source needs no new text', () => {
+        expect(searchKnowledgeTool.description).toContain('any other text this workspace has made searchable');
+        expect(searchKnowledgeTool.description).not.toMatch(/control|questionnaire|note/i);
     });
 });

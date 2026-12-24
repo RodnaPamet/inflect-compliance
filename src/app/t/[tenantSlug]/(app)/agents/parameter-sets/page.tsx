@@ -4,6 +4,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { oversightReadsFor, readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { listAssignableUsers } from '@/app-layer/usecases/tenant-admin';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { listIntegrationConnections } from '@/app-layer/usecases/integrations';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import { TARGET_POPULATIONS, targetPopulationKeys } from '@/app-layer/usecases/external-tool-target-populations';
@@ -128,6 +129,7 @@ export default async function ParameterSetsPage({
                 canInvestigate: true,
                 canReadReports: mayReadAgentInventory(admin),
                 canSetOrphanPass: Boolean(admin.tenant_lifecycle),
+                canReadMemories: (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead,
                 oversightReads,
             }}
         />

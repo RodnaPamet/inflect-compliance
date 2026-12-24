@@ -150,17 +150,21 @@ const MIN_BYTES_READ = 10_000_000;
 
 /**
  * Cap on how much of the tracked tree the structural exclusions may remove.
- * Today they remove 25 files: 5 under `public/` (Swagger UI, openapi.json,
- * .gitkeep), the 19 under `public/vendor/tldraw/<version>/fonts/` (16 fonts,
- * two licences, a notice; #5870 — a tldraw upgrade replaces that folder rather
- * than adding one), and `src/app/favicon.ico`. Plus the ten documents of the
- * parse-fidelity set under `tests/fixtures/parse/` (five PDFs with text, a scanned
- * PDF, a PNG, two XLSX and a DOCX; ragflow.md Phase 0.1), which are the bytes
- * a document parser is measured on: 35 in all. The headroom is for a handful
- * of future images. A widened exclusion is the one change that would gut this
- * sweep silently, so the count is asserted.
+ * Measured 2026-12-22, they remove 42 files: 5 under `public/` (Swagger UI,
+ * openapi.json, .gitkeep), the 19 under `public/vendor/tldraw/<version>/fonts/`
+ * (16 fonts, two licences, a notice; #5870 — a tldraw upgrade replaces that
+ * folder rather than adding one), the three beside them for the PM module's
+ * canvas (icon sprite, message file, tldraw's licence), the two of its PDF
+ * preview under `public/vendor/pdfjs/<version>/` (Islestone module A31c: pdf.js's
+ * worker and its licence, which took this cap from 40; an upgrade replaces that
+ * folder too), `src/app/favicon.ico` and the two Noto Sans fonts under
+ * `src/data/fonts/`. Plus the ten documents of the parse-fidelity set under
+ * `tests/fixtures/parse/` (five PDFs with text, a scanned PDF, a PNG, two XLSX
+ * and a DOCX; ragflow.md Phase 0.1), which are the bytes a document parser is
+ * measured on. A widened exclusion is the one change that would gut this sweep
+ * silently, so the count is asserted.
  */
-const MAX_EXCLUDED_FILES = 40;
+const MAX_EXCLUDED_FILES = 42;
 
 interface Hit {
     byte: number;

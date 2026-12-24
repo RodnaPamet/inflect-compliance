@@ -54,10 +54,10 @@
  * and an `assertCanAdmin` denial writes no `AUTHZ_DENIED` row where a
  * `requirePermission` denial does.
  */
-import type { Prisma } from '@prisma/client';
+import type { IntegrationConnection, Prisma } from '@prisma/client';
 
 import { badRequest, notFound } from '@/lib/errors/types';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
 
 import {
@@ -74,8 +74,13 @@ import {
 } from '@/lib/integrations/external-write-ladder';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
+import { originFieldsFor } from '@/app-layer/integrations/config-schema';
+import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
 import type { RequestContext } from '../types';
 import { logEvent } from '../events/audit';
+
+/** The providers whose connections climb this ladder: an MCP server, and an A2A peer (#3679). */
+const LADDER_PROVIDERS: readonly string[] = [MCP_SERVER_PROVIDER_ID, A2A_PEER_PROVIDER_ID];
 
 /** One connection's rung, plus what the surface needs to explain it. */
 export interface ExternalWritePolicy extends ExternalWriteState {
@@ -291,11 +296,10 @@ export async function getExternalWritePolicy(
 ): Promise<ExternalWritePolicy> {
     const row = await runInTenantContext(ctx, (db) =>
         db.integrationConnection.findFirst({
-            // An A2A peer's outbound connection climbs the same ladder (#3679).
             where: {
                 id: connectionId,
                 tenantId: ctx.tenantId,
-                provider: { in: [MCP_SERVER_PROVIDER_ID, A2A_PEER_PROVIDER_ID] },
+                provider: { in: [...LADDER_PROVIDERS] },
             },
             select: {
                 id: true,
@@ -426,4 +430,96 @@ export async function setExternalWriteMode(
     });
 
     return getExternalWritePolicy(ctx, connectionId);
+}
+
+/**
+ * End what was decided about the server a connection USED to call, in the
+ * transaction of the save that points it at another one.
+ *
+ * The rung, the accepted tool definitions, the approved parameter sets and the
+ * prior-state pairings are all keyed by the connection, and none of them says
+ * which address it was decided about. Carried over, a connection an owner took
+ * to `AUTOMATIC` for one server would be at `AUTOMATIC` for the next one, on
+ * reviews of the first. So the rung returns to `DISABLED` and the rest is
+ * removed: an owner climbs again, and each tool is reviewed again.
+ *
+ * Compared EXACTLY (surrounding spaces aside), unlike `redirectsStoredCredential`:
+ * a path is case-sensitive, and an address that was removed no longer names the
+ * server either. A name or credential change alone ends nothing.
+ *
+ * Not a rung move, so not `setExternalWriteMode`: narrowing to `DISABLED` is
+ * always permitted, and the authority is the save's own.
+ */
+export async function resetExternalWriteForNewAddress(
+    db: PrismaTx,
+    ctx: RequestContext,
+    connection: Pick<
+        IntegrationConnection,
+        'id' | 'name' | 'provider' | 'configJson' | 'externalWriteMode'
+    >,
+    nextConfig: Readonly<Record<string, unknown>>,
+): Promise<void> {
+    if (!LADDER_PROVIDERS.includes(connection.provider)) return;
+    const before = (connection.configJson ?? {}) as Record<string, unknown>;
+    const address = (config: Readonly<Record<string, unknown>>, field: string) =>
+        String(config[field] ?? '').trim();
+    const moved = originFieldsFor(connection.provider).some(
+        (field) => address(before, field) !== address(nextConfig, field),
+    );
+    if (!moved) return;
+
+    // The prefix narrows the read; the PARSE decides. `_` is a wildcard in the
+    // LIKE behind `startsWith`, so the prefix alone is not this connection's.
+    const own = (name: string) => parseExternalToolName(name)?.connectionId === connection.id;
+    const prefix = `mcp__${connection.id}__`;
+    const tenantId = ctx.tenantId;
+    const pins = await db.mcpToolManifestPin.findMany({
+        where: { tenantId, toolName: { startsWith: prefix } },
+        select: { id: true, toolName: true },
+    });
+    const parameterSets = await db.externalToolParameterSet.findMany({
+        where: { tenantId, toolName: { startsWith: prefix } },
+        select: { id: true, toolName: true },
+    });
+    const pairings = await db.externalToolPriorStateRead.findMany({
+        where: { tenantId, writeToolName: { startsWith: prefix } },
+        select: { id: true, writeToolName: true },
+    });
+    const pinIds = pins.filter((p) => own(p.toolName)).map((p) => p.id);
+    const parameterSetIds = parameterSets.filter((p) => own(p.toolName)).map((p) => p.id);
+    const pairingIds = pairings.filter((p) => own(p.writeToolName)).map((p) => p.id);
+
+    const from = coerceStoredMode(connection.externalWriteMode);
+    if (from === 'DISABLED' && pinIds.length + parameterSetIds.length + pairingIds.length === 0) {
+        return;
+    }
+
+    if (from !== 'DISABLED') {
+        await db.integrationConnection.update({
+            where: { id: connection.id, tenantId },
+            data: { externalWriteMode: 'DISABLED', externalWriteModeSince: new Date() },
+        });
+    }
+    await db.externalToolPriorStateRead.deleteMany({ where: { tenantId, id: { in: pairingIds } } });
+    await db.externalToolParameterSet.deleteMany({ where: { tenantId, id: { in: parameterSetIds } } });
+    await db.mcpToolManifestPin.deleteMany({ where: { tenantId, id: { in: pinIds } } });
+
+    await logEvent(db, ctx, {
+        action: 'EXTERNAL_WRITE_MODE_CHANGED',
+        entityType: 'IntegrationConnection',
+        entityId: connection.id,
+        details: `External write mode for "${connection.name}": ${from} → DISABLED, because the connection now calls a different address`,
+        detailsJson: {
+            category: 'access',
+            operation: 'revoke',
+            summary: `External write mode: ${from} → DISABLED (the connection's address changed)`,
+            cause: 'ENDPOINT_CHANGED',
+            from,
+            to: 'DISABLED',
+            removedPins: pinIds.length,
+            removedParameterSets: parameterSetIds.length,
+            removedPairings: pairingIds.length,
+        },
+        metadata: { connectionId: connection.id, from, to: 'DISABLED' },
+    });
 }

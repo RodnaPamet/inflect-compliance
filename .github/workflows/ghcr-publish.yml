@@ -131,6 +131,8 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             # Reclaim ~25-30 GB of preinstalled toolchains so the container
             # build has disk headroom (mirrors the CI Docker Build job).
@@ -141,18 +143,11 @@ jobs:
                   df -h /
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
-
-            - name: Log in to GHCR
-              uses: docker/login-action@v4
-              with:
-                  registry: ${{ env.REGISTRY }}
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             - name: Extract image tags
               id: meta
-              uses: docker/metadata-action@v6
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
                   images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
                   # `:latest` only from main (#5084). The workflow can be
@@ -168,14 +163,16 @@ jobs:
                   flavor: |
                       latest=false
 
-            # The GHA buildx cache backend (type=gha) intermittently 404s on
-            # IMPORT — Azure GC's a layer blob the manifest still references,
-            # so buildkit aborts with "BlobNotFound" even though the image is
-            # fine. Same two-layer hardening as the CI Docker Build job:
-            #   - `cache-to: …,ignore-error=true` — a failed EXPORT never fails.
-            #   - `continue-on-error` here + the cacheless retry below — if the
-            #     cache IMPORT 404s, rebuild without cache-from. A genuine
-            #     build error still fails (the retry fails too).
+            # NO CACHE, here or in the scan below. The image is built from this
+            # commit and from what this job downloads itself, never from a layer
+            # or a scanner another job saved. It costs little: over eight runs
+            # on 21-22 Dec 2026 `npm ci` took 37-51 s when no layer was cached,
+            # and exporting the cache took 33-254 s. Pinned by
+            # `tests/guards/publishing-jobs-restore-no-cache.test.ts`.
+            #
+            # `continue-on-error` here + the retry below: one failed download
+            # does not lose a publish. A genuine build error still fails (the
+            # retry fails too).
             #
             # `push: false` + `load: true` is the load-bearing half of this
             # workflow's ordering. The image goes into this runner's docker
@@ -185,7 +182,7 @@ jobs:
             # are provably the scanned bytes) plus SCAN_REF.
             - name: Build image (load locally, NO push)
               id: build
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               continue-on-error: true
               with:
                   context: .
@@ -206,17 +203,13 @@ jobs:
                       ${{ steps.meta.outputs.tags }}
                       ${{ env.SCAN_REF }}
                   labels: ${{ steps.meta.outputs.labels }}
-                  cache-from: type=gha
-                  cache-to: type=gha,mode=max,ignore-error=true
                   platforms: linux/amd64
 
-            # Cacheless retry — only when the cached build above failed (cache
-            # 404 or any other error). No cache-from, so a stale cache
-            # reference can't abort it; if THIS fails too it's a real build
-            # error and the job fails as it should. Still no push.
-            - name: Build image (cacheless retry on cache flake, NO push)
+            # Retry — only when the build above failed. If THIS fails too it's a
+            # real build error and the job fails as it should. Still no push.
+            - name: Build image (retry once, NO push)
               if: steps.build.outcome == 'failure'
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: .
                   # NAMED EXPLICITLY (#3418). `build-push-action` defaults to
@@ -236,15 +229,14 @@ jobs:
                       ${{ steps.meta.outputs.tags }}
                       ${{ env.SCAN_REF }}
                   labels: ${{ steps.meta.outputs.labels }}
-                  cache-to: type=gha,mode=max,ignore-error=true
                   platforms: linux/amd64
 
             # Trivy extracts the image's layers to /tmp, and unlike ci.yml's
             # `trivy` job this one does not get a fresh runner — the build
             # above has already spent disk. The local buildkit store is dead
-            # weight by now (the GHA cache export happened during the build),
-            # and `docker image prune` without `--all` removes only dangling
-            # images, so the tagged image Trivy is about to read survives.
+            # weight by now, and `docker image prune` without `--all` removes
+            # only dangling images, so the tagged image Trivy is about to read
+            # survives.
             - name: Reclaim disk before the scan
               run: |
                   df -h /
@@ -285,7 +277,7 @@ jobs:
             # pluginId emits. Add entries per-CVE, with the reachability
             # argument and the retirement trigger written down.
             - name: "Gate: Trivy vulnerability scan (critical+high)"
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: ${{ env.SCAN_REF }}
                   format: "table"
@@ -301,9 +293,21 @@ jobs:
                   # that the runner was faster. Raise the patience here too,
                   # never the threshold.
                   timeout: "15m"
+                  # The action's default restores the Trivy binary itself.
+                  cache: "false"
+
+            # After the scan, not before: the build runs the image's own package
+            # installs, so the runner is not signed in to the registry while it
+            # does.
+            - name: Log in to GHCR
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
 
             # Reached ONLY when the gate above exited 0. A failing scan fails
-            # the job at the previous step and this never runs, so a
+            # the job at that step and this never runs, so a
             # vulnerable image is never published under any tag — `:latest`
             # keeps pointing at the last image that passed.
             #
@@ -314,9 +318,11 @@ jobs:
             # registry-write token, and would re-fetch the vulnerability DB a
             # second time for no new verdict.
             - name: Push scanned image to GHCR
+              env:
+                  IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
               run: |
                   set -euo pipefail
-                  mapfile -t TAGS < <(printf '%s\n' '${{ steps.meta.outputs.tags }}' | sed '/^[[:space:]]*$/d')
+                  mapfile -t TAGS < <(printf '%s\n' "${IMAGE_TAGS}" | sed '/^[[:space:]]*$/d')
                   if [ "${#TAGS[@]}" -eq 0 ]; then
                       echo "::error::metadata-action resolved no tags — refusing to publish"
                       exit 1

@@ -3,6 +3,7 @@ import { RequestContext } from '../../types';
 import { assertCanViewFrameworks, assertCanInstallFrameworkPack } from '../../policies/framework.policies';
 import { logEvent } from '../../events/audit';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
+import { enqueueKnowledgeIndexForControls } from '../../jobs/knowledge-index-enqueue';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import type { FrameworkInstallRefusal } from '@/lib/framework-install-refusals';
@@ -186,9 +187,10 @@ async function installPacksInTenant(ctx: RequestContext, packs: PackForInstall[]
     // requirement-link upserts), which is too much work for the default
     // 5 s Prisma interactive-transaction timeout. Bump it to 60 s so the
     // entire pack install runs atomically.
-    const installed = await runInTenantContext(ctx, async (tdb) => {
+    const { installed, controlIds } = await runInTenantContext(ctx, async (tdb) => {
         const handled = new Set<string>();
         const results: PackInstallCounts[] = [];
+        const createdIds: string[] = [];
 
         // Tenant policies by normalised title — the internal controls carry
         // their related-policy NAMES; link each to the tenant's matching policy
@@ -264,6 +266,7 @@ async function installPacksInTenant(ctx: RequestContext, packs: PackForInstall[]
                     },
                 });
                 controlsCreated++;
+                createdIds.push(control.id);
 
                 // Create tasks from template tasks
                 for (const tt of installableTemplateTasks(tmpl.tasks)) {
@@ -305,11 +308,12 @@ async function installPacksInTenant(ctx: RequestContext, packs: PackForInstall[]
 
             results.push({ packKey, packName: pack.name, controlsCreated, tasksCreated, mappingsCreated, policyLinksCreated });
         }
-        return results;
+        return { installed: results, controlIds: createdIds };
     }, { timeout: 60_000, maxWait: 10_000 });
     // As for a template install below: the cached lists are stale from here.
     await bumpEntityCacheVersion(ctx, 'control');
     await bumpEntityCacheVersion(ctx, 'task');
+    await enqueueKnowledgeIndexForControls(ctx, controlIds);
     return installed;
 }
 
@@ -614,6 +618,7 @@ export async function installSingleTemplate(ctx: RequestContext, templateCode: s
     // right after an install).
     await bumpEntityCacheVersion(ctx, 'control');
     await bumpEntityCacheVersion(ctx, 'task');
+    if (!result.alreadyExisted) await enqueueKnowledgeIndexForControls(ctx, [result.controlId]);
     return result;
 }
 
@@ -704,11 +709,12 @@ export async function bulkInstallTemplates(
 
     await assertInstallWithinControlLimit(ctx, templates.map((t) => t.code));
 
-    const result = await runInTenantContext(ctx, async (tdb) => {
+    const { result, controlIds } = await runInTenantContext(ctx, async (tdb) => {
         // Read once, and only when a template names a related policy.
         const policyByTitle = templates.some((t) => t.relatedPolicies)
             ? await policyIdsByTitle(tdb, ctx.tenantId)
             : new Map<string, string>();
+        const createdIds: string[] = [];
         let controlsCreated = 0;
         let tasksCreated = 0;
         let mappingsCreated = 0;
@@ -736,6 +742,7 @@ export async function bulkInstallTemplates(
             });
             await linkRelatedPolicies(tdb, ctx.tenantId, control.id, tmpl.relatedPolicies, policyByTitle);
             controlsCreated++;
+            createdIds.push(control.id);
 
             for (const tt of installableTemplateTasks(tmpl.tasks)) {
                 await tdb.task.create({
@@ -761,7 +768,7 @@ export async function bulkInstallTemplates(
             metadata: { controlsCreated, tasksCreated, mappingsCreated, skipped },
         });
 
-        return { controlsCreated, tasksCreated, mappingsCreated, skipped };
+        return { result: { controlsCreated, tasksCreated, mappingsCreated, skipped }, controlIds: createdIds };
     });
     // Installing creates controls and their tasks: the cached control and task
     // lists of this workspace are stale from here (they were read for up to
@@ -769,5 +776,6 @@ export async function bulkInstallTemplates(
     // right after an install).
     await bumpEntityCacheVersion(ctx, 'control');
     await bumpEntityCacheVersion(ctx, 'task');
+    await enqueueKnowledgeIndexForControls(ctx, controlIds);
     return result;
 }

@@ -27,7 +27,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { listCrmPipelines } from '@/app-layer/usecases/crm/pipelines';
-import { createCrmProduct } from '@/app-layer/usecases/crm/products';
+import { createCrmProduct, listCrmProducts, updateCrmProduct } from '@/app-layer/usecases/crm/products';
 import { getCrmQuoteSettings, updateCrmQuoteSettings } from '@/app-layer/usecases/crm/quote-settings';
 import {
     createCrmQuote,
@@ -301,6 +301,53 @@ describe('submission and approval', () => {
         } finally {
             await setApproval('10', true);
         }
+    });
+
+    it('takes a person to change what needs an approval; a key keeps the other settings', async () => {
+        const manager = await ctxOf(T1, user.manager);
+        const key = { ...manager, apiKeyId: 'key-1' };
+        const before = await getCrmQuoteSettings(manager);
+        const denied = () =>
+            prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED', entity: 'CrmQuoteSettings' } });
+        const deniedBefore = await denied();
+        for (const change of [{ approvalDiscountPercent: '100' }, { approvalForCustomLines: false }, { approvalForCustomLines: false, defaultValidityDays: 20 }]) {
+            await expect(updateCrmQuoteSettings(key, { expectedVersion: before.version, ...change })).rejects.toMatchObject({
+                status: 403,
+                details: { reason: 'CRM_QUOTE_LIMITS_NEED_A_PERSON' },
+            });
+        }
+        expect(await denied()).toBe(deniedBefore + 3);
+        expect(await getCrmQuoteSettings(manager)).toEqual(before);
+
+        const after = await updateCrmQuoteSettings(key, { expectedVersion: before.version, defaultValidityDays: before.defaultValidityDays });
+        expect(after.version).toBe(before.version + 1);
+    });
+
+    it('takes a person to set the price a discount is measured against; a key keeps the other product fields', async () => {
+        const manager = await ctxOf(T1, user.manager);
+        const key = { ...manager, apiKeyId: 'key-1' };
+        const product = async () => (await listCrmProducts(manager, { includeRetired: true })).products.find((p) => p.id === fixture.productId)!;
+        const catalogue = () => prisma.crmProduct.count({ where: { tenantId: T1 } });
+        const denied = () =>
+            prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED', entity: 'CrmProduct' } });
+        const [before, deniedBefore, sizeBefore] = [await product(), await denied(), await catalogue()];
+        const refusal = { status: 403, details: { reason: 'CRM_PRODUCT_PRICE_NEEDS_A_PERSON' } };
+
+        for (const change of [{ unitPrice: '200' }, { currency: 'USD' }, { unitPrice: '200', unitLabel: 'set' }]) {
+            await expect(updateCrmProduct(key, before.id, { expectedVersion: before.version, ...change })).rejects.toMatchObject(refusal);
+        }
+        await expect(createCrmProduct(key, { productName: 'Key package', unitLabel: 'pc', unitPrice: '200', taxRatePercent: '20' }))
+            .rejects.toMatchObject(refusal);
+        expect(await denied()).toBe(deniedBefore + 4);
+        expect(await catalogue()).toBe(sizeBefore);
+        expect(await product()).toEqual(before);
+
+        // The price a person set still decides the approval, and the key's other work goes on.
+        const seller = await ctxOf(T1, user.seller);
+        const low = await newQuote(seller, packages(undefined, '200'));
+        expect((await decide(seller, low.revisionId, { action: 'SUBMIT', expectedHash: low.hash })).revision.status).toBe('PENDING_APPROVAL');
+        const kept = await updateCrmProduct(key, before.id, { expectedVersion: before.version, unitLabel: before.unitLabel, active: true });
+        expect(kept).toMatchObject({ version: before.version + 1, unitPrice: before.unitPrice, currency: before.currency });
     });
 
     it('lets a manager approve, and never the seller, a key, the author or the deal\'s owner', async () => {

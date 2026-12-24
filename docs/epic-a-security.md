@@ -60,7 +60,8 @@ All defined in `src/lib/security/rate-limit.ts`. Applied via `withApiErrorHandli
 | `API_MUTATION_LIMIT` | 60 | 1 min | — | Default for POST/PUT/DELETE/PATCH on every `withApiErrorHandling` route |
 | `LOGIN_LIMIT` | 10 | 15 min | 15 min | `src/app/api/auth/[...nextauth]/route.ts` POST |
 | `API_KEY_CREATE_LIMIT` | 5 | 1 hr | 1 hr | `src/app/api/t/[tenantSlug]/admin/api-keys/route.ts` POST |
-| `MFA_VERIFY_LIMIT` | 5 | 15 min | 5 min | MFA challenge verify (inline in route) |
+| `MFA_VERIFY_LIMIT` | 5 | 15 min | 5 min | MFA challenge verify, per person and workspace (inline in route) |
+| `MFA_WRONG_CODE_LIMIT` | 10 | 1 hr | 30 min | MFA challenge verify, wrong codes per person across every workspace (inline in route) |
 | `MFA_ENROLL_VERIFY_LIMIT` | 10 | 15 min | — | MFA enrollment verify (inline in route) |
 | `EMAIL_DISPATCH_LIMIT` | 5 | 1 hr | — | Available for future magic-link / reset-email routes |
 

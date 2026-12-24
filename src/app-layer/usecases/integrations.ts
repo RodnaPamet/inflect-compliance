@@ -26,12 +26,15 @@ import '../integrations/bootstrap';
 import { registry } from '../integrations/registry';
 import { isScheduledCheckProvider } from '../integrations/types';
 import { isPostureProvider } from '../integrations/posture-providers';
+import { DELIVERY_ONLY_EXECUTION } from '../integrations/execution-rows';
 import type { CheckResult, EvidencePayload, ConnectionValidationResult } from '../integrations/types';
 import { integrationEvidenceText } from '../integrations/evidence-text';
 import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed';
 import { ANTHROPIC_WORKSPACE_PROVIDER } from '@/lib/agentic/managed-agents/store';
 import { managedAgentsOnFor } from '@/lib/agentic/agent-switches-policy';
 import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
+import { LEGACY_PROVIDER_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
+import { assertReachesPages, policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import {
@@ -63,6 +66,10 @@ import {
     type StoredCredential,
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
+import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { lockHrisConnections } from './hris-connection-lock';
+import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
+import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
 const IDENTITY_SYNC_PROVIDERS = new Set(['okta', 'google-workspace', 'entra-id', 'active-directory']);
@@ -108,11 +115,11 @@ const SECURITY_WEAKENING_FLAGS = ['allowSelfSignedTls', 'insecureSkipVerify', 'd
  * bounded to a set of updates; what could not be recovered was WHICH update
  * granted it. That is the same question the TLS list exists to answer.
  *
- * `writesEnabled` is the key on both directory providers
- * (`active-directory/index.ts:397`, `entra-id/index.ts:202`);
+ * `writesEnabled` is the leaver's key on both directory providers and
+ * `joinerWritesEnabled` the joiner's (each provider's `write-direction.ts`);
  * `writeBackEnabled` is the HRIS equivalent (`hris/write-back.ts`).
  */
-const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'writeBackEnabled'] as const;
+const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'joinerWritesEnabled', 'writeBackEnabled'] as const;
 
 /**
  * Both lists, because the audit field carries both.
@@ -305,6 +312,20 @@ async function assertSoleEnabledHrisConnection(
 }
 
 /**
+ * A stored credential stays with the host, and the customer account there, it
+ * was saved for: a save or a Test that names another needs the credential typed
+ * again. `reason` is what the form words in the reader's language
+ * (`isStoredCredentialHostRefusal`).
+ */
+function storedCredentialHostChanged(field: string) {
+    return badRequest(
+        `Changing "${field}" points this connection at a different host or customer account, so ` +
+            'the stored credential cannot be used with it. Re-enter the credential with this change.',
+        { reason: STORED_CREDENTIAL_HOST_CHANGED, field },
+    );
+}
+
+/**
  * Create or update an integration connection.
  * Secrets are encrypted before storage.
  */
@@ -382,6 +403,8 @@ export async function upsertIntegrationConnection(
     // validated or written. An update cannot reach the connection under another
     // provider's name: the stored row's provider is checked below.
     if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
+    // Its jobs would write GRC records nobody in an EXPLICIT workspace can open.
+    await assertReachesPages(ctx, [LEGACY_PROVIDER_PAGE[input.provider]]);
 
     // Encrypt secrets if provided — VALIDATED FIRST.
     //
@@ -424,6 +447,10 @@ export async function upsertIntegrationConnection(
     const willBeEnabled = input.isEnabled ?? true;
 
     const saved = await runInTenantContext(ctx, async (db) => {
+        // Before anything is read: the count of enabled HRIS connections below
+        // holds only against saves that have finished.
+        if (willBeEnabled && isHrisProviderId(input.provider)) await lockHrisConnections(db, ctx.tenantId);
+
         if (input.id) {
             // Update existing
             const existing = await db.integrationConnection.findFirst({
@@ -443,6 +470,21 @@ export async function upsertIntegrationConnection(
                         'A connection keeps the provider it was created with.',
                 );
             }
+
+            const nextConfig =
+                input.configJson != null
+                    ? carryUsecaseWrittenKeys(existing.configJson, validatedConfig)
+                    : undefined;
+            await assertMayChangeIdentityConnection(db, ctx, {
+                connectionId: existing.id,
+                fields: identityTrustChanges({
+                    provider: existing.provider,
+                    stored: existing,
+                    willBeEnabled,
+                    nextConfig,
+                    suppliesCredential: secretEncrypted !== undefined,
+                }),
+            });
 
             // `existing.provider`, NOT `input.provider`. The update below writes
             // name / configJson / secrets / isEnabled and never `provider`, so
@@ -481,12 +523,7 @@ export async function upsertIntegrationConnection(
                     (existing.configJson as Record<string, unknown>) ?? {},
                     validatedConfig,
                 );
-                if (redirected) {
-                    throw badRequest(
-                        `Changing "${redirected}" points this connection at a different host, so the stored ` +
-                            'credential cannot be carried over. Re-enter the credential with this change.',
-                    );
-                }
+                if (redirected) throw storedCredentialHostChanged(redirected);
             }
 
             const updated = await db.integrationConnection.update({
@@ -494,14 +531,17 @@ export async function upsertIntegrationConnection(
                 data: {
                     // Absent means "keep the stored name" (#5317).
                     ...(input.name !== undefined ? { name: input.name } : {}),
-                    configJson:
-                        input.configJson != null
-                            ? (carryUsecaseWrittenKeys(existing.configJson, validatedConfig) as Prisma.InputJsonValue)
-                            : undefined,
+                    configJson: nextConfig as Prisma.InputJsonValue | undefined,
                     ...(secretEncrypted ? { secretEncrypted } : {}),
                     isEnabled: willBeEnabled,
                 },
             });
+
+            // The rung and what was reviewed for it were decided about the
+            // address the connection called until now.
+            if (input.configJson != null) {
+                await resetExternalWriteForNewAddress(db, ctx, existing, validatedConfig);
+            }
 
             /*
                 THE GATEWAY'S COPY IS NOW BEHIND — #5476, criterion 4.
@@ -564,6 +604,16 @@ export async function upsertIntegrationConnection(
         }
 
         // Create new
+        await assertMayChangeIdentityConnection(db, ctx, {
+            connectionId: null,
+            fields: identityTrustChanges({
+                provider: input.provider,
+                stored: null,
+                willBeEnabled,
+                nextConfig: validatedConfig,
+                suppliesCredential: secretEncrypted !== undefined,
+            }),
+        });
         await assertSoleEnabledHrisConnection(db, ctx.tenantId, {
             provider: input.provider,
             willBeEnabled,
@@ -693,7 +743,8 @@ export async function removeIntegrationConnection(ctx: RequestContext, connectio
  * saved connection sends none (use what is stored), and rotating a credential
  * sends the new value before saving it (test what was typed). Merging per-key
  * rather than choosing one side means a provider with two secrets can have one
- * rotated and the other left alone.
+ * rotated and the other left alone. That merge is for the host the secrets were
+ * saved for; a test of another host uses only what was typed.
  */
 export async function testConnectionCredentials(
     ctx: RequestContext,
@@ -706,9 +757,10 @@ export async function testConnectionCredentials(
     // connection of that provider cannot be tested under another name: the
     // row's provider is checked below.
     if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
+    await assertReachesPages(ctx, [LEGACY_PROVIDER_PAGE[input.provider]]);
 
     let storedConfig: Record<string, unknown> = {};
-    let storedSecrets: Record<string, unknown> = {};
+    let secretEncrypted: string | null = null;
     if (input.connectionId) {
         const connection = await runInTenantContext(ctx, (db) =>
             db.integrationConnection.findFirst({
@@ -737,41 +789,43 @@ export async function testConnectionCredentials(
         }
 
         storedConfig = (connection.configJson as Record<string, unknown>) ?? {};
-        storedSecrets = await decryptConnectionSecrets(ctx.tenantId, connection.secretEncrypted);
-
-        // ═══ THE SAME REFUSAL THE SAVE PATH MAKES, FOR THE SAME REASON ═══
-        //
-        // `upsertIntegrationConnection` refuses a config change that redirects a
-        // stored credential at a new host unless the credential is resent
-        // (`redirectsStoredCredential`, and read its docblock — it describes
-        // this attack in full). This path had no equivalent, and it is the
-        // SHARPER version of the same hole: the save path at least writes an
-        // audit row and leaves a changed connection behind, whereas a test
-        // leaves only a routine-looking `lastTestStatus`.
-        //
-        // So an `admin.manage` holder who cannot READ the credential through
-        // any route — GET masks it — could send one request naming a host they
-        // control and have the stored bind DN and password presented to it.
-        //
-        // Only when the caller did NOT resend the secret. Sending a credential
-        // WITH a new host is the legitimate rotate-and-retarget case the save
-        // path also allows, and refusing it would break testing a moved host.
-        const resentSecrets = Object.keys(input.secrets ?? {}).length > 0;
-        if (!resentSecrets && input.configJson != null) {
-            const redirected = redirectsStoredCredential(
-                connection.provider,
-                storedConfig,
-                input.configJson,
-            );
-            if (redirected) {
-                throw badRequest(
-                    `Changing "${redirected}" points this connection at a different host, so the ` +
-                        'stored credential cannot be used to test it. Re-enter the credential with ' +
-                        'this change.',
-                );
-            }
-        }
+        secretEncrypted = connection.secretEncrypted;
     }
+
+    // The checks a save makes, on what this request CHANGES. A value equal to
+    // the stored one was accepted when it was saved, and some stored keys are
+    // written by other usecases, so resending the stored config is never refused.
+    const sentConfig = input.configJson ?? {};
+    validateProviderConfig(
+        input.provider,
+        Object.fromEntries(
+            Object.entries(sentConfig).filter(
+                ([key, value]) => JSON.stringify(value) !== JSON.stringify(storedConfig[key]),
+            ),
+        ),
+    );
+    const sentSecrets = validateProviderSecrets(input.provider, input.secrets, {
+        configFields: providerImpl.configSchema.configFields ?? [],
+        secretFields: providerImpl.configSchema.secretFields ?? [],
+    });
+
+    // ═══ A STORED SECRET IS TESTED ONLY AGAINST THE HOST IT WAS SAVED FOR ═══
+    //
+    // The save path's rule (`redirectsStoredCredential`), and it is asked
+    // whether or not secrets were sent: a request that names another host and
+    // ONE of the provider's secrets would otherwise have the rest filled in
+    // from the row. So a test of another host uses what was typed and nothing
+    // stored, and one with nothing typed is refused before anything is sent.
+    const typedSecrets = Object.fromEntries(
+        Object.entries(sentSecrets).filter(([, value]) => String(value ?? '').trim() !== ''),
+    );
+    const redirected = secretEncrypted
+        ? redirectsStoredCredential(input.provider, storedConfig, sentConfig)
+        : null;
+    if (redirected && Object.keys(typedSecrets).length === 0) {
+        throw storedCredentialHostChanged(redirected);
+    }
+    const storedSecrets = redirected ? {} : await decryptConnectionSecrets(ctx.tenantId, secretEncrypted);
 
     // A token exchange the Test makes may ROTATE the stored refresh token
     // (Workday, OrangeHRM). The rotated pair is written back onto the saved
@@ -779,7 +833,7 @@ export async function testConnectionCredentials(
     // Only for the stored credential: a credential typed into the form is not
     // saved by testing it.
     const connectionId = input.connectionId;
-    const testsStoredSecrets = connectionId !== undefined && Object.keys(input.secrets ?? {}).length === 0;
+    const testsStoredSecrets = connectionId !== undefined && Object.keys(sentSecrets).length === 0;
     const persistSecret = testsStoredSecrets
         ? async (patch: Record<string, unknown>) => {
               Object.assign(storedSecrets, patch);
@@ -794,8 +848,8 @@ export async function testConnectionCredentials(
         : undefined;
 
     const result = await providerImpl.validateConnection(
-        { ...storedConfig, ...(input.configJson ?? {}) },
-        { ...storedSecrets, ...(input.secrets ?? {}) },
+        { ...storedConfig, ...sentConfig },
+        redirected ? typedSecrets : { ...storedSecrets, ...sentSecrets },
         { persistSecret },
     );
 
@@ -845,7 +899,7 @@ async function decryptConnectionSecrets(
 export async function runAutomationForControl(
     ctx: RequestContext,
     controlId: string,
-    options: { triggeredBy?: 'scheduled' | 'manual' | 'webhook'; jobRunId?: string } = {}
+    options: { triggeredBy?: 'scheduled' | 'manual'; jobRunId?: string } = {}
 ) {
     const triggeredBy = options.triggeredBy ?? 'manual';
 
@@ -1135,64 +1189,6 @@ export async function syncConnection(
     };
 }
 
-// ─── Webhook Handling ────────────────────────────────────────────────
-
-/**
- * Handle an incoming integration webhook event.
- * Persists the raw event, resolves the provider, and dispatches processing.
- */
-export async function handleIncomingWebhook(
-    tenantId: string | null,
-    provider: string,
-    payload: {
-        eventType?: string;
-        headers: Record<string, string>;
-        body: unknown;
-    }
-) {
-    const { prisma } = await import('@/lib/prisma');
-
-    // 1. Persist raw event
-    const event = await prisma.integrationWebhookEvent.create({
-        data: {
-            tenantId,
-            provider,
-            eventType: payload.eventType,
-            payloadJson: payload.body as object,
-            headersJson: payload.headers as object,
-            status: 'received',
-        },
-    });
-
-    // 2. Resolve webhook handler
-    const webhookProvider = registry.getWebhookProvider(provider);
-    if (!webhookProvider) {
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'ignored', errorMessage: `No handler for provider: ${provider}` },
-        });
-        return { eventId: event.id, status: 'ignored' as const };
-    }
-
-    // 3. Process (in a try/catch to ensure event status is updated)
-    try {
-        // For now, mark as processed — real webhook handling comes in a later prompt
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'processed', processedAt: new Date() },
-        });
-
-        return { eventId: event.id, status: 'processed' as const };
-    } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'error', errorMessage },
-        });
-        return { eventId: event.id, status: 'error' as const, errorMessage };
-    }
-}
-
 // ─── Execution History ───────────────────────────────────────────────
 
 /**
@@ -1205,7 +1201,7 @@ export async function listExecutionsForControl(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, controlId },
+            where: { tenantId: ctx.tenantId, controlId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1274,6 +1270,8 @@ export async function listAllControlChecks(
                     { automationKey: { not: { endsWith: JOINER_PASS_AUTOMATION_SUFFIX } } },
                     { provider: { not: AGENTIC_PASS_PROVIDER } },
                 ],
+                // A recorded delivery is not a check either.
+                NOT: DELIVERY_ONLY_EXECUTION,
             },
             select: {
                 id: true,
@@ -1325,7 +1323,7 @@ export async function listExecutionsForConnection(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, connectionId },
+            where: { tenantId: ctx.tenantId, connectionId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1374,6 +1372,7 @@ export async function getLatestExecutionForConnection(
                 tenantId: ctx.tenantId,
                 connectionId,
                 automationKey,
+                NOT: DELIVERY_ONLY_EXECUTION,
                 ...(options.status ? { status: options.status } : {}),
             },
             select: {
@@ -1777,10 +1776,17 @@ export function listAvailableProviders() {
  * it. The integrations page offers the card only for a provider listed here,
  * so off hides the card. The connection itself is kept, and the page does not
  * list a card-owned provider's connections anywhere else.
+ *
+ * An EXPLICIT module workspace is offered none that only fills a GRC register.
  */
 export async function listAvailableProvidersFor(ctx: RequestContext) {
-    const managedAgentsOn = await managedAgentsOnFor({ tenantId: ctx.tenantId });
-    return listAvailableProviders().filter((p) => p.id !== ANTHROPIC_WORKSPACE_PROVIDER || managedAgentsOn);
+    const [managedAgentsOn, policy] = await Promise.all([
+        managedAgentsOnFor({ tenantId: ctx.tenantId }),
+        readPolicyOf(ctx),
+    ]);
+    const providers = listAvailableProviders();
+    const offered = offeredValues(providers.map((p) => p.id), LEGACY_PROVIDER_PAGE, (page) => policyReachesPage(policy, page));
+    return providers.filter((p) => offered.includes(p.id) && (p.id !== ANTHROPIC_WORKSPACE_PROVIDER || managedAgentsOn));
 }
 
 function describeProvider(p: ReturnType<typeof registry.listProviders>[number]) {
@@ -1831,7 +1837,7 @@ export async function getIntegrationDiagnostics(ctx: RequestContext) {
 
         const [recentExecutions, recentWebhooks, errorCount24h] = await Promise.all([
             db.integrationExecution.findMany({
-                where: { tenantId: ctx.tenantId },
+                where: { tenantId: ctx.tenantId, NOT: DELIVERY_ONLY_EXECUTION },
                 select: {
                     id: true,
                     provider: true,
@@ -1954,7 +1960,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         }
         const groupedPassed = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, OR: succeededWhere },
+            where: { tenantId: ctx.tenantId, OR: succeededWhere, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         // Latest run of ANY status, reported as `lastRunAt` so a failing
@@ -1963,7 +1969,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         // connection works.
         const groupedAny = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, connectionId: { in: connIds } },
+            where: { tenantId: ctx.tenantId, connectionId: { in: connIds }, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         const lastSuccessByConn = new Map<string, Date>();

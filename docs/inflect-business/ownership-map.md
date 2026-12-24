@@ -82,17 +82,21 @@ owner of its schema file unless `modelOverrides` names it.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items
-   (`AuditEvidenceRequestClientItem`), and three routes under shared roots,
-   named in `routeOverrides`: the firm's client team
-   (`org-api:tenants/[tenantId]/team`), copying evidence requests forward
-   (`api:audits/evidence-requests/copy-forward`) and the status-bell switch
-   (`api:notifications/request-status-bells`). Each has a method refused
-   outside the audit edition by its own gate or writer (the status-bell
-   switch's GET answers everywhere, reporting the switch as not available).
+   (`AuditEvidenceRequestClientItem`), and the routes under shared roots that
+   `routeOverrides` names: the firm's client team
+   (`org-api:tenants/[tenantId]/team`), the status-bell switch
+   (`api:notifications/request-status-bells`), and, under
+   `api:audits/evidence-requests/`, what an audit firm adds to a request: copy
+   forward, find and replace, related requests, notes, template files, tags,
+   release dates, the per-request bell, the restrictions on the client and the
+   Excel export, with their tables. Each has a method refused outside the audit
+   edition by its own gate or writer (the status-bell switch's GET answers
+   everywhere, reporting the switch as not available).
    The map test checks both directions: every route with such a method is
    Audit's, and every Audit route has one.
-   External auditors, their grants, evidence requests and the request
-   reminder job run in Compliance workspaces too, so they are GRC shared with
+   External auditors, their grants, the request reminder job and evidence
+   requests themselves (the list, the request page, the form, the CSV import
+   and export) run in Compliance workspaces too, so they are GRC shared with
    Audit.
 4. **GRC owns everything else that exists today.** Where the audit edition
    reuses a GRC register as it is (controls, evidence, findings, risks,
@@ -108,7 +112,15 @@ owner of its schema file unless `modelOverrides` names it.
    (`public:crm-booking`, P08.3d). Each is reached with no session and no
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
-   workspace language and shows what the booking link route answers. No
+   workspace language and shows what the booking link route answers. PM has
+   four roots outside its own in the same way: a public intake form's submit
+   and its requester's address confirmation (`flat:pm-intake`, Islestone module
+   A9b), where the form or the emailed token names the workspace, the pages
+   they are sent from (`public:pm-forms`, A9b2), and the inbound email
+   provider's signed webhook (`flat:pm-email`, A9c), where the recipient's
+   address names the workspace, and where Google and Microsoft return after a
+   member connects their calendar (`flat:pm-calendar`, A18a), where a sealed
+   cookie names the workspace and the session the member. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
@@ -144,7 +156,7 @@ the ones with a route root.
 | Audits | GRC, shared with Audit | A Compliance workspace runs audits on itself, an audit firm on its clients |
 | `Employee` | GRC | Its status has one write seam (HRIS sync) and drives the JML leaver pass |
 | `Vendor` | GRC | The plan maps ERP suppliers onto it (P15 bills); its GRC fields (risk, assessments) must stay GRC's |
-| Financial year end (`admin/financial-year-end`) | GRC, shared with Audit | ERP periods (P14) and the year-end close (P17) need one fiscal-year definition, not a second one |
+| Financial year end (`admin/financial-year-end`) | GRC, shared with Audit | ERP's close and annual statements (P18) take the calendar year as the accounting year and do not read this setting; an accountant has to confirm that, and a book with another year end would need one definition for both |
 
 ### Outside the map
 
@@ -181,10 +193,11 @@ proves complete); the edition rule, read from the same functions the edge, the
 API context builders and the `(app)` layout call, which the same walk proves
 they apply; the gates that refuse every workspace outside the audit edition
 (`AUDIT_EDITION_ONLY_GATES`: the Client's context, the Client people usecase,
-the firm's client team, copying requests forward and the status-bell switch,
-the client team and copying requests forward for the methods that reach
-them, the status-bell switch for its PUT); and whether any gate decides at
-all.
+the firm's client team and request fields, what an audit firm adds to evidence
+requests (listed under Audit above) and the status-bell switch, each for the
+routes or methods that reach it, the status-bell switch for its PUT; My Day's
+gate reaches no route, because the request list page asks for it itself); and
+whether any gate decides at all.
 
 Every file under `src/` outside the edition module that reads the edition is
 classified in `EDITION_READERS` (a gate, a role rule, a side door, the
@@ -200,9 +213,13 @@ together, inside the function that makes the refusal, and holds every entry
 point of the usecase to call that function. What a gate does at run time is
 held by its usecase's suite: `client-server-gates.test.ts` for the Client's
 context, `client-invite.test.ts` for the Client people writers,
-`firm-client-team.test.ts`, `evidence-request-copy-forward.test.ts` and
-`client-request-colleagues.test.ts` (the status-bell switch) for the
-others.
+`firm-client-team.test.ts`, `client-request-colleagues.test.ts` (the
+status-bell switch), and, for evidence requests,
+`evidence-request-copy-forward.test.ts`,
+`evidence-request-find-replace.test.ts`, `evidence-request-relations.test.ts`
+and `evidence-requests-in-compliance.test.ts` (everything else an audit firm
+adds, each refused in an ungrouped workspace and in a Compliance
+organization's).
 
 Two things are deliberately not in a row. What each role reaches inside an
 admitted route is held by the role suites (`client-edge-allowlist`,
@@ -254,7 +271,18 @@ P06.3a added the second, the customer's quote document link
 (`flat:crm-quote-document/[token]`, GET), read the same way: its usecase asks
 the module gate of the link's workspace first. P08.3b added the third, the
 customer's booking link (`flat:crm-booking/[token]`, GET and POST), read the
-same way.
+same way. Islestone module A9b added PM's two, the public intake form's submit
+(`flat:pm-intake/forms/[publicId]`, POST) and the address confirmation
+(`flat:pm-intake/confirm`, POST), read the same way: their usecase asks the
+module gate of the form's or the token's workspace. A9b2 added the two pages,
+the form's (`public:pm-forms/[publicId]`) and the confirmation's
+(`public:pm-forms/confirm/[token]`): both ask that usecase before they offer
+anything, and read `REFUSE`. A9c added the inbound email
+webhook (`flat:pm-email/resend`, POST): its usecase asks the module gate of the
+recipient address's workspace, and what it refuses is stored nowhere, though
+the provider is answered the same 200. A18a added the calendar connection's
+return (`flat:pm-calendar/callback`, GET): a signed-in route whose usecase asks
+the module gate of the workspace the sealed state names.
 
 ### Changing a row
 

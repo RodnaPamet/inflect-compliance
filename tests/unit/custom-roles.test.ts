@@ -382,7 +382,21 @@ describe('Custom Roles — Delete', () => {
         ctx.permissions.canAdmin = true;
         const result = await deleteCustomRole(ctx, 'cr-1');
         expect(result.membersCleared).toBe(1);
-        expect(mockTx.tenantMembership.findMany).not.toHaveBeenCalled();
+    });
+
+    it('is refused when a carrier would fall back to more than the caller holds', async () => {
+        roleCarriedBy(['EDITOR']);
+        const ctx = makeCtx('ADMIN');
+        ctx.appPermissions = {
+            ...ctx.appPermissions,
+            controls: { ...ctx.appPermissions.controls, create: false },
+        };
+        await expect(deleteCustomRole(ctx, 'cr-1')).rejects.toMatchObject({
+            status: 403,
+            details: { reason: 'CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER', exceeded: ['controls.create'] },
+        });
+        expect(mockTx.tenantCustomRole.update).not.toHaveBeenCalled();
+        expect(mockTx.tenantMembership.updateMany).not.toHaveBeenCalled();
     });
 });
 
@@ -431,6 +445,9 @@ describe('Custom Roles — Assign', () => {
                 customRoleId: null,
                 customRole: null,
             })),
+        };
+        mockTx.tenantCustomRole = {
+            findFirst: jest.fn(async () => ({ permissionsJson: {}, baseRole: 'READER' })),
         };
 
         const result = await assignCustomRole(makeCtx(), 'm-1', null);
@@ -621,13 +638,20 @@ describe('Custom Roles — privilege escalation', () => {
         ).resolves.toBeDefined();
     });
 
-    it('unassigning (null) is always allowed — it grants nothing', async () => {
+    /** A member on `role` whose custom role withholds everything but READER's set. */
+    function carrierOn(role: Role) {
+        mockTx.tenantCustomRole = {
+            findFirst: jest.fn(async () => ({
+                permissionsJson: getPermissionsForRole('READER'),
+                baseRole: 'READER',
+            })),
+        };
         mockTx.tenantMembership = {
             findFirst: jest.fn(async () => ({
                 id: 'm-1',
                 tenantId: 'tenant-1',
                 userId: 'user-2',
-                role: 'READER',
+                role,
                 customRoleId: 'cr-owner',
                 status: 'ACTIVE',
                 user: { id: 'user-2', name: 'T', email: 't@t.com' },
@@ -635,15 +659,33 @@ describe('Custom Roles — privilege escalation', () => {
             update: jest.fn(async () => ({
                 id: 'm-1',
                 customRoleId: null,
-                role: 'READER',
+                role,
                 user: { id: 'user-2', name: 'T', email: 't@t.com' },
                 customRole: null,
             })),
         };
+    }
 
-        await expect(
-            assignCustomRole(makeCtx('ADMIN'), 'm-1', null),
-        ).resolves.toBeDefined();
+    it.each(['ADMIN', 'EDITOR', 'READER', 'AUDITOR'] as const)(
+        'a built-in ADMIN unassigns a custom role from a member on %s',
+        async (role) => {
+            carrierOn(role);
+            await expect(assignCustomRole(makeCtx('ADMIN'), 'm-1', null)).resolves.toBeDefined();
+        },
+    );
+
+    it('unassigning puts the built-in role back in force, so it takes holding what that gives back', async () => {
+        carrierOn('ADMIN');
+        const ctx = makeCtx('ADMIN');
+        ctx.appPermissions = {
+            ...ctx.appPermissions,
+            controls: { ...ctx.appPermissions.controls, create: false },
+        };
+        await expect(assignCustomRole(ctx, 'm-1', null)).rejects.toMatchObject({
+            status: 403,
+            details: { reason: 'CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER', exceeded: ['controls.create'] },
+        });
+        expect(mockTx.tenantMembership.update).not.toHaveBeenCalled();
     });
 });
 

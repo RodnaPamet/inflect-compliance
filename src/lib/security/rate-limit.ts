@@ -159,6 +159,15 @@ export function resetRateLimit(key: string): void {
 }
 
 /**
+ * Give back the latest attempt charged to a key, when it turned out not to be
+ * one the key counts. Charging first and giving back keeps a burst of
+ * concurrent requests inside the limit; recording afterwards would not.
+ */
+export function refundRateLimitAttempt(key: string): void {
+    store.get(key)?.timestamps.pop();
+}
+
+/**
  * For testing: clear all rate limit state.
  */
 export function clearAllRateLimits(): void {
@@ -185,11 +194,28 @@ export function rateLimitKeyCount(): number {
 // and prefer tighter-than-you-think limits — the middleware returns
 // a clean 429 + Retry-After, not an opaque error.
 
-/** MFA verify: 5 attempts per 15 minutes, 5 min lockout after exhaustion */
+/**
+ * MFA verify, per person AND workspace: 5 attempts per 15 minutes, 5 min
+ * lockout after exhaustion. Each workspace's authenticator is its own, so a
+ * correct code there clears that workspace's count and no other.
+ */
 export const MFA_VERIFY_LIMIT: RateLimitConfig = {
     maxAttempts: 5,
     windowMs: 15 * 60 * 1000,     // 15 minutes
     lockoutMs: 5 * 60 * 1000,     // 5 minute lockout
+};
+
+/**
+ * WRONG MFA codes, per person across every workspace: 10 per hour, 30 min
+ * lockout after exhaustion. No correct code clears it, so passing one
+ * workspace's challenge buys no further attempts at another's. A correct code
+ * is not counted (`refundRateLimitAttempt`): a member of many workspaces
+ * enters one in each.
+ */
+export const MFA_WRONG_CODE_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 60 * 1000,
+    lockoutMs: 30 * 60 * 1000,
 };
 
 /** MFA enrollment verify: 10 attempts per 15 minutes */
@@ -414,6 +440,19 @@ export const TENANT_INVITE_CREATE_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * SCIM invitations to one address in one workspace: 5 per day.
+ *
+ * SCIM asks a person again whenever it says `active` and no invitation is in
+ * force, so a client that withdraws and asks in a loop would otherwise mail
+ * the same person each time. Keyed by (tenant, address), not by caller: what
+ * it bounds is what one person receives.
+ */
+export const SCIM_REINVITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 24 * 60 * 60 * 1000,
+};
+
+/**
  * Invite preview / redemption: 10 per minute per IP.
  *
  * Threat model: token brute-force on the preview/redeem endpoints.
@@ -468,6 +507,71 @@ export const CRM_INTAKE_READ_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * A request through a PM public intake form (Islestone module A9b; its
+ * decision 88): 5 a minute and 30 an hour per IP and form, beside the form's
+ * own daily caps counted in the database.
+ */
+export const PM_INTAKE_PUBLIC_SUBMIT_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 60 * 1000,
+};
+
+export const PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 60 * 1000,
+};
+
+/** A PM public form's requester confirming their address: 10 a minute per IP. */
+export const PM_INTAKE_CONFIRM_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's inbound email webhook (Islestone module A9c): 300 a minute
+ * per IP. An abuse bound in front of the signature check, not a business
+ * limit: every delivery comes from the provider's few addresses, and each
+ * address's and sender's own throttle is counted in the database.
+ */
+export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Minting a PM page's collaboration token (Islestone module A25): 120 a
+ * minute per person and IP, in its own scope. An open page asks for one every
+ * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
+ * minute per IP) would be spent by one office's open pages alone; 120 is 90
+ * open pages for one person, three times what the collaboration server admits.
+ */
+export const PM_COLLAB_TOKEN_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Starting an upload in the PM module (Islestone module A31a, its owner
+ * decision 453): 60 an hour per person and IP. Each start reserves bytes of the
+ * workspace's total and a day of staging space, so it is bounded on its own.
+ */
+export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 60 * 1000,
+};
+
+/**
+ * One chunk of an upload in the PM module (Islestone module A31a): 600 a minute
+ * per person and IP, in its own scope. A 100 MB file is twenty chunks and
+ * several files go at once, so the shared mutation budget (60 a minute) would
+ * end an ordinary upload and every other save with it.
+ */
+export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too
@@ -496,6 +600,17 @@ export const CRM_BOOKING_LINK_READ_LIMIT: RateLimitConfig = {
  */
 export const CRM_BOOKING_LINK_ACT_LIMIT: RateLimitConfig = {
     maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Inbound webhooks, per source address: 600 per minute, before the body is
+ * read. A provider delivers for all of its customers from a few addresses, so
+ * this is a ceiling that bounds a flood, not a per-sender budget; who sent a
+ * delivery is decided by its signature.
+ */
+export const WEBHOOK_INBOUND_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
     windowMs: 60 * 1000,
 };
 

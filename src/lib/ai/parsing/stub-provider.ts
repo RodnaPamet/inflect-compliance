@@ -27,7 +27,27 @@ import {
 /** The media types the stub reads. Parameters (`; charset=…`) are ignored. */
 export const STUB_TEXT_MIMES: ReadonlySet<string> = new Set(['text/plain', 'text/markdown']);
 
-const ATX_HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
+/** `(?![ \t])`: the gap is taken whole, never given back a blank at a time. */
+const ATX_HEADING = /^(#{1,6})([ \t]+)(?![ \t])(.*)$/;
+const isBlank = (ch: string) => ch === ' ' || ch === '\t';
+
+/**
+ * A `# …` line, without its closing `#`s. They are taken off from the end,
+ * because one pattern for heading, blanks, `#`s and blanks tries every split of
+ * a long line.
+ */
+function atxHeading(line: string): { level: number; heading: string } | null {
+    const m = ATX_HEADING.exec(line);
+    if (!m) return null;
+    // Of a line that is blank after its `#`s, the last blank is the heading.
+    const text = m[3] || m[2].slice(1).slice(-1);
+    if (!text) return null;
+    let end = text.length;
+    while (end > 1 && isBlank(text[end - 1])) end -= 1;
+    while (end > 1 && text[end - 1] === '#') end -= 1;
+    while (end > 1 && isBlank(text[end - 1])) end -= 1;
+    return { level: m[1].length, heading: text.slice(0, end) };
+}
 
 export function baseMime(mime: string): string {
     return mime.split(';')[0].trim().toLowerCase();
@@ -58,11 +78,10 @@ export function chunkParagraphs(text: string, markdown: boolean): ParsedSection[
     };
 
     for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-        const m = markdown ? ATX_HEADING.exec(line) : null;
-        if (m) {
+        const atx = markdown ? atxHeading(line) : null;
+        if (atx) {
             flushSection();
-            heading = m[2];
-            level = m[1].length;
+            ({ heading, level } = atx);
             continue;
         }
         if (line.trim() === '') {

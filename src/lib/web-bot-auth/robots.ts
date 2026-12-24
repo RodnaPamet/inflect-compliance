@@ -14,11 +14,13 @@
  *     any run of characters and a trailing `$` anchors the end (§2.2.2-3).
  *   - Only the first `ROBOTS_MAX_BYTES` are read (§2.5 asks for at least
  *     500 KiB); the caller stops reading there.
+ *   - `crawl-delay` is not in RFC 9309, but sites use it and Cloudflare's
+ *     Verified Bots policy asks for it, so it is honoured (D-L1-13): seconds
+ *     between two requests to the origin, read from the same groups as the
+ *     rules. Two values in those groups: the longer one. A value that is not a
+ *     plain number is no delay.
  *
- * Other lines are ignored, `crawl-delay` among them: honouring it was put to
- * the owner as a proposal (decisions note, 2026-11-11) and has not been
- * adopted. The monitor sends one homepage request per vendor per day, which
- * is under any crawl delay a site is likely to set.
+ * Every other line is ignored.
  */
 
 /** RFC 9309 §2.5: a crawler MUST parse at least 500 KiB. */
@@ -32,6 +34,8 @@ interface Rule {
 interface Group {
     readonly agents: string[];
     readonly rules: Rule[];
+    /** Seconds, one per `crawl-delay` line. */
+    readonly crawlDelays: number[];
 }
 
 export function parseRobots(text: string): Group[] {
@@ -47,7 +51,7 @@ export function parseRobots(text: string): Group[] {
         const value = line.slice(colon + 1).trim();
         if (field === 'user-agent') {
             if (!current || !lastWasAgent) {
-                current = { agents: [], rules: [] };
+                current = { agents: [], rules: [], crawlDelays: [] };
                 groups.push(current);
             }
             current.agents.push(value.toLowerCase());
@@ -59,6 +63,8 @@ export function parseRobots(text: string): Group[] {
         if (field === 'allow' || field === 'disallow') {
             if (value === '') continue; // `disallow:` with no path is no rule
             current.rules.push({ allow: field === 'allow', pattern: value });
+        } else if (field === 'crawl-delay' && /^\d+(\.\d+)?$/.test(value)) {
+            current.crawlDelays.push(Number(value));
         }
     }
     return groups;
@@ -90,6 +96,20 @@ function patternMatches(pattern: string, path: string): boolean {
     return re.test(path);
 }
 
+/** The groups that bind `token`: every one naming it, or else every `*` group. */
+function groupsFor(text: string, token: string): Group[] {
+    const groups = parseRobots(text);
+    const wanted = token.toLowerCase();
+    const named = groups.filter((g) => g.agents.includes(wanted));
+    return named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
+}
+
+/** Milliseconds the origin asks `token` to leave between two requests; 0 when it asks for none. */
+export function robotsCrawlDelayMs(text: string | null, token: string): number {
+    if (text === null) return 0;
+    return groupsFor(text, token).flatMap((g) => g.crawlDelays).reduce((longest, s) => Math.max(longest, s), 0) * 1000;
+}
+
 /**
  * May the crawler whose product token is `token` request `path` (path plus
  * query, as sent)? `null` text — no robots.txt, or one that is "unavailable"
@@ -97,13 +117,9 @@ function patternMatches(pattern: string, path: string): boolean {
  */
 export function robotsAllows(text: string | null, token: string, path: string): boolean {
     if (text === null) return true;
-    const groups = parseRobots(text);
-    const wanted = token.toLowerCase();
-    let applicable = groups.filter((g) => g.agents.includes(wanted));
-    if (applicable.length === 0) applicable = groups.filter((g) => g.agents.includes('*'));
     const target = normalisePath(path || '/');
     let best: Rule | null = null;
-    for (const rule of applicable.flatMap((g) => g.rules)) {
+    for (const rule of groupsFor(text, token).flatMap((g) => g.rules)) {
         if (!patternMatches(rule.pattern, target)) continue;
         if (
             !best ||

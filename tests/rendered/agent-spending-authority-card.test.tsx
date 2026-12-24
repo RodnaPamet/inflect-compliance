@@ -51,7 +51,12 @@ jest.mock('sonner', () => ({ toast: mockToast, Toaster: () => null }));
 let payload: Record<string, unknown> | undefined;
 const swrMutate = jest.fn(async () => undefined);
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: () => ({ data: payload, error: undefined, isLoading: !payload, mutate: swrMutate }),
+    // The card's signing key directory has a read of its own, tested in
+    // `agent-signing-directory-section.test.tsx`; here it has not answered.
+    useTenantSWR: (path: string) =>
+        path.endsWith('/spending-authority')
+            ? { data: payload, error: undefined, isLoading: !payload, mutate: swrMutate }
+            : { data: undefined, error: undefined, isLoading: true, mutate: jest.fn() },
 }));
 
 import { SpendingAuthorityCard } from '@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SpendingAuthorityCard';

@@ -11,9 +11,20 @@
  * Tenant isolation: every query runs inside `runInTenantContext`
  * (RLS-bound) AND filters by `ctx.tenantId` — defence in depth, same
  * as every other repository read.
+ *
+ * Keys: the asset, risk or policy the tab belongs to is refused without its
+ * view key. An evidence tab is about evidence, so it is refused without
+ * `evidence.view` too; test and mapping rows are left out without the key of
+ * what they list. The control each row came through is not named without
+ * `controls.view`, the same rule as the traceability panels.
  */
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadAssets } from '../policies/asset.policies';
+import { canReadControls } from '../policies/control.policies';
+import { canViewDomain } from '../policies/discovery.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
+import { assertCanReadPolicies } from '../policies/policy.policies';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import type { PrismaTx } from '@/lib/db-context';
 
@@ -23,43 +34,46 @@ const AGG_TAKE = 200;
 type ControlRef = { id: string; code: string | null; annexId: string | null; name: string };
 
 /** Resolve the controls mapped to an asset → (controlId[], control-by-id map). */
-async function controlsForAsset(db: PrismaTx, tenantId: string, assetId: string) {
+async function controlsForAsset(db: PrismaTx, ctx: RequestContext, assetId: string) {
     const maps = await db.controlAsset.findMany({
-        where: { tenantId, assetId },
+        where: { tenantId: ctx.tenantId, assetId },
         select: { controlId: true, control: { select: CONTROL_SELECT } },
         take: AGG_TAKE,
     });
-    return mapControls(maps);
+    return mapControls(ctx, maps);
 }
 
 /** Resolve the controls linked to a policy → (controlId[], control-by-id map). */
-async function controlsForPolicy(db: PrismaTx, tenantId: string, policyId: string) {
+async function controlsForPolicy(db: PrismaTx, ctx: RequestContext, policyId: string) {
     const maps = await db.policyControlLink.findMany({
-        where: { tenantId, policyId },
+        where: { tenantId: ctx.tenantId, policyId },
         select: { controlId: true, control: { select: CONTROL_SELECT } },
         take: AGG_TAKE,
     });
-    return mapControls(maps);
+    return mapControls(ctx, maps);
 }
 
 /** Resolve the controls mapped to a risk → (controlId[], control-by-id map). */
-async function controlsForRisk(db: PrismaTx, tenantId: string, riskId: string) {
+async function controlsForRisk(db: PrismaTx, ctx: RequestContext, riskId: string) {
     const maps = await db.riskControl.findMany({
-        where: { tenantId, riskId },
+        where: { tenantId: ctx.tenantId, riskId },
         select: { controlId: true, control: { select: CONTROL_SELECT } },
         take: AGG_TAKE,
     });
-    return mapControls(maps);
+    return mapControls(ctx, maps);
 }
 
 function mapControls(
+    ctx: RequestContext,
     maps: ReadonlyArray<{ controlId: string; control: ControlRef | null }>,
 ): { controlIds: string[]; byId: Map<string, ControlRef> } {
     const byId = new Map<string, ControlRef>();
     for (const m of maps) {
         if (m.control) byId.set(m.controlId, m.control);
     }
-    return { controlIds: [...byId.keys()], byId };
+    // The controls are the path to the rows even when this reader may not see
+    // them; only their names are dropped.
+    return { controlIds: [...byId.keys()], byId: canReadControls(ctx) ? byId : new Map() };
 }
 
 async function evidenceForControls(
@@ -142,58 +156,65 @@ async function mappingsForControls(
 
 // ─── Public usecases ───
 
-export function getAssetInheritedEvidence(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+export async function getAssetInheritedEvidence(ctx: RequestContext, assetId: string) {
+    assertCanReadAssets(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForAsset(db, ctx.tenantId, assetId);
+        const { controlIds, byId } = await controlsForAsset(db, ctx, assetId);
         return evidenceForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
-export function getRiskInheritedEvidence(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+export async function getRiskInheritedEvidence(ctx: RequestContext, riskId: string) {
+    assertCanReadRisk(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForRisk(db, ctx.tenantId, riskId);
+        const { controlIds, byId } = await controlsForRisk(db, ctx, riskId);
         return evidenceForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
 export function getAssetInheritedTestPlans(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForAsset(db, ctx.tenantId, assetId);
+        if (!canViewDomain(ctx, 'tests')) return [];
+        const { controlIds, byId } = await controlsForAsset(db, ctx, assetId);
         return testPlansForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
 export function getRiskInheritedTestPlans(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForRisk(db, ctx.tenantId, riskId);
+        if (!canViewDomain(ctx, 'tests')) return [];
+        const { controlIds, byId } = await controlsForRisk(db, ctx, riskId);
         return testPlansForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
 export function getAssetInheritedMappings(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForAsset(db, ctx.tenantId, assetId);
+        if (!canViewDomain(ctx, 'frameworks')) return [];
+        const { controlIds, byId } = await controlsForAsset(db, ctx, assetId);
         return mappingsForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
 export function getRiskInheritedMappings(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForRisk(db, ctx.tenantId, riskId);
+        if (!canViewDomain(ctx, 'frameworks')) return [];
+        const { controlIds, byId } = await controlsForRisk(db, ctx, riskId);
         return mappingsForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
 export function getPolicyInheritedMappings(ctx: RequestContext, policyId: string) {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const { controlIds, byId } = await controlsForPolicy(db, ctx.tenantId, policyId);
+        if (!canViewDomain(ctx, 'frameworks')) return [];
+        const { controlIds, byId } = await controlsForPolicy(db, ctx, policyId);
         return mappingsForControls(db, ctx.tenantId, controlIds, byId);
     });
 }

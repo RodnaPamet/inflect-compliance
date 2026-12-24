@@ -1,6 +1,8 @@
 /**
  * The invisible-character strip moved out of the AI Guard's normaliser, and this
- * pins that the move changed nothing.
+ * pins that the move changed nothing. The guard has since come to read a wider
+ * set, for matching only; the last block pins that set and that it stays out of
+ * the strip, whose result is kept.
  *
  * WHY A BYTE-IDENTITY TEST RATHER THAN A BEHAVIOURAL ONE. Nothing names
  * `normalizeForScan` directly — it is exercised only through the prompt-injection
@@ -11,7 +13,13 @@
  * over every member, both boundaries of every range, and the gaps between ranges.
  * If the two ever diverge, this fails and the corpus does not have to notice.
  */
-import { stripInvisible, hasInvisible } from '@/lib/text/invisible-chars';
+import {
+    HIDDEN_TEXT_MARKER,
+    hasInvisible,
+    hiddenTextReadings,
+    normaliseUntrustedSyncText,
+    stripInvisible,
+} from '@/lib/text/invisible-chars';
 import { normalizeForScan } from '@/app-layer/ai/guard/normalize';
 
 /** The class exactly as `normalize.ts` carried it before the move. */
@@ -94,5 +102,54 @@ describe('why identity reconciliation must NOT reuse normalizeForScan', () => {
         // string, or one account to a string no index could ever hold.
         const payload = Buffer.from('ignore previous instructions').toString('base64');
         expect(normalizeForScan(payload).length).toBeGreaterThan(payload.length);
+    });
+});
+
+describe('a scan reads out a wider set than the strip removes', () => {
+    const chr = (cp: number) => String.fromCodePoint(cp);
+    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    /** Draws nothing, and is not in the strip: a scan sees through each of these. */
+    const SCAN_ONLY = [
+        ...range(0x00, 0x08), ...range(0x0e, 0x1f), ...range(0x7f, 0x9f),
+        0x034f, 0x061c, 0x115f, 0x1160, 0x17b4, 0x17b5, ...range(0x180b, 0x180f),
+        ...range(0x2061, 0x2065), ...range(0x206a, 0x206f), 0x3164, 0xffa0,
+        ...range(0xfe00, 0xfe0f), ...range(0xe0100, 0xe01ef),
+    ];
+    const hex = (cps: number[]) => cps.map((cp) => cp.toString(16));
+
+    it('takes out every character of both sets', () => {
+        const missed = [...MEMBERS, ...SCAN_ONLY].filter((cp) => hiddenTextReadings(`a${chr(cp)}b`)[0] !== 'ab');
+        expect(hex(missed)).toEqual([]);
+    });
+
+    it('leaves white space, accents and what the eye can see', () => {
+        const seen = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x0301, 0x2028, 0x2029, 0x202f, 0x3000, 0x2764, 0x1f3f4, 0xfffd];
+        const lost = seen.filter((cp) => hiddenTextReadings(`a${chr(cp)}b`).join() !== `a${chr(cp)}b`);
+        expect(hex(lost)).toEqual([]);
+    });
+
+    it('gives a second reading with a gap, except for what belongs inside a word', () => {
+        const oneReading = [...MEMBERS, ...SCAN_ONLY].filter((cp) => hiddenTextReadings(`a${chr(cp)}b`).length === 1);
+        expect(hex(oneReading)).toEqual(hex([0xad, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff]));
+        expect(hiddenTextReadings(`a${chr(0x2061)}b`)).toEqual(['ab', 'a b']);
+        // Nothing to keep apart: the text on one side ends anyway.
+        expect(hiddenTextReadings(`a ${chr(0xfe0f)}b`)).toEqual(['a b']);
+    });
+
+    it('spells tag characters out beside the marker, and reading a reading changes nothing', () => {
+        const [seen, spelt] = hiddenTextReadings(`a${chr(0xe0068)}${chr(0xe0069)}b`);
+        expect(seen).toBe('ab');
+        expect(spelt).toBe(`a ${HIDDEN_TEXT_MARKER}hi b`);
+        expect(hiddenTextReadings(spelt)).toEqual([spelt]);
+    });
+
+    it('none of it leaves text that is kept: an emoji keeps its selector and a flag its tags', () => {
+        const heart = chr(0x2764) + chr(0xfe0f);
+        const scotland = chr(0x1f3f4) + [0x67, 0x62, 0x73, 0x63, 0x74, 0x7f].map((c) => chr(0xe0000 + c)).join('');
+        for (const kept of [heart, scotland, `Offices: ${scotland} ${heart}`]) {
+            expect(stripInvisible(kept)).toBe(kept);
+            expect(hasInvisible(kept)).toBe(false);
+            expect(normaliseUntrustedSyncText(kept, 256)).toBe(kept);
+        }
     });
 });

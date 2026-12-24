@@ -43,7 +43,7 @@
  * @module app-layer/integrations/openshell-audit-bridge
  */
 
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { buildSystemContext } from '@/app-layer/context-system';
 import { prisma } from '@/lib/prisma';
 import { runInTenantContext } from '@/lib/db-context';
@@ -95,7 +95,7 @@ function sentence(decision: SandboxDecision): string {
 }
 
 /** The machine-readable facts. `category: 'custom'` is the schema's open arm. */
-function details(decision: SandboxDecision): Record<string, unknown> {
+function details(decision: SandboxDecision): AuditEventDetails {
     const base = {
         category: 'custom' as const,
         decision: decision.kind,

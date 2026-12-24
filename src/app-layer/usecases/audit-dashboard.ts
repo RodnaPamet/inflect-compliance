@@ -7,9 +7,9 @@
  * figures:
  *
  *   - requests by status, read with the request list's own visibility (an
- *     audit reader sees every request but a draft, which only somebody doing
- *     fieldwork sees), so a figure never counts a request its reader could not
- *     open;
+ *     audit reader sees every request but one never sent, a draft or a draft
+ *     that was cancelled, which only somebody doing fieldwork sees), so a
+ *     figure never counts a request its reader could not open;
  *   - overdue (open or returned, due before today, as the list reads it);
  *   - awaiting the auditor's review (submitted);
  *   - due in the next 30 days (decision 84), open or returned, soonest first;
@@ -21,10 +21,13 @@
  * outstanding.
  */
 import type { AuditEvidenceRequestStatus, AuditStatus, FindingSeverity } from '@prisma/client';
+import { NEVER_SENT_WHERE } from '@/lib/audit-evidence-requests/rules';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
+import { canReadFindings } from '../policies/finding.policies';
 import type { RequestContext } from '../types';
 
 /** How far ahead "due soon" looks (decision 84). */
@@ -46,7 +49,6 @@ export const DASHBOARD_REQUEST_STATUSES = [
 
 export const DASHBOARD_FINDING_SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const satisfies readonly FindingSeverity[];
 
-const LIVE_AUDIT_STATUSES: readonly AuditStatus[] = ['PLANNED', 'IN_PROGRESS'];
 const ANSWERABLE: readonly AuditEvidenceRequestStatus[] = ['OPEN', 'RETURNED'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -98,9 +100,11 @@ function toAudit(a: { id: string; title: string; status: AuditStatus; createdAt:
     return { id: a.id, title: a.title, status: a.status, createdAt: a.createdAt.toISOString() };
 }
 
+const isLive = (status: AuditStatus) => (LIVE_AUDIT_STATUSES as readonly AuditStatus[]).includes(status);
+
 /** The audit shown when the URL names none (decision 82). */
 export function defaultAudit<T extends { status: AuditStatus }>(newestFirst: readonly T[]): T | null {
-    return newestFirst.find((a) => LIVE_AUDIT_STATUSES.includes(a.status)) ?? newestFirst[0] ?? null;
+    return newestFirst.find((a) => isLive(a.status)) ?? newestFirst[0] ?? null;
 }
 
 export async function getAuditDashboard(
@@ -109,7 +113,7 @@ export async function getAuditDashboard(
 ): Promise<AuditDashboard> {
     assertCanReadEvidenceRequests(ctx);
     const seeDrafts = mayDoAuditFieldwork(ctx);
-    const readsFindings = ctx.permissions.canRead === true;
+    const readsFindings = canReadFindings(ctx);
     const now = options.now ?? new Date();
 
     return runInTenantContext(ctx, async (db) => {
@@ -133,7 +137,7 @@ export async function getAuditDashboard(
                 }));
             if (!chosen) throw notFound('Audit not found');
         } else {
-            chosen = offered.find((a) => LIVE_AUDIT_STATUSES.includes(a.status)) ?? null;
+            chosen = offered.find((a) => isLive(a.status)) ?? null;
             // The newest live audit may sit past the picker's cap; ask for it directly.
             if (!chosen && auditsTruncated) {
                 chosen = await db.audit.findFirst({
@@ -176,7 +180,7 @@ export async function readAuditFigures(
     const visible = {
         tenantId,
         auditId,
-        ...(!seeDrafts ? { NOT: { status: 'DRAFT' as const } } : {}),
+        ...(!seeDrafts ? { NOT: NEVER_SENT_WHERE } : {}),
     };
     const answerableDue = { ...visible, status: { in: [...ANSWERABLE] } };
 

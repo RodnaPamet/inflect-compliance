@@ -31,10 +31,25 @@
   (`SIGN_UP_BY_INVITATION_ONLY`), and an invitation's account still registers.
   Verification and password-reset emails asked for on that host carry its name
   and link to it. The host picks wording only; what a signed-in person reaches
-  is the organization's edition. DNS and the proxy for the domain are 5a.
+  is the organization's edition.
+- **Sign-in on the audit domain** (5a, #6246). A sign-in started on a
+  configured audit host ends on it, by every method: NextAuth answers on the
+  host the request came in on when that host is EXACTLY one of
+  `AUDIT_EDITION_HOSTS` (`handleNextAuthRequest`, `signInOrigin`), so Google
+  and Microsoft are sent back to it, and a workspace's SSO round trip runs on
+  it (`signInBaseUrl`). Any other host keeps `NEXTAUTH_URL` / `APP_URL`. Each
+  host keeps its own session cookie.
 - **No AI** (0d). Every AI route is outside the edition, the app shows no
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
+- **The domain on the VM** (5a, #6246, decision 180). The repo Caddyfile
+  serves `audit.infleqt.io` with the same site body as `app.inflect.bg`;
+  `apply.sh` health-checks it with the other origins, and a Caddy-only apply
+  asks a hostname it adds again while the certificate is issued. The `VM check`
+  action `audit-domain` says whether the name points at the VM and answers,
+  and shows the app's settings for the domain and for client files (the
+  senders' domains, the virus-scan mode, the scanner and the upload limit) as
+  shapes, with the scanner's health.
 - **Side doors** (0H). The surfaces that reach a workspace without a tenant
   context — MCP and its token exchange, A2A, device-agent reports, the public
   trust center and its download links, public vendor questionnaires,
@@ -52,6 +67,16 @@
   classification. `tests/integration/edition-side-doors.test.ts` proves each side
   door against the database. Only the platform operator's route writes the
   edition (`tests/guards/product-edition-single-writer.test.ts`).
+- **Email from the audit domain** (5a, #6246, decisions 182 and 183). Every
+  email about an audit firm's workspace links to the audit domain: the
+  templates still link against `APP_URL`, and the send moves each of those
+  links to the first host on `AUDIT_EDITION_HOSTS` (`rebaseAppLinks`, in
+  `processOutbox` for every queued email, and in the invitation email for a
+  workspace or an organization of an audit firm). Only the deployment's own
+  origin followed by `/` moves; another site's link never does, and a
+  workspace whose edition cannot be read keeps `APP_URL`. An audit firm's
+  invitation leaves from `AUDIT_EDITION_SMTP_FROM`, as its workspace email
+  already does.
 - **The firm's console** (1a). An audit firm's organization console keeps
   its home (the firm dashboard since 4b), Clients, Members, Settings and the
   audit log; the edge (from the session's
@@ -265,8 +290,31 @@
   each dashboard on the seed's audit firm, first before any audit (each says
   so, none shows zeros) and then with an overdue request, one due soon and a
   draft.
+- **The request screens, rebuilt for speed** (4Ua to 4Up). Both sides read
+  requests grouped by audit, with My Day beside the list, and open each on one
+  page: its details, its documents, its discussion and its history. The firm
+  adds notes, tags, template files, three fields it names itself, a primary
+  person on each side, a release date, related requests, a bell per request
+  and restrictions on the client, and changes wording across an audit with
+  find and replace. A client describes each file it adds. Both sides save the
+  list as an Excel file.
+- **Those screens hardened** (4UH). They hold on a 360 px phone in both
+  languages, measured by a browser test. Every act on a request is shown
+  refused to a client user, to a sibling client workspace of the same firm and
+  to somebody not asked, with nothing changed, and every answer a client gets
+  is held to an exact list of fields. The exchange between a firm and its
+  client runs whole in a browser.
+- **Help guides** (5b, #6247). The product's help site has an Infleqt Audit
+  section with step-by-step guides in English, one set for the audit firm's
+  people and one for the client's. An audit firm's account menu, in a client
+  workspace and in the organization console, carries a Help row that opens the
+  firm's guides in a new tab, and the client frame's header a Help link to the
+  client's (`src/lib/edition/help-links.ts`). An Inflect Compliance frame has
+  no Help row. The Bulgarian guides are a follow-up.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
-  organization, or with no organization, is Inflect Compliance as before.
+  organization, or with no organization, is Inflect Compliance as before. The
+  request list, page and form are shared; what 4Ud to 4Up add to them is an
+  audit firm's only (decision 168).
 
 Everything else in the roadmap below is unbuilt. What it stands on exists in
 Inflect Compliance and is described in `docs/auditor-workspace-design.md`:
@@ -453,6 +501,18 @@ only the requests asked of their company and a dashboard of them.
 | 165 | (4Up) The text is found literally, never as a pattern, ignoring case unless "Match case" is set. A preview shows every request and its result before anything changes. |
 | 166 | (4Up) Nobody is told, as for an edit of one request: each change is audited on its request, and the client sees the new wording when they open it. |
 | 167 | (4Up) Find and replace is the audit edition's only, as copy forward and related requests are. |
+| 168 | (4UH) My Day, notes, template files, tags, primary people, release dates, the per-request bell and the Excel export are the audit edition's only. The list, the request page and the form stay shared. What Inflect Compliance already stores of them stays, hidden, and a release date already set there still runs. |
+| 169 | (4UH) The hardening ships as three pull requests: the defects; the edition gates, the phone and the Bulgarian wording; the refusal proofs and the browser test. On 22 December 2026 the second and the third were combined into one. |
+| 170 | (4UH) In Bulgarian a request is "заявка". Asked by is "Поискана от", Asked of "Отправена към", sent to the client "Изпратена", submitted by the client "Подадена". |
+| 171 | (4UH) A defect in code both products share is fixed in both. |
+| 180 | (5a) `audit.infleqt.io` points at the existing VM and is served by the same web server and app as Inflect Compliance. The owner adds the DNS record. (168 to 179 are left to 4UH.) |
+| 181 | (5a) Every sign-in method works on both domains: a sign-in started on one ends on it, and each host keeps its own session. The Google and Microsoft app registrations list both callback addresses. |
+| 182 | (5a) Infleqt Audit email goes out from `noreply@infleqt.io`, set once the mail relay has verified `infleqt.io`. |
+| 183 | (5a) Every email about an audit firm's workspace links to `audit.infleqt.io`. |
+| 184 | (5b) The Infleqt Audit guides are a section of the existing help site, not a site of their own. |
+| 185 | (5b) The guides are written in English first; the Bulgarian guides follow as their own pull request. |
+| 186 | (5b) The guides are step-by-step how-tos: for the firm, setting up a client, inviting its people, sending and reviewing requests and following them; for the client, accepting the invitation, answering a request, adding colleagues and choosing emails. No page-by-page reference. |
+| 187 | (5b) The product links to them: a Help row in the audit firm's account menu and a Help link in the client frame's header. |
 
 ## Rules every step obeys
 

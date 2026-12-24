@@ -4,7 +4,11 @@
  * wrapper. Mocked: authentication, the tool funnel and the catalogue, so a
  * refusal is visible as "nothing was built and nothing ran".
  */
-jest.mock('@/lib/mcp/auth', () => ({ verifyMcpCredential: jest.fn(), completeMcpAuthentication: jest.fn() }));
+jest.mock('@/lib/mcp/auth', () => ({
+    verifyMcpCredential: jest.fn(),
+    completeMcpAuthentication: jest.fn(),
+    withCurrentAgentStanding: jest.fn(async (inv: unknown) => inv),
+}));
 jest.mock('@/lib/mcp/argument-guard', () => ({ assertMcpArgumentsAllowed: jest.fn(async () => undefined) }));
 jest.mock('@/lib/mcp/tools/registry', () => ({
     listReadToolDescriptors: jest.fn(() => [
@@ -32,7 +36,7 @@ jest.mock('@/lib/mcp/resources', () => ({
 import { NextRequest } from 'next/server';
 
 import { POST } from '@/app/api/mcp/route';
-import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
+import { completeMcpAuthentication, verifyMcpCredential, withCurrentAgentStanding } from '@/lib/mcp/auth';
 import { runReadTool } from '@/lib/mcp/tools/registry';
 import { listMcpResources, readMcpResource } from '@/lib/mcp/resources';
 import { _resetOpenListenStreamsForTesting, MAX_OPEN_LISTEN_STREAMS_PER_KEY } from '@/lib/mcp/open-subscriptions';
@@ -204,11 +208,21 @@ describe('/api/mcp — subscriptions/listen (#6121)', () => {
                 _meta: { 'io.modelcontextprotocol/subscriptionId': 7 },
             },
         });
-        // The baseline was read through the gated resource path.
+        // The baseline was read through the gated resource path, on the
+        // agent's standing as it is now rather than as the request found it.
+        expect(withCurrentAgentStanding).toHaveBeenCalledTimes(2);
         expect(readMcpResource).toHaveBeenCalledWith({ ctx: expect.anything() }, ISO);
 
         client.abort();
         expect((await reader.read()).done).toBe(true);
+    });
+
+    it('opens no stream for an agent whose standing refuses it', async () => {
+        const { forbidden } = jest.requireActual('@/lib/errors/types');
+        (withCurrentAgentStanding as jest.Mock).mockRejectedValueOnce(forbidden('The agent is not active'));
+        const res = await listen({ resourcesListChanged: true });
+        expect(res.headers.get('content-type')).toContain('application/json');
+        expect(listMcpResources).not.toHaveBeenCalled();
     });
 
     it('answers a refused baseline as JSON with the gate\'s error, and opens no stream', async () => {

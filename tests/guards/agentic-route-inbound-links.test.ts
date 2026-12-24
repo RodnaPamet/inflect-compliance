@@ -340,6 +340,8 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Agent Pay 2.4 — the agent's signing key directory, on the same card.
+    't/[tenantSlug]/admin/agents/[agentId]/signing-directory/route.ts',
     // #4629 — "Use for Ask" on the agent's page designates or clears the agent
     // that answers questions on Ask, under the register key.
     't/[tenantSlug]/admin/agents/[agentId]/interactive/route.ts',
@@ -349,6 +351,10 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Starting facts (D-MEM-12) — the same page's dialog: preview a list of
+    // facts for one agent, then add it, under `agent_memory.manage`.
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/route.ts',
+    't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/preview/route.ts',
     // #4143 (Claude agents 1a) — agent profiles: what an agent should do,
     // approved by a second person. API-only and behind AGENT_PROFILES until the
     // builder page lands in Step 1b, which links them; no engine runs a profile
@@ -365,6 +371,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Canvas 3.2 (2026-12-10) — where the flow's boxes sit. The editor calls it
     // after a move; a route the editor reaches for, not a destination.
     't/[tenantSlug]/admin/agents/[agentId]/profile/flow-layout/route.ts',
+    // Agent personas, Step 3 (2026-12-21) — the personas an agent could adopt,
+    // and adopting one. Data for the Behaviour tab's picker (Step 4), not a page.
+    't/[tenantSlug]/admin/agents/[agentId]/profile/personas/route.ts',
     // P11.3c (Inflect Business, U25) — the lightweight agent builder: a sibling
     // of admin/agents over the register's own usecases, for module workspaces.
     // Its page, /admin/agent-builder (P11.3c2b), calls each of them.

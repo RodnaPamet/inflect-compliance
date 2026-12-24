@@ -86,18 +86,22 @@ export async function approvedMonthInTx(db: PrismaTx, tenantId: string, bookId: 
     return { revision: last.revision, contentHash: last.contentHash, timeOf };
 }
 
+/** Who is employed in a month: nobody without a registered start by its end, nobody gone before it began. */
+export function employedInMonth(month: Pick<PayMonth, 'startsOn' | 'endsOn'>) {
+    return {
+        status: { in: ['READY_TO_START', 'ACTIVE', 'ENDED'] },
+        registeredStartOn: { lte: dayAsDate(month.endsOn) },
+        OR: [{ endedOn: null }, { endedOn: { gte: dayAsDate(month.startsOn) } }],
+    } satisfies Prisma.ErpEmploymentWhereInput;
+}
+
 /** Everybody the book employs in the month, and whoever else the caller names. */
 async function employmentsInTx(
     db: PrismaTx, tenantId: string, bookId: string, month: PayMonth, also: readonly string[], timed: readonly string[],
 ): Promise<TimeEmployment[]> {
-    const inMonth: Prisma.ErpEmploymentWhereInput = {
-        status: { in: ['READY_TO_START', 'ACTIVE', 'ENDED'] },
-        registeredStartOn: { lte: dayAsDate(month.endsOn) },
-        OR: [{ endedOn: null }, { endedOn: { gte: dayAsDate(month.startsOn) } }],
-    };
     // Named again beside the month: somebody with approved time or an earlier payslip is never left out quietly.
     const named = [...new Set([...also, ...timed])];
-    const found = await readTimeEmploymentsInTx(db, tenantId, { bookId, OR: [inMonth, { id: { in: named } }] }, PAY_RUN_PEOPLE_MAX + 1);
+    const found = await readTimeEmploymentsInTx(db, tenantId, { bookId, OR: [employedInMonth(month), { id: { in: named } }] }, PAY_RUN_PEOPLE_MAX + 1);
     return bounded(found, PAY_RUN_PEOPLE_MAX);
 }
 

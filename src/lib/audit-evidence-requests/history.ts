@@ -59,8 +59,11 @@ export function requestHistory(s: RequestStamps): RequestHistoryEntry[] {
     }
     if (s.cancelledAt) out.push({ step: 'CANCELLED', at: s.cancelledAt, byUserId: null, note: null });
     // Stable for equal times: the order above is the order steps happen in.
+    // Creation is always first: a request sent as it is created is stamped
+    // sent a moment before the database stamps the row created.
+    const created = (e: RequestHistoryEntry) => (e.step === 'CREATED' ? 0 : 1);
     return out
         .map((e, i) => ({ e, i }))
-        .sort((a, b) => a.e.at.localeCompare(b.e.at) || a.i - b.i)
+        .sort((a, b) => created(a.e) - created(b.e) || a.e.at.localeCompare(b.e.at) || a.i - b.i)
         .map(({ e }) => e);
 }

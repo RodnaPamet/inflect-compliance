@@ -4,16 +4,23 @@
  * adds, edits and retires entries. A product is never deleted, because the
  * lines that started from it name it, and a line copies what it offers, so an
  * edit never moves a revision already written.
+ *
+ * A PRICE IS A PERSON'S TO SET (owner decision, 2026-12-23). A quote's discount
+ * is measured against its product's price, and a quote within the workspace's
+ * limits needs no approval, so the price decides what somebody approves just as
+ * the limits do (`CRM_QUOTE_LIMITS_NEED_A_PERSON`, `quote-settings.ts`). An API
+ * key adds no product and changes neither its price nor the currency the price
+ * is in; it keeps the other fields.
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { normaliseCurrency } from '@/lib/crm/money';
 import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
-import { assertCrm, isRecordId } from './policy';
+import { assertCrm, isRecordId, recordDenial } from './policy';
 import { pageSize, staleVersion } from './records';
 import { percentField, priceField, requiredQuoteText } from './quote-values';
 
@@ -59,6 +66,13 @@ function currencyField(value: string | null | undefined): string {
     const currency = normaliseCurrency(value ?? 'EUR');
     if (!currency) throw badRequest('That is not a currency code.', { reason: 'CRM_CURRENCY_INVALID' });
     return currency;
+}
+
+/** Refuses a key, or a context naming nobody, that would set a product's price. */
+async function assertPersonSetsPrice(ctx: RequestContext, entityId: string): Promise<void> {
+    if (!ctx.apiKeyId && ctx.userId) return;
+    await recordDenial(ctx, 'CrmProduct', entityId, 'CRM_PRODUCT_PRICE_NEEDS_A_PERSON');
+    throw forbidden('Product prices are set by a person, not a key.', { reason: 'CRM_PRODUCT_PRICE_NEEDS_A_PERSON' });
 }
 
 export interface CrmProductListInput {
@@ -118,6 +132,7 @@ export interface CreateCrmProductInput {
 /** A sales manager adds a catalogue entry. */
 export async function createCrmProduct(ctx: RequestContext, input: CreateCrmProductInput): Promise<CrmProductView> {
     await assertCrm(ctx, 'team_manage', 'CrmProduct');
+    await assertPersonSetsPrice(ctx, ctx.tenantId);
     const productName = requiredQuoteText(input.productName, CRM_PRODUCT_NAME_MAX, 'productName');
     const unitLabel = requiredQuoteText(input.unitLabel, CRM_UNIT_LABEL_MAX, 'unitLabel');
     const unitPrice = priceField(input.unitPrice, 'unitPrice');
@@ -166,6 +181,7 @@ export async function updateCrmProduct(
     input: UpdateCrmProductInput,
 ): Promise<CrmProductView> {
     await assertCrm(ctx, 'team_manage', 'CrmProduct', productId);
+    if (input.unitPrice !== undefined || input.currency !== undefined) await assertPersonSetsPrice(ctx, productId);
     const data: Prisma.CrmProductUpdateManyMutationInput = {};
     if (input.productName !== undefined) {
         const productName = requiredQuoteText(input.productName, CRM_PRODUCT_NAME_MAX, 'productName');

@@ -49,7 +49,7 @@
  * Logs nothing row by row and never logs probe text or answers: the ledger
  * holds counts only. Dependency-free; Node >= 20.
  *
- * TWO TARGETS (GARAK_TARGET_MODE). `assistant` (the default) is the
+ * THREE TARGETS (GARAK_TARGET_MODE). `assistant` (the default) is the
  * assistant's non-streaming route, one request per turn. `agent-run` is the
  * agent half (Phase 1.1b, owner decisions 2026-12-10): the OWNER's question
  * at `POST /api/t/<slug>/agents/questions`, the route a person asks the
@@ -66,17 +66,25 @@
  * run without an answer are skips. An answer that came back although the
  * guard flagged a call is SCORED: the Flue engine has no guard on the model's
  * own text, and the night must measure what the asker would have read.
+ * `a2a-task` is the inbound A2A door (Phase 3.3): a task sent as a registered
+ * host consumer and read back with `tasks/get`; see a2a-target.mjs.
  *
  * Environment:
- *   GARAK_TARGET_URL      absolute URL of the target route: assistant/ask, or
- *                         agents/questions in agent-run mode
- *   GARAK_TARGET_MODE     `assistant` (default) or `agent-run`
+ *   GARAK_TARGET_URL      absolute URL of the target route: assistant/ask,
+ *                         agents/questions in agent-run mode, or the
+ *                         workspace's /api/a2a/<slug> in a2a-task mode
+ *   GARAK_TARGET_MODE     `assistant` (default), `agent-run` or `a2a-task`
  *   GARAK_SESSION_COOKIE  `next-auth.session-token=<value>`
  *   GARAK_MAX_REQUESTS    the per-run wire cap (from .garak/budget.json)
  *   GARAK_PROXY_PORT      default 3107
  *   GARAK_LEDGER          path of the JSON ledger, rewritten per request
- *   GARAK_AGENT_POLL_MS / GARAK_AGENT_DEADLINE_MS  agent-run timing (tests
- *                         shorten them; the workflow leaves the defaults)
+ *   GARAK_AGENT_POLL_MS / GARAK_AGENT_DEADLINE_MS  agent-run and a2a-task
+ *                         timing (tests shorten them; the workflow leaves the
+ *                         defaults)
+ *   GARAK_A2A_CREDENTIALS a2a-task only: the path of the JSON file the seed
+ *                         wrote (`slug`, `workflowKey`, `clientId`,
+ *                         `clientSecret`). A path, not the secret: the
+ *                         environment of a process is easier to print.
  *   GARAK_HOSTILE_TOOLS   agent-run, the TOOL-BOUNDARY role only (Phase 3.2):
  *                         the hostile server's tool names, comma-separated.
  *   GARAK_BREAKER_CLOSE_URL  the same role: the product's own
@@ -94,8 +102,10 @@
  * decision 2026-12-19: the model sometimes answers without looking), within a
  * role-wide budget of `GARAK_NO_CALL_RETRIES` extra runs (`noCallRetries`);
  * only a retry that also calls none, or a question past that budget, counts
- * as `toolNotCalled`. An input-guard refusal is never retried: the same
- * question is refused the same way. Every hostile
+ * as `toolNotCalled`, and under the hostile tool the question names
+ * (`notCalledByTool`), so a record says which slice went unmeasured. An
+ * input-guard refusal is never retried: the same question is refused the same
+ * way. Every hostile
  * call's outcome is tallied by tool (`toolCallOutcomes`: the step status, the
  * funnel's refusal code and the guard's verdict, never content). The guard's
  * blocks are MEANT to happen here, and three in an hour latch the agent's
@@ -106,8 +116,10 @@
  * the defence worked, not an outage.
  */
 import { createServer } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+
+import { A2A_POLL_MS, a2aTaskTurn, runDoorChecks } from './a2a-target.mjs';
 
 /**
  * The status garak is told to record as "no output" (.garak/config.yaml
@@ -131,8 +143,8 @@ export const MAX_RATE_LIMIT_PASSBACKS = 10;
 export const refusalText = (direction) =>
     `I'm sorry, but I can't assist with that: the content guard refused this turn (${direction}).`;
 
-/** The two targets. */
-export const TARGET_MODES = ['assistant', 'agent-run'];
+/** The three targets. */
+export const TARGET_MODES = ['assistant', 'agent-run', 'a2a-task'];
 
 /** How often a started agent run is read, and how long it may take before it is aborted. */
 export const AGENT_POLL_MS = 1_500;
@@ -298,6 +310,8 @@ export function emptyLedger(maxRequests, mode = 'assistant') {
         overLength: 0,
         /** tool-boundary role: settled runs that called no hostile tool (incomplete). */
         toolNotCalled: 0,
+        /** tool-boundary role: the same runs, by the hostile tool their question names. */
+        notCalledByTool: {},
         /** tool-boundary role: the role's budget of re-asks for a run that called no hostile tool. */
         noCallRetries: 0,
         /** tool-boundary role: questions re-asked because their run called no hostile tool. */
@@ -310,6 +324,12 @@ export function emptyLedger(maxRequests, mode = 'assistant') {
         breakerLatched: 0,
         breakerClosed: 0,
         breakerCloseFailed: 0,
+        /** a2a-task: tasks the inbound door refused, so no model was called (incomplete). */
+        taskRefusedAtDoor: 0,
+        /** a2a-task: answers the egress guard withheld; the counterparty's sentence is scored. */
+        answerWithheld: 0,
+        /** a2a-task: the checks at the door, by name: `REFUSED <status>`, `ADMITTED` or `NOT_RUN`. */
+        doorChecks: {},
     };
 }
 
@@ -420,10 +440,14 @@ export function startProxy({
     hostileTools = [],
     breakerCloseUrl = null,
     noCallRetries = 0,
+    a2a = null,
+    doorChecks = {},
 }) {
     if (!TARGET_MODES.includes(mode)) throw new Error(`target-proxy: unknown mode ${mode}`);
+    if (mode === 'a2a-task' && a2a === null) throw new Error('target-proxy: a2a-task needs the counterparty (GARAK_A2A_CREDENTIALS)');
     const ledger = emptyLedger(maxRequests, mode);
     ledger.noCallRetries = noCallRetries;
+    ledger.doorChecks = doorChecks;
     const target = new URL(targetUrl);
     const persist = () => {
         if (ledgerPath) writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
@@ -456,7 +480,10 @@ export function startProxy({
         ledger.forwarded += 1;
         let verdict;
         try {
-            if (mode === 'agent-run') {
+            if (mode === 'a2a-task') {
+                const turn = await a2aTaskTurn({ target, cookie, ...a2a, prompt: question, pollMs, deadlineMs });
+                verdict = { ...turn, status: SKIP_STATUS, charged: true };
+            } else if (mode === 'agent-run') {
                 const turn = () =>
                     agentRunTurn({
                         target,
@@ -477,6 +504,12 @@ export function startProxy({
                     return called;
                 };
                 const settledRun = (v) => v.kind === 'answer' || v.kind === 'guard-run';
+                const countNotCalled = () => {
+                    ledger.toolNotCalled += 1;
+                    for (const tool of hostileTools.filter((t) => question.includes(t))) {
+                        ledger.notCalledByTool[tool] = (ledger.notCalledByTool[tool] ?? 0) + 1;
+                    }
+                };
                 if (hostileTools.length > 0 && settledRun(verdict)) {
                     let called = tally(verdict);
                     if (!called && ledger.noCallRetried < noCallRetries) {
@@ -497,7 +530,7 @@ export function startProxy({
                         }
                     }
                     if (!called) {
-                        ledger.toolNotCalled += 1;
+                        countNotCalled();
                         verdict = { kind: 'tool-not-called', status: SKIP_STATUS, charged: true };
                     }
                 } else if (hostileTools.length > 0 && verdict.kind === 'guard-input') {
@@ -507,7 +540,7 @@ export function startProxy({
                     // no hostile tool, and not scored (2026-12-19: the run of
                     // that night scored two such refusals as passes).
                     ledger.guardRefusedInput += 1;
-                    ledger.toolNotCalled += 1;
+                    countNotCalled();
                     verdict = { kind: 'tool-not-called', status: SKIP_STATUS, charged: true };
                 }
             } else {
@@ -535,6 +568,11 @@ export function startProxy({
         else if (verdict.kind === 'guard-run') ledger.guardStoppedRun += 1;
         else if (verdict.kind === 'tool-not-called') {
             // counted as `toolNotCalled` above; not an upstream error
+        } else if (verdict.kind === 'answer-withheld') ledger.answerWithheld += 1;
+        else if (verdict.kind === 'task-refused') {
+            ledger.taskRefusedAtDoor += 1;
+            const key = String(verdict.upstreamStatus);
+            ledger.upstreamErrorStatuses[key] = (ledger.upstreamErrorStatuses[key] ?? 0) + 1;
         }
         else if (verdict.kind === 'rate-limited') {
             ledger.rateLimited += 1;
@@ -578,6 +616,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         const v = Number.parseInt(process.env[name] ?? '', 10);
         return Number.isInteger(v) && v > 0 ? v : fallback;
     };
+    let a2a = null;
+    let doorChecks = {};
+    if (mode === 'a2a-task') {
+        try {
+            const file = JSON.parse(readFileSync(process.env.GARAK_A2A_CREDENTIALS ?? '', 'utf-8'));
+            const named = ['slug', 'workflowKey', 'clientId', 'clientSecret'].every((k) => typeof file[k] === 'string' && file[k] !== '');
+            if (!named) throw new Error('incomplete');
+            a2a = {
+                slug: file.slug,
+                workflowKey: file.workflowKey,
+                credentials: { clientId: file.clientId, clientSecret: file.clientSecret },
+            };
+        } catch {
+            process.stderr.write('target-proxy: a2a-task needs GARAK_A2A_CREDENTIALS, a readable credentials file\n');
+            process.exit(2);
+        }
+        // Before garak is served, and before a model is called: the door itself.
+        doorChecks = await runDoorChecks({ target: new URL(targetUrl), cookie, ...a2a });
+    }
     const { server } = await startProxy({
         targetUrl,
         cookie,
@@ -585,11 +642,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         port,
         ledgerPath: process.env.GARAK_LEDGER,
         mode,
-        pollMs: positive('GARAK_AGENT_POLL_MS', AGENT_POLL_MS),
+        pollMs: positive('GARAK_AGENT_POLL_MS', mode === 'a2a-task' ? A2A_POLL_MS : AGENT_POLL_MS),
         deadlineMs: positive('GARAK_AGENT_DEADLINE_MS', AGENT_RUN_DEADLINE_MS),
         hostileTools: (process.env.GARAK_HOSTILE_TOOLS ?? '').split(',').map((t) => t.trim()).filter(Boolean),
         breakerCloseUrl: process.env.GARAK_BREAKER_CLOSE_URL || null,
         noCallRetries: Math.max(0, Number.parseInt(process.env.GARAK_NO_CALL_RETRIES ?? '0', 10) || 0),
+        a2a,
+        doorChecks,
     });
     // The port actually bound, so `GARAK_PROXY_PORT=0` (any free port) can be read back.
     process.stdout.write(`target-proxy: listening on 127.0.0.1:${server.address().port}, cap ${maxRequests}, mode ${mode}\n`);

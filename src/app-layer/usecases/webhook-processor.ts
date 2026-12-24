@@ -2,42 +2,71 @@
  * Webhook Processor — Core Processing Usecase
  *
  * Handles the full lifecycle of an incoming integration webhook:
- *   1. Persist raw event (IntegrationWebhookEvent)
- *   2. Resolve tenant from connection (never trust caller)
- *   3. Verify webhook signature
+ *   1. Refuse a delivery that presents no signature
+ *   2. Verify the signature against each connection's own secret, which is
+ *      also what resolves the tenant (never trust the caller)
+ *   3. Persist the event (IntegrationWebhookEvent) under that tenant
  *   4. Dispatch to provider handler
- *   5. Create Evidence when provider emits evidence-worthy results
- *   6. Create IntegrationExecution records for check results
+ *   5. Start the checks the delivery is about (`automation-runner` job). A
+ *      delivery is never itself a check's result, so this module writes no
+ *      IntegrationExecution and no Evidence
  *
  * SECURITY:
  *   - Tenant ID is resolved from IntegrationConnection, never from request
- *   - Signature verification is mandatory when provider supports it
- *   - Raw payload is retained for audit/replay (bounded by auto-cleanup)
+ *   - Signature verification is mandatory, and nothing of the body or the
+ *     headers is stored before it succeeds. An unverified delivery leaves a
+ *     hash, a size and an outcome, a bounded number of times an hour
+ *     (`recordUnverifiedDelivery`)
+ *   - A verified delivery is stored with an allow-list of headers, none of
+ *     which carries a credential (`STORED_HEADERS`)
+ *   - `data-lifecycle` deletes both kinds of row by age
+ *     (`purgeIntegrationWebhookEventsOlderThan`)
  *
  * @module usecases/webhook-processor
  */
 import { sideDoorTenantWhere } from '@/lib/edition/edition';
-import { EvidenceType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import '../integrations/bootstrap'; // populate the provider registry in THIS module graph (see usecases/integrations)
 import { registry, integrationRegistry } from '../integrations/registry';
+import { deliveryCheckJobId } from '../integrations/execution-rows';
 import { isWebhookEventProvider } from '../integrations/types';
 import type { WebhookProcessResult } from '../integrations/types';
 import { PrismaSyncMappingStore } from '../integrations/prisma-sync-store';
 import { PrismaLocalStore } from '../integrations/prisma-local-store';
 import { extractSignature, verifyHmacSha256, verifyGitHubSignature } from '../integrations/webhook-crypto';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
+import { equalInConstantTime } from '@/lib/security/webhook-admission';
 import { logger } from '@/lib/observability/logger';
-import { sanitizePlainText } from '@/lib/security/sanitize';
 import { getPermissionsForRole } from '@/lib/permissions';
 import crypto from 'crypto';
 import { buildSystemContext } from '../context-system';
+import { enqueue } from '../jobs/queue';
 
 /** Dedup window: ignore duplicate payloads within this period */
 const DEDUP_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
-/** Max webhook events per provider per minute (rate limiting) */
-export const WEBHOOK_RATE_LIMIT = 60;
+/**
+ * How many unverified deliveries are recorded per provider in a rolling hour.
+ * Anybody can send one, so the rows are bounded; past the bound a refusal is
+ * still answered and still logged.
+ */
+export const UNVERIFIED_ROWS_PER_HOUR = 30;
+const UNVERIFIED_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * The only request headers kept with a verified delivery: which event it was
+ * and which delivery, for matching it to the provider's own log. An allow-list,
+ * because the credential travels in a header whose name differs per provider.
+ */
+export const STORED_HEADERS = [
+    'content-type',
+    'user-agent',
+    'x-github-event',
+    'x-github-delivery',
+    'x-github-hook-id',
+    'x-gitlab-event',
+    'x-gitlab-event-uuid',
+] as const;
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -48,8 +77,10 @@ export interface WebhookInput {
 }
 
 export type WebhookResult =
-    | { status: 'processed'; eventId: string; executionsCreated: number; evidenceCreated: number }
-    | { status: 'ignored'; eventId: string; reason: string }
+    | { status: 'processed'; eventId: string; checksStarted: string[] }
+    // No `eventId` when the outcome was not recorded: an unverified delivery past
+    // the hourly bound.
+    | { status: 'ignored'; eventId?: string; reason: string }
     | { status: 'auth_failed'; eventId?: string }
     | { status: 'invalid_provider' }
     | { status: 'error'; eventId: string; errorMessage: string };
@@ -112,11 +143,7 @@ function getWebhookSecret(secrets: Record<string, unknown>): string | null {
     return null;
 }
 
-/**
- * Verify webhook signature for a specific provider.
- * Returns true if verification passed or was skipped (no secret configured).
- * Returns false only when verification was attempted and failed.
- */
+/** Verify a delivery's signature with one connection's secret. Fails closed. */
 function verifyProviderSignature(
     provider: string,
     rawBody: string,
@@ -165,7 +192,7 @@ function verifyProviderSignature(
             // GitLab uses a simple token comparison in X-Gitlab-Token
             const token = headers['x-gitlab-token'] || '';
             return {
-                verified: token === webhookSecret,
+                verified: equalInConstantTime(token, webhookSecret),
                 reason: 'gitlab_token',
             };
         }
@@ -179,13 +206,76 @@ function verifyProviderSignature(
     }
 }
 
+// ─── Storage ─────────────────────────────────────────────────────────
+
+/** The body's own name for the event, when it carries one as text. */
+function eventTypeOf(parsedBody: unknown): string | null {
+    if (typeof parsedBody !== 'object' || parsedBody === null) return null;
+    const { action, event_type: eventType } = parsedBody as Record<string, unknown>;
+    if (typeof action === 'string') return action;
+    return typeof eventType === 'string' ? eventType : null;
+}
+
+function storedHeaders(headers: Record<string, string>): Record<string, string> {
+    const kept: Record<string, string> = {};
+    for (const name of STORED_HEADERS) {
+        if (headers[name]) kept[name] = headers[name];
+    }
+    return kept;
+}
+
+/**
+ * Record that a delivery was not verified, without anything the sender wrote:
+ * the provider, the body's hash and size, and the outcome. No tenant, because
+ * nothing has shown whose it is. Returns the row's id, or undefined when this
+ * hour already holds enough of them or the write failed: the caller's answer to
+ * the sender does not depend on the record.
+ */
+async function recordUnverifiedDelivery(delivery: {
+    provider: string;
+    payloadHash: string;
+    sizeBytes: number;
+    status: 'error' | 'ignored';
+    outcome: string;
+}): Promise<string | undefined> {
+    const { provider, payloadHash, sizeBytes, status, outcome } = delivery;
+    logger.warn('Webhook delivery not accepted', {
+        component: 'integrations',
+        provider,
+        outcome,
+        sizeBytes,
+        payloadHash: payloadHash.slice(0, 12),
+    });
+    try {
+        const recent = await prisma.integrationWebhookEvent.count({
+            where: {
+                provider,
+                tenantId: null,
+                receivedAt: { gte: new Date(Date.now() - UNVERIFIED_WINDOW_MS) },
+            },
+        });
+        if (recent >= UNVERIFIED_ROWS_PER_HOUR) return undefined;
+        const row = await prisma.integrationWebhookEvent.create({
+            data: { provider, payloadHash, payloadJson: { sizeBytes }, status, errorMessage: outcome },
+        });
+        return row.id;
+    } catch (err) {
+        logger.error('Failed to record an unverified webhook delivery', {
+            component: 'integrations',
+            provider,
+            err: err instanceof Error ? err : new Error(String(err)),
+        });
+        return undefined;
+    }
+}
+
 // ─── Main Entry Point ────────────────────────────────────────────────
 
 /**
  * Process an incoming webhook event end-to-end.
  *
  * This is the primary entry point called by the webhook route handler.
- * It handles every step from raw event persistence through evidence creation.
+ * It handles every step from signature verification to starting the checks.
  */
 export async function processIncomingWebhook(input: WebhookInput): Promise<WebhookResult> {
     const { provider, rawBody, headers } = input;
@@ -198,45 +288,19 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
         return { status: 'invalid_provider' };
     }
 
-    // 2. Parse body
-    let parsedBody: unknown;
-    try {
-        parsedBody = JSON.parse(rawBody);
-    } catch {
-        parsedBody = rawBody; // Store raw if not JSON
-    }
-
-    // 2.5. Payload hash — computed here, but the DEDUPE CHECK now runs AFTER
-    // signature verification (step 6a). See the note there.
     const payloadHash = crypto.createHash('sha256').update(rawBody).digest('hex');
+    const sizeBytes = Buffer.byteLength(rawBody, 'utf8');
+    const refuse = async (outcome: string): Promise<WebhookResult> => ({
+        status: 'auth_failed',
+        eventId: await recordUnverifiedDelivery({ provider, payloadHash, sizeBytes, status: 'error', outcome }),
+    });
 
-    // 3. Persist raw event immediately (before validation)
-    let event;
-    try {
-        event = await prisma.integrationWebhookEvent.create({
-            data: {
-                provider,
-                eventType: typeof parsedBody === 'object' && parsedBody !== null
-                    ? (parsedBody as Record<string, unknown>).action as string
-                      ?? (parsedBody as Record<string, unknown>).event_type as string
-                      ?? null
-                    : null,
-                payloadJson: (typeof parsedBody === 'object' && parsedBody !== null ? parsedBody : { raw: rawBody }) as object,
-                headersJson: sanitizeHeaders(headers) as object,
-                payloadHash,
-                status: 'received',
-            },
-        });
-    } catch (err) {
-        logger.error('Failed to persist webhook event', {
-            component: 'integrations',
-            provider,
-            err: err instanceof Error ? err : new Error(String(err)),
-        });
-        return { status: 'error', eventId: '', errorMessage: 'Failed to persist event' };
-    }
+    // 2. No signature, no lookup. Verifying means opening every connection's
+    // secret for the provider, which a delivery that presents nothing to verify
+    // does not get to ask for.
+    if (!extractSignature(provider, headers)) return refuse('No signature presented');
 
-    // 4. Find connections for this provider (resolve tenant from DB, not from caller)
+    // 3. Find connections for this provider (resolve tenant from DB, not from caller)
     const connections = await prisma.integrationConnection.findMany({
         // Infleqt Audit has no integrations (0H): its workspaces' connections
         // are not candidates.
@@ -250,16 +314,14 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
     });
 
     if (connections.length === 0) {
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'ignored', errorMessage: 'No active connections for provider' },
+        const eventId = await recordUnverifiedDelivery({
+            provider, payloadHash, sizeBytes, status: 'ignored', outcome: 'No active connections for provider',
         });
-        return { status: 'ignored', eventId: event.id, reason: 'no_connections' };
+        return { status: 'ignored', eventId, reason: 'no_connections' };
     }
 
-    // 5. Try to verify and match to a connection
-    let matchedConnection: typeof connections[0] | null = null;
-
+    // 4. Try to verify and match to a connection.
+    //
     // Collect ALL matches rather than breaking on the first.
     //
     // With fail-open, "first verified wins" meant the first secretless
@@ -292,51 +354,44 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
             provider,
             matchCount: matches.length,
         });
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'error', errorMessage: 'Ambiguous signature match across connections' },
-        });
-        return { status: 'auth_failed', eventId: event.id };
+        return refuse('Ambiguous signature match across connections');
     }
-    matchedConnection = matches[0] ?? null;
+    const matchedConnection = matches[0];
+    if (!matchedConnection) return refuse('Signature verification failed for all connections');
 
-    if (!matchedConnection) {
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'error', errorMessage: 'Signature verification failed for all connections' },
-        });
-        return { status: 'auth_failed', eventId: event.id };
+    // 5. Parse the body, which is now known to be the provider's.
+    let parsedBody: unknown;
+    try {
+        parsedBody = JSON.parse(rawBody);
+    } catch {
+        parsedBody = rawBody; // Store raw if not JSON
     }
 
-    // 6. Update event with resolved tenant
-    await prisma.integrationWebhookEvent.update({
-        where: { id: event.id },
-        data: { tenantId: matchedConnection.tenantId },
-    });
+    // 5a. The provider's own verification, before anything is stored.
+    const webhookHandler = isWebhookEventProvider(providerImpl) ? providerImpl : null;
+    if (webhookHandler) {
+        const webhookSecret = getWebhookSecret(
+            secretsOf(await decryptWebhookSecret(matchedConnection.tenantId, matchedConnection.secretEncrypted)),
+        );
+        // `rawBody` is the bytes the provider signed. Without it the verifier
+        // re-serialises and the HMAC can never match for payloads that do not
+        // round-trip byte-identically.
+        const signed = { provider, headers, body: parsedBody, rawBody, receivedAt: new Date() };
+        if (webhookSecret && !webhookHandler.verifyWebhookSignature(signed, webhookSecret)) {
+            return refuse('Provider signature verification failed');
+        }
+    }
 
-    // 6a. Replay/idempotency check — AFTER verification, SCOPED to the tenant.
+    // 6. Replay/idempotency check — AFTER verification, SCOPED to the tenant.
     //
-    // This used to run before any authentication, against rows in either
-    // `processed` OR `received` state, with no tenant predicate. Two problems,
-    // both exploitable by anyone who could reach the endpoint:
-    //
-    //   • POISONING. An unverified request persists a `received` row (step 3,
-    //     which is deliberately pre-auth so a forged delivery is still
-    //     forensically visible). Replaying an observed body therefore planted a
-    //     row that caused the GENUINE redelivery to be dropped as
-    //     `duplicate_payload` — denial-of-delivery with no credentials.
-    //   • CROSS-TENANT SUPPRESSION. The lookup had no tenant predicate, so an
-    //     identical body legitimately delivered to tenant B within the window
-    //     was discarded because tenant A had already received it.
-    //
-    // Both close by moving the check here: the tenant is known, and only rows
-    // that actually reached `processed` — i.e. passed signature verification —
-    // can suppress anything. An attacker's row never reaches that state.
+    // The tenant is known, and only rows that reached `processed` — i.e. passed
+    // signature verification — can suppress anything. An unverified delivery
+    // never reaches that state, and an identical body legitimately delivered to
+    // another tenant is that tenant's own.
     //
     // Trade-off accepted: a genuine duplicate arriving while the first is still
-    // in flight is no longer collapsed. Processing a rare in-flight duplicate is
-    // strictly better than dropping a real delivery because someone poisoned the
-    // cache.
+    // in flight is not collapsed. Processing a rare in-flight duplicate is
+    // strictly better than dropping a real delivery.
     const duplicateEvent = await prisma.integrationWebhookEvent.findFirst({
         where: {
             provider,
@@ -344,10 +399,41 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
             tenantId: matchedConnection.tenantId,
             createdAt: { gte: new Date(Date.now() - DEDUP_WINDOW_MS) },
             status: 'processed',
-            id: { not: event.id },
         },
         select: { id: true },
     });
+
+    // 6a. Persist the event under the tenant its signature named. A replay is
+    // recorded by hash and size only: its body is already on the first row.
+    let event;
+    try {
+        event = await prisma.integrationWebhookEvent.create({
+            data: {
+                tenantId: matchedConnection.tenantId,
+                provider,
+                eventType: eventTypeOf(parsedBody),
+                payloadHash,
+                ...(duplicateEvent
+                    ? {
+                        payloadJson: { sizeBytes },
+                        status: 'ignored',
+                        errorMessage: 'Duplicate of an already-processed delivery',
+                    }
+                    : {
+                        payloadJson: (typeof parsedBody === 'object' && parsedBody !== null ? parsedBody : { raw: rawBody }) as object,
+                        headersJson: storedHeaders(headers),
+                        status: 'received',
+                    }),
+            },
+        });
+    } catch (err) {
+        logger.error('Failed to persist webhook event', {
+            component: 'integrations',
+            provider,
+            err: err instanceof Error ? err : new Error(String(err)),
+        });
+        return { status: 'error', eventId: '', errorMessage: 'Failed to persist event' };
+    }
 
     if (duplicateEvent) {
         logger.info('Webhook deduplicated — verified replay detected', {
@@ -356,10 +442,6 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
             requestId,
             duplicateOf: duplicateEvent.id,
             payloadHash: payloadHash.slice(0, 12),
-        });
-        await prisma.integrationWebhookEvent.update({
-            where: { id: event.id },
-            data: { status: 'ignored', errorMessage: 'Duplicate of an already-processed delivery' },
         });
         return { status: 'ignored', eventId: duplicateEvent.id, reason: 'duplicate_payload' };
     }
@@ -380,39 +462,11 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
 
     // 8. Dispatch to provider handler if it supports webhooks
     let processResult: WebhookProcessResult = { status: 'ignored' };
-    let executionsCreated = 0;
-    let evidenceCreated = 0;
+    let checksStarted: string[] = [];
 
-    if (isWebhookEventProvider(providerImpl)) {
+    if (webhookHandler) {
         try {
-            const secrets = secretsOf(await decryptWebhookSecret(matchedConnection.tenantId, matchedConnection.secretEncrypted));
-            const webhookSecret = getWebhookSecret(secrets);
-
-            // Verify using provider's own verification method
-            if (webhookSecret) {
-                const isValid = providerImpl.verifyWebhookSignature(
-                    {
-                        provider,
-                        headers,
-                        body: parsedBody,
-                        // The bytes the provider signed. Without this the
-                        // verifier re-serialises and the HMAC can never match
-                        // for payloads that do not round-trip byte-identically.
-                        rawBody,
-                        receivedAt: new Date(),
-                    },
-                    webhookSecret
-                );
-                if (!isValid) {
-                    await prisma.integrationWebhookEvent.update({
-                        where: { id: event.id },
-                        data: { status: 'error', errorMessage: 'Provider signature verification failed' },
-                    });
-                    return { status: 'auth_failed', eventId: event.id };
-                }
-            }
-
-            processResult = await providerImpl.handleWebhook(
+            processResult = await webhookHandler.handleWebhook(
                 ctx,
                 {
                     provider,
@@ -427,90 +481,22 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
                 }
             );
 
-            // 8. Create executions/evidence for triggered automation keys
+            // 8a. Start the checks the delivery is about.
             //
-            // The event type is the sender's own text — the body's `action` or
-            // `event_type`, persisted unchanged at step 3 — so it is sanitised
-            // before it goes into an Evidence row. So is the automation key: the
-            // provider returns it, and it equals a key a tenant typed on a
-            // control. The provider name is a registry key (step 1).
-            const evidenceEventType = sanitizePlainText(event.eventType) || 'unknown';
-            if (processResult.triggeredKeys && processResult.triggeredKeys.length > 0) {
-                for (const automationKey of processResult.triggeredKeys) {
-                    // Find controls with this automationKey in the tenant
-                    const controls = await prisma.control.findMany({
-                        where: {
-                            tenantId: matchedConnection.tenantId,
-                            automationKey,
-                            deletedAt: null,
-                        },
-                        select: { id: true, name: true },
-                    });
-
-                    for (const control of controls) {
-                        // Create execution record
-                        const execution = await prisma.integrationExecution.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                connectionId: matchedConnection.id,
-                                provider,
-                                automationKey,
-                                controlId: control.id,
-                                status: 'PASSED',
-                                triggeredBy: 'webhook',
-                                resultJson: { source: 'webhook', eventId: event.id },
-                                completedAt: new Date(),
-                            },
-                        });
-                        executionsCreated++;
-
-                        // Create evidence for the check result
-                        const evidence = await prisma.evidence.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                // Webhook-created evidence is text-based; EvidenceType enum uses FILE/LINK/TEXT.
-                                // Map to TEXT as the semantically closest value for automation-generated content.
-                                type: EvidenceType.TEXT,
-                                title: `[${provider}] Webhook: ${sanitizePlainText(automationKey)}`,
-                                content: `Automated evidence from ${provider} webhook event.\nEvent type: ${evidenceEventType}\nExecution ID: ${execution.id}`,
-                                category: 'integration',
-                                // SUBMITTED, not APPROVED.
-                                //
-                                // APPROVED here put automation-authored rows
-                                // into the compliance record as reviewed
-                                // evidence without any human ever seeing them —
-                                // and it bypassed the evidence state machine
-                                // outright: `EVIDENCE_TRANSITIONS` allows
-                                // APPROVED only from SUBMITTED, and only via
-                                // `reviewEvidence`, which additionally enforces
-                                // segregation of duties. A direct write is not
-                                // a shortcut through that gate, it is a hole in
-                                // it. For a GRC product this is a
-                                // record-integrity defect, not a UX one.
-                                //
-                                // SUBMITTED rather than DRAFT because the
-                                // content IS complete — nobody is still
-                                // authoring it — so it belongs in the review
-                                // queue, which is exactly what SUBMITTED means
-                                // here. With no submitter recorded, the
-                                // no-self-approval rule leaves any reviewer
-                                // eligible.
-                                status: 'SUBMITTED',
-                            },
-                        });
-                        await prisma.evidenceControlLink.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                evidenceId: evidence.id,
-                                controlId: control.id,
-                                createdByUserId: null,
-                            },
-                        });
-                        evidenceCreated++;
-                    }
-                }
+            // A delivery says something changed at the provider. It does not
+            // say what the check would answer, so nothing here writes a result
+            // or evidence: the automation runner reads the provider and stores
+            // what it finds. One job per stored delivery, so a retry of this
+            // step cannot start the same checks twice.
+            const automationKeys = [...new Set(processResult.triggeredKeys ?? [])];
+            if (automationKeys.length > 0) {
+                await enqueue(
+                    'automation-runner',
+                    { tenantId: matchedConnection.tenantId, delivery: { eventId: event.id, automationKeys } },
+                    { jobId: deliveryCheckJobId(event.id) },
+                );
+                checksStarted = automationKeys;
             }
-
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : String(err);
             logger.error('Webhook processing error in ProviderImpl', {
@@ -576,7 +562,7 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
             }
         } catch (err) {
             // Sync orchestrator failures are logged but do NOT fail the webhook.
-            // The webhook's primary job (persist event, run provider checks, create evidence)
+            // The webhook's primary job (persist event, start the provider's checks)
             // has already succeeded above. Sync is a best-effort follow-on step.
             logger.error('Sync orchestrator dispatch failed', {
                 component: 'integrations',
@@ -605,38 +591,12 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
         eventId: event.id,
         tenantId: matchedConnection.tenantId,
         status: finalStatus,
-        executionsCreated,
-        evidenceCreated,
+        checksStarted,
     });
 
     return {
         status: 'processed',
         eventId: event.id,
-        executionsCreated,
-        evidenceCreated,
+        checksStarted,
     };
-}
-
-// ─── Header Sanitization ─────────────────────────────────────────────
-
-/**
- * Sanitize headers for storage — remove sensitive values, keep structure.
- */
-function sanitizeHeaders(headers: Record<string, string>): Record<string, string> {
-    const SENSITIVE_HEADERS = new Set([
-        'authorization',
-        'cookie',
-        'set-cookie',
-        'x-api-key',
-    ]);
-
-    const sanitized: Record<string, string> = {};
-    for (const [key, value] of Object.entries(headers)) {
-        if (SENSITIVE_HEADERS.has(key.toLowerCase())) {
-            sanitized[key] = '[REDACTED]';
-        } else {
-            sanitized[key] = value;
-        }
-    }
-    return sanitized;
 }

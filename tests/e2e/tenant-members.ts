@@ -6,6 +6,7 @@
  */
 import type { APIResponse, Browser, Page, TestInfo } from '@playwright/test';
 import { createIsolatedTenant, safeGoto, signInAs, type IsolatedTenantCredentials } from './e2e-utils';
+import { inviteTokenOf } from '../helpers/invite-link';
 
 export type TenantMemberRole = 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR';
 
@@ -44,7 +45,7 @@ export async function addTenantMember(
     if (!baseURL) throw new Error('the project needs a baseURL');
     // Its own request context: registering through the page's would replace the owner's session.
     const person = await createIsolatedTenant({ baseURL, namePrefix });
-    const invite = await created<{ invite: { token: string } }>(
+    const invite = await created<{ url: string }>(
         await tenantApi(page, tenantSlug)('/admin/invites', { email: person.ownerEmail, role }),
         'an invite',
     );
@@ -52,7 +53,7 @@ export async function addTenantMember(
     try {
         const theirs = await ctx.newPage();
         await signInAs(theirs, person);
-        await created(await theirs.request.post(`/api/invites/${invite.invite.token}`, { failOnStatusCode: false }), 'the redeemed invite');
+        await created(await theirs.request.post(`/api/invites/${inviteTokenOf(invite.url)}`, { failOnStatusCode: false }), 'the redeemed invite');
     } finally {
         await ctx.close();
     }

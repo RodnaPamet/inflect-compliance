@@ -2,12 +2,13 @@
  * Entra consent callback for an MCP server connection (tenant-agnostic).
  *
  * ONE registered redirect URI serves every tenant. The IC tenant, the target
- * connection and a CSRF nonce ride in the `mcp_oauth_state` HttpOnly cookie,
- * and the `state` query parameter must equal the cookie's nonce.
+ * connection and the administrator who started the flow ride in a sealed
+ * HttpOnly cookie (`mcpServerConsentFlow`), and the `state` query parameter must
+ * be the id it names.
  *
- * THE URL IS NEVER TRUSTED ON ITS OWN. The route re-authorises through
- * `getTenantCtx` (session + membership) and `assertCanAdmin` before exchanging
- * anything — a callback that accepted the query alone would let anyone who
+ * THE URL IS NEVER TRUSTED ON ITS OWN. Before anything is exchanged the session
+ * must be that administrator, with a membership that still holds
+ * `admin.manage`, the start route's key — a callback that accepted the query alone would let anyone who
  * could make a browser follow a link attach a credential to somebody else's
  * connection.
  *
@@ -19,17 +20,20 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getTenantCtx } from '@/app-layer/context';
 import { assertCanAdmin } from '@/app-layer/policies/common';
+import { mcpServerConsentFlow } from '@/app-layer/integrations/connection-consent-flows';
 import { completeMcpConsent } from '@/app-layer/usecases/mcp-connection-consent';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { assertPermission } from '@/lib/security/assert-permission';
 
 export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextResponse> => {
     const origin = resolvePublicOrigin(req);
     const params = req.nextUrl.searchParams;
 
-    const cookie = req.cookies.get('mcp_oauth_state')?.value ?? '';
-    const [cookieState = '', tenantSlug = '', connectionId = ''] = cookie.split('.');
+    const read = mcpServerConsentFlow.read(req, params.get('state'));
+    // Null unless the cookie carries our signature.
+    const tenantSlug = read.ok ? read.flow.tenantSlug : read.tenantSlug;
 
     const fail = (reason: string, status = 'error') => {
         // The REASON, never the code or any query value: the URL carries an
@@ -39,35 +43,38 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
             ? new URL(`/t/${tenantSlug}/admin/integrations?mcp=${status}`, origin)
             : new URL('/', origin);
         const res = NextResponse.redirect(url);
-        res.cookies.delete('mcp_oauth_state');
+        mcpServerConsentFlow.clear(res);
         return res;
     };
 
     if (params.get('error')) return fail(params.get('error') ?? 'consent_error', 'declined');
 
     const code = params.get('code');
-    const state = params.get('state');
-    if (!code || !state) return fail('missing_code_or_state');
-    if (!cookieState || !tenantSlug || !connectionId) return fail('missing_state_cookie');
-    if (state !== cookieState) return fail('state_mismatch');
+    if (!code) return fail('missing_code');
+    if (!read.ok) return fail(`flow_${read.reason.toLowerCase()}`);
+    const { flow } = read;
+    if (!flow.connectionId) return fail('flow_malformed');
 
     let ctx;
     try {
-        ctx = await getTenantCtx({ tenantSlug });
+        ctx = await getTenantCtx({ tenantSlug: flow.tenantSlug });
         // Infleqt Audit has no integrations (0H). This context is built
         // without the request, so the context builder's edition gate does
         // not see the path; the side door is asked here instead.
         if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'integration-inbound')) {
             throw new Error('not in edition');
         }
+        // The person who started the flow, still holding what starting it takes.
+        if (ctx.userId !== flow.userId) throw new Error('started by another member');
         assertCanAdmin(ctx);
+        await assertPermission(ctx, 'admin.manage', { method: 'GET', path: mcpServerConsentFlow.callbackPath });
     } catch {
         return fail('not_authorised');
     }
 
     try {
         await completeMcpConsent(ctx, {
-            connectionId,
+            connectionId: flow.connectionId,
             code,
             // Must match the value sent to /authorize byte for byte, or Entra
             // refuses the exchange. Rebuilt from the same helper rather than
@@ -85,6 +92,6 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
     const res = NextResponse.redirect(
         new URL(`/t/${tenantSlug}/admin/integrations?mcp=connected`, origin),
     );
-    res.cookies.delete('mcp_oauth_state');
+    mcpServerConsentFlow.clear(res);
     return res;
 });

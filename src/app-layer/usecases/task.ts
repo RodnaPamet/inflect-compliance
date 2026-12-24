@@ -2,7 +2,9 @@ import { RequestContext } from '../types';
 import { TaskRepository, TaskLinkRepository, TaskCommentRepository, TaskWatcherRepository, TaskFilters, TaskListParams } from '../repositories/TaskRepository';
 import { assertCanReadTasks, assertCanWriteTasks, assertCanCreateTask, assertCanAssignTasks, assertCanCommentOnTasks } from '../policies/task.policies';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
+import { assertMayLinkCompletionTarget, assertMaySetCompletionTargets } from '../policies/task-completion-targets.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -41,7 +43,10 @@ import {
     REVIEWER_ELIGIBILITY_SELECT,
 } from './task-reviewer-eligibility';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { refuseModuleTaskWrite } from './task-module';
+import { LEGACY_TASK_TYPE_PAGE, pageOfRecordKind } from '@/lib/modules/legacy-surfaces';
+import { assertHoldsRecordKind, assertReachesPages } from '@/lib/server/module-policy-surface.server';
 
 // Every tasks route reaches the domain through this module (see
 // tests/unit/tasks-routes-authz.test.ts); the checklist verb lives in its own
@@ -155,17 +160,29 @@ const LINK_TARGET_MODEL = {
 } as const;
 
 /**
+ * The task as this caller may see it, or a 404. The row policies on `Task`
+ * hide a module's task without the module and a task on a private record from
+ * everybody but its reader, so a read keyed by a task id asks this first
+ * wherever the rows it returns carry no such policy of their own.
+ */
+async function requireVisibleTask(db: PrismaTx, ctx: RequestContext, taskId: string) {
+    const task = await db.task.findFirst({
+        where: { id: taskId, tenantId: ctx.tenantId },
+        select: { id: true, sourceModule: true, source: true },
+    });
+    if (!task) throw notFound('Task not found');
+    return task;
+}
+
+/**
  * Assert the parent task exists IN THIS TENANT before writing a child row
  * (comment / watcher / link). Without it the child insert succeeds against a
  * foreign taskId and the FK-error-vs-201 difference leaks task existence.
  */
 async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: string) {
-    const task = await db.task.findFirst({
-        where: { id: taskId, tenantId: ctx.tenantId },
-        select: { id: true, sourceModule: true },
-    });
-    if (!task) throw notFound('Task not found');
+    const task = await requireVisibleTask(db, ctx, taskId);
     refuseModuleTaskWrite([task]);
+    return task;
 }
 
 /** Assert every supplied user id is an ACTIVE member of this tenant. */
@@ -334,6 +351,7 @@ export async function listTasksWithDeleted(
     filters: TaskFilters = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanReadTasks(ctx);
     return runInTenantContext(ctx, (db) =>
         TaskRepository.listDeleted(db, ctx, filters),
     );
@@ -384,6 +402,22 @@ export async function getTask(ctx: RequestContext, taskId: string) {
     });
 }
 
+/**
+ * A task is every workspace's, but a control, a finding and the GRC task types
+ * are not: refused by name in a workspace that reaches no GRC page
+ * (`assertReachesPages`).
+ */
+async function assertTaskNamesNothingRefused(
+    ctx: RequestContext,
+    input: { type?: string; controlId?: string | null; findingId?: string | null },
+): Promise<void> {
+    await assertReachesPages(ctx, [
+        input.type ? LEGACY_TASK_TYPE_PAGE[input.type] : null,
+        input.controlId ? pageOfRecordKind('CONTROL') : null,
+        input.findingId ? pageOfRecordKind('FINDING') : null,
+    ]);
+}
+
 // ─── Create ───
 
 interface CreateTaskInput {
@@ -408,13 +442,27 @@ interface CreateTaskInput {
  */
 const CHECKLIST_FAILURE_FLOOR: unique symbol = Symbol('checklist-failure-task');
 
+/**
+ * The product itself points the task at the record it is raised from, so the
+ * caller is not asked for that record's permission. Module-private for the same
+ * reason: only `createSourceRemediationTask` below selects it.
+ */
+const RAISED_FROM_SOURCE: unique symbol = Symbol('source-remediation-task');
+
+/**
+ * Create a task. A caller that points it at a record its completion will change
+ * (a finding, a control's gap) needs that record's write permission too:
+ * completing the task asks for nothing but the task keys.
+ */
 export async function createTask(
     ctx: RequestContext,
     input: CreateTaskInput,
-    floor?: typeof CHECKLIST_FAILURE_FLOOR,
+    producer?: typeof CHECKLIST_FAILURE_FLOOR | typeof RAISED_FROM_SOURCE,
 ) {
-    if (floor === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
+    if (producer === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
     else assertCanCreateTask(ctx);
+    if (producer === undefined) assertMaySetCompletionTargets(ctx, input);
+    await assertTaskNamesNothingRefused(ctx, input);
     const result = await runInTenantContext(ctx, async (db) => {
         // Validate metadataJson on write
         if (input.metadataJson !== undefined) {
@@ -551,6 +599,19 @@ export async function createChecklistFailureTask(ctx: RequestContext, input: {
         CHECKLIST_FAILURE_FLOOR,
     );
 }
+
+/**
+ * The remediation task a producer raises from a record it has just found
+ * failing or just created: a failed control test, a NIS2 gap's finding, an
+ * auditor's message on a shared pack. The pointer is the product's, never the
+ * caller's choice, so somebody who may run a test but not edit the control
+ * still gets the task. `tests/guards/task-completion-target-producers.test.ts`
+ * lists the callers.
+ */
+export async function createSourceRemediationTask(ctx: RequestContext, input: CreateTaskInput) {
+    return createTask(ctx, input, RAISED_FROM_SOURCE);
+}
+
 export function assertReviewerIsNotAssignee(
     reviewerUserId: string | null | undefined,
     assigneeUserId: string | null | undefined,
@@ -577,6 +638,7 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
     metadataJson?: unknown;
 }) {
     assertCanWriteTasks(ctx);
+    await assertTaskNamesNothingRefused(ctx, patch);
     // The before-values ride out of the transaction on its RETURN value (rather
     // than via closure mutation) so TypeScript can actually see them as
     // populated — a `let` assigned inside the callback stays narrowed to its
@@ -613,20 +675,16 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
         const beforeReviewerUserId = existing.reviewerUserId;
 
         if (patch.reviewerUserId !== undefined) {
-            // (a) OPT-OUT HOLE — once a task actually REQUIRES review (it has a
-            // reviewer AND has reached or passed IN_REVIEW), an editor could
-            // PATCH `reviewerUserId: null` to escape sign-off entirely. Only the
-            // sitting reviewer (handing off / stepping down) or an admin may
-            // change it from that point on.
-            const reviewRequired =
-                !!existing.reviewerUserId &&
-                (existing.status === 'IN_REVIEW' || isTerminalStatus(existing.status));
+            // (a) Once a task names a reviewer, only that reviewer (handing
+            // off, stepping down) or an admin changes or clears it, whatever
+            // its status. Every edge of the graph that leaves review leads
+            // back to an active status, so a rule tied to the status would
+            // hold only until the next status change. Naming the first
+            // reviewer, and re-sending the current one, stay open to editors.
+            const reviewerChanges = (patch.reviewerUserId || null) !== existing.reviewerUserId;
             const isReviewer = ctx.userId === existing.reviewerUserId;
-            const isAdmin = ctx.permissions.canAdmin;
-            if (reviewRequired && !isReviewer && !isAdmin) {
-                throw forbidden(
-                    'This task is under review — only the assigned reviewer or an admin can change or clear its reviewer.',
-                );
+            if (existing.reviewerUserId && reviewerChanges && !isReviewer && !ctx.permissions.canAdmin) {
+                throw forbidden('Only the assigned reviewer or an admin can change or clear this task’s reviewer.');
             }
 
             // (b) SELF-REVIEW HOLE — segregation of duties: the doer cannot be
@@ -666,8 +724,25 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
             );
         }
 
+        // Pointing the task at a record its completion will change asks for that
+        // record's permission, judged on the task as this patch leaves it.
+        assertMaySetCompletionTargets(
+            ctx,
+            {
+                type: patch.type ?? existing.type,
+                source: existing.source,
+                controlId: patch.controlId !== undefined ? patch.controlId : existing.controlId,
+                findingId: existing.findingId,
+                metadataJson: patch.metadataJson !== undefined ? patch.metadataJson : existing.metadataJson,
+            },
+            existing,
+        );
+
         const task = await TaskRepository.update(db, ctx, taskId, patch);
         if (!task) throw notFound('Task not found');
+        // And again on the row as written: two edits at once can each change one
+        // half of a pointer, and only the written row shows both.
+        assertMaySetCompletionTargets(ctx, task, existing);
         await logEvent(db, ctx, {
             action: 'TASK_UPDATED',
             entityType: 'Task',
@@ -745,6 +820,7 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
  */
 export async function bulkDeleteTask(ctx: RequestContext, taskIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanWriteTasks(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const rows = await TaskRepository.listByIds(db, ctx, taskIds);
         // A payload where NOTHING resolves is a client error, not a
@@ -803,6 +879,7 @@ export async function deleteTask(ctx: RequestContext, taskId: string) {
     // removed (listTasksWithDeleted assertCanAdmin), so recovery means telling
     // an ADMIN which task keys went missing.
     assertCanAdmin(ctx);
+    assertCanWriteTasks(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const existing = await TaskRepository.getById(db, ctx, taskId);
         if (!existing) throw notFound('Task not found');
@@ -832,6 +909,7 @@ export async function deleteTask(ctx: RequestContext, taskId: string) {
  * restored row reappears.
  */
 export async function restoreTask(ctx: RequestContext, taskId: string) {
+    assertCanWriteTasks(ctx);
     const result = await restoreEntity(ctx, 'Task', taskId);
     await bumpEntityCacheVersion(ctx, 'task');
     return result;
@@ -1312,7 +1390,8 @@ export async function assignTask(ctx: RequestContext, taskId: string, assigneeUs
  * title, key and tenant slug. That is both a cross-tenant disclosure and a
  * user-id existence oracle (mail sent vs not). Joining through
  * TenantMembership makes the notification reachable only for someone who
- * is genuinely in this tenant.
+ * is genuinely in this tenant, and the role term only for someone who may open
+ * the task.
  */
 async function resolveTaskAssignmentEmailParties(
     db: PrismaTx,
@@ -1324,6 +1403,7 @@ async function resolveTaskAssignmentEmailParties(
             userId: assigneeUserId,
             tenantId: ctx.tenantId,
             status: 'ACTIVE',
+            role: { notIn: [...CONFINED_ROLES] },
         },
         select: { user: { select: { email: true, name: true } } },
     });
@@ -1584,7 +1664,9 @@ async function emitTaskAssignedNotifications(
  *
  * Loads the task title/key + watcher set itself (only needs the taskId),
  * so all three call sites (comment-add, status-change, assign) share one
- * shape. Excludes the actor — you are never notified of your own action.
+ * shape. Excludes the actor — you are never notified of your own action —
+ * and anybody who is not an ACTIVE member: leaving keeps the watch row, and
+ * the row says what they watched, not that they may still be told about it.
  * Same fire-and-forget posture as the assignee emitters: runs AFTER the
  * task write commits, in its own short transaction, and swallows errors
  * so a notification failure never surfaces to the task operation.
@@ -1608,7 +1690,7 @@ interface TaskWatcherActivityInput {
 }
 
 /**
- * Batched form of the fan-out above: ONE transaction and TWO reads for
+ * Batched form of the fan-out above: ONE transaction and THREE reads for
  * the whole set, whatever its size. The bulk status path fans out to
  * every task it changed, so a per-task transaction here would be a
  * round trip per row; the reads are hoisted out of the loop (only the
@@ -1635,10 +1717,23 @@ async function emitTaskWatcherActivityBatch(
                 where: { taskId: { in: taskIds }, tenantId: ctx.tenantId },
                 select: { taskId: true, userId: true },
             });
+            const active = new Set(
+                (
+                    await db.tenantMembership.findMany({
+                        where: {
+                            tenantId: ctx.tenantId,
+                            status: 'ACTIVE',
+                            role: { notIn: [...CONFINED_ROLES] },
+                            userId: { in: [...new Set(watchers.map((w) => w.userId))] },
+                        },
+                        select: { userId: true },
+                    })
+                ).map((m) => m.userId),
+            );
             const targetsByTask = new Map<string, string[]>();
             for (const w of watchers) {
                 // You are never notified of your own action.
-                if (w.userId === ctx.userId) continue;
+                if (w.userId === ctx.userId || !active.has(w.userId)) continue;
                 const list = targetsByTask.get(w.taskId);
                 if (list) list.push(w.userId);
                 else targetsByTask.set(w.taskId, [w.userId]);
@@ -1682,9 +1777,11 @@ export async function listTaskLinks(ctx: RequestContext, taskId: string) {
 
 export async function addTaskLink(ctx: RequestContext, taskId: string, entityType: string, entityId: string, relation?: string) {
     assertCanWriteTasks(ctx);
+    await assertHoldsRecordKind(ctx, entityType);
     const result = await runInTenantContext(ctx, async (db) => {
-        await assertTaskInTenant(db, ctx, taskId);
+        const task = await assertTaskInTenant(db, ctx, taskId);
         await assertLinkTargetInTenant(db, ctx, entityType, entityId);
+        assertMayLinkCompletionTarget(ctx, task, entityType);
         const link = await TaskLinkRepository.link(db, ctx, taskId, entityType, entityId, relation);
         await logEvent(db, ctx, {
             action: 'TASK_LINKED',
@@ -1752,12 +1849,9 @@ export async function removeTaskLink(
  */
 export async function getTaskEvidenceTab(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const task = await db.task.findFirst({
-            where: { id: taskId, tenantId: ctx.tenantId },
-            select: { id: true },
-        });
-        if (!task) throw notFound('Task not found');
+        await requireVisibleTask(db, ctx, taskId);
         const evidence = await db.evidence.findMany({
             where: { taskId, tenantId: ctx.tenantId, deletedAt: null },
             orderBy: { createdAt: 'desc' },
@@ -1778,6 +1872,7 @@ export async function linkTaskEvidence(
     data: { url: string; note?: string | null },
 ) {
     assertCanWriteTasks(ctx);
+    await assertHoldsRecordKind(ctx, 'EVIDENCE');
     // The URL becomes the row's `content` and, with no note, its title. It is
     // percent-encoded rather than run through `sanitizePlainText`, which would
     // decode `&region=` into `®ion=` (see `sanitizeUrlText`). A note that is
@@ -1823,6 +1918,7 @@ export async function unlinkTaskEvidence(
 ) {
     assertCanWriteTasks(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
+        await assertTaskInTenant(db, ctx, taskId);
         const evidence = await db.evidence.findFirst({
             where: { id: evidenceId, taskId, tenantId: ctx.tenantId },
             select: { id: true },
@@ -1941,14 +2037,15 @@ export async function getTaskMetrics(ctx: RequestContext) {
 
 export async function getTaskActivity(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
-    return runInTenantContext(ctx, (db) =>
-        db.auditLog.findMany({
+    return runInTenantContext(ctx, async (db) => {
+        await requireVisibleTask(db, ctx, taskId);
+        return db.auditLog.findMany({
             where: { tenantId: ctx.tenantId, entity: 'Task', entityId: taskId },
             orderBy: { createdAt: 'desc' },
             take: 50,
             include: { user: { select: { id: true, name: true, email: true } } },
-        })
-    );
+        });
+    });
 }
 
 // ─── Bulk Actions ───

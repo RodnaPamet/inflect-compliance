@@ -19,6 +19,7 @@ import pino from 'pino';
 import ts from 'typescript';
 import { Prisma, Role, type PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { asDate } from '../helpers/erp-hr-fixtures';
 import { session } from '../helpers/erp-hr-routes';
 import { IBAN, amountsIn, openPayrollShop, reasonOf, type PaidPerson } from '../helpers/erp-payroll-fixtures';
@@ -359,7 +360,7 @@ describe('one person\'s pay', () => {
         const holds: Array<[string, string[], string[]]> = [];
         let scanned = 0;
         for (const { s, t } of tables) {
-            const rows = await prisma.$queryRawUnsafe<Array<{ r: string }>>(`SELECT row_to_json(x)::text AS r FROM "${s}"."${t}" x WHERE "tenantId" = $1`, team.slug);
+            const rows = await prisma.$queryRawUnsafe<Array<{ r: string }>>(`SELECT row_to_json(stored_row)::text AS r FROM "${s}"."${t}" stored_row WHERE "tenantId" = $1`, team.slug);
             scanned += rows.length;
             const text = rows.map((r) => r.r).join('\n');
             const [amounts, words] = [amountsIn(text, theirs), wordsIn(text)];
@@ -543,6 +544,7 @@ describe('the workspace\'s keys are changed', () => {
         expect([...new Set(before.map((c) => c.at))].sort()).toEqual(PAYROLL_FIELDS.map((f) => `${f.model}.${f.field}`).sort());
         expect(before.filter((c) => !c.value.startsWith('v2:'))).toEqual([]);
         await rotateTenantDek({ tenantId: t.slug, initiatedByUserId: keeper });
+        await elapseDekHold(prisma, t.slug);
         expect(await runTenantDekRotation({ tenantId: t.slug, initiatedByUserId: keeper })).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: true });
         const after = await ciphertexts(t.slug);
         expect(after.map((c) => [c.at, c.id])).toEqual(before.map((c) => [c.at, c.id]));

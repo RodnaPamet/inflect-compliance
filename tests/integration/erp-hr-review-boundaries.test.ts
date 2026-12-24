@@ -31,6 +31,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 
 import { randomUUID } from 'crypto';
 import { Role, type IdentityWriteMode, type PrismaClient } from '@prisma/client';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import type { RequestContext } from '@/app-layer/types';
@@ -548,6 +549,7 @@ describe('rotating the keys', () => {
         expect(before.every((c) => c.value.startsWith('v2:'))).toBe(true);
 
         await rotateTenantDek({ tenantId: ws.tenantId, initiatedByUserId: r.hrUserId });
+        await elapseDekHold(prisma, ws.tenantId);
         const run = await runTenantDekRotation({ tenantId: ws.tenantId, initiatedByUserId: r.hrUserId });
         expect(run).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: true });
         const after = await ciphertexts(ws.tenantId);

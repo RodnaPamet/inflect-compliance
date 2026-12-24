@@ -89,6 +89,7 @@ import { createTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { readModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
 import { createCrmAccount, listCrmAccounts } from '@/app-layer/usecases/crm/accounts';
 import { createCrmTask } from '@/app-layer/usecases/crm/tasks';
+import { inviteTokenOf } from '../helpers/invite-link';
 import { searchCrm } from '@/app-layer/usecases/crm/search';
 import { listTasks } from '@/app-layer/usecases/task';
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
@@ -421,7 +422,7 @@ describe('the last seat', () => {
 
     it('goes to exactly one of a crowd of invitations, round after round', async () => {
         const owner = await ctxOf(SEAT);
-        let winner: { id: string; token: string } | null = null;
+        let winner: { id: string; url: string } | null = null;
         for (const round of [1, 2, 3]) {
             const emails = Array.from({ length: 8 }, (_, n) => addr(`r${round}-${n}`));
             const results = await Promise.allSettled(
@@ -434,7 +435,7 @@ describe('the last seat', () => {
             // A refused invitation leaves no row behind, and the count holds.
             expect(await prisma.tenantInvite.count({ where: { tenantId: SEAT, email: { in: emails } } })).toBe(1);
             expect(await live()).toHaveLength(3);
-            winner = won[0].value.invite;
+            winner = { id: won[0].value.invite.id, url: won[0].value.url };
             // Every round but the last gives the seat back by revoking the winner.
             if (round < 3) await revokeInvite(owner, { inviteId: winner.id });
         }
@@ -442,7 +443,7 @@ describe('the last seat', () => {
         // The last winner redeems: the seat is theirs, and the person's access says so.
         const fay = await makeUser('fay');
         const lastEmail = (await prisma.tenantInvite.findUniqueOrThrow({ where: { id: winner!.id } })).email;
-        await redeemInvite({ token: winner!.token, userId: fay, userEmail: lastEmail });
+        await redeemInvite({ token: inviteTokenOf(winner!.url), userId: fay, userEmail: lastEmail });
         const seats = await live();
         expect(seats.map((s) => s.state).sort()).toEqual(['CLAIMED', 'CLAIMED', 'CLAIMED']);
         expect(await readModuleAccess(await workspaceOf(SEAT), { userId: fay })).toMatchObject({ full: ['CRM'] });

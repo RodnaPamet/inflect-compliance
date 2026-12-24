@@ -12,7 +12,7 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
 import { logEvent } from '../events/audit';
 import { createTask, addTaskLink } from './task';
 import { logger } from '@/lib/observability';
@@ -57,7 +57,7 @@ const KRI_OWNER_REFUSAL = {
 };
 
 export async function createKri(ctx: RequestContext, input: CreateKriInput) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         await assertActiveTenantMember(db, ctx.tenantId, input.ownerUserId, KRI_OWNER_REFUSAL);
         return db.keyRiskIndicator.create({
@@ -74,7 +74,7 @@ export async function createKri(ctx: RequestContext, input: CreateKriInput) {
 export interface UpdateKriInput { name?: string; riskId?: string | null; description?: string | null; unit?: string | null; direction?: KriDirection; greenMax?: number | null; amberMax?: number | null; frequency?: string; ownerUserId?: string | null; targetValue?: number | null; isActive?: boolean }
 
 export async function updateKri(ctx: RequestContext, kriId: string, patch: UpdateKriInput) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, async (db) => {
         await assertActiveTenantMember(db, ctx.tenantId, patch.ownerUserId, KRI_OWNER_REFUSAL);
         // The linked risk can be changed or cleared (#5167); the PATCH schema
@@ -94,12 +94,12 @@ export async function updateKri(ctx: RequestContext, kriId: string, patch: Updat
 }
 
 export async function deleteKri(ctx: RequestContext, kriId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, (db) => db.keyRiskIndicator.deleteMany({ where: { id: kriId, tenantId: ctx.tenantId } }));
 }
 
 export async function listKris(ctx: RequestContext, opts: { riskId?: string; isActive?: boolean } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const kris = await db.keyRiskIndicator.findMany({
             where: { tenantId: ctx.tenantId, ...(opts.riskId ? { riskId: opts.riskId } : {}), ...(opts.isActive !== undefined ? { isActive: opts.isActive } : {}) },
@@ -132,7 +132,7 @@ export async function recordReading(
     kriId: string,
     input: { value: number; note?: string; recordedBy?: string },
 ): Promise<{ reading: { id: string; value: number; ragStatus: string | null }; breached: boolean; rag: Rag; remediationTaskId: string | null }> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const { result, redTransition } = await runInTenantContext(ctx, async (db) => {
         const kri = await db.keyRiskIndicator.findFirst({ where: { id: kriId, tenantId: ctx.tenantId } });
         if (!kri) throw notFound('KRI not found');
@@ -198,7 +198,7 @@ export async function recordReading(
 }
 
 export async function batchRecordReadings(ctx: RequestContext, readings: Array<{ kriId: string; value: number; note?: string }>) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const out = [];
     for (const r of readings) out.push(await recordReading(ctx, r.kriId, { value: r.value, note: r.note, recordedBy: 'system' }));
     return out;
@@ -224,7 +224,7 @@ export async function getRiskKriBreaches(
     ctx: RequestContext,
     riskId: string,
 ): Promise<RiskKriBreach[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const kris = await db.keyRiskIndicator.findMany({
             where: { tenantId: ctx.tenantId, riskId, isActive: true },
@@ -267,7 +267,7 @@ export async function getRiskKriBreaches(
 }
 
 export async function getReadings(ctx: RequestContext, kriId: string, opts: { since?: Date; limit?: number } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.kriReading.findMany({
             where: { tenantId: ctx.tenantId, kriId, ...(opts.since ? { recordedAt: { gte: opts.since } } : {}) },

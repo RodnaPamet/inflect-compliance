@@ -104,6 +104,7 @@ interface RegisterProps {
     canWrite: boolean;
     canSetCapacity: boolean;
     canInvestigate: boolean;
+    canReadMemories: boolean;
     canListVendors: boolean;
     truncated: boolean;
     initialRows: unknown[];
@@ -275,6 +276,21 @@ describe('custom roles, judged as the edge judges them', () => {
         const perms = await detailPerms();
         expect(perms.canManageRegistry).toBe(true);
         expect(perms.canCloseBreaker).toBe(true);
+    });
+
+    it('the Views menu offers Memory on its own key and the edge, never on the register key', async () => {
+        const withMemory = (ctx: RequestContext, view: boolean): RequestContext => ({
+            ...ctx,
+            appPermissions: { ...ctx.appPermissions, agent_memory: { view, manage: view, recall: view } },
+        });
+        // An Admin membership whose custom role keeps the register and drops memory.
+        signedInAs('ADMIN', withMemory(makeRequestContext('ADMIN'), false));
+        expect((await registerProps()).canReadMemories).toBe(false);
+        signedInAs('ADMIN', withMemory(makeRequestContext('ADMIN'), true));
+        expect((await registerProps()).canReadMemories).toBe(true);
+        // The key on an Editor membership: the edge refuses every memory read.
+        signedInAs('EDITOR', withMemory(customRoleWithRegisterKey('EDITOR'), true));
+        expect((await registerProps()).canReadMemories).toBe(false);
     });
 
     it('a role that may read the agent inventory but not vendors still gets the register', async () => {

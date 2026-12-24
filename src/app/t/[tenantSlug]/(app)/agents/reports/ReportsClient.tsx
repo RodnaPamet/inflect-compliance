@@ -17,14 +17,17 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import type { HarnessMatrixView, HarnessScannerKeysView } from '@/lib/agentic/harness-read-model';
 import type { HarnessEstateHealthView } from '@/lib/agentic/harness-estate-health';
+import type { PaymentDiscoveryState } from '@/lib/agentic/payment-discovery-basis';
 import type { ThirdPartyAppInventoryView } from '@/lib/agentic/third-party-app-read-model';
 import type { AgentRuleInventoryView } from '@/lib/agentic/agent-rule-read-model';
 import type { ApproverKeysView, ProberKeysView, ProbeRunDetailView, ProbeRunInventoryView } from '@/lib/agentic/probe-run-read-model';
+import type { RagHistoryView } from '@/lib/ai/evals/rag-history-view';
 import type { BehaviourReportView } from './behaviour/BehaviourTab';
 
 import { AgentsViewsMenu } from '../AgentsViewsMenu';
 import { ExportPackButton } from './ExportPackButton';
 import { Metric, type DefinitionView, type MeasureView } from './Metric';
+import { SpendingAuthorityRows, type SpendingEnvelopeRow, type SpendingFindingRow } from './SpendingAuthorityRows';
 
 /**
  * The harness tab loads on demand. It is not the default tab, and its matrix,
@@ -54,6 +57,11 @@ const ProbesTab = dynamic(() => import('./probes/ProbesTab').then((m) => m.Probe
 
 /** Loaded on demand for the same reason: the behaviour view is not the default tab either. */
 const BehaviourTab = dynamic(() => import('./behaviour/BehaviourTab').then((m) => m.BehaviourTab), {
+    loading: () => <SkeletonCard lines={4} />,
+});
+
+/** Loaded on demand for the same reason, and for its chart: the evaluations view is not the default tab either. */
+const EvaluationsTab = dynamic(() => import('./evaluations/EvaluationsTab').then((m) => m.EvaluationsTab), {
     loading: () => <SkeletonCard lines={4} />,
 });
 
@@ -127,6 +135,11 @@ export interface PackView {
     incidents: EnvelopeView<{ kills: KillHistoryRow[]; drills: unknown[] }>;
     thirdParty: EnvelopeView<{ agents: ThirdPartyAgentRow[] }>;
     workpaperReview: EnvelopeView<{ samplePercent: number }>;
+    spendingAuthority: EnvelopeView<{
+        envelopes: SpendingEnvelopeRow[];
+        findings: SpendingFindingRow[];
+        discovery: { state: PaymentDiscoveryState };
+    }>;
 }
 
 /**
@@ -179,6 +192,8 @@ interface ReportsCommonProps {
     canInvestigate: boolean;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
     /**
      * `evidence.edit`. NOT true by construction: the register key and the
      * evidence key are separate grants, so an assessor-facing reader can hold
@@ -187,6 +202,11 @@ interface ReportsCommonProps {
      * defect report waiting to be filed against a working permission model.
      */
     canExport: boolean;
+    /**
+     * `mayReadRagEvaluationHistory`: the platform evaluation's figures are the
+     * operator's workspaces' to read (Ragas 3.3). Absent is false.
+     */
+    canReadEvaluations?: boolean;
 }
 
 /** The assessor pack — the default tab, and the shape every caller before #3687 passes. */
@@ -228,10 +248,29 @@ export type ProbesTabProps = ReportsCommonProps & {
 /** The behaviour-fingerprint anomalies (Morpheus 1.3), read by `listAgentBehaviourAnomalies` under the register key. */
 export type BehaviourTabProps = ReportsCommonProps & { tab: 'behaviour'; behaviour: BehaviourReportView };
 
+/** The committed Ragas records' figures (Ragas 3.3), read by `getRagEvaluationHistory` for an operator's workspace. */
+export type EvaluationsTabProps = ReportsCommonProps & { tab: 'evaluations'; evaluations: RagHistoryView };
+
 export function ReportsClient(
-    props: PackTabProps | HarnessTabProps | IntegrationsTabProps | AgentSurfaceTabProps | ProbesTabProps | BehaviourTabProps,
+    props:
+        | PackTabProps
+        | HarnessTabProps
+        | IntegrationsTabProps
+        | AgentSurfaceTabProps
+        | ProbesTabProps
+        | BehaviourTabProps
+        | EvaluationsTabProps,
 ) {
-    const { tenantSlug, canReviewProposals, canCompose, canInvestigate, canExport, canSetOrphanPass = false } = props;
+    const {
+        tenantSlug,
+        canReviewProposals,
+        canCompose,
+        canInvestigate,
+        canExport,
+        canSetOrphanPass = false,
+        canReadMemories,
+        canReadEvaluations = false,
+    } = props;
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
     const tab =
@@ -239,7 +278,8 @@ export function ReportsClient(
         props.tab === 'integrations' ||
         props.tab === 'agent-surface' ||
         props.tab === 'probes' ||
-        props.tab === 'behaviour'
+        props.tab === 'behaviour' ||
+        props.tab === 'evaluations'
             ? props.tab
             : 'pack';
 
@@ -268,6 +308,7 @@ export function ReportsClient(
                             canCompose={canCompose}
                             canInvestigate={canInvestigate}
                             canSetOrphanPass={canSetOrphanPass}
+                            canReadMemories={canReadMemories}
                             // This page's own gate, so true by construction.
                             canReadReports
                         />
@@ -327,11 +368,25 @@ export function ReportsClient(
                                   },
                               ]
                             : []),
+                        // The operator's workspaces only (Ragas 3.3): anybody
+                        // else would be answered with the pack.
+                        ...(canReadEvaluations
+                            ? [
+                                  {
+                                      value: 'evaluations',
+                                      label: t('reports.tabEvaluations'),
+                                      href: tenantHref('/agents/reports?tab=evaluations'),
+                                      id: 'reports-tab-evaluations',
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
             </div>
             {props.tab === 'behaviour' ? (
                 <BehaviourTab view={props.behaviour} />
+            ) : props.tab === 'evaluations' ? (
+                <EvaluationsTab view={props.evaluations} />
             ) : props.tab === 'integrations' ? (
                 <IntegrationsTab view={props.integrations} />
             ) : props.tab === 'agent-surface' ? (
@@ -366,7 +421,7 @@ export function ReportsClient(
     );
 }
 
-/** The six reports of the assessor pack, unchanged by the tab that now sits above them. */
+/** The seven reports of the assessor pack, unchanged by the tab that now sits above them. */
 function PackReports({
     tenantSlug,
     pack,
@@ -382,6 +437,7 @@ function PackReports({
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
     const agents = pack.inventory.body.agents;
+    const spending = pack.spendingAuthority.body;
 
     return (
         <>
@@ -642,6 +698,26 @@ function PackReports({
                 </InlineNotice>
                 <Metrics envelope={pack.workpaperReview} />
                 <Truncated envelope={pack.workpaperReview} />
+            </Card>
+
+            {/* ── REPORT 7 — AGENTS WITH SPENDING AUTHORITY ───────────── */}
+            {/* The notice comes before the figures: the register holds only what
+                somebody declared, so a zero reads as "no agent can pay" unless
+                the reader is told, first, whether anything looked. */}
+            <Card>
+                <Heading level={2}>{t('reports.spendingHeading')}</Heading>
+                <InlineNotice
+                    variant={spending.discovery.state === 'COMPLETE' ? 'info' : 'warning'}
+                    icon={null}
+                    data-testid="reports-spending-discovery"
+                >
+                    {t(`reports.spendingDiscovery.${spending.discovery.state}`, {
+                        days: pack.spendingAuthority.window?.days ?? 0,
+                    })}
+                </InlineNotice>
+                <Metrics envelope={pack.spendingAuthority} />
+                <Truncated envelope={pack.spendingAuthority} />
+                <SpendingAuthorityRows envelopes={spending.envelopes} findings={spending.findings} />
             </Card>
         </>
     );

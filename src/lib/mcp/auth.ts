@@ -102,6 +102,7 @@ import { logger } from '@/lib/observability/logger';
 import { unauthorized, forbidden, badRequest } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
+import { readPolicyOf, withPolicyDomains } from '@/lib/server/module-policy-surface.server';
 import type { RequestContext } from '@/app-layer/types';
 
 import { denyToolCall, type McpInvocation } from './authorize';
@@ -501,6 +502,17 @@ export async function buildMcpInvocation(
         }
     }
 
+    // A workspace in EXPLICIT module mode reaches no GRC route, and this funnel
+    // is not a route: `/api/mcp` and every engine arrive here instead. So the
+    // GRC keys go off on both halves of the authority, and each GRC tool is
+    // withheld and refused by the key it already asks for.
+    const policy = await readPolicyOf(ctx);
+    ctx = policy === 'LEGACY' ? ctx : { ...ctx, appPermissions: withPolicyDomains(ctx.appPermissions, policy) };
+    principal =
+        policy === 'LEGACY'
+            ? principal
+            : { ...principal, appPermissions: withPolicyDomains(principal.appPermissions, policy) };
+
     // The agent the register VOUCHES for. Keys the grant list, the policy card's
     // identity, and every existing reader of `inv.agentId`.
     const agentId = verdict.agentId;
@@ -607,6 +619,7 @@ export async function buildMcpInvocation(
         // not be re-read once a run is moving.
         offeredTools: [...MCP_TOOL_NAMES, ...externalTools.map((t) => t.name)],
         externalTools,
+        personalReads: { runId: options.runId ?? null, seen: false },
         audience: options.audience ?? null,
         autonomyCeiling,
         policyCard: inForce
@@ -676,6 +689,23 @@ export async function resolveMcpInvocation(
             runId: options.runId,
         },
     );
+}
+
+/**
+ * The same invocation with the agent's standing read again, for a caller that
+ * outlives the request it was built for: a `subscriptions/listen` stream polls
+ * for minutes on one invocation, and a suspension in that time stops it at the
+ * next poll as a kill or a revocation does. An enforcing workspace refuses an
+ * agent that is no longer ACTIVE here, as it does at the door.
+ */
+export async function withCurrentAgentStanding(inv: McpInvocation): Promise<McpInvocation> {
+    const verdict = await assertRegisteredAgent(inv.ctx, { method: 'POST', path: '/api/mcp' });
+    return {
+        ...inv,
+        agentId: verdict.agentId,
+        governedAgentId: governedAgentIdOf(verdict),
+        agentStanding: verdict.standing,
+    };
 }
 
 // ─── RFC 8693 token exchange ─────────────────────────────────────────

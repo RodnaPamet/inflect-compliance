@@ -33,8 +33,8 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 flowchart LR
   P0{{"Phase 0 · access and the PCI line<br/>D-L1-8, D-L1-9, D-L1-10<br/>no card data, ever<br/>what Mastercard opens"}}:::gate
   P1["Phase 1 · on the register<br/>declared spending authority<br/>four-eyes widening<br/>kill and recert reach it"]:::done
-  P2["Phase 2 · discover<br/>payment-capable code<br/>KYA key directory checked"]:::todo
-  P3["Phase 3 · evidence<br/>per-agent artefacts<br/>governance pack report"]:::todo
+  P2["Phase 2 · discover<br/>payment-capable code<br/>KYA key directory checked"]:::done
+  P3["Phase 3 · evidence<br/>per-agent artefacts<br/>governance pack report"]:::done
   ACC["Mastercard API access<br/>gated; AP4M is a pilot"]:::gate
   P4["Phase 4 · read and suspend<br/>customer-owned connection<br/>external write ladder"]:::todo
   WB["web-bot-auth P3<br/>verifier pieces"]:::ext
@@ -410,13 +410,27 @@ agentic IAM rule that a later break is a finding.
       was on absence, not evidence, and it is not built. A person who removed
       the client closes the finding; a later scan reopens it only if it sees
       the client again. A narrowing, for the owner to confirm.
-- [ ] 2.4 *Blocked on* [`web-bot-auth.md`](./web-bot-auth.md) *Phase 3.1–3.2,
-      whose verifier and cached directory reader are not built.* Know Your Agent cross-check: the register records the agent's Web
+- [x] 2.4 Know Your Agent cross-check: the register records the agent's Web
       Bot Auth key directory URL; Inflect fetches and validates it with
       [`web-bot-auth.md`](./web-bot-auth.md) Phase 3's verifier pieces
       (`safeFetch`, cached, capped) and records whether it is valid and which
       key ids it holds. An invalid or unreachable directory on an agent with
       spending authority is a finding, `AGENT_SIGNING_DIRECTORY_INVALID`.
+      *Built 2026-12-22: one record per agent (`AgentSigningDirectory`), set,
+      checked and cleared by a register manager on the agent's Spending
+      authority card, read when it is recorded, on request, and every day at
+      06:19 UTC. VALID means the site answered at the standard path with the
+      directory media type, inside the reader's limits, and listed at least
+      one usable Ed25519 key. It does not mean that the directory's own
+      response signature was checked, that the keys are this agent's, or that
+      the agent signs with them. A definitive failure opens the finding at
+      once; no answer, a 5xx or a "try again" answer, only after two failed
+      daily checks. It closes on a later valid read, or when a person withdraws the agent's last live
+      envelope; clearing or changing the address, or an envelope that expires,
+      holds it. A spending agent with no directory recorded raises nothing and
+      reads "not recorded". Deviation, stated: each check reads the directory
+      afresh (once per address in a daily run) rather than through the
+      reader's cache, because a cached answer is not a check.*
 - [x] 2.5 Fixtures: synthetic repositories that pay through each recognised
       library, one that imports and never calls, and one that hides the
       import behind a variable. Their expected facts are an evaluation
@@ -427,14 +441,21 @@ agentic IAM rule that a later break is a finding.
       both were removed with the in-repo scanner by scanent #26, which carries
       the reader.*
 
-**Where Phase 2 stands (2026-11-12).** 2.1, 2.2, 2.3 and 2.5 are built; 2.4
-waits for Web Bot Auth Phase 3's verifier. `/4` widens what the ingest
+**Where Phase 2 stands (2026-12-22).** All of it is built: 2.1, 2.2, 2.3 and
+2.5 on 2026-11-12, and 2.4 on 2026-12-22, once Web Bot Auth Phase 3's directory
+reader existed. `/4` widens what the ingest
 accepts, so the scanner DPIA carries an amendment for it, which the owner
-signed on 2026-11-12; the scanner ships `/4` once that pull request merges. Of Phase 3, only 3.3 is built
-(2026-11-20, with the pack section of 1.4): 3.1 needs a CHECK widening on
-`AgenticEvidenceArtefact.kind` and the per-agent emitter path, and 3.2 a
-governance-pack report of its own beyond Phase 1.6's inventory row. See
-`docs/implementation-notes/2026-11-12-agent-pay-discover.md`.
+signed on 2026-11-12; the scanner ships `/4` once that pull request merges.
+Phase 3 did not wait for 2.4: 3.3 was built on 2026-11-20 with the pack section
+of 1.4, and 3.1 and 3.2 on 2026-12-21, so with 2.4 Phases 1 to 3 are built and
+this framework is complete by the master roadmap's definition (Phase 3). Two
+things stay open outside it: 0.1's questions to Mastercard, and Phase 4, which
+waits for Mastercard's API access. The
+monthly evidence of 3.1 and the governance pack's report 7 do not carry the
+directory's state. See
+`docs/implementation-notes/2026-11-12-agent-pay-discover.md`,
+`docs/implementation-notes/2026-12-21-agent-spending-authority-evidence.md` and
+`docs/implementation-notes/2026-12-22-agent-signing-directory.md`.
 
 **Prompt.**
 ```text
@@ -468,16 +489,38 @@ code counts only against an agent; closes on positive evidence only), G6
 ### Phase 3 — Evidence and the governance pack
 
 **Sub-phases.**
-- [ ] 3.1 A per-agent evidence kind, `AGENT_SPENDING_AUTHORITY_PER_AGENT`,
+- [x] 3.1 A per-agent evidence kind, `AGENT_SPENDING_AUTHORITY_PER_AGENT`,
       one artefact per agent per month on the controls 0.4 chose: the
       envelope as declared, its reviews, findings and kill events. It
       follows the per-agent evidence rules (#3700): a per-agent kind, not an
       agent column on a tenant-wide kind; nothing written CURRENT for a
-      retired agent.
-- [ ] 3.2 The governance pack gains a report: agents with spending authority,
+      retired agent. *Built 2026-12-21, for each agent that held an envelope
+      at some moment of the month, on OWASP ASI03 and ASI02, EU AI Act
+      Article 14, SOC 2 CC6.1, CC6.2 and CC6.3, DORA Article 9 and AIUC-1
+      B006. The month is `APPROVED` only when a second person has reviewed
+      every envelope in force and any search of agent code for undeclared
+      payment the workspace set up covered it in full; `NEEDS_REVIEW`
+      otherwise, with the reasons in the body, and corrected in one direction
+      as a harness month is. A finding, a kill or the size of a limit never
+      decides it. The body carries the limits and the currency, merchants as
+      counts, and no token requestor or reference, person, agent name or free
+      text.* An envelope is one row changed in place, so a month that ended is
+      written again only for an agent none of whose envelopes changed since;
+      the others keep what the month's last daily pass wrote.
+- [x] 3.2 The governance pack gains a report: agents with spending authority,
       by rail, with each envelope's last review and any open finding.
       "None" is reported as a count of zero with its basis, never as a clean
-      bill when the scan behind it was incomplete.
+      bill when the scan behind it was incomplete. *Built 2026-12-21 as report
+      7 (`spending-authority`), on `/agents/reports` and in the filed
+      document. The register's counts stand beside what they rest on, and "no
+      agent can pay without a reviewed limit" is a number only when every
+      trusted scanner that reads agent code read it in full in the window
+      under a contract that looks for payment clients (`/4` on);
+      `NOT_ASSESSED` otherwise, with the basis saying whether nobody looked or
+      a scan fell short. An open finding is counted whatever the scan's
+      state. A scan now keeps the contract it was sent under
+      (`AgentHarnessScan.contract`); one stored before that is not known to
+      have looked, so the figure reads `NOT_ASSESSED` until the next scan.*
 - [x] 3.3 The recertification evidence hash covers the spending-authority
       section, so an auditor can recompute it from stored rows. *Built
       2026-11-20 (#5333): the section is in the pack's `sectionsJson`, whose
@@ -524,7 +567,7 @@ credentials, never payment credentials).
 | The PCI line | card-number shapes refused by the harness contract and every writer; ordinary numbers accepted | CI |
 | Register rules | four eyes on widening; activation refusal; kill opens the suspension task; two-tenant isolation | CI |
 | Discovery | synthetic repositories per recognised library, including the evasions | scanner fixture record (G11), gates Phase 2 |
-| Key directory | valid, invalid and unreachable directories through the web-bot-auth verifier | CI |
+| Key directory | valid, invalid and unreachable directories through the web-bot-auth directory reader, and what each does to the finding | CI |
 | Mastercard contract | sandbox contract tests for read and suspend, recorded per API version | Phase 4 record |
 
 ## Updating the master

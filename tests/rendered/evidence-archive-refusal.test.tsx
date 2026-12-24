@@ -162,7 +162,7 @@ function mount() {
                     tenantSlug="acme"
                     permissions={{ canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: true }}
                     // An Editor's grants, as the server page passes them.
-                    grants={{ evidenceEdit: true, evidenceUpload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
+                    grants={{ evidenceEdit: true, evidenceUpload: true, evidenceDownload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
                     translations={{}}
                 />
             </TooltipProvider>

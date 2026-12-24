@@ -66,23 +66,18 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
-
-            - name: Log in to GHCR
-              uses: docker/login-action@v4
-              with:
-                  registry: ${{ env.REGISTRY }}
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             # Loaded into this runner's daemon and nowhere else; the registry
             # does not see it until the push step, downstream of the gate.
             # `pull: true` re-reads the FROM digest; `no-cache` re-runs the
             # upgrade, which is the point of a weekly build.
             - name: Build the tei-embed image (load locally, NO push)
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: deploy/tei-embed
                   file: deploy/tei-embed/Dockerfile
@@ -100,7 +95,7 @@ jobs:
             # image's: CRITICAL,HIGH, blocking, fixed
             # vulnerabilities only, with the repository's narrow exemptions.
             - name: "Gate: Trivy scan of the tei-embed image (critical+high)"
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: ${{ env.SCAN_REF }}
                   format: "table"
@@ -110,6 +105,17 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
+
+            # After the scan, not before: the build and the smoke test run the
+            # image's own packages, so the runner is not signed in to the
+            # registry while they do.
+            - name: Log in to GHCR
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
             # second build. The tag names the upstream release, the build date
@@ -141,6 +147,10 @@ jobs:
                   echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
             - name: Report the digest to pin
+              env:
+                  UPSTREAM: ${{ steps.push.outputs.upstream }}
+                  TAG: ${{ steps.push.outputs.tag }}
+                  DIGEST: ${{ steps.push.outputs.digest }}
               run: |
                   {
                     echo '### tei-embed image published'
@@ -148,14 +158,14 @@ jobs:
                     echo '| field | value |'
                     echo '| --- | --- |'
                     echo "| commit | \`${GITHUB_SHA}\` |"
-                    echo "| upstream | \`${{ steps.push.outputs.upstream }}\` |"
-                    echo "| tag | \`${{ steps.push.outputs.tag }}\` |"
-                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo "| upstream | \`${UPSTREAM}\` |"
+                    echo "| tag | \`${TAG}\` |"
+                    echo "| digest | \`${DIGEST}\` |"
                     echo
                     echo 'Pin the canonical Compose file to:'
                     echo
                     echo '```yaml'
-                    echo "    image: ${REGISTRY}/${IMAGE_NAME}@${{ steps.push.outputs.digest }}"
+                    echo "    image: ${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
                     echo '```'
                     echo
                     echo 'Nothing is deployed by this workflow.'
@@ -169,9 +179,10 @@ jobs:
             # comparison is deploy/tei-embed/newer-upstream.sh, by version, and
             # a list without the current tag concludes nothing.
             - name: Report a newer upstream release, if any
+              env:
+                  CURRENT: ${{ steps.push.outputs.upstream }}
               run: |
                   set -euo pipefail
-                  CURRENT="${{ steps.push.outputs.upstream }}"
                   TOKEN=$(curl -fsS "https://ghcr.io/token?scope=repository:huggingface/text-embeddings-inference:pull" \
                       | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["token"])')
                   TAGS="${RUNNER_TEMP}/tei-upstream-tags.txt"
@@ -223,7 +234,7 @@ jobs:
             # pin the new digest.
             - name: "Report: Trivy scan of the pinned tei-embed image"
               if: steps.pinned.outputs.ref != ''
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: ${{ steps.pinned.outputs.ref }}
                   format: "table"
@@ -233,4 +244,5 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
                   skip-setup-trivy: true

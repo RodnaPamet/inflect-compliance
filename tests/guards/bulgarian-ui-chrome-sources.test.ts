@@ -447,6 +447,14 @@ const CYRILLIC = /[Ѐ-ӿ]/;
  */
 const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: readonly string[]; why: string }>> = {
     'src/app-layer/events/audit.ts': { sites: 1, codes: [], why: 'logEvent itself, carrying its caller’s code' },
+    'src/app-layer/events/scim-audit.ts': {
+        sites: 1,
+        codes: [
+            'SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED',
+            'SCIM_USER_INVITED', 'SCIM_USER_INVITE_WITHDRAWN',
+        ],
+        why: 'the audit helper’s parameter',
+    },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
     'src/app-layer/usecases/access-review.ts': {
@@ -505,6 +513,41 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/erp/assets/depreciation.ts': {
+        sites: 1,
+        codes: ['ERP_DEPRECIATION_POSTED', 'ERP_DEPRECIATION_DISCARDED'],
+        why: 'the one run writer’s parameter: a month’s depreciation posted or discarded (P18.1)',
+    },
+    'src/app-layer/usecases/erp/assets/events.ts': {
+        sites: 1,
+        codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
+        why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
+    },
+    'src/app-layer/usecases/erp/statements/comparatives.ts': {
+        sites: 1,
+        codes: ['ERP_STATEMENT_COMPARATIVE_APPROVED', 'ERP_STATEMENT_COMPARATIVE_REJECTED'],
+        why: 'ERP_STATEMENT_COMPARATIVE_<status>, the decision’s two outcomes (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/profiles.ts': {
+        sites: 1,
+        codes: ['ERP_REPORTING_PROFILE_APPROVED', 'ERP_REPORTING_PROFILE_REJECTED'],
+        why: 'ERP_REPORTING_PROFILE_<status>, the decision’s two outcomes (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/publication.ts': {
+        sites: 1,
+        codes: ['ERP_PUBLICATION_PACKAGE_FILED', 'ERP_PUBLICATION_PACKAGE_WITHDRAWN'],
+        why: 'ERP_PUBLICATION_PACKAGE_<to>, a package filed or withdrawn (P18.3)',
+    },
+    'src/app-layer/usecases/erp/statements/sets.ts': {
+        sites: 1,
+        codes: ['ERP_STATEMENTS_RETURNED', 'ERP_STATEMENTS_WITHDRAWN'],
+        why: 'the one closing step’s parameter: a set returned or withdrawn (P18.3)',
+    },
+    'src/app-layer/usecases/erp/tax-packages.ts': {
+        sites: 1,
+        codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
+        why: 'the one step writer’s parameter: a return sent for approval or approved (P17)',
+    },
     'src/app-layer/usecases/erp/hr/absences.ts': {
         sites: 1,
         codes: ['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_DECIDED', 'ERP_HR_ABSENCE_CANCELLED'],
@@ -543,12 +586,37 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],
         why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
     },
-    'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
-    'src/app-layer/usecases/scim-users.ts': {
+    'src/app-layer/usecases/mfa-challenge.ts': {
         sites: 1,
-        codes: ['SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED'],
-        why: 'the audit helper’s parameter',
+        codes: ['MFA_CHALLENGE_PASSED', 'MFA_CHALLENGE_FAILED'],
+        why: 'the audit helper’s parameter, shared by a code and a passkey',
     },
+    'src/app-layer/usecases/pm/cycle.ts': {
+        sites: 1,
+        codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
+        why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
+    },
+    'src/app-layer/usecases/pm/intake-form.ts': {
+        sites: 1,
+        codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
+        why: 'auditForm(<action>), the intake form usecases\' one audit helper (A8a)',
+    },
+    'src/app-layer/usecases/pm/project-template.ts': {
+        sites: 1,
+        codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
+        why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
+    },
+    'src/app-layer/usecases/pm/time-entry.ts': {
+        sites: 1,
+        codes: ['TIME_ENTRY_CREATED', 'TIME_ENTRY_UPDATED', 'TIME_ENTRY_DELETED'],
+        why: "auditEntry(<action>), the time usecases' one audit helper (A19c)",
+    },
+    'src/app-layer/usecases/pm/timesheet.ts': {
+        sites: 1,
+        codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
+        why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
+    },
+    'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },
     'src/lib/audit/audit-writer.ts': { sites: 1, codes: [], why: 'the hash-chained writer itself' },

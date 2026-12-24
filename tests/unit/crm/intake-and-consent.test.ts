@@ -124,7 +124,7 @@ describe('consent eligibility', () => {
         occurredAt: at(iso),
     });
 
-    it('is no consent with no fact, and the latest fact for the purpose decides', () => {
+    it('is no consent with no fact, and a withdrawal decides over a grant for the purpose', () => {
         expect(consentEligibility([], 'news')).toMatchObject({ eligible: false, reason: 'NO_CONSENT_RECORDED' });
         const granted = fact('1', 'news', 'GRANTED', '2026-01-01T00:00:00Z');
         expect(consentEligibility([granted], 'news')).toMatchObject({ eligible: true, decidedBy: granted });
@@ -133,12 +133,12 @@ describe('consent eligibility', () => {
         expect(consentEligibility([withdrawn, granted], 'news')).toMatchObject({ eligible: false, reason: 'WITHDRAWN_FOR_PURPOSE' });
     });
 
-    it('lets an older grant never revive a later withdrawal, and a withdrawal from every purpose covers each', () => {
+    it('lets no grant, earlier or later, revive a withdrawal, and a withdrawal from every purpose covers each', () => {
         const older = fact('1', 'news', 'GRANTED', '2025-06-01T00:00:00Z');
         const every = fact('2', '*', 'WITHDRAWN', '2026-01-01T00:00:00Z');
         expect(consentEligibility([older, every], 'news')).toMatchObject({ eligible: false, reason: 'WITHDRAWN_FROM_EVERY_PURPOSE' });
         const renewed = fact('3', 'news', 'GRANTED', '2026-03-01T00:00:00Z');
-        expect(consentEligibility([older, every, renewed], 'news')).toMatchObject({ eligible: true, decidedBy: renewed });
+        expect(consentEligibility([older, every, renewed], 'news')).toMatchObject({ eligible: false, decidedBy: every });
         // A grant naming `*` is not a grant of anything (the database refuses one too).
         expect(consentEligibility([fact('4', '*', 'GRANTED', '2026-04-01T00:00:00Z')], 'news').eligible).toBe(false);
     });

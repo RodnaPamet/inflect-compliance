@@ -118,6 +118,10 @@ describe('FindReplaceModal', () => {
         expect(screen.getByText('register for FY2026')).toBeInTheDocument();
         expect(document.getElementById('find-replace-skip-r-3')).toHaveTextContent(m.skip.WRONG_STATUS);
         expect(document.getElementById('find-replace-pick-r-3')).toBeDisabled();
+        // On a phone the status goes under the text rather than taking a column from it (4UH).
+        const row = document.getElementById('find-replace-pick-r-3')!.closest('label')!;
+        expect(row.lastElementChild).toHaveTextContent(en.audits.evidenceRequests.status.ACCEPTED);
+        expect(row.lastElementChild).toHaveClass('max-md:basis-full');
     });
 
     it('applies the ticked requests with their preview fingerprints, and reports the result', async () => {

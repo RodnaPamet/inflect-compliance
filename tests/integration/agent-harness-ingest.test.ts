@@ -248,8 +248,12 @@ describe('a verified report means what the planner says', () => {
         expect(await prisma.agentHarnessScanItem.count({ where: { tenantId: T1, scanId: result.scanId } })).toBe(2);
         // The stored digest is the digest of the very body the scanner signed
         // (ported from the in-repo scanner's LangSmith suite, scanent #26).
-        const stored = await prisma.agentHarnessScan.findUniqueOrThrow({ where: { id: result.scanId }, select: { reportDigest: true } });
+        const stored = await prisma.agentHarnessScan.findUniqueOrThrow({ where: { id: result.scanId }, select: { reportDigest: true, contract: true } });
         expect(stored.reportDigest).toBe(harnessSignedMessage(body).toString('hex'));
+        // The contract the report named is stored, because it says what the scan
+        // was ABLE to report: payment code, from /4 on. NULL would read as a scan
+        // that never looked (payment-discovery-basis.ts).
+        expect(stored.contract).toBe(body.contract);
         expect(await openRefs(T1)).toEqual([
             'HARNESS_SHORTFALL:entra:sp:shadow-1',
             'SHADOW_AGENT:entra:sp:shadow-1',

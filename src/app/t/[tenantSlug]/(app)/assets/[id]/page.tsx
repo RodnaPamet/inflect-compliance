@@ -165,10 +165,11 @@ export default function AssetDetailPage() {
     const { permissions, appPermissions, tenantSlug } = useTenantContext();
     // Each control follows the route behind it, coarse tier AND key, as the
     // list page does (#5160): PATCH /assets/:id and /vulnerabilities/:id take
-    // `assets.edit`, DELETE /assets/:id takes `admin.manage`. The coarse tier
+    // `assets.edit`, DELETE /assets/:id takes `admin.manage` too. The coarse tier
     // alone offered a custom role without the key buttons it was refused.
     const canEditAsset = permissions.canWrite && appPermissions.assets.edit;
-    const canDeleteAsset = permissions.canAdmin && appPermissions.admin.manage;
+    const canDeleteAsset =
+        permissions.canAdmin && appPermissions.admin.manage && appPermissions.assets.edit;
     const canConvertVuln = canEditAsset;
     const canConvertToRisk = canConvertVuln && appPermissions.risks.create;
     const canConvertToFinding = canConvertVuln && appPermissions.findings.create;

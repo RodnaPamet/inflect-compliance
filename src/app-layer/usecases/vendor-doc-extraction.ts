@@ -13,7 +13,7 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanManageVendorDocs, assertCanReadVendors } from '../policies/vendor.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, conflict, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -65,7 +65,7 @@ export async function extractVendorDocument(
     ctx: RequestContext,
     rawInput: ExtractVendorDocInput,
 ): Promise<ExtractResult> {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     const input = ExtractVendorDocSchema.parse(rawInput);
 
     /*
@@ -86,8 +86,8 @@ export async function extractVendorDocument(
     await enforceFeatureGate(ctx, 'risk');
     await checkRateLimit(ctx.tenantId, ctx.userId);
 
-    // ── Resolve text (OUTSIDE the tenant tx), sanitize, extract. ──
-    const { document, rawText, residency } = await runInTenantContext(ctx, async (db) => {
+    // ── Resolve the document. ──
+    const { document, residency } = await runInTenantContext(ctx, async (db) => {
         const doc = await db.vendorDocument.findFirst({
             where: { id: input.documentId, tenantId: ctx.tenantId },
             select: { id: true, vendorId: true, fileId: true },
@@ -114,10 +114,6 @@ export async function extractVendorDocument(
                 );
             }
         }
-        let text = input.text ?? null;
-        if (!text && doc.fileId) {
-            text = await getFileRecordText(db, ctx.tenantId, doc.fileId);
-        }
         // Read on the `db` this block already holds, as
         // `risk-suggestions.ts` does; only the mapping is shared (#3384).
         const secSettings = await db.tenantSecuritySettings.findUnique({
@@ -126,12 +122,17 @@ export async function extractVendorDocument(
         });
         return {
             document: doc,
-            rawText: text ?? '',
             residency: residencyTermsFrom(secSettings),
         };
     });
 
-    const sanitized = sanitizeDocText(rawText);
+    // ── Read its text (OUTSIDE the tenant tx), sanitize, extract. ──
+    let rawText = input.text ?? null;
+    if (!rawText && document.fileId) {
+        rawText = await getFileRecordText(ctx, document.fileId);
+    }
+
+    const sanitized = sanitizeDocText(rawText ?? '');
 
     // AI Guard. The vendor document body is untrusted tenant content and has
     // the weakest prompt fence of the AI paths (raw text is concatenated into
@@ -335,7 +336,7 @@ export async function approveProposal(
     proposalId: string,
     editedAnswerJson?: unknown,
 ) {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     return runInTenantContext(ctx, async (db) => {
         const proposal = await db.vendorAnswerProposal.findFirst({
             where: { id: proposalId, tenantId: ctx.tenantId },
@@ -473,7 +474,7 @@ const ANSWERS_FROZEN_STATUSES: ReadonlySet<string> = new Set(['REVIEWED', 'CLOSE
 
 /** Reject a proposal — no answer is written. */
 export async function rejectProposal(ctx: RequestContext, proposalId: string) {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     return runInTenantContext(ctx, async (db) => {
         const proposal = await db.vendorAnswerProposal.findFirst({
             where: { id: proposalId, tenantId: ctx.tenantId },
@@ -487,7 +488,7 @@ export async function rejectProposal(ctx: RequestContext, proposalId: string) {
 
 /** Recent extractions for a vendor. */
 export async function listVendorDocExtractions(ctx: RequestContext, vendorId: string) {
-    assertCanRead(ctx);
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         return db.vendorDocExtraction.findMany({
             where: { tenantId: ctx.tenantId, vendorId },
@@ -499,7 +500,7 @@ export async function listVendorDocExtractions(ctx: RequestContext, vendorId: st
 
 /** An extraction + its pending proposals (the review surface data). */
 export async function getVendorDocExtraction(ctx: RequestContext, extractionId: string) {
-    assertCanRead(ctx);
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const extraction = await db.vendorDocExtraction.findFirst({
             where: { id: extractionId, tenantId: ctx.tenantId },

@@ -182,9 +182,18 @@ describe('the fail-closed flag is resolved independently of the policy read', ()
         // trade-off is the one `mfaFailClosed` exists for.
         policyReadFailsFlagSays(false);
 
-        const out = await signIn();
-
-        expect((out as { mfaPending?: boolean }).mfaPending).toBe(false);
+        // The policy's own answer, so without the floor under every sign-in,
+        // which holds the session whatever a policy read says.
+        const floor = process.env.MFA_REQUIRED_FOR_EVERYONE;
+        process.env.MFA_REQUIRED_FOR_EVERYONE = '0';
+        try {
+            const out = await signIn();
+            expect((out as { mfaPending?: boolean }).mfaPending).toBe(false);
+        } finally {
+            if (floor === undefined) delete process.env.MFA_REQUIRED_FOR_EVERYONE;
+            else process.env.MFA_REQUIRED_FOR_EVERYONE = floor;
+        }
+        expect(((await signIn()) as { mfaPending?: boolean }).mfaPending).toBe(true);
     });
 
     it('asks for the flag in a read of its own, by one column', async () => {

@@ -178,9 +178,12 @@ describe('findDueAutomationControls', () => {
         const result = await findDueAutomationControls(NOW);
 
         expect(result).toEqual([]);
-        // window start = now - DAILY interval
+        // window start = now - DAILY interval, and only a result counts in it.
         const ff = mPrisma.integrationExecution.findFirst.mock.calls[0][0];
-        expect(ff.where.executedAt.gte).toEqual(new Date(NOW.getTime() - 24 * 60 * 60 * 1000));
+        expect(ff.where.OR[0]).toEqual({
+            status: { in: ['PASSED', 'FAILED'] },
+            executedAt: { gte: new Date(NOW.getTime() - 24 * 60 * 60 * 1000) },
+        });
     });
 
     test('includes controls with no recent execution', async () => {

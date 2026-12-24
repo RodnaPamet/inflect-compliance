@@ -55,6 +55,8 @@ interface Props {
     canCompose: boolean;
     /** `admin.tenant_lifecycle`, the Owner departures page's gate (#4902). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
     /**
      * Whether the server would take an invitation or an acceptance: the
      * usecase's own `peerInvitationRefusal`, asked on the server (#5764).
@@ -125,6 +127,7 @@ function PeersInner({
     canReviewProposals,
     canCompose,
     canSetOrphanPass = false,
+    canReadMemories,
     canInvitePeers = false,
     oversightReads,
     owners = [],
@@ -370,6 +373,7 @@ function PeersInner({
                         canCompose={canCompose}
                         canInvestigate
                         canSetOrphanPass={canSetOrphanPass}
+                        canReadMemories={canReadMemories}
                         oversightReads={oversightReads}
                     />
                 ),

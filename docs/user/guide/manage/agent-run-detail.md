@@ -37,6 +37,7 @@ Editors and Readers see **{{ui:agents.runs.accessTitle}}** instead of the page. 
 - **{{ui:agents.runs.detail.skillsTitle}}**: each skill the run was given, with its version and a fingerprint of its text. A skill this workspace wrote is marked **{{ui:agents.runs.detail.skillTenant}}**. **{{ui:agents.runs.detail.skillsNone}}** means it was given none; **{{ui:agents.runs.detail.skillsNotRecorded}}**
 - The error the run stopped on, if it failed, in a sentence. The engine's own message is folded away under **{{ui:agents.runs.detail.error.detailLabel}}**. An error this page does not recognise is shown as the engine wrote it.
 - The run's summary, if it produced one.
+- A note that the text is withheld, when the run read records that belong to one person, such as customer records that can be private to their owner, or somebody's own mail and files. {{ui:agents.runs.detail.textWithheld}} You still see every step, its status, its tool and what the output guard found.
 - For a run that stopped at a checkpoint in its flow: {{ui:agents.runs.detail.deferral.checkpointWaiting}} A checkpoint nobody approves within seven days ends the run as failed. Once approved, the member who approved it, by name, and when.
 - For a run that asked a person before going on: while it waits, which proposal it waits for, the date the decision is due by, and **{{ui:agents.runs.detail.deferral.openProposal}}**. Once the proposal is decided, the member who approved or rejected it, by name, and when. Somebody who is no longer a member of this workspace is not named; the line then only says that the proposal was approved or rejected, and when.
 - **{{ui:agents.runs.detail.delegation.title}}**, when the run handed work to a specialist agent. {{ui:agents.runs.detail.delegation.body}} Each specialist is shown by the name the run gave it, with whether its answer was accepted and how many steps and tokens are its own. A step taken by one of the sub-agents the agent's behaviour defines is marked with that sub-agent's name.
@@ -49,7 +50,7 @@ Editors and Readers see **{{ui:agents.runs.accessTitle}}** instead of the page. 
 - what the output guard found, when it checked the step: **{{ui:agents.runs.detail.guard.CLEAN}}**, **{{ui:agents.runs.detail.guard.FLAGGED}}** or **{{ui:agents.runs.detail.guard.QUARANTINED}}**, with the rules that fired;
 - the tokens it used, when it reported them, and when it happened;
 - **{{ui:agents.runs.detail.decisionLink}}**, a link to the decision record the step produced, for a step that made one;
-- **{{ui:agents.runs.detail.inputLabel}}** and **{{ui:agents.runs.detail.outputLabel}}**, folded away. They show what went into the step and what came out, as recorded;
+- **{{ui:agents.runs.detail.inputLabel}}** and **{{ui:agents.runs.detail.outputLabel}}**, folded away. They show what went into the step and what came out, as recorded. **{{ui:agents.runs.detail.stepTextWithheld}}** stands in their place when the run's text is withheld from you;
 - for a **{{ui:agents.runs.detail.kind.PROPOSE}}** step, each proposal it queued and where it stands, linked to the proposal in the review queue.
 
 ## What you can do

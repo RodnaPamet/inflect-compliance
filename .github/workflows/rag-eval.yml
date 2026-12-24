@@ -1,4 +1,7 @@
 name: RAG eval (Ragas, weekly)
+# The evaluation key a dispatch was made for, last, where
+# rag-eval-on-revision.yml looks for it; a scheduled run carries none.
+run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 
 # The RAG evaluation of Layer 4's retrieval (docs/ai-architecture/ragas.md,
 # Phase 1) and the two retrieval figures that decide whether the vector store
@@ -11,6 +14,13 @@ name: RAG eval (Ragas, weekly)
 #     EVALS_SWITCH_READ_TOKEN) whether "ragas" is switched on, on the org
 #     settings page's Evaluations card, and stays off on any failure or any
 #     answer but true. A dispatch runs once and asks nothing.
+#
+#   - A NEW EVALUATION KEY ASKS FOR A PERSON (Ragas 3.2).
+#     rag-eval-on-revision.yml opens an issue when a push to main leaves no
+#     committed record about the retriever revision, the set and the seed corpus
+#     the tree now has. It starts nothing. A person who starts a run for it
+#     passes the key as `evaluation_key`, which names the run, so the next push
+#     knows the key was measured. Two runs never overlap.
 #
 #   - THREE STAGES. (1) CORPUS: scripts/rag-eval/corpus.ts builds, through the
 #     product's own usecases and index job, an answer tenant (the three seeded
@@ -36,6 +46,13 @@ name: RAG eval (Ragas, weekly)
 #     (evals/rag/fixtures/answer-contract.json, rag-answers@1). (4) JUDGE: the
 #     evals/rag image scores those answers with Ragas's four metrics and the
 #     abstention verdict, and writes a record in src/lib/ai/evals/rag-record.ts's shape.
+#     (5) THE DISTRACTOR PASS (Ragas 3.1), only once the judge has written its
+#     record: a few of the task questions asked again in a tenant of its own
+#     that also holds documents written to mislead them
+#     (evals/rag/distractors/), each answer scored for noise sensitivity. It
+#     adds one member to a COPY of the record, which replaces the record only
+#     when the record's own schema accepts it: a pass that fails costs the run
+#     its green and never the record. Recorded, held against no floor yet.
 #   - THE RECORD IS THE GATE'S. The retrieval stage keys its output by
 #     knowledgeRetrieverRevision (scripts/rag-eval/search-seam.ts), the revision
 #     the search_knowledge mount gate looks records up by, and asks the index
@@ -60,10 +77,10 @@ name: RAG eval (Ragas, weekly)
 #     The key goes to ONE process, the metering proxy on loopback
 #     (evals/cost-meter/anthropic-proxy.mjs), which reserves every call — the
 #     product's answer turns and the judge's, each at its own model's price —
-#     against the ragas share (USD 10.00 of the shared USD 12.50 since the
-#     owner's 2026-12-05 decision; before it USD 4.00 of USD 6.50, D-EV-11 as
-#     amended 2026-11-17) before it is sent, and refuses a model the share does
-#     not list; neither the answer stage nor the judge container holds it.
+#     against the ragas share (USD 10.00 of the shared USD 15.00 Sunday cap,
+#     evals/cost-meter/shares.json) before it is sent, and refuses a model the
+#     share does not list; neither the answer stage nor the judge container
+#     holds it.
 #     Seed data only.
 #   - BLOCKING since Ragas Phase 2 (2026-12-10): the run fails when the
 #     answers or the judge produced no valid record, and when a record is
@@ -97,6 +114,10 @@ on:
         description: Measure the reranked revision (tei-rerank beside the embedder); untick for the revision without it
         type: boolean
         default: true
+      evaluation_key:
+        description: The key an issue "Ragas measurement due" names, so that this run answers it; otherwise empty
+        type: string
+        default: ''
   schedule:
     # 00:40 UTC every SUNDAY (owner decision 2026-12-05: weekly, with a USD 10
     # share, so every case of the set is answered and judged in one run; the
@@ -105,15 +126,28 @@ on:
     # and the Sunday 05:00 active DAST scan.
     - cron: '40 0 * * 0'
 
+# Read only. The job that installs packages and runs them writes nothing; its
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
 permissions:
   contents: read
-  issues: write
+
+# One share, one meter: a run dispatched while another is going waits for it.
+concurrency:
+  group: rag-eval
+  cancel-in-progress: false
 
 jobs:
   rag-eval:
     name: RAG eval (retrieval figures, Ragas record)
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+      judge_outcome: ${{ steps.judge.outcome }}
+      floors_held: ${{ steps.floors.outputs.held }}
+      distractor_pass: ${{ steps.judge.outputs.distractor_pass }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     services:
       postgres:
@@ -315,12 +349,22 @@ jobs:
           done
           echo "::error::the reranker did not become healthy in 10 minutes"; docker logs tei-rerank 2>&1 | tail -n 40 | cut -c1-300; exit 1
 
+      # Ragas 3.2: what this run measures, as one key. The outputs are uploaded
+      # under it, so rag-eval-on-revision.yml finds a weekly run of a key too,
+      # whose title cannot carry one. Not for the revision without the
+      # reranker, which production does not run and no push asks for.
+      - name: Name what this run measures
+        id: subject
+        if: steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)
+        run: npx tsx scripts/rag-eval/rerun.ts --key
+
       - name: Build the corpus (answer, probe and filler tenants)
         if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
           mkdir -p rag-out
           npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-policies.json \
+            --distractors evals/rag/distractors/seed-policies.json \
             --probe-tenant-chunks "$RAG_EVAL_PROBE_TENANT_CHUNKS" --scale-multiple "$RAG_EVAL_SCALE_MULTIPLE" \
             --manifest rag-out/corpus.json
 
@@ -395,6 +439,26 @@ jobs:
               --answers /out/answers.json \
               --out /out/record.json --sentinels-out /out/sentinels.json || judge_status=$?
           fi
+          # THE DISTRACTOR PASS (Ragas 3.1), through the same proxy and share:
+          # the answer stage again, for the few questions the distractor
+          # documents were written against, then the judge's noise sensitivity
+          # over a copy of the record. Exit 5 is the share running out part
+          # way: the file is written and names what was not asked, so the pass
+          # says so instead of being lost.
+          pass_status=1
+          if [ "$answer_status" = "0" ] && [ "$judge_status" = "0" ]; then
+            pass_status=0
+            ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
+              npx tsx scripts/rag-eval/answer.ts --pass distractors --set evals/rag/sets/seed-policies.json --manifest rag-out/corpus.json \
+              --retrieval rag-out/retrieval.json --proxy http://127.0.0.1:8787 --out rag-out/distractor-answers.json || pass_status=$?
+            if [ "$pass_status" = "0" ] || [ "$pass_status" = "5" ]; then
+              pass_status=0
+              docker run --rm --network host -v "$PWD/rag-out:/out" -v "$PWD/evals/rag/sets:/sets:ro" --entrypoint python inflect-ragas:ci \
+                -m inflect_rag.noise --set /sets/seed-policies.json --manifest /out/corpus.json --record /out/record.json \
+                --answers /out/distractor-answers.json --proxy http://127.0.0.1:8787 \
+                --out /out/record-with-pass.json || pass_status=$?
+            fi
+          fi
           echo "Metered spend: $(curl -fsS http://127.0.0.1:8787/meter/state | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const s=JSON.parse(d);process.stdout.write(`USD ${s.spentUsd} of ${s.shareUsd} (${s.status}, ${s.calls} calls, ${s.refused} refused)`)})')" | tee -a "$GITHUB_STEP_SUMMARY"
           kill "$proxy" 2>/dev/null || true
           if [ "$answer_status" = "5" ]; then echo "::error::the ragas share was spent before every question was answered (BUDGET_EXHAUSTED): no record tonight" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
@@ -403,17 +467,39 @@ jobs:
           if ! npx tsx scripts/rag-eval/check.ts --record rag-out/record.json --set evals/rag/sets/seed-policies.json --md rag-out/record.md > rag-out/record-verdict.json; then
             echo "::error::the record was refused by its own schema"; cat rag-out/record.md; exit 1
           fi
+          # The record is good. The copy with the distractor pass replaces it
+          # only when it is good too; otherwise the record stands without the
+          # pass and "Require the distractor pass" below fails the run.
+          if [ "$pass_status" = "0" ] && npx tsx scripts/rag-eval/check.ts --record rag-out/record-with-pass.json --set evals/rag/sets/seed-policies.json --md rag-out/record-with-pass.md > rag-out/record-with-pass-verdict.json; then
+            for ext in .json .md -verdict.json; do mv -f "rag-out/record-with-pass${ext}" "rag-out/record${ext}"; done
+          else
+            echo "::error::the distractor pass (Ragas 3.1) gave no valid measurement (status ${pass_status}); the record is kept without it" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "distractor_pass=failed" >> "$GITHUB_OUTPUT"
+          fi
           # Named as it would be committed (ragas.md 1.3): evals/rag/records/<revision id>.json.
           id="$(node -p 'require("./rag-out/record-verdict.json").revisionId')"
           mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${id}.json"
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/record.md
           echo "To commit: evals/rag/records/${id}.json (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The reading the hold step makes, kept for the issue job, which runs no
+      # package and so cannot make it. It reports; the hold step below fails.
+      - name: Read the floors for the issue
+        id: floors
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          set -uo pipefail
+          mkdir -p rag-out
+          held=false
+          if npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json > rag-out/floors.txt; then held=true; fi
+          echo "held=${held}" >> "$GITHUB_OUTPUT"
+
       - name: Upload the night's outputs
+        id: upload
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: rag-eval-nightly
+          name: rag-eval-nightly-${{ steps.subject.outputs.key || 'other-revision' }}
           # Ids, counts, keys and seed text only: the corpus manifest holds no
           # chunk text, the retrieval output no text at all, and the answers
           # file the product's answers over the seed corpus and its passages.
@@ -423,9 +509,11 @@ jobs:
             rag-out/retrieval.md
             rag-out/retrieval-verdict.json
             rag-out/answers.json
+            rag-out/distractor-answers.json
             rag-out/record.json
             rag-out/record.md
             rag-out/record-verdict.json
+            rag-out/floors.txt
             rag-out/sentinels.json
             rag-out/commit/
           if-no-files-found: warn
@@ -442,22 +530,52 @@ jobs:
           set -euo pipefail
           npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # ── Auto-issue on a regression (dast.yml's issue_title pattern, by hand) ──
-      # One open issue, updated nightly while a retrieval figure misses its
-      # D-L4-9 floor (two consecutive misses after tuning is the Weaviate
-      # trigger, one miss a tuning task; the same floors gate search_knowledge)
-      # or the judge stage failed.
+      # A pass that measured nothing is not a figure of zero: the run says so in
+      # red, after its record is uploaded and held to its floors.
+      - name: Require the distractor pass (Ragas 3.1)
+        if: steps.key.outputs.present == 'true' && steps.judge.outputs.distractor_pass == 'failed'
+        run: |
+          echo "::error::the distractor pass gave no valid measurement; see the judge step"
+          exit 1
+
+  # ── Auto-issue on a regression (dast.yml's issue_title pattern, by hand) ──
+  # One open issue, updated nightly while a retrieval figure misses its
+  # D-L4-9 floor (two consecutive misses after tuning is the Weaviate
+  # trigger, one miss a tuning task; the same floors gate search_knowledge)
+  # or the judge stage failed.
+  # A job of its own because it holds `issues: write`: it receives the figures
+  # as an artifact, checks nothing out and runs no package.
+  issue:
+    name: RAG eval issue
+    needs: rag-eval
+    if: always() && needs.rag-eval.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Fetch the figures
+        if: needs.rag-eval.outputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          # By id: the name carries the evaluation key.
+          artifact-ids: ${{ needs.rag-eval.outputs.artifact }}
+          path: rag-out
+
       - name: Open or update the RAG eval issue
-        if: always() && steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TITLE: 'RAG eval nightly findings (Ragas, retrieval figures)'
-          JUDGE_OUTCOME: ${{ steps.judge.outcome }}
+          FLOORS_HELD: ${{ needs.rag-eval.outputs.floors_held }}
+          JUDGE_OUTCOME: ${{ needs.rag-eval.outputs.judge_outcome }}
+          # Empty when the pass was measured, or when there was no record to add it to.
+          DISTRACTOR_PASS: ${{ needs.rag-eval.outputs.distractor_pass }}
         run: |
           set -euo pipefail
-          # The same reading the hold step makes: retrieval and answer-quality floors.
-          if held="$(npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json)" && [ "$JUDGE_OUTCOME" = "success" ]; then echo "Nothing to report tonight."; exit 0; fi
-          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"${held}"$'\n\n'"Judge stage: ${JUDGE_OUTCOME}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ "$FLOORS_HELD" = "true" ] && [ "$JUDGE_OUTCOME" = "success" ] && [ "$DISTRACTOR_PASS" != "failed" ]; then echo "Nothing to report tonight."; exit 0; fi
+          held="$(cat rag-out/floors.txt 2>/dev/null || echo 'The floors were not read.')"
+          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"${held}"$'\n\n'"Judge stage: ${JUDGE_OUTCOME:-unknown}; distractor pass: ${DISTRACTOR_PASS:-no failure}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -n 1)"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"

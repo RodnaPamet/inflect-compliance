@@ -11,7 +11,18 @@ const settleWriteMock = jest.fn(async (..._a: unknown[]) => undefined);
 jest.mock('@/app-layer/usecases/external-write-journal', () => ({
     settleWrite: (...a: unknown[]) => settleWriteMock(...a),
 }));
-const mockTx = { externalWriteJournal: { updateMany: jest.fn() } };
+const resolveKillStateMock = jest.fn();
+jest.mock('@/lib/agentic/kill-switch', () => ({
+    resolveKillState: (...a: unknown[]) => resolveKillStateMock(...a),
+}));
+const readBreakerLatchMock = jest.fn();
+jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
+    readBreakerLatch: (...a: unknown[]) => readBreakerLatchMock(...a),
+}));
+const mockTx = {
+    externalWriteJournal: { findFirst: jest.fn(), updateMany: jest.fn() },
+    registeredAgent: { findFirst: jest.fn() },
+};
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) => fn(mockTx)),
 }));
@@ -25,6 +36,14 @@ const input = { journalId: 'jrn_1', transport, advertisedToolName: 'do_action', 
 beforeEach(() => {
     jest.clearAllMocks();
     mockTx.externalWriteJournal.updateMany.mockResolvedValue({ count: 1 });
+    mockTx.externalWriteJournal.findFirst.mockResolvedValue({
+        agentId: 'agt_1',
+        mode: 'AUTOMATIC',
+        advertisedToolName: 'do_action',
+    });
+    mockTx.registeredAgent.findFirst.mockResolvedValue({ status: 'ACTIVE' });
+    resolveKillStateMock.mockResolvedValue(null);
+    readBreakerLatchMock.mockResolvedValue(null);
 });
 
 it('claims the row only while it is PENDING and unclaimed, then sends and settles APPLIED', async () => {
@@ -63,4 +82,56 @@ it('refuses any address but Work IQ\'s before it claims anything', async () => {
     expect(out).toEqual({ outcome: 'NOT_SENT' });
     expect(mockTx.externalWriteJournal.updateMany).not.toHaveBeenCalled();
     expect(callToolMock).not.toHaveBeenCalled();
+});
+
+describe('a stopped agent sends nothing', () => {
+    const notSent = () => {
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(mockTx.externalWriteJournal.updateMany).not.toHaveBeenCalled();
+    };
+
+    it.each(['PLATFORM', 'TENANT', 'AGENT'])('a %s kill holds an unattended write', async (scope) => {
+        resolveKillStateMock.mockResolvedValue({ scope, switchId: 'k', engagedAt: new Date() });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'NOT_SENT' });
+        notSent();
+        expect(settleWriteMock).toHaveBeenCalledWith(ctx, 'jrn_1', 'FAILED', expect.stringContaining(scope));
+    });
+
+    it('an agent that is no longer active holds an unattended write', async () => {
+        mockTx.registeredAgent.findFirst.mockResolvedValue({ status: 'SUSPENDED' });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'NOT_SENT' });
+        notSent();
+        expect(settleWriteMock.mock.calls[0][2]).toBe('FAILED');
+    });
+
+    it('an open circuit breaker holds an unattended write', async () => {
+        readBreakerLatchMock.mockResolvedValue({ state: 'OPEN' });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'NOT_SENT' });
+        notSent();
+        expect(settleWriteMock).toHaveBeenCalledWith(ctx, 'jrn_1', 'FAILED', expect.stringContaining('circuit breaker'));
+    });
+
+    it('a write a person approved leaves under an agent kill, and not under a workspace kill', async () => {
+        mockTx.externalWriteJournal.findFirst.mockResolvedValue({
+            agentId: 'agt_1',
+            mode: 'PROPOSE_ONLY',
+            advertisedToolName: 'do_action',
+        });
+        callToolMock.mockResolvedValue({ content: [] });
+        resolveKillStateMock.mockResolvedValue({ scope: 'TENANT', switchId: 'k', engagedAt: new Date() });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'NOT_SENT' });
+        notSent();
+        resolveKillStateMock.mockResolvedValue({ scope: 'AGENT', switchId: 'k', engagedAt: new Date() });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'APPLIED' });
+    });
+
+    it.each([
+        ['kill state', resolveKillStateMock],
+        ['circuit breaker', readBreakerLatchMock],
+    ])('a %s that cannot be read sends nothing and settles nothing', async (_name, read) => {
+        read.mockRejectedValue(new Error('unreachable'));
+        await expect(sendWorkIqWrite(ctx, input)).rejects.toThrow('unreachable');
+        notSent();
+        expect(settleWriteMock).not.toHaveBeenCalled();
+    });
 });

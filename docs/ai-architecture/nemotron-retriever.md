@@ -550,7 +550,9 @@ the mount gate can see.
       and the reason), never an empty answer. The integration test names one
       of tenant B's chunks to tenant A's search and shows the cross-encoder
       never receives it.
-- [ ] 2.4 Seed-set eval re-run; the record is refreshed or the gate refuses.
+- [x] 2.4 Seed-set eval re-run; the record is refreshed or the gate refuses.
+      *Done 2026-12-12 (the record, #6333) and 2026-12-17 (the gate on in
+      production), as recorded at the end of this item. Ticked 2026-12-24.*
       **`bge-reranker-base` could not serve this pool on the deployment's
       CPU.** Measured 2026-12-11 on CI runners with `tei-embed`'s patched image
       and flags at 1.0 CPU (a temporary workflow on an orphan branch, never

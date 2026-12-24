@@ -167,7 +167,7 @@ export function AppShellFrame({
                 which is exactly what this container holds. */}
             <main
                 className={cn(
-                    'p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full',
+                    'p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full print:overflow-visible',
                     fullBleed
                         ? null
                         : 'max-w-7xl 2xl:max-w-screen-2xl 3xl:max-w-none mx-auto',
@@ -210,8 +210,12 @@ export function AppShellFrame({
     // `md:h-full` relies on the html/body height lock in globals.css.
     // `min-h-screen` is the mobile fallback: below md the body scrolls
     // naturally and this keeps the shell filling the visible viewport.
+    //
+    // `print:overflow-visible` on all three: a box that clips is as tall as its
+    // content laid out in one piece, and on paper the content is taller by every
+    // page break, so the end of a long print view was cut off.
     return (
-        <div className="min-h-screen md:h-full md:overflow-hidden flex">
+        <div className="min-h-screen md:h-full md:overflow-hidden print:overflow-visible flex">
             {/* `no-print`: the print rule hides only elements carrying
                 that class, and no shell chrome carried it — so a print
                 view living under this shell put the nav rail on every
@@ -238,7 +242,7 @@ export function AppShellFrame({
                 the `<main>` landmark; see the comment at the content
                 container. `mainProvider` still wraps both, which is what its
                 contract promises. */}
-            <div className="flex-1 overflow-x-clip md:overflow-hidden md:flex md:flex-col min-w-0 md:min-h-0">
+            <div className="flex-1 overflow-x-clip md:overflow-hidden md:flex md:flex-col min-w-0 md:min-h-0 print:overflow-visible">
                 {mainProvider ? mainProvider(main) : main}
             </div>
         </div>

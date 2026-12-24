@@ -36,6 +36,7 @@ import { prismaTestClient } from '../helpers/db';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { hashForLookup } from '@/lib/security/encryption';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { resolveTenantContext } from '@/lib/tenant-context';
@@ -439,7 +440,7 @@ describe('a balanced journal is still wrong (the challenge)', () => {
         const jan = await periodOf(owner, raceBook, '2026-01');
         const outcomes = await Promise.allSettled([
             ...drafts.slice(0, 3).map((d) => postErpJournal(owner, d.id, { expectedVersion: 1 })),
-            closeErpFiscalPeriod(controller, jan.id, { expectedVersion: jan.version }),
+            lockPeriodForTest(prisma, jan.id, controller.userId as string),
             ...drafts.slice(3).map((d) => postErpJournal(owner, d.id, { expectedVersion: 1 })),
             ...[0, 1].map((i) => postErpSourceEvent(owner, raceBook, { ...sale(raceBook, customerId, { sourceId: `RACE-${i}`, entryDate: '2026-01-21', subledger: 'NONE', lines: [line('501', 'DEBIT', '2.00'), line('702', 'CREDIT', '2.00')] }) })),
         ]);
@@ -675,7 +676,7 @@ describe('recovery', () => {
         const customerId = (await createErpCustomer(owner, { legalName: 'Recovery Customer AD', countryCode: 'BG' })).id;
         await postErpSourceEvent(owner, bookId, sale(bookId, customerId, { sourceId: 'REC-DEC', entryDate: '2025-12-10' }));
         const dec = await periodOf(owner, bookId, '2025-12');
-        await closeErpFiscalPeriod(controller, dec.id, { expectedVersion: dec.version });
+        await lockPeriodForTest(prisma, dec.id, controller.userId as string);
         const wrong = await postErpSourceEvent(owner, bookId, sale(bookId, customerId, { sourceId: 'REC-JAN', entryDate: '2026-01-10' }));
         const closedTb = await getErpTrialBalance(owner, bookId, { from: '2025-12', to: '2025-12' });
         const sources = await prisma.erpSourceEvent.findMany({ where: { bookId }, orderBy: { id: 'asc' } });
@@ -716,7 +717,9 @@ describe('the boundaries', () => {
             const src = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
             // A screen may call its own API: CRM's rule (crm-sales-review).
             const browserSide = src.includes("'use client'") || /-ui\.ts$/.test(f);
-            if (/from '@\/[^']*\bcrm\b/i.test(src)) findings.push(`crm ${f}`);
+            // CRM's published contract is the one thing of CRM's that ERP may read.
+            const crmReads = (src.match(/from '@\/[^']*\bcrm\b[^']*'/gi) ?? []).filter((i) => !i.startsWith("from '@/lib/modules/crm/contract/"));
+            if (crmReads.length > 0) findings.push(`crm ${f}`);
             if (/(organizationModuleGrant|tenantModuleOptOut)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/.test(src)) findings.push(`grant ${f}`);
             if (!browserSide && /\bfetch\(/.test(src)) findings.push(`fetch ${f}`);
             if (/https?:\/\/[a-z0-9.-]+/i.test(src)) findings.push(`url ${f}`);

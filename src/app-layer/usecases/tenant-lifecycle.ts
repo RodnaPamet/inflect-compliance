@@ -128,6 +128,7 @@ export async function createTenantWithOwner(
                 userId: user.id,
                 role: 'OWNER',
                 status: 'ACTIVE',
+                acceptedAt: new Date(),
             },
         });
 

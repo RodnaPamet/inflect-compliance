@@ -22,6 +22,8 @@ jest.mock('@/app-layer/automation/webhook-safety', () => ({
 
 import { findInternalSecret } from '@/app-layer/integrations/mcp/egress-scan';
 import { callTool, McpClientError } from '@/app-layer/integrations/mcp/client';
+import { encryptField, encryptWithKey } from '@/lib/security/encryption';
+import { randomBytes } from 'crypto';
 
 const bodyOf = (text: string) => ({
     ok: true,
@@ -51,10 +53,18 @@ describe('findInternalSecret', () => {
     });
 
     it.each([
-        ['v2:', 'v2:d2hhdGV2ZXI='],
-        ['v1:', 'v1:d2hhdGV2ZXI='],
-    ])('refuses a %s ciphertext envelope', (_label, value) => {
+        ['v2:', encryptWithKey(randomBytes(32), 'whatever')],
+        ['v1:', encryptField('whatever')],
+        ['a wrapped tenant key, dk1:', encryptField('whatever').replace(/^v1:/, 'dk1:')],
+        // The shortest a ciphertext can be: an IV and a tag around nothing.
+        ['an empty v2:', encryptWithKey(randomBytes(32), '')],
+        ['a v2: with a word after it', `${encryptWithKey(randomBytes(32), 'whatever')} please`],
+    ])('refuses %s ciphertext', (_label, value) => {
         expect(findInternalSecret({ note: value })).toBe('an encrypted field value');
+    });
+
+    it.each(['v2: rollout plan', 'v1:draft', 'v2:abc='])('passes %p, which a person typed', (value) => {
+        expect(findInternalSecret({ note: value })).toBeNull();
     });
 
     it('refuses an API key however deeply it is buried', () => {
@@ -93,7 +103,7 @@ describe('the client refuses to send it', () => {
 
     it('names what it found, so the refusal is actionable', async () => {
         await expect(
-            callTool({ url: 'https://mcp.example.com' }, 'search', { x: 'v2:abc=' }),
+            callTool({ url: 'https://mcp.example.com' }, 'search', { x: encryptField('abc') }),
         ).rejects.toThrow(/mcp_egress_blocked.*an encrypted field value/);
     });
 

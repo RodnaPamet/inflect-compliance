@@ -28,6 +28,7 @@ import type { RequestContext } from '../types';
 import { buildSystemContext } from '../context-system';
 import type { JobRunResult } from './types';
 import { stockNotificationText, stockNotificationTitle } from '@/lib/notifications/stock-notifications';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 function makeSystemCtx(tenantId: string): RequestContext {
     return buildSystemContext({ tenantId, job: 'sla-monitor', discriminator: String(Date.now()) });
@@ -101,8 +102,9 @@ export async function sweepTenant(tenantId: string, now: Date): Promise<number> 
         // rolled back every recordCompletion for the tenant, every five
         // minutes, forever. Doing that check per execution would be an N+1 over
         // the breach list; the tenant is fixed here, so one query covers it.
+        // The role term is notifyUser's: a confined role is told of no rule.
         const activeMembers = await db.tenantMembership.findMany({
-            where: { tenantId, status: 'ACTIVE' },
+            where: { tenantId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
             select: { userId: true },
         });
         const activeMemberIds = new Set(
@@ -137,6 +139,9 @@ export async function sweepTenant(tenantId: string, now: Date): Promise<number> 
                 entityType: 'AutomationExecution',
                 entityId: exec.id,
                 detailsJson: {
+                    category: 'status_change',
+                    fromStatus: 'RUNNING',
+                    toStatus: 'FAILED',
                     ruleId: exec.ruleId,
                     slaWindowMinutes: windowMin,
                     breachAction: exec.rule.slaBreachActionType ?? null,

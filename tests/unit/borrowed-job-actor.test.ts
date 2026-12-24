@@ -141,15 +141,34 @@ describe("each job's predicate is the key its own usecase asserts", () => {
         appPermissions: getPermissionsForRole(role),
     });
 
-    it('sharepoint-policy requires write — its usecase asserts assertCanWrite', () => {
-        expect(mayPullPolicyFromSharePoint(authority('ADMIN'))).toBe(true);
+    it('sharepoint-policy requires write and policies.edit — its user-facing twin asserts assertCanWritePolicies', () => {
+        const admin = authority('ADMIN');
+        expect(mayPullPolicyFromSharePoint(admin)).toBe(true);
         expect(mayPullPolicyFromSharePoint(authority('READER'))).toBe(false);
+        const { policies } = admin.appPermissions;
+        expect(
+            mayPullPolicyFromSharePoint({
+                ...admin,
+                appPermissions: { ...admin.appPermissions, policies: { ...policies, edit: false } },
+            }),
+        ).toBe(false);
     });
 
-    it('risk-appetite and posture require read — both only gather signals', () => {
-        for (const may of [mayRunAppetiteMonitor, mayGeneratePostureSummary]) {
-            expect(may(authority('ADMIN'))).toBe(true);
-            expect(may(authority('READER'))).toBe(true);
-        }
+    it('risk-appetite requires risks.view — its usecase asserts assertCanReadRisk', () => {
+        const admin = authority('ADMIN');
+        expect(mayRunAppetiteMonitor(admin)).toBe(true);
+        expect(mayRunAppetiteMonitor(authority('READER'))).toBe(true);
+        const { risks } = admin.appPermissions;
+        expect(
+            mayRunAppetiteMonitor({
+                ...admin,
+                appPermissions: { ...admin.appPermissions, risks: { ...risks, view: false } },
+            }),
+        ).toBe(false);
+    });
+
+    it('posture requires read — it only gathers signals', () => {
+        expect(mayGeneratePostureSummary(authority('ADMIN'))).toBe(true);
+        expect(mayGeneratePostureSummary(authority('READER'))).toBe(true);
     });
 });

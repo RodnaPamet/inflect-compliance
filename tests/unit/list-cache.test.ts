@@ -290,13 +290,34 @@ describe('the task row scope (Inflect Business P05.1a)', () => {
         expect(taskRowScopeKey(former)).toBe(taskRowScopeKey(key));
     });
 
-    it('other lists stay shared between people: only a task row can be one person\'s', async () => {
+    it.each(['control', 'risk'] as const)('a %s list carries counts of tasks, so it is one reader\'s as a task list is', async (entity) => {
         const first = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
         const second = crmReader(fakeCtx('t-M', 'u-2'), ['CRM']);
-        const loader = jest.fn(async () => ['control']);
+        const loader1 = jest.fn(async () => [{ tasks: 2 }]);
+        const loader2 = jest.fn(async () => [{ tasks: 1 }]);
 
-        await cachedListRead({ ctx: first, entity: 'control', operation: 'list', params: {}, loader });
-        await cachedListRead({ ctx: second, entity: 'control', operation: 'list', params: {}, loader });
+        await cachedListRead({ ctx: first, entity, operation: 'list', params: {}, loader: loader1 });
+        const seen = await cachedListRead({ ctx: second, entity, operation: 'list', params: {}, loader: loader2 });
+
+        expect(seen).toEqual([{ tasks: 1 }]);
+    });
+
+    it('and stays shared where no module task can be read', async () => {
+        const loader = jest.fn(async () => [{ tasks: 1 }]);
+
+        await cachedListRead({ ctx: fakeCtx('t-M', 'u-1'), entity: 'control', operation: 'list', params: {}, loader });
+        await cachedListRead({ ctx: fakeCtx('t-M', 'u-2'), entity: 'control', operation: 'list', params: {}, loader });
+
+        expect(loader).toHaveBeenCalledTimes(1);
+    });
+
+    it('a list with no task in it stays shared between people', async () => {
+        const first = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
+        const second = crmReader(fakeCtx('t-M', 'u-2'), ['CRM']);
+        const loader = jest.fn(async () => ['evidence']);
+
+        await cachedListRead({ ctx: first, entity: 'evidence', operation: 'list', params: {}, loader });
+        await cachedListRead({ ctx: second, entity: 'evidence', operation: 'list', params: {}, loader });
 
         expect(loader).toHaveBeenCalledTimes(1);
     });

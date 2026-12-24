@@ -26,15 +26,24 @@
  *
  * Every change writes one `MEMBER_MODULE_ROLE_CHANGED` row naming the member
  * by id. A call that changes nothing writes nothing.
+ *
+ * A module role ends with the membership. Deleting a membership takes its rows
+ * by the foreign key; where the membership stays (a deactivation), or comes
+ * back, `membership-standing.ts` calls `clearModuleRolesInTx`, which can only
+ * delete. A person who returns has the default from their inflect role until
+ * somebody gives them a role in the module again.
+ *
  * `tests/guards/module-role-single-writer.test.ts` holds this file as the only
  * writer of the table.
  */
 import { Prisma } from '@prisma/client';
 
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_ROLE_LAYERS } from '@/lib/modules/role-layers';
+import { isConfinedRole } from '@/lib/roles';
 import { tenantHoldsModule } from '@/lib/server/module-grants.server';
 import { logEvent } from '../events/audit';
 import { SetModuleRoleSchema } from '../schemas/module-roles.schemas';
@@ -48,9 +57,6 @@ export const MODULE_ROLE_CONFINED_ROLE = 'MODULE_ROLE_CONFINED_ROLE';
 export const MODULE_ROLE_WORKSPACE_OWNER = 'MODULE_ROLE_WORKSPACE_OWNER';
 export const MODULE_ROLE_OWNER_TIER = 'MODULE_ROLE_OWNER_TIER';
 export const MODULE_ROLE_CHANGED_MEANWHILE = 'MODULE_ROLE_CHANGED_MEANWHILE';
-
-/** The two roles that hold nothing, whatever is set. */
-const CONFINED_ROLES: readonly string[] = ['EXTERNAL_AUDITOR', 'CLIENT'];
 
 function isGrantedModule(value: string): value is GrantedModuleId {
     return (GRANTED_MODULES as readonly string[]).includes(value);
@@ -82,6 +88,20 @@ export interface ModuleRoleResult {
     readonly changed: boolean;
 }
 
+/**
+ * Delete these people's module roles, in the transaction that ends or brings
+ * back their membership. No key is asked for: this only takes away, and the
+ * caller has already decided the act it is part of.
+ */
+export async function clearModuleRolesInTx(
+    db: Pick<PrismaTx, 'tenantModuleRole'>,
+    tenantId: string,
+    userIds: readonly string[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+    await db.tenantModuleRole.deleteMany({ where: { tenantId, userId: { in: [...userIds] } } });
+}
+
 export async function setMembershipModuleRole(
     ctx: RequestContext,
     membershipId: string,
@@ -104,7 +124,7 @@ export async function setMembershipModuleRole(
     }
     const ownerRole = layer.roles[0];
 
-    return runInTenantContext(ctx, async (db) => {
+    const result = await runInTenantContext(ctx, async (db) => {
         const membership = await db.tenantMembership.findFirst({
             where: { id: membershipId, tenantId: ctx.tenantId },
             select: { id: true, userId: true, role: true, status: true },
@@ -144,7 +164,7 @@ export async function setMembershipModuleRole(
                     reason: MODULE_ROLE_WORKSPACE_OWNER,
                 });
             }
-            if (CONFINED_ROLES.includes(membership.role)) {
+            if (isConfinedRole(membership.role)) {
                 throw new ConflictError('An external auditor or a client holds no module role.', {
                     reason: MODULE_ROLE_CONFINED_ROLE,
                 });
@@ -207,4 +227,6 @@ export async function setMembershipModuleRole(
 
         return { ...unchanged, role, version: nextVersion, changed: true };
     });
+    if (result.changed) await announceAccessChange(ctx.tenantId, [result.userId]);
+    return result;
 }

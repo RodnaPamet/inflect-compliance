@@ -2,8 +2,10 @@ import { RequestContext } from '../types';
 import { RiskRepository, RiskFilters, RiskListParams } from '../repositories/RiskRepository';
 import { TaskRepository } from '../repositories/TaskRepository';
 import { RiskTemplateRepository } from '../repositories/RiskTemplateRepository';
-import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
-import { assertCanCreateRisk, assertCanUpdateRisk } from '../policies/risk.policies';
+import { assertCanAdmin } from '../policies/common';
+import { assertCanUpdateControl, canReadControls } from '../policies/control.policies';
+import { assertCanCreateRisk, assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
 import { emitRiskCreatedEvent } from './risk-automation-events';
@@ -68,7 +70,7 @@ export async function listRisks(
     filters: RiskFilters = {},
     options: { take?: number } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return cachedListRead({
         ctx,
         entity: 'risk',
@@ -117,12 +119,12 @@ export async function listRisks(
  * returned rows.
  */
 export async function listRiskKpiCounts(ctx: RequestContext, filters: RiskFilters = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) => RiskRepository.kpiCounts(db, ctx, filters));
 }
 
 export async function listRisksPaginated(ctx: RequestContext, params: RiskListParams) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return cachedListRead({
         ctx,
         entity: 'risk',
@@ -190,11 +192,12 @@ async function attachOwnerUsers<T extends RiskRowWithOwner>(
 }
 
 export async function getRisk(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risk = await RiskRepository.getById(db, ctx, id);
         if (!risk) throw notFound('Risk not found');
-        return risk;
+        // The linked controls are control rows, so they answer to controls.view.
+        return canReadControls(ctx) ? risk : { ...risk, controls: [] };
     });
 }
 
@@ -338,7 +341,7 @@ interface RiskCreateInput {
 }
 
 export async function createRiskFromTemplate(ctx: RequestContext, templateId: string, overrides: Partial<RiskCreateInput> = {}) {
-    assertCanWrite(ctx);
+    assertCanCreateRisk(ctx);
 
     const template = await RiskTemplateRepository.getById(templateId);
     if (!template) throw notFound('Risk template not found');
@@ -418,7 +421,7 @@ export async function createRiskFromTemplate(ctx: RequestContext, templateId: st
  * treatments (IC suggests PETs; the tenant decides).
  */
 export async function getRiskPrivacyLens(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risk = await db.risk.findFirst({
             where: { tenantId: ctx.tenantId, id: riskId },
@@ -766,7 +769,7 @@ async function recomputeFairDerived(
 
 /** Update a risk's FAIR inputs + recompute the derived LEF/ALE. */
 export async function updateRiskFair(ctx: RequestContext, id: string, input: RiskFairInput) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const existing = await db.risk.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true } });
         if (!existing) throw notFound('Risk not found');
@@ -850,6 +853,7 @@ export async function updateRiskFair(ctx: RequestContext, id: string, input: Ris
 /** Bulk soft-delete risks selected in the table action bar. */
 export async function bulkDeleteRisk(ctx: RequestContext, riskIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const rows = await RiskRepository.listByIds(db, ctx, riskIds);
         if (rows.length === 0) return { deleted: 0 };
@@ -879,6 +883,7 @@ export async function bulkDeleteRisk(ctx: RequestContext, riskIds: string[]) {
 
 export async function deleteRisk(ctx: RequestContext, id: string) {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
 
     const result = await runInTenantContext(ctx, async (db) => {
         // #5083: refused BEFORE the soft delete, so the row never reaches the
@@ -909,12 +914,14 @@ export async function deleteRisk(ctx: RequestContext, id: string) {
 import { restoreEntity, purgeEntity } from './soft-delete-operations';
 
 export async function restoreRisk(ctx: RequestContext, id: string) {
+    assertCanUpdateRisk(ctx);
     const result = await restoreEntity(ctx, 'Risk', id);
     await bumpEntityCacheVersion(ctx, 'risk');
     return result;
 }
 
 export async function purgeRisk(ctx: RequestContext, id: string) {
+    assertCanUpdateRisk(ctx);
     const result = await purgeEntity(ctx, 'Risk', id);
     await bumpEntityCacheVersion(ctx, 'risk');
     return result;
@@ -940,6 +947,7 @@ const FULL_SCAN_CAP = 5000;
  */
 export async function listRisksWithDeleted(ctx: RequestContext, filters: RiskFilters = {}) {
     assertCanAdmin(ctx);
+    assertCanReadRisk(ctx);
     const { rows, counts } = await runInTenantContext(ctx, async (db) => {
         // Still a whole-tenant scan when unfiltered, so still capped.
         const rows = await RiskRepository.listDeleted(db, ctx, filters, { take: FULL_SCAN_CAP });
@@ -960,7 +968,10 @@ export async function listRisksWithDeleted(ctx: RequestContext, filters: RiskFil
 }
 
 export async function linkControlToRisk(ctx: RequestContext, riskId: string, controlId: string) {
-    assertCanWrite(ctx);
+    // The mapping is `controls.edit`'s, as its route and its twin on the
+    // control side ask; the risk it names has to be one the caller may see.
+    assertCanUpdateControl(ctx);
+    assertCanReadRisk(ctx);
 
     const linked = await runInTenantContext(ctx, async (db) => {
         const rc = await RiskRepository.linkControl(db, ctx, riskId, controlId);
@@ -1002,7 +1013,8 @@ export async function linkControlToRisk(ctx: RequestContext, riskId: string, con
 
 /** Risk attached-evidence payload — `{ links, evidence }` for the shared sub-table. */
 export async function getRiskEvidenceTab(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risk = await db.risk.findFirst({
             where: { id: riskId, tenantId: ctx.tenantId },
@@ -1030,7 +1042,7 @@ export async function linkRiskEvidence(
     riskId: string,
     data: { url: string; note?: string | null },
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     // The URL becomes the row's `content` and, with no note, its title. It is
     // percent-encoded rather than run through `sanitizePlainText`, which would
     // decode `&region=` into `®ion=` (see `sanitizeUrlText`). A note that is
@@ -1083,7 +1095,7 @@ export async function unlinkRiskEvidence(
     riskId: string,
     evidenceId: string,
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const link = await db.evidenceRiskLink.findFirst({
             where: { evidenceId, riskId, tenantId: ctx.tenantId },
@@ -1153,7 +1165,7 @@ export async function bulkImportRisks(
     ctx: RequestContext,
     rows: RiskImportRow[],
 ): Promise<RiskImportResult> {
-    assertCanWrite(ctx);
+    assertCanCreateRisk(ctx);
 
     // One up-front read pass: existing titles (dedupe) + member roster (owner).
     const { existingTitles, ownerByKey } = await runInTenantContext(ctx, async (db) => {
@@ -1229,7 +1241,7 @@ export async function bulkSetRiskStatus(
     riskIds: string[],
     status: 'OPEN' | 'MITIGATING' | 'MITIGATED' | 'ACCEPTED' | 'CLOSED',
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const moved = await runInTenantContext(ctx, async (db) => {
         const rows = await RiskRepository.listByIds(db, ctx, riskIds);
         if (rows.length === 0) return [];
@@ -1269,7 +1281,7 @@ export async function bulkAssignRisk(
     riskIds: string[],
     ownerUserId: string | null,
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const updated = await runInTenantContext(ctx, async (db) => {
         // Same membership rule as the single-write paths — a bulk assign
         // must not be a back door to stamping a foreign user id on N risks.

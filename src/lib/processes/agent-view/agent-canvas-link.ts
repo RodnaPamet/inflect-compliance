@@ -50,6 +50,15 @@ export function withAgentCanvasVersions(href: string, opts: AgentCanvasLinkOptio
 }
 
 /**
+ * `/t/:slug/processes/agents/:agentId/flow`, the flow editor (Phase 3). With no
+ * version it opens the newest, which is the one a save follows; with one, by
+ * version id, it draws that version read-only.
+ */
+export function agentFlowHref(tenantSlug: string, agentId: string, opts: { version?: string | null } = {}): string {
+    return withAgentCanvasVersions(`${agentCanvasHref(tenantSlug, agentId)}/flow`, { version: opts.version });
+}
+
+/**
  * The agent an INVOKE_AGENT rule invokes, or null.
  *
  * Narrows rather than casts, as `ruleIdFromDataJson` does: a rule's config is

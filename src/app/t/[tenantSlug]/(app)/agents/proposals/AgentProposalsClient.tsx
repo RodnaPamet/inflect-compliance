@@ -302,6 +302,7 @@ export function AgentProposalsClient({
     canReadReports = false,
     oversightReads,
     canSetOrphanPass = false,
+    canReadMemories,
     truncated = false,
     workIqWriteOutcome = null,
 }: {
@@ -333,6 +334,8 @@ export function AgentProposalsClient({
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
     /**
      * How a Work IQ approval sign-in ended (`?workiqwrite=`), already checked
      * against the closed list by the page; null when there was none.
@@ -601,6 +604,7 @@ export function AgentProposalsClient({
                         canReadReports={canReadReports}
                         oversightReads={oversightReads}
                         canSetOrphanPass={canSetOrphanPass}
+                        canReadMemories={canReadMemories}
                     />
                 }
             />

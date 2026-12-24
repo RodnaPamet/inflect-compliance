@@ -46,6 +46,8 @@ import {
     getTenantDek,
     clearTenantDekCache,
     getTenantDekCacheSize,
+    getTenantPreviousDek,
+    _KEY_CACHE_TTL_MS,
     _peekCachedDek,
     _resetTenantDekCache,
     _MAX_CACHE_SIZE,
@@ -257,6 +259,46 @@ describe('tenant-key-manager', () => {
 
             clearTenantDekCache();
             expect(getTenantDekCacheSize()).toBe(0);
+        });
+
+        describe('a rotation in another process is noticed', () => {
+            let now = 1_000_000;
+            beforeEach(() => {
+                now = 1_000_000;
+                jest.spyOn(Date, 'now').mockImplementation(() => now);
+            });
+            afterEach(() => jest.mocked(Date.now).mockRestore());
+
+            test('a cached key is read again after its limit, however often it was used', async () => {
+                const [before, after] = [generateDek(), generateDek()];
+                mockTenant.findUnique
+                    .mockResolvedValueOnce({ encryptedDek: wrapDek(before) })
+                    .mockResolvedValueOnce({ encryptedDek: wrapDek(after) });
+
+                for (let used = 0; used < _KEY_CACHE_TTL_MS; used += _KEY_CACHE_TTL_MS / 10) {
+                    expect((await getTenantDek('busy')).equals(before)).toBe(true);
+                    now += _KEY_CACHE_TTL_MS / 10;
+                }
+                expect(mockTenant.findUnique).toHaveBeenCalledTimes(1);
+
+                expect((await getTenantDek('busy')).equals(after)).toBe(true);
+            });
+
+            test('reading the key again also asks for the previous one again', async () => {
+                const [before, after] = [generateDek(), generateDek()];
+                mockTenant.findUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(before) });
+                await getTenantDek('t');
+                now += _KEY_CACHE_TTL_MS - 1;
+                mockTenant.findUnique.mockResolvedValueOnce({ previousEncryptedDek: null });
+                expect(await getTenantPreviousDek('t')).toBeNull();
+
+                now += 1;
+                mockTenant.findUnique
+                    .mockResolvedValueOnce({ encryptedDek: wrapDek(after) })
+                    .mockResolvedValueOnce({ previousEncryptedDek: wrapDek(before) });
+                expect((await getTenantDek('t')).equals(after)).toBe(true);
+                expect((await getTenantPreviousDek('t'))?.equals(before)).toBe(true);
+            });
         });
 
         test('LRU eviction at size cap keeps most recently touched entries', async () => {

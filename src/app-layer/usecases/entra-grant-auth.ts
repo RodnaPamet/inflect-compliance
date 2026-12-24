@@ -1,5 +1,7 @@
 /**
- * AUTHENTICATE THE GRANT ENDPOINT'S ONE CLIENT, WHICH IS OUR OWN DISPATCH (#3323).
+ * AUTHENTICATE THE OUTBOUND ENDPOINTS' ONE CLIENT, WHICH IS OUR OWN DISPATCH (#3323).
+ *
+ * Shared by `/api/mcp/entra-grant` and `/api/mcp/entra-service-principal`.
  *
  * ═══ WHY NOT `requirePermission`, WHICH THE FIRST VERSION USED ═══
  *
@@ -32,6 +34,12 @@
  * tenant is still authenticated rather than asserted, because it comes from a
  * row found by a secret only we hold, not from a caller-supplied argument.
  *
+ * "Only we hold" is a property of the ISSUER, not of the field. The token is
+ * stored where the connection form stores any server's Authorization header, so
+ * a value found there may have been typed. A credential is therefore admitted
+ * only when it also matches `outboundTokenHash`, which `mintMcpServerToken`
+ * alone writes, over the path of the endpoint that is asking.
+ *
  * Blast radius is narrower than the key design, not wider: a leaked token
  * reaches exactly one connection in one tenant, grants nothing else anywhere,
  * and is not a credential any human flow can present.
@@ -55,6 +63,13 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { prisma } from '@/lib/prisma';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
+import { coerceStoredMode, type ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
+import {
+    outboundEndpointOf,
+    outboundTokenHash,
+    type OutboundEndpointPath,
+} from '@/lib/integrations/outbound-endpoint';
+import { unauthorized, type AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -105,7 +120,11 @@ export type GrantAuthRefusal =
           readonly tenantId: string;
       }
     /** Found, enabled, token present, secret WRONG. The one that matters. */
-    | { readonly kind: 'secret_mismatch'; readonly attributable: true; readonly tenantId: string };
+    | { readonly kind: 'secret_mismatch'; readonly attributable: true; readonly tenantId: string }
+    /** The credential matches, and the connection is configured to call another address. */
+    | { readonly kind: 'wrong_endpoint'; readonly attributable: true; readonly tenantId: string }
+    /** The credential matches what is stored, and Inflect did not issue it for this endpoint. */
+    | { readonly kind: 'token_not_issued'; readonly attributable: true; readonly tenantId: string };
 
 export type GrantAuthResult =
     | {
@@ -113,6 +132,8 @@ export type GrantAuthResult =
           readonly tenantId: string;
           readonly connectionId: string;
           readonly connectionName: string;
+          /** The connection's rung, which decides whether a WRITE tool answers. */
+          readonly writeMode: ExternalWriteMode;
       }
     | { readonly ok: false; readonly refusal: GrantAuthRefusal };
 
@@ -158,6 +179,8 @@ function parseToken(header: string | null): { connectionId: string; secret: stri
     return { connectionId: raw.slice(0, dot), secret: raw.slice(dot + 1) };
 }
 
+const ISSUE_A_TOKEN = 'An owner can issue a token on the connection\'s external-write page.';
+
 /** The operator-facing sentence. Never names the correct token or its length. */
 export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
     switch (r.kind) {
@@ -176,7 +199,7 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
         case 'no_stored_token':
             return (
                 'That connection has no authorization secret stored, so there is nothing to '
-                + 'authenticate against. Set one on the connection.'
+                + 'authenticate against. ' + ISSUE_A_TOKEN
             );
         case 'oauth_shadows_static':
             return (
@@ -187,6 +210,16 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
             );
         case 'secret_mismatch':
             return 'The credential is not valid for that connection.';
+        case 'wrong_endpoint':
+            return (
+                'That connection is not configured to call this endpoint, so its credential is not '
+                + 'accepted here. Each outbound endpoint is reached through its own connection.'
+            );
+        case 'token_not_issued':
+            return (
+                'That connection\'s credential was not issued by Inflect for this endpoint, so it '
+                + 'is not accepted. ' + ISSUE_A_TOKEN
+            );
         default: {
             // A new refusal kind is a compile error here rather than an empty
             // sentence in front of whoever is debugging a 401.
@@ -194,6 +227,17 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
             return unreachable;
         }
     }
+}
+
+/**
+ * The 401 for a refusal. The kind travels in `WWW-Authenticate` too, because
+ * that is the part of a 401 an MCP client reports (`describeAuthChallenge`), so
+ * the connection's Test and a journal row say which refusal it was.
+ */
+export function grantAuthRefused(r: GrantAuthRefusal): AppError {
+    const error = unauthorized(describeGrantAuthRefusal(r));
+    error.responseHeaders = { 'WWW-Authenticate': `Bearer error="${r.kind}"` };
+    return error;
 }
 
 /**
@@ -206,7 +250,7 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
  * whole job is to establish which tenant the caller belongs to cannot be scoped
  * to a tenant it does not yet know.
  *
- * The read is by PRIMARY KEY and selects four columns. It cannot enumerate, it
+ * The read is by PRIMARY KEY and selects named columns. It cannot enumerate, it
  * cannot be widened by a caller, and a wrong id is indistinguishable in timing
  * from a wrong secret only insofar as the database makes it so — which is
  * accepted: an attacker who can guess a cuid has a cuid, and the secret is
@@ -214,6 +258,8 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
  */
 export async function authenticateGrantCaller(
     authorizationHeader: string | null,
+    /** The endpoint asking. A token is for one of them, never for both. */
+    endpointPath: OutboundEndpointPath,
 ): Promise<GrantAuthResult> {
     const parsed = parseToken(authorizationHeader);
     if (!authorizationHeader) {
@@ -233,6 +279,8 @@ export async function authenticateGrantCaller(
             isEnabled: true,
             configJson: true,
             secretEncrypted: true,
+            outboundTokenHash: true,
+            externalWriteMode: true,
             tenant: { select: { organization: { select: { productEdition: true } } } },
         },
     });
@@ -341,10 +389,36 @@ export async function authenticateGrantCaller(
         };
     }
 
+    // The connection must be the one CONFIGURED for this endpoint. Each endpoint
+    // has its own connection, so each has its own rung, dwell and evidence.
+    // Compared on the path: the host differs by deployment, and issuing already
+    // required this deployment's own.
+    if (outboundEndpointOf(row.configJson)?.path !== endpointPath) {
+        return {
+            ok: false,
+            refusal: { kind: 'wrong_endpoint', attributable: true, tenantId: row.tenantId },
+        };
+    }
+
+    // ISSUED, not merely stored. NULL is a connection nobody issued a token for,
+    // and `constantTimeMatch` refuses an empty expected value.
+    if (
+        !constantTimeMatch(
+            outboundTokenHash(endpointPath, parsed.secret),
+            row.outboundTokenHash ?? '',
+        )
+    ) {
+        return {
+            ok: false,
+            refusal: { kind: 'token_not_issued', attributable: true, tenantId: row.tenantId },
+        };
+    }
+
     return {
         ok: true,
         tenantId: row.tenantId,
         connectionId: row.id,
         connectionName: row.name,
+        writeMode: coerceStoredMode(row.externalWriteMode),
     };
 }

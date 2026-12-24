@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Download, ArrowUpRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { uploadWithProgress } from '@/lib/upload/upload-with-progress';
 import { EVIDENCE_ACCEPT, EVIDENCE_MAX_FILE_MB, EVIDENCE_UPLOAD_HINT } from '@/lib/evidence-upload-limits';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiRefusalMessage } from '@/lib/api-error';
 import { normaliseHref } from '@/lib/security/safe-url';
 import { ShadedRow } from '@/components/ui/shaded-row';
 
@@ -287,7 +287,7 @@ export function EvidenceUploadSection({
                 // The error body is the envelope `{ error: { code, message } }`;
                 // `err.error || …` read "[object Object]" (#4126).
                 const err = await res.json().catch(() => null);
-                throw new Error(apiErrorMessage(err, t('failedLink')));
+                throw new Error(apiRefusalMessage(err, t('failedLink')));
             }
             setUrl('');
             setNote('');

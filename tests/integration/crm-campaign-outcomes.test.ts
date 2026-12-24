@@ -497,7 +497,7 @@ describe('recording what the sink reported', () => {
         expect(JSON.stringify(after)).not.toMatch(/outcomes\.example\.test|sinkMessageId|contactHash|personId/);
     });
 
-    it('never lets a late event override a later decision: a lift, or a new agreement', async () => {
+    it('never lets a late event override a later lift, and withdraws a late unsubscribe whatever a form said since', async () => {
         const { messages, purposeKey } = first;
         // A sales manager lifts the bounce stop; a bounce that happened before the lift arrives late.
         const [stop] = await stopsOn(2);
@@ -513,16 +513,19 @@ describe('recording what the sink reported', () => {
         expect(await recordOf(fresh)).toMatchObject({ effect: 'STOPPED', effectFactId: deliveryEventFactId(T1, fresh) });
         expect((await stopsOn(2)).map((s) => s.kind)).toEqual(['SUPPRESSED', 'LIFTED', 'SUPPRESSED']);
 
-        // An unsubscribe from before the person agreed changes nothing; one already in force is not written twice.
+        // An unsubscribe stands over a form sent in after it; one already in force is not written twice.
         const [stale, repeat] = await reportMarketingSinkEvents(await marketer(), [
             { sinkMessageId: messages.byNumber(1), kind: 'UNSUBSCRIBED', occurredAt: hours(2) },
             { sinkMessageId: messages.byNumber(5), kind: 'UNSUBSCRIBED', occurredAt: new Date() },
         ]);
         await pump(T1);
-        expect(await recordOf(stale)).toMatchObject({ effect: 'GRANTED_SINCE' });
+        expect(await recordOf(stale)).toMatchObject({ effect: 'WITHDRAWN', effectFactId: deliveryEventFactId(T1, stale) });
         expect(await recordOf(repeat)).toMatchObject({ effect: 'ALREADY_WITHDRAWN' });
-        expect(await readCrmConsentEligibility(await seller(), { channel: 'EMAIL', value: address(1), purposeKey })).toMatchObject({ eligible: true });
-        expect(await prisma.crmConsentEvent.count({ where: { tenantId: T1, source: 'DELIVERY_EVENT' } })).toBe(1);
+        expect(await readCrmConsentEligibility(await seller(), { channel: 'EMAIL', value: address(1), purposeKey })).toMatchObject({
+            eligible: false,
+            reason: 'WITHDRAWN_FOR_PURPOSE',
+        });
+        expect(await prisma.crmConsentEvent.count({ where: { tenantId: T1, source: 'DELIVERY_EVENT' } })).toBe(2);
     });
 });
 

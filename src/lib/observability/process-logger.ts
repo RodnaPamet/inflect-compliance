@@ -23,7 +23,7 @@
  */
 import pino from 'pino';
 
-export type ProcessName = 'worker' | 'scheduler' | 'a2a-grpc';
+export type ProcessName = 'worker' | 'scheduler' | 'a2a-grpc' | 'collab';
 
 export function createProcessLogger(
     processName: ProcessName,

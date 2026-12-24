@@ -27,10 +27,13 @@
  *
  *   - the package list comes from the `lagging` filter and nowhere else;
  *   - `package-lock.json` is the only file it will push;
- *   - both refusals can still fire — a re-check that cannot vouch for its
- *     own registry read, and a production audit that got worse;
+ *   - its refusals can still fire — a re-check that cannot vouch for its
+ *     own registry read, a version younger than the minimum release age
+ *     (`tests/unit/release-age.test.ts` holds the rule itself), and a
+ *     production audit that got worse;
  *   - it never force-pushes without a lease naming the sha it fetched;
- *   - it holds `contents: write` only in the job that needs it;
+ *   - the job that resolves packages can write nothing, and the job that
+ *     writes resolves no package;
  *   - it AUTO-merges and never merges: `--auto` waits on the required checks,
  *     `--admin` would bypass them. That one matters more than the rest, because
  *     main carries no `pull_request` rule (so no review stands in the way) and
@@ -89,8 +92,14 @@ const wf = yaml.load(source) as {
     jobs: Record<string, Job>;
 };
 
+/** The job that decides the new lockfile, and the one that opens the pull request for it. */
 const update = () => {
     const job = wf.jobs.update;
+    expect(job).toBeDefined();
+    return job;
+};
+const propose = () => {
+    const job = wf.jobs.propose;
     expect(job).toBeDefined();
     return job;
 };
@@ -194,10 +203,14 @@ describe('the automation is scoped to the lagging class', () => {
     it('passes the lagging names, and only those, to npm update', () => {
         const move = step(update(), 'Move the lagging entries');
         expect(move.env?.NAMES).toBe('${{ needs.freshness.outputs.names }}');
-        expect(move.run).toContain('npm update $NAMES');
-        // A bare `npm update` moves every dependency the ranges permit, which
-        // is a different change with a different review.
-        expect(move.run).not.toMatch(/npm update\s*$/m);
+        // The whole command, equal rather than contained: one with no names
+        // moves every dependency the ranges permit, one without
+        // `--package-lock-only` or `--ignore-scripts` runs package code, and
+        // one without `--before` takes a release published this morning.
+        expect(codeOf(move).split('\n').filter((l) => l.trim().startsWith('npm '))).toEqual([
+            'npm update --package-lock-only --ignore-scripts --before="$CUTOFF" $NAMES',
+        ]);
+        expect(move.env?.CUTOFF).toBe('${{ needs.freshness.outputs.cutoff }}');
     });
 
     it('never reaches for a command that decides something', () => {
@@ -220,8 +233,17 @@ describe('the lockfile is the only file it will push', () => {
         expect(guard.run).toContain('exit 1');
     });
 
+    it('checks it again in the job that pushes', () => {
+        const take = stepRunning(propose(), 'git diff --name-only');
+        expect(take.run).toContain('cp proposal/package-lock.json package-lock.json');
+        expect(take.run).toContain('if [ "$changed" != "package-lock.json" ]');
+        expect(take.run).toContain('exit 1');
+        const order = propose().steps;
+        expect(order.indexOf(take)).toBeLessThan(order.indexOf(step(propose(), 'Mint release-bot token')));
+    });
+
     it('stages only the lockfile', () => {
-        const pr = step(update(), 'Open or update the pull request');
+        const pr = step(propose(), 'Open or update the pull request');
         expect(pr.run).toContain('git add package-lock.json');
         expect(pr.run).not.toMatch(/git add\s+(-A|--all|\.)\b/);
         expect(pr.run).not.toContain('git commit -a');
@@ -231,12 +253,17 @@ describe('the lockfile is the only file it will push', () => {
         // An empty diff is not a failure and not a pull request: the finding
         // was real when the issue was written and is not real now.
         const guard = stepRunning(update(), 'git diff --name-only');
-        expect(guard.run).toContain('empty=1');
-        expect(step(update(), 'Open or update the pull request').if).toBe("env.empty != '1'");
+        const lines = (guard.run ?? '').split('\n').map((l) => l.trim());
+        // `moved` is said once, last, after both ways out of the step.
+        expect(lines.filter((l) => l.includes('moved='))).toEqual(['echo "moved=true" >> "$GITHUB_OUTPUT"']);
+        expect(lines.indexOf('echo "moved=true" >> "$GITHUB_OUTPUT"')).toBeGreaterThan(lines.lastIndexOf('fi'));
+        expect(update().outputs?.moved).toBe(`\${{ steps.${(guard as { id?: string }).id}.outputs.moved }}`);
+        expect(propose().if).toBe("needs.update.outputs.moved == 'true'");
+        expect(propose().needs).toContain('update');
     });
 });
 
-describe('both refusals can still fire', () => {
+describe('its refusals can still fire', () => {
     const recheck = () => nodeJudgement(stepRunning(update(), 'registry lookup failed'));
     const auditGate = () =>
         nodeJudgement(step(update(), 'Production audit after, and refuse a worse one'));
@@ -313,60 +340,104 @@ describe('both refusals can still fire', () => {
         );
     });
 
-    it('measures production dependencies, and reads the lockfile as committed', () => {
-        // Behaviour cannot show either: a dev-only advisory is not a reason to
-        // refuse, and `npm install` would resolve ranges into a tree main does
-        // not have, making the comparison a different question.
-        expect(step(update(), 'Production audit before').run).toContain('--omit=dev');
-        expect(step(update(), 'Production audit after, and refuse a worse one').run)
-            .toContain('--omit=dev');
-        // Through the shared action, whose `npm ci` is retried: a transient
-        // registry ECONNRESET must not fail this job, and
-        // `tests/guards/ci-flake-hardening.test.ts` refuses a bare one.
-        expect(step(update(), 'Install from the lockfile').uses)
-            .toBe('./.github/actions/setup-node-prisma');
+    it('judges the age of everything the move brought in, against one instant', () => {
+        // The list of versions and the rule are the script's; what the
+        // workflow owes it is main's lockfile to compare with, and the cutoff
+        // the report used, so a release cannot turn old enough in between.
+        const age = stepRunning(update(), 'node scripts/check-lockfile-release-age.mjs');
+        expect(codeOf(age).trim().split('\n')).toEqual([
+            'git show HEAD:package-lock.json > lock-before.json',
+            'node scripts/check-lockfile-release-age.mjs lock-before.json package-lock.json',
+        ]);
+        const cutoff = '${{ needs.freshness.outputs.cutoff }}';
+        expect(age.env?.PUBLISHED_BEFORE).toBe(cutoff);
+        expect(stepRunning(update(), 'registry lookup failed').env?.PUBLISHED_BEFORE).toBe(cutoff);
+        expect(step(wf.jobs.freshness, 'Check override freshness').env?.PUBLISHED_BEFORE)
+            .toBe('${{ steps.cutoff.outputs.cutoff }}');
+        expect(wf.jobs.freshness.outputs?.cutoff).toBe('${{ steps.cutoff.outputs.cutoff }}');
+    });
+
+    it('measures production dependencies, before and after the move', () => {
+        // Behaviour cannot show it: a dev-only advisory is not a reason to
+        // refuse. Both read the lockfile, which is the thing being compared.
+        const audits = update().steps.flatMap((s) =>
+            codeOf(s).split('\n').map((l) => l.trim()).filter((l) => l.startsWith('npm audit')));
+        expect(audits).toEqual([
+            'npm audit --package-lock-only --omit=dev --json > audit-before.json || true',
+            'npm audit --package-lock-only --omit=dev --json > audit-after.json || true',
+        ]);
         const order = update().steps.map((s) => s.name ?? s.uses ?? '');
-        expect(order.indexOf('Install from the lockfile')).toBeLessThan(
-            order.indexOf('Production audit before'),
-        );
-        expect(order.indexOf('Production audit before')).toBeLessThan(
-            order.indexOf('Move the lagging entries'),
-        );
+        const at = (name: string) => {
+            expect(order).toContain(name);
+            return order.indexOf(name);
+        };
+        expect(at('Production audit before')).toBeLessThan(at('Move the lagging entries'));
+        expect(at('Move the lagging entries')).toBeLessThan(at('Refuse a version younger than the minimum release age'));
+        expect(at('Refuse a version younger than the minimum release age'))
+            .toBeLessThan(at('Hand the lockfile to the job that proposes it'));
+        expect(at('Production audit after, and refuse a worse one'))
+            .toBeLessThan(at('Hand the lockfile to the job that proposes it'));
     });
 });
 
 describe('what it is allowed to write, and as whom', () => {
     it('holds contents: write only in the job that pushes', () => {
-        expect(update().permissions).toEqual({ 'contents': 'write', 'pull-requests': 'write' });
+        expect(wf.permissions).toEqual({ contents: 'read' });
+        expect(propose().permissions).toEqual({ 'contents': 'write', 'pull-requests': 'write' });
         // The reporting job files an issue and reads the tree; it must not
         // gain the ability to push because the two live in one file.
-        expect(wf.permissions).toEqual({ 'contents': 'read', 'issues': 'write' });
-        expect(wf.jobs.freshness.permissions).toBeUndefined();
+        expect(wf.jobs.freshness.permissions).toEqual({ contents: 'read', issues: 'write' });
+        expect(update().permissions).toEqual({ contents: 'read' });
+        expect(Object.keys(wf.jobs)).toEqual(['freshness', 'update', 'propose']);
+    });
+
+    it('keeps the token away from everything that resolves packages', () => {
+        // One direction is a write token beside npm, the other npm beside a
+        // write token; either puts them back in one job.
+        const secretsIn = (j: Job) => j.steps.filter((s) => /secrets\.|create-github-app-token/.test(JSON.stringify(s)));
+        expect(secretsIn(update())).toEqual([]);
+        expect(secretsIn(wf.jobs.freshness)).toEqual([]);
+        // At a command position; the pull request's own text names npm too.
+        const runsNpm = (s: Step) => /(?:^|[;&|(])\s*(?:npm|npx|node)\s/m.test(codeOf(s));
+        expect(update().steps.filter(runsNpm).length).toBeGreaterThan(3);
+        expect(propose().steps.filter(runsNpm).map((s) => s.name)).toEqual([]);
+        expect(propose().steps.map((s) => s.uses).filter(Boolean)).toEqual([
+            'actions/checkout@v7',
+            'actions/download-artifact@v8',
+            'actions/create-github-app-token@v3',
+        ]);
+        const checkouts = Object.values(wf.jobs)
+            .flatMap((j) => j.steps)
+            .filter((s) => (s.uses ?? '').startsWith('actions/checkout'));
+        expect(checkouts).toHaveLength(3);
+        expect(checkouts.map((s) => s.with)).toEqual(checkouts.map(() => ({ 'persist-credentials': false })));
     });
 
     it('mints the release App token, because a GITHUB_TOKEN pull request gets no checks', () => {
-        const token = step(update(), 'Mint release-bot token');
+        const token = step(propose(), 'Mint release-bot token');
         expect(token.uses).toBe('actions/create-github-app-token@v3');
         expect(token.if).toBe("vars.RELEASE_APP_ID != ''");
         expect(token.with?.['app-id']).toBe('${{ vars.RELEASE_APP_ID }}');
         // Without the app the job still opens the PR and SAYS the checks will
         // be absent — a pull request somebody must nudge beats a weekly issue
         // nobody acts on, but only if the reason is stated.
-        const warn = update().steps.filter((s) => s.if === "vars.RELEASE_APP_ID == ''");
+        const warn = propose().steps.filter((s) => s.if === "vars.RELEASE_APP_ID == ''");
         expect(warn).toHaveLength(1);
         expect(warn[0].run).toContain('::warning');
     });
 
-    it('checks out and pushes with that token when it has one', () => {
-        const fallback = '${{ steps.token.outputs.token || github.token }}';
-        const checkout = update().steps.filter((s) => (s.uses ?? '').startsWith('actions/checkout'));
-        expect(checkout).toHaveLength(1);
-        expect(checkout[0].with?.token).toBe(fallback);
-        expect(step(update(), 'Open or update the pull request').env?.GH_TOKEN).toBe(fallback);
+    it('pushes with that token when it has one, read from the step and not from the checkout', () => {
+        const pr = step(propose(), 'Open or update the pull request');
+        expect(pr.env?.GH_TOKEN).toBe('${{ steps.token.outputs.token || github.token }}');
+        // Without this git has no credential at all, because the checkout
+        // keeps none; it must come before the first fetch or push.
+        const lines = codeOf(pr).split('\n').map((l) => l.trim());
+        expect(lines).toContain('gh auth setup-git');
+        expect(lines.indexOf('gh auth setup-git')).toBeLessThan(lines.findIndex((l) => /git (fetch|push)/.test(l)));
     });
 
     it('never force-pushes without a lease naming the sha it fetched', () => {
-        const pr = step(update(), 'Open or update the pull request');
+        const pr = step(propose(), 'Open or update the pull request');
         // The branch is regenerated weekly on a fresh main, so the push is a
         // replacement — but a lease with no expected value cannot refuse
         // somebody else's push, and this checkout tracks no remote branch.
@@ -379,7 +450,7 @@ describe('what it is allowed to write, and as whom', () => {
     });
 
     it('opens one pull request on one fixed branch, and updates it after that', () => {
-        const pr = step(update(), 'Open or update the pull request');
+        const pr = step(propose(), 'Open or update the pull request');
         expect(pr.run).toContain('BRANCH=deps/override-freshness');
         expect(pr.run).toContain('--method POST');
         expect(pr.run).toContain('--method PATCH');
@@ -388,7 +459,7 @@ describe('what it is allowed to write, and as whom', () => {
 });
 
 describe('it merges itself through the queue, and never around it', () => {
-    const merge = () => step(update(), 'Let it merge itself once the checks pass');
+    const merge = () => step(propose(), 'Let it merge itself once the checks pass');
 
     it('enables auto-merge rather than merging', () => {
         // `--auto` hands the PR to the merge queue's own gate and waits for the
@@ -426,10 +497,9 @@ describe('it merges itself through the queue, and never around it', () => {
     it('acts on the pull request the previous step named', () => {
         // The seam: the open-or-update step exports the number it actually
         // touched, so this step cannot act on a different pull request.
-        expect(step(update(), 'Open or update the pull request').run)
+        expect(step(propose(), 'Open or update the pull request').run)
             .toContain('echo "PR_NUMBER=$N" >> "$GITHUB_ENV"');
         expect(codeOf(merge())).toContain('N="$PR_NUMBER"');
-        expect(merge().if).toBe("env.empty != '1'");
     });
 
     it('warns rather than fails when auto-merge cannot be enabled', () => {

@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { startMfaEnrollment } from '@/app-layer/usecases/mfa-enrollment';
-import { getUserMfaStatus } from '@/app-layer/usecases/mfa';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 
@@ -13,7 +12,8 @@ import { jsonResponse } from '@/lib/api-response';
  *
  * The plaintext secret is returned ONCE — it cannot be retrieved after.
  *
- * SECURITY: only the authenticated user can enroll themselves.
+ * SECURITY: only the authenticated user can enroll themselves, and a verified
+ * authenticator is never replaced: `startMfaEnrollment` answers 409.
  */
 export const POST = withApiErrorHandling(async (
     req: NextRequest,
@@ -21,15 +21,6 @@ export const POST = withApiErrorHandling(async (
 ) => {
     const params = await paramsPromise;
     const ctx = await getTenantCtx(params, req);
-
-    // Check if user already has verified MFA — prevent re-enrollment without explicit removal
-    const status = await getUserMfaStatus(ctx);
-    if (status.isVerified) {
-        return jsonResponse(
-            { error: 'MFA is already enrolled and verified. Remove existing enrollment first.' },
-            { status: 409 },
-        );
-    }
 
     const result = await startMfaEnrollment(ctx);
 

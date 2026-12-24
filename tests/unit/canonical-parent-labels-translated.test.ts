@@ -74,7 +74,9 @@ describe('canonical-parent labels are translated', () => {
     it('a Bulgarian back link carries no Latin word (an untranslated label)', () => {
         // Acronyms and product names that ARE the Bulgarian text are allowed.
         // CRM is the module's name in Bulgarian too (Inflect Business P03.2b).
-        const ALLOWED = new Set(['NIS2', 'A2A', 'CRM']);
+        // Islestone: the PM module's product name, kept in every language.
+        // AI is what the product writes in Bulgarian text ("AI функции").
+        const ALLOWED = new Set(['NIS2', 'A2A', 'CRM', 'Islestone', 'AI']);
         const latin = entries
             .map(([, parent]) => String(resolveCommon(CATALOGS.bg, parent.labelKey)))
             .filter((label) =>

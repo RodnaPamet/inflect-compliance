@@ -34,6 +34,15 @@ export interface ClientRequestRow {
     firmFields?: RequestFirmField[];
 }
 
+/** One read of the list. */
+export interface ClientRequestPage {
+    requests: ClientRequestRow[];
+    /** More requests match than one read holds. */
+    truncated: boolean;
+    /** Only when `truncated`: every audit this person sees a request of, for the audit filter. */
+    audits?: Array<{ id: string; title: string }>;
+}
+
 export interface ClientRequestDetail extends ClientRequestRow {
     /** The primary owner first and marked (Infleqt Audit 4Ui). */
     requesters: Array<{ id: string; name: string | null; primary: boolean }>;

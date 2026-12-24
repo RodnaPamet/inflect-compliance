@@ -9,7 +9,8 @@
  * Only OPEN and RETURNED requests are reminded: those are what the list calls
  * overdue. A draft tells nobody, a submitted request waits on the requesters,
  * and an accepted or cancelled one is finished. A soft-deleted audit's
- * requests are skipped.
+ * requests are skipped, and so are a completed or cancelled audit's: it is
+ * read-only, so nobody can answer them (4UH; owner decision, in both products).
  *
  * Both sides are reminded (owner decisions, #6040): every requester and every
  * person asked who is still an ACTIVE member of the tenant. The dedupe key
@@ -23,6 +24,7 @@
  * run-day, so a re-run the same day sends nothing twice.
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { logger } from '@/lib/observability/logger';
 import { MS_PER_DAY, classifyDueWindow, dayKeyInTz, startOfUtcDay, type TaskDueWindow } from '../notifications/task-due';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -37,6 +39,7 @@ import {
     buildEvidenceRequestDueDedupeKey,
     createEvidenceRequestNotifications,
     evidenceRequestRecipients,
+    mayHearOfEvidenceRequest,
 } from '../notifications/evidence-request';
 
 export interface EvidenceRequestDueNotificationOptions {
@@ -85,7 +88,7 @@ export async function processEvidenceRequestDueNotifications(
     const utcMidnight = startOfUtcDay(now);
     const where: Prisma.AuditEvidenceRequestWhereInput = {
         status: { in: ['OPEN', 'RETURNED'] },
-        audit: { deletedAt: null },
+        audit: { deletedAt: null, status: { in: [...LIVE_AUDIT_STATUSES] } },
         // A removed workspace keeps its memberships ACTIVE (#3178): its people
         // are not reminded, and not emailed.
         tenant: { deletedAt: null },
@@ -124,17 +127,23 @@ export async function processEvidenceRequestDueNotifications(
         .map((r) => ({ r, window: r.dueDate ? classifyDueWindow(r.dueDate, now, tz) : null }))
         .filter((d): d is { r: (typeof requests)[number]; window: TaskDueWindow } => d.window !== null);
 
-    // Who is still a member, read once for every tenant the reminders touch.
+    // Who is still a member, read once for every tenant the reminders touch. An
+    // External auditor is asked nothing and opens no request, so is never one.
     const people = [...new Set(due.flatMap(({ r }) => [...r.requesters, ...r.requestees].map((p) => p.userId)))];
     const tenants = [...new Set(due.map(({ r }) => r.tenantId))];
     const memberships = people.length === 0
         ? []
         : await db.tenantMembership.findMany({
-              where: { tenantId: { in: tenants }, userId: { in: people }, status: 'ACTIVE' },
+              where: {
+                  tenantId: { in: tenants },
+                  userId: { in: people },
+                  status: 'ACTIVE',
+                  role: { not: 'EXTERNAL_AUDITOR' },
+              },
               select: { tenantId: true, userId: true, role: true, user: { select: { email: true, name: true } } },
               take: tenants.length * people.length,
           });
-    const active = new Set(memberships.map((m) => `${m.tenantId}:${m.userId}`));
+    const roleOf = new Map(memberships.map((m) => [`${m.tenantId}:${m.userId}`, m.role]));
     // The Clients among them, who are also emailed (3e part 2).
     const clients = new Map(
         memberships
@@ -158,12 +167,13 @@ export async function processEvidenceRequestDueNotifications(
 
     for (const { r, window } of due) {
         const kind = EVIDENCE_REQUEST_DUE_KIND[window];
+        const asked = new Set(r.requestees.map((p) => p.userId));
         const recipients = evidenceRequestRecipients(
             kind,
             r.requesters.map((p) => p.userId),
-            r.requestees.map((p) => p.userId),
+            [...asked],
             null,
-        ).filter((userId) => active.has(`${r.tenantId}:${userId}`));
+        ).filter((userId) => mayHearOfEvidenceRequest(roleOf.get(`${r.tenantId}:${userId}`), asked.has(userId)));
         const heard = applyRequestBells(recipients, choicesOf(bells, r.id), { subscribersHear: false, actorUserId: null });
         if (heard.length === 0) continue;
         // guardrail-allow: n+1 — one insert per request due on a window; the scan is capped

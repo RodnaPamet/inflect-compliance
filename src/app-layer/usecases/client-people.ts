@@ -21,7 +21,7 @@
  *
  * @module usecases/client-people
  */
-import type { MembershipStatus, TenantInvite } from '@prisma/client';
+import type { MembershipStatus } from '@prisma/client';
 import type { RequestContext } from '../types';
 import { assertCanManageMembers } from '../policies/admin.policies';
 import { logEvent } from '../events/audit';
@@ -30,7 +30,7 @@ import { forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import type { ClientLevel } from '@/lib/client/scope-rules';
-import { writeClientInviteInTx } from './tenant-invites';
+import { writeClientInviteInTx, type CreateInviteResult } from './tenant-invites';
 
 /** At most this many Clients, and this many invitations, are listed. */
 const LIST_TAKE = 200;
@@ -121,22 +121,16 @@ export async function listClientPeople(ctx: RequestContext): Promise<ClientPeopl
     });
 }
 
-export interface InviteClientResult {
-    invite: TenantInvite;
-    url: string;
-}
-
 /** Invite a person at the audited company, with their level. */
 export async function inviteClientPerson(
     ctx: RequestContext,
     input: { email: string; level: ClientLevel },
-): Promise<InviteClientResult> {
+): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
     await assertAuditEdition(ctx);
-    const invite = await runInTenantContext(ctx, (db) =>
+    return runInTenantContext(ctx, (db) =>
         writeClientInviteInTx(db, ctx, input.email, input.level, new Date()),
     );
-    return { invite, url: `/invite/${invite.token}` };
 }
 
 /** Change a Client's level in place (owner decision 49). */

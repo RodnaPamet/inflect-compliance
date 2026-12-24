@@ -7,7 +7,7 @@ import { CrmCampaignAudienceQuery } from '@/app-layer/schemas/crm/marketing.sche
 
 /**
  * Who the campaign would reach now (P09.1): its list narrowed by its segment,
- * decided from the latest consent and suppression facts. Counts by reason,
+ * decided from the consent and suppression facts as they stand. Counts by reason,
  * and the eligible people a page at a time; an excluded person is only
  * counted and a private person never named.
  */

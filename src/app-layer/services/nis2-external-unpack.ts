@@ -6,7 +6,7 @@
  *   archive row PENDING ──► the uploader, read again (ACTIVE, admin tier)
  *   ──► the assessment still collecting ──► the stored bytes ──► central
  *   directory: entry count, declared total ──► per entry: path, ratio,
- *   nested archive, type ──► bounded inflation ──► the upload's own intake
+ *   nested archive, type, size ──► bounded inflation ──► the upload's own intake
  *   (type, size, virus scan, known-infected hash, dedup, the 500-file cap)
  *   ──► UNPACKED / FAILED, every entry named with its outcome
  *
@@ -34,9 +34,9 @@ import type { Readable } from 'node:stream';
 import JSZip from 'jszip';
 import { buildSystemContext, resolveInitiatorContext } from '@/app-layer/context-system';
 import {
-    ArchiveSizeClaimError,
-    inflateEntryBounded,
+    entryInflateLimit,
     isLikelyZipBombEntry,
+    isOversizeEntry,
     isUnsafeZipEntryPath,
     MAX_ENTRIES,
     MAX_UNCOMPRESSED_BYTES,
@@ -51,6 +51,7 @@ import {
 import { assertCanRunNis2ExternalAssessment } from '@/app-layer/policies/nis2-external-assessment.policies';
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { ArchiveSizeClaimError, inflateEntryBounded, type InflatedEntry } from '@/lib/archive/inflate-entry';
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
@@ -251,11 +252,14 @@ async function unpack(
             refuse(name, 'FILE_TYPE_NOT_ALLOWED');
             continue;
         }
+        if (isOversizeEntry(entry)) {
+            refuse(name, 'FILE_TOO_LARGE');
+            continue;
+        }
 
-        let buf: Buffer;
+        let content: InflatedEntry;
         try {
-            const limit = Math.min(entry.uncompressedSize + 64, MAX_UNCOMPRESSED_BYTES - inflated);
-            buf = await inflateEntryBounded(entry.obj, limit, entry.path);
+            content = await inflateEntryBounded(entry.obj, entryInflateLimit(entry, inflated), entry.path);
         } catch (err) {
             if (err instanceof ArchiveSizeClaimError) {
                 // Every check above read the archive's own claims, and one was
@@ -267,10 +271,9 @@ async function unpack(
             refuse(name, 'ENTRY_UNREADABLE');
             continue;
         }
-        inflated += buf.length;
+        inflated += content.size;
 
-        const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-        const file = new File([ab], basename, { type: mimeType });
+        const file = new File(content.chunks, basename, { type: mimeType });
         const taken = await takeNis2ExternalAssessmentFile(uploader, archive.assessmentId, file, name, {
             archiveId: input.archiveId,
         });

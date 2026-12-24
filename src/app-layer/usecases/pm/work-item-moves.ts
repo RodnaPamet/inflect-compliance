@@ -28,21 +28,27 @@ import type { WorkflowStateCategory } from '@prisma/client';
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
-import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCreateWorkItem, assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { assertProjectWritable, keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 export interface Position {
@@ -115,6 +121,8 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 if (!to) throw notFound('Workflow state not found');
                 const err = checkWorkflowStateTransition(from!, to);
                 if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+                // The type may require its review to finish before Done (A13b).
+                await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
                 const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
                     stateId: to.id,
                     stateCategory: to.category,
@@ -122,6 +130,7 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 });
                 if (count === 0) await throwWriteConflict(db, ctx, v, id);
                 await applyStateAudit(db, ctx, item, from!, to);
+                if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
             }
             if (placing && input.position) {
                 await WorkItemRepository.setSortKey(db, ctx, v, item.projectId, id, await sortKeyForPosition(db, ctx, item.projectId, input.position, id));
@@ -164,6 +173,7 @@ export async function reparentWorkItem(ctx: RequestContext, id: string, input: {
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['parentId'] },
                 metadata: { fromParentId: item.parentId, toParentId: input.parentId },
             });
+            ringWatchers(db, ctx, id, 'updated', watchPhrase(input.parentId ? 'nested' : 'unnested'));
         }),
     );
     return getWorkItem(ctx, id);
@@ -209,6 +219,9 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 }
             }
 
+            // A5a: a value's keys carry the item's project (`ON UPDATE NO ACTION`), so
+            // the moved items' custom-field values go first: fields are a project's own.
+            const clearedCustomFieldValues = await CustomFieldRepository.deleteValuesOfItems(db, ctx, rows.map((r) => r.id));
             const first = await ProjectRepository.claimNumbers(db, ctx, dest.id, rows.length);
             const rootKey = await sortKeyForPosition(db, ctx, dest.id, input.position);
             const stateRemapped: Array<{ id: string; fromStateId: string; toStateId: string }> = [];
@@ -224,6 +237,10 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                     number: n,
                     stateId: target.id,
                     stateCategory: target.category,
+                    // A6a: a cycle is its team's; a move to another team leaves it (the composite key would refuse it).
+                    ...(crossTeam ? { cycleId: null } : {}),
+                    // A7a: a milestone is its project's, and the item leaves the project.
+                    milestoneId: null,
                     ...(row.id === id ? { sortKey: rootKey } : {}),
                 });
                 if (count === 0) throw new ConflictError('The work item was moved by someone else.', { reason: 'CONCURRENT_MOVE' });
@@ -241,8 +258,10 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 entityId: id,
                 details: `Moved ${fromKey} to ${toKey}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['projectId'] },
-                metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped },
+                metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
+            ringWatchers(db, ctx, id, 'updated', watchPhrase('moved', { from: fromKey, to: toKey }));
+            syncCalendars(db, ctx, { workItemIds: rows.map((r) => r.id) });
             return { fromKey, toKey, movedCount: rows.length };
         }),
     );
