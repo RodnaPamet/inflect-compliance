@@ -989,6 +989,9 @@ model RegisteredAgent {
   /// A declaration to review, never a grant Inflect enforces at payment time:
   /// the issuer enforces the token's limits.
   spendingAuthorities           AgentSpendingAuthority[]
+  /// Where the agent publishes its signing keys, and what the last read of it
+  /// found (Agent Pay 2.4). At most one; none means "not recorded".
+  signingDirectory              AgentSigningDirectory?
   /// The agent's own behavioural history, and the latch it can throw. The
   /// breaker is optional for the same reason the card is: an agent registered
   /// before it existed has none, and an absent breaker refuses nothing.
@@ -5136,6 +5139,69 @@ model AgentSpendingAuthority {
   /// One envelope per agent per rail.
   @@unique([tenantId, agentId, rail])
   @@index([tenantId, status])
+  @@schema("public")
+}
+
+/// WHERE ONE AGENT PUBLISHES ITS SIGNING KEYS, and what the last read found
+/// (docs/ai-architecture/mastercard-agent-pay.md 2.4, "Know Your Agent").
+///
+/// An agent that buys signs its requests, and a merchant checks the signature
+/// against the keys the agent's operator publishes in a Web Bot Auth key
+/// directory. A person records that directory here; Inflect reads it when it is
+/// recorded, when somebody asks, and once a day, and keeps what it found. It is
+/// a check of an identity, never an authority: no grant, limit or scope is read
+/// from this row.
+///
+/// One row per agent, and no row means "not recorded". Clearing the directory
+/// deletes the row: the audit trail keeps who recorded and cleared it.
+///
+/// One writer: `src/app-layer/usecases/agent-signing-directory.ts`
+/// (`tests/guards/agent-harness-single-write-seam.test.ts`).
+model AgentSigningDirectory {
+  id       String @id @default(cuid())
+  tenantId String
+  agentId  String
+
+  /// `https://<host>/.well-known/http-message-signatures-directory`, as
+  /// `directoryUrlFrom` builds it: no port, credentials, query or fragment
+  /// (CHECK).
+  directoryUrl String
+  setByUserId  String
+  setAt        DateTime
+
+  /// When the last recorded read STARTED. A read that started earlier never
+  /// overwrites one that started later.
+  lastCheckedAt  DateTime?
+  /// What that read found: VALID, or the named reason it was not
+  /// (`SIGNING_DIRECTORY_OUTCOMES`; CHECK). NULL is "not read yet".
+  lastOutcome    String?
+  /// The status the directory answered with, for HTTP_ERROR only.
+  lastHttpStatus Int?
+
+  /// The last VALID read and the key ids (RFC 7638 thumbprints) it held. A
+  /// failing read leaves both as they were.
+  lastValidAt DateTime?
+  keyIds      String[]
+
+  /// DAILY checks failed in a row, the last one included. A read a person asked
+  /// for never adds to it, so clicking twice is not two days of failure.
+  failedDailyChecks Int       @default(0)
+  /// The UTC day of the last daily check, so a job delivered twice on one day
+  /// counts once.
+  lastDailyCheckOn  DateTime? @db.Date
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Composite FK, so a directory can never describe another tenant's agent.
+  agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One directory per agent. The second spelling is the relation's exact field
+  /// list, which Prisma needs to type it 1:1.
+  @@unique([tenantId, agentId])
+  @@unique([agentId, tenantId])
   @@schema("public")
 }
 

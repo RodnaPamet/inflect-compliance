@@ -734,7 +734,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // and its "Continue" are not drawn; beside the code form it is secondary. The
 // census counts both branches, and one primary is ever on screen. The MFA
 // page's passkey buttons are secondary and ghost.
-const MAX_PRIMARY_COUNT = 238;
+// 2026-12-22 — Agent Pay 2.4, the agent's signing key directory: 238 -> 237.
+// One primary is added: "Save directory" in the record/change dialog, its one
+// commit (the dialog's last action, as modal-action-order requires). The
+// section's "Record directory", "Change" and "Check now" are secondary, "Remove"
+// is destructive behind the undo toast, and the dialog's cancel is ghost. Two
+// are paid back: the bow-tie panel's Diagram / List switch was a pair of buttons
+// whose selected side was primary, and is now the shared <ToggleGroup>.
+const MAX_PRIMARY_COUNT = 237;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

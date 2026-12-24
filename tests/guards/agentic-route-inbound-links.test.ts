@@ -340,6 +340,8 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Agent Pay 2.4 — the agent's signing key directory, on the same card.
+    't/[tenantSlug]/admin/agents/[agentId]/signing-directory/route.ts',
     // #4629 — "Use for Ask" on the agent's page designates or clears the agent
     // that answers questions on Ask, under the register key.
     't/[tenantSlug]/admin/agents/[agentId]/interactive/route.ts',

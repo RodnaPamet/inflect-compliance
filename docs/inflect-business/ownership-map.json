@@ -344,6 +344,7 @@
     "agent-recert-packs-prepare": {"owner": "GRC"},
     "agent-run-execute": {"owner": "PLATFORM", "note": "See page:agent-runs."},
     "agent-run-reaper": {"owner": "PLATFORM", "note": "See page:agent-runs."},
+    "agent-signing-directory-check": {"owner": "GRC"},
     "agentic-evidence-emission": {"owner": "GRC"},
     "audit-narrative-dispatch": {"owner": "GRC"},
     "audit-outbox-flush": {"owner": "PLATFORM"},

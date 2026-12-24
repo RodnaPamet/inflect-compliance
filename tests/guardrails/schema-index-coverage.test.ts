@@ -1351,6 +1351,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // Spending authority (Agent Pay Phase 1) — at most one row per agent per rail.
     AgentSpendingAuthority:
         'every read is one agent\'s rows by (tenantId, agentId[, status]) ordered by rail — the leading columns of @@unique([tenantId, agentId, rail]); bounded take ≤ the three rails.',
+    // Where an agent publishes its signing keys (Agent Pay 2.4) — at most one row per agent.
+    AgentSigningDirectory:
+        'the one list read is the daily check\'s: a tenant\'s rows by tenantId, keyset-paged on id in bounded pages — tenantId leads @@unique([tenantId, agentId]); every other read is one agent\'s row by (tenantId, agentId).',
     DiscoveredAgent:
         'the scan ingest reads discovered agents by (tenantId, discoveredId IN …) — exactly the @@unique([tenantId, discoveredId]), bounded by the report\'s agent count; the harness matrix\'s shadow list filters by tenantId and registeredAgentId IS NULL (or a deleted register row) and orders by lastSeenAt desc — covered by @@index([tenantId, registeredAgentId]) + @@index([tenantId, lastSeenAt]); the runs page\'s discovered-agent picker (#4472) filters by tenantId alone and orders by lastSeenAt desc, id — the same @@index([tenantId, lastSeenAt]); bounded take ≤201.',
     // Third-party application scans — read by (tenantId, applicationId IN …) and (tenantId, scanId IN …).

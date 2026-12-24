@@ -16,6 +16,7 @@ import { bindObservable } from './observable-registry';
 
 import type { ServicePrincipalDisableStatus } from '@/lib/agentic/service-principal-disable';
 import type { EstateStaleReason } from '@/lib/agentic/harness-estate-staleness';
+import type { SigningDirectoryOutcome } from '@/lib/agentic/signing-directory';
 import type { KnowledgeIndexOutcome } from '@/lib/knowledge/index-outcome';
 
 const METER_NAME = 'inflect-compliance-integrations';
@@ -1801,6 +1802,52 @@ export function recordHarnessEstateStaleness(attrs: {
             });
         }
         _estateStale.add(count, { reason: reason.toLowerCase() });
+    }
+}
+
+let _signingDirectoryPass: Counter | null = null;
+let _signingDirectoryRead: Counter | null = null;
+
+/**
+ * One daily check of a workspace's recorded signing key directories (Agent Pay
+ * 2.4), and what the reads found.
+ *
+ *   agentic.signing_directory.pass{outcome}   every terminal path: `checked`,
+ *                                             `nothing_due`, `error`, and
+ *                                             `swept_nobody` for a sweep that
+ *                                             found no directory recorded
+ *   agentic.signing_directory.read{outcome}   directories read and recorded, by
+ *                                             what was found: `valid`, `timeout`,
+ *                                             `http_error`, ... Their sum is the
+ *                                             DENOMINATOR of any failure rate.
+ *
+ * ALERT ON: any `pass{outcome="error"}`, the ABSENCE of any pass outcome for two
+ * days, and every read of one day failing as `unreachable` or `timeout`, which
+ * is this deployment's own egress rather than every operator's outage.
+ *
+ * No tenant label, no agent and no address: which directory failed is the
+ * finding's to say.
+ */
+export function recordSigningDirectoryCheck(attrs: {
+    outcome: 'checked' | 'nothing_due' | 'error' | 'swept_nobody';
+    byOutcome: Partial<Record<SigningDirectoryOutcome, number>>;
+}): void {
+    if (!_signingDirectoryPass) {
+        _signingDirectoryPass = getMeter().createCounter('agentic.signing_directory.pass', {
+            description: 'Daily signing key directory checks, by terminal outcome',
+            unit: '1',
+        });
+    }
+    _signingDirectoryPass.add(1, { outcome: attrs.outcome });
+    for (const [outcome, count] of Object.entries(attrs.byOutcome)) {
+        if (!count || count <= 0) continue;
+        if (!_signingDirectoryRead) {
+            _signingDirectoryRead = getMeter().createCounter('agentic.signing_directory.read', {
+                description: 'Signing key directories read by a daily check, by what was found',
+                unit: '1',
+            });
+        }
+        _signingDirectoryRead.add(count, { outcome: outcome.toLowerCase() });
     }
 }
 

@@ -113,6 +113,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'agent-proposal-expiry',
     'agent-proposal-sample-audit',
     'agent-run-reaper',
+    'agent-signing-directory-check',
     'agentic-evidence-emission',
     'audit-narrative-dispatch',
     'audit-outbox-flush',

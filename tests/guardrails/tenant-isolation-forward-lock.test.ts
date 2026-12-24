@@ -188,6 +188,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PeerAgentInboundCredential: "tests/integration/a2a-peer-messaging.test.ts",
     PeerInvitation: "tests/integration/peer-invitations.test.ts",
     AgentSpendingAuthority: "tests/integration/agent-spending-authority.test.ts",
+    AgentSigningDirectory: "tests/integration/agent-signing-directory.test.ts",
     WorkflowRunDeferral: "tests/integration/workflow-run-deferral.test.ts",
     // #5854 item 3: through the real store with RLS live, B reads none of A's
     // checkpoint and cannot write one for A's run; each tenant's continued

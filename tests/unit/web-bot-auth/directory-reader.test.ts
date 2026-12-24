@@ -150,8 +150,6 @@ describe('one read', () => {
     });
 
     it.each([
-        ['http_error', () => answer('nope', { status: 404, headers: {} })],
-        ['http_error', () => answer(null, { status: 204 })],
         ['wrong_media_type', () => answer(jwks(KEY_A), { headers: { 'content-type': 'application/json' } })],
         ['malformed', () => answer('<html>')],
         ['malformed', () => answer('null')],
@@ -162,6 +160,11 @@ describe('one read', () => {
         ['unreachable', () => Promise.reject(new TypeError('fetch failed'))],
     ])('fails as %s, and says no more', async (reason, res) => {
         expect(await read(res)).toEqual({ ok: false, reason });
+    });
+
+    it.each([404, 503, 204])('fails as http_error on a %i, with the status and nothing else', async (status) => {
+        const body = status === 204 ? null : 'nope';
+        expect(await read(() => answer(body, { status, headers: {} }))).toEqual({ ok: false, reason: 'http_error', status });
     });
 
     it('stops reading an undeclared body at the cap', async () => {

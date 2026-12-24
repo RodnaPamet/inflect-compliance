@@ -117,7 +117,7 @@ flowchart LR
     NC["NemoClaw<br/>reference only; its two policy<br/>tightenings are in"]:::partial
     PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam;<br/>parked 2026-12-21"]:::partial
     WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>trust center counts verified agents;<br/>not yet registered"]:::partial
-    MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered"]:::partial
+    MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered, evidenced;<br/>Mastercard's API not open to us"]:::partial
   end
 
   classDef done fill:#d1fae5,stroke:#047857,color:#064e3b
@@ -269,13 +269,17 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   pack may propose withdrawing it, which a person accepts or rejects. Since
   2026-12-21 each agent's limits, reviews, findings and kills are filed monthly
   as evidence, and governance-pack report 7 lists the agents with spending
-  authority by rail, with the basis for any zero (Phase 3).
+  authority by rail, with the basis for any zero (Phase 3). The register also
+  records where an agent publishes its signing keys and checks that directory
+  every day; one that cannot be used, on an agent with a live envelope, is a
+  finding (Phase 2.4, 2026-12-22).
   [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) is the
   second addition to the blueprint (owner, 2026-10-30).
 - Missing: a deployed second guard slice (NeMo server), a PII detector, the
-  signing directory's registration, Agent Pay's scan-to-signature link
-  (Phase 2.4). NemoClaw is reference-only by decision (D-L1-4); its Phase 1 is
-  two collector-policy tightenings.
+  signing directory's registration. NemoClaw is reference-only by decision
+  (D-L1-4); both collector-policy tightenings its Phase 1 took are in the
+  policy and in the containment proof, and one real collection per cloud is
+  left (1.4, #6467).
 
 ### Layer 2 — Orchestration & workflow
 
@@ -1040,7 +1044,7 @@ completion.
 | Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phases 0 and 1 done (2026-12-22): the `agent-fingerprint` CPU detector, measured on synthetic agents ([note](./implementation-notes/2026-12-22-agent-fingerprint-decision.md)), off by default under three keys, with its surface and a person's "accept as new normal". CPU detector shipped; Morpheus dormant until one tenant's pass passes 60 seconds or a signal daily counts cannot carry is wanted | 1 | — | — |
 | NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — both collector-policy tightenings built, and in the containment proof (1.1–1.3, 2026-12-22); one real collection per cloud (1.4) waits on the cloud-posture connections (#6467) | 0 | 1.4 | 1.4: the owner's cloud connections (#6467) |
 | Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 done: the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory, whose proof covers `content-digest` since 2026-12-21 and is accepted by Cloudflare's validator 0.9.0, which judges it, and production's, every week since 2026-12-22 (`web-bot-auth-directory.yml`). Phase 2 partly (2.1–2.3): the vendor monitor signs through `botFetch`, honours robots.txt and its crawl-delay, and names itself on `/bots/vendor-monitor`. 2.4 waits only for the operator's registration, and 2.5 (the 14-day measurement) follows it. Phase 3 done (3.1–3.5, 2026-12-21): the public trust center verifies signed agents after answering, labels only, and counts them by operator | — | 3 | — |
-| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 unblocked 2026-12-21 by Web Bot Auth 3.1–3.2. Phase 3 done (3.3 2026-11-20; 3.1 and 3.2 2026-12-21): a monthly per-agent artefact, `AGENT_SPENDING_AUTHORITY_PER_AGENT`, on the eight requirements 0.4 chose, and governance-pack report 7; "no agent pays undeclared" is NOT_ASSESSED unless a scan under contract `/4` or later read the code in full | — | 3 (4 waits on access) | — |
+| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 built 2026-12-22 on Web Bot Auth 3.1–3.2's reader: the register records an agent's signing key directory and checks it daily, and `AGENT_SIGNING_DIRECTORY_INVALID` is raised on an agent with a live envelope. Phase 2 done. Phase 3 done (3.3 2026-11-20; 3.1 and 3.2 2026-12-21): a monthly per-agent artefact, `AGENT_SPENDING_AUTHORITY_PER_AGENT`, on the eight requirements 0.4 chose, and governance-pack report 7; "no agent pays undeclared" is NOT_ASSESSED unless a scan under contract `/4` or later read the code in full | — | 3 (4 waits on access) | — |
 | Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's version history built 2026-12-22 as the editor's own small list (the process map's sidebar is not reused, because it restores), with each connection saying why it is dashed (4.2) and an end-to-end proof of draw, save, submit and a second person's approval (4.3); Phases 3 and 4 complete. Phase 5 complete: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
 | Flue | 2 | artifact v4 + residuals here | — | **shipped** (Phases 1–3); F5 closed and F12 fixed 2026-11-11 | 3 | 3 (met) | — |
 | Role axis; Nemotron as the worker | 3 | [`nemotron-reasoning.md`](./ai-architecture/nemotron-reasoning.md) | 1 (role axis) / 2 (models chosen by records) / optional (Nemotron, Phases 0 and 2) | Phase 1 done: the role axis, worker by API key (`AGENT_FLUE_WORKER_MODEL`, unset by default, so the worker runs the supervisor's model). Phase 3 and the optional Phases 0 and 2 unchanged | 1 | 1 and 3, worker by API key | — |
@@ -1096,16 +1100,16 @@ timeline
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
            : Agent-flow canvas 1-4, view every agent, author, preview, done
-           : Agent Pay 0-1, spending authority on the register, 1 partly built
+           : Agent Pay 0-1, spending authority on the register, 1 done, 0.1 open
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
            : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built, parked
            : Garak 2-3, blocking since 2026-12-21, inbound A2A shown 2026-12-22
-           : Morpheus 0-1, CPU detector, 1 partly built
-           : NemoClaw 1, two policy tightenings, 0 done
+           : Morpheus 0-1, CPU detector, done, off by default
+           : NemoClaw 0-1, two policy tightenings built, 1.4 waits on connections
            : Agent-flow canvas 5, run and replay, done
            : Web Bot Auth 3, verify at the trust center, done
-           : Agent Pay 2-3, discover and evidence, 2 partly built (2.4 open), 3 done
+           : Agent Pay 2-3, discover and evidence, done
   section Conditional
     Wave 4 : Agent Pay 4, only with Mastercard API access, not a completeness condition
   section Optional · after completion
@@ -1144,7 +1148,7 @@ flowchart LR
   WB2["W1 · Web Bot Auth 0-2<br/>sign the crawler"]:::partial
   WB3["W3 · Web Bot Auth 3<br/>verify at the door"]:::done
   AP1["W2 · Agent Pay 0-1<br/>on the register"]:::partial
-  AP3["W3 · Agent Pay 2-3<br/>discover, evidence"]:::partial
+  AP3["W3 · Agent Pay 2-3<br/>discover, evidence"]:::done
   AP4["W4 · Agent Pay 4<br/>if Mastercard API access<br/>not a completeness condition"]:::todo
   DONE(["Complete<br/>every roadmap at its Complete at"]):::gate
   L5["Optional · Layer 5<br/>taken up, or not"]:::optional

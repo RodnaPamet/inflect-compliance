@@ -119,6 +119,7 @@ import {
     recordAgentServicePrincipalDisable,
     recordAgentCredentialHygiene,
     recordHarnessEstateStaleness,
+    recordSigningDirectoryCheck,
     recordAgentFingerprintPass,
     recordAgentFingerprintBaselineAccepted,
     recordWorkpaperReviewSweep,
@@ -696,6 +697,24 @@ describe('scheduled agent passes', () => {
         expect(addsTo('agentic.harness_estate.stale')).toEqual([
             { value: 2, attrs: { reason: 'scanner_not_live' } },
             { value: 1, attrs: { reason: 'no_complete_scan' } },
+        ]);
+    });
+
+    it('counts every signing-directory pass, and each read by what it found, skipping empty ones', () => {
+        recordSigningDirectoryCheck({ outcome: 'checked', byOutcome: { VALID: 4, TIMEOUT: 1, MALFORMED: 0 } });
+        recordSigningDirectoryCheck({ outcome: 'error', byOutcome: { VALID: 2 } });
+        recordSigningDirectoryCheck({ outcome: 'swept_nobody', byOutcome: {} });
+
+        expect(addsTo('agentic.signing_directory.pass').map((e) => e.attrs)).toEqual([
+            { outcome: 'checked' },
+            { outcome: 'error' },
+            { outcome: 'swept_nobody' },
+        ]);
+        // A run that failed part way still read what it read: the reads are the denominator.
+        expect(addsTo('agentic.signing_directory.read')).toEqual([
+            { value: 4, attrs: { outcome: 'valid' } },
+            { value: 1, attrs: { outcome: 'timeout' } },
+            { value: 2, attrs: { outcome: 'valid' } },
         ]);
     });
 
