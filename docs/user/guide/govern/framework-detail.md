@@ -41,7 +41,7 @@ See how far your workspace is towards meeting a framework: which of its requirem
 **Evidence gaps in the next 30 days.** On the Coverage tab, for Owners and Admins, once the workspace turns on **{{ui:admin.security.evidenceGapPanel.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page. It is off by default. It looks 30 days ahead and shows two lists:
 
 - The controls that hold current, approved evidence today and will hold none in 30 days, because the evidence expires or passes its retention date and is archived. For each you see the evidence and its date, and the requirements of this framework the control reaches, by a direct link or through a mapping from another framework.
-- Under **Needs re-review**, the controls that will still hold current evidence only if it is reviewed again, or a new scan refreshes it, before its review date. Evidence that a scan keeps up to date always has a review date within the month, so its controls stay on this list while everything is working. Look there for scans that have stopped.
+- Under **Needs re-review**, the controls whose remaining evidence passes its review date within the 30 days. From then on it no longer counts as current, unless a new scan refreshes it first. Evidence that a scan keeps up to date always has a review date within the month, so its controls stay on this list while everything is working. Look there for scans that have stopped.
 
 A control marked not applicable to this framework is left out of both. The panel is a warning, not coverage: nothing it says changes the figures on this page.
 
@@ -67,7 +67,9 @@ As on the traceability panel, mappings are followed at most three steps, and the
 
 ### Act on an evidence gap
 
-Open the control from the panel and add new evidence before the date shown, or, on the **Needs re-review** list, have the evidence reviewed again or check that its scan still runs. The control leaves the list once it holds evidence that lasts past the 30 days.
+Open the control from the panel, add new evidence and have it approved before the date shown. For a control on the **Needs re-review** list whose evidence comes from a scan, check that the scan still runs. The control leaves the list once it holds approved evidence that lasts past the 30 days.
+
+Approving the same evidence again does not take a control off the **Needs re-review** list. Approved evidence cannot be sent for review before its review date, and approving it after that date leaves the date as it was, so it needs review again the next day.
 
 ### Install a pack
 

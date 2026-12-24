@@ -3,7 +3,7 @@
  *
  * For one tenant and a horizon of N days it answers: which controls hold at
  * least one coverage-qualifying evidence item NOW and none at NOW + N, which
- * keep one then only if somebody reviews it again, and which requirements do
+ * rest then only on items past their review date, and which requirements do
  * those controls reach? It is the F1′ experiment of
  * `docs/reasoning/ROADMAP.md`; the review that shaped it is
  * `docs/reasoning/REVIEW.md` (section "Inflect").
@@ -37,10 +37,13 @@
  *     AND NOT (retentionUntil != null AND retentionUntil < B)   — retention
  *
  * A control is REVIEW DUE when it is no loss, but every item that would carry
- * it to B falls due for review before then. It keeps its evidence if somebody
- * reviews it or a scan runs again. Evidence a scan refreshes always says "last
- * run plus 30 days", so counting these as losses would report every control a
- * healthy scan supports.
+ * it to B falls due for review before then. It keeps current evidence if a scan
+ * runs again or somebody adds another item. REVIEWING THE SAME ITEM IS NOT A
+ * REMEDY, and no text may offer it: APPROVED evidence cannot be submitted, and
+ * an approval after the sweep leaves `nextReviewDate` in the past, so the next
+ * day's sweep takes the item out again (`usecases/evidence.ts`). Evidence a scan
+ * refreshes always says "last run plus 30 days", so counting these as losses
+ * would report every control a healthy scan supports.
  *
  * Both comparisons are strict: a date equal to B has not been swept at B.
  * Nothing else is projected: no new evidence, no approvals. The projection
@@ -124,8 +127,8 @@ export interface ExpiringSupport {
     readonly nextReviewDate: string | null;
     /**
      * Why it stops qualifying: retention archives it, its expiry stamp passes,
-     * or it falls due for review. REVIEW_DUE only when neither of the others
-     * holds, because a review does not bring back an item that is archived.
+     * or its review date does. REVIEW_DUE only when neither of the others
+     * holds, because a scan does not bring back an item that is archived.
      */
     readonly cause: 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
 }
@@ -226,7 +229,7 @@ export function qualifiesAtHorizon(item: QualifyingEvidenceRow, now: Date, horiz
     return true;
 }
 
-/** Whether the stale-review sweep will have asked for this item to be reviewed again by `horizon`. */
+/** Whether the stale-review sweep will have moved this item out of coverage by `horizon`. */
 export function fallsDueForReview(item: QualifyingEvidenceRow, horizon: Date): boolean {
     return item.nextReviewDate != null && item.nextReviewDate.getTime() < horizon.getTime();
 }

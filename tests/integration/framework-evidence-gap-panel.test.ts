@@ -15,7 +15,8 @@
  *   - Zero is never complete: a tenant with no current evidence, and a tenant
  *     whose only current evidence is on another framework, are NOT_ASSESSED; a
  *     tenant whose evidence never lapses is NO_GAPS.
- *   - Evidence due for review is its own list, and NO_GAPS needs it empty.
+ *   - Evidence due for review is its own list, and NO_GAPS needs it empty. A
+ *     review of the same evidence takes no control off it; new evidence does.
  *   - A framework held in two rows lists each obligation once, under the
  *     requested row's own code, and drops what only the other row declares.
  *   - A control marked not applicable is left out, per framework, and a
@@ -45,6 +46,8 @@ import { GET } from '@/app/api/t/[tenantSlug]/frameworks/[frameworkKey]/evidence
 import { computeCoverage, getFrameworkEvidenceGaps, type FrameworkEvidenceGaps } from '@/app-layer/usecases/framework';
 import { ISO27001_FAMILY_URN } from '@/app-layer/domain/framework-representation';
 import { logger } from '@/lib/observability/logger';
+import { reviewEvidence } from '@/app-layer/usecases/evidence';
+import { runEvidenceStaleReviewSweep } from '@/app-layer/usecases/evidence-stale-review-sweep';
 import { updateTenantSecurityConfig } from '@/app-layer/usecases/tenant-security-settings';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -62,7 +65,8 @@ const E = `egpanel-e-${SUITE}`; // current evidence only on another framework
 const F = `egpanel-f-${SUITE}`; // evidence due for review
 const G = `egpanel-g-${SUITE}`; // links on both rows of one framework
 const H = `egpanel-h-${SUITE}`; // controls marked not applicable
-const TENANTS = [A, B, C, D, E, F, G, H];
+const I = `egpanel-i-${SUITE}`; // evidence reviewed again, then replaced
+const TENANTS = [A, B, C, D, E, F, G, H, I];
 const FW = `EGPANEL-FW-${SUITE}`;
 const SRC = `EGPANEL-SRC-${SUITE}`;
 const SEED = `EGPANEL-ISO-${SUITE}`; // the installable row: 5.15
@@ -183,7 +187,7 @@ beforeAll(async () => {
     }
     // The switch is ON for C, D and E from the start; A's is set through the
     // writer in its own test, and B's is never set.
-    for (const tenantId of [C, D, E, F, G, H]) {
+    for (const tenantId of [C, D, E, F, G, H, I]) {
         await prisma.tenantSecuritySettings.create({ data: { tenantId, evidenceGapPanelEnabled: true } });
     }
 
@@ -374,6 +378,38 @@ describe('the answer for one framework', () => {
         expect(r.reviewDue.requirements.map((x) => [x.code, x.via, x.controlIds])).toEqual([
             ['R.1', 'DIRECT', [ctrl[`${F}:F1`]]],
         ]);
+    });
+
+    it('reviewing the same evidence takes no control off that list; new evidence does', async () => {
+        // What the panel and the help page say. If approval ever moves the
+        // review date, this fails and their text has to change with it.
+        const reviewDate = new Date(NOW.getTime() + 10 * DAY);
+        const i1 = await control(I, 'I1', [req[`${FW}:R.1`]]);
+        const id = await evidence(I, 'i1 dated through the API', [i1], null, reviewDate);
+        const status = async () => enabled(await getFrameworkEvidenceGaps(ctxAs(I, 'OWNER'), FW, { now: NOW })).status;
+        const item = () =>
+            prisma.evidence.findUniqueOrThrow({ where: { id }, select: { status: true, nextReviewDate: true } });
+        expect(await status()).toBe('REVIEW_DUE');
+
+        // Before the date it cannot be sent for review at all.
+        await expect(reviewEvidence(ctxAs(I, 'EDITOR'), id, { action: 'SUBMITTED' })).rejects.toMatchObject({
+            status: 400,
+        });
+
+        // After it, a full review leaves the date where it was …
+        await runEvidenceStaleReviewSweep({ tenantId: I, now: new Date(reviewDate.getTime() + DAY) });
+        expect((await item()).status).toBe('NEEDS_REVIEW');
+        await reviewEvidence(ctxAs(I, 'EDITOR'), id, { action: 'SUBMITTED' });
+        await reviewEvidence(ctxAs(I, 'ADMIN'), id, { action: 'APPROVED' });
+        expect(await item()).toEqual({ status: 'APPROVED', nextReviewDate: reviewDate });
+        expect(await status()).toBe('REVIEW_DUE');
+        // … so the next day's sweep takes it out again.
+        await runEvidenceStaleReviewSweep({ tenantId: I, now: new Date(reviewDate.getTime() + 2 * DAY) });
+        expect((await item()).status).toBe('NEEDS_REVIEW');
+
+        await prisma.evidence.update({ where: { id }, data: { status: 'APPROVED' } });
+        await evidence(I, 'i1 new', [i1], null);
+        expect(await status()).toBe('NO_GAPS');
     });
 
     it('a framework held in two rows lists each obligation once, under the requested row', async () => {

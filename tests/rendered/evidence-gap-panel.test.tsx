@@ -17,7 +17,9 @@
  *   7. NOTHING IS DRAWN BEFORE THE SERVER ANSWERS: neither a placeholder nor an
  *      error, since the switch may be off. An answer already there stays when a
  *      refresh fails.
- *   8. EVIDENCE DUE FOR REVIEW IS A LIST OF ITS OWN, beside the gaps or alone.
+ *   8. EVIDENCE DUE FOR REVIEW IS A LIST OF ITS OWN, beside the gaps or alone,
+ *      and names only remedies that work: new evidence or a new scan, never a
+ *      review of the same evidence, in both languages.
  */
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -64,6 +66,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 }));
 
 import { EvidenceGapPanel } from '@/components/frameworks/EvidenceGapPanel';
+import bg from '../../messages/bg.json';
 
 const base = {
     enabled: true,
@@ -267,10 +270,25 @@ describe('EvidenceGapPanel', () => {
         expect(within(due).getByText('Needs re-review (1)')).toBeInTheDocument();
         expect(within(due).getByRole('link', { name: 'VM-1 · Vulnerability scans' })).toHaveAttribute('href', '/t/acme/controls/c-3');
         expect(within(due).getByText('Requirements reached: A.8.8, A.8.9')).toBeInTheDocument();
-        expect(within(due).getByText(/^needs re-review by .*2027, or a new scan$/)).toBeInTheDocument();
+        expect(
+            within(due).getByText(/^stops counting after its review date, .*2027, unless a new scan refreshes it$/),
+        ).toBeInTheDocument();
+        // A review of the same evidence moves no date (pinned against the real
+        // usecases in tests/integration/framework-evidence-gap-panel.test.ts).
+        expect(due).toHaveTextContent(/approving the same evidence again does not move that date/);
+        expect(due).toHaveTextContent(/add new evidence and have it approved/);
+        expect(due).not.toHaveTextContent(/reviewed again/);
         expect(within(due).getByText(/archived after its retention date/)).toBeInTheDocument();
         // Not among the losses, and not in their count.
         expect(within(screen.getByTestId('evidence-gap-controls')).queryByText(/Vulnerability scans/)).not.toBeInTheDocument();
+    });
+
+    it('offers no review of the same evidence as a remedy in Bulgarian either', () => {
+        const gap = bg.frameworks.detail.evidenceGap;
+        expect(gap.reviewDescription).toContain('повторното му одобряване не променя тази дата');
+        expect(gap.reviewDescription).toContain('добавете нови доказателства');
+        const offered = [gap.description, gap.noneDescription, gap.causeReview, gap.reviewDescription].join(' ');
+        expect(offered).not.toMatch(/повторен преглед|нов преглед|прегледа(т|ни) отново/);
     });
 
     it('with nothing but reviews due, shows that list and never "no evidence gap"', () => {

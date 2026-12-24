@@ -22,8 +22,9 @@ import { usePermissions } from '@/lib/tenant-context-provider';
  * Read-only and advisory. It lists the controls that hold current evidence
  * today and none thirty days from now — once evidence past its retention date
  * has been archived — and the requirements of this framework they reach; and,
- * apart from them, the controls that keep evidence only if it is reviewed again
- * or refreshed by a scan. It is an evidence gap, never coverage: no figure
+ * apart from them, the controls whose remaining evidence passes its review date
+ * by then. That list names new evidence and a new scan as the remedies, never a
+ * review of the same evidence, which moves no date. It is an evidence gap, never coverage: no figure
  * above it changes, and the description says so.
  *
  * ADMINS ONLY, decided here as the server decides it: the route takes

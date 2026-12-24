@@ -46,8 +46,8 @@
  *                      depends on one due for review by then;
  *   - `GAPS`         — controls lose their last item; with witnesses. Some may
  *                      be due for review too, listed apart;
- *   - `REVIEW_DUE`   — no control loses its last item, but some keep it only if
- *                      it is reviewed again or refreshed by the horizon.
+ *   - `REVIEW_DUE`   — no control loses its last item, but some rest on items
+ *                      whose review date passes by the horizon.
  */
 import { forbidden, notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
@@ -135,7 +135,7 @@ export type FrameworkEvidenceGaps =
           EvidenceGapClassView & {
               readonly status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
               readonly truncated: false;
-              /** Kept only if reviewed again, or refreshed by a scan, by the horizon. */
+              /** Resting on items past their review date by the horizon, unless a scan refreshes them. */
               readonly reviewDue: EvidenceGapClassView;
           });
 

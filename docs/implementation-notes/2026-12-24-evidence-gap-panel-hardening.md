@@ -54,8 +54,9 @@ requested row's answer wins when they disagree) and leaves out each pair marked 
 applicable, and every pair of a control all of whose links here are. Without the last
 rule a control scoped out of a framework came back through another framework's mapping.
 
-**Status.** `REVIEW_DUE` joins the other four: no loss, but at least one control needs a
-review. `GAPS` carries both lists. `NO_GAPS` needs both to be empty.
+**Status.** `REVIEW_DUE` joins the other four: no loss, but at least one control rests on
+evidence whose review date passes by B. `GAPS` carries both lists. `NO_GAPS` needs both
+to be empty.
 
 ## Files
 
@@ -75,7 +76,14 @@ review. `GAPS` carries both lists. `NO_GAPS` needs both to be empty.
   "last run plus 30 days" as the review date, so evidence a healthy scan refreshes daily
   always falls due inside the window. Counted as losses, every such control would be
   reported as a gap for ever. The list says a regular scan clears it by itself.
-- **An item both archived and due for review counts as archived.** A review does not
+- **The "Needs re-review" list never offers a review as the remedy.** Approved evidence
+  cannot be sent for review, and approving it after its date leaves `nextReviewDate` in
+  the past, so the next day's sweep takes it out again, on the single and the bulk path
+  alike. The panel and the help site name what works: new evidence, or a new scan. A test
+  holds the flow the text describes. Whether an approval should move the review date is
+  open, and the owner's to decide, because it changes how evidence is reviewed
+  everywhere.
+- **An item both archived and due for review counts as archived.** A new scan does not
   bring it back.
 - **Controls marked not applicable are left out per framework** (owner decision,
   2026-12-24). Such a control still appears in the tenant-wide projection's control list,

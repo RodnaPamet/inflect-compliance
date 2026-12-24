@@ -6712,7 +6712,7 @@
       },
       "evidenceGapPanel": {
         "title": "Evidence-gap panel",
-        "description": "Show admins, on each framework's Coverage tab, the controls that hold current, approved evidence today and none in 30 days, once evidence past its retention date has been archived, and, listed apart, the controls whose evidence needs re-review by then. It is advisory: it changes no coverage figure. Off by default.",
+        "description": "Show admins, on each framework's Coverage tab, the controls that hold current, approved evidence today and none in 30 days, once evidence past its retention date has been archived, and, listed apart, the controls whose evidence passes its review date by then. It is advisory: it changes no coverage figure. Off by default.",
         "label": "Show the evidence-gap panel to admins",
         "unavailable": "This setting could not be loaded.",
         "saveFailed": "The setting could not be saved. Try again."
@@ -12028,7 +12028,7 @@
         "notAssessedNoEvidence": "This workspace holds no current, approved evidence, so there is nothing whose loss could be projected.",
         "notAssessedNoEvidenceOnFramework": "No applicable control linked to this framework holds current, approved evidence, so there is nothing whose loss could be projected here.",
         "noneTitle": "No evidence gap in the next {days} days",
-        "noneDescription": "Every applicable control on this framework that holds current evidence today still holds some on {date}, without a new review before then.",
+        "noneDescription": "Every applicable control on this framework that holds current evidence today still holds some on {date}, even if no evidence is added and no scan runs before then.",
         "countControls": "Controls losing their last current evidence",
         "countRequirements": "Requirements they reach",
         "requirementsHeading": "Requirements reached",
@@ -12038,9 +12038,9 @@
         "mappedFrom": "Reached from {framework} {code}",
         "causeRetention": "archived after its retention date, {date}",
         "causeExpiry": "expires on {date}",
-        "causeReview": "needs re-review by {date}, or a new scan",
+        "causeReview": "stops counting after its review date, {date}, unless a new scan refreshes it",
         "reviewHeading": "Needs re-review ({count})",
-        "reviewDescription": "These controls still hold current evidence on {date} only if it is reviewed again, or a new scan refreshes it, by the date shown. A scan that runs regularly does this by itself.",
+        "reviewDescription": "Evidence stops counting as current after its review date, and approving the same evidence again does not move that date. For these controls to hold current evidence on {date}, add new evidence and have it approved, or check that the scan behind the current evidence still runs. A scan that runs regularly moves the date by itself.",
         "reviewReaches": "Requirements reached: {codes}",
         "strength": {
           "equal": "equal",
