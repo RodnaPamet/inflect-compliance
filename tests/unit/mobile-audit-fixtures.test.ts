@@ -52,6 +52,11 @@ const SETUP_ROUTES = [
     '/invite/org/[token]',
     '/t/[tenantSlug]/external-audit/[area]',
     '/t/[tenantSlug]/external-audit/[area]/[id]',
+    '/t/[tenantSlug]/pm/forms/[formId]',
+    '/pm-forms/[publicId]',
+    '/t/[tenantSlug]/pm/checklists/records/[recordId]',
+    '/t/[tenantSlug]/admin/pm/webhooks/[webhookId]',
+    '/t/[tenantSlug]/admin/pm/import/[importId]',
 ];
 
 /** The runner writes one workpaper into `rows`, as a real run does. */
@@ -87,7 +92,7 @@ function fakeDb(rows: Record<string, unknown> = {}) {
 }
 
 function ctx(rows: Record<string, unknown> = {}, setup?: SetupOutcome): ResolveContext {
-    return { db: fakeDb(rows), tenantId: 't1', tenantSlug: 'acme-corp', orgId: 'o1', orgSlug: 'acme-org', setup };
+    return { db: fakeDb(rows), tenantId: 't1', tenantSlug: 'acme-corp', orgId: 'o1', orgSlug: 'acme-org', pmTenantId: 'pm1', setup };
 }
 
 /** An API that answers each call from `answers` by the first matching path fragment, and records every call. */
@@ -105,6 +110,7 @@ function fakeApi(answers: Array<[RegExp, unknown]>, calls: string[], bodies: Arr
         get: async <T>(path: string) => (await answer('GET', path)) as T,
         post: async <T>(path: string, data?: unknown) => (await answer('POST', path, data)) as T,
         put: async <T>(path: string, data: unknown) => (await answer('PUT', path, data)) as T,
+        postText: async <T>(path: string, text: string) => (await answer('POST', path, text)) as T,
     };
 }
 
@@ -126,6 +132,9 @@ const EVERYTHING = {
     auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
     // An ACTIVE External auditor membership (and, for the other fixtures, a member).
     tenantMembership: { id: 'm1' },
+    // The seed's PM workspace, and what the setup makes there.
+    project: { id: 'pp1', keyPrefix: 'SITE' }, intakeForm: { id: 'pf1', publicId: 'pub-1' }, intakeRequest: { id: 'pr1' },
+    checklist: { id: 'pc1' }, checklistRecord: { id: 'pcr1' }, webhook: { id: 'ph1' }, workImport: { id: 'pi1' },
 };
 
 describe('fixture setup', () => {
@@ -374,6 +383,87 @@ describe('the Client request fixture', () => {
         expect('url' in home && home.url).toBe('/t/acme-client/client');
         const page = await resolveRoute(route('/t/[tenantSlug]/client/requests/[requestId]'), ctx({ auditEvidenceRequest: { id: 'er-c' } }));
         expect('url' in page && page.url).toBe('/t/acme-client/client/requests/er-c');
+    });
+});
+
+describe('the PM module', () => {
+    const fixtures = FIXTURES.filter((f) => f.what.startsWith('PM '));
+    const SEEDED = { project: { id: 'pp1', keyPrefix: 'SITE' }, checklist: { id: 'pc1' } };
+
+    it("has the workspace's owner make what the seed lacks, signed in once", async () => {
+        const calls: string[] = [];
+        const bodies: Array<[string, unknown]> = [];
+        const signedIn: string[] = [];
+        const owner = fakeApi([[/\/api\/t\/acme-projects\/pm\//, { id: 'new' }]], calls, bodies);
+        const sessions = { anonymous: fakeApi([], []), signIn: async (u: { email: string }) => { signedIn.push(u.email); return owner; } };
+        const nobody = fakeApi([], []);
+        const out = await setUpAuditFixtures(nobody, nobody, ctx(SEEDED), fixtures.filter((f) => f.what !== 'PM intake request'), sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(out.created).toEqual(['PM intake form', 'PM public intake form', 'PM checklist record', 'PM webhook', 'PM import']);
+        expect(signedIn).toEqual(['pm-owner@acme.com']);
+        expect(calls).toEqual([
+            'PUT /api/t/acme-projects/pm/projects/pp1/intake',
+            'POST /api/t/acme-projects/pm/intake/forms',
+            'PUT /api/t/acme-projects/pm/projects/pp1/intake',
+            'POST /api/t/acme-projects/pm/intake/forms',
+            'POST /api/t/acme-projects/pm/checklist-records',
+            'POST /api/t/acme-projects/pm/webhooks',
+            'POST /api/t/acme-projects/pm/imports/csv?name=site-ideas.csv',
+        ]);
+        const body = (end: string) => bodies.find(([k]) => k.endsWith(end))![1];
+        // A member sends a request through a form for members only; a public one has its own page.
+        expect(bodies.filter(([k]) => k.endsWith('/intake/forms')).map(([, b]) => b)).toMatchObject([
+            { projectId: 'pp1', access: 'MEMBERS', published: true },
+            { projectId: 'pp1', access: 'PUBLIC', published: true },
+        ]);
+        // Nothing is ever sent from an audit.
+        expect(body('/webhooks')).toMatchObject({ status: 'DISABLED', url: expect.stringContaining('.example.invalid/') });
+        expect(body('site-ideas.csv')).toMatch(/^What to do,What we want to show,Where it stands,Needed by\n/);
+    });
+
+    it('sends a request through the form it made', async () => {
+        const calls: string[] = [];
+        const owner = fakeApi([[/\/requests$/, { id: 'pr1' }]], calls);
+        const sessions = { anonymous: fakeApi([], []), signIn: async () => owner };
+        const nobody = fakeApi([], []);
+        const out = await setUpAuditFixtures(nobody, nobody, ctx({ intakeForm: { id: 'pf1', publicId: 'pub-1' } }), fixtures.filter((f) => f.what === 'PM intake request'), sessions);
+        expect(out.created).toEqual(['PM intake request']);
+        expect(calls).toEqual(['POST /api/t/acme-projects/pm/intake/forms/pf1/requests']);
+    });
+
+    it('makes nothing twice', async () => {
+        const nobody = fakeApi([], []);
+        const out = await setUpAuditFixtures(nobody, nobody, ctx(EVERYTHING), fixtures);
+        expect({ created: out.created, failed: [...out.failed] }).toEqual({ created: [], failed: [] });
+    });
+
+    it('says what is missing when the seed made the workspace without its records', async () => {
+        const nobody = fakeApi([], []);
+        const out = await setUpAuditFixtures(nobody, nobody, ctx({}), fixtures, { anonymous: nobody, signIn: async () => nobody });
+        expect(out.failed.get('PM intake form')).toMatch(/while MODULE_PREVIEW_PM_TENANTS names that workspace$/);
+    });
+
+    it('is measured in the workspace and the organization that hold it, as their owner', async () => {
+        expect(['/t/[tenantSlug]/pm', '/t/[tenantSlug]/pm/work-items/[workItemKey]', '/t/[tenantSlug]/admin/pm/teams', '/org/[orgSlug]/pm'].map(audienceOf)).toEqual(['pm', 'pm', 'pm', 'pm']);
+        expect(audienceOf('/t/[tenantSlug]/pmo')).toBe('tenant');
+        expect(audienceOf('/pm-forms/[publicId]')).toBe('anonymous');
+        const url = async (pattern: string, rows: Record<string, unknown> = {}) => {
+            const r = await resolveRoute(route(pattern), ctx(rows));
+            return 'url' in r ? r.url : r.uncaptured;
+        };
+        expect(await url('/t/[tenantSlug]/pm/cycles')).toBe('/t/acme-projects/pm/cycles');
+        expect(await url('/org/[orgSlug]/pm')).toBe('/org/acme-pm/pm');
+        expect(await url('/t/[tenantSlug]/pm/projects/[projectKey]/milestones/[milestoneId]', { ...SEEDED, milestone: { id: 'mi1' } })).toBe('/t/acme-projects/pm/projects/SITE/milestones/mi1');
+        expect(await url('/t/[tenantSlug]/pm/work-items/[workItemKey]', { ...SEEDED, workItem: { number: 1 } })).toBe('/t/acme-projects/pm/work-items/SITE-1');
+        expect(await url('/pm-forms/[publicId]', { intakeForm: { id: 'pf1', publicId: 'pub-1' } })).toBe('/pm-forms/pub-1');
+        expect(await url('/t/[tenantSlug]/pm/cycles/[cycleId]')).toBe('the database holds no PM cycle');
+    });
+
+    it('is reported, every page of it, when the database holds no such workspace', async () => {
+        for (const pattern of ['/t/[tenantSlug]/pm', '/t/[tenantSlug]/pm/cycles/[cycleId]', '/org/[orgSlug]/pm']) {
+            const r = await resolveRoute(route(pattern), { ...ctx(EVERYTHING), pmTenantId: null });
+            expect('uncaptured' in r && r.uncaptured).toMatch(/^the database holds no acme-projects workspace/);
+        }
     });
 });
 
