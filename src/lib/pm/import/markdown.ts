@@ -230,10 +230,10 @@ class InlineWriter {
 // shared out between two parts of a pattern, so none is tried again from each of
 // its places (one line of 200,000 spaces after a `#` took a minute that way).
 const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))([^`]*)$/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/s;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]([\s\S]*))?$/;
 const RULE = /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:-[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$/;
 const QUOTE = /^ {0,3}> ?/;
-const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t](.*))?$/s;
+const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]([\s\S]*))?$/;
 const TABLE_ROW = /^ {0,3}\|.*\|[ \t]*$/;
 const TABLE_RULE = /^[\s|:-]+$/;
 
