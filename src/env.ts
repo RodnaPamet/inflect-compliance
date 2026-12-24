@@ -734,6 +734,14 @@ export const env = createEnv({
         // events, with no replay. The worker never reads it. Read through
         // `automationWebEventsEnabled` (app-layer/automation/web-events-switch.ts).
         AUTOMATION_WEB_EVENTS_ENABLED: z.string().optional(),
+        // A second BullMQ queue for the jobs named crm-… and erp-… (Inflect
+        // Business P27), off by default. '1'/'true' sends new ones there; unset
+        // or anything else keeps the one queue. WORKER_QUEUE says which queue a
+        // worker serves; unset, it serves every queue in use. The order of
+        // turning them on and off is in docs/deployment.md. Read through
+        // app-layer/jobs/queue-routing.ts.
+        MODULE_JOB_QUEUE_ENABLED: z.string().optional(),
+        WORKER_QUEUE: z.enum(['main', 'modules', 'all']).optional(),
         // The organization settings page's "Evaluations" card (owner decisions
         // 2026-11-12): every organization shows it to its org admins by
         // default; this is the OPT-OUT list, comma-separated organization slugs
@@ -1117,6 +1125,8 @@ export const env = createEnv({
         AGENT_MANAGED_AGENTS_HOSTED_API_KEY: process.env.AGENT_MANAGED_AGENTS_HOSTED_API_KEY,
         AGENT_CODE_EXECUTION: process.env.AGENT_CODE_EXECUTION,
         AUTOMATION_WEB_EVENTS_ENABLED: process.env.AUTOMATION_WEB_EVENTS_ENABLED,
+        MODULE_JOB_QUEUE_ENABLED: process.env.MODULE_JOB_QUEUE_ENABLED,
+        WORKER_QUEUE: process.env.WORKER_QUEUE,
         EVALS_CARD_HIDDEN_ORG_SLUGS: process.env.EVALS_CARD_HIDDEN_ORG_SLUGS,
         EVALS_SWITCH_ORG_SLUGS: process.env.EVALS_SWITCH_ORG_SLUGS,
         EVALS_SWITCH_READ_TOKEN: process.env.EVALS_SWITCH_READ_TOKEN,

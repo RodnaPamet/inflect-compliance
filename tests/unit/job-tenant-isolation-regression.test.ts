@@ -346,6 +346,9 @@ describe('Executor Registry — structural tenant-scope guards', () => {
     // across tenants and enqueues a per-tenant module sweep, which carries
     // the tenantId and IS tenant-scoped.
     'module-automation-sweep-dispatch',
+    // module-daily-watch-dispatch (Inflect Business P27) is the same class: it
+    // reads workspace ids and enqueues a per-tenant watch carrying the tenantId.
+    'module-daily-watch-dispatch',
     // module-subscription-lifecycle (Inflect Business P12.2c) reads
     // ORGANIZATIONS' module subscriptions, which no tenant owns, and writes
     // each workspace's notices in that workspace's audit context, keyed by
@@ -432,6 +435,8 @@ describe('Payload Type Contract — tenantId field audit', () => {
     const EXEMPT_PAYLOADS = [
     // The module rule sweep fan-out (P11.3a); its child CrmAutomationSweepPayload carries a tenant.
     'ModuleAutomationSweepDispatchPayload',
+    // The module daily watch fan-out (P27); the watch it enqueues carries a tenant.
+    'ModuleDailyWatchDispatchPayload',
     // The module subscription lifecycle pass (P12.2c): an organization's subscriptions, no tenant's.
     'ModuleSubscriptionLifecyclePayload',
     'CalendarPushDispatchPayload','HealthCheckPayload', 'SyncPullPayload', 'ScheduleTriggerSweepPayload', 'SharePointDeltaSyncDispatchPayload', 'SharePointSubscriptionRenewPayload', 'RiskAppetiteMonitorPayload', 'RiskSnapshotPayload', 'ReportDeliveryPayload', 'DauMauAggregatorPayload', 'OnboardingAbandonmentPayload', 'NvdCveSyncPayload', 'CompliancePostureDispatchPayload', 'IdentitySyncDispatchPayload', 'HrisSyncDispatchPayload', 'CloudPostureCollectDispatchPayload', 'IdentityLeaverDispatchPayload',

@@ -6,7 +6,8 @@
  * job contracts from `./types`.
  *
  * Architecture:
- *   - Single BullMQ Queue instance (singleton, HMR-safe)
+ *   - Single BullMQ Queue instance (singleton, HMR-safe); a second one only
+ *     when the operator gives CRM and ERP jobs their own (`queue-routing.ts`)
  *   - Type-safe `enqueue<T>(name, payload, options?)` function
  *   - Default retry/backoff from JOB_DEFAULTS
  *   - Jobs are serialized as JSON into Redis by BullMQ
@@ -20,8 +21,10 @@
  */
 import { Queue, type JobsOptions } from 'bullmq';
 import { propagation, trace, context as otelContext, SpanStatusCode } from '@opentelemetry/api';
+import { env } from '@/env';
 import { createRedisClient } from '@/lib/redis';
 import { QUEUE_NAME, JOB_DEFAULTS, type JobName, type JobPayload } from './types';
+import { MODULE_QUEUE_NAME, jobQueueFor, moduleQueueIsOn, type JobQueueName } from './queue-routing';
 import { OTEL_CARRIER_KEY } from '@/lib/observability/job-trace';
 import { isValidBullMqJobId } from './fan-out';
 import { logger } from '@/lib/observability/logger';
@@ -30,20 +33,24 @@ import { logger } from '@/lib/observability/logger';
 
 const globalForQueue = globalThis as unknown as {
     __bullmq_queue?: Queue;
+    __bullmq_module_queue?: Queue;
 };
+const slotOf = (name: JobQueueName) => (name === MODULE_QUEUE_NAME ? '__bullmq_module_queue' as const : '__bullmq_queue' as const);
 
 /**
- * Returns the shared BullMQ Queue instance.
+ * Returns the shared BullMQ Queue instance, the main one unless named.
  * Creates one lazily on first call.
  *
  * NOTE: Uses `createRedisClient()` (not the singleton) because
  * BullMQ manages its own connection lifecycle.
  */
-export function getQueue(): Queue {
-    if (!globalForQueue.__bullmq_queue) {
+export function getQueue(name: JobQueueName = QUEUE_NAME): Queue {
+    const slot = slotOf(name);
+    let queue = globalForQueue[slot];
+    if (!queue) {
         const connection = createRedisClient();
 
-        globalForQueue.__bullmq_queue = new Queue(QUEUE_NAME, {
+        queue = new Queue(name, {
             connection,
             defaultJobOptions: {
                 attempts: 3,
@@ -55,11 +62,12 @@ export function getQueue(): Queue {
 
         logger.info('BullMQ queue initialized', {
             component: 'queue',
-            queueName: QUEUE_NAME,
+            queueName: name,
         });
+        globalForQueue[slot] = queue;
     }
 
-    return globalForQueue.__bullmq_queue;
+    return queue;
 }
 
 /**
@@ -99,7 +107,8 @@ export async function enqueue<T extends JobName>(
         );
     }
 
-    const queue = getQueue();
+    const queueName = jobQueueFor(name, moduleQueueIsOn(env.MODULE_JOB_QUEUE_ENABLED));
+    const queue = getQueue(queueName);
     const defaults = JOB_DEFAULTS[name];
     const tracer = trace.getTracer('inflect.jobs');
 
@@ -117,7 +126,7 @@ export async function enqueue<T extends JobName>(
                 // manually rather than via an auto-instrumentation package
                 // (see docs/observability/05-job-tracing.md for why).
                 'messaging.system': 'bullmq',
-                'messaging.destination.name': QUEUE_NAME,
+                'messaging.destination.name': queueName,
                 'messaging.operation': 'publish',
                 ...(payload && typeof payload === 'object' && 'tenantId' in payload
                     ? { 'app.tenantId': String((payload as Record<string, unknown>).tenantId) }
@@ -134,7 +143,11 @@ export async function enqueue<T extends JobName>(
                 // see it (the worker strips it on pickup).
                 const augmentedPayload = { ...payload, [OTEL_CARRIER_KEY]: carrier };
 
-                const job = await queue.add(name, augmentedPayload, {
+                // BullMQ keeps an id once PER QUEUE. A job enqueued before the
+                // second queue was turned on still holds its id in the first,
+                // so it is asked there too, or the same work would run twice.
+                const earlier = queueName !== QUEUE_NAME && options?.jobId ? await getQueue().getJob(options.jobId) : undefined;
+                const job = earlier ?? await queue.add(name, augmentedPayload, {
                     attempts: defaults.attempts,
                     backoff: defaults.backoff,
                     removeOnComplete: defaults.removeOnComplete,
@@ -173,9 +186,11 @@ export async function enqueue<T extends JobName>(
  * Close the queue connection (for graceful shutdown).
  */
 export async function closeQueue(): Promise<void> {
-    if (globalForQueue.__bullmq_queue) {
-        await globalForQueue.__bullmq_queue.close();
-        globalForQueue.__bullmq_queue = undefined;
-        logger.info('BullMQ queue closed', { component: 'queue' });
+    for (const slot of ['__bullmq_queue', '__bullmq_module_queue'] as const) {
+        const queue = globalForQueue[slot];
+        if (!queue) continue;
+        await queue.close();
+        globalForQueue[slot] = undefined;
+        logger.info('BullMQ queue closed', { component: 'queue', queueName: queue.name });
     }
 }

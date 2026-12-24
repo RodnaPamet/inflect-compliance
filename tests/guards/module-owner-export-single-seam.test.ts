@@ -54,7 +54,8 @@ describe('the module owner export', () => {
 
     it('is the only reader of a module exporter, through the registry', () => {
         const offenders = sources
-            .filter((s) => s.rel !== REGISTRY && /\bCRM_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/crm/'))
+            .filter((s) => s.rel !== REGISTRY && ((/\bCRM_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/crm/'))
+                || (/\bERP_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/erp/'))))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);
     });

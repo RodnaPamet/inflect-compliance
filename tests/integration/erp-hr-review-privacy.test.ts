@@ -55,6 +55,7 @@ import { listMyNotifications } from '@/app-layer/usecases/notification';
 import { getDashboardData, getDashboardRecentActivity, getExecutiveDashboard } from '@/app-layer/usecases/dashboard';
 import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
 import { exportModuleRecordsPage } from '@/app-layer/usecases/module-owner-export';
+import { ERP_EXPORT_KINDS } from '@/lib/modules/erp/exports';
 import { exportTenantData } from '@/app-layer/services/export-service';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
 import { READ_TOOLS } from '@/lib/mcp/tools/registry';
@@ -238,7 +239,7 @@ afterAll(async () => {
 });
 
 const REFUSED_SURFACES = {
-    keeper: ['moduleExport 409 MODULE_EXPORT_NOTHING_TO_EXPORT'],
+    keeper: [],
     manager1: ['recentActivity 403', 'moduleExport 403 MODULE_EXPORT_NEEDS_OWNER'],
 };
 
@@ -254,7 +255,11 @@ async function sharedSurfaces(ctx: RequestContext, words: string[]): Promise<Rec
         dashboard: await answerOf(() => getDashboardData(ctx)),
         recentActivity: await answerOf(() => getDashboardRecentActivity(ctx)),
         executive: await answerOf(() => getExecutiveDashboard(ctx)),
-        moduleExport: await answerOf(() => exportModuleRecordsPage(ctx, 'ERP', 'employments', null)),
+        moduleExport: await answerOf(async () => {
+            const pages = [];
+            for (const kind of ERP_EXPORT_KINDS) pages.push(await exportModuleRecordsPage(ctx, 'ERP', kind, null));
+            return pages;
+        }),
     };
     // The hits alone: a search repeats the reader's own words back.
     for (const [i, w] of words.entries()) {
@@ -455,7 +460,7 @@ describe('the planted values', () => {
             }
             expect({ name, saw: found((await answerOf(() => listAuditLogPage(ctx))).text) }).toEqual({ name, saw: [] });
         }
-        expect(await reasonOf(() => exportModuleRecordsPage(keeper, 'ERP', 'employments', null))).toBe('409 MODULE_EXPORT_NOTHING_TO_EXPORT');
+        expect(await reasonOf(() => exportModuleRecordsPage(keeper, 'ERP', 'employments', null))).toBe('400 MODULE_EXPORT_UNKNOWN_KIND');
         const bundle = JSON.stringify(await exportTenantData({ tenantId: ws.tenantId }));
         expect(found(bundle)).toEqual([]);
         for (const id of refused.taskIds) {

@@ -587,7 +587,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_inventory.manage',
         'erp_inventory.approve',
     ],
-    jobs: [],
+    jobs: ['erp-unconfirmed-effect-watch', 'erp-authority-check'],
     search: [],
     taskPage: null,
 };

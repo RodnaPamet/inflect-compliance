@@ -203,7 +203,7 @@ describe('owners', () => {
         // idle-deal sweep; P11.3b the organization's rule-template API; P14.1a ERP's
         // master-records schema file and its read of Vendor (suppliers link to
         // the one vendor register); P22.1 the employment schema file and its
-        // read of Employee. PM (Islestone, P2)
+        // read of Employee; P27 its first two jobs. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core). A later phase
         // that adds one widens this list in the same diff.
@@ -215,6 +215,8 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.erp-authority-check',
+            'jobs.erp-unconfirmed-effect-watch',
             'modelOverrides.Employee',
             'modelOverrides.Vendor',
             'routes.api:admin/crm',
@@ -244,6 +246,7 @@ describe('owners', () => {
             'schemaFiles.erp-bank.prisma',
             'schemaFiles.erp-close.prisma',
             'schemaFiles.erp-costing.prisma',
+            'schemaFiles.erp-cutover.prisma',
             'schemaFiles.erp-declarations.prisma',
             'schemaFiles.erp-documents.prisma',
             'schemaFiles.erp-filing.prisma',

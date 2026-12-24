@@ -1057,6 +1057,12 @@ export interface JobPayloadMap {
     'crm-automation-sweep': CrmAutomationSweepPayload;
     /** Inflect Business P11.3a: enqueue each module's automation sweep per workspace. */
     'module-automation-sweep-dispatch': ModuleAutomationSweepDispatchPayload;
+    /** Inflect Business P27: ERP opens one task for each effect nobody confirmed: one event, or a workspace's daily look. */
+    'erp-unconfirmed-effect-watch': ModuleEventJobPayload | { tenantId: string };
+    /** Inflect Business P27: ERP compares who should act for a company with what is in force. */
+    'erp-authority-check': ModuleEventJobPayload;
+    /** Inflect Business P27: enqueue each module's daily watch per workspace that holds it. */
+    'module-daily-watch-dispatch': ModuleDailyWatchDispatchPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -1499,6 +1505,12 @@ export interface IdentitySyncDispatchPayload {
 /** crm-automation-sweep — sweep one workspace's enabled CRM rules (Inflect Business P11.3a). */
 export interface CrmAutomationSweepPayload {
     tenantId: string;
+}
+
+/** module-daily-watch-dispatch: enqueue each module's daily watch per workspace that holds the module (Inflect Business P27). */
+export interface ModuleDailyWatchDispatchPayload {
+    // no fields — cron-triggered global fan-out
+    _?: never;
 }
 
 /** module-automation-sweep-dispatch — enqueue each module's sweep per workspace with an enabled rule. */
@@ -2260,6 +2272,29 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'erp-unconfirmed-effect-watch': {
+        // Retried: a task's key is the effect's, so a second look opens
+        // nothing twice, and the watch never sends anything.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'erp-authority-check': {
+        // Retried: the event is consumed in the transaction of its task.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'module-daily-watch-dispatch': {
+        // One attempt: the next day's run picks up a failed fan-out, and each
+        // watch it enqueues is deduped per day.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 50,
+        removeOnFail: 100,
+    },
     'module-automation-sweep-dispatch': {
         // One attempt: a failed fan-out is picked up by the next four-hour
         // run, and each sweep it enqueues is deduped per bucket.
@@ -2425,5 +2460,5 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
 };
 
-/** The single queue name used for all jobs (BullMQ supports named jobs within a queue) */
+/** The queue every job uses (BullMQ supports named jobs within a queue), unless the operator gives CRM and ERP jobs their own: `queue-routing.ts`. */
 export const QUEUE_NAME = 'inflect-jobs';
