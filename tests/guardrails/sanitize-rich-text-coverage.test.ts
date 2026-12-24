@@ -268,6 +268,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
     // A19c — a time entry's description.
     TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
+    // A20a — why a week was returned or reopened.
+    Timesheet: { usecases: ['src/app-layer/usecases/pm/timesheet.ts'], sanitizer: 'sanitizePlainText' },
     // A13a — a review response's text.
     WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
@@ -340,9 +342,11 @@ const RICH_TEXT_COVERAGE: Readonly<
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     PageContent:
-        'A create writes a page\'s content row empty and no usecase writes text into it (Islestone module A24): yjsState is the ' +
-        'encoded state of the collaborative editor, contentJson and plainText the projections its server builds from it. The ' +
-        'store path that fills them (A25) validates the document against the page schema and names its writer above.',
+        'A create writes a page\'s content row empty, and its one other writer is the collaboration server\'s store ' +
+        '(storePageContent in usecases/pm/page-content-store.ts, held to one caller by pm-page-content-write-seam). yjsState ' +
+        'is the encoded state of the collaborative editor, never HTML; contentJson and plainText are built from it by ' +
+        'src/lib/pm/pages/projection.ts, which keeps only the page schema\'s nodes, marks and checked attributes, drops a ' +
+        'link outside the sanitiser\'s schemes, and stores no projection of a document the schema refuses.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

@@ -5,9 +5,8 @@
  * `components/pages/PageView.tsx`, sub-phase 4.1a, same licensor): the
  * breadcrumb (its tree, then its ancestors), the header with its title and,
  * where the server offered them, "New subpage", "Rename", "Move…" and "Delete"
- * (through the undo toast), the body's place and the page's subpages. The body
- * is A25's collaborative editor; until then its place says the page has no
- * content, which is true of every page here: nothing writes one. Watching and
+ * (through the undo toast), its body and the page's subpages. The body is the
+ * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Watching and
  * comments (A26), versions, export and print (A27) join the header and the
  * page with their areas.
  */
@@ -21,6 +20,7 @@ import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types'
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import { PageBodySlot } from './editor/PageBodySlot';
 import { MovePageDialog } from './MovePageDialog';
 import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
 import { PageTreeList } from './PageTree';
@@ -85,7 +85,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <p className="text-sm text-content-muted">{t('noContent')}</p>
+                <PageBodySlot pageId={page.id} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">

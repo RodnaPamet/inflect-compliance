@@ -88,6 +88,11 @@ describe('what the module stores reads back', () => {
         PM_WORK_ITEM_REVIEW_COMPLETED: { round: '2', label: LABEL },
         PM_INTAKE_REQUEST_RECEIVED: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_INTAKE_REQUEST_WOKEN: { project: 'WEB', title: 'Printer: "jammed"' },
+        PM_TIMESHEET_SUBMITTED: { who: 'Ада Лъвлейс', week: '2026-12-14' },
+        PM_TIMESHEET_RETURNED: { who: 'Ada', week: '2026-12-14' },
+        PM_TIMESHEET_REOPENED: { who: 'Ada', week: '2026-12-14' },
+        PM_TIMESHEET_APPROVED: { who: 'Ada', week: '2026-12-14' },
+        PM_TIMESHEET_REMINDER: { week: '2026-12-14' },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {

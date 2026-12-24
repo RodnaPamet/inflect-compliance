@@ -29,6 +29,7 @@
 import { prisma } from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import { forbidden, notFound } from '@/lib/errors/types';
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import { logEvent } from '../events/audit';
 import {
     isOwnerManagedRole,
@@ -236,6 +237,8 @@ export async function revokeUserSessions(
         await revokeSessionsOpenedFor(ctx.tenantId, [effectiveUserId], reason, now);
     }
 
+    await announceSessionsRevoked([effectiveUserId]);
+
     // Audit
     const action = isSelf ? 'CURRENT_SESSION_REVOKED' : 'SESSIONS_REVOKED_FOR_USER';
     try {
@@ -281,6 +284,7 @@ export async function revokeOtherSessions(
             revokeEverySession([ctx.userId], 'user:sign-out-all', now),
         );
         const sessionsRevoked = rows.count;
+        await announceSessionsRevoked([ctx.userId]);
         try {
             await logEvent(prisma, ctx, {
                 action: 'CURRENT_SESSION_REVOKED',
@@ -300,6 +304,7 @@ export async function revokeOtherSessions(
     }
 
     const rows = await revokeSessionsExcept(ctx.userId, kept, 'user:sign-out-others', now);
+    await announceSessionsRevoked([ctx.userId]);
     try {
         await logEvent(prisma, ctx, {
             action: 'OTHER_SESSIONS_REVOKED',
@@ -370,6 +375,8 @@ export async function revokeAllTenantSessions(
         ...(thisWorkspace.length > 0 ? [revokeSessionsOpenedFor(ctx.tenantId, thisWorkspace, reason, now)] : []),
         ...(kept ? [revokeSessionsExcept(ctx.userId, kept, reason, now)] : []),
     ]);
+
+    await announceSessionsRevoked(kept ? [...everyone, ctx.userId] : everyone);
 
     const usersAffected = everyone.length + (kept ? 1 : 0);
 

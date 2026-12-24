@@ -9,11 +9,11 @@
  * So the record's id has one place in each key, and the keys are written and
  * read here only.
  */
-import { PREFERENCE_RULES, isPreferenceType } from '@/lib/modules/pm/notification-preferences';
+import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, or an intake request. */
+/** What a bell is about: a work item, an intake request, or a person's week of time (A20a). */
 export interface BellSubject {
-    about: 'workItem' | 'intakeRequest';
+    about: BellAbout;
     id: string;
 }
 
@@ -37,6 +37,10 @@ export const bellKeys = {
     /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
     reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
+    /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
+    timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,
+    /** The Monday reminder of a week not submitted: once per person and week, whatever happens to the week's row. */
+    timesheetReminder: (tenantId: string, weekStart: string, userId: string) => `${tenantId}:PM_TIMESHEET_REMINDER:${weekStart}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 

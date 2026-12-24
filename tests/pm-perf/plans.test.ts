@@ -246,6 +246,23 @@ const RUNNERS: Record<string, Runner> = {
         await TimeEntryRepository.itemTotals(db, c, w.timeItemId, w.heavyUserId);
         return TimeEntryRepository.itemPage(db, c, w.timeItemId, { limit: 50 });
     },
+    "time: a week's sums": (db, c) => TimeEntryRepository.weekSums(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
+    'time: totals of a quarter by person and by project': async (db, c) => {
+        const window = { from: dateOnlyValue(addDays(w.timeWeek, -84)), to: dateOnlyValue(addDays(w.timeWeek, 6)) };
+        await TimeEntryRepository.totals(db, c, window, 'person', 2_001);
+        await TimeEntryRepository.countTotalsGroups(db, c, window, 'project');
+        return TimeEntryRepository.totals(db, c, window, 'project', 2_001);
+    },
+    "time: a quarter's priced lines": (db, c) =>
+        TimeEntryRepository.amountLines(db, c, { from: dateOnlyValue(addDays(w.timeWeek, -84)), to: dateOnlyValue(addDays(w.timeWeek, 6)) }, 'project'),
+    // Thirty days, as Islestone's check of its export reads.
+    "time: a month's export": (db, c) => TimeEntryRepository.forExport(db, c, { from: dateOnlyValue(addDays(w.timeWeek, -23)), to: dateOnlyValue(addDays(w.timeWeek, 6)) }, 50_001),
+    'time: who the Monday reminder asks': async (db, c) => {
+        const members = await db.tenantMembership.findMany({ where: { tenantId: c.tenantId, status: 'ACTIVE' }, select: { userId: true } });
+        return TimeEntryRepository.whoRecordedIn(db, c, members.map((m) => m.userId), dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6)));
+    },
+    // Fifty weeks of the member with the most entries: more than any page of real people holds.
+    "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */

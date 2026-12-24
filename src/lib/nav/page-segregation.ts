@@ -169,6 +169,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/forms',
     '/pm/inbox',
     '/pm/intake',
+    '/pm/pages',
     '/pm/projects',
     '/pm/roadmap',
     '/pm/time',
@@ -268,6 +269,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/project-templates',
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
+    '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/members',
@@ -386,6 +388,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A20c: tabs of the Time entry.
+    '/pm/time/timesheets',
+    '/pm/time/totals',
     // Islestone module A8d: a PM project's Intake opens from settings → Intake.
     '/pm/projects/[projectKey]/intake',
     // Islestone module A7b: a PM project's milestones open from its page, a
@@ -395,9 +400,8 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module A24: a PM project's pages open from its page, a page from
-    // either tree; the workspace's pages join the rail with the editor (A25).
+    // either tree.
     '/pm/projects/[projectKey]/pages',
-    '/pm/pages',
     '/pm/pages/[pageId]',
     // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
     // and an initiative's page, from the lists or an item's breadcrumb.

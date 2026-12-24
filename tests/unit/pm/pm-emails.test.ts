@@ -133,6 +133,14 @@ describe("the PM emails to members (A12e)", () => {
         expect(email.bodyHtml).not.toContain('<b>');
     });
 
+    it("a returned week names the week and who returned it, never why (A20a)", async () => {
+        const fields = { name: 'Ana', who: 'Boris', week: '2026-12-14', reopened: null, link: 'https://app.example/t/a/pm/time?week=2026-12-14' };
+        const en = await buildPmEmail('PM_TIMESHEET_RETURNED', fields, 'en');
+        expect(en.bodyText).toBe('Hi Ana,\n\nBoris returned your timesheet. Open it to see why.\n\n  Week of Dec 14, 2026\n\nOpen your week: https://app.example/t/a/pm/time?week=2026-12-14');
+        expect((await buildPmEmail('PM_TIMESHEET_RETURNED', { ...fields, reopened: 'yes' }, 'en')).bodyText).toContain('reopened');
+        for (const who of ['Boris', null]) expect((await buildPmEmail('PM_TIMESHEET_RETURNED', { ...fields, who }, 'bg')).bodyText).toMatch(/върн/);
+    });
+
     it('the digest groups the items due and words each bell in the workspace language', async () => {
         const fields = {
             name: 'Ana',

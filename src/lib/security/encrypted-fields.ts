@@ -868,6 +868,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     Initiative: ['description'],
     // PM A19c — what a person wrote about the time they recorded.
     TimeEntry: ['description'],
+    // PM A20a — why an approver returned or reopened a week.
+    Timesheet: ['returnExplanation'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
 } as const;

@@ -73,11 +73,11 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2External',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
-    'parentLabels.pmHome',
     'parentLabels.pmRoadmap',
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
     'parentLabels.pmInitiatives',
+    'parentLabels.pmTime',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
     'parentLabels.pmProject',
@@ -268,6 +268,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/project-templates': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
@@ -356,16 +357,17 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
+    // A20c: Timesheets and Time totals are tabs of the Time entry.
+    '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
+    '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
     '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
-    // A24: a project's pages are reached from its page, a page from the pages; the workspace's
-    // pages go back to the module's home until the rail names them (A25).
+    // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
-    '/pm/pages': { href: '/pm', labelKey: 'parentLabels.pmHome' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
     // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
     '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },

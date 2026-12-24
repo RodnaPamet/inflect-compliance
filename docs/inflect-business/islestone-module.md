@@ -1145,12 +1145,12 @@ sub-phases it brings and its rough size.
 | A17 (built) | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
-| A20 | Timesheets, rates, totals, export | 3.4c–d | L |
+| A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
-| A25 | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
+| A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
@@ -1337,8 +1337,8 @@ As built (A2d, the purge and the rebalance):
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
   counts-only `WORK_ITEM_PURGED` a run. Since A19c a deleted project somebody
-  recorded time in is kept, items and all, until it holds no time; A20 replaces
-  that with Islestone's tombstone (its decision 281).
+  recorded time in is kept, items and all, until it holds no time; Islestone
+  leaves a tombstone instead (its decision 281), not ported yet.
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
   index-only probe each), its whole order read first, deleted rows included,
@@ -2892,6 +2892,131 @@ As built (A24b, the page trees and a page in the browser):
   records its `page` and `pageTree` notices; another person's change shows
   when the module's live views (A28) read them.
 
+As built (A25a, the page schema, the store and the access checks; A25 is
+Islestone's 4.1b in three parts: a, this; b, the collaboration server and its
+deploy files; c, the editor in the browser):
+- **One page schema for the browser and the server** (`lib/pm/pages/schema.ts`,
+  revision 1; Islestone's decision 351): text blocks, lists, a plain code
+  block, tables, toggles, callouts and a table of contents. References to
+  people, items and pages come with A26, images with A32; each raises the
+  revision, and no stored state changes. Links keep only the sanitiser's
+  schemes and same-origin paths, one rule shared with item text.
+- **Nothing a client wrote is trusted** (`lib/pm/pages/projection.ts`): a store
+  walks the Yjs state against the schema, drops and counts what it does not
+  know, and builds `contentJson` and `plainText`. A document the schema refuses
+  keeps the projections stored before it. `PageContent` has one writer,
+  `storePageContent`, which only the collaboration server may call. It is a file
+  of its own (`page-content-store.ts`), not beside the token's usecase as in
+  Islestone: it loads Tiptap, which `next build --webpack` refuses in a route's
+  graph even behind a dynamic import (`pm-page-content-write-seam` holds both).
+- **A page says which schema it is at** (`lib/pm/pages/schema-revision.ts`; the
+  module's own, the text pages' half of a canvas's rule). y-tiptap deletes from
+  the shared document what its editor's schema lacks, for everybody, so a tab of
+  an older release would take a later one's nodes out of any page it opens. The
+  revision travels in the Yjs document, beside the content. A node added later
+  needs `PAGE_SCHEMA_REVISION` raised and nothing else. Code older than a
+  document keeps the projections stored before it and writes nothing into it.
+- **The token** (`lib/pm/collab/token.ts`): 60 seconds, signed, naming the
+  person, their sign-in session and its version, the workspace, the page and
+  `write` or `read`. `POST /pm/pages/:pageId/collaboration-token`
+  (`pm_pages.view`) mints it, never for an API key; 120 a minute a person, in
+  its own scope, since every open page asks again each 45 seconds.
+- **What a connection is asked, each time** (`authorizeCollaboration`): the
+  session is live, the workspace holds PM, the person is an active member with
+  `pm_pages.view`, the page and its project are live. An archived project or a
+  narrowed role reads only. The names carets show come from here.
+- **`GET /pm/pages/:pageId/content`** is the module's own: the stored
+  projection, for a reader whose browser cannot reach the collaboration server.
+- **Audited** as `PAGE_EDITED`, once per person per page per ten minutes, never
+  with what they wrote. A person who has left is named by id in the system
+  user's entry.
+- A page that is gone, or a workspace that gave PM up, never loads as an empty
+  document: a store after it would write over what is there.
+- Packages: `yjs`, `y-protocols`, `@tiptap/y-tiptap` and three Tiptap
+  extensions, pinned exactly (decision 828; `docs/dependency-risk-review.md`).
+
+As built (A25b, the collaboration server and its container):
+- **`collab`** (`scripts/collab.ts`, `lib/pm/collab/server.ts`): Hocuspocus 4
+  over Yjs, one instance, documents in memory (Islestone's decisions 357 to
+  359), bundled as `dist/collab.mjs` into the app image. The public port takes
+  WebSocket upgrades only, through Caddy's `/collab`; the private one takes the
+  app's signed writes and the healthcheck. `docs/deployment.md` has the order of
+  a first deployment.
+- **640 MB with a 480 MB heap**, not the 384 and 256 planned: the app's Prisma
+  client alone holds 205 MB of heap here (measured), which would have left 51
+  for every open page.
+- **Re-checked for as long as it is open**: at the upgrade (the app's own
+  `Origin`, 30 a minute an address), at the connection, with each 45-second
+  refresh, and at once by a change notice. A token not refreshed in its 60
+  seconds closes its connection, whatever Redis does.
+- **Caps** (`lib/pm/collab/limits.ts`; its decisions 362 and 438): 4 MB a page,
+  1 MB a message, 60 messages a second and 4 MB a minute a document, 30 open
+  documents a person and 600 a workspace.
+- **The server states the page schema** on every text page it loads, before a
+  client syncs, so each direction of a rolling release is closed (A25c has the
+  browser's half). *The server first*: an older tab is told at its next sync and
+  stops writing; what it had typed and not sent still arrives. *The app first*: a
+  newer tab reads the page and waits; it opens by itself when the server is
+  replaced (Watchtower updates both from one image). *The release taken back*:
+  what the later one saved stays read only in the older app until the later one
+  is back, a reload does not help, and no page is changed for it. A later tab
+  still open then writes on: its text is stored whole, while search, export and
+  mentions keep what was projected last.
+- **Platform tells the module of an access change** (`lib/modules/access-changes.ts`,
+  a seam): a role, a custom role, a module role, a deactivation, a removal, a
+  revoked session, a changed password, each after its commit, ids only. A
+  project's archive, delete and restore does the same for its pages. What does
+  not announce itself (SCIM, a directory sync, an access review, a custom
+  role's own edit, a withdrawn module) is caught by the refresh, within a
+  minute.
+- **The server-side write** (`applyPageChange`; its decision 361) is ready and
+  has no caller yet: a version's restore (A27) is the first.
+- `deploy/check-drift.sh` compares whole files, so the new service is watched
+  without a change to it. Islestone admits one origin, its `APP_URL`; here
+  each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
+  client claims come with mentions (A26), presence rooms with A28, canvases
+  with A29.
+
+As built (A25c, the editor in the browser; A25 is complete):
+- **A page is written** (`components/pm/pages/editor/`): the shared schema with
+  Yjs, a toolbar, `/` for blocks, other people's named carets, and undo of a
+  person's own changes. Yjs, the provider and Tiptap load with an opened page
+  only (`next/dynamic`). One socket a tab (Islestone's decision 434).
+- **What a person may do follows the server**: a reader, an archived project and
+  a narrowed role see the page read-only and are told; a lost page or session
+  closes it with a sentence. After a lost connection the person writes on, and
+  the changes are sent when it returns.
+- **Only a refusal closes the editor for good.** A lapsed token, a rate, a
+  database or an app that did not answer has its own close reason
+  (`token-expired`, `rate-limited`, `try-again`) and is asked again. A token is
+  sent over an open socket only: Islestone's hook queues one every 45 seconds
+  while the server is away, presents them lapsed when it returns, and closes the
+  editor with the unsent changes in it.
+- **The module's own, the page without its service**: a document that never
+  synced is never shown or offered for writing (Islestone would offer an empty
+  one). After four seconds the page is shown as it was last stored, read-only,
+  with a sentence, and opens for editing by itself when the service answers. A
+  network error, a 5xx or a rate limit on the token is asked for again, never
+  read as a refusal.
+- **An editor of another release never writes** (`use-text-page.ts`): where the
+  document states a later page schema than this browser's, the page is shown as
+  last stored and asks for a reload; where it states an earlier one, it says the
+  editor is being updated. A tab asleep through a release gets the statement and
+  a later editor's nodes in one change, so the editor closes before the change is
+  read (`gated-collaboration.ts`), not when React draws next. A stored page with
+  a node of a later release is drawn without it and says so
+  (`drawable-content.ts`): Tiptap by itself draws such a page empty.
+- **"Pages" is in the rail** (`pm_pages.view`), after Projects.
+- The browser connects to its own origin's `/collab`, not to an address built
+  into the image; `NEXT_PUBLIC_COLLAB_URL` names another for development, and
+  the policy's `connect-src` with it.
+- The slash menu is on ProseMirror's own state, as the item text's `@` is:
+  `@tiptap/suggestion` is not carried.
+- **Left out, with their areas**: mentions, chips, embeds, page links, "Create
+  work item" and comments (A26), versions and export (A27), "Here now" (A28),
+  images (A32), and Islestone's end-to-end test of two browsers, which needs
+  the service started beside the app in the end-to-end jobs.
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
@@ -2969,8 +3094,8 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
 - **What outlives what**: an entry keeps its project when its item moves, reads
   "Deleted item" once its item is deleted or purged, and stays when its person
   leaves the workspace. A deleted project with time is kept from the purge, as
-  in Islestone's 3.4b; the tombstone that replaced this came with its 3.4c, so
-  with A20 here. Erasing a person stops on their entries, as on the other
+  in Islestone's 3.4b; the tombstone that later replaced this there is not
+  ported (A20b). Erasing a person stops on their entries, as on the other
   records they authored in the module (`User` is a RESTRICT key).
 - **Plans and seed**: three plan checks with Islestone's budgets, and half a
   year of time in the scale seed.
@@ -3030,9 +3155,8 @@ As built (A19d2, time in the browser):
   pages carry none of this. It takes no room while no timer is on, and is read
   again when the window gains focus.
 - **Not here**: a way to state fewer minutes at Stop, or to discard a running
-  timer. The server takes both; Islestone's browser offers neither. The week's
-  timesheet and its status, everyone's totals and the project's billable default
-  are A20's.
+  timer; both came with A20e. The week's timesheet and its status, everyone's
+  totals and the project's billable default came with A20c.
 - **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
   `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
   `tests/integration/pm-time-entries.test.ts`.
@@ -3047,6 +3171,129 @@ As built (A19d3, what the earlier parts left for estimates and time):
   A19c's three `TIME_ENTRY_*` codes.
 - **Already done**: the burn-up's points and hours (A6b) and the templates'
   estimates (A7) came with A19a and A19b. Neither left anything for time.
+
+As built (A20a, timesheets and their approval on the server; A20 is
+Islestone's 3.4c and 3.4d in seven parts: a, this; b, rates and totals on the
+server; c, the browser; d, the export and the Monday reminder; e, a timer whose
+day is full; f, the tombstone of a purged project; g, the export as Excel):
+- **A submitted week** is `Timesheet`: one per person and Monday, no row until
+  its first submit, then SUBMITTED, APPROVED, RETURNED or WITHDRAWN. The person
+  submits (`POST /pm/timesheets`) and takes back (`.../withdraw`) under
+  `pm_time.track`; whoever holds `pm_time.approve` approves, returns or reopens
+  (Islestone's decisions 256 and 268 to 270), never their own week: an audited
+  403 `OWN_TIMESHEET`, and a CHECK besides. Every act is a signed-in person's.
+- **The switch** is `TenantTimeSettings`: off until an Owner or Admin of the
+  module (`pm_admin.manage`) turns it on. It also names the workspace's
+  recipient list that hears of a submitted week; none means everyone who may
+  approve, at most 50. The first write takes an advisory lock, since there is no
+  row yet to lock; Islestone locks the row only.
+- **The freeze**: a trigger refuses any change to a time entry in a submitted
+  or approved week, whoever writes it; the usecases answer 409
+  `TIMESHEET_FROZEN`. It lets through the key rotation's re-wrap, the purge
+  clearing an item's link and the workspace's own deletion. A week and its
+  entries are written under the same lock, so nothing slips in after a submit.
+- **Bells and email**: `PM_TIMESHEET_SUBMITTED` to the approvers,
+  `PM_TIMESHEET_RETURNED` (also for a reopening) and `PM_TIMESHEET_APPROVED` to
+  the person, each a row on the notification preferences page. A return is
+  emailed at once unless they choose otherwise. None carries the explanation,
+  which is encrypted and never audited. The person hears only while they still
+  record time here. A bell's week reads as a date, as the module's other bells
+  do.
+- **Reads**: `/pm/timesheets/week` (the status line), `/pm/timesheets`
+  (`pm_time.approve`; waiting weeks oldest first, or those decided in 12 weeks)
+  and `/pm/timesheets/[timesheetId]` with its entries.
+- **Left out**: Islestone's business metric of decisions, as A19c left out the
+  timer's. The links in the bells lead to pages that came with A20c.
+
+As built (A20b, billable rates and time totals on the server; Islestone's 3.4d
+without its export):
+- **Who sees money** (Islestone's decision 274): `pm_time.rates` only, the
+  module's Owners and Admins, in every read and write of a rate. Anybody else
+  gets an audited 403 `PM_TIME_RATES_REQUIRED` from the rate routes, and `null`
+  in place of each amount in the totals, their own time included. No role's
+  answer is trimmed in the browser. `pm-policies.test.ts` asks each of the four
+  roles; `pm-billable-rates.test.ts` reads each role's answers.
+- **Rates** (`BillableRate`; decisions 272 and 273): the workspace's, a
+  project's or a member's, whole minor units an hour, from a date until the
+  next, or "no rate from this date". The most specific wins: project, member,
+  workspace. A date's rate is replaced by setting it again; only one whose date
+  has not come is removed. One currency a workspace, chosen before the first
+  rate and fixed while one exists (409 `CURRENCY_IN_USE`). Audited
+  `BILLABLE_RATE_SET` and `_REMOVED` with the level, scope and date, never the
+  amount: Islestone's names it, but here an Auditor reads the audit log and may
+  see no rate.
+- **An approval fixes the rates**: it stamps each billable entry of the week
+  with its rate and the level it came from; reopening clears them. The freeze's
+  trigger admits exactly those two columns and nothing beside them. The write
+  seam guard names `timesheet.ts` as the second writer, for the stamp alone.
+- **Totals** (`GET /pm/time-totals`, `pm_time.view`): finished time over at most
+  366 days by project, person, item or week, within the projects the reader
+  sees. An amount is rounded per entry, so an answer is the sum of its rows.
+  Billable time without a rate is counted apart. More than 2,000 groups is 422
+  `TIME_TOTALS_TOO_LARGE`, never a cut answer.
+- **A project's billable default** (decision 271) is
+  `Project.timeBillableByDefault`, set by a rates holder; a new entry or timer
+  that does not say takes it.
+- **Differences from Islestone**: the totals' index holds its columns as keys,
+  not as `INCLUDE`, because the platform's drift check admits no covering
+  index. A save that names the currency asks `pm_time.rates` even when the
+  currency is the same. A person who left keeps their name in the totals, read
+  from `User` (`module-shared-tables.json`).
+- **Left out**: Islestone's project tombstone. A deleted project somebody
+  recorded time in is still kept whole (A19c), so its totals keep its name.
+
+As built (A20c, timesheets, totals and rates in the browser):
+- **The Time entry** has tabs (`TimeTabs`): My time, Timesheets for
+  `pm_time.approve`, Time totals for `pm_time.view`. The rail's entry now shows
+  to every role that sees time; a Viewer, who has no week of their own, is taken
+  from `/pm/time` on to Time totals, as Islestone's entry opens there.
+- **My time** carries the week's status line (`TimesheetStatusLine`): Submit,
+  Take back, who decided and the explanation of a return. An empty week asks
+  first. A submitted or approved week offers no change. The line says nothing
+  while approval is off and the week was never submitted.
+- **Timesheets** (`/pm/time/timesheets`): waiting or decided weeks; a row opens
+  the week read-only, with Approve, Return or Reopen as the server offers them
+  for that week. A return and a reopening need an explanation.
+- **Time totals** (`/pm/time/totals`): the month so far, narrowed by dates,
+  project, person and billable, added up four ways. The amount column stands
+  only where the answer carries rates.
+- **Settings → Time tracking** (`/admin/pm/time-tracking`): approval, the list
+  that hears of a submitted week, and for a rates holder the currency, the
+  workspace's rate and members' rates. A project's rates and billable default
+  open from its page and from settings → Projects ("Time").
+- **The entry dialog** starts billable as the item's project has it; for an item
+  still to pick it says the project's default applies and sends nothing.
+- **An amount is read in either notation**: "120,50" is 120.50. Islestone drops
+  every comma, which would have set a Bulgarian reader's rate a hundred times
+  too high.
+- **Tests**: `tests/rendered/pm-timesheets.test.tsx` (both languages, axe).
+
+As built (A20d, the export and the Monday reminder):
+- **The export** (`GET /pm/time-totals/export`, `pm_time.view`; Islestone's
+  decision 275): the entries behind Time totals' filter as CSV, one row each,
+  through the platform's CSV writer, which makes a cell that starts like a
+  formula harmless. The headings and yes or no are in the exporter's language.
+  Rates and amounts are columns only for `pm_time.rates`; a description only on
+  the reader's own entries or for `pm_time.approve`. At most 50,000 rows, else
+  422 `TIME_EXPORT_TOO_LARGE`; the page then says so in place of its Export
+  button. Audited `TIME_EXPORTED` with the filter and the count.
+- **The reminder** (`pm-timesheet-reminder`, 09:20 in `NOTIFICATIONS_TZ`; its
+  decision 276): while weeks need approval, whoever may record time, recorded
+  some last week and has not submitted it gets one `PM_TIMESHEET_REMINDER`, a
+  returned or withdrawn week included. It has its row on the notification
+  preferences page, no email by default. A module's nightly job has an hour but
+  no weekday, so it is enqueued every morning and reads nothing except on a
+  Monday.
+- **Left out**: the Excel file Islestone also offers, whose writer
+  (`write-excel-file`) this repository does not have; and the extra rate limit
+  Islestone puts on the export, since the platform's limits here are the read
+  tier's 120 a minute for every read.
+
+As built (A20e, a timer whose day is full): Stop is refused with `DAY_FULL` when
+the day cannot hold what the timer counted, and the timer stays on. The bar and
+an item's Time panel then ask (`StopTimerDialog`): record fewer minutes, at most
+what the day still holds, or discard the timer, behind the undo toast.
+Islestone's server takes both and its browser shows only the refusal.
 
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):

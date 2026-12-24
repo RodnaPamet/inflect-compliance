@@ -346,13 +346,13 @@
       "pmWorkingCalendars": "Working calendars",
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
-      "pmHome": "Islestone",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
       "pmPages": "Pages",
       "pmForms": "Forms",
       "aiFeatures": "AI features",
       "pmInbox": "Inbox",
+      "pmTime": "My time",
       "pmRoadmap": "Roadmap",
       "pmGoals": "Goals",
       "pmInitiatives": "Initiatives"
@@ -21275,6 +21275,11 @@
       "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
       "PM_INTAKE_REQUEST_RECEIVED": "New intake request",
       "PM_INTAKE_REQUEST_WOKEN": "Snoozed request is back",
+      "PM_TIMESHEET_SUBMITTED": "Timesheet submitted",
+      "PM_TIMESHEET_RETURNED": "Timesheet returned",
+      "PM_TIMESHEET_REOPENED": "Timesheet reopened",
+      "PM_TIMESHEET_APPROVED": "Timesheet approved",
+      "PM_TIMESHEET_REMINDER": "Timesheet to submit",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22191,6 +22196,15 @@
       "TIME_ENTRY_CREATED": "Time entry added",
       "TIME_ENTRY_UPDATED": "Time entry changed",
       "TIME_ENTRY_DELETED": "Time entry deleted",
+      "BILLABLE_RATE_SET": "Billable rate set",
+      "BILLABLE_RATE_REMOVED": "Billable rate removed",
+      "TIMESHEET_SUBMITTED": "Timesheet submitted",
+      "TIMESHEET_WITHDRAWN": "Timesheet taken back",
+      "TIMESHEET_APPROVED": "Timesheet approved",
+      "TIMESHEET_RETURNED": "Timesheet returned",
+      "TIMESHEET_REOPENED": "Timesheet reopened",
+      "TIME_EXPORTED": "Time entries exported",
+      "TIME_SETTINGS_SET": "Time tracking settings changed",
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",
@@ -22244,6 +22258,7 @@
       "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Working calendar's holidays changed",
       "WORKING_CALENDAR_REMOVED": "Team's working calendar removed",
       "PAGE_CREATED": "Page created",
+      "PAGE_EDITED": "Page edited",
       "PAGE_RENAMED": "Page renamed",
       "PAGE_MOVED": "Page moved",
       "PAGE_DELETED": "Page deleted",
@@ -22772,6 +22787,9 @@
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
       "time_entry": "Time entry",
+      "billable_rate": "Billable rate",
+      "timesheet": "Timesheet",
+      "tenant_time_settings": "Time tracking settings",
       "mention": "Mention"
     }
   },
@@ -23575,6 +23593,11 @@
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
       "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" arrived in intake.",
       "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" is back in intake.",
+      "PM_TIMESHEET_SUBMITTED": "{who} submitted their timesheet for the week of {week}.",
+      "PM_TIMESHEET_RETURNED": "{who} returned your timesheet for the week of {week}. Open it to see why.",
+      "PM_TIMESHEET_REOPENED": "{who} reopened your approved timesheet for the week of {week}. Open it to see why.",
+      "PM_TIMESHEET_APPROVED": "{who} approved your timesheet for the week of {week}.",
+      "PM_TIMESHEET_REMINDER": "You recorded time in the week of {week}. Submit your timesheet for it.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -28910,6 +28933,7 @@
         "time": "My time",
         "workItems": "Work items",
         "projects": "Projects",
+        "pages": "Pages",
         "views": "Views",
         "cycles": "Cycles",
         "forms": "Forms",
@@ -29948,6 +29972,11 @@
             "title": "Recipient lists",
             "body": "Named sets of people to notify: add one to an item's watchers, or have a project's intake ring it.",
             "open": "Manage recipient lists"
+          },
+          "timeTracking": {
+            "title": "Time tracking",
+            "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
+            "open": "Manage time tracking"
           }
         },
         "common": {
@@ -30085,7 +30114,8 @@
           "projectTemplates": "Project templates",
           "intake": "Intake",
           "workingCalendars": "Working calendars",
-          "recipientLists": "Recipient lists"
+          "recipientLists": "Recipient lists",
+          "timeTracking": "Time tracking"
         },
         "projects": {
           "title": "Projects",
@@ -30120,6 +30150,8 @@
           "resourcePlural": "projects",
           "fields": "Fields",
           "fieldsNamed": "Fields of {name}",
+          "time": "Time",
+          "timeNamed": "Time settings of {name}",
           "template": "Template",
           "noTemplate": "No template",
           "templateHint": "Optional. The new project starts with the template's fields, milestones, item templates and starter work items.",
@@ -30374,6 +30406,36 @@
           "resourcePlural": "fields",
           "reviewSteps": "Review steps"
         },
+        "timeTracking": {
+          "title": "Time tracking",
+          "description": "How members' time is kept: whether their weeks are approved, who is told, and the billable rates.",
+          "readOnly": "You can see these settings; changing them is for the people who manage them.",
+          "loadFailed": "The time tracking settings could not be loaded.",
+          "timesheets": "Timesheets",
+          "approvalRequired": "Timesheets need approval",
+          "approvalRequiredHint": "Members submit each week, Monday to Sunday; anyone who approves weeks, other than the member, approves or returns it. A submitted or approved week cannot be changed. Turning this off leaves weeks already submitted to be decided.",
+          "whoIsTold": "Who is told of a submitted week",
+          "whoIsToldHint": "A workspace recipient list; its members who approve weeks are told. With none, everyone who approves weeks is told.",
+          "everyApprover": "Everyone who approves weeks",
+          "aList": "A recipient list",
+          "listArchived": "An archived list (nobody is told through it)",
+          "saved": "Time tracking settings saved",
+          "rates": "Rates",
+          "ratesHint": "An entry's rate is its project's, else its member's, else the workspace's, each the one in force on the entry's date. Approving a week fixes its rates. Only people who see rates see this section.",
+          "ratesLoadFailed": "The rates could not be loaded.",
+          "currency": "Currency",
+          "currencyHint": "Every rate and amount is in this currency. Choose it before the first rate.",
+          "currencyFixed": "Rates exist in this currency, so it cannot change.",
+          "pickCurrency": "Choose a currency",
+          "workspaceRate": "Workspace rate",
+          "theWorkspace": "the workspace",
+          "memberRates": "Member rates",
+          "memberRatesHint": "A member's rate applies on projects with no rate of their own.",
+          "formerMember": "A former member",
+          "noRate": "No rate",
+          "notYet": "Not yet in force",
+          "pickMember": "Choose a member"
+        },
         "typeReviewSteps": {
           "title": "{type} review steps",
           "description": "The review steps every new work item of this type starts with: its first round, planned and not yet sent. A change applies to items made afterwards, never to existing ones, and an item's assignee is never asked to review it.",
@@ -30560,6 +30622,13 @@
         "startTimer": "Start timer",
         "stopTimer": "Stop timer",
         "discarded": "The timer ran under 30 seconds and was discarded.",
+        "stopFull": {
+          "title": "The day is full",
+          "record": "Record fewer minutes",
+          "discard": "Discard the timer",
+          "invalid": "Enter between 1 minute and {most}.",
+          "nothingLeft": "Your timer is still on. Discard it, or make room by changing another entry of that day."
+        },
         "add": "Add time",
         "edit": "Change",
         "editNamed": "Change the entry of {spent}",
@@ -30585,6 +30654,7 @@
           "pickItem": "Pick a work item.",
           "pickDate": "Pick a date.",
           "invalidDuration": "Enter between 1 minute and 24 hours, such as 1h 30m.",
+          "billableDefault": "Left as it is, the project's default applies: billable on some projects, not on others.",
           "save": "Save",
           "delete": "Delete this entry"
         },
@@ -30622,6 +30692,167 @@
         "bar": {
           "label": "Your timer on {key}",
           "capped": "Stopped counting at 12 hours"
+        },
+        "tabs": {
+          "label": "Time",
+          "myTime": "My time",
+          "timesheets": "Timesheets",
+          "totals": "Time totals"
+        },
+        "status": {
+          "label": "Timesheet",
+          "notSubmitted": "This week is not submitted.",
+          "submitted": "Submitted {date}. Its time cannot change until it is decided or taken back.",
+          "approved": "Approved by {name}, {date}.",
+          "returned": "Returned by {name}:",
+          "withdrawn": "Taken back. Submit it again when it is ready.",
+          "anApprover": "an approver",
+          "submit": "Submit",
+          "withdraw": "Take back",
+          "cancel": "Cancel",
+          "timerOn": "Stop the timer counting in this week before you submit it.",
+          "frozen": "A submitted or approved week cannot be changed.",
+          "emptyTitle": "No time this week",
+          "emptyBody": "This week holds no time. Submit it anyway?"
+        },
+        "timesheets": {
+          "title": "Timesheets",
+          "loadingAria": "Loading timesheets",
+          "descriptionPending": "Weeks members submitted, waiting for a decision, oldest first.",
+          "descriptionDecided": "Weeks approved or returned in the last 12 weeks, newest first.",
+          "viewLabel": "Which weeks",
+          "pending": "Waiting",
+          "decided": "Decided",
+          "emptyPending": "No weeks are waiting for a decision",
+          "emptyDecided": "No weeks were decided in the last 12 weeks",
+          "loadFailed": "The timesheets could not be loaded.",
+          "weekLoadFailed": "This week could not be loaded.",
+          "loadMore": "Load more",
+          "resource": "timesheet",
+          "resourcePlural": "timesheets",
+          "unknownPerson": "A former member",
+          "anApprover": "an approver",
+          "col": {
+            "person": "Person",
+            "week": "Week",
+            "total": "Time",
+            "billable": "Billable",
+            "submitted": "Submitted",
+            "status": "Status"
+          },
+          "status": {
+            "SUBMITTED": "Waiting",
+            "APPROVED": "Approved by {name}",
+            "RETURNED": "Returned by {name}",
+            "WITHDRAWN": "Taken back"
+          },
+          "sheetTitle": "Timesheet",
+          "sheetTitleOf": "{person}, {week}",
+          "sums": "{total} in {entries, plural, one {# entry} other {# entries}}, {billable} billable.",
+          "returnedBecause": "Returned: {explanation}",
+          "noEntries": "No time this week",
+          "row": "work item",
+          "rowPlural": "work items",
+          "described": "What was done",
+          "approve": "Approve",
+          "return": "Return",
+          "reopen": "Reopen",
+          "returnTitle": "Return this week",
+          "returnBody": "Say what to change. The member sees your explanation; nobody else is told it.",
+          "reopenTitle": "Reopen this approved week",
+          "reopenBody": "Say why it is reopened. The member sees your explanation and can change the week and submit it again.",
+          "explanation": "Explanation",
+          "explanationHint": "Up to 2,000 characters.",
+          "explanationRequired": "Say why: an explanation is required."
+        },
+        "totals": {
+          "title": "Time totals",
+          "loadingAria": "Loading time totals",
+          "description": "Time recorded over a range of dates, added up by project, person, work item or week.",
+          "deletedProject": "{name} (deleted)",
+          "col": {
+            "time": "Time spent",
+            "billable": "Billable",
+            "entries": "Entries",
+            "amount": "Amount",
+            "amountIn": "Amount ({currency})"
+          },
+          "noRatePart": "{time} with no rate",
+          "allProjects": "All projects",
+          "everyone": "Everyone",
+          "billableOption": {
+            "all": "Billable and non-billable",
+            "billable": "Billable only",
+            "nonBillable": "Non-billable only"
+          },
+          "from": "From",
+          "to": "To",
+          "project": "Project",
+          "person": "Person",
+          "billableLabel": "Billable",
+          "groupBy": "Add up by",
+          "groupByOption": {
+            "project": "Project",
+            "person": "Person",
+            "item": "Work item",
+            "week": "Week"
+          },
+          "loadFailed": "The totals could not be loaded.",
+          "empty": "No time was recorded in this range",
+          "resource": "group",
+          "resourcePlural": "groups",
+          "total": "Total {time}, billable {billable}, {entries, plural, one {# entry} other {# entries}}",
+          "noRateTotal": "{time} billable with no rate",
+          "noCurrency": "No currency is set, so there are no amounts",
+          "export": "Export",
+          "exportTooLarge": "An export holds at most {max, number} entries. Choose a shorter range to export it."
+        },
+        "export": {
+          "yes": "Yes",
+          "no": "No",
+          "col": {
+            "date": "Date",
+            "person": "Person",
+            "project": "Project",
+            "item": "Work item",
+            "title": "Title",
+            "hours": "Hours",
+            "minutes": "Minutes",
+            "billable": "Billable",
+            "rateIn": "Rate ({currency} per hour)",
+            "amountIn": "Amount ({currency})",
+            "description": "Description"
+          }
+        },
+        "rates": {
+          "removed": "Rate removed",
+          "currencyFirst": "Choose the workspace's currency first, in the time tracking settings.",
+          "pickDate": "Pick the date the rate starts.",
+          "invalidAmount": "Enter an hourly rate, such as 120 or 120.50.",
+          "none": "No rate set",
+          "historyOf": "Rates of {of}",
+          "fromDate": "From {date}: {rate}",
+          "noRate": "No rate",
+          "perHour": "{amount} an hour",
+          "remove": "Remove",
+          "removeFrom": "Remove the rate from {date}",
+          "setFor": "Set a rate for {of}",
+          "from": "From",
+          "hourlyRateIn": "Hourly rate ({currency})",
+          "hourlyRate": "Hourly rate",
+          "noRateFrom": "No rate from this date",
+          "set": "Set rate"
+        },
+        "projectTime": {
+          "title": "Time on {name}",
+          "description": "Whether new time on this project is billable, and its hourly rates. Only people who see rates see this.",
+          "loadFailed": "The time settings of this project could not be loaded.",
+          "billableByDefault": "New time is billable",
+          "billableByDefaultHint": "New time entries on this project start as billable; each person can change that on an entry while its week is open. Time already recorded keeps its own setting.",
+          "rates": "Hourly rates",
+          "ratesHint": "A project's rate comes first; without one, the member's rate applies, then the workspace's. Each rate applies from its date until the next.",
+          "open": "Time",
+          "openNamed": "Time settings of {name}"
         }
       },
       "milestones": {
@@ -30747,6 +30978,56 @@
           "meta": "deleted {date}, {count, plural, one {# page} other {# pages}}",
           "restore": "Restore",
           "restoreNamed": "Restore {title}"
+        },
+        "editor": {
+          "placeholder": "Write, or type / to insert a block…",
+          "editorAria": "Page content",
+          "storedAria": "Page content, read only",
+          "storedFailed": "The page's content could not be read",
+          "leftOut": "This version of the app cannot show everything on this page. Reload the page to see all of it.",
+          "table": "Table",
+          "toggle": "Toggle",
+          "callout": "Callout",
+          "calloutTone": "Tone of the callout",
+          "tones": {
+            "info": "Information",
+            "success": "Success",
+            "warning": "Warning",
+            "danger": "Danger"
+          },
+          "linkRefused": "That link is not allowed: use https://, http://, mailto:, tel: or a path in this app.",
+          "failedToLoad": "The editor could not be loaded. Reload the page to try again.",
+          "status": {
+            "connecting": "Connecting…",
+            "reconnecting": "Reconnecting…",
+            "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
+            "unavailable": "The page editor cannot be reached right now. This is the page as it was last saved: you can read it, not change it. It opens for editing here when the connection returns.",
+            "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
+            "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
+            "readOnly": "Read only: you can read this page, not change it.",
+            "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
+            "tooLarge": "This page is too large. Changes after this point were not saved."
+          },
+          "toc": {
+            "label": "Table of contents",
+            "empty": "Add headings to list them here"
+          },
+          "slash": {
+            "label": "Insert",
+            "text": "Text",
+            "heading1": "Heading 1",
+            "heading2": "Heading 2",
+            "heading3": "Heading 3",
+            "bulletList": "Bulleted list",
+            "numberedList": "Numbered list",
+            "quote": "Quote",
+            "codeBlock": "Code block",
+            "divider": "Divider",
+            "table": "Table",
+            "toggle": "Toggle",
+            "callout": "Callout",
+            "tableOfContents": "Table of contents"
+          }
         }
       },
       "intake": {
@@ -31024,6 +31305,20 @@
             "description": "{who} mentioned you in the description of a work item:",
             "somebody": "Someone"
           },
+          "timesheet": {
+            "week": "Week of {date}",
+            "open": "Open your week",
+            "returned": {
+              "subject": "Your timesheet was returned",
+              "heading": "Your timesheet was returned",
+              "line": "{who} returned your timesheet. Open it to see why."
+            },
+            "reopened": {
+              "subject": "Your timesheet was reopened",
+              "heading": "Your timesheet was reopened",
+              "line": "{who} reopened your approved timesheet. Open it to see why."
+            }
+          },
           "reviewRequested": {
             "subject": "Your review is requested: {label}",
             "heading": "Your review is requested",
@@ -31067,7 +31362,11 @@
           "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_INTAKE_REQUEST_RECEIVED": "New intake requests",
-          "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back"
+          "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back",
+          "PM_TIMESHEET_SUBMITTED": "Timesheets to approve",
+          "PM_TIMESHEET_RETURNED": "Your timesheet returned",
+          "PM_TIMESHEET_APPROVED": "Your timesheet approved",
+          "PM_TIMESHEET_REMINDER": "Your timesheet to submit"
         },
         "preferences": {
           "title": "Notification preferences",
@@ -31095,7 +31394,7 @@
             "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
           },
           "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions, comments or review responses.",
-          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you and work items returned to you.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you and a timesheet returned to you.",
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."

@@ -54,10 +54,6 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 /** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. */
 const AWAITING: readonly string[] = [
     'PM_CALENDAR_CHANGE_NOT_APPLIED',
-    'PM_TIMESHEET_SUBMITTED',
-    'PM_TIMESHEET_RETURNED',
-    'PM_TIMESHEET_APPROVED',
-    'PM_TIMESHEET_REMINDER',
     'PM_TIME_OFF_CHANGED_BY_OTHER',
     'PM_PAGE_MENTIONED',
     'PM_PAGE_COMMENTED',

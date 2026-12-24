@@ -87,6 +87,12 @@ const MIGRATED_PAGES = [
     // A19d: My time (components in src/components/pm/time/).
     'pm/time/page.tsx',
     'pm/time/loading.tsx',
+    // A20c: Timesheets, Time totals and their settings.
+    'pm/time/timesheets/page.tsx',
+    'pm/time/timesheets/loading.tsx',
+    'pm/time/totals/page.tsx',
+    'pm/time/totals/loading.tsx',
+    'admin/pm/time-tracking/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
     // (components in src/components/pm/inbox/).
     'pm/inbox/page.tsx',

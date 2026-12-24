@@ -43,6 +43,30 @@ export class PmMemberRepository {
         return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
     }
 
+    /**
+     * The ACTIVE members whose module role holds what `may` asks, Owners
+     * before the rest, at most `take` (A20a: who hears of a submitted timesheet
+     * when no recipient list is named).
+     */
+    static async holdersOf(db: PrismaTx, ctx: RequestContext, may: (p: PmPermissionSet) => boolean, take: number): Promise<string[]> {
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
+            orderBy: { createdAt: 'asc' },
+            take: NAMEABLE_TAKE,
+            select: { userId: true, role: true, customRole: { select: { baseRole: true } } },
+        });
+        const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        const holders = members.flatMap((m) => {
+            const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+            return role !== null && may(pmPermissionsForRole(role)) ? [{ userId: m.userId, owner: role === 'OWNER' }] : [];
+        });
+        return [...holders.filter((h) => h.owner), ...holders.filter((h) => !h.owner)].slice(0, take).map((h) => h.userId);
+    }
+
     /** Whether `userId` is an ACTIVE member with any role in the module, their membership locked `FOR KEY SHARE` (A12e: before a row about themselves). */
     static async lockMembership(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
         return (await activeAmong(db, ctx, [userId], true, () => true)).has(userId);

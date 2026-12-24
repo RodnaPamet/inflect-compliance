@@ -157,17 +157,48 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     {
         name: "time: a day's total and the running timer",
         methods: ['TimeEntryRepository.dayTotal', 'TimeEntryRepository.running'],
-        indexes: ['TimeEntry_tenantId_userId_workDate_idx', 'TimeEntry_one_timer_per_person|TimeEntry_tenantId_userId_workDate_idx'],
+        // A20b: or the totals' index, which holds every column a day's sum reads.
+        indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx', 'TimeEntry_one_timer_per_person|TimeEntry_tenantId_userId_workDate_idx'],
         maxBuffers: 50,
         maxBuffers100k: 150,
     },
     { name: "time: an item's total and first page", methods: ['TimeEntryRepository.itemTotals', 'TimeEntryRepository.itemPage'], indexes: ['TimeEntry_tenantId_workItemId_workDate_idx'], maxBuffers: 50, maxBuffers100k: 100 },
+    // A20a: a week's sums (a submit, a decision, the status line) and a page of the weeks to approve, Islestone's budgets.
+    { name: "time: a week's sums", methods: ['TimeEntryRepository.weekSums'], indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx'], maxBuffers: 250, maxBuffers100k: 750 },
+    // A20b: Time totals over a quarter, by person and by project, and the count a refusal names, each from the
+    // totals' index alone; the lines a rates holder's amounts are priced from read the table for the frozen rates.
+    {
+        name: 'time: totals of a quarter by person and by project',
+        methods: ['TimeEntryRepository.totals', 'TimeEntryRepository.countTotalsGroups'],
+        indexes: ['TimeEntry_window_totals_idx'],
+        maxBuffers: 1_700,
+        maxBuffers100k: 16_000,
+    },
+    {
+        name: "time: a quarter's priced lines",
+        methods: ['TimeEntryRepository.amountLines'],
+        indexes: ['TimeEntry_tenantId_projectId_workDate_idx|TimeEntry_tenantId_userId_workDate_idx|TimeEntry_tenantId_workItemId_workDate_idx|TimeEntry_window_totals_idx'],
+        maxBuffers: 1_250,
+        maxBuffers100k: 12_500,
+    },
+    // A20d: the export's entries and the people of a week's reminder, Islestone's entries and budgets.
+    {
+        name: "time: a month's export",
+        methods: ['TimeEntryRepository.forExport'],
+        indexes: ['TimeEntry_tenantId_projectId_workDate_idx|TimeEntry_tenantId_userId_workDate_idx|TimeEntry_tenantId_workItemId_workDate_idx|TimeEntry_window_totals_idx'],
+        maxBuffers: 1_250,
+        maxBuffers100k: 12_500,
+    },
+    { name: 'time: who the Monday reminder asks', methods: ['TimeEntryRepository.whoRecordedIn'], indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx'], maxBuffers: 350, maxBuffers100k: 3_500 },
+    { name: "time: a page of weeks' sums", methods: ['TimeEntryRepository.sumsForWeeks'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 6_000, maxBuffers100k: 9_000 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.keysOf':
         "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
+    'WorkItemRepository.keyTitlesByIds':
+        "Not a list read: the time export's items (at most 50,000) by primary key, the ids a sub-select's array so that each is probed by its key; the export's own check reads the entries (A20d).",
     'WorkItemRepository.recurrenceSource':
         "Not a list read: a repeat's source item, one row by primary key, as the nightly job finds it (A7d).",
     'WorkItemRepository.occurrenceExists':
@@ -200,6 +231,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx`, those that wait on them on `WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx` and those a person value names on `CustomFieldValue_tenantId_userId_idx` (A1, A5a, A10a).",
     'PageRepository.getAny': 'Not a list read: one page by primary key, the gate of every page read and write (A24).',
     'PageRepository.lockForWrite': 'Not a list read: the given pages by primary key, locked in id order (A24).',
+    'PageRepository.recordProjectScopeNotices': "Not a list read: the ids of one project's live pages on `Page_live_project_tree`, at most 2,000, when the project is archived, deleted or restored, for its change notices (A25).",
     'PageRepository.siblingKeys': 'Not a list read: at most two named siblings by primary key, a placement (A24).',
     'PageRepository.neighbourKey': "Not a list read: one row, the nearest live sibling key of one parent, on `Page_live_project_tree` or `Page_live_workspace_tree` (A24).",
     'PageRepository.keyTaken': "Not a list read: an existence probe, one row, among one parent's live children: a restore's placement (A24).",

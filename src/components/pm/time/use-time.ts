@@ -40,6 +40,11 @@ export function isTimeKey(key: unknown): boolean {
     return typeof key === 'string' && (key.includes('/pm/time-entries') || /\/pm\/work-items\/[^/?]+\/time(?:\?|$)/.test(key));
 }
 
+/** Whether an SWR key is a timesheet, settings, rates or totals read (A20): what a change of time also moves. */
+export function isTimesheetKey(key: unknown): boolean {
+    return typeof key === 'string' && ['/pm/timesheets', '/pm/time-settings', '/pm/time-totals', '/pm/billable-rates'].some((path) => key.includes(path));
+}
+
 /** The caller's own week; nothing is read for `null`. */
 export function useTimeWeek(week: string | null) {
     return useTenantSWR<TimeWeekData>(week ? TIME_PATHS.week(week) : null);
@@ -58,7 +63,8 @@ export function useRunningTimer(enabled: boolean) {
 export interface TimeEntryBody {
     workDate: string;
     minutes: number;
-    billable: boolean;
+    /** Left out, a new entry takes the project's default (Islestone's decision 271). */
+    billable?: boolean;
     description: string | null;
 }
 
@@ -67,9 +73,11 @@ export function timeRefusal(err: unknown, fallback: string): string {
     return err instanceof ApiClientError && err.reason ? err.reason : fallback;
 }
 
-/** A cached time read without the entry `id`, its totals smaller by the entry's minutes; the timer's read is left as it is. */
+/** A cached time read without the entry `id`, its totals smaller by the entry's minutes; the timer's read is empty when it was the timer. */
 export function withoutEntry(current: unknown, id: string): unknown {
-    if (typeof current !== 'object' || current === null || !Array.isArray((current as { entries?: unknown }).entries)) return current;
+    if (typeof current !== 'object' || current === null) return current;
+    if ('timer' in current) return (current as { timer: RunningTimerData | null }).timer?.entry.id === id ? { timer: null } : current;
+    if (!Array.isArray((current as { entries?: unknown }).entries)) return current;
     if ('weekStart' in current) {
         const week = current as TimeWeekData;
         const gone = week.entries.find((e) => e.id === id);
@@ -101,8 +109,8 @@ export function useTimeWrites() {
     const triggerUndo = useToastWithUndo();
     const t = useTranslations('modules.pm.time');
 
-    /** Every time read again. */
-    const revalidate = useCallback(() => mutate(isTimeKey), [mutate]);
+    /** Every time read again, and the timesheet's, whose sums the time makes. */
+    const revalidate = useCallback(() => mutate((key) => isTimeKey(key) || isTimesheetKey(key)), [mutate]);
 
     /** Send a write, read every time read again (after a refusal too: another tab may have changed it), and pass the refusal on. */
     const send = useCallback(
@@ -146,7 +154,8 @@ export function useTimeWrites() {
             remove,
             /** Start a timer on an item, counted on today in this browser's zone. */
             startTimer: (workItemId: string) => send<RunningTimerData>('POST', TIME_PATHS.timer, { workItemId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-            stopTimer: () => send<StoppedTimerData>('POST', TIME_PATHS.stop, {}),
+            /** Stop it, with the minutes it counted, or the fewer the person states. */
+            stopTimer: (minutes?: number) => send<StoppedTimerData>('POST', TIME_PATHS.stop, minutes === undefined ? {} : { minutes }),
         }),
         [send, remove],
     );
