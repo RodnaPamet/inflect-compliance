@@ -361,6 +361,9 @@ model ErpCutoverItem {
   validUntil        DateTime? @db.Date
   ownerUserId       String?
   backupUserId      String?
+  /// NUMBERS_CONTINUE: the last number the former system used. Whole (CHECK),
+  /// up to ten digits, which an Int does not hold.
+  formerLastNumber  Float?
   taskId            String?
   answeredByUserId  String?
   answeredAt        DateTime?

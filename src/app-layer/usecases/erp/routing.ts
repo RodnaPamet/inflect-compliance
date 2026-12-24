@@ -142,45 +142,48 @@ export async function createErpIssuerRoute(
     await assertErpPerson(ctx, 'accounting_approve', 'ErpIssuerRoute', bookId);
     if (!(ERP_ISSUERS as readonly string[]).includes(input.issuer)) throw badRequest('Unknown issuer.', { reason: 'ERP_FIELD_INVALID', field: 'issuer' });
     if (!isCalendarDay(input.effectiveFrom)) throw badRequest('The cutover day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'effectiveFrom' });
-    return runInTenantContext(ctx, async (db) => {
-        const book = await readBookOrThrow(db, ctx, bookId);
-        if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-        await lockBook(db, bookId);
-        const routes = await readRoutes(db, ctx, bookId);
-        const last = routes[routes.length - 1];
-        if (last && last.effectiveFrom === input.effectiveFrom && last.issuer === input.issuer) return { ...last, replayed: true };
-        if (last && input.effectiveFrom <= last.effectiveFrom) {
-            throw new ConflictError('A new authority starts after every earlier one.', { reason: 'ERP_ROUTE_OVERLAP', latest: last });
-        }
-        if (last && last.issuer === input.issuer) {
-            throw new ConflictError('This issuer is already in force; a new authority names another issuer.', { reason: 'ERP_ROUTE_UNCHANGED' });
-        }
-        const closed = await db.erpFiscalPeriod.findFirst({
-            where: { tenantId: ctx.tenantId, bookId, status: 'CLOSED', endsOn: { gte: dayAsDate(input.effectiveFrom) } }, select: { id: true },
-        });
-        if (closed) throw new ConflictError('An authority never takes effect inside a closed period.', { reason: 'ERP_ROUTE_IN_CLOSED_PERIOD' });
-        const routed = await db.erpRoutedSource.findFirst({
-            where: { tenantId: ctx.tenantId, bookId, documentDay: { gte: dayAsDate(input.effectiveFrom) } }, select: { id: true },
-        });
-        if (routed) {
-            throw new ConflictError('An authority starts after every day already routed.', { reason: 'ERP_ROUTE_BEHIND_BOUND_SOURCES' });
-        }
-        const route = await db.erpIssuerRoute.create({
-            data: {
-                tenantId: ctx.tenantId, bookId, revision: (last?.revision ?? 0) + 1, issuer: input.issuer,
-                effectiveFrom: dayAsDate(input.effectiveFrom), createdByUserId: ctx.userId as string,
-            },
-            select: routeSelect,
-        }).catch((err: unknown) => {
-            if (journalTriggerReason(err) !== 'ERP_ROUTE_NEEDS_CUTOVER') throw err;
-            throw new ConflictError('ERP issues sales documents only from the day its cutover gives it. Finish the cutover first.', { reason: 'ERP_ROUTE_NEEDS_CUTOVER' });
-        });
-        await logEvent(db, ctx, {
-            action: 'ERP_ROUTE_ADDED', entityType: 'ErpIssuerRoute', entityId: route.id,
-            detailsJson: { category: 'custom', event: 'erp_route_added', bookId, revision: route.revision, issuer: route.issuer, effectiveFrom: input.effectiveFrom },
-        });
-        return { ...routeView(route), replayed: false };
+    return runInTenantContext(ctx, (db) => addErpIssuerRouteInTx(db, ctx, bookId, input));
+}
+
+/** The same in the caller's transaction, with its checks and its lock on the book. A cutover (P27.3) starts and ends ERP's own issuing with it. */
+export async function addErpIssuerRouteInTx(db: PrismaTx, ctx: RequestContext, bookId: string, input: { issuer: ErpIssuerCode; effectiveFrom: string }) {
+    const book = await readBookOrThrow(db, ctx, bookId);
+    if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+    await lockBook(db, bookId);
+    const routes = await readRoutes(db, ctx, bookId);
+    const last = routes[routes.length - 1];
+    if (last && last.effectiveFrom === input.effectiveFrom && last.issuer === input.issuer) return { ...last, replayed: true };
+    if (last && input.effectiveFrom <= last.effectiveFrom) {
+        throw new ConflictError('A new authority starts after every earlier one.', { reason: 'ERP_ROUTE_OVERLAP', latest: last });
+    }
+    if (last && last.issuer === input.issuer) {
+        throw new ConflictError('This issuer is already in force; a new authority names another issuer.', { reason: 'ERP_ROUTE_UNCHANGED' });
+    }
+    const closed = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId, status: 'CLOSED', endsOn: { gte: dayAsDate(input.effectiveFrom) } }, select: { id: true },
     });
+    if (closed) throw new ConflictError('An authority never takes effect inside a closed period.', { reason: 'ERP_ROUTE_IN_CLOSED_PERIOD' });
+    const routed = await db.erpRoutedSource.findFirst({
+        where: { tenantId: ctx.tenantId, bookId, documentDay: { gte: dayAsDate(input.effectiveFrom) } }, select: { id: true },
+    });
+    if (routed) {
+        throw new ConflictError('An authority starts after every day already routed.', { reason: 'ERP_ROUTE_BEHIND_BOUND_SOURCES' });
+    }
+    const route = await db.erpIssuerRoute.create({
+        data: {
+            tenantId: ctx.tenantId, bookId, revision: (last?.revision ?? 0) + 1, issuer: input.issuer,
+            effectiveFrom: dayAsDate(input.effectiveFrom), createdByUserId: ctx.userId as string,
+        },
+        select: routeSelect,
+    }).catch((err: unknown) => {
+        if (journalTriggerReason(err) !== 'ERP_ROUTE_NEEDS_CUTOVER') throw err;
+        throw new ConflictError('ERP issues sales documents only from the day its cutover gives it. Finish the cutover first.', { reason: 'ERP_ROUTE_NEEDS_CUTOVER' });
+    });
+    await logEvent(db, ctx, {
+        action: 'ERP_ROUTE_ADDED', entityType: 'ErpIssuerRoute', entityId: route.id,
+        detailsJson: { category: 'custom', event: 'erp_route_added', bookId, revision: route.revision, issuer: route.issuer, effectiveFrom: input.effectiveFrom },
+    });
+    return { ...routeView(route), replayed: false };
 }
 
 /** A book's issuer authority timeline and the revision in force on a day. */

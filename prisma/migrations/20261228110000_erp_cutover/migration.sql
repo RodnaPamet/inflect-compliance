@@ -267,6 +267,7 @@ CREATE TABLE "ErpCutoverItem" (
     "validUntil" DATE,
     "ownerUserId" TEXT,
     "backupUserId" TEXT,
+    "formerLastNumber" DOUBLE PRECISION,
     "taskId" TEXT,
     "answeredByUserId" TEXT,
     "answeredAt" TIMESTAMP(3),
@@ -669,13 +670,19 @@ BEGIN
         RAISE EXCEPTION 'ERP_CUTOVER_NOT_FROZEN: an area changes over on frozen records, from the cutover day';
     END IF;
     IF (SELECT count(DISTINCT "capacity") FROM "ErpCutoverSignature"
-         WHERE "tenantId" = NEW."tenantId" AND "cutoverId" = NEW."cutoverId" AND "capacity" IN ('OWNER', 'CONTROLLER')) < 2 THEN
+         WHERE "tenantId" = NEW."tenantId" AND "cutoverId" = NEW."cutoverId" AND "capacity" IN ('OWNER', 'CONTROLLER')
+           AND "signedHash" = c."freezeHash") < 2 THEN
         RAISE EXCEPTION 'ERP_CUTOVER_NOT_SIGNED: the owner and the controller sign first';
     END IF;
     RETURN NEW;
 END;
 $$;
 CREATE TRIGGER erp_cutover_domain_native BEFORE INSERT OR UPDATE ON "ErpCutoverDomain" FOR EACH ROW EXECUTE FUNCTION erp_cutover_domain_native();
+
+-- The former system's last number is stated on its own line, whole and up to ten digits.
+ALTER TABLE "ErpCutoverItem" ADD CONSTRAINT "ErpCutoverItem_last_number" CHECK (
+    "formerLastNumber" IS NULL
+    OR ("itemCode" = 'NUMBERS_CONTINUE' AND "formerLastNumber" BETWEEN 0 AND 9999999999 AND "formerLastNumber" = trunc("formerLastNumber")));
 
 -- ERP becomes the issuer of a book's sales only after that cutover.
 CREATE OR REPLACE FUNCTION erp_issuer_route_authority() RETURNS trigger
