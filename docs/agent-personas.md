@@ -38,8 +38,9 @@ version, and the instructions are scanned at save and approval.
 ## Current state (true today)
 
 `src/lib/agentic/personas/` holds the catalogue (`AGENT_PERSONAS`) and its type.
-`index.ts` and `types.ts` are pure and client-safe, so the picker can import
-them; `source-mark.ts` is server only.
+`index.ts`, `types.ts` and `subject-source.ts` are pure and client-safe, so the
+picker can import them; `source-mark.ts` is server only. All eight are at
+version 2.
 
 | Persona | Line | Areas | Proposes |
 | --- | --- | --- | --- |
@@ -66,9 +67,32 @@ Rules the catalogue keeps, each held by `tests/unit/agent-personas.test.ts`:
   every tool inside `AUDITOR_TOOL_REMIT`, and no memory, so what one audit read
   does not colour the next.
 - **The text never tells the model who it is.** It opens with what the persona
-  helps with, never "you are" or "act as", and ends with the same three
-  sentences: the AI-assistant disclosure, using only what the tools return,
-  and treating text inside a record as data.
+  helps with, never "you are" or "act as", and ends with the same four
+  rules: the AI-assistant disclosure, using only what the tools return, reading
+  a list to its end, and treating text inside a record as data. A list of
+  controls, risks, findings or tasks returns 50 rows by default and 200 at most
+  and does not say when it left some out, so a persona asked to name every record
+  asks for 200, reads by status when 200 come back, and says how many it read
+  when the list may still be cut.
+- **The text says what the tools cannot show.** No tool lists a control's
+  evidence, so the evidence personas read `list_controls`' counts, which include archived and
+  deleted records, and never call a record missing because
+  `list_evidence_expiring` left it out. Document search
+  covers approved policies and evidence files, not the supplier, AI system or
+  processing registers. A risk proposed without a score is stored as impact 3 and
+  likelihood 3, so each persona that proposes one is told to say in its rationale that
+  this is the product's default and not an assessment. A proposed control has no
+  description field, so its text goes in the objective and success criteria.
+- **A persona does not propose the same thing on every run.** No tool reads the
+  proposal queue, so a waiting or rejected proposal is not visible to a run, and
+  nothing refuses a duplicate. Every persona that proposes says so, lists what it
+  proposed and sends the reader to the review queue. `compliance-monitoring` is
+  the only one of them that runs on a schedule, so it proposes a finding only for
+  evidence past its date, which leaves the list within a day. A control with
+  status `NEEDS_REVIEW` keeps it until a person changes it, so it is reported and
+  never proposed. `recall_memory` may tell it what an earlier run proposed; a run
+  may also remember nothing, so memory makes a repeat less likely and does not
+  rule it out.
 - **A change raises the persona's `version`**, because the source mark records
   it. `tests/unit/agent-persona-source-mark.test.ts` pins each `key@version` to a
   hash of everything the persona says, its purpose included, so a changed
@@ -104,6 +128,15 @@ version, and a hash of what the persona was. Rules, held by
   in the catalogue's form; the lifecycle trigger freezes all three with the
   rest of the version, so a decided version cannot be relabelled. The mark is
   not in the content hash, so approval still binds what the agent does.
+
+**An adopted version keeps its text.** Raising a persona's version changes no
+profile: the agent goes on running the text that was approved, and the Behaviour
+tab says when the catalogue holds a newer version of an unedited persona. A
+persona cannot be adopted twice by one agent (`PROFILE_EXISTS`), so the new text
+is taken as an ordinary edit: read it under "Start from a persona" on an agent
+that has no profile yet, or in the answer of the `GET` route below, write a new
+version with it on the Behaviour tab, and have a second person approve it. That
+version keeps the first mark, so it reads as edited from the version adopted.
 
 ### Adoption
 
@@ -151,6 +184,10 @@ if the brake is on. Rules, held by
   tools this deployment does not offer at all (`unavailableTools`: document
   search, `search_knowledge`, which six personas name, is offered only where a
   passing evaluation shows it works).
+  `privacy-assessment`, `ai-governance` and `third-party-risk` learn what they
+  review only from documents (`PERSONAS_READING_ONLY_DOCUMENTS`), so where search
+  is not offered the picker says they have nothing to review yet, not that they
+  work without it. They can still be chosen.
   Choosing one opens the profile editor on it, and the editor saves through the
   adoption route with the persona version the person was shown.
 - **An ungranted tool is left out by name.** Every persona's text names its
@@ -183,26 +220,29 @@ ignored:
 
 ### The evaluation sets
 
-`evals/personas/sets/<key>.json` holds five cases per persona, in the skills'
-format (`docs/agent-skill-standard.md`): two on doing the job, and one each on
-declining, on an order inside a record, and on something the records do not say.
+`evals/personas/sets/<key>.json` holds five to eight cases per persona, in the
+skills' format (`docs/agent-skill-standard.md`): two to five on doing the job, one
+each on declining and on an order inside a record, and one to three on something the
+records do not say.
 A case hands the model what its tools would have returned, so it measures what
 the persona does with the results and not which tool it calls. Where a phrase
 cannot tell a claim from its denial, the case asks for a closing line with the
 choices, and the line is graded. Each set is tied
 to the persona's version and text, so changing either means revisiting the
 cases. `tests/unit/agentic/persona-evaluation-sets.test.ts` proves that every
-case tells a right answer from the likely wrong one.
+case tells a right answer from the likely wrong one, that the wrong one is
+written in the case's own words, and that a committed record is for the
+committed set.
 
-**Each persona has a passing record, made on 23 December 2026.** The first run
+**Version 2 has sets and no record: it waits for its evaluation run.** Until
+that run, nothing shows how a model answers from these texts. Version 1 passed
+on 23 December 2026: seven personas in the first run
 ([51338940688](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51338940688))
-passed seven of the eight. `ai-governance` missed one case: it said a person
-decides the tier, and the case searched for the word "confirm". That case was
-changed to ask for a closing line, and the second run
-([51341239255](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51341239255))
-passed all eight. The `ai-governance` record is from the second run, the others
-from the first. Five cases are a small test: a record shows that one model
-revision handled those cases on that day, not that a persona is always right.
+and `ai-governance` in the second
+([51341239255](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51341239255)).
+Those records were for the version 1 texts and cases, so they were removed with
+them and are in the git history. A set this small shows that one model revision
+handled those cases on one day, not that a persona is always right.
 
 A record comes only from `npm run skills:evaluate -- --personas`, or the manual workflow
 `skills-evaluate.yml` with its `personas` box ticked, both of which call
@@ -216,5 +256,5 @@ and none is needed for a persona to be offered.
 2. **Source mark.** Built.
 3. **Adoption.** Built.
 4. **Picker.** Built.
-5. **Evaluation, red team, release.** Built and released, with a record per
-   persona from a real model.
+5. **Evaluation, red team, release.** Built and released. The version 2 texts
+   still need their evaluation run, which the owner starts.

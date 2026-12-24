@@ -16576,6 +16576,8 @@
         "useNamed": "Use {name}",
         "ungranted": "This agent is not granted {count} of this persona's {total} tools:",
         "unavailable": "Not available here today, so this persona works without:",
+        "unavailableSubject": "This persona reads its subject only through document search, which is not available here, so it has nothing to review yet.",
+        "ungrantedSubject": "This persona reads its subject only through document search, so it has nothing to review until the agent is granted search_knowledge.",
         "grantHint": "A persona works as written only when the agent is granted its tools. Grant each one on the Tools tab first, or start without them.",
         "openTools": "Open Tools",
         "fillsPurpose": "This agent's AI system states no purpose yet. If you save a persona without changing it, the persona's purpose is recorded there.",
@@ -16584,6 +16586,7 @@
         "savedWithPurpose": "Draft saved. The AI system's purpose was recorded from the persona.",
         "sourceUnchanged": "{name}, version {version}, unchanged",
         "sourceEdited": "{name}, version {version}, edited",
+        "newerVersion": "Inflect has a newer version of this persona. The agent keeps the text it was approved with until somebody writes a new version and it is approved.",
         "line": {
           "FIRST": "First line",
           "SECOND": "Second line",
@@ -16610,14 +16613,14 @@
           "audit-evidence": "Audit evidence"
         },
         "about": {
-          "control-drafting": "Drafts control descriptions and policies for review, from the workspace's frameworks, controls and coverage gaps.",
-          "evidence-collection": "Lists evidence that is expiring or missing for the workspace's controls, and the tasks that would collect it.",
+          "control-drafting": "Drafts controls and policies for review, from the workspace's frameworks, controls and coverage gaps.",
+          "evidence-collection": "Lists the evidence that is about to expire and the controls with no evidence linked, and says what to collect next.",
           "risk-analysis": "Reviews the risk register against the workspace's controls and posture, and proposes risks it finds missing.",
           "compliance-monitoring": "Reports on the workspace's compliance posture, its gaps, expiring evidence and open findings, and proposes findings for review.",
-          "privacy-assessment": "Reviews how the workspace's documented processing of personal data is controlled, and proposes privacy risks for review.",
-          "ai-governance": "Reviews the workspace's use of AI systems against the EU AI Act, and proposes the risks and controls that follow.",
-          "third-party-risk": "Reviews the risks the workspace takes on through its suppliers, and proposes supplier risks for review.",
-          "audit-evidence": "Gathers the records an internal audit needs and says where the evidence falls short, without changing anything."
+          "privacy-assessment": "Reviews how the processing of personal data described in the workspace's policies and evidence is controlled, and proposes privacy risks for review.",
+          "ai-governance": "Reviews the AI systems described in the workspace's policies and evidence against the EU AI Act, and proposes the risks and controls that follow.",
+          "third-party-risk": "Reviews supplier risks from what the workspace's policies and evidence say about its suppliers, and proposes supplier risks for review.",
+          "audit-evidence": "Gathers the records an internal audit can read here and says what they show and what a person still has to open, without changing anything."
         }
       }
     },
