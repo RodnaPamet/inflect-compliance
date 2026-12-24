@@ -60,6 +60,7 @@ import {
     type SalesContent,
 } from '@/lib/erp/sales';
 import { readPolicyInForceInTx } from './books';
+import { assertNoLostEffectInTx } from './cutover/lost-effects';
 import { cleanLines } from './routing';
 import { reportedInFrozenPackageInTx } from './tax-support';
 import {
@@ -239,6 +240,26 @@ interface WriteInput {
     commandId: string;
     commandHash: string;
     series: { prefix: string; nextNumber: number };
+    /** A document lost in a restore is written again as it was: its own number, and its id when it is known. */
+    again?: { id?: string; number: number; lostEffectId: string };
+}
+
+/** The number a lost document had, in the series in force. */
+function numberAgain(prefix: string, number: number) {
+    const documentNumber = formatDocumentNumber(prefix, number);
+    if (!documentNumber) throw new ConflictError('The series has no ten-digit number left.', { reason: 'ERP_SERIES_EXHAUSTED' });
+    return { number, documentNumber };
+}
+
+/** What a document says: hashed, rendered and frozen. */
+function contentOf(w: Omit<WriteInput, 'commandId' | 'commandHash' | 'series' | 'again'>, documentNumber: string | null): SalesContent {
+    return {
+        kind: w.kind, advance: w.advance, documentNumber, relatesToNumber: w.relatesTo?.documentNumber ?? null,
+        noteReason: w.noteReason, taxPointDay: w.taxPointDay, issueDay: w.issueDay, dueDay: w.dueDay, currency: w.currency, seller: {
+            entityLabel: w.seller.entityLabel, taxpayerId: w.seller.taxpayerId, vatNumber: w.seller.vatNumber,
+        },
+        buyer: w.buyer, lines: w.lines, vatRegistered: w.vatRegistered, paymentChannel: w.channel,
+    };
 }
 
 /** Write a document held or numbered, with its content hash and rendering. */
@@ -248,17 +269,11 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, w: WriteInput): 
         channel: w.channel, kind: w.kind, outletRef: w.outletRef, buyerCountry: w.buyer.countryCode,
         receiptChannelsActive: ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE,
     });
-    const numbered = hold ? null : await giveNumber(db, ctx, w.bookId, w.series.prefix, w.series.nextNumber);
-    const content: SalesContent = {
-        kind: w.kind, advance: w.advance, documentNumber: numbered?.documentNumber ?? null, relatesToNumber: w.relatesTo?.documentNumber ?? null,
-        noteReason: w.noteReason, taxPointDay: w.taxPointDay, issueDay: w.issueDay, dueDay: w.dueDay, currency: w.currency, seller: {
-            entityLabel: w.seller.entityLabel, taxpayerId: w.seller.taxpayerId, vatNumber: w.seller.vatNumber,
-        },
-        buyer: w.buyer, lines: w.lines, vatRegistered: w.vatRegistered, paymentChannel: w.channel,
-    };
+    const numbered = hold ? null : w.again ? numberAgain(w.series.prefix, w.again.number) : await giveNumber(db, ctx, w.bookId, w.series.prefix, w.series.nextNumber);
+    const content = contentOf(w, numbered?.documentNumber ?? null);
     const row = await db.erpSalesDocument.create({
         data: {
-            tenantId: ctx.tenantId, bookId: w.bookId, kind: w.kind, status: hold ? 'HELD' : 'ISSUED', advance: w.advance,
+            ...(w.again?.id ? { id: w.again.id } : {}), tenantId: ctx.tenantId, bookId: w.bookId, kind: w.kind, status: hold ? 'HELD' : 'ISSUED', advance: w.advance,
             routedSourceId: w.routedSourceId, relatesToDocumentId: w.relatesTo?.id ?? null, noteReason: w.noteReason,
             seriesPrefix: numbered ? w.series.prefix : null, number: numbered?.number ?? null, documentNumber: numbered?.documentNumber ?? null,
             taxPointDay: dayAsDate(w.taxPointDay), issueDay: dayAsDate(w.issueDay), dueDay: w.dueDay ? dayAsDate(w.dueDay) : null, currency: w.currency, customerId: w.customerId,
@@ -275,6 +290,7 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, w: WriteInput): 
         detailsJson: audit(hold ? 'erp_sales_document_held' : 'erp_sales_document_issued', {
             bookId: w.bookId, kind: w.kind, advance: w.advance, documentNumber: row.documentNumber, currency: w.currency,
             grossMinor: row.grossMinor, paymentChannel: w.channel, fiscalTreatment: row.fiscalTreatment, ...(hold ? { holdCode: hold } : {}),
+            ...(w.again ? { lostEffectId: w.again.lostEffectId } : {}),
         }),
     });
     return row;
@@ -391,6 +407,7 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
         if (period.currency !== binding.currency) throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
         const { series, vatRegistered } = await readNumbering(db, ctx, binding.bookId, documentDay);
         assertVatFits(lines, vatRegistered);
+        await assertNoLostEffectInTx(db, ctx.tenantId, { bookId: binding.bookId, sourceReference: binding.sourceRef, kind: 'SALES_DOCUMENT' });
         const buyer = await readBuyer(db, ctx, input.customerId, documentDay);
         const row = await writeDocument(db, ctx, {
             bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
@@ -617,3 +634,9 @@ export async function renderErpSalesDocument(ctx: RequestContext, documentId: st
         return { documentId: d.id, documentNumber: d.documentNumber, revision: d.artifactRevision, sha256, text, status: d.status };
     });
 }
+
+// Shared with the recovery of a document a restore lost (P27), which writes it again as it was.
+export {
+    assertVatFits, cleanChannel, cleanDueDay, cleanOutlet, contentOf, documentSelect, lockBook, readBuyer, readDocument, readNumbering, readOpenPeriod, readSeller, writeDocument,
+    type WriteInput as ErpSalesWriteInput,
+};

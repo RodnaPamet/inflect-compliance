@@ -53,6 +53,12 @@
       ],
       "reason": "A captured supplier bill's original is registered in the platform's file register beside ERP's own bill row (P16.2), and read back to serve and verify the original by its SHA-256. As a service, ERP would call the storage service's register-a-file and read-a-file APIs."
     },
+    "Tenant": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The operator who restores a database names a workspace by its slug, and ERP's restore hold reads which one that is and that it is live (P27, rule 13). As a service, ERP would call the identity service's workspace lookup."
+    },
     "TenantMembership": {
       "kinds": [
         "read"

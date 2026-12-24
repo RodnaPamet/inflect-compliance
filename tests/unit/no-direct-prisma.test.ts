@@ -159,7 +159,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // inserted by the owning client because `app_user` holds no INSERT on
         // ModuleDispatchHold. The same transaction settles the workspace's
         // waiting replies UNKNOWN; the audit row is written in the workspace's
-        // own context.
+        // own context. ERP's file of the same name (P27,
+        // `scripts/erp-restore-hold.ts`) is the same act: it also moves what
+        // was being paid or filed to UNKNOWN and writes the list of what the
+        // restore lost.
         'restore-hold.ts',
         // Inflect Business P11.3b — CRM rule templates are ORGANIZATION rows
         // (CrmRuleTemplate / CrmRuleTemplateVersion carry no tenantId),
