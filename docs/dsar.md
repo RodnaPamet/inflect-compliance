@@ -411,5 +411,11 @@ fact is about somebody it does not name by address. Two kinds stay behind:
 Each stays until somebody deletes it on the Memory page, a newer memory replaces
 it (a run never replaces a fact a person added), or it expires (at most 365 days
 after it was kept).
+
 So the operator has each workspace look for such mentions before the erasure:
 `docs/runbooks/dsar-erasure.md`, step 8.
+
+**A downloaded copy is out of reach.** A person may download what an agent
+remembers as a file (D-MEM-13). No erasure, expiry or deletion in Inflect reaches
+it: whoever downloaded it is responsible for it. The audit trail names each
+download (`AGENT_MEMORIES_EXPORTED`), with the agent and the count.

@@ -330,6 +330,7 @@ api	admin/agents/[agentId]/interactive	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/memories	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/memories	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/memories/[memoryId]	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/memories/export	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/memories/starting-facts	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/memories/starting-facts/preview	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/ownership-transfer	GET	ADMIT	ADMIT	REFUSE

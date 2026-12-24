@@ -1920,6 +1920,9 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.view`, never a key, may download one agent's
+memories in use (D-MEM-13, `exportAgentMemories`, audited
+`AGENT_MEMORIES_EXPORTED` with a count); no expiry or erasure reaches that copy.
 A person holding `agent_memory.manage` may give one agent starting facts
 (D-MEM-12, `addStartingFacts`): the same checks as a learned fact
 (`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
