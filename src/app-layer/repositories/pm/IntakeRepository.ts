@@ -288,7 +288,7 @@ export class IntakeRepository {
     static async getByConfirmToken(db: PrismaTx, ctx: Ctx, tokenHash: string) {
         return db.intakeRequest.findFirst({
             where: { tenantId: ctx.tenantId, confirmTokenHash: tokenHash },
-            select: { id: true, formId: true, requesterAddressHash: true, createdAt: true },
+            select: { id: true, formId: true, requesterAddressHash: true },
         });
     }
 

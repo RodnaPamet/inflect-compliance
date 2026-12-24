@@ -33,7 +33,8 @@
  *   matched through its keyed hash). Ticking "Email me about this request"
  *   sends ONE email asking them to confirm the address (at most one per
  *   address per form per day, by the outbox's dedupe key); notices are sent
- *   only after they press the button on the confirmation page. An address
+ *   only after they press the button on the confirmation page, which opens only
+ *   for a link that still works (`intakeConfirmLinkOpens`). An address
  *   confirmed once on a form is not asked again on that form.
  *
  * Audit entries name ids, the channel and booleans, never a name, address,
@@ -360,6 +361,27 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
 }
 
 /**
+ * The workspace a confirmation link belongs to, or `null` for a link that no
+ * longer works: an unknown, spent or old one, or one whose workspace is
+ * deleted or does not hold PM in full now.
+ */
+async function confirmLinkWorkspace(rawToken: string, now: Date): Promise<{ tenantId: string; tenantSlug: string; tokenHash: string } | null> {
+    if (typeof rawToken !== 'string' || !CONFIRM_TOKEN.test(rawToken)) return null;
+    const tokenHash = sha256Hex(rawToken);
+    const found = await runWithoutRls({ reason: 'pm-public-intake-resolve' }, (db) =>
+        db.intakeRequest.findUnique({ where: { confirmTokenHash: tokenHash }, select: { tenantId: true, createdAt: true, tenant: { select: publicTenantSelect } } }),
+    );
+    if (!found || now.getTime() - found.createdAt.getTime() > CONFIRM_LINK_DAYS * 24 * 60 * 60 * 1000) return null;
+    if (!(await workspaceTakesPublicIntake(found.tenant))) return null;
+    return { tenantId: found.tenantId, tenantSlug: found.tenant.slug, tokenHash };
+}
+
+/** Whether an emailed confirmation link still works: what its page asks before it offers the button. It changes nothing. */
+export async function intakeConfirmLinkOpens(rawToken: string, now: Date = new Date()): Promise<boolean> {
+    return isPmPublicIntakeOpen() && (await confirmLinkWorkspace(rawToken, now)) !== null;
+}
+
+/**
  * A requester presses "Confirm my address" (the POST behind the emailed
  * link's page; a GET never confirms, because mail scanners follow links).
  * Confirms the address on the request's form, the link's request and the
@@ -368,18 +390,13 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
  */
 export async function confirmIntakeRequesterAddress(rawToken: string, now: Date = new Date()): Promise<{ confirmed: true }> {
     if (!isPmPublicIntakeOpen()) throw publicFormNotFound();
-    if (typeof rawToken !== 'string' || !CONFIRM_TOKEN.test(rawToken)) throw invalidLink();
-    const tokenHash = sha256Hex(rawToken);
-    const found = await runWithoutRls({ reason: 'pm-public-intake-resolve' }, (db) =>
-        db.intakeRequest.findUnique({ where: { confirmTokenHash: tokenHash }, select: { tenantId: true, tenant: { select: publicTenantSelect } } }),
-    );
-    if (!found || !(await workspaceTakesPublicIntake(found.tenant))) throw invalidLink();
+    const link = await confirmLinkWorkspace(rawToken, now);
+    if (!link) throw invalidLink();
 
-    const ctx = await buildTenantSystemJobContext({ tenantId: found.tenantId, tenantSlug: found.tenant.slug, job: 'pm-intake-confirm-address' });
+    const ctx = await buildTenantSystemJobContext({ tenantId: link.tenantId, tenantSlug: link.tenantSlug, job: 'pm-intake-confirm-address' });
     await runInPmContext(ctx, async (db) => {
-        const r = await IntakeRepository.getByConfirmToken(db, ctx, tokenHash);
+        const r = await IntakeRepository.getByConfirmToken(db, ctx, link.tokenHash);
         if (!r || !r.formId || !r.requesterAddressHash) throw invalidLink();
-        if (now.getTime() - r.createdAt.getTime() > CONFIRM_LINK_DAYS * 24 * 60 * 60 * 1000) throw invalidLink();
         const ids = await IntakeRepository.confirmAddressOnForm(db, ctx, r.formId, r.requesterAddressHash, now);
         if (ids.length === 0) throw invalidLink();
         await logEvent(db, ctx, {

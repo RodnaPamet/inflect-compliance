@@ -147,7 +147,7 @@ describe('the public form', () => {
 describe('the confirmation page', () => {
     it('confirms only when the button is pressed', async () => {
         answer(200, { confirmed: true });
-        const { container } = show(<ConfirmAddress token="t0k3n" />);
+        const { container } = show(<ConfirmAddress token="t0k3n" opens />);
         expect(mockFetch).not.toHaveBeenCalled();
         expect(await axe(container)).toHaveNoViolations();
         await userEvent.click(screen.getByRole('button', { name: 'Confirm my address' }));
@@ -157,9 +157,17 @@ describe('the confirmation page', () => {
         expect(screen.queryByRole('button')).toBeNull();
     });
 
+    it('offers no button for a link that no longer works, and says so', async () => {
+        const { container } = show(<ConfirmAddress token="t0k3n" opens={false} />, 'bg');
+        expect(screen.getByRole('alert')).toHaveTextContent('Тази връзка не е валидна или срокът ѝ е изтекъл.');
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
     it('says a spent link is not valid, and lets a failed one be tried again', async () => {
         answer(500, null);
-        show(<ConfirmAddress token="t0k3n" />);
+        show(<ConfirmAddress token="t0k3n" opens />);
         await userEvent.click(screen.getByRole('button', { name: 'Confirm my address' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('The address could not be confirmed. Try again.');
         answer(404, { error: { code: 'NOT_FOUND', message: 'x' } });

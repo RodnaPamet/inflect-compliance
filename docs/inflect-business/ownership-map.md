@@ -270,10 +270,10 @@ customer's booking link (`flat:crm-booking/[token]`, GET and POST), read the
 same way. Islestone module A9b added PM's two, the public intake form's submit
 (`flat:pm-intake/forms/[publicId]`, POST) and the address confirmation
 (`flat:pm-intake/confirm`, POST), read the same way: their usecase asks the
-module gate of the form's or the token's workspace. A9b2 added the two pages:
-the form's (`public:pm-forms/[publicId]`) asks that usecase and reads `REFUSE`;
-the confirmation's (`public:pm-forms/confirm/[token]`) reads nothing at all, so
-its row is `UNGATED` and the gate is its POST's.
+module gate of the form's or the token's workspace. A9b2 added the two pages,
+the form's (`public:pm-forms/[publicId]`) and the confirmation's
+(`public:pm-forms/confirm/[token]`): both ask that usecase before they offer
+anything, and read `REFUSE`.
 
 ### Changing a row
 
