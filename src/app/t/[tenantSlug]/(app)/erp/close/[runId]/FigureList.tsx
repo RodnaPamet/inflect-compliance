@@ -1,0 +1,71 @@
+'use client';
+
+/**
+ * What a line of the checklist compares (Inflect Business P18): the ledger's
+ * figure, the source's, and the difference. Figures that differ come first,
+ * and the rest stay one click away rather than being left out.
+ */
+import { useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { closeFigureKey, closeMoney, type CloseReadingWire } from '@/lib/erp/close/close-ui';
+
+const SHOWN = 5;
+
+export function FigureList({
+    figures,
+    itemCode,
+    sourceStated = true,
+}: {
+    figures: CloseReadingWire['figures'];
+    itemCode: string;
+    /** False while nobody has stated the source's figures: they are missing then, not zero. */
+    sourceStated?: boolean;
+}) {
+    const t = useTranslations('modules');
+    const locale = useLocale();
+    const [all, setAll] = useState(false);
+    const sorted = useMemo(() => [...figures].sort((a, b) => Number(a.differenceMinor === '0') - Number(b.differenceMinor === '0')), [figures]);
+    const differing = sorted.filter((f) => f.differenceMinor !== '0').length;
+    const shown = all ? sorted : sorted.slice(0, Math.max(SHOWN, Math.min(differing, SHOWN * 4)));
+    if (figures.length === 0) return null;
+    return (
+        <div className="space-y-compact">
+            <ul className="space-y-compact text-sm" data-testid={`erp-close-figures-${itemCode}`}>
+                {shown.map((f) => {
+                    const differs = f.differenceMinor !== '0';
+                    return (
+                        <ShadedRow as="li" key={`${f.figure}:${f.accountCode ?? ''}:${f.currency}`} className="space-y-tight">
+                            <p className="text-content-emphasis">
+                                {t(`erp.close.figure.${closeFigureKey(f.figure)}`)}
+                                {f.accountCode && <span className="font-mono text-content-muted"> {f.accountCode}</span>}
+                            </p>
+                            <dl className="grid grid-cols-1 gap-tight tabular-nums md:grid-cols-3">
+                                <div>
+                                    <dt className="text-xs text-content-muted">{t('erp.close.figures.ledger')}</dt>
+                                    <dd className="text-content-default">{closeMoney(f.ledgerMinor, f.currency, locale)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs text-content-muted">{t('erp.close.figures.source')}</dt>
+                                    <dd className="text-content-default">{sourceStated ? closeMoney(f.sourceMinor, f.currency, locale) : '—'}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs text-content-muted">{t('erp.close.figures.difference')}</dt>
+                                    <dd className={differs && sourceStated ? 'font-medium text-content-error' : 'text-content-default'}>
+                                        {sourceStated ? closeMoney(f.differenceMinor, f.currency, locale) : '—'}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </ShadedRow>
+                    );
+                })}
+            </ul>
+            {sorted.length > shown.length && (
+                <Button variant="ghost" size="sm" onClick={() => setAll(true)} id={`erp-close-figures-all-${itemCode}`}>
+                    {t('erp.close.figures.showAll', { count: sorted.length })}
+                </Button>
+            )}
+        </div>
+    );
+}

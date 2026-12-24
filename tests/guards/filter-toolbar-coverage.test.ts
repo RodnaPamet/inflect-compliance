@@ -134,6 +134,24 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page lines sub-table (Inflect Business P15.3b) — fixed scope (the lines of one ERP journal, at most 200, in line order); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx":
         "Detail-page ledger sub-table (Inflect Business P15.3b) — fixed scope (one account's posted lines in the window the URL names, in ledger order with a running balance, which a filter would break); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/assets/BatchSheet.tsx":
+        "Side-sheet sub-table (Inflect Business P18) — fixed scope (the lines of one ERP depreciation batch, read whole for the month beside the list); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetSchedule.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (one component's posted and coming months, in month order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunEntries.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (the closing entries of one ERP month close, a handful each, newest first); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/SnapshotSheet.tsx":
+        "Side-sheet sub-table (Inflect Business P18) — fixed scope (the trial balance one ERP close froze, in account order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/BridgePanel.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (each line's way from the figure filed to the figure shown, in statement order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/ChecksPanel.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (the accounts of one ERP statement set that no line takes); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/DifferencesPanel.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (the lines one ERP statement revision changed, in statement order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/EquityTable.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (the rows of one ERP statement of changes in equity, in the layout's order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/StatementTable.tsx":
+        "Detail-page sub-table (Inflect Business P18) — fixed scope (the lines of one ERP statement, in the layout's order, which a filter would break); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/quotes/QuoteLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —

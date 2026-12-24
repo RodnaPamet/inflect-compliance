@@ -765,7 +765,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primaries are earned: the confirm button of the one frame every tax dialog
 // shares, "Record" on the documents view and "Return" on the returns view.
 // Every step on a return's page is secondary and opens its dialog.
-const MAX_PRIMARY_COUNT = 248;
+// 2026-12-22 — Inflect Business P18 asset, close and statement screens:
+// 248 -> 261. Thirteen primaries are earned, never two on one view: the
+// confirm button of the one dialog frame each of the three areas has; the
+// create of each list ("Asset", "Class" and "Depreciation" in the register,
+// "Close" and "Reopening" on the close page, "Statements", "Profile" and
+// "Prior year" on the statements page); "Entry" on a close's entries; and the
+// one next step of a statement set's page. Approve and reject are secondary
+// and open their dialog.
+const MAX_PRIMARY_COUNT = 261;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

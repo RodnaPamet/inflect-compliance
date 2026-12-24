@@ -946,6 +946,44 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/tax-entries.ts::listErpTaxEntries lists one book\'s decisions (equality on tenantId and bookId, optional periodCode and status, keyset on id, take n), served by [tenantId, bookId, periodCode, entryStatus].',
     ErpTaxPackage:
         'usecases/erp/tax-packages.ts::listErpTaxPackages lists one book\'s packages (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, taxService, periodCode, revision].',
+    ErpAssetClass:
+        'usecases/erp/assets/classes.ts lists one book\'s classes (equality on tenantId and bookId, ORDER BY code, take n), served by the unique [tenantId, bookId, code].',
+    FixedAsset:
+        'usecases/erp/assets/reads.ts::listErpAssets pages one book\'s assets (equality on tenantId and bookId, optional status and class, ORDER BY assetNumber, take + 1), served by the unique [tenantId, bookId, assetNumber]; the register reads the same rows to a stated cap.',
+    FixedAssetComponent:
+        'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
+    FixedAssetEvent:
+        'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
+    ErpDepreciationRun:
+        'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
+    ErpDepreciationLine:
+        'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpCloseApproverSetting:
+        'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpCloseRun:
+        'usecases/erp/close/runs.ts::listErpCloseRuns lists one book\'s closes (equality on tenantId and bookId, optional periodCode, ORDER BY periodCode, revision, take + 1), served by the unique [tenantId, bookId, periodCode, revision]; a year reads its twelve months by the same.',
+    ErpCloseSnapshot:
+        'usecases/erp/close/runs.ts reads one close\'s snapshots (equality on closeRunId, ORDER BY snapshotNo, take 50), served by the unique [closeRunId, snapshotNo].',
+    ErpCloseItem:
+        'usecases/erp/close/items.ts reads one close\'s checklist (equality on closeRunId, take n), served by the unique [closeRunId, itemCode].',
+    ErpCloseImport:
+        'usecases/erp/close/imports.ts lists one book\'s imports (equality on tenantId and bookId, optional periodCode and sourceCode, ORDER BY the same and revision, take + 1), served by the unique [tenantId, bookId, periodCode, sourceCode, revision].',
+    ErpCloseAdjustment:
+        'usecases/erp/close reads one month\'s entries (equality on tenantId, bookId and periodCode, take n) by [tenantId, bookId, periodCode], and one close\'s (equality on closeRunId, ORDER BY adjustmentNo, take + 1) by the unique [closeRunId, adjustmentNo]; the reversals due read one book\'s posted entries, a handful a month.',
+    ErpPeriodReopening:
+        'usecases/erp/close/reopenings.ts lists one book\'s requests (equality on tenantId and bookId, optional periodCode, ORDER BY createdAt, take + 1), served by [tenantId, bookId, periodCode, createdAt]; a book has a few a year.',
+    ErpReportingProfile:
+        'usecases/erp/statements/profiles.ts lists one book\'s profiles (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 101), served by the unique [tenantId, bookId, fiscalYear, revision].',
+    ErpStatementMapping:
+        'usecases/erp/statements/source.ts reads one book\'s mappings in force (equality on tenantId and bookId, ORDER BY accountCode, revision, distinct accountCode, take n), served by the unique [tenantId, bookId, accountCode, revision].',
+    ErpStatementComparative:
+        'usecases/erp/statements/comparatives.ts lists one book\'s prior-year figures (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 51), served by the unique [tenantId, bookId, fiscalYear, revision].',
+    ErpStatementSet:
+        'usecases/erp/statements/sets.ts lists one book\'s sets (equality on tenantId and bookId, optional fiscalYear and status, ORDER BY fiscalYear, revision, take + 1), served by the unique [tenantId, bookId, fiscalYear, revision] and [tenantId, bookId, setStatus].',
+    ErpStatementSignature:
+        'usecases/erp/statements/signatures.ts reads one set\'s signatures (equality on tenantId and setId, take 3), served by the unique [setId, signerRole].',
+    ErpPublicationPackage:
+        'usecases/erp/statements/publication.ts lists one book\'s packages (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, packageNo, take 51), served by the unique [tenantId, bookId, fiscalYear, packageNo].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

@@ -468,7 +468,10 @@ reversal does and does not license is in
   module adds its own task, to-do, follow-up, checklist-item or approval-step
   model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
   checklist (P18), payment approvals (P21), employment steps (P22), stock
-  counts (P25) and the cutover checklist (P27) are all tasks.
+  counts (P25) and the cutover checklist (P27) are all tasks. In P18 the work
+  of each checklist line is a task linked to it (`CLOSE_ITEM`); the line itself
+  (`ErpCloseItem`) is not one: it keeps the reading that was signed and who
+  signed it, with no assignee and no due date.
 - **One module runs a separate engine, by decision.** The Islestone module
   keeps Islestone's work-item engine (`WorkItem`, its projects, workflow
   states, relations, cycles, milestones, reviews and the transition record).

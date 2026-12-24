@@ -67,6 +67,9 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
     'parentLabels.erpTax',
+    'parentLabels.erpAssets',
+    'parentLabels.erpClose',
+    'parentLabels.erpFinancialStatements',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -404,6 +407,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
     '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
+    '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
+    '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
+    '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

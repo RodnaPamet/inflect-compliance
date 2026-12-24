@@ -137,6 +137,30 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of a VAT decision\'s canonical content (Inflect Business P17), never the ' +
         'content: held to 64 hex characters by a CHECK, never rewritten, and compared by equality to ' +
         'replay a decision that changes nothing, so it must be plaintext.',
+    'FixedAsset.contentHash':
+        'The hex SHA-256 of a drafted asset\'s canonical content (Inflect Business P18.1), never the content: ' +
+        'frozen by the asset trigger and compared by equality when a second person approves it, so it must be plaintext.',
+    'ErpDepreciationRun.contentHash':
+        'The hex SHA-256 of a depreciation batch\'s lines (Inflect Business P18.1), never the content: frozen by the ' +
+        'batch trigger and compared by equality at approval to find a register that moved, so it must be plaintext.',
+    'ErpCloseImport.contentHash':
+        'The hex SHA-256 of the balances another system stated (Inflect Business P18.2), never the content: ' +
+        'frozen by the import trigger, and part of what a signed line of the close is compared with, so it must be plaintext.',
+    'ErpCloseAdjustment.contentHash':
+        'The hex SHA-256 of a closing entry\'s canonical content (Inflect Business P18.2), never the content: ' +
+        'frozen by the entry trigger and compared by equality when the entry is approved and posted, so it must be plaintext.',
+    'ErpReportingProfile.contentHash':
+        'The hex SHA-256 of a reporting profile\'s canonical content (Inflect Business P18.3), never the content: ' +
+        'frozen by the profile trigger and named by every statement set prepared under it, so it must be plaintext.',
+    'ErpStatementComparative.contentHash':
+        'The hex SHA-256 of a prior year\'s figures as filed (Inflect Business P18.3), never the content: ' +
+        'frozen by the comparative trigger and part of what a statement set is compared with, so it must be plaintext.',
+    'ErpStatementSet.contentHash':
+        'The hex SHA-256 of a statement set\'s canonical content (Inflect Business P18.3), never the content: frozen by the ' +
+        'set trigger, recomputed by every download and compared with a signature\'s own by equality, so it must be plaintext.',
+    'ErpStatementSignature.setContentHash':
+        'The content hash of the exact statement set a person signed (Inflect Business P18.3), never the content: ' +
+        'the signature trigger compares it with the set\'s own by equality, which an encrypted column could not be.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
