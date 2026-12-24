@@ -113,7 +113,8 @@ describe('a change of value with no goods moving', () => {
         expect(shareStillHeld(1_000, u(10), u(3), [u(2)])).toEqual({ hereMinor: 300, elsewhereMinor: [200], soldMinor: 500 });
         // More is here than was received: the whole cost belongs to what is here.
         expect(shareStillHeld(1_000, u(10), u(25), [u(9)])).toEqual({ hereMinor: 1_000, elsewhereMinor: [0], soldMinor: 0 });
-        expect(() => shareStillHeld(1, u(0), u(1), [])).toThrow();
+        // None of what was received stayed: the receipt was undone, so none of it is here.
+        expect(shareStillHeld(-5_000, u(0), u(1), [u(2)])).toEqual({ hereMinor: 0, elsewhereMinor: [0], soldMinor: -5_000 });
     });
 });
 

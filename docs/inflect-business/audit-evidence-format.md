@@ -224,3 +224,5 @@ show who wrote it: compare the manifest's hash with the one in ERP.
 - One file holds up to 2 GB.
 - One set covers up to 200 warehouses.
 - Sales in another currency than the euro are refused, never converted.
+- A name is a label. `sku` identifies an item. An item renamed while a set was being written can carry both names in it, in different files.
+- The apostrophe is put before a cell that starts with one of the four signs, and nowhere else. A program that splits a cell at a semicolon, or drops the spaces before a sign, reads something else than was written: read the files as comma separated text.

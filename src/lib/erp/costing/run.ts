@@ -176,14 +176,28 @@ export class NoOpenMonth extends Error {
 
 export const poolKey = (warehouseId: string, itemId: string) => `${warehouseId}|${itemId}`;
 
-/** The policy in force for an item on a day: its class's, else the general one; before the first, the first. */
+/** A later start day first decides between two policies of one scope, then the later revision. */
+const byStart = (a: PolicyFact, b: PolicyFact) => (a.effectiveFrom === b.effectiveFrom ? a.revision - b.revision : a.effectiveFrom < b.effectiveFrom ? -1 : 1);
+
+const sameAccounts = (a: PolicyFact, b: PolicyFact) => a.accounts.INVENTORY === b.accounts.INVENTORY && a.accounts.RECEIVED === b.accounts.RECEIVED;
+
+/**
+ * The policy in force for an item on a day: its class's, else the general one.
+ * Before a class's own policy starts the general one holds, unless it keeps
+ * goods in other accounts: valued stock never changes those, so such a class is
+ * on its own policy from the first day. Before the first policy, the first.
+ */
 export function policyFor(policies: readonly PolicyFact[], costClassId: string | null, day: string): PolicyFact | null {
-    for (const scope of costClassId === null ? [null] : [costClassId, null]) {
-        const own = policies.filter((p) => p.costClassId === scope).sort((a, b) => (a.effectiveFrom === b.effectiveFrom ? a.revision - b.revision : a.effectiveFrom < b.effectiveFrom ? -1 : 1));
-        if (own.length > 0) return own.filter((p) => p.effectiveFrom <= day).pop() ?? own[0];
-    }
-    return null;
+    const [own, general] = [costClassId, null].map((scope) => policies.filter((p) => p.costClassId === scope).sort(byStart));
+    const started = (list: PolicyFact[]) => list.filter((p) => p.effectiveFrom <= day).pop() ?? null;
+    const now = started(general);
+    if (own.length === 0) return now ?? general[0] ?? null;
+    return started(own) ?? (now !== null && sameAccounts(now, own[0]) ? now : own[0]);
 }
+
+/** Whether goods on `current` go on to `next`: from the general policy to their class's, or to a later one of the same scope. */
+const follows = (next: PolicyFact, current: PolicyFact) =>
+    next.costClassId === current.costClassId ? byStart(next, current) > 0 : current.costClassId === null;
 
 type Plan = { effect: ErpValueEffect; change: PoolChange; lines: EntryLine[]; refs: EntryRefs };
 type Outcome = Plan | { hold: ErpCostHoldCode };
@@ -497,7 +511,7 @@ export class StockValuing {
         if (!pool) return inForce;
         const current = this.policyById.get(pool.policyId) as PolicyFact;
         // A late movement of an earlier policy's day stays with the pool's present one.
-        if (!inForce || inForce.revision <= current.revision || inForce.effectiveFrom > day || inForce.accounts.INVENTORY !== current.accounts.INVENTORY) return current;
+        if (!inForce || !follows(inForce, current) || inForce.effectiveFrom > day || inForce.accounts.INVENTORY !== current.accounts.INVENTORY) return current;
         const change = changeMethod(pool, inForce.method, { id: this.facts.newId(), acquiredDay: day });
         this.write(pool, day, { effect: 'METHOD_CHANGE', change, lines: [], refs: {} }, inForce);
         return inForce;

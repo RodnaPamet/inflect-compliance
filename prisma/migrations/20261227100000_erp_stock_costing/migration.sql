@@ -759,7 +759,9 @@ BEGIN
     IF NEW."effect" = 'METHOD_CHANGE' THEN
         SELECT * INTO policy FROM "ErpCostPolicy" WHERE "id" = NEW."policyId" AND "tenantId" = NEW."tenantId" AND "bookId" = NEW."bookId" AND "policyStatus" = 'APPROVED';
         SELECT * INTO old_policy FROM "ErpCostPolicy" WHERE "id" = moved."policyId";
-        IF policy."id" IS NULL OR policy."inventoryAccount" <> old_policy."inventoryAccount" OR policy."revision" <= old_policy."revision"
+        IF policy."id" IS NULL OR policy."inventoryAccount" <> old_policy."inventoryAccount"
+           OR NOT (CASE WHEN policy."costClassId" IS NOT DISTINCT FROM old_policy."costClassId"
+                        THEN (policy."effectiveFrom", policy."revision") > (old_policy."effectiveFrom", old_policy."revision") ELSE old_policy."costClassId" IS NULL END)
            OR policy."effectiveFrom" > NEW."occurredDay" OR NEW."valueDeltaMinor" <> 0 THEN
             RAISE EXCEPTION 'ERP_COST_POLICY: stock keeps its account when its costing changes';
         END IF;

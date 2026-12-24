@@ -24,7 +24,7 @@ import { logger } from '@/lib/observability/logger';
 import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
 import { assertErpPerson } from '../policy';
 import { asJson } from '../tax-support';
-import { buildDone, exportAltered, exportUnreadable, exportView, lockExportRow, progressOf, readExportRow, scopeOf, type ExportProgress, type ExportRow } from './exports-records';
+import { buildDone, exportAltered, exportClosed, exportUnreadable, exportView, lockExportRow, progressOf, readExportRow, scopeOf, type ExportProgress, type ExportRow } from './exports-records';
 import { EXPORT_START, journalRef, readExportPage } from './exports-rows';
 import { assertStockExportActive, audit, runCostingTx } from './support';
 
@@ -43,7 +43,7 @@ export async function buildErpStockExport(ctx: RequestContext, exportId: string,
     for (;;) {
         const row = await runCostingTx(ctx, (db) => buildPart(db, ctx, exportId, partRows));
         if (row.exportStatus === 'PREPARED') return { ...exportView(row, ctx), done: true };
-        if (row.exportStatus !== 'BUILDING') throw new ConflictError('This export was closed.', { reason: 'ERP_EXPORT_CLOSED', exportStatus: row.exportStatus });
+        if (row.exportStatus !== 'BUILDING') throw exportClosed(row);
         if (buildDone(progressOf(row))) return { ...exportView(await finishExport(ctx, row), ctx), done: true };
         if (Date.now() >= until) return { ...exportView(row, ctx), done: false };
     }
@@ -130,10 +130,14 @@ async function finishExport(ctx: RequestContext, row: ExportRow): Promise<Export
         if (!outcome.own) await throwAway(written);
         return outcome.row;
     } catch (err) {
-        await throwAway(written);
-        // Another builder that finished first took the parts with it. Its files are the export.
-        const now = await runCostingTx(ctx, (db) => readExportRow(db, ctx, row.id));
-        if (now.exportStatus === 'PREPARED') return now;
+        // Read under the lock, so a commit whose answer was lost is over by then. While nothing is known, nothing is deleted.
+        const now = await runCostingTx(ctx, (db) => lockExportRow(db, ctx, row.id)).catch(() => null);
+        if (now === null) throw err;
+        const kept = new Set(now.files.map((f) => f.fileStorageKey));
+        await throwAway(written.filter((w) => !kept.has(w.key)));
+        // This build finished after all, or another one did first and took the parts with it.
+        if (kept.size > 0) return now;
+        if (now.exportStatus !== 'BUILDING') throw exportClosed(now);
         throw err;
     }
 }
@@ -143,7 +147,7 @@ async function recordFiles(
 ): Promise<{ row: ExportRow; own: boolean }> {
     const row = await lockExportRow(db, ctx, exportId);
     if (row.exportStatus === 'PREPARED') return { row, own: false };
-    if (row.exportStatus !== 'BUILDING') throw new ConflictError('This export was closed.', { reason: 'ERP_EXPORT_CLOSED', exportStatus: row.exportStatus });
+    if (row.exportStatus !== 'BUILDING') throw exportClosed(row);
     await db.erpStockExportFile.createMany({
         data: written.map((w, i) => ({
             tenantId: ctx.tenantId, exportId, fileKind: w.kind, fileName: files[i].name, rowCount: files[i].rows, controlsJson: asJson(files[i].controls), contentSha256: w.sha256,

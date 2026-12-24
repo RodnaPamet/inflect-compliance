@@ -80,6 +80,23 @@ describe('goods from before stock was valued here', () => {
         const plan = planOrderLineBills(mixed, [part('a', '10', 60000, { day: '2026-02-10' })]);
         expect([plan.clear[0].amountMinor, plan.variance]).toEqual([36000, null]);
     });
+
+    const opened = order({ receivedBefore: quantityOf('10'), receivedSince: ZERO, valuedQuantity: ZERO, valuedMinor: 0 });
+    const settled = { clear: [], undo: [], variance: null, waits: false };
+
+    it('gives the place of a bill reversed before then to the one that replaced it', () => {
+        expect(planOrderLineBills(opened, [part('a', '10', 60000, { day: '2026-02-10', reversedOn: '2026-02-12' }), part('b', '10', 60000, { day: '2026-02-13' })])).toEqual(settled);
+    });
+
+    it('gives the place of a bill reversed since to the next one, whatever its day', () => {
+        const wrong = part('a', '10', 60000, { day: '2026-02-10', reversedOn: '2026-03-12' });
+        expect(planOrderLineBills(opened, [wrong])).toEqual(settled);
+        expect(planOrderLineBills(opened, [wrong, part('b', '10', 65000, { day: '2026-03-13' })])).toEqual(settled);
+        // Only as many units as were taken back: the rest is billed as usual.
+        const mixed = order({ receivedBefore: quantityOf('4'), receivedSince: quantityOf('6'), valuedQuantity: quantityOf('6'), valuedMinor: 36000 });
+        const plan = planOrderLineBills(mixed, [part('a', '4', 24000, { day: '2026-02-10', reversedOn: '2026-03-12' }), part('b', '10', 60000, { day: '2026-03-13' })]);
+        expect([plan.clear.map((c) => [c.matchLineId, c.amountMinor]), plan.variance, plan.waits]).toEqual([[['b', 36000]], null, false]);
+    });
 });
 
 describe('an order in another currency', () => {

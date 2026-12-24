@@ -61,16 +61,26 @@ export interface BillPlan {
 /** What is left to book for the bills of one order line. `parts` are its bills in order of day. */
 export function planOrderLineBills(order: BilledOrderLine, parts: readonly BilledPart[]): BillPlan {
     const plan: BillPlan = { clear: [], undo: [], variance: null, waits: false };
-    // Goods that came and were billed before the warehouse was in the books are in its opening value.
+    // Goods that came and were billed before the warehouse was in the books are in its opening value,
+    // and stay there when such a bill is taken back: the next bill has the place it gave up.
     let settledBefore = ZERO;
+    let givenUp = ZERO;
     let billed = ZERO;
     let billedMinor = 0;
     let last: BilledPart | null = null;
     for (const part of parts) {
         let quantity = part.quantity;
-        if (part.day < order.openingDay && settledBefore < order.receivedBefore) {
-            const inOpening = min(quantity, order.receivedBefore - settledBefore);
+        const openingLeft = part.day < order.openingDay ? order.receivedBefore - settledBefore : ZERO;
+        if (part.reversedOn === null) {
+            const again = min(quantity, givenUp);
+            const inOpening = min(quantity - again, openingLeft);
+            givenUp -= again;
             settledBefore += inOpening;
+            quantity -= again + inOpening;
+        } else if (part.reversedOn >= order.openingDay) {
+            const inOpening = min(quantity, openingLeft);
+            settledBefore += inOpening;
+            givenUp += inOpening;
             quantity -= inOpening;
         }
         const amount = part.quantity === ZERO ? 0 : proportion(part.netMinor, quantity, part.quantity);

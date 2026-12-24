@@ -4,7 +4,7 @@
  * before it, and who may open, build, release, withdraw and read one. Over the
  * real database, whose guards re-check every step, and real stored files.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,6 +36,16 @@ const mockBrake = { on: true };
 jest.mock('@/lib/erp/stock-brake', () => ({ ERP_STOCK_WRITES_ACTIVE: true }));
 jest.mock('@/lib/erp/posting-brake', () => ({ ERP_POSTING_ACTIVE: true }));
 jest.mock('@/lib/erp/costing-brake', () => ({ ERP_STOCK_COSTING_ACTIVE: true, get ERP_STOCK_EXPORT_ACTIVE() { return mockBrake.on; } }));
+const mockAfterTx: { run: null | ((result: { own?: boolean; version?: number; progressJson?: { file: number } }) => Promise<void>) } = { run: null };
+jest.mock('@/app-layer/usecases/erp/costing/support', () => {
+    const actual = jest.requireActual<typeof import('@/app-layer/usecases/erp/costing/support')>('@/app-layer/usecases/erp/costing/support');
+    const runCostingTx: typeof actual.runCostingTx = async (ctx, work) => {
+        const result = await actual.runCostingTx(ctx, work);
+        if (mockAfterTx.run && result) await mockAfterTx.run(result);
+        return result;
+    };
+    return { __esModule: true, ...actual, runCostingTx };
+});
 jest.mock('@/lib/storage/av-scan', () => {
     const actual = jest.requireActual('@/lib/storage/av-scan');
     return { __esModule: true, ...actual, scanBuffer: async () => ({ status: 'CLEAN' as const }) };
@@ -365,6 +375,34 @@ describe('building one', () => {
         expect(m.files.map((f) => f.rows)).toEqual([1, 5, 5, 1, 5]);
         expect(await prisma.erpStockExportFile.count({ where: { exportId: id } })).toBe(5);
         expect(await prisma.auditLog.count({ where: { tenantId: world.T1, entityId: id, action: 'ERP_STOCK_EXPORT_PREPARED' } })).toBe(1);
+    });
+
+    it('keeps its files when the answer to its last step was lost', async () => {
+        await tenThenFour();
+        const { id } = await open();
+        mockAfterTx.run = async (result) => {
+            if (result.own !== true) return;
+            mockAfterTx.run = null;
+            throw new Error('The connection was lost.');
+        };
+        const done = await buildErpStockExport(c.owner, id);
+        expect(done).toMatchObject({ done: true, exportStatus: 'PREPARED' });
+        expect((await release(done)).exportStatus).toBe('APPROVED');
+        await received(id);
+    });
+
+    it('says it was closed when somebody rejects it while its files are written', async () => {
+        await tenThenFour();
+        const { id } = await open();
+        mockAfterTx.run = async (result) => {
+            if (result.progressJson?.file !== STOCK_EXPORT_KINDS.length) return;
+            mockAfterTx.run = null;
+            await rejectErpStockExport(c.owner, id, { expectedVersion: result.version as number, closedCode: 'ENTERED_IN_ERROR' });
+        };
+        const files = () => readdirSync(mockRoot, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+        const before = files();
+        expect(await reasonOf(buildErpStockExport(c.owner, id))).toBe('ERP_EXPORT_CLOSED');
+        expect(files()).toBe(before);
     });
 
     it('stops at a part that was changed, and leaves no file behind', async () => {

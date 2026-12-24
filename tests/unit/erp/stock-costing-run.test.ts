@@ -50,6 +50,12 @@ describe('a policy', () => {
         expect(policyFor(all, 'other', '2026-08-01')?.id).toBe('p2');
         expect(policyFor(all, null, '2025-01-01')?.id).toBe('p1');
         expect(policyFor([], null, '2026-08-01')).toBeNull();
+        // Until a class's own policy starts, the general one holds.
+        const later = policy({ id: 'c2', revision: 3, costClassId: 'c', method: 'FIFO', effectiveFrom: '2026-07-15' });
+        expect(policyFor([policy(), later], 'c', '2026-07-14')?.id).toBe('p1');
+        expect(policyFor([later], 'c', '2026-07-14')?.id).toBe('c2');
+        // Valued stock never changes its account, so goods kept in another one start there.
+        expect(policyFor([policy(), { ...later, accounts: { ...ACCOUNTS, INVENTORY: '302' } }], 'c', '2026-07-14')?.id).toBe('c2');
     });
 });
 
@@ -207,6 +213,14 @@ describe('a change of method', () => {
         expect(v.entries.map((e) => [e.effect, e.policyId, e.valueDeltaMinor])).toEqual([['ISSUE', 'p1', -6_000], ['METHOD_CHANGE', 'p2', 0], ['ISSUE', 'p2', -6_000], ['ISSUE', 'p2', -6_000]]);
         expect(v.poolOf('w', 'i')).toMatchObject({ method: 'FIFO', policyId: 'p2' });
         expect(v.poolOf('w', 'i')?.layers.map((l) => l.valueMinor)).toEqual([42_000]);
+    });
+
+    it('takes a class to its own policy, also one written before the general one, and never back', () => {
+        const own = policy({ id: 'c1', revision: 2, costClassId: 'c', method: 'FIFO', effectiveFrom: '2026-08-01' });
+        const general = policy({ id: 'p3', revision: 3, effectiveFrom: '2026-07-15' });
+        const v = new StockValuing(facts({ policies: [policy(), own, general], classOfItem: new Map([['i', 'c']]), pools: [held()] }));
+        v.valueFresh([line(1, 'DISPATCH', -1, { occurredDay: '2026-07-20' }), line(2, 'DISPATCH', -1, { occurredDay: '2026-08-02' }), line(3, 'DISPATCH', -1, { occurredDay: '2026-07-21' })]);
+        expect(v.entries.map((e) => [e.effect, e.policyId])).toEqual([['METHOD_CHANGE', 'p3'], ['ISSUE', 'p3'], ['METHOD_CHANGE', 'c1'], ['ISSUE', 'c1'], ['ISSUE', 'c1']]);
     });
 
     it('does not move goods to another account by itself', () => {

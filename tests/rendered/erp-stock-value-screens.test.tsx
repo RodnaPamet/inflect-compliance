@@ -473,7 +473,7 @@ describe('a new change', () => {
     it('shares a late cost between the receipts chosen', async () => {
         mockSwrStore.set(costReceiptsPath('b1', ''), { currency: 'EUR', items: [receipt, { ...receipt, movementLineId: 'ml2', itemLabel: 'Steel nut' }], nextBefore: null });
         await start('LANDED_COST');
-        expect(textOf('erp-late-cost-chosen')).toBe('None chosen');
+        expect(textOf('erp-late-cost-chosen')).toBe('0 receipts chosen');
         await press('erp-late-cost-row-ml2');
         // What was chosen stays when the search finds something else.
         type('erp-late-cost-search', 'zzz');

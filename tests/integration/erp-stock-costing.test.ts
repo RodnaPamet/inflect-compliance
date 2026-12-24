@@ -222,6 +222,30 @@ describe('costs that come later', () => {
         expect(await c.worth(w, item.id)).toBe('10/60000');
     });
 
+    it.each(['the bill first', 'the goods first'])('leaves nothing behind when a bill and its receipt are both taken back, %s', async (first) => {
+        const left = await moves(async () => {
+            const { order, movementId } = await c.received(w, item.id, '10', '60');
+            const bill = await c.bill(65000);
+            await decide(await c.matchBill(bill.id, order, 10, 0, 6500));
+            await c.postBill(bill.id);
+            await c.run();
+            expect(await c.worth(w, item.id)).toBe('10/65000');
+            const takeBill = async () => {
+                const { journalId } = await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: bill.id }, select: { journalId: true } });
+                const reversal = await reverseErpJournal(c.clerk, journalId as string, { commandId: stockCommand(), entryDate: sofiaToday() });
+                await postErpJournal(c.controller, reversal.id, { expectedVersion: reversal.version });
+            };
+            const steps = [takeBill, () => c.undo(movementId)];
+            // The run after each step is the point: the second one met a receipt with nothing left of it.
+            for (const step of first === 'the bill first' ? steps : steps.reverse()) {
+                await step();
+                await c.run();
+            }
+        });
+        expect(await c.worth(w, item.id)).toBe('0/0');
+        expect(left).toEqual({});
+    });
+
     it('clears a bill against what was received and spreads a price that differs', async () => {
         const { order } = await c.received(w, item.id, '10', '60');
         await c.sold(w, item.id, '4');
@@ -328,6 +352,28 @@ describe('what cannot be changed around it', () => {
         await c.run();
         expect((await c.effects(item.id)).slice(2)).toEqual(['METHOD_CHANGE 0 0', 'ISSUE -1 -1500']);
         expect(await prisma.erpCostLayer.count({ where: { poolId: (await pool(w, item.id)).id, quantity: { gt: 0 } } })).toBe(0);
+    });
+
+    it('takes goods from the general policy to their class\'s, also when the general one was written later', async () => {
+        const cls = await createErpCostClass(c.owner, { code: 'OWNWAY', label: 'Own way' });
+        await assignTo(cls.id, item.id);
+        await c.received(w, item.id, '2', '10');
+        await c.run();
+        const general = (await pool(w, item.id)).policyId;
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRaw`UPDATE "ErpValuePool" SET "lastEntryDay" = "lastEntryDay" - 1 WHERE "itemId" = ${item.id}`;
+        });
+        await c.policy({ costClassId: cls.id, costMethod: 'FIFO', effectiveFrom: sofiaToday() });
+        // As if the class's policy had been written first and approved last.
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRaw`UPDATE "ErpCostPolicy" SET "revision" = "revision" + 1000 WHERE "id" = ${general}`;
+        });
+        await c.sold(w, item.id, '1');
+        await c.run();
+        expect((await c.effects(item.id)).slice(1)).toEqual(['METHOD_CHANGE 0 0', 'ISSUE -1 -1000']);
+        expect((await pool(w, item.id)).costMethod).toBe('FIFO');
     });
 
     it('sends nothing between the warehouses of two companies', async () => {

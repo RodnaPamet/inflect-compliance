@@ -294,7 +294,8 @@ export function changeMethod(pool: CostPool, to: ErpCostMethod, layer: { id: str
 /**
  * How an average splits a late cost of goods received: the part still here,
  * then the part moved to other warehouses (each up to what is there now), and
- * the rest, which has been sold.
+ * the rest, which has been sold. Of a receipt that was undone nothing is left:
+ * all of it goes where its undoing put the difference, to cost of sales.
  */
 export function shareStillHeld(
     amountMinor: number,
@@ -302,7 +303,7 @@ export function shareStillHeld(
     here: bigint,
     elsewhere: readonly bigint[],
 ): { hereMinor: number; elsewhereMinor: number[]; soldMinor: number } {
-    if (received <= ZERO) throw new Error('A late cost is of goods received.');
+    if (received <= ZERO) return { hereMinor: 0, elsewhereMinor: elsewhere.map(() => 0), soldMinor: amountMinor };
     let left = received;
     const take = (quantity: bigint) => {
         const taken = quantity < left ? quantity : left;

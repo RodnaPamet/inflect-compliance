@@ -103,5 +103,7 @@ export type ErpStockExportView = ReturnType<typeof exportView>;
 
 export const exportAltered = (code: string, kind?: string): ConflictError =>
     new ConflictError('The stored files are not the ones that were recorded. Nothing is released from them.', { reason: 'ERP_EXPORT_ALTERED', code, ...(kind ? { kind } : {}) });
+export const exportClosed = (row: Pick<ExportRow, 'exportStatus'>): ConflictError =>
+    new ConflictError('This export was closed.', { reason: 'ERP_EXPORT_CLOSED', exportStatus: row.exportStatus });
 export const exportUnreadable = (kind?: string): ConflictError =>
     new ConflictError('A stored file cannot be read now. Try again later.', { reason: 'ERP_EXPORT_FILE_UNREADABLE', ...(kind ? { kind } : {}) });
