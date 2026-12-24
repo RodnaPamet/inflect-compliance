@@ -62,6 +62,9 @@ export const ERP_MAX_MINOR = 2_000_000_000;
 /** The most lines one journal carries. */
 export const ERP_MAX_JOURNAL_LINES = 200;
 
+/** The most lines an opening (and the reversal of one) carries: one per open item, so far more than a day's entry. */
+export const ERP_MAX_OPENING_LINES = 5_000;
+
 const AMOUNT = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/;
 const RATE = /^(0|[1-9][0-9]{0,5})(\.[0-9]{1,9})?$/;
 

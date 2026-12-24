@@ -591,8 +591,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpMigrationPack" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('packStatus', 'STAGING', 'STAGING>SIGNED,STAGING>WITHDRAWN,SIGNED>ACCEPTED,SIGNED>WITHDRAWN', 'tenantId,bookId,packNo,contract,sourceLabel,sourceExportedAt,cutoverDay,sourceCurrency,createKey,createFingerprint,createdByUserId,createdAt', 'manifestJson,manifestHash,signedByUserId,signedAt');
-CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpMigrationPart" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('partStatus', 'STAGED', 'STAGED>LOADING,STAGED>LOADED,STAGED>WITHDRAWN,LOADING>LOADED,LOADED>APPROVED', 'tenantId,packId,bookId,rowKind,createdAt', 'partHash,loadedByUserId,approvedByUserId');
-CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpMigrationRow" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('rowStatus', 'WAITING', 'WAITING>LOADED,WAITING>HELD,HELD>LOADED,HELD>SET_ASIDE', 'tenantId,partId,bookId,rowKind,lineNo,sourceId,migrationContent,rowHash,createdAt', 'targetType,targetId');
+CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpMigrationPart" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('partStatus', 'STAGED', 'STAGED>LOADING,STAGED>LOADED,STAGED>WITHDRAWN,LOADING>LOADED,LOADING>WITHDRAWN,LOADED>APPROVED,LOADED>WITHDRAWN', 'tenantId,packId,bookId,rowKind,createdAt', 'partHash,loadedByUserId,approvedByUserId');
+CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpMigrationRow" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('rowStatus', 'WAITING', 'WAITING>LOADED,WAITING>HELD,HELD>LOADED,HELD>SET_ASIDE,LOADED>SET_ASIDE', 'tenantId,partId,bookId,rowKind,lineNo,sourceId,migrationContent,rowHash,createdAt', 'targetType,targetId');
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpParallelRun" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('runStatus', 'OPEN', 'OPEN>SIGNED_OFF,OPEN>ABANDONED', 'tenantId,bookId,periodId,periodCode,formerSystemLabel,openedByUserId,createKey,createdAt', '');
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpParallelVariance" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('varianceStatus', 'OPEN', 'OPEN>EXPLAINED', 'tenantId,runId,checkId,lineCode,formerAmount,erpAmount,differenceAmount,createdAt', '');
 CREATE TRIGGER erp_cutover_steps BEFORE INSERT OR UPDATE ON "ErpCutoverDrill" FOR EACH ROW EXECUTE FUNCTION erp_cutover_steps('reviewOutcome', '', '>CONFIRMED,>REFUSED', 'tenantId,bookId,drillKind,drillOutcome,startedAt,finishedAt,measuresJson,evidenceReference,attemptId,recordedByUserId,createKey,createdAt', '');
@@ -719,3 +719,44 @@ BEGIN
     END LOOP;
 END
 $$;
+
+-- ─── An opening journal carries one line per open item ─────────────────────
+-- A company brings more open items than a day's entry has lines, so an
+-- opening, and the reversal of one, may carry 5,000 lines instead of 200. No
+-- other term of either check changes.
+ALTER TABLE "ErpJournal" DROP CONSTRAINT "ErpJournal_shape";
+ALTER TABLE "ErpJournal" ADD CONSTRAINT "ErpJournal_shape"
+    CHECK ("currency" ~ '^[A-Z]{3}$'
+       AND "totalMinor" BETWEEN 1 AND 2000000000
+       AND "lineCount" BETWEEN 2 AND (CASE WHEN "kind" IN ('OPENING', 'REVERSAL') THEN 5000 ELSE 200 END)
+       AND ("memo" IS NULL OR char_length("memo") <= 500)
+       AND char_length("commandKey") BETWEEN 1 AND 240
+       AND "commandHash" ~ '^[0-9a-f]{64}$'
+       AND ("number" IS NULL OR "number" >= 1)
+       AND (("status" = 'POSTED') = ("number" IS NOT NULL AND "postedAt" IS NOT NULL))
+       AND (("status" = 'DISCARDED') = ("discardedAt" IS NOT NULL))
+       AND (("kind" = 'REVERSAL') = ("reversesJournalId" IS NOT NULL))
+       AND ("kind" <> 'REVERSAL' OR "restricted")
+       AND ("reversesJournalId" IS NULL OR "reversesJournalId" <> "id")
+       AND ("correctsJournalId" IS NULL OR "correctsJournalId" <> "id")
+       AND ("controlTotalsJson" IS NULL OR "kind" = 'OPENING')
+       AND ("status" <> 'POSTED' OR NOT "restricted"
+            OR ("approvedByUserId" IS NOT NULL AND ("approvedByUserId" IS NOT DISTINCT FROM "draftedByUserId") = "approvedAlone"))
+       AND ("kind" = 'REVERSAL' OR NOT "approvedAlone")
+       AND "version" >= 1);
+
+ALTER TABLE "ErpJournalLine" DROP CONSTRAINT "ErpJournalLine_shape";
+ALTER TABLE "ErpJournalLine" ADD CONSTRAINT "ErpJournalLine_shape"
+    CHECK ("lineNo" BETWEEN 1 AND 5000
+       AND "debitMinor" BETWEEN 0 AND 2000000000
+       AND "creditMinor" BETWEEN 0 AND 2000000000
+       AND ("debitMinor" > 0) <> ("creditMinor" > 0)
+       AND "amountMinor" BETWEEN 1 AND 2000000000
+       AND "lineCurrency" ~ '^[A-Z]{3}$'
+       AND "rate" ~ '^(0|[1-9][0-9]{0,5})(\.[0-9]{1,9})?$'
+       AND "rate" ~ '[1-9]'
+       AND (("counterpartyKind" IS NULL AND "customerId" IS NULL AND "supplierId" IS NULL)
+         OR ("counterpartyKind" = 'CUSTOMER' AND "customerId" IS NOT NULL AND "supplierId" IS NULL)
+         OR ("counterpartyKind" = 'SUPPLIER' AND "supplierId" IS NOT NULL AND "customerId" IS NULL))
+       AND ("documentRef" IS NULL OR char_length("documentRef") BETWEEN 1 AND 60)
+       AND ("memo" IS NULL OR char_length("memo") <= 300));
