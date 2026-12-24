@@ -6,26 +6,35 @@
  * breadcrumb (its tree, then its ancestors), the header with its title and,
  * where the server offered them, "New subpage", "Rename", "Move…" and "Delete"
  * (through the undo toast), its body and the page's subpages. The body is the
- * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Watching and
- * comments (A26), versions, export and print (A27) join the header and the
- * page with their areas.
+ * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Whoever may read
+ * the page may watch it (A26c). Its comments follow its subpages (A26d,
+ * `./comments/PageCommentsPanel.tsx`) and meet the editor through one bridge.
+ * Every reader has its versions (A27b), its Markdown file and its print view
+ * (A27c); the last two are recorded as exports, so nothing prefetches them.
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import type { CommentBridgeSlot } from './comments/comment-bridge';
 import { PageBodySlot } from './editor/PageBodySlot';
 import { MovePageDialog } from './MovePageDialog';
 import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
 import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
-import { usePage, usePageWrites } from './use-pages';
+import { PAGE_PATHS, usePage, usePageWrites } from './use-pages';
+
+const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
+const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
 export function PageView({
     initialDetail,
@@ -40,12 +49,15 @@ export function PageView({
     const t = useTranslations('modules.pm.pages');
     const router = useRouter();
     const tenantHref = useTenantHref();
+    const apiUrl = useTenantApiUrl();
     const { data } = usePage(initialDetail.page.id, initialDetail);
     const detail = data ?? initialDetail;
     const { page, scope, affordances } = detail;
     const writes = usePageWrites();
     const [titleTarget, setTitleTarget] = useState<PageTitleDialogTarget | null>(null);
     const [moving, setMoving] = useState<PageData | null>(null);
+    // One slot a page; whichever of the editor and the panel loads first puts the bridge in it.
+    const [comments] = useState<CommentBridgeSlot>(() => ({}));
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
@@ -65,27 +77,36 @@ export function PageView({
             title={page.title}
             meta={scope.kind === 'project' && scope.archived ? <span className="text-xs text-content-muted">{t('archived')}</span> : undefined}
             actions={
-                affordances.create || affordances.edit || affordances.delete ? (
-                    <span className="flex flex-wrap gap-tight">
-                        {affordances.create && detail.subpageFits && (
-                            <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
-                        )}
-                        {affordances.edit && (
-                            <>
-                                <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
-                                <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
-                            </>
-                        )}
-                        {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
-                    </span>
-                ) : undefined
+                <span className="flex flex-wrap gap-tight">
+                    <PageWatchButton pageId={page.id} />
+                    {affordances.create && detail.subpageFits && (
+                        <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
+                    )}
+                    {affordances.edit && (
+                        <>
+                            <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
+                            <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                        </>
+                    )}
+                    <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
+                        {t('versions.heading')}
+                    </Link>
+                    <a href={apiUrl(PAGE_PATHS.export(page.id))} download className={buttonVariants({ variant: 'secondary' })}>
+                        {t('exportMarkdown')}
+                    </a>
+                    <a href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
+                        {t('print.print')}
+                        <span className="sr-only"> {t('print.opensInNewTab')}</span>
+                    </a>
+                    {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
+                </span>
             }
         >
             <section aria-labelledby="pm-page-body-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} />
+                <PageBodySlot pageId={page.id} comments={comments} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
@@ -108,6 +129,12 @@ export function PageView({
                         }}
                     />
                 )}
+            </section>
+            <section aria-labelledby="pm-page-comments-heading" className="space-y-default">
+                <Heading level={2} id="pm-page-comments-heading">
+                    {t('comments.heading')}
+                </Heading>
+                <PageCommentsPanel key={page.id} pageId={page.id} bridge={comments} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />

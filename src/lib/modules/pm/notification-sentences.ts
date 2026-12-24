@@ -12,7 +12,7 @@
  *
  * A bell names the item's key and title, a state, a date, a cycle, a milestone
  * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
- * at rest while a notification row is not.
+ * at rest while a notification row is not. Nor a time off's type.
  *
  * Client-safe.
  */
@@ -55,6 +55,11 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
     PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
+    // A page (A26a): who, and which page, never its text (Islestone's decision 130).
+    PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
+    // A comment on a watched page (A26b): one type, so one switch; the words tell a reply apart.
+    PM_PAGE_COMMENTED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} commented on "{page}".' },
+    PM_PAGE_COMMENT_REPLIED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} replied to a comment on "{page}".' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
     // Timesheets (A20a): the week's Monday and who, never the explanation.
@@ -63,6 +68,11 @@ export const PM_BELLS = sentences({
     PM_TIMESHEET_REOPENED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet reopened', body: '{who} reopened your approved timesheet for the week of {week}. Open it to see why.' },
     PM_TIMESHEET_APPROVED: { type: 'PM_TIMESHEET_APPROVED', title: 'Timesheet approved', body: '{who} approved your timesheet for the week of {week}.' },
     PM_TIMESHEET_REMINDER: { type: 'PM_TIMESHEET_REMINDER', title: 'Timesheet to submit', body: 'You recorded time in the week of {week}. Submit your timesheet for it.' },
+    // Time off another person changed (A21a): who and the dates, NEVER its type, which is health data. The many-date words come first: the few-date ones would read them too.
+    PM_TIME_OFF_SET_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_SET: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {days}.' },
+    PM_TIME_OFF_REMOVED_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_REMOVED: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {days}.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;

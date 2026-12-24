@@ -149,7 +149,13 @@ const R_REVERSE_RARE =
 const R_CHILD_VIA_PARENT =
     'child rows are always loaded through the parent record\'s include (the parent FK is already indexed), never by a bare scan on this FK.';
 
+const R_PRIMARY_KEY =
+    'the primary key is (tenantId, pageId, …), so the page\'s own rows and its cascade read its leading columns; the check above reads @@index and @@unique only.';
+
 const FK_INDEX_EXEMPT: Record<string, string> = {
+    // The PM module's page references (Islestone module A26a).
+    'PageWatcher.pageId': R_PRIMARY_KEY,
+    'PageItemMention.pageId': R_PRIMARY_KEY,
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -319,6 +325,26 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'mentionedUserId', 'createdAt'],
         justification: "The membership's cascade (a removed member's mentions), and the Inbox's \"mentioned you\", newest first (A12f).",
     },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'pageId'],
+        justification: "MentionRepository.listForPage reads whom a page's body mentions (equality on tenantId and pageId); the page's cascade (A26a).",
+    },
+    {
+        model: 'PageItemMention',
+        fields: ['tenantId', 'workItemId'],
+        justification: "PageItemMentionRepository.pagesNaming reads the pages that name one work item; the item's cascade (A26a).",
+    },
+    {
+        model: 'PageWatcher',
+        fields: ['tenantId', 'userId'],
+        justification: "The membership's cascade: a removed member's page watches (A26a). A page's own watchers read by the primary key.",
+    },
+    {
+        model: 'PageVersion',
+        fields: ['tenantId', 'origin', 'createdAt'],
+        justification: "PageVersionRepository.compactionCandidates reads a workspace's AUTOMATIC versions, some of them past a date, each night (A27a). A page's own list reads the unique key (tenantId, pageId, number).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
@@ -394,6 +420,16 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'PmComment',
         fields: ['tenantId', 'workItemId', 'createdAt'],
         justification: "repositories/pm/WorkItemCollabRepository.ts::CommentRepository.list pages an item's live comments newest first (A2c).",
+    },
+    {
+        model: 'PmComment',
+        fields: ['tenantId', 'pageId', 'createdAt'],
+        justification: "repositories/pm/PageCommentRepository.ts::listForPage reads a page's live comments oldest first (A26b).",
+    },
+    {
+        model: 'PmComment',
+        fields: ['tenantId', 'parentCommentId'],
+        justification: "repositories/pm/PageCommentRepository.ts::liveReplyIds reads one conversation's replies; the key's cascade walks it (A26b).",
     },
     {
         model: 'WorkItem',
@@ -925,6 +961,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
         + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
         + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    TimeOff:
+        "repositories/pm/TimeOffRepository.ts reads one person's dates in a window or by name (equality on tenantId and userId, a range or "
+        + 'IN on day, ORDER BY day), served by the unique [tenantId, userId, day] (A21a).',
+    MemberCapacity:
+        "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
+        + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    Dashboard:
+        "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
+        + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
+        + 'served by [tenantId, createdByUserId] and [tenantId, visibility]; a workspace holds tens of dashboards (A23b).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

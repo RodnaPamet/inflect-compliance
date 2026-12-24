@@ -27,6 +27,7 @@
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import JSZip from 'jszip';
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
@@ -352,7 +353,7 @@ describeFn('billable rates and Time totals', () => {
             expect(mila.total).toMatchObject({ minutes: 90, billableMinutes: 90, entries: 2 });
         });
 
-        it("names a deleted project, a deleted item's group and a person who left", async () => {
+        it("names a purged project (its tombstone, with no team), a deleted item's group and a person who left", async () => {
             const project = (await createProject(owner, { teamId, name: 'Old client', keyPrefix: 'BLT' })).id;
             await addTimeEntry(member, { workItemId: await item(project, 'Deleted with it'), workDate: day(35), minutes: 15 });
             const purged = await item(projectB, 'Purged alone');
@@ -363,9 +364,10 @@ describeFn('billable rates and Time totals', () => {
             await removeTenantMember(owner, { membershipId: (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: A, userId: leaver.userId } })).id });
             const filter = { from: day(35), to: day(35) };
             const byProject = await getTimeTotals(member, { filter, groupBy: 'project' });
-            expect(byProject.groups.find((g) => g.key === project)).toMatchObject({ minutes: 15, subject: { kind: 'project', projectId: project, name: 'Old client', keyPrefix: 'BLT', teamId, deleted: true } });
+            expect(byProject.groups.find((g) => g.key === project)).toMatchObject({ minutes: 15, subject: { kind: 'project', projectId: project, name: 'Old client', keyPrefix: 'BLT', teamId: null, deleted: true } });
             const byItem = await getTimeTotals(member, { filter, groupBy: 'item' });
-            expect(byItem.groups.find((g) => g.key === 'deleted')).toMatchObject({ minutes: 25, subject: { kind: 'item', item: { kind: 'deleted' } } });
+            // One group for every deleted item: the one purged alone and the purged project's.
+            expect(byItem.groups.find((g) => g.key === 'deleted')).toMatchObject({ minutes: 25 + 15, subject: { kind: 'item', item: { kind: 'deleted' } } });
             const byPerson = await getTimeTotals(member, { filter, groupBy: 'person' });
             expect(byPerson.groups.find((g) => g.key === leaver.userId)).toMatchObject({ minutes: 25, subject: { kind: 'person', name: 'leaver' } });
         });
@@ -393,7 +395,7 @@ describeFn('billable rates and Time totals', () => {
     describe('the export (decision 275)', () => {
         // The week of day(42): one entry of the member's on project A, one of the admin's on B.
         const window = { from: day(42), to: day(48) };
-        const lines = async (ctx: ReturnType<typeof as>, filter: Parameters<typeof exportTimeEntries>[1]['filter'] = window, locale = 'en') => (await exportTimeEntries(ctx, { filter, locale })).csv.split('\n');
+        const lines = async (ctx: ReturnType<typeof as>, filter: Parameters<typeof exportTimeEntries>[1]['filter'] = window, locale = 'en') => String((await exportTimeEntries(ctx, { filter, format: 'csv', locale })).body).split('\n');
 
         it('writes one row an entry: money for a rates holder, a description for its person and an approver, every cell safe in a spreadsheet', async () => {
             // Priced as the history stands: project A 990.00 from day 7.
@@ -422,12 +424,37 @@ describeFn('billable rates and Time totals', () => {
             expect(bg[1]).toContain('"Да"');
         });
 
+        it('writes the same entries as a workbook, no money or words the reader may not read, and says so in the audit', async () => {
+            const cells = async (ctx: ReturnType<typeof as>, locale = 'en') => {
+                const file = await exportTimeEntries(ctx, { filter: window, format: 'xlsx', locale });
+                expect({ filename: file.filename, contentType: file.contentType, rows: file.rows }).toEqual({
+                    filename: `time-entries-${day(42)}-to-${day(48)}.xlsx`,
+                    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    rows: 2,
+                });
+                const zip = await JSZip.loadAsync(file.body);
+                return (await Promise.all(['xl/workbook.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml'].map((name) => zip.file(name)!.async('string')))).join('\n');
+            };
+            const forOwner = await cells(owner);
+            expect(forOwner).toContain('Amount (EUR)');
+            expect(forOwner).toContain('<v>1485</v>');
+            expect(forOwner).toContain("'=HYPERLINK(");
+            expect(forOwner).toContain('Admin only');
+            const forMember = await cells(member);
+            expect(forMember).not.toMatch(/EUR|<v>1485<|Admin only/);
+            expect(await cells(owner, 'bg')).toContain('name="Записи за време"');
+            const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_EXPORTED' }, orderBy: { createdAt: 'desc' } });
+            expect(audit.details).toMatch(/^Exported 2 time entries as XLSX\n/);
+            expect(audit.metadataJson).toMatchObject({ format: 'xlsx', rows: 2, rates: true });
+            await expectNoAmountAudited();
+        });
+
         it('is audited with its filter and count, never what an entry says', async () => {
-            const { filename, rows } = await exportTimeEntries(member, { filter: { ...window, userId: member.userId }, locale: 'en' });
+            const { filename, rows } = await exportTimeEntries(member, { filter: { ...window, userId: member.userId }, format: 'csv', locale: 'en' });
             expect({ filename, rows }).toEqual({ filename: `time-entries-${day(42)}-to-${day(48)}.csv`, rows: 1 });
             const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_EXPORTED' }, orderBy: { createdAt: 'desc' } });
             expect(audit.userId).toBe(member.userId);
-            expect(audit.metadataJson).toMatchObject({ from: day(42), to: day(48), projectId: null, userId: member.userId, billable: null, rows: 1, rates: false });
+            expect(audit.metadataJson).toMatchObject({ format: 'csv', from: day(42), to: day(48), projectId: null, userId: member.userId, billable: null, rows: 1, rates: false });
             expect(JSON.stringify([audit.details, audit.detailsJson, audit.metadataJson])).not.toMatch(/HYPERLINK|said/);
             await expectNoAmountAudited();
         });
@@ -437,7 +464,7 @@ describeFn('billable rates and Time totals', () => {
             expect(purged.length).toBeGreaterThan(2);
             expect(purged.slice(1).every((l) => l.includes('"Deleted item"'))).toBe(true);
             expect(purged.some((l) => l.includes('"leaver"'))).toBe(true);
-            expect(await reasonOf(exportTimeEntries(owner, { filter: { from: '2004-01-01', to: '2005-01-02' }, locale: 'en' }))).toBe('TIME_RANGE');
+            expect(await reasonOf(exportTimeEntries(owner, { filter: { from: '2004-01-01', to: '2005-01-02' }, format: 'csv', locale: 'en' }))).toBe('TIME_RANGE');
             expect(await lines(ownerB)).toHaveLength(1);
             // Without PM the rows are hidden in the database itself.
             expect(await lines(as('owner', 'OWNER', 'OWNER', A, []))).toHaveLength(1);
@@ -454,11 +481,11 @@ describeFn('billable rates and Time totals', () => {
                 projectB,
             );
             const filter = { from: '2005-01-03', to: '2005-12-31' };
-            await expect(exportTimeEntries(owner, { filter, locale: 'en' })).rejects.toMatchObject({ status: 422, details: { reason: 'TIME_EXPORT_TOO_LARGE', limit: 50_000 } });
+            await expect(exportTimeEntries(owner, { filter, format: 'csv', locale: 'en' })).rejects.toMatchObject({ status: 422, details: { reason: 'TIME_EXPORT_TOO_LARGE', limit: 50_000 } });
             await prisma.timeEntry.delete({ where: { id: `many-${SUITE}-1` } });
-            const whole = await exportTimeEntries(owner, { filter, locale: 'en' });
+            const whole = await exportTimeEntries(owner, { filter, format: 'csv', locale: 'en' });
             expect(whole.rows).toBe(50_000);
-            expect(whole.csv.split('\n')).toHaveLength(50_001);
+            expect(String(whole.body).split('\n')).toHaveLength(50_001);
         });
     });
 

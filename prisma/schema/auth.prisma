@@ -557,6 +557,10 @@ model Tenant {
   // A24: pages and their content.
   pmPages        Page[]
   pmPageContents PageContent[]
+  pmPageWatchers     PageWatcher[]
+  pmPageItemMentions PageItemMention[]
+  // A27a: a page's versions.
+  pmPageVersions     PageVersion[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
@@ -567,6 +571,13 @@ model Tenant {
   pmTimeSettings            TenantTimeSettings?
   /// Islestone module A20b: the workspace's billable rates.
   pmBillableRates           BillableRate[]
+  // A21a: the default capacity, members' capacity and their time off.
+  pmWorkloadSettings        TenantWorkloadSettings?
+  pmMemberCapacities        MemberCapacity[]
+  pmTimeOff                 TimeOff[]
+  // A23b: dashboards and their widgets.
+  pmDashboards              Dashboard[]
+  pmDashboardWidgets        DashboardWidget[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -577,6 +588,7 @@ model Tenant {
   // A13: reviews.
   pmReviewRounds            WorkItemReviewRound[]
   pmReviewSteps             WorkItemReviewStep[]
+  pmReviewStepLists         WorkItemReviewStepList[]
   pmReviewers               WorkItemReviewer[]
   pmTypeReviewSteps         WorkItemTypeReviewStep[]
   pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
@@ -1266,8 +1278,12 @@ model TenantMembership {
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
   pmMentions          Mention[]            @relation("PmMentionMember")
+  pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A21a: this member's hours a week and time off in the PM module.
+  pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
+  pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
   // A12g: the PM recipient lists this member is on.
   pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
   // A13b: the PM types' default review steps that name this member.

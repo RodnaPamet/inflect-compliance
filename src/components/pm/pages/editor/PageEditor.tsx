@@ -15,8 +15,10 @@
  * read it (decision 363; ADR 0005 §5): the server rewrites every awareness
  * state's user, so this browser sends none of its own.
  *
- * Mentions, item chips and embeds, links to pages, "Create work item" and the
- * comment anchors come with A26, images with A32.
+ * What the text names (A26c) is drawn as the reader may see it now
+ * (`./references.tsx`): `@` lists the people, the slash menu picks an item or a
+ * page. The open conversations' text is highlighted, and the panel reaches the
+ * editor, through the page's comment bridge (A26d). Images come with A32.
  */
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
@@ -24,23 +26,35 @@ import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 
+import { PersonPickList } from '@/components/pm/item-text/PersonPickList';
+import { findPeople, PersonSuggestion, type PersonPickState } from '@/components/pm/item-text/person-suggestion';
+import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Card } from '@/components/ui/card';
 import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 
+import { bridgeOf, type CommentBridgeSlot } from '../comments/comment-bridge';
+import { CommentAnchors, commentEditorHandle } from './comment-anchors';
 import { EditorToolbar } from './EditorToolbar';
 import { GatedCollaboration } from './gated-collaboration';
 import { drawnPageExtensions } from './page-extensions';
-import { SlashMenu, slashOptionId, type SlashMenuState } from './slash-menu';
+import { ReferenceProvider } from './references';
+import { SlashMenu, slashOptionId, type ReferenceKind, type SlashMenuState } from './slash-menu';
 import './page-text.css';
 
+const ReferenceDialog = dynamic(() => import('./ReferenceDialog'), { ssr: false });
+
 export interface PageEditorProps {
+    pageId: string;
     doc: Y.Doc;
     provider: HocuspocusProvider;
     /** The server's answer: a `read` connection is shown, never edited. */
     editable: boolean;
+    /** Where the page's comments panel meets the editor (A26d). */
+    comments: CommentBridgeSlot;
 }
 
 /** Another person's caret: the line in their colour, and their name on the page's own surface so it reads in both themes. */
@@ -58,10 +72,22 @@ function drawCaret(user: Record<string, unknown>): HTMLElement {
     return caret;
 }
 
-export default function PageEditor({ doc, provider, editable }: PageEditorProps) {
+export default function PageEditor({ pageId, doc, provider, editable, comments }: PageEditorProps) {
     const t = useTranslations('modules.pm.pages.editor');
     const listId = useId();
+    const peopleListId = useId();
     const [slash, setSlash] = useState<SlashMenuState | null>(null);
+    const [pick, setPick] = useState<PersonPickState | null>(null);
+    const [picking, setPicking] = useState<ReferenceKind | null>(null);
+    // Read when a person types `@`; the extensions are built once per document.
+    const { members } = useMembers(editable);
+    const people = useRef<Array<{ id: string; label: string }>>([]);
+    useEffect(() => {
+        people.current = members.flatMap((m) => {
+            const label = memberLabel(m);
+            return label ? [{ id: m.id, label }] : [];
+        });
+    }, [members]);
     const anchor = useMemo(() => ({ current: slash && { getBoundingClientRect: slash.at } }), [slash]);
 
     const extensions = useMemo(
@@ -70,7 +96,10 @@ export default function PageEditor({ doc, provider, editable }: PageEditorProps)
             GatedCollaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
             CollaborationCaret.configure({ provider, user: {}, render: drawCaret }),
             Placeholder.configure({ placeholder: t('placeholder') }),
-            SlashMenu.configure({ listId, labelOf: (id) => t(`slash.${id}`), onState: setSlash }),
+            CommentAnchors.configure({ bridge: bridgeOf(comments) }),
+            SlashMenu.configure({ listId, labelOf: (id) => t(`slash.${id}`), onReference: setPicking, onState: setSlash }),
+            // eslint-disable-next-line react-hooks/refs
+            PersonSuggestion.configure({ listId: peopleListId, find: (query) => findPeople(people.current, query), onState: setPick }),
         ],
         // The document and its provider identify the editor; the copy does not change while it is open.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,13 +119,24 @@ export default function PageEditor({ doc, provider, editable }: PageEditorProps)
     );
 
     useEffect(() => {
+        if (!editor) return undefined;
+        const bridge = bridgeOf(comments);
+        bridge.setEditor(commentEditorHandle(editor));
+        return () => bridge.setEditor(null);
+    }, [comments, editor]);
+
+    useEffect(() => {
         if (editor && editor.isEditable !== editable) editor.setEditable(editable);
     }, [editor, editable]);
 
     return (
         <Card elevation="inset" density="none" data-testid="pm-page-editor" data-editable={editable ? 'true' : 'false'}>
             {editor && editable && <EditorToolbar editor={editor} />}
-            <EditorContent editor={editor} />
+            <ReferenceProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </ReferenceProvider>
+            <PersonPickList listId={peopleListId} pick={pick} />
+            {editor && picking && <ReferenceDialog editor={editor} kind={picking} onClose={() => setPicking(null)} />}
             {slash && (
                 // A layer of its own, so Escape closes this list and not what is around it.
                 <PopoverPrimitive.Root open onOpenChange={() => slash.close()}>
