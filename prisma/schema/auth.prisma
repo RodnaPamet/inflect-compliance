@@ -425,6 +425,7 @@ model Tenant {
   /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
   moduleOptOuts                 TenantModuleOptOut[]
   moduleOutboxEvents            ModuleOutboxEvent[]
+  moduleDispatchHolds           ModuleDispatchHold[]
   crmAccounts                   CrmAccount[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]

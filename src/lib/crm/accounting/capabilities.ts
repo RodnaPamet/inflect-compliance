@@ -176,6 +176,13 @@ export async function runCapabilityCheck(adapter: AccountingAdapter, provider: A
     return { outcome: overallOutcome(results), results };
 }
 
+/**
+ * Providers whose connections may ever have writes on, so may hold invoices
+ * CRM issued. Today only the synthetic company: a real provider stays
+ * unverified until an authorized test company is named.
+ */
+export const CRM_ACCOUNTING_ISSUING_PROVIDERS: readonly AccountingProviderName[] = ['FIXTURE'];
+
 /** Why writes may not be turned on for a connection now, or null when they may. */
 export function writesRefusal(
     connection: {
@@ -192,7 +199,7 @@ export function writesRefusal(
     | 'CRM_ACCOUNTING_CHECK_STALE'
     | null {
     if (connection.disabledAt) return 'CRM_ACCOUNTING_CONNECTION_DISABLED';
-    if (connection.provider !== 'FIXTURE') return 'CRM_ACCOUNTING_PROVIDER_UNVERIFIED';
+    if (!CRM_ACCOUNTING_ISSUING_PROVIDERS.includes(connection.provider)) return 'CRM_ACCOUNTING_PROVIDER_UNVERIFIED';
     if (connection.capabilityOutcome !== 'PASSED' || !connection.capabilityCheckedAt) return 'CRM_ACCOUNTING_CHECK_REQUIRED';
     if (now.getTime() - connection.capabilityCheckedAt.getTime() > CAPABILITY_CHECK_VALID_MS) return 'CRM_ACCOUNTING_CHECK_STALE';
     return null;

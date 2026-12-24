@@ -226,6 +226,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // none of A's events and cannot consume one; a workspace not holding the
     // module can neither write nor read its own.
     ModuleOutboxEvent: 'tests/integration/module-outbox.test.ts',
+    // Inflect Business P13.2a — a module's dispatch hold after a restore: with
+    // RLS live, B reads none of A's holds and releases none; `app_user`
+    // inserts none at all.
+    ModuleDispatchHold: 'tests/integration/module-dispatch-hold.test.ts',
     // Inflect Business P03.1a — CRM records: with RLS live, B reads none of A's
     // accounts, people, links, identifiers, leads or timeline, changes none and
     // plants none; a context that does not hold CRM reads none of its own.
