@@ -17,6 +17,7 @@ import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
 import { EntityListPage, type EntityListPageTable } from '@/components/layout/EntityListPage';
+import { WIDE_CELL } from '@/components/pm/wide-cell';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { Button } from '@/components/ui/button';
@@ -109,13 +110,13 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
                     id: 'name',
                     header: t('col.name'),
                     cell: ({ row }) => (
-                        <button type="button" className="text-left text-content-emphasis hover:underline" onClick={() => setOpenRule(row.original.id)}>
+                        <button type="button" className={`text-left text-content-emphasis hover:underline ${WIDE_CELL}`} onClick={() => setOpenRule(row.original.id)}>
                             {row.original.name}
                         </button>
                     ),
                 },
-                { id: 'trigger', header: t('col.trigger'), cell: ({ row }) => triggerWords(t, row.original.triggerEvent) },
-                { id: 'action', header: t('col.action'), cell: ({ row }) => actionWords(t, row.original, names) },
+                { id: 'trigger', header: t('col.trigger'), cell: ({ row }) => <span className={WIDE_CELL}>{triggerWords(t, row.original.triggerEvent)}</span> },
+                { id: 'action', header: t('col.action'), cell: ({ row }) => <span className={WIDE_CELL}>{actionWords(t, row.original, names)}</span> },
                 { id: 'scope', header: t('col.scope'), cell: ({ row }) => (row.original.projectId ? (names.project(row.original.projectId) ?? t('words.unknown')) : t('scopeWorkspace')) },
                 { id: 'createdBy', header: t('col.createdBy'), cell: ({ row }) => names.person(row.original.createdByUserId) ?? t('formerMember') },
                 { id: 'status', header: t('col.status'), cell: ({ row }) => <RuleStatusBadge status={statusKey(row.original)} /> },

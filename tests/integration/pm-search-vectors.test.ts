@@ -37,6 +37,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { runTenantDekRotation } from '@/app-layer/jobs/tenant-dek-rotation';
@@ -268,6 +269,7 @@ describeFn('the search vectors', () => {
                 SELECT w."description", c."body" FROM "pm"."WorkItem" w JOIN "pm"."PmComment" c ON c."workItemId" = w."id" WHERE c."id" = ${c.id}`;
             const [was] = await stored();
             await rotateTenantDek({ tenantId: A, initiatedByUserId: users.olive! });
+            await elapseDekHold(prisma, A);
             await expect(runTenantDekRotation({ tenantId: A, initiatedByUserId: users.olive! })).resolves.toMatchObject({ previousEncryptedDekCleared: true });
             const [is] = await stored();
             expect([is!.description === was!.description, is!.body === was!.body]).toEqual([false, false]);

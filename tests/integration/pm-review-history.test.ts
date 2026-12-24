@@ -40,6 +40,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { runTenantDekRotation } from '@/app-layer/jobs/tenant-dek-rotation';
@@ -277,6 +278,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
                 "rotate the workspace's DEK and run its sweep",
                 async (m) => {
                     await rotateTenantDek({ tenantId: A, initiatedByUserId: users.OWNER });
+                    await elapseDekHold(prisma, A);
                     const swept = await runTenantDekRotation({ tenantId: A, initiatedByUserId: users.OWNER });
                     expect(swept.previousEncryptedDekCleared).toBe(true);
                     m.rotated = true;
