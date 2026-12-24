@@ -5,9 +5,12 @@
  * vault reference to its secret, never the secret.
  */
 import { z } from 'zod';
+import { NAP_AUTHORITY_SERVICES } from '@/lib/erp/nap-authority';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const service = z.enum(['VAT_RETURN', 'VIES_RETURN', 'CIT_ANNUAL_RETURN', 'SOCIAL_INSURANCE_DECLARATION', 'SAF_T']);
+/** A mandate may also cover the Employment Register (P22), which is no periodic filing. */
+const authorityService = z.enum(NAP_AUTHORITY_SERVICES);
 const version = z.number().int().min(1);
 
 export const ErpFilingListQuery = z
@@ -43,7 +46,7 @@ export const ErpNapAuthorityRequestBody = z
     .object({
         taxpayerId: z.string().max(20),
         representativeRef: z.string().max(200),
-        services: z.array(service).min(1).max(5),
+        services: z.array(authorityService).min(1).max(NAP_AUTHORITY_SERVICES.length),
         secretRef: z.string().max(300),
         delegationEvidenceRef: z.string().max(300),
         validFrom: day,

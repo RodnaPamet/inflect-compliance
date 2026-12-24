@@ -5931,8 +5931,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
-  transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`), and so does
+  transaction naming no person sees none. A module task for a GROUP names an
+  audience from a closed list in `Task.visibleToAudience` (P22;
+  `src/lib/modules/task-audiences.ts` and a CHECK hold the same list), and the
+  RESTRICTIVE `task_audience` hides it, and its children, from everybody whose
+  `app.task_audiences` does not name it; an API key and an agent belong to
+  none. A cached task read keys on the person and their audiences whenever a
+  module is readable (`taskRowScopeKey`), and so does
   every cached payload carrying task rows or counts: the task, control and
   risk lists, an aggregate depending on `task` (`rowScope`; its `scopeKey`
   stays the bare tenant id, which names the counters writes bump) and every
@@ -7802,6 +7807,47 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's employment records** (P22, `prisma/schema/erp-hr.prisma`,
+  `usecases/erp/hr/`, `src/lib/erp/hr/`, routes and pages under `erp/hr`). A
+  person is the HR directory's `Employee`, which ERP reads and NEVER writes,
+  nor any directory table: a termination opens shared-engine steps and starts
+  no leaver action. Every usecase asks `assertErpHr`
+  (`policy.ts`), a PERSON, never a key, agent or job. Nobody changes their OWN
+  employment record (owner decision 2026-12-22): `own.ts` decides whose it is
+  by the linked account or the directory's work address, every write asks it,
+  and `can` offers nothing; asking for one's own leave stays. Steps are tasks
+  of the audience `ERP_HR` (whoever holds `erp_hr.manage`), or
+  `ERP_HR_RESTRICTED` for a restricted employment. Pay, the ЕГН, a register
+  record's contents and any restricted employment take `erp.payroll_view`; a
+  sickness's kind and document take `erp.medical_view` (both held per person,
+  U20). A manager (`team_view`) sees only the dates their CURRENT reports are
+  away, never the kind. No refusal, audit row, task title, cursor or count may
+  say more: audit rows carry ids, step titles an employment number, and a
+  cursor a place in the list. Reads of pay, of a statutory record and of
+  restricted absence details are audited (`ERP_PAY_READ`,
+  `ERP_STATUTORY_RECORD_READ`). Contract versions are written once; an
+  AMENDMENT or CORRECTION adds one, and `lib/erp/hr/contracts.ts` alone
+  decides which is in force on a day. Each HIRE, AMENDMENT and TERMINATION is
+  an `ErpEmploymentEvent` with its НАП deadline; a filing is an
+  `ErpEmploymentSubmission` kept as filed, and nothing is sent (U17): a person
+  files at the portal under a live mandate and records the result. An
+  employment is ACTIVE only with an accepted hire record and the employee's
+  copy (usecase and trigger). Correcting terms the register already accepted
+  sets the event's `correctBy`, the day a correcting record is owed
+  (`syncCorrectionOwedInTx`); an amendment is withdrawn only once the contract
+  says again what it said before. A planned shift is confirmed as worked by
+  recording a WORKED one naming it (`plannedShiftId`, once per plan), and
+  the person who confirmed it never approves it. Shifts, absences and the insert-only
+  `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
+  after its last day, by somebody shown every line, against the content hash
+  they read, and reopened only by a recorded act whose next revision pays the
+  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  FIRST in the transaction. Every update bumps `version` by exactly one
+  (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
+  (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
+  tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
+  under a new master key as well as to the workspace's. The brakes are
+  `src/lib/erp/hr/brakes.ts`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

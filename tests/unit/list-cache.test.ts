@@ -276,6 +276,20 @@ describe('the task row scope (Inflect Business P05.1a)', () => {
         expect(seen).toEqual(['legacy task']);
     });
 
+    it('an HR reader\'s task list is never served to an API key that carries their user id, nor to them once the key is gone', async () => {
+        const hr = { ...fakeCtx('t-M', 'u-1'), heldModules: ['ERP'], appPermissions: { erp_hr: { manage: true } } } as unknown as RequestContext;
+        const key = { ...hr, apiKeyId: 'k-1' } as RequestContext;
+        const former = { ...hr, appPermissions: { erp_hr: { manage: false } } } as unknown as RequestContext;
+        await cachedListRead({ ctx: hr, entity: 'task', operation: 'list', params: {}, loader: async () => ['order task', 'hire step'] });
+
+        for (const ctx of [key, former]) {
+            const loader = jest.fn(async () => ['order task']);
+            expect(await cachedListRead({ ctx, entity: 'task', operation: 'list', params: {}, loader })).toEqual(['order task']);
+        }
+        expect(taskRowScopeKey(key)).not.toBe(taskRowScopeKey(hr));
+        expect(taskRowScopeKey(former)).toBe(taskRowScopeKey(key));
+    });
+
     it.each(['control', 'risk'] as const)('a %s list carries counts of tasks, so it is one reader\'s as a task list is', async (entity) => {
         const first = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
         const second = crmReader(fakeCtx('t-M', 'u-2'), ['CRM']);
