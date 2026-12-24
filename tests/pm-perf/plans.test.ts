@@ -33,6 +33,7 @@ import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -67,6 +68,8 @@ interface PerfWorld {
     /** The big project's milestones (A7a). */
     milestoneId: string;
     milestoneIds: string[];
+    /** The big project's team, which has its own working calendar (A14). */
+    teamId: string;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -130,6 +133,7 @@ const RUNNERS: Record<string, Runner> = {
     },
     'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
+    'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
     "cycles: the burn-up's items and rows": async (db, c) => {
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);
@@ -140,6 +144,10 @@ const RUNNERS: Record<string, Runner> = {
     'job: the sort-key rebalance': async (db, c) => {
         await WorkItemRepository.projectsNeedingRebalance(db, c, SORT_KEY_REBALANCE_LENGTH);
         return WorkItemRepository.orderedPageIncludingDeleted(db, c, w.projectId, undefined, 500);
+    },
+    'timeline: working calendars': async (db, c) => {
+        await resolveWorkingCalendars(db, c, [w.teamId]);
+        return resolveWorkingCalendars(db, c);
     },
 };
 
@@ -174,6 +182,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         cycleIds: cycles.map((x) => x.id),
         milestoneId: milestones[0]!.id,
         milestoneIds: milestones.map((x) => x.id),
+        teamId: big.teamId,
     };
 }
 

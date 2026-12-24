@@ -88,6 +88,7 @@ const CONFIG: WorkItemViewConfig = {
     customFields: [],
     cycles: [],
     milestones: [],
+    fieldSetEntries: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -129,10 +130,13 @@ const FIELDS = [
     { id: 'f-old', projectId: 'p-web', name: 'Old field', type: 'TEXT', sortKey: 'a1', archived: true, options: [] },
 ];
 
-function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemViewConfig = CONFIG) {
-    mockReads['/pm/work-items/w-1'] = ITEM;
+function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemViewConfig = CONFIG, over: Partial<WorkItemDetailData> = {}) {
+    mockReads['/pm/work-items/w-1'] = { ...ITEM, ...over };
     mockReads['/pm/projects/p-web/custom-fields'] = FIELDS;
-    mockReads['/pm/members'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }];
+    mockReads['/pm/members'] = [
+        { id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null },
+        { id: 'u-bob', name: 'Bob Stone', email: 'bob@example.test', image: null },
+    ];
     mockReads['/pm/work-items/w-1/watchers'] = [{ userId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z' }];
     mockReads['/pm/work-items/w-1/comments'] = {
         items: [
@@ -165,6 +169,16 @@ describe('the PM work-item detail', () => {
         expect(body.getByRole('heading', { name: 'Fix the footer' })).toBeInTheDocument();
         expect(body.getByText('The links are broken.')).toBeInTheDocument();
         expect(body.getByRole('group', { name: 'Properties' })).toBeInTheDocument();
+    });
+
+    it('adds a watcher from a button that says so, offering only people who do not watch yet', async () => {
+        renderSheet();
+        const watchers = within(screen.getByRole('region', { name: 'Watchers' }));
+        expect(watchers.queryByRole('combobox', { name: 'Unassigned' })).toBeNull();
+        await userEvent.setup().click(watchers.getByRole('combobox', { name: 'Add a watcher' }));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered.join()).toContain('Bob Stone');
+        expect(offered.join()).not.toMatch(/Ana Petrova|Unassigned/);
     });
 
     it('saves a title edit naming the version read', async () => {
@@ -201,6 +215,7 @@ describe('the PM work-item detail', () => {
         expect(document.getElementById('pm-delete-w-1')).toBeNull();
         expect(document.getElementById('pm-edit-description-w-1')).toBeNull();
         expect((document.getElementById('pm-state-w-1') as HTMLButtonElement | null)?.disabled).toBe(true);
+        expect((document.getElementById('pm-waiting-on-w-1') as HTMLButtonElement | null)?.disabled).toBe(true);
     });
 
     it("shows the project's live fields with their values, and saves a change as one PUT naming the version read", async () => {
@@ -269,6 +284,25 @@ describe('the PM work-item detail', () => {
     it('shows no Milestone row while the project has none', () => {
         renderSheet(ALL);
         expect(screen.queryByRole('combobox', { name: 'Milestone' })).toBeNull();
+    });
+
+    it('sets whom an open item waits on, naming the version read (A10a)', async () => {
+        renderSheet();
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, waitingOnUserId: 'u-bob', version: 5 }) });
+        await userEvent.click(document.getElementById('pm-waiting-on-w-1')!);
+        await userEvent.click(await screen.findByRole('option', { name: /Bob Stone/ }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1/waiting-on');
+        expect(init.method).toBe('PUT');
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+        expect(JSON.parse(init.body as string)).toEqual({ userId: 'u-bob' });
+    });
+
+    it('says a closed item waits on nobody, and offers no picker there (A10a)', () => {
+        renderSheet(ALL, CONFIG, { stateCategory: 'DONE' });
+        expect(screen.getByText('A closed item waits on nobody.')).toBeInTheDocument();
+        expect(document.getElementById('pm-waiting-on-w-1')).toBeNull();
     });
 
     it("gives a reader the project's fields read-only", () => {

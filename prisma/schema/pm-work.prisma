@@ -25,8 +25,10 @@
 //      every table; key bookkeeping takes no DELETE.
 //
 //  Columns later feature areas own (a cycle, a milestone, waiting on, an
-//  answer, a goal, an estimate, the priority's sort rank, a project's due date
-//  and initiative) arrive with them.
+//  answer, a goal, an estimate, the priority's sort rank, a project's
+//  initiative) arrive with them; waiting on's CHECK
+//  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
+//  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
 
 /// A group of members in a workspace. A team owns its workflow (its
@@ -46,6 +48,8 @@ model Team {
   /// A6: the team's cycles and its cycle schedule.
   cycles         Cycle[]
   cycleSchedule  CycleSchedule?
+  /// A14: the team's own working calendar (at most one: a partial unique in SQL).
+  workingCalendars WorkingCalendar[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
@@ -94,6 +98,10 @@ model Project {
   /// The current prefix of the project's keys (`ISL` in `ISL-123`). Every
   /// prefix it has had is in `ProjectKeyPrefix`; no prefix is ever reused.
   keyPrefix       String
+  /// A14: a deadline for the schedule and nothing else (Islestone's owner
+  /// decision 188): optional, date-only, never refused against its items'
+  /// or milestones' dates.
+  dueDate         DateTime? @db.Date
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -108,10 +116,17 @@ model Project {
   /// A5a: the project's custom fields and its saved views.
   customFields CustomField[]
   savedViews   SavedView[]
+  /// A10b: the project's custom-field rules per type.
+  typeFields   WorkItemTypeField[]
   /// A7a: the project's milestones.
   milestones   Milestone[]
   /// A7c: the project's item templates.
   itemTemplates WorkItemTemplate[]
+  /// A8: the project's intake, its notify list, forms and requests.
+  intake              ProjectIntake?
+  intakeNotifyMembers IntakeNotifyMember[]
+  intakeForms         IntakeForm[]
+  intakeRequests      IntakeRequest[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -177,6 +192,8 @@ model WorkItemType {
   workItems WorkItem[]
   /// A7c: the item templates of this type (RESTRICT: a type an active template names is not deleted).
   templates WorkItemTemplate[]
+  /// A10b: which fields the type requires or hides.
+  fields    WorkItemTypeField[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])
@@ -247,6 +264,18 @@ model WorkItem {
   /// milestone is refused (the usecase clears its items first). A move to
   /// another project clears it in the same `UPDATE`.
   milestoneId     String?
+  /// A10a: the one person a waiting item waits on (Islestone's ADR 0002 §14):
+  /// a member, by the composite FK to `TenantMembership(tenantId, userId)`, ON
+  /// DELETE RESTRICT like the assignee; the module's member-removal hook
+  /// clears it first. NULL on a closed item (a CHECK; every move into DONE or
+  /// CANCELLED clears it through `stateTransitionEffects`).
+  waitingOnUserId String?
+  /// A10c: the item's marked answer (Islestone's ADR 0002 §15), one live
+  /// comment of this item, by the composite FK to
+  /// `PmComment(id, workItemId, tenantId)`, NO ACTION, so the purge's cascade
+  /// from an item to its comments passes. The trigger
+  /// `comment_answer_not_deleted` refuses a soft delete of the comment.
+  answerCommentId String?
   /// A7d: the repeat this item is an occurrence of, by the composite FK to
   /// `WorkItemRecurrence(id, tenantId)`, `ON DELETE SET NULL ("recurrenceId")`
   /// in SQL: stopping a repeat keeps its items.
@@ -260,8 +289,10 @@ model WorkItem {
   state     WorkflowState     @relation(fields: [stateId, teamId, stateCategory, tenantId], references: [id, teamId, category, tenantId], onDelete: Restrict)
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
+  waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
+  answer    PmComment?        @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
@@ -272,7 +303,7 @@ model WorkItem {
   relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
   labels            WorkItemLabel[]
-  comments          PmComment[]
+  comments          PmComment[]        @relation("PmWorkItemComments")
   watchers          WorkItemWatcher[]
   links             WorkItemLink[]
   /// A5a: the item's custom-field values.
@@ -287,6 +318,10 @@ model WorkItem {
   @@index([tenantId, projectId, stateId, sortKey])
   @@index([tenantId, teamId, stateCategory, sortKey])
   @@index([tenantId, assigneeId, stateCategory, dueDate])
+  /// A10a: the filter "Waiting on" and a member's removal.
+  @@index([tenantId, waitingOnUserId, stateCategory, dueDate])
+  /// A10c: the item a comment answers (the trigger's lookup, the FK).
+  @@index([tenantId, answerCommentId])
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])
@@ -416,10 +451,12 @@ model PmComment {
   updatedAt    DateTime  @updatedAt
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
   author   User     @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
+  /// A10c: the item whose marked answer it is, if any (its own item only).
+  answerOf WorkItem[] @relation("PmWorkItemAnswer")
 
-  /// Target of a later answer link: another item's comment cannot be stored.
+  /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
   @@index([tenantId, workItemId, createdAt])
   @@index([tenantId, authorUserId])

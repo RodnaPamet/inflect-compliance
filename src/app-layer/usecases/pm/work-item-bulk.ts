@@ -22,9 +22,12 @@ import { assertCanAssignWorkItems, assertCanDeleteWorkItems, assertCanEditWorkIt
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset } from '@/app-layer/repositories/pm/work-item-locks';
+import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
 import { assertProjectWritable, assertStartNotAfterDue, keyOf, parseDateOnly } from './work-item-shared';
 
@@ -49,6 +52,26 @@ function uniqueIds(ids: readonly string[]): string[] {
 function stateRefusalPrefix(item: { title?: string | null }): string {
     const title = item.title?.trim();
     return title ? `Cannot change the state of "${title}": ` : 'Cannot change the state of a selected work item: ';
+}
+
+/**
+ * A bulk write's field-set check (A10b; Islestone's decision 109): every item
+ * against its own type's set in its own project, all or nothing, the refusal
+ * naming the item. One read per project of the batch.
+ */
+async function assertBulkFieldWrite(
+    db: PrismaTx,
+    ctx: RequestContext,
+    items: ReadonlyArray<{ number: number; typeId: string; projectId: string; stateCategory: WorkflowStateCategory; project: { keyPrefix: string } }>,
+    named: FieldValues,
+): Promise<void> {
+    const byProject = new Map<string, Array<(typeof items)[number]>>();
+    for (const item of items) byProject.set(item.projectId, [...(byProject.get(item.projectId) ?? []), item]);
+    for (const [projectId, group] of byProject) {
+        // guardrail-allow: n+1 — one field-set read per project of the batch (at most BULK_MAX items).
+        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId);
+        for (const item of group) checkWrite(sets.get(item.typeId)!, named, { open: !isClosedCategory(item.stateCategory), subject: { kind: 'item', key: keyOf(item) } });
+    }
 }
 
 export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: readonly string[]) {
@@ -93,9 +116,10 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
         const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
         const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
         for (const item of items) assertProjectWritable(item.project);
+        const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
+        await assertBulkFieldWrite(db, ctx, changed, { assigneeId: input.assigneeId });
         // The items' rows first, then the person's membership (a removal's order).
         if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
-        const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, changed.map((i) => i.id)), { assigneeId: input.assigneeId });
         for (const item of changed) {
             await logEvent(db, ctx, {
@@ -168,8 +192,9 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
         const locked = await WorkItemRepository.lockForWrite(db, ctx, ids);
         const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
         for (const item of items) assertProjectWritable(item.project);
-        const reversed = dueDate ? items.find((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : undefined;
-        if (reversed) assertStartNotAfterDue(reversed.startDate, dueDate);
+        await assertBulkFieldWrite(db, ctx, items, { dueDate });
+        const reversed = dueDate ? items.filter((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : [];
+        if (reversed.length > 0) assertStartNotAfterDue(reversed[0]!.startDate, dueDate, reversed.map((i) => i.id));
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, items.map((i) => i.id)), { dueDate });
         for (const item of items) {
             await logEvent(db, ctx, {

@@ -530,6 +530,7 @@ model Tenant {
   pmCustomFieldOptions  CustomFieldOption[]
   pmCustomFieldValues   CustomFieldValue[]
   pmSavedViews          SavedView[]
+  pmWorkItemTypeFields  WorkItemTypeField[]
   // A6: cycles, cycle schedules and the transition record.
   pmCycleSchedules      CycleSchedule[]
   pmCycles              Cycle[]
@@ -541,6 +542,14 @@ model Tenant {
   pmMilestones          Milestone[]
   // A7d: repeats.
   pmWorkItemRecurrences WorkItemRecurrence[]
+  // A8: intake.
+  pmProjectIntakes       ProjectIntake[]
+  pmIntakeNotifyMembers  IntakeNotifyMember[]
+  pmIntakeForms          IntakeForm[]
+  pmIntakeRequests       IntakeRequest[]
+  // A14: working calendars.
+  pmWorkingCalendars        WorkingCalendar[]
+  pmWorkingCalendarHolidays WorkingCalendarHoliday[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1220,7 +1229,11 @@ model TenantMembership {
   // The PM module's work items this member is accountable for, and watches (A1).
   pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
   pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
+  // A10a: the work items that wait on this member.
+  pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // A8: the PM projects whose intake notify list names this member.
+  pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

@@ -5,7 +5,9 @@
  * `collab-panels.tsx`, same licensor, cut to A2's surfaces): comments,
  * watchers, relations, links and the Activity. Each reads its own key and
  * writes through `useWorkItemCollab`; what a reader may do with a comment is
- * the server's answer on the comment (`affordances`), never restated here.
+ * the server's answer on the comment (`affordances`), never restated here. The
+ * marked answer (A10c) is locked until it is cleared, and "Mark as answer" is
+ * offered where the server says so.
  * Text is shown as written (its item-text editor and mention chips arrive
  * with A12).
  */
@@ -25,7 +27,7 @@ import type { RelationRow } from '@/lib/pm/work-items/types';
 
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
-import { AssigneePicker } from '../pickers';
+import { AddMemberPicker } from '../pickers';
 import { WorkItemPicker } from '../WorkItemPicker';
 
 function useMemberName() {
@@ -41,7 +43,13 @@ function TextBody({ doc }: { doc: ItemTextDocument | null }) {
 
 // ─── Comments ─────────────────────────────────────────────────────────────
 
-export function CommentsPanel({ workItemId, canComment }: { workItemId: string; canComment: boolean }) {
+/** The item's marked answer as the comments panel needs it (A10c). */
+export interface CommentsAnswerProps {
+    commentId: string | null;
+    onMark: (commentId: string) => void;
+}
+
+export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: string; canComment: boolean; answer: CommentsAnswerProps }) {
     const tComments = useTranslations('modules.pm.workItems');
     const nameOf = useMemberName();
     const { data, error } = useWorkItemComments(workItemId);
@@ -66,41 +74,55 @@ export function CommentsPanel({ workItemId, canComment }: { workItemId: string; 
             {error && <p role="alert">{tComments('detail.loadFailed')}</p>}
             {data && data.items.length === 0 && <p className="text-sm text-content-muted">{tComments('detail.noComments')}</p>}
             <ol className="space-y-default" aria-label={tComments('detail.comments')}>
-                {(data?.items ?? []).map((c) => (
-                    <ShadedRow as="li" key={c.id} className="space-y-tight">
-                        <p className="text-xs text-content-muted">
-                            <span className="font-medium text-content-default">{nameOf(c.authorUserId)}</span> · {formatDateTime(c.createdAt)}
-                            {c.editedAt && <> · {tComments('detail.edited')}</>}
-                        </p>
-                        {editing?.id === c.id ? (
-                            <div className="space-y-tight">
-                                <Textarea aria-label={tComments('detail.editComment')} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} rows={3} maxLength={20_000} />
-                                <div className="flex gap-tight">
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        text={tComments('detail.save')}
-                                        disabled={!editing.text.trim()}
-                                        onClick={async () => {
-                                            if (await collab.editComment(c.id, editing.text)) setEditing(null);
-                                        }}
-                                    />
-                                    <Button variant="ghost" size="sm" text={tComments('detail.cancel')} onClick={() => setEditing(null)} />
+                {(data?.items ?? []).map((c) => {
+                    // The row's pointer is the newer of the two while a mark or a clear is on its way.
+                    const isAnswer = answer.commentId === c.id;
+                    const may = isAnswer ? undefined : c.affordances;
+                    return (
+                        <ShadedRow as="li" key={c.id} className="space-y-tight">
+                            <p className="text-xs text-content-muted">
+                                <span className="font-medium text-content-default">{nameOf(c.authorUserId)}</span> · {formatDateTime(c.createdAt)}
+                                {c.editedAt && <> · {tComments('detail.edited')}</>}
+                                {isAnswer && <> · {tComments('answer.title')}</>}
+                            </p>
+                            {editing?.id === c.id ? (
+                                <div className="space-y-tight">
+                                    <Textarea aria-label={tComments('detail.editComment')} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} rows={3} maxLength={20_000} />
+                                    <div className="flex gap-tight">
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            text={tComments('detail.save')}
+                                            disabled={!editing.text.trim()}
+                                            onClick={async () => {
+                                                if (await collab.editComment(c.id, editing.text)) setEditing(null);
+                                            }}
+                                        />
+                                        <Button variant="ghost" size="sm" text={tComments('detail.cancel')} onClick={() => setEditing(null)} />
+                                    </div>
                                 </div>
-                            </div>
-                        ) : (
-                            <TextBody doc={c.body} />
-                        )}
-                        {editing?.id !== c.id && (c.affordances?.edit || c.affordances?.delete) && (
-                            <div className="flex gap-tight">
-                                {c.affordances?.edit && (
-                                    <Button variant="ghost" size="sm" text={tComments('detail.edit')} onClick={() => setEditing({ id: c.id, text: c.body ? itemTextPlainText(c.body) : '' })} />
-                                )}
-                                {c.affordances?.delete && <Button variant="ghost" size="sm" text={tComments('detail.delete')} onClick={() => collab.deleteComment(c.id)} />}
-                            </div>
-                        )}
-                    </ShadedRow>
-                ))}
+                            ) : (
+                                <TextBody doc={c.body} />
+                            )}
+                            {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
+                            {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (
+                                <div className="flex flex-wrap gap-tight">
+                                    {may.markAnswer && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            text={tComments('answer.mark')}
+                                            aria-label={tComments('answer.markCommentBy', { name: nameOf(c.authorUserId) })}
+                                            onClick={() => answer.onMark(c.id)}
+                                        />
+                                    )}
+                                    {may.edit && <Button variant="ghost" size="sm" text={tComments('detail.edit')} onClick={() => setEditing({ id: c.id, text: c.body ? itemTextPlainText(c.body) : '' })} />}
+                                    {may.delete && <Button variant="ghost" size="sm" text={tComments('detail.delete')} onClick={() => collab.deleteComment(c.id)} />}
+                                </div>
+                            )}
+                        </ShadedRow>
+                    );
+                })}
             </ol>
         </section>
     );
@@ -287,7 +309,7 @@ export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; can
                 ))}
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
-            {canEdit && <AssigneePicker label={tWatchers('detail.addWatcher')} value={null} onChange={(userId) => userId && void collab.watch(userId, false)} />}
+            {canEdit && data && <AddMemberPicker label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
         </section>
     );
 }

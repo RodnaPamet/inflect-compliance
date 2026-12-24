@@ -1,8 +1,9 @@
 /**
  * The PM module's repeats, made by the nightly job (Islestone module A7d;
  * Islestone's `usecases/recurrence-run.ts`, sub-phase 2.5d, same licensor;
- * its owner decisions 68 to 70), without the goal, the estimate, waiting on
- * and the field set, which arrive with their areas.
+ * its owner decisions 68 to 70), without the goal and the estimate, which
+ * arrive with their areas; whom a copy waits on since A10a, and the copy's
+ * field set since A10b.
  *
  * For each running rule whose next occurrence is due within its lead days:
  *
@@ -21,6 +22,11 @@
  *      `templateToCreateInput`, the one projection from a source to a new
  *      item.
  *
+ * A copy its type's field set refuses (a required field the source leaves
+ * empty) puts the rule on hold (`FIELD_SET_UNMET`; the claim rolled back with
+ * the copy, so a resume makes that occurrence). A value of a field the type
+ * hides is left out of the copy and named.
+ *
  * A hold is written as the workspace system user, naming the owner and the
  * reason; a departed person is never named as the actor.
  */
@@ -30,10 +36,13 @@ import { resolveMemberContext } from '@/app-layer/context-system';
 import { addDays, dayKey, daysBetween } from '@/app-layer/domain/pm/cycle';
 import { numberOf, planDue, RECURRENCE_LIMITS } from '@/app-layer/domain/pm/recurrence';
 import { templateToCreateInput, type TemplateItemSource } from '@/app-layer/domain/pm/work-item-template';
+import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { mayCreateWorkItem } from '@/app-layer/policies/pm/work-item';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -44,6 +53,7 @@ import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 
 import { cycleTimeZone, dayIn } from './cycle';
 import { itemTextFromStored } from './item-text';
+import { isFieldSetRefusal } from './field-set';
 import { ruleOf } from './recurrence';
 import { createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -77,6 +87,12 @@ async function holdRule(sys: RequestContext, rule: RecurrenceRow, reason: Recurr
         });
         return true;
     });
+}
+
+/** Whether a new item of the team starts in a closed state (the team's default). */
+async function startsClosed(db: PrismaTx, ctx: RequestContext, teamId: string): Promise<boolean> {
+    const state = await TeamRepository.defaultState(db, ctx, teamId);
+    return state !== null && isClosedCategory(state.category);
 }
 
 /** As the owner, in one transaction: check the source, plan, claim, and make the copy. */
@@ -128,7 +144,13 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
     // refused as START_AFTER_DUE; it is named in `skipped`.
     const lead = source.startDate && source.dueDate ? daysBetween(new Date(`${source.startDate}T00:00:00Z`), new Date(`${source.dueDate}T00:00:00Z`)) : null;
     const startDate = lead !== null && lead >= 0 ? dayKey(addDays(plan.make.on, -lead)) : null;
-    const skipped = [...projected.skipped, ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
+    // The copy takes whom its source waits on (A10a; owner decision 106) while
+    // that person is an active member and the copy starts open (a team's
+    // default state may be a closed one, which waits on nobody); otherwise
+    // nobody, named in `skipped`.
+    const waiting = source.waitingOnUserId;
+    const waitingActive = waiting ? (await PmMemberRepository.activeUserIds(db, owner, [waiting])).has(waiting) && !(await startsClosed(db, owner, found.teamId)) : false;
+    const skipped = [...projected.skipped, ...(waiting && !waitingActive ? [`waitingOn:${waiting}`] : []), ...(lead !== null && lead < 0 ? ['startDate:afterDue'] : [])];
     const item = await createWorkItemInTx(
         db,
         owner,
@@ -143,9 +165,11 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             dueDate: projected.dueDate,
             startDate,
             milestoneId: projected.milestoneId,
+            waitingOnUserId: waitingActive ? waiting : null,
             customFields: projected.customFields,
         },
         {
+            projected: 'all',
             recurrence: { recurrenceId: rule.id, occurrenceOn },
             subItems: projected.subItems,
             metadata: {
@@ -176,9 +200,17 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
     if (!owner) outcome = { kind: 'hold', reason: 'OWNER_NOT_ACTIVE' };
     else if (!mayCreateWorkItem(owner)) outcome = { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     else {
-        outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
-            runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
-        );
+        try {
+            outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
+                runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+            );
+        } catch (err) {
+            // A copy that would break its type's field set holds the repeat
+            // with its reason (Islestone's decision 111) instead of failing
+            // every night.
+            if (!isFieldSetRefusal(err)) throw err;
+            outcome = { kind: 'hold', reason: 'FIELD_SET_UNMET' };
+        }
     }
     if (outcome.kind === 'hold') await holdRule(sys, rule, outcome.reason);
     return outcome;

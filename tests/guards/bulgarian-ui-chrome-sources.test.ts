@@ -533,6 +533,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/intake-form.ts': {
+        sites: 1,
+        codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
+        why: 'auditForm(<action>), the intake form usecases\' one audit helper (A8a)',
+    },
     'src/app-layer/usecases/pm/project-template.ts': {
         sites: 1,
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],

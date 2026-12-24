@@ -14,6 +14,7 @@
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { SWRConfig } from 'swr';
 import userEvent from '@testing-library/user-event';
 
@@ -89,6 +90,7 @@ const CONFIG: WorkItemViewConfig = {
     customFields: [],
     cycles: [],
     milestones: [],
+    fieldSetEntries: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const NONE: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -150,6 +152,33 @@ beforeEach(() => {
 });
 
 describe('the PM work-item list', () => {
+    it("the server's page is loading, never empty: the remembered layout is known only in the browser", () => {
+        const html = renderToString(
+            <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+                <WorkConfigProvider config={CONFIG} affordances={ALL}>
+                    <WorkItemsView scope={{}} title="Work items" viewKey="test" serverFilters={{}} />
+                </WorkConfigProvider>
+            </SWRConfig>,
+        );
+        expect(html).toContain('Work items');
+        expect(html).not.toContain('No work items yet');
+    });
+
+    it('the bulk bar says "Assign" and can take the assignee off every chosen item', async () => {
+        const user = userEvent.setup();
+        renderList();
+        const row = (await table().findByText('Fix the footer')).closest('tr')!;
+        await user.click(within(row).getByRole('checkbox'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ items: [], updated: 1 }) });
+        expect(await screen.findByRole('combobox', { name: 'Set state' })).toBeInTheDocument();
+        await user.click(screen.getByRole('combobox', { name: 'Assign' }));
+        await user.click(await screen.findByRole('option', { name: 'Unassigned' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toContain('/pm/work-items/bulk');
+        expect(JSON.parse(init.body as string)).toEqual({ workItemIds: ['w-1'], assigneeId: null });
+    });
+
     it("paints the server's page, naming states from the configuration and assignees from the roster", async () => {
         renderList();
         expect(await table().findByText('Fix the footer')).toBeInTheDocument();
@@ -234,6 +263,41 @@ describe('the PM work-item list', () => {
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?cycleId=current%2Cnone&order=manual&limit=50');
     });
 
+    it("reads the waiting-on filter from the address as the list's waitingOnId (A10a)", async () => {
+        renderList({ search: 'waitingOnId=u-ana,none' });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?waitingOnId=u-ana%2Cnone&order=manual&limit=50');
+    });
+
+    it('shows the Waiting on column the person turned on, naming the person (A10a)', async () => {
+        window.localStorage.clear();
+        window.localStorage.setItem('inflect:pm:col-vis:work-items:test', JSON.stringify(['key', 'title', 'waitingOn']));
+        mockApiGet.mockResolvedValue({ items: [item({ assigneeId: null, waitingOnUserId: 'u-ana' })], pageInfo: { hasNextPage: false } });
+        renderList();
+        await table().findByText('Fix the footer');
+        expect(table().getByRole('columnheader', { name: /Waiting on/ })).toBeInTheDocument();
+        expect(table().getByText('Ana Petrova')).toBeInTheDocument();
+        window.localStorage.clear();
+    });
+
+    it('creates an item that waits on somebody (A10a)', async () => {
+        renderList();
+        await table().findByText('Fix the footer');
+        fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => JSON.stringify(item({ id: 'w-3', key: 'WEB-3', title: 'Ask legal', waitingOnUserId: 'u-ana' })) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('pm-new-work-item-btn')!);
+        });
+        fireEvent.change(document.getElementById('pm-work-item-title-input')!, { target: { value: 'Ask legal' } });
+        await userEvent.click(document.getElementById('pm-work-item-waiting-on-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: /Ana Petrova/ }));
+        await act(async () => {
+            fireEvent.click(document.getElementById('pm-work-item-create-submit')!);
+        });
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items');
+        expect(JSON.parse(init.body as string)).toMatchObject({ title: 'Ask legal', waitingOnUserId: 'u-ana' });
+    });
+
     it('reads a field condition from the address as cf.<id> (A5c2)', async () => {
         renderList({ fields: FIELDS, projectId: 'p-web', search: 'cf.cf-stage=o-live' });
         await table().findByText('Fix the footer');
@@ -272,6 +336,29 @@ describe('the PM work-item list', () => {
         expect(init.method).toBe('POST');
         expect(JSON.parse(init.body as string)).toEqual({ projectId: 'p-web', typeId: 'ty-task', title: 'New landing page', stateId: 's-todo', priority: 'NONE' });
         await waitFor(() => expect(table().getByText('New landing page')).toBeInTheDocument());
+    });
+
+    it('closes a blank create dialog on Escape and puts the focus back on its button; a half-typed one asks first', async () => {
+        // jsdom answers every media query with `false`, which reads as a phone;
+        // there the sheet itself takes the focus, so that no keyboard rises.
+        const real = window.matchMedia;
+        window.matchMedia = ((query: string) => ({ ...real(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+        const user = userEvent.setup();
+        renderList();
+        await table().findByText('Fix the footer');
+        const trigger = document.getElementById('pm-new-work-item-btn')!;
+        await user.click(trigger);
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toHaveFocus());
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toBeNull());
+        expect(trigger).toHaveFocus();
+
+        await user.click(trigger);
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toHaveFocus());
+        await user.keyboard('Half typed{Escape}');
+        await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+        expect(document.getElementById('pm-work-item-title-input')).toHaveValue('Half typed');
+        window.matchMedia = real;
     });
 
     it("keeps the dialog open with the server's sentence when the create is refused", async () => {

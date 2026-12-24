@@ -1137,11 +1137,11 @@ sub-phases it brings and its rough size.
 | A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
 | A8 | Intake: internal forms and triage | 2.6a | M |
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
-| A10 | Waiting on, field sets, questions | 2.4b | M |
+| A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
-| A14 | Scheduling engine and working calendars | 3.1a | M |
+| A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
@@ -1436,8 +1436,8 @@ As built (A3d, My Work and the home):
   (open, overdue or due within `DUE_SOON_DAYS`), each its own read of the
   shared list query under one filter toolbar, with its count, its own empty
   state and an explicit "Load more". Closed categories are hidden unless the
-  category filter names some. "To review" and "Waiting on me" arrive with
-  reviews and waiting on.
+  category filter names some. "To review" and "Waiting on me" are Islestone's
+  2.7a, which builds on reviews (A13) and waiting on (A10a).
 - **Copy** is `modules.pm.workItems.myWork.*`, English and Bulgarian.
 
 As built (A4a, settings: teams, workflows, types and labels):
@@ -1938,6 +1938,283 @@ As built (A7d2, repeats in the browser):
   repeat is set on, "In a series" on each copy.
 - Data through `data/use-recurrence.ts`; copy `modules.pm.workItems.repeat.*`
   in both catalogues.
+
+As built (A8a, intake on the server):
+- **The model** (`pm-intake.prisma`, migration `20261219270000_pm_intake`):
+  `ProjectIntake` (one per project: on or off and its notify list),
+  `IntakeNotifyMember` (its people, cascading with the membership),
+  `IntakeForm` (a project's form: a name, its definition, an access, a daily
+  cap, a version; archived, never deleted) and `IntakeRequest` (a request on
+  its own, not a work item: a channel, a status, its title in plain text, and
+  its body, answers, decline explanation and internal remark encrypted and
+  sanitised). Ten CHECKs keep a request's status and its columns in step (an
+  accepted request names its item, a merged one exactly one target, a snoozed
+  one its date, a declined one its reason, a decided one its time, an internal
+  one its requester). `app_user` holds no DELETE on project intake or forms.
+  Each table carries the module visibility policy.
+- **One schema per form**, `lib/pm/intake/form-definition.ts`, copied from
+  Islestone's: the browser's form and the send's body are checked by the
+  same compiled schema. A form that is not open is a 404 whatever the reason.
+- **Keys**: `pm_intake.view`, `.triage` and `.manage`, from the role in the
+  module; accepting also asks `pm_work_items.create`, and sending through a
+  form `pm_projects.view`. Pages read `intakeAffordances` on the server.
+- **Triage** (`usecases/pm/intake-request.ts`): every write locks the
+  request, checks the domain's rule and the version named in `If-Match`, then
+  claims it with one conditional update naming its starting statuses. Accept
+  makes the item through `createWorkItemInTx` in the project's create queue,
+  in the claim's transaction, the requesters watching it; decline, merge (the
+  merged requests repointed to the target), snooze, move, edit and reopen.
+- **Jobs**: `pm-intake-snooze-wake` (a snoozed request back to the queue on
+  its date) and `pm-intake-purge` (decided requests after 90 days, those
+  declined as spam after 7),
+  both nightly jobs of the manifest, so they run at Platform's
+  `module-maintenance-dispatch` (03:25 UTC) rather than Islestone's 08:00.
+- **Built later**: public forms, inbound email, the requester's notices and
+  blocked senders (A9); the intake bells and a recipient list (A12);
+  attachments (A31); automation events (A35). A `PUBLIC` form is refused
+  (409 `PUBLIC_FORMS_CLOSED`).
+
+As built (A8b, settings → Intake):
+- **Settings → Intake** (`/admin/pm/intake`, a page of the module's admin
+  section behind `pm_admin.view`; `IntakeSettings`): per project, whether it
+  takes requests, its notify list and its forms, with publish, unpublish,
+  archive and restore on the form's version, for a viewer the server offers
+  `manage` (`intakeAffordances`). The settings landing page links to it.
+- **The form builder** (`IntakeFormBuilder`, on react-hook-form): a form's
+  name, whether it is published, its intro and confirmation, and its fields
+  (kind, label, help, required, a choice's options, the project custom field
+  the answer fills on accept), moved up and down by buttons; the server's
+  refusal is shown in the dialog with the work kept; the preview renders the
+  form's own component.
+- **The form** (`IntakeFormRenderer`): the definition's fields, checked in the
+  browser by the same compiled schema the server checks with.
+- Data through `components/pm/intake/data/intake-data.ts`; copy
+  `modules.pm.settings.intake.*` and `modules.pm.intake.form.*` in both
+  catalogues.
+
+As built (A8c, the Forms pages):
+- **Forms** (`/pm/forms`, a rail entry behind `pm_projects.view`;
+  `FormsView`): the forms a member may send a request through now, by
+  project: published members' forms of projects that take requests, read by
+  `listOpenIntakeForms`.
+- **A form's page** (`/pm/forms/<id>`, a 404 when the form is not open to
+  the reader; `IntakeFormPage`): the form, one POST of what its schema admits,
+  then the form's confirmation and the request's short reference to quote
+  (`intakeReference`, its id's last eight characters); a refusal is shown on
+  the form with the answers kept.
+
+As built (A8d, the Intake pages):
+- **Intake** (`/pm/intake`, a rail entry behind `pm_intake.view`) and **a
+  project's Intake** (`/pm/projects/<key>/intake`, linked from settings →
+  Intake; an unknown or invisible prefix is a 404), one `IntakeView`: the
+  requests of a view (New, Snoozed, Spam, Decided) beside the selected one,
+  its text, answers and decision; the selection in the URL (`?request=`),
+  moving to the next request after a decision.
+- **Triage** (`IntakeDialogs`), each dialog sending the version read, for a
+  viewer the server offers `triage` (accept also needs `createItems`): accept
+  into a project, type, open status, priority and assignee; decline with a
+  reason, an explanation and an internal remark; merge into a work item by
+  key or into another open request; snooze until a date; move; reopen.
+- **Not yet**: the field set's extra fields on accept (with the field sets),
+  "Block this sender" (A9), the rail's count of new requests (with A12's
+  bells).
+
+As built (A10a, waiting on):
+- **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
+  assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to
+  the membership (Restrict). A person who holds PM and is active, or the
+  write is refused (400). Set by whoever may edit items, not only by who may
+  assign (`PUT .../work-items/<id>/waiting-on`, versioned and audited), on
+  create and on accepting an intake request.
+- **A closed item waits on nobody**: every path into a DONE or CANCELLED
+  state clears it (`stateTransitionEffects`: the state change, the board's
+  move, the bulk change, a team move), a CHECK holds it, and setting it on a
+  closed item is a 409 `ITEM_CLOSED`. Reopening does not bring it back.
+- **Leaving**: removing a member clears the items that wait on them, each
+  version increased, in the removal's transaction, with an audit row that
+  counts them, as their assignments are.
+- **The transition record** (`WorkItemTransition`, A6a) also carries whom the
+  item waited on: a change of it writes a row, and rows from before the
+  column stay as they were.
+- **Repeats** copy it when the person still holds PM and the team's default
+  state is open; otherwise the copy waits on nobody and the run's report
+  names the skipped person. Templates have no waiting on, as in Islestone.
+- **Pages**: a Waiting on row under the assignee in the detail (a closed item
+  says it waits on nobody), a picker in the create dialog while the chosen
+  state is open, a list column hidden until turned on, a filter (`waitingOnId`,
+  people and nobody, saved in views and there on My Work too), and board
+  lanes, where a drop sets the person except into a closed column.
+- **Left out**: the notice to the person waited on, their watching the item,
+  and the due reminders that name them (A12); the automation event (A35); the
+  public API field (A37). Islestone's My Work section "Waiting on me" and the
+  `waitingOnId=me` filter are its sub-phase 2.7a, which no area lists yet.
+
+As built (A10b1, field sets on the server):
+- **A rule** (`WorkItemTypeField`) says whether one field is required,
+  optional or hidden for a type. A built-in field's rule is the workspace's,
+  set under `pm_admin.manage`; a custom field's is its project's, set under
+  `pm_projects.edit`; everyone who reads projects reads both. No row means the
+  default: optional, and the answer hidden. The table's CHECKs hold the shape,
+  the ten field names and "the answer is never required"; two partial uniques
+  hold one rule per type and field. The rules are evaluated in one place
+  (`src/lib/pm/work-items/field-sets.ts`), which the server and every form use.
+- **What a write is asked** (`usecases/pm/field-set.ts`): a create of an open
+  item fills every required field and names no hidden one; a write that
+  empties a required field of an open item is refused; a change of type is
+  checked against the new type's whole set; a bulk write is all or nothing and
+  names the item. A closed item is never refused for a missing field, an
+  archived custom field is never required, and an existing item is not
+  rewritten when a rule changes. Refusals are 400s with the reason
+  (`FIELD_SET_UNMET`, `FIELD_HIDDEN`), the field keys and their names.
+- **What A7 and A8 left for this**: a hidden value an item template, a project
+  template, a repeat's source or an intake answer brings is skipped and named
+  (`templateSkipped`, and `fieldSetSkipped` in the audit row), while a
+  required field they leave empty refuses the create, sub-items and starter
+  items included. A repeat whose copy would be refused goes on hold with
+  `FIELD_SET_UNMET` instead of failing each night, and makes that occurrence
+  once resumed. Accepting an intake request is checked as any create. A project
+  template carries the project's custom-field rules by name; one saved before
+  this reads as before.
+- **Left out**: the goal (A16) and the estimate (A19), which widen the CHECK
+  and the list with their areas; the API's own refusal shape (A37) and the
+  imports' use of the checks (A39, A40).
+
+As built (A10b2, field sets in the browser):
+- **One evaluator**: every form asks `useFieldSet`, which resolves the rules
+  the page's configuration carries and the project's custom-field rules with
+  the server's own functions. A field-set refusal is worded in the reader's
+  language from its field keys (`useRefusalText`); every other refusal keeps
+  the server's sentence.
+- **Create**: a hidden field is not offered and not sent; a required one is
+  marked, the start date and the project's required custom fields offered with
+  it, and a create that leaves one empty is stopped before the request. A
+  template's own value counts as filled.
+- **The detail**: an empty hidden field is left out (one that holds a value
+  stays, so it can be cleared), a required one is marked, and an open item
+  names what it lacks. **Item templates** leave out what their type hides; a
+  value kept from before is skipped when the template is used.
+- **Accepting an intake request** offers what the chosen type requires. It
+  offers labels and the cycle too, which Islestone's dialog left to the API;
+  a required custom field the answers do not fill is named by the refusal.
+- **Settings**: a type's name opens its fields
+  (`/admin/pm/work-item-types/<id>`, `pm_admin.view`, changed under
+  `pm_admin.manage`); a project's field manager sets each field's rule per
+  type.
+
+As built (A10c1, questions on the server):
+- **The answer** is one comment of the item (`WorkItem.answerCommentId`), keyed
+  `(answerCommentId, id, tenantId)` to the comment, so another item's comment
+  cannot be stored; NO ACTION, so an item's purge takes its comments. There is
+  no Question type in code: any type whose field set shows the answer is
+  question-like.
+- **Marking** (`PUT .../work-items/<id>/answer`, `pm_work_items.edit`) is a
+  person's act, never an API key's, an agent's or a job's (403
+  `NOT_A_PERSON`). An open item moves, in the same versioned write, to the
+  team's first live Done state or the one the person chose, which clears whom
+  it waits on; a closed item keeps its state. **Clearing** (`DELETE`) removes
+  the answer only and never reopens. Both are audited with the comment's id,
+  never its text.
+- **The marked comment is locked**: neither its author nor an administrator
+  edits or deletes it until the answer is cleared (409 `ANSWER_LOCKED`), and the
+  trigger `comment_answer_not_deleted` refuses the soft delete for any writer.
+  Marking, editing and deleting take the item's row first, so they follow each
+  other; Islestone's delete takes no lock.
+- **The asker watches**: the creator of an item whose type shows the answer
+  becomes its watcher in the create's transaction, on every create path.
+- **"Add the Question type"** (`POST .../work-item-types/question-preset`,
+  `pm_admin.manage`): a type with its due date and waiting on required and its
+  answer shown, in one transaction. Nothing is seeded.
+- **Left out**: telling the watchers that the item was answered (A12), the
+  automation event (A35), and the review that may hold a move to Done (A13).
+
+As built (A10c2, questions in the browser):
+- **The comments** say what each offers (`affordances`, asked on the server):
+  "Mark as answer" where the type shows the answer, to someone who may edit the
+  item. One Done state is taken at once; with several the person chooses, the
+  first preselected; a closed item keeps its state.
+- **The answer** is pinned under the description with its author, its comment
+  is badged and locked, and "Clear answer" goes through the undo toast.
+- **The preset**: Settings → Work item types offers "Add the Question type",
+  its name filled in the reader's language and changeable; a project's
+  templates offer "Add a Question template" once a type shows the answer, due
+  in five days, saved through the ordinary template route.
+
+As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
+a, the engine; b, working calendars and a project's due date on the server;
+c, their pages):
+- **The engine** (`src/app-layer/domain/pm/schedule/`, copied from
+  Islestone's; its ADR 0010 and decisions 183 to 188 and 198): pure and
+  client-safe, plain data in and out, no database, clock or time zone.
+  `computeSchedule` takes the items, their blocks relations, the calendars and
+  today, and answers each item's earliest and latest dates, float, whether it
+  is on the critical path and what conflicts; it never moves a date. Dates are
+  whole days since 1970-01-01, results are sorted by id, a cycle is refused
+  naming one, and more than 20,000 items are refused before any work.
+  `calendar.ts` holds the working-day arithmetic (`todayIn` the one function
+  that reads a time zone).
+- **Blocks only, finish to start, no lag** (Islestone's decision 183): 3.1a
+  gave a relation no type or lag column, so this port adds none.
+- **Nothing calls the engine yet**: the timeline (A15) does. Islestone's
+  `movePlannedDates` (3.1c) waits for A15; the spans of stored dates
+  (`plannedSpanOf`, `spanFromBounds`) for A16 and A21.
+- Tests: Islestone's vectors; its properties, over seeded inputs
+  (`tests/helpers/pm-seeded-random.ts`: fast-check is no declared dependency
+  here); the calendar arithmetic against a day-by-day reference; byte-equal
+  results under eight process time zones; and 5,000 items with 10,000
+  relations at Islestone's budget (p95 50 ms; the test fails at four times it).
+
+As built (A14b, working calendars and a project's due date, server side):
+- **`WorkingCalendar` and `WorkingCalendarHoliday`** (migration
+  `20261223100000_pm_working_calendars`; `prisma/schema/pm-scheduling.prisma`;
+  Islestone's decisions 189 to 193): one calendar for the workspace (no team)
+  and at most one per team, which replaces the workspace's for the team's
+  items, held by two partial uniques. A name, a time zone, working weekdays
+  (non-empty, ascending, unique, 1 to 7, by CHECK) and holidays, one per date.
+  A workspace that saved none counts Monday to Friday, with no holidays, in
+  `NOTIFICATIONS_TZ`; the first change saves it.
+- **Routes**: `GET` and `PUT /pm/working-calendar`, `POST` its `/holidays`
+  (dates already there are skipped and named) and `DELETE`
+  `/holidays/:holidayId`; the same under `/pm/teams/:teamId/working-calendar`,
+  whose `DELETE` gives the team back the workspace's. Read under
+  `pm_projects.view`, written under `pm_admin.manage`. Audited as
+  `WORKING_CALENDAR_SET`, `WORKING_CALENDAR_HOLIDAYS_CHANGED` (dates, never
+  names) and `WORKING_CALENDAR_REMOVED`. No plaintext person data; a holiday's
+  name is configuration.
+- **`resolveWorkingCalendars`** reads the calendars for arithmetic in one
+  statement. Its callers wait: review steps' due days and reminders (A13),
+  which 3.1a moved onto the calendars in Islestone; the timeline (A15);
+  workload and time off (A21). Changing a calendar moves no stored date.
+- **`Project.dueDate`** (migration `20261223110000_pm_project_due_date`;
+  Islestone's decision 188): a deadline, `YYYY-MM-DD`, on a project's create,
+  change and every read, audited as a changed field. It moves no date; the
+  schedule reads it from A15. A project template keeps it as
+  `projectDueInDays`, days from when the template is used; a create that names
+  a due date, `null` included, wins.
+- **`START_AFTER_DUE`** was refused on every write already (A2b, A7d1). A bulk
+  change now also names the items (`details.workItemIds`), as 3.1a had it.
+- The scale seed has a calendar for the workspace and one team, and the read
+  for arithmetic a plan check.
+
+As built (A14c, the calendars' pages and a project's due date in the browser):
+- **Settings → Working calendars** (`/admin/pm/working-calendars`, a page of
+  the module's admin section behind `pm_admin.view`; `WorkingCalendarsSettings`):
+  the workspace's calendar (its default until saved), its holidays, and the
+  teams with their own calendar or the workspace's. A team's page
+  (`/admin/pm/working-calendars/[teamId]`) gives the team its own calendar and
+  takes it back. "Copy {year}'s holidays" and "Copy the workspace's holidays"
+  are the browser's work over the add route; removals go through the undo
+  toast. The writes are offered on `manageWorkConfig`, asked on the server;
+  the settings landing page links to it.
+- **A project's due date**: on the project page's header (`ProjectDueDate`,
+  changed on `mayEditProject`, read-only on an archived project), in the
+  project create dialog, and as a column of the Projects list and of
+  settings → Projects, which changes it too.
+- **Copy**: Islestone's says the schedule and review steps count on the
+  calendars and that the schedule shows what misses a due date; neither exists
+  here yet, so the sentences leave them out until A13 and A15 add them.
+- Tests: Islestone's rendered tests of both, the pages' gate, and the
+  registries. Islestone's end-to-end test (`working-calendars.spec.ts`) is not
+  ported: the module has no end-to-end tests here yet.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

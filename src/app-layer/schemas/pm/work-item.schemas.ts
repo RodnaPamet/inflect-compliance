@@ -1,8 +1,8 @@
 /**
  * Request schemas for the PM module's work items (Islestone module A2;
  * Islestone's `src/lib/schemas/work-item.ts`, same licensor; custom fields,
- * cycles, milestones, goals, estimates, waiting on and templates arrive with
- * their areas). Every body is strict.
+ * cycles, milestones, waiting on and templates came with their areas; goals
+ * and estimates arrive with theirs). Every body is strict.
  */
 import { z } from 'zod';
 
@@ -11,9 +11,10 @@ import { badRequest } from '@/lib/errors/types';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
+import { DateOnly } from './date-only.schemas';
 import { PositionSchema } from './work-config.schemas';
 
-export { PositionSchema };
+export { DateOnly, PositionSchema };
 
 export const WORK_ITEM_PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
@@ -25,11 +26,6 @@ export function itemTextInputSchema(maxString: number) {
     return z.union([z.string().max(maxString), z.record(z.string(), z.unknown())]);
 }
 const Description = itemTextInputSchema(100_000);
-
-export const DateOnly = z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date in the form YYYY-MM-DD.')
-    .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), 'Not a real date.');
 
 export const CreateWorkItemSchema = z
     .object({
@@ -48,6 +44,8 @@ export const CreateWorkItemSchema = z
         cycleId: Id.nullish(),
         /** A milestone of the item's project (A7a). */
         milestoneId: Id.nullish(),
+        /** The active member the item waits on (A10a); refused into a closed state. */
+        waitingOnUserId: Id.nullish(),
         startDate: DateOnly.nullish(),
         dueDate: DateOnly.nullish(),
         /** Values of the project's live fields, keyed by field id (A7c1). */
@@ -72,6 +70,10 @@ export const UpdateWorkItemSchema = z
 
 export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
+/** The person an open item waits on, or nobody (A10a). */
+export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
+/** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */
+export const MarkWorkItemAnswerSchema = z.object({ commentId: Id, stateId: Id.nullish() }).strict();
 
 /** The list's query: the 2.2 filters and the sorts (A5b); `cf.<fieldId>` conditions are read apart (`splitListQuery`). */
 export const WorkItemQuerySchema = z
@@ -89,6 +91,8 @@ export const WorkItemQuerySchema = z
         cycleId: z.string().max(2000).optional(),
         /** Milestone ids and `none`, comma-joined (A7a). */
         milestoneId: z.string().max(2000).optional(),
+        /** User ids the item waits on and `none` (nobody), comma-joined (A10a). */
+        waitingOnId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),

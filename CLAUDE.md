@@ -67,7 +67,7 @@ execution environment is ephemeral — only committed files survive.
 # Development
 npm run dev               # Start Next.js dev server
 npm run build             # Validate env + build
-npm run typecheck         # tsc --noEmit
+npm run typecheck         # what tsc --noEmit reports, in less memory (scripts/typecheck.mjs)
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 
 # Database

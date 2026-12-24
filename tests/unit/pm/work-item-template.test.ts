@@ -137,6 +137,16 @@ describe('ProjectTemplateContentSchema (A7c2)', () => {
         expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: null, description: 'Plan' }] }).success).toBe(true);
     });
 
+    it("takes the project's due date as days from when it is used, none, or unsaid (A14b)", () => {
+        for (const projectDueInDays of [0, 45, 3650, null, undefined]) {
+            const parsed = ProjectTemplateContentSchema.safeParse({ ...base, projectDueInDays });
+            expect(parsed.success && parsed.data.projectDueInDays).toBe(projectDueInDays);
+        }
+        for (const projectDueInDays of [-1, 1.5, 3651, '45']) {
+            expect(ProjectTemplateContentSchema.safeParse({ ...base, projectDueInDays }).success).toBe(false);
+        }
+    });
+
     it('refuses another version, unknown keys, a milestone the template does not hold and too many sub-items', () => {
         expect(ProjectTemplateContentSchema.safeParse({ ...base, version: 2 }).success).toBe(false);
         expect(ProjectTemplateContentSchema.safeParse({ ...base, extra: true }).success).toBe(false);

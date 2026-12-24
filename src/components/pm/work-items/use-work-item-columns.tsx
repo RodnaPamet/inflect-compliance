@@ -13,19 +13,24 @@ import { useMemo } from 'react';
 
 import { createColumns } from '@/components/ui/table';
 import type { ColumnDef } from '@/components/ui/table';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { customFieldText } from './fields/custom-field-format';
 
-export function useWorkItemColumns() {
+/**
+ * `extended` (the list, which has the column gear) adds the columns the gear
+ * hides until chosen. My Work has no gear, so it reads the six.
+ */
+export function useWorkItemColumns({ extended = false }: { extended?: boolean } = {}) {
     const tCols = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const { byId: memberById } = useMembers();
     return useMemo(() => {
         const memberName = (id: string | null) => (id ? memberLabel(memberById.get(id)) : null);
-        return createColumns<WorkItemRow>([
+        const always: Array<ColumnDef<WorkItemRow>> = [
             { id: 'key', header: tCols('col.key'), cell: ({ row }) => <span className="font-mono text-xs text-content-muted">{row.original.key}</span> },
             {
                 id: 'title',
@@ -49,9 +54,13 @@ export function useWorkItemColumns() {
                 header: tCols('col.assignee'),
                 cell: ({ row }) => memberName(row.original.assigneeId) ?? <span className="text-content-muted">{tCols('detail.unassigned')}</span>,
             },
-            { id: 'due', header: tCols('col.dueDate'), cell: ({ row }) => row.original.dueDate ?? '' },
-            { id: 'created', header: tCols('col.created'), cell: ({ row }) => row.original.createdAt.slice(0, 10) },
-            { id: 'updated', header: tCols('col.updated'), cell: ({ row }) => row.original.updatedAt.slice(0, 10) },
+            { id: 'due', header: tCols('col.dueDate'), cell: ({ row }) => formatDate(row.original.dueDate, '') },
+        ];
+        if (!extended) return createColumns<WorkItemRow>(always);
+        return createColumns<WorkItemRow>([
+            ...always,
+            { id: 'created', header: tCols('col.created'), cell: ({ row }) => formatDate(row.original.createdAt) },
+            { id: 'updated', header: tCols('col.updated'), cell: ({ row }) => formatDate(row.original.updatedAt) },
             { id: 'type', header: tCols('col.type'), cell: ({ row }) => config.typeById.get(row.original.typeId)?.name ?? '' },
             {
                 // A6c: the item's cycle, by its name or number.
@@ -68,6 +77,8 @@ export function useWorkItemColumns() {
                 header: tCols('col.milestone'),
                 cell: ({ row }) => (row.original.milestoneId ? config.milestoneById.get(row.original.milestoneId)?.name ?? '' : ''),
             },
+            // A10a: whom an open item waits on.
+            { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
             ...config.customFields
                 .filter((f) => !f.archived)
                 .map((field): ColumnDef<WorkItemRow> => ({
@@ -87,7 +98,7 @@ export function useWorkItemColumns() {
                     },
                 })),
         ]);
-    }, [tCols, config, memberById]);
+    }, [tCols, config, memberById, extended]);
 }
 
 /** The column gear's columns: the six by default, the rest hidden until chosen. */
@@ -107,6 +118,7 @@ export function useWorkItemColumnChoices() {
             { id: 'type', label: tChoice('col.type'), defaultVisible: false },
             { id: 'cycle', label: tChoice('col.cycle'), defaultVisible: false },
             { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
+            { id: 'waitingOn', label: tChoice('col.waitingOn'), defaultVisible: false },
             ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
         [tChoice, config],

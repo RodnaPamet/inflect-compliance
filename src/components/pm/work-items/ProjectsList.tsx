@@ -2,7 +2,7 @@
 
 /**
  * The PM module's Projects page list: each project the reader sees, its key
- * prefix, its team and whether it is archived, opening the project's work
+ * prefix, its team, its due date (A14c) and whether it is archived, opening the project's work
  * items (Islestone module A3; Islestone's `ProjectsList.tsx`, same licensor).
  * A4b: anyone the server says may create a project (`pm_projects.create`)
  * gets the create, through the settings page's own dialog; the page's server
@@ -17,6 +17,7 @@ import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialo
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { createColumns } from '@/components/ui/table';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { ViewProject } from '@/lib/pm/work-items/types';
@@ -57,6 +58,7 @@ export function ProjectsList({
                 },
                 { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
                 { id: 'team', header: t('projects.col.team'), cell: ({ row }) => teamName.get(row.original.teamId) ?? '' },
+                { id: 'dueDate', header: t('projects.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.dueDate, '')}</span> },
                 { id: 'status', header: t('projects.col.status'), cell: ({ row }) => (row.original.archived ? t('projects.archived') : t('projects.active')) },
             ]),
         [t, tenantHref, teamName],

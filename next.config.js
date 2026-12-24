@@ -398,6 +398,37 @@ const baseConfig = withNextIntl(nextConfig);
 const analyzedConfig = withBundleAnalyzer(baseConfig);
 
 /**
+ * WHAT A LAYOUT LOADS, NO PAGE UNDER IT LOADS AGAIN. Webpack moves a module to a
+ * shared chunk only with others that together weigh 20 KB, so a small one that
+ * everything uses (the date formats, a heading, `cn`) stays copied in the entry
+ * of each page and in each shared chunk: 26 KB gzipped of an average route were
+ * second copies on 23 December 2026. A page always comes with its layouts. So a
+ * module that a layout holds goes to one chunk of that layout, whatever its size,
+ * and the entries under the layout leave it out. An entry elsewhere is not asked
+ * for that chunk, so no page downloads something new by it.
+ *
+ * A new layout with much code of its own belongs in this list, a parent before
+ * its child.
+ */
+const LAYOUTS = ['app/', 'app/t/[tenantSlug]/(app)/', 'app/org/[orgSlug]/'];
+const layoutGroups = Object.fromEntries(
+    LAYOUTS.map((directory, n) => [
+        `layout${n}`,
+        {
+            name: `layout-${n}`,
+            // An unnamed chunk is one that a page loads later, by when the root layout is there.
+            chunks: (chunk) => (chunk.name ? chunk.name.startsWith(directory) : n === 0),
+            test: (module, { chunkGraph }) =>
+                !module.type.startsWith('css') && [...chunkGraph.getModuleChunksIterable(module)].some((chunk) => chunk.name === `${directory}layout`),
+            minChunks: 2,
+            // The outermost layout first: what it holds, an inner one need not.
+            priority: 20 - n,
+            enforce: true,
+        },
+    ]),
+);
+
+/**
  * THE ANALYZER RUNS ON THE CLIENT COMPILATION ONLY.
  *
  * `@next/bundle-analyzer` installs its plugin from a `webpack(config, options)`
@@ -448,6 +479,25 @@ module.exports = {
         // (see docs/implementation-notes/2026-12-14-build-memory-no-persistent-cache.md).
         // `next dev` keeps its cache: `options.dev` is true there.
         if (!options.dev) out.cache = false;
+        // MORE SHARED CHUNKS A PAGE, SO THAT LESS IS DOWNLOADED TWICE. Next lets
+        // a page's entry start with 25 script files. Half of this product's page
+        // entries are at that number, and there webpack stops sharing: each
+        // module it would still have moved to a shared chunk stays, copied, in
+        // the entry of every page that uses it. A route loads its layouts' and
+        // its parent pages' entries too, so it loads some of those copies twice
+        // (popover, dialog, the date formats: 38 to 77 KB gzipped on the five
+        // routes measured on 22 December 2026, 29 to 53 KB with 40), and which
+        // ones changed with every page added
+        // anywhere: the PM module's pages moved routes outside it by up to
+        // 14.5 KB with none of its code in them. 40 leaves room; a route starts
+        // with about four files more, which HTTP/2 carries on one connection.
+        // The First Load JS budgets hold the result
+        // (tests/guardrails/bundle-size-budget.test.ts).
+        const split = out.optimization && out.optimization.splitChunks;
+        if (!options.dev && !options.isServer && split) {
+            split.maxInitialRequests = 40;
+            split.cacheGroups = { ...split.cacheGroups, ...layoutGroups };
+        }
         return out;
     },
 };

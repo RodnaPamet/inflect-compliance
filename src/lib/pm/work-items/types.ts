@@ -13,6 +13,7 @@ import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import type { FieldSetEntry } from '@/lib/pm/work-items/field-sets';
 import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
 export type { WorkflowStateCategory, WorkItemPriority };
@@ -39,6 +40,10 @@ export interface WorkItemRow {
     cycleId: string | null;
     /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
     milestoneId: string | null;
+    /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
+    waitingOnUserId?: string | null;
+    /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
+    answerCommentId?: string | null;
     /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
     recurrenceId?: string | null;
     /** The occurrence's date, when the item is one (A7d). */
@@ -72,6 +77,8 @@ export interface WorkItemDetailData extends WorkItemRow {
     parent: { id: string; key: string; title: string } | null;
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
+    /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; editedAt: string | null; createdAt: string } | null;
 }
 
 export interface ViewProject {
@@ -80,6 +87,8 @@ export interface ViewProject {
     name: string;
     keyPrefix: string;
     archived: boolean;
+    /** The project's deadline, `YYYY-MM-DD` (A14b). */
+    dueDate?: string | null;
 }
 
 export interface ViewState {
@@ -136,6 +145,8 @@ export interface WorkItemViewConfig {
     cycles: ViewCycle[];
     /** The visible projects' milestones (A7b), each project's in its order; none for a reader without `pm_projects.view`. */
     milestones: ViewMilestone[];
+    /** Every type's built-in field rules, and the page's project's custom-field rules (A10b, `field-sets.ts`). */
+    fieldSetEntries: FieldSetEntry[];
 }
 
 /** A member a picker offers (`GET /pm/members`). */
@@ -306,7 +317,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     editedAt: string | null;
     createdAt: string;
-    affordances?: { edit: boolean; delete: boolean };
+    /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
+    affordances?: { edit: boolean; delete: boolean; markAnswer: boolean; isAnswer: boolean };
 }
 
 export interface CommentsPage {
@@ -358,7 +370,7 @@ export interface ActivityPage {
 /** How often a repeat comes round (A7d). */
 export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 /** Why a repeat is on hold (A7d). */
-export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER';
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET';
 
 /** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
 export interface RecurrenceData {

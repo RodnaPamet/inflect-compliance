@@ -253,6 +253,12 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // EntityListPage with the cycle's figures above, under [cycleId] only
       // because the cycle is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/cycles/[cycleId]/page.tsx",
+      // Islestone module A8c: one PM intake form, a DashboardLayout page that
+      // renders the form to send a request through, not a record's detail.
+      "src/app/t/[tenantSlug]/(app)/pm/forms/[formId]/page.tsx",
+      // Islestone module A8d: a PM project's Intake, the requests split view
+      // under [projectKey] only because the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/intake/page.tsx",
       // Islestone module A7b: a PM project's milestones (a DashboardLayout
       // list, under [projectKey] only because the project is in the path) and
       // one milestone's work items, the same LIST on EntityListPage with the
@@ -267,6 +273,12 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A4a: a PM team's workflow, the LIST of its states on
       // EntityListPage, under [teamId] only because the team is in the path.
       "src/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page.tsx",
+      // Islestone module A10b: a PM type's fields, the LIST of its field rules
+      // on EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page.tsx",
+      // Islestone module A14c: a team's working calendar, a settings form over
+      // the team in the path, no entity of its own.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

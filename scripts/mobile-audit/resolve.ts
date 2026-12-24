@@ -166,10 +166,18 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM milestone' }),
+    [`${T}/pm/projects/[projectKey]/intake`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/pm/work-items/[workItemKey]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
+    [`${T}/pm/forms/[formId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
     [`${T}/admin/pm/teams/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
+    [`${T}/admin/pm/work-item-types/[typeId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
+    [`${T}/admin/pm/working-calendars/[teamId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team working calendar' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

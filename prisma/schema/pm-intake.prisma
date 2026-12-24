@@ -1,0 +1,188 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's intake (Islestone; module map, A8; Islestone's
+//  sub-phase 2.6a, same licensor; its owner decisions 85 to 99), in the
+//  `pm` schema. An intake request is not a work item: accepting one creates
+//  the work item through the ordinary create path.
+//
+//  What Prisma cannot declare (the status CHECKs, the caps, row-level
+//  security with the module-visibility policy, the grants: no DELETE on the
+//  project intake or a form) lives in migration `20261219270000_pm_intake`.
+//  Public forms and inbound email (Islestone's 2.6b and 2.6c) are A9's; the
+//  recipient list a project's intake rings is A12's.
+// ─────────────────────────────────────────────────────────────────
+
+/// How a request arrived.
+enum IntakeChannel {
+  INTERNAL_FORM
+  PUBLIC_FORM
+  EMAIL
+
+  @@schema("pm")
+}
+
+/// Who a form takes requests from: the workspace's members, or (A9) anyone.
+enum IntakeFormAccess {
+  MEMBERS
+  PUBLIC
+
+  @@schema("pm")
+}
+
+/// Where a request stands.
+enum IntakeRequestStatus {
+  PENDING
+  SNOOZED
+  ACCEPTED
+  DECLINED
+  MERGED
+
+  @@schema("pm")
+}
+
+/// Why a request was declined.
+enum IntakeDeclineReason {
+  NOT_PLANNED
+  OUT_OF_SCOPE
+  SPAM
+  OTHER
+
+  @@schema("pm")
+}
+
+/// A project's intake: whether it takes requests. Turned off, never deleted.
+model ProjectIntake {
+  id        String   @id @default(cuid())
+  tenantId  String
+  projectId String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One per project; also the target the one-to-one relation needs.
+  @@unique([projectId, tenantId])
+  @@index([tenantId, projectId])
+  @@schema("pm")
+}
+
+/// One member on a project's notify list (Islestone's ADR 0006 "Notify
+/// list"): rung for each new request from A12. Leaves with the membership.
+model IntakeNotifyMember {
+  tenantId  String
+  projectId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member  TenantMembership @relation("PmIntakeNotifyMembership", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, projectId])
+  @@schema("pm")
+}
+
+/// A form that creates intake requests in one project (Islestone's ADR 0006
+/// "Intake form"). Archived, never deleted (`app_user` holds no DELETE).
+model IntakeForm {
+  id                String           @id @default(cuid())
+  tenantId          String
+  projectId         String
+  /// Plaintext, sanitised; unique among the project's forms.
+  name              String
+  access            IntakeFormAccess @default(MEMBERS)
+  /// Random, about 128 bits, base64url: the only thing a public link (A9)
+  /// carries. Global, because A9 resolves it before any workspace is known.
+  publicId          String           @unique
+  /// A form takes requests only while published and not archived.
+  publishedAt       DateTime?
+  archivedAt        DateTime?
+  /// The intro, the form fields and the confirmation text, validated by
+  /// `IntakeFormDefinitionSchema` (`src/lib/pm/intake/form-definition.ts`).
+  /// The workspace's own published text, not encrypted; sanitised on save.
+  definitionJson    Json
+  /// Increases on every save of the definition; a request records the
+  /// version it answered.
+  definitionVersion Int              @default(1)
+  /// Optimistic concurrency for edits (`If-Match`).
+  version           Int              @default(1)
+  /// The most requests the form takes in a day (1 to 5,000, CHECK), read from A9.
+  dailyCap          Int              @default(200)
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId   String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project  Project         @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  requests IntakeRequest[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, archivedAt])
+  @@schema("pm")
+}
+
+/// One entry in intake (Islestone's ADR 0006 "Intake request"). Purged 90
+/// days after its decision, spam after 7 (`pm-intake-purge`).
+model IntakeRequest {
+  id                    String               @id @default(cuid())
+  tenantId              String
+  projectId             String
+  channel               IntakeChannel
+  /// The form it answered. `NO ACTION`: forms are archived, never deleted,
+  /// and a project's purge removes its forms and requests in one statement.
+  formId                String?
+  formDefinitionVersion Int?
+  status                IntakeRequestStatus  @default(PENDING)
+  /// Plaintext like a work item's title, sanitised, at most 200.
+  title                 String
+  /// ENCRYPTED (manifest), sanitised plain text, at most 10,000.
+  requestBody           String?
+  /// ENCRYPTED (manifest): the answers as JSON text, `StoredAnswer[]`.
+  answersJson           String?
+  /// The member who sent it (an internal form). An actor stamp: no FK, so
+  /// the request outlives the membership.
+  requesterUserId       String?
+  /// Date-only; back to PENDING on this day at 08:00 in `NOTIFICATIONS_TZ`.
+  snoozedUntil          DateTime?            @db.Date
+  snoozedByUserId       String?
+  decidedAt             DateTime?
+  decidedByUserId       String?
+  declineReason         IntakeDeclineReason?
+  /// ENCRYPTED (manifest), sanitised: sent to an outside requester from A9.
+  declineExplanation    String?
+  /// ENCRYPTED (manifest), sanitised: never sent.
+  internalRemark        String?
+  /// The work item an accepted request became. A plain column: the item may
+  /// be purged while the request is kept; readers go through visibility.
+  workItemId            String?
+  mergedIntoWorkItemId  String?
+  mergedIntoRequestId   String?
+  version               Int                  @default(1)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  form    IntakeForm? @relation(fields: [formId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id, tenantId])
+  /// The Intake list, per project and across the workspace.
+  @@index([tenantId, projectId, status, createdAt])
+  @@index([tenantId, status, createdAt])
+  /// The wake job.
+  @@index([tenantId, status, snoozedUntil])
+  /// The purge job.
+  @@index([tenantId, status, decidedAt])
+  /// A form's own requests.
+  @@index([tenantId, formId, createdAt])
+  @@index([tenantId, requesterUserId, createdAt])
+  @@index([tenantId, workItemId])
+  @@index([tenantId, mergedIntoWorkItemId])
+  @@index([tenantId, mergedIntoRequestId])
+  @@schema("pm")
+}

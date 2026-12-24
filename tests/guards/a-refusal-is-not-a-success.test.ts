@@ -195,9 +195,12 @@ describe('an executor that computes a refusal must report one', () => {
             // refuses nothing: a held rule is the job working, counted in
             // `held` and audited, and a copy that cannot be made is logged and
             // counted in `failed`.
-            callSites: 80,
+            // 81 since `pm-intake-snooze-wake` and `pm-intake-purge` (Islestone
+            // module A8), which refuse nothing: a request another run woke or
+            // deleted first is not counted, and a failure throws.
+            callSites: 82,
             carryingASignal: 15,
-            withoutASignal: 65,
+            withoutASignal: 67,
         });
     });
 

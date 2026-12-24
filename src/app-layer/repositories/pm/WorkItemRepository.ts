@@ -1,7 +1,7 @@
 /**
  * The PM module's work items (Islestone module A2; Islestone's
  * `WorkItemRepository.ts`, same licensor, at its 2.2 shape: cycles,
- * milestones, goals, estimates, waiting on, answers, custom fields, reviews,
+ * milestones, waiting on, custom fields, goals, estimates, answers, reviews,
  * search, the timeline, the calendar and the workload reads arrive with their
  * areas).
  *
@@ -70,6 +70,8 @@ export interface WorkItemFilters {
     cycleId?: string;
     /** Milestone ids and `none` (no milestone), comma-joined (A7a). */
     milestoneId?: string;
+    /** User ids the item waits on and `none` (nobody), comma-joined (A10a). */
+    waitingOnId?: string;
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -202,6 +204,10 @@ export const workItemListSelect = {
     cycleId: true,
     /** A7a: the project milestone the item counts towards. */
     milestoneId: true,
+    /** A10a: the person a waiting item waits on. */
+    waitingOnUserId: true,
+    /** A10c: the comment marked as the item's answer. */
+    answerCommentId: true,
     /** A7d: the repeat the item is an occurrence of, and its date. */
     recurrenceId: true,
     occurrenceOn: true,
@@ -256,6 +262,8 @@ export const workItemGateSelect = {
     assigneeId: true,
     cycleId: true,
     milestoneId: true,
+    waitingOnUserId: true,
+    answerCommentId: true,
     parentId: true,
     sortKey: true,
     startedAt: true,
@@ -289,6 +297,10 @@ export type WorkItemPatch = Partial<{
     cycleId: string | null;
     /** A7a: the item's milestone (`setWorkItemMilestone`). */
     milestoneId: string | null;
+    /** A10a: the person it waits on (`setWorkItemWaitingOn`, and null on a close). */
+    waitingOnUserId: string | null;
+    /** A10c: its marked answer (`work-item-answer.ts`). */
+    answerCommentId: string | null;
 }>;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
@@ -351,6 +363,14 @@ export class WorkItemRepository {
             if (none && ids.length > 0) and.push({ OR: [{ milestoneId: null }, { milestoneId: { in: ids } }] });
             else if (none) and.push({ milestoneId: null });
             else and.push({ milestoneId: { in: ids } });
+        }
+        if (filters.waitingOnId !== undefined) {
+            const members = [...new Set(filters.waitingOnId.split(',').map((m) => m.trim()).filter(Boolean))];
+            const none = members.includes('none');
+            const ids = members.filter((m) => m !== 'none');
+            if (none && ids.length > 0) and.push({ OR: [{ waitingOnUserId: null }, { waitingOnUserId: { in: ids } }] });
+            else if (none) and.push({ waitingOnUserId: null });
+            else and.push({ waitingOnUserId: { in: ids } });
         }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
@@ -772,11 +792,18 @@ export class WorkItemRepository {
     }
 
     /**
-     * Every item that names a milestone, deleted ones and those in hidden
-     * projects included: the foreign key refuses a plain delete of a named
-     * milestone, so the delete clears them all first. Not narrowed by
-     * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
+     * The keys of a few items by id (A8: an intake request's accepted item
+     * and merge target), live and visible, read without a lock.
      */
+    static async keysOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: { id: true, number: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
     /**
      * A repeat's source as the job finds it (A7d): visible to the rule's
      * owner, deleted or not (a deleted source holds the rule,
@@ -834,6 +861,12 @@ export class WorkItemRepository {
         });
     }
 
+    /**
+     * Every item that names a milestone, deleted ones and those in hidden
+     * projects included: the foreign key refuses a plain delete of a named
+     * milestone, so the delete clears them all first. Not narrowed by
+     * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
+     */
     static async idsInMilestoneIncludingDeleted(db: PrismaTx, ctx: RequestContext, milestoneId: string, take: number) {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, milestoneId },
@@ -1024,6 +1057,8 @@ export class WorkItemRepository {
             cycleId?: string | null;
             /** A7a: the milestone the new item counts towards. */
             milestoneId?: string | null;
+            /** A10a: the person the new item waits on. */
+            waitingOnUserId?: string | null;
             /** A7d: the repeat this item is an occurrence of, and its date. */
             recurrenceId?: string | null;
             occurrenceOn?: Date | null;

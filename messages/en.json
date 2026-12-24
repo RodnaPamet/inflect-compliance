@@ -343,9 +343,12 @@
       "pmWorkItems": "Work items",
       "pmSettings": "Islestone settings",
       "pmTeams": "Teams",
+      "pmWorkingCalendars": "Working calendars",
+      "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
+      "pmForms": "Forms",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -22095,6 +22098,7 @@
       "WORKFLOW_STATE_UPDATED": "Workflow state updated",
       "WORKFLOW_STATE_DELETED": "Workflow state deleted",
       "WORK_ITEM_TYPE_CREATED": "Work item type created",
+      "WORK_ITEM_TYPE_FIELD_SET": "Field rule changed for a work item type",
       "WORK_ITEM_TYPE_UPDATED": "Work item type updated",
       "LABEL_CREATED": "Label created",
       "LABEL_UPDATED": "Label updated",
@@ -22170,7 +22174,31 @@
       "RECURRENCE_RESUMED": "Repeat resumed",
       "RECURRENCE_REMOVED": "Repeat stopped",
       "RECURRENCE_ENDED": "Repeat ended",
+      "PROJECT_INTAKE_UPDATED": "Project intake changed",
+      "INTAKE_FORM_CREATED": "Intake form created",
+      "INTAKE_FORM_UPDATED": "Intake form changed",
+      "INTAKE_FORM_PUBLISHED": "Intake form published",
+      "INTAKE_FORM_UNPUBLISHED": "Intake form unpublished",
+      "INTAKE_FORM_ARCHIVED": "Intake form archived",
+      "INTAKE_FORM_RESTORED": "Intake form restored",
+      "INTAKE_REQUEST_RECEIVED": "Intake request received",
+      "INTAKE_REQUEST_ACCEPTED": "Intake request accepted",
+      "INTAKE_REQUEST_DECLINED": "Intake request declined",
+      "INTAKE_REQUEST_MERGED": "Intake request merged",
+      "INTAKE_REQUEST_SNOOZED": "Intake request snoozed",
+      "INTAKE_REQUEST_MOVED": "Intake request moved",
+      "INTAKE_REQUEST_UPDATED": "Intake request changed",
+      "INTAKE_REQUEST_REOPENED": "Intake request reopened",
+      "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
+      "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
+      "WORKING_CALENDAR_SET": "Working calendar saved",
+      "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Working calendar's holidays changed",
+      "WORKING_CALENDAR_REMOVED": "Team's working calendar removed",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
+      "WORK_ITEM_ANSWER_CLEARED": "Work item answer cleared",
+      "WORK_ITEM_ANSWER_MARKED": "Work item answer marked",
+      "WORK_ITEM_WAITING_ON_CHANGED": "Who a work item waits on changed",
+      "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Waiting on cleared on member removal",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
       "EVIDENCE_REQUESTS_REPLACED": "Find and replace across evidence requests"
@@ -22611,6 +22639,7 @@
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
+      "work_item_type_field": "Field rule of a work item type",
       "work_item": "Work item",
       "work_item_key_alias": "Work item key alias",
       "work_item_relation": "Work item relation",
@@ -22637,6 +22666,12 @@
       "work_item_template_label": "Item template label",
       "project_template": "Project template",
       "work_item_recurrence": "Repeat",
+      "project_intake": "Project intake",
+      "intake_notify_member": "Intake notify list member",
+      "intake_form": "Intake form",
+      "intake_request": "Intake request",
+      "working_calendar": "Working calendar",
+      "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },
@@ -28723,7 +28758,9 @@
         "workItems": "Work items",
         "projects": "Projects",
         "views": "Views",
-        "cycles": "Cycles"
+        "cycles": "Cycles",
+        "forms": "Forms",
+        "intake": "Intake"
       },
       "home": {
         "title": "Islestone",
@@ -28757,7 +28794,8 @@
           "watcherRemoved": "Watcher removed",
           "labelRemoved": "Label removed",
           "relationRemoved": "Relation removed",
-          "linkRemoved": "Link removed"
+          "linkRemoved": "Link removed",
+          "answerCleared": "Answer of {key} cleared"
         },
         "detail": {
           "unassigned": "Unassigned",
@@ -28820,7 +28858,9 @@
           "openFullPage": "Open full page",
           "sections": "Sections",
           "loadingAria": "Loading the work item",
-          "linkUrlPlaceholder": "https://"
+          "linkUrlPlaceholder": "https://",
+          "waitingOnNobody": "Nobody",
+          "waitingOnClosed": "A closed item waits on nobody."
         },
         "filters": {
           "category": "Category",
@@ -28838,7 +28878,9 @@
           "currentCycle": "Current cycle",
           "noCycle": "No cycle",
           "milestone": "Milestone",
-          "noMilestone": "No milestone"
+          "noMilestone": "No milestone",
+          "waitingOn": "Waiting on",
+          "waitingOnNobody": "Waiting on nobody"
         },
         "col": {
           "key": "Key",
@@ -28851,11 +28893,12 @@
           "updated": "Updated",
           "type": "Type",
           "cycle": "Cycle",
-          "milestone": "Milestone"
+          "milestone": "Milestone",
+          "waitingOn": "Waiting on"
         },
         "bulk": {
           "setState": "Set state",
-          "assign": "Assign selected work items",
+          "assign": "Assign",
           "delete": "Delete"
         },
         "deleted": {
@@ -28909,7 +28952,8 @@
           "cycle": "Cycle",
           "milestone": "Milestone",
           "template": "Template",
-          "repeat": "Repeat"
+          "repeat": "Repeat",
+          "waitingOn": "Waiting on"
         },
         "projects": {
           "title": "Projects",
@@ -28917,11 +28961,23 @@
             "name": "Name",
             "key": "Key",
             "team": "Team",
+            "dueDate": "Due date",
             "status": "Status"
           },
           "archived": "Archived",
           "active": "Active",
-          "empty": "No projects yet."
+          "empty": "No projects yet.",
+          "dueDate": {
+            "label": "Due {date}",
+            "none": "No due date",
+            "change": "Change due date",
+            "title": "Due date of {name}",
+            "hint": "A date every work item in the project should be finished by. It moves no date.",
+            "field": "Due date",
+            "saved": "Due date saved",
+            "save": "Save",
+            "failed": "The due date could not be saved. Try again."
+          }
         },
         "activity": {
           "commented": "commented",
@@ -28971,7 +29027,8 @@
           "teamLacksState": "The work item’s team has no state in {column}.",
           "announcements": "Board announcements",
           "noCycle": "No cycle",
-          "noMilestone": "No milestone"
+          "noMilestone": "No milestone",
+          "noWaitingOn": "Waiting on nobody"
         },
         "layout": {
           "label": "Layout",
@@ -28988,7 +29045,8 @@
           "project": "By project",
           "field": "By {field}",
           "cycle": "By cycle",
-          "milestone": "By milestone"
+          "milestone": "By milestone",
+          "waitingOn": "By waiting on"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
@@ -29124,7 +29182,9 @@
           "create": "Create template",
           "save": "Save template",
           "cancelEdit": "Cancel",
-          "done": "Done"
+          "done": "Done",
+          "addQuestion": "Add a Question template",
+          "questionName": "Question"
         },
         "repeat": {
           "badgeRepeats": "Repeats",
@@ -29171,7 +29231,8 @@
             "SOURCE_DELETED": "On hold: this work item was deleted.",
             "PROJECT_ARCHIVED": "On hold: the project is archived.",
             "ENDED": "Ended: the last copy has been made.",
-            "HELD_BY_MEMBER": "On hold. Resume it to make copies again."
+            "HELD_BY_MEMBER": "On hold. Resume it to make copies again.",
+            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it."
           },
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
@@ -29203,6 +29264,54 @@
           "invalidEndsOn": "Choose the end date.",
           "cancel": "Cancel",
           "save": "Save repeat"
+        },
+        "fieldSet": {
+          "required": "required",
+          "missing": "Required fields not filled yet: {fields}.",
+          "missingBeforeCreate": "Fill the required fields first: {fields}.",
+          "field": {
+            "description": "Description",
+            "assignee": "Assignee",
+            "waitingOn": "Waiting on",
+            "priority": "Priority",
+            "labels": "Labels",
+            "startDate": "Start date",
+            "dueDate": "Due date",
+            "cycle": "Cycle",
+            "milestone": "Milestone",
+            "answer": "Answer"
+          },
+          "requirement": {
+            "REQUIRED": "Required",
+            "OPTIONAL": "Optional",
+            "HIDDEN": "Hidden"
+          },
+          "answerRequirement": {
+            "OPTIONAL": "Shown",
+            "HIDDEN": "Hidden"
+          },
+          "rules": "Per type",
+          "rulesFor": "{field} per type",
+          "rulesHint": "Whether each type requires this field, shows it or hides it. A hidden field is not offered and takes no value.",
+          "ruleFor": "{field} for {type}",
+          "saved": "Saved.",
+          "failed": "This could not be saved.",
+          "refused": {
+            "unmet": "This work item needs these fields: {fields}.",
+            "unmetItem": "{item} needs these fields: {fields}.",
+            "unmetNewType": "With this type, the work item needs these fields: {fields}.",
+            "hidden": "These fields are hidden for this type: {fields}.",
+            "hiddenItem": "{item}: these fields are hidden for its type: {fields}."
+          }
+        },
+        "answer": {
+          "title": "Answer",
+          "clear": "Clear answer",
+          "locked": "This is the answer. Clear the answer to edit or delete it.",
+          "mark": "Mark as answer",
+          "markCommentBy": "Mark the comment by {name} as the answer",
+          "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
+          "doneState": "Done state"
         }
       },
       "settings": {
@@ -29237,6 +29346,16 @@
             "title": "Project templates",
             "body": "What a new project can start from: fields, milestones, item templates and starter work items.",
             "open": "Manage project templates"
+          },
+          "intake": {
+            "title": "Intake",
+            "body": "Which projects take requests, who is told about new ones, and the forms members send them through.",
+            "open": "Manage intake"
+          },
+          "workingCalendars": {
+            "title": "Working calendars",
+            "body": "The working weekdays, holidays and time zone that working days are counted on, for the workspace and for each team.",
+            "open": "Manage working calendars"
           }
         },
         "common": {
@@ -29324,7 +29443,13 @@
           },
           "created": "Type {name} created",
           "resource": "type",
-          "resourcePlural": "types"
+          "resourcePlural": "types",
+          "question": {
+            "add": "Add the Question type",
+            "name": "Question",
+            "submit": "Add type",
+            "description": "A type whose items need a due date and someone they wait on, and whose comments can be marked as the answer. You can change its name and fields afterwards."
+          }
         },
         "labels": {
           "title": "Labels",
@@ -29351,7 +29476,9 @@
           "workItemTypes": "Work item types",
           "labels": "Labels",
           "projects": "Projects",
-          "projectTemplates": "Project templates"
+          "projectTemplates": "Project templates",
+          "intake": "Intake",
+          "workingCalendars": "Working calendars"
         },
         "projects": {
           "title": "Projects",
@@ -29371,6 +29498,7 @@
             "name": "Name",
             "key": "Key",
             "team": "Team",
+            "dueDate": "Due date",
             "status": "Status"
           },
           "created": "Project {name} created",
@@ -29395,7 +29523,13 @@
           "saveAsTemplateSubmit": "Save template",
           "savedAsTemplate": "Saved {name} as a project template.",
           "includeItems": "Include open work items",
-          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items."
+          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items.",
+          "dueDate": "Due date",
+          "dueDateHint": "Optional. A date every work item in the project should be finished by. It moves no date.",
+          "editDueDate": "Change due date",
+          "editDueDateNamed": "Change the due date of {name}",
+          "editDueDateTitle": "Due date of {name}",
+          "dueDateSaved": "Due date of {name} saved"
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -29413,6 +29547,154 @@
           "renameTitle": "Rename project template",
           "name": "Template name",
           "deleted": "Project template {name} deleted."
+        },
+        "intake": {
+          "title": "Intake",
+          "description": "Per project: whether it takes requests, who is told about new ones, and its forms.",
+          "readOnly": "You can see these settings but not change them.",
+          "failed": "The change could not be saved.",
+          "noProjects": "No projects yet",
+          "saved": "Saved the intake of {project}.",
+          "openIntake": "Open intake ({count} new)",
+          "enabledFor": "{project} takes requests",
+          "on": "Takes requests",
+          "off": "Off",
+          "notify": "Notify list",
+          "notifyHint": "The members to tell about each new request.",
+          "notifyNone": "Nobody",
+          "notifyFor": "Notify list of {project}",
+          "forms": "Forms",
+          "newForm": "New form",
+          "newFormFor": "New form for {project}",
+          "noForms": "No forms yet",
+          "archived": "Archived",
+          "published": "Published",
+          "draft": "Draft",
+          "fieldCount": "{count, plural, one {# field} other {# fields}}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "unpublish": "Unpublish",
+          "publish": "Publish",
+          "unpublishNamed": "Unpublish {name}",
+          "publishNamed": "Publish {name}",
+          "restore": "Restore",
+          "archive": "Archive",
+          "restoreNamed": "Restore {name}",
+          "archiveNamed": "Archive {name}",
+          "builder": {
+            "createTitle": "New form",
+            "editTitle": "Edit {name}",
+            "create": "Create form",
+            "save": "Save form",
+            "failed": "The form could not be saved.",
+            "name": "Name",
+            "published": "Published (it takes requests)",
+            "intro": "Introduction",
+            "confirmation": "Confirmation",
+            "confirmationHint": "Shown after a request is sent.",
+            "fields": "Form fields",
+            "fieldsHint": "Every form asks for a title and a description; add the questions after them.",
+            "untitled": "Field {n}",
+            "label": "Label",
+            "kind": "Kind",
+            "kindOf": "Kind of {label}",
+            "help": "Help text",
+            "options": "Options",
+            "optionsHint": "One per line.",
+            "customField": "Fills the field",
+            "customFieldHint": "When the request is accepted, the answer fills this field of the project.",
+            "customFieldOf": "Field {label} fills",
+            "noCustomField": "None",
+            "required": "Required",
+            "up": "Up",
+            "upNamed": "Move {label} up",
+            "down": "Down",
+            "downNamed": "Move {label} down",
+            "remove": "Remove",
+            "removeNamed": "Remove {label}",
+            "addField": "Add a field",
+            "preview": "Preview",
+            "hidePreview": "Hide the preview",
+            "previewLabel": "Preview of the form"
+          },
+          "kind": {
+            "SHORT_TEXT": "Short text",
+            "LONG_TEXT": "Long text",
+            "SELECT": "Choice",
+            "MULTI_SELECT": "Choices",
+            "DATE": "Date",
+            "NUMBER": "Number",
+            "URL": "Web address",
+            "CHECKBOX": "Checkbox"
+          }
+        },
+        "workingCalendars": {
+          "title": "Working calendars",
+          "description": "Working days are counted on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
+          "readOnly": "Only Islestone admins change working calendars.",
+          "loadFailed": "The working calendars could not be loaded. Try again.",
+          "failed": "That did not work. Try again.",
+          "saved": "Working calendar saved",
+          "workspaceHeading": "Workspace calendar",
+          "defaultNote": "Not saved yet: the workspace counts Monday to Friday, with no holidays, in {timeZone}. Saving or adding a holiday keeps it.",
+          "name": "Name",
+          "nameRequired": "A working calendar needs a name.",
+          "timeZone": "Time zone",
+          "timeZoneHint": "Today is this time zone's date for the calendar's work items.",
+          "workingWeekdays": "Working weekdays",
+          "weekdaysRequired": "Choose at least one working weekday.",
+          "weekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "save": "Save working calendar",
+          "holidaysHeading": "Holidays",
+          "holidayResource": "holiday",
+          "holidaysResource": "holidays",
+          "noHolidays": "No holidays yet",
+          "holidayDay": "Date",
+          "holidayName": "Holiday",
+          "actions": "Actions",
+          "addHoliday": "Add holiday",
+          "dayRequired": "Choose the holiday's date.",
+          "holidayNameRequired": "Name the holiday.",
+          "removeHoliday": "Remove",
+          "removeHolidayNamed": "Remove the holiday {name} ({day})",
+          "holidayRemoved": "Holiday {name} ({day}) removed",
+          "copyYear": "Copy {from}'s holidays to {to}",
+          "copyWorkspace": "Copy the workspace's holidays",
+          "copied": "{count, plural, one {# holiday added} other {# holidays added}}. Check the ones whose date moves each year.",
+          "nothingToCopy": "Nothing to copy: those dates are already here.",
+          "teamsHeading": "Team calendars",
+          "teamsBody": "A team with its own calendar counts working days on it instead of the workspace's.",
+          "noTeams": "No teams yet",
+          "teamOwn": "Its own calendar",
+          "teamUsesWorkspace": "Uses the workspace calendar",
+          "teamTitle": "Working calendar of {team}",
+          "teamDescription": "The team's own working calendar replaces the workspace's for the team's work items.",
+          "teamUsesWorkspaceHeading": "Uses the workspace calendar",
+          "teamUsesWorkspaceBody": "This team counts working days on the workspace calendar. Give it its own to set other working weekdays, holidays or a time zone.",
+          "giveOwn": "Give this team its own calendar",
+          "teamCalendarHeading": "Team calendar",
+          "useWorkspace": "Use the workspace calendar",
+          "teamCalendarRemoved": "{team} uses the workspace calendar again"
+        },
+        "typeFields": {
+          "title": "{type} fields",
+          "description": "Which fields this type requires, shows or hides, everywhere in the workspace. A required field must be filled while an item is open; a hidden one is not offered and takes no value. A project's own custom fields are set in its field manager.",
+          "col": {
+            "field": "Field",
+            "requirement": "Requirement"
+          },
+          "empty": "No fields",
+          "notFound": "This type does not exist",
+          "resource": "field",
+          "resourcePlural": "fields"
         }
       },
       "views": {
@@ -29587,6 +29869,155 @@
           "dueDateHint": "Optional. After it passes with work still open, the milestone shows as late.",
           "saved": "Milestone saved.",
           "created": "Milestone created."
+        }
+      },
+      "intake": {
+        "form": {
+          "aria": "Request form",
+          "title": "Title",
+          "body": "Description",
+          "choose": "Choose…",
+          "send": "Send request",
+          "sent": "Your request was sent.",
+          "reference": "Reference: {reference}",
+          "another": "Send another",
+          "allForms": "All forms",
+          "failed": "The request could not be sent.",
+          "in": "A request to {project}",
+          "loadingAria": "Loading the form"
+        },
+        "forms": {
+          "description": "Send a request to a project through one of its forms.",
+          "none": "No forms to send a request through yet"
+        },
+        "description": "Requests waiting to become work: accept, decline, merge or snooze each one.",
+        "projectTitle": "Intake: {project}",
+        "formsLink": "Forms",
+        "loadFailed": "The requests could not be loaded.",
+        "loadingAria": "Loading the requests",
+        "views": {
+          "label": "Requests to show",
+          "new": "New",
+          "snoozed": "Snoozed",
+          "spam": "Spam",
+          "decided": "Decided"
+        },
+        "empty": {
+          "new": "No new requests yet",
+          "snoozed": "No snoozed requests yet",
+          "spam": "No requests declined as spam yet",
+          "decided": "No decided requests yet"
+        },
+        "status": {
+          "PENDING": "New",
+          "SNOOZED": "Snoozed",
+          "ACCEPTED": "Accepted",
+          "DECLINED": "Declined",
+          "MERGED": "Merged"
+        },
+        "channel": {
+          "INTERNAL_FORM": "Form",
+          "PUBLIC_FORM": "Public form",
+          "EMAIL": "Email"
+        },
+        "reason": {
+          "NOT_PLANNED": "Not planned",
+          "OUT_OF_SCOPE": "Out of scope",
+          "SPAM": "Spam",
+          "OTHER": "Other"
+        },
+        "actions": {
+          "accept": "Accept",
+          "decline": "Decline",
+          "merge": "Merge",
+          "snooze": "Snooze",
+          "move": "Move",
+          "reopen": "Reopen"
+        },
+        "toast": {
+          "accept": "Request accepted.",
+          "decline": "Request declined.",
+          "merge": "Request merged.",
+          "snooze": "Request snoozed.",
+          "move": "Request moved.",
+          "reopened": "Request reopened.",
+          "failed": "That did not work."
+        },
+        "accept": {
+          "title": "Accept the request",
+          "description": "\"{title}\" becomes a work item.",
+          "submit": "Accept",
+          "failed": "The request could not be accepted.",
+          "project": "Project",
+          "type": "Type",
+          "state": "Status",
+          "stateHint": "A backlog or unstarted status.",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "waitingOn": "Waiting on",
+          "labels": "Labels",
+          "cycle": "Cycle",
+          "milestone": "Milestone",
+          "dueDate": "Due date",
+          "startDate": "Start date"
+        },
+        "decline": {
+          "title": "Decline the request",
+          "description": "\"{title}\" will not become a work item.",
+          "submit": "Decline",
+          "failed": "The request could not be declined.",
+          "reason": "Reason",
+          "explanation": "Explanation for the requester",
+          "explanationHint": "Shown with the request to whoever sent it.",
+          "remark": "Internal remark",
+          "remarkHint": "Only people who triage see it."
+        },
+        "merge": {
+          "title": "Merge the request",
+          "description": "\"{title}\" is a duplicate.",
+          "submit": "Merge",
+          "failed": "The request could not be merged.",
+          "key": "Work item key",
+          "keyHint": "The key of the work item it duplicates, such as ISL-12.",
+          "request": "Or another open request",
+          "notFound": "No work item has that key.",
+          "keyPlaceholder": "ISL-123"
+        },
+        "snooze": {
+          "title": "Snooze the request",
+          "description": "\"{title}\" comes back on the day you choose.",
+          "submit": "Snooze",
+          "failed": "The request could not be snoozed.",
+          "until": "Until"
+        },
+        "move": {
+          "title": "Move the request",
+          "description": "\"{title}\" moves to another project that takes requests.",
+          "submit": "Move",
+          "failed": "The request could not be moved.",
+          "project": "Project"
+        },
+        "detail": {
+          "label": "Selected request",
+          "loading": "Loading the request…",
+          "none": "Select a request to see it here.",
+          "status": "Status",
+          "project": "Project",
+          "from": "From",
+          "channel": "Came through",
+          "answers": "Answers",
+          "yes": "Yes",
+          "no": "No",
+          "unknownMember": "A former member",
+          "noRequester": "Unknown",
+          "snoozedUntil": "Snoozed until {date}.",
+          "acceptedAs": "Accepted as",
+          "declinedFor": "Declined: {reason}.",
+          "mergedIntoItem": "Merged into",
+          "mergedIntoRequest": "Merged into another request.",
+          "mergedCount": "{count, plural, one {# request is merged into this one.} other {# requests are merged into this one.}}",
+          "remark": "Internal remark",
+          "actions": "Triage"
         }
       }
     }

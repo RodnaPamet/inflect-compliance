@@ -14,7 +14,7 @@
  *      version when none of the fields it changes moved on the server;
  *      otherwise every view shows the server's row and the person is told;
  *   5. on any other refusal the previous row is put back and the server's
- *      reason is shown.
+ *      reason is shown (a field set's, worded with its fields' names, A10b).
  *
  * Writes for one item are serialised (`item-write-queue.ts`). Destructive
  * verbs go through the undo toast: the row leaves every view at once and the
@@ -31,7 +31,9 @@ import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
+import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
+import { itemPaths } from './use-work-item-collab';
 import { useWorkItemCache, type WorkItemCache } from './work-item-cache';
 
 /** The row fields of a detail (or a row) answer. */
@@ -52,6 +54,8 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         parentId: item.parentId,
         cycleId: item.cycleId ?? null,
         milestoneId: item.milestoneId ?? null,
+        waitingOnUserId: item.waitingOnUserId ?? null,
+        answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
         repeats: item.repeats ?? false,
@@ -100,7 +104,7 @@ export function conflictOf(err: unknown): ConflictDetails | null {
 async function versionedWrite(
     cache: WorkItemCache,
     config: WorkConfigIndex,
-    messages: { conflict: string; failed: string },
+    messages: { conflict: string; refusal: (err: unknown) => string },
     notify: (message: string) => void,
     before: WorkItemRow,
     fields: Partial<WorkItemRow>,
@@ -131,7 +135,7 @@ async function versionedWrite(
                 }
                 cache.applyRow(before, detailExtrasFor(config, before));
                 void cache.revalidateItem(before.id);
-                notify(err instanceof ApiClientError && err.reason ? err.reason : messages.failed);
+                notify(messages.refusal(err));
                 return null;
             }
         }
@@ -152,6 +156,16 @@ export interface BulkResult {
     results: Array<{ id: string; status: 'ok' | 'not_found' }>;
 }
 
+/**
+ * The row fields a move into `state` changes besides the state: its category
+ * and, into a closed one, waiting on (cleared by the server, A10a).
+ */
+function stateRowFields(state: { category: WorkflowStateCategory } | undefined): Partial<WorkItemRow> {
+    if (!state) return {};
+    const closed = state.category === 'DONE' || state.category === 'CANCELLED';
+    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null } : {}) };
+}
+
 export function useWorkItemMutations() {
     const cache = useWorkItemCache();
     const config = useWorkConfig();
@@ -159,16 +173,17 @@ export function useWorkItemMutations() {
     const toast = useToast();
     const triggerUndo = useToastWithUndo();
     const t = useTranslations('modules.pm.workItems.toast');
+    const refusalText = useRefusalText();
 
     return useMemo(() => {
         const notify = (message: string) => {
             toast.error(message);
         };
-        const messages = { conflict: t('conflict'), failed: t('failed') };
+        const reason = (err: unknown) => refusalText(err, t('failed'));
+        const messages = { conflict: t('conflict'), refusal: reason };
         const url = (path: string) => apiUrl(`/pm/work-items${path}`);
         const write = (before: WorkItemRow, fields: Partial<WorkItemRow>, send: (version: number) => Promise<WorkItemDetailData>, canRetry = true) =>
             versionedWrite(cache, config, messages, notify, before, fields, send, canRetry);
-        const reason = (err: unknown) => (err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
 
         async function bulkSend(items: WorkItemRow[], verb: 'state' | 'assign', body: Record<string, unknown>) {
             try {
@@ -194,14 +209,58 @@ export function useWorkItemMutations() {
                 // whether someone else changed it.
                 return write(item, rowFields, (version) => pmSend<WorkItemDetailData>('PATCH', url(`/${item.id}`), patch, { ifMatch: version }), description === undefined).then((saved) => {
                     if (saved && description !== undefined) void cache.revalidateItem(item.id);
+                    // Another type may show or hide the answer: what its comments offer follows (A10c).
+                    if (saved && patch.typeId !== undefined) void cache.revalidatePath(itemPaths(item.id).comments);
                     return saved;
+                });
+            },
+
+            /**
+             * Mark a comment as the item's answer (A10c; `PUT`, `If-Match`).
+             * An open item moves to `stateId`, a Done state of its team, in
+             * the same write; a closed one keeps its state. The answer brings
+             * the pinned comment; the comments are read again for what each
+             * then offers.
+             */
+            markAnswer(item: WorkItemRow, commentId: string, stateId: string | null) {
+                const state = stateId ? config.stateById.get(stateId) : undefined;
+                const fields: Partial<WorkItemRow> = { answerCommentId: commentId, ...(state ? { stateId: state.id, ...stateRowFields(state) } : {}) };
+                return write(item, fields, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/answer`), { commentId, ...(stateId ? { stateId } : {}) }, { ifMatch: version }),
+                ).then((saved) => {
+                    void cache.revalidatePath(itemPaths(item.id).comments);
+                    return saved;
+                });
+            },
+
+            /**
+             * Clear the answer (A10c): the state stays. A removal, so it
+             * leaves the detail at once and is sent when the undo window
+             * closes.
+             */
+            clearAnswer(item: WorkItemRow, answer: WorkItemDetailData['answer']) {
+                cache.applyRow({ ...item, answerCommentId: null }, { answer: null });
+                triggerUndo({
+                    message: t('answerCleared', { key: item.key }),
+                    undoMessage: t('undo'),
+                    action: () => pmSend('DELETE', url(`/${item.id}/answer`)),
+                    undoAction: () => cache.applyRow(item, { answer }),
+                    onCommit: () => {
+                        void cache.revalidateItem(item.id);
+                        void cache.revalidatePath(itemPaths(item.id).comments);
+                    },
+                    onError: (err) => {
+                        cache.applyRow(item, { answer });
+                        void cache.revalidateItem(item.id);
+                        notify(reason(err));
+                    },
                 });
             },
 
             /** Move to another state of the item's team (`If-Match`). */
             setState(item: WorkItemRow, stateId: string) {
                 const state = config.stateById.get(stateId);
-                return write(item, { stateId, ...(state ? { stateCategory: state.category } : {}) }, (version) =>
+                return write(item, { stateId, ...stateRowFields(state) }, (version) =>
                     pmSend<WorkItemDetailData>('POST', url(`/${item.id}/state`), { stateId }, { ifMatch: version }),
                 );
             },
@@ -221,6 +280,11 @@ export function useWorkItemMutations() {
                 return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
             },
 
+            /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
+            setWaitingOn(item: WorkItemRow, userId: string | null) {
+                return write(item, { waitingOnUserId: userId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }));
+            },
+
             /**
              * Set or clear one custom field's value (A5c; `PUT`, `If-Match`),
              * optimistic over the row's `customFields`.
@@ -238,7 +302,7 @@ export function useWorkItemMutations() {
             /** A board drop: the state and the place among the column's neighbours, in one request (`POST /move`). */
             moveOnBoard(item: WorkItemRow, move: BoardMove) {
                 const state = config.stateById.get(move.stateId);
-                const fields: Partial<WorkItemRow> = { stateId: move.stateId, ...(state ? { stateCategory: state.category } : {}), ...(move.sortKey ? { sortKey: move.sortKey } : {}) };
+                const fields: Partial<WorkItemRow> = { stateId: move.stateId, ...stateRowFields(state), ...(move.sortKey ? { sortKey: move.sortKey } : {}) };
                 const position = move.afterId ? { afterId: move.afterId } : move.beforeId ? { beforeId: move.beforeId } : undefined;
                 return write(item, fields, (version) =>
                     pmSend<WorkItemDetailData>('POST', url(`/${item.id}/move`), { stateId: move.stateId, ...(position ? { position } : {}) }, { ifMatch: version }),
@@ -280,7 +344,7 @@ export function useWorkItemMutations() {
             async bulkState(items: WorkItemRow[], target: { stateId: string } | { stateCategory: WorkflowStateCategory }) {
                 for (const item of items) {
                     const state = 'stateId' in target ? config.stateById.get(target.stateId) : config.defaultStateOf(item.teamId, target.stateCategory);
-                    const next = state ? { ...item, stateId: state.id, stateCategory: state.category } : item;
+                    const next = state ? { ...item, stateId: state.id, ...stateRowFields(state) } : item;
                     cache.applyRow(next, detailExtrasFor(config, next));
                 }
                 return bulkSend(items, 'state', { ...target });
@@ -321,7 +385,7 @@ export function useWorkItemMutations() {
                 }
             },
         };
-    }, [cache, config, apiUrl, toast, triggerUndo, t]);
+    }, [cache, config, apiUrl, toast, triggerUndo, t, refusalText]);
 }
 
 export type WorkItemMutations = ReturnType<typeof useWorkItemMutations>;

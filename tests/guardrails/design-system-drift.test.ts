@@ -71,6 +71,14 @@ const MIGRATED_PAGES = [
     'pm/cycles/page.tsx',
     'pm/cycles/[cycleId]/page.tsx',
     'pm/cycles/[cycleId]/loading.tsx',
+    // A8c: the Forms pages (components in src/components/pm/intake/).
+    'pm/forms/page.tsx',
+    'pm/forms/[formId]/page.tsx',
+    'pm/forms/[formId]/loading.tsx',
+    // A8d: the Intake pages (components in src/components/pm/intake/).
+    'pm/intake/page.tsx',
+    'pm/projects/[projectKey]/intake/page.tsx',
+    'pm/projects/[projectKey]/intake/loading.tsx',
     // A7b: the milestone pages (components in src/components/pm/milestones/).
     'pm/projects/[projectKey]/milestones/page.tsx',
     'pm/projects/[projectKey]/milestones/loading.tsx',
@@ -85,9 +93,16 @@ const MIGRATED_PAGES = [
     'admin/pm/teams/[teamId]/page.tsx',
     'admin/pm/teams/[teamId]/loading.tsx',
     'admin/pm/work-item-types/page.tsx',
+    // Islestone module A10b — a type's fields.
+    'admin/pm/work-item-types/[typeId]/page.tsx',
+    'admin/pm/work-item-types/[typeId]/loading.tsx',
     'admin/pm/labels/page.tsx',
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',
+    'admin/pm/intake/page.tsx',
+    'admin/pm/working-calendars/page.tsx',
+    'admin/pm/working-calendars/[teamId]/page.tsx',
+    'admin/pm/working-calendars/[teamId]/loading.tsx',
     'crm/accounts/page.tsx',
     'crm/accounts/AccountsClient.tsx',
     // P03.2b — CRM's real screens: the lead inbox and lead page, the account

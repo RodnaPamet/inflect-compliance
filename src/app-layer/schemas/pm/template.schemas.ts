@@ -81,9 +81,10 @@ const ContentItemBase = {
  * A project template's content (Islestone's `ProjectTemplateContentSchema`,
  * version 1 here): custom fields with options, milestones with their offsets,
  * item templates and starter items with sub-items. Types and labels are
- * named, never referenced; people are not carried. Islestone's field rules,
- * project due date, estimates and checklists join as optional members with
- * their areas.
+ * named, never referenced; people are not carried. The fields' rules per type
+ * (A10b) and the project's due date (A14) are optional members, so a document
+ * saved before them still reads; Islestone's estimates and checklists join the
+ * same way with their areas.
  */
 export const ProjectTemplateContentSchema = z
     .object({
@@ -104,6 +105,17 @@ export const ProjectTemplateContentSchema = z
         items: z
             .array(z.object({ ...ContentItemBase, milestoneIndex: z.number().int().min(0).max(TEMPLATE_LIMITS.milestones - 1).nullable() }).strict())
             .max(TEMPLATE_LIMITS.items),
+        /** The project's custom-field rules, by type and field name; OPTIONAL is no row. */
+        fieldSetEntries: z
+            .array(z.object({ typeName: Name, fieldName: Name, requirement: z.enum(['REQUIRED', 'HIDDEN']) }).strict())
+            .max(TEMPLATE_LIMITS.fields * 20)
+            .optional(),
+        /**
+         * The project's due date as days from creation (A14; Islestone's
+         * decision 188). Optional: content saved before has none, and `null`
+         * is a project without one.
+         */
+        projectDueInDays: DueInDays.nullable().optional(),
     })
     .strict()
     .refine((c) => c.items.every((i) => i.milestoneIndex === null || i.milestoneIndex < c.milestones.length), 'A starter item names a milestone the template does not hold.');

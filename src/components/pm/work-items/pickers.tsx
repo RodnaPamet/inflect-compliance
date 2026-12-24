@@ -7,7 +7,7 @@
  * fields).
  */
 import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
@@ -55,7 +55,12 @@ export function StatePicker({
     );
 }
 
-export function AssigneePicker({ value, onChange, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void }) {
+/**
+ * The member an item is assigned to, or nobody. With `trigger` it is an action
+ * on several items (the bulk bar), not a field: nothing reads as chosen and
+ * every choice is told, "Unassigned" included.
+ */
+export function AssigneePicker({ value, onChange, trigger, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void; trigger?: ReactNode }) {
     const tAssignee = useTranslations('modules.pm.workItems');
     const { members, isLoading } = useMembers();
     const options = useMemo<ComboboxOption[]>(
@@ -66,11 +71,60 @@ export function AssigneePicker({ value, onChange, ...common }: PickerCommon & { 
         <Combobox
             id={common.id}
             disabled={common.disabled}
+            selected={trigger ? null : (options.find((o) => o.value === (value ?? '')) ?? null)}
+            setSelected={(o) => o && (trigger || (o.value || null) !== value) && onChange(o.value || null)}
+            options={isLoading ? undefined : options}
+            caret
+            trigger={trigger}
+            searchPlaceholder={tAssignee('detail.searchMembers')}
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
+        />
+    );
+}
+
+/** Adds one member at a time: the button says so, and the people already there are not offered. */
+export function AddMemberPicker({ label, exclude, onAdd, id, disabled }: { label: string; exclude: readonly string[]; onAdd: (userId: string) => void; id?: string; disabled?: boolean }) {
+    const tAdd = useTranslations('modules.pm.workItems');
+    const { members, isLoading } = useMembers();
+    const options = useMemo<ComboboxOption[]>(
+        () => members.filter((m) => !exclude.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? tAdd('detail.unknownMember') })),
+        [members, exclude, tAdd],
+    );
+    return (
+        <Combobox
+            id={id}
+            disabled={disabled}
+            selected={null}
+            setSelected={(o) => o && onAdd(o.value)}
+            options={isLoading ? undefined : options}
+            caret
+            placeholder={label}
+            searchPlaceholder={tAdd('detail.searchMembers')}
+        />
+    );
+}
+
+/**
+ * Whom an open item waits on (A10a; Islestone's 2.4b): an active member, or
+ * nobody. The assignee's roster (its owner decision 103); it never makes the
+ * person accountable.
+ */
+export function WaitingOnPicker({ value, onChange, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void }) {
+    const tWaiting = useTranslations('modules.pm.workItems');
+    const { members, isLoading } = useMembers();
+    const options = useMemo<ComboboxOption[]>(
+        () => [{ value: '', label: tWaiting('detail.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tWaiting('detail.unknownMember') }))],
+        [members, tWaiting],
+    );
+    return (
+        <Combobox
+            id={common.id}
+            disabled={common.disabled}
             selected={options.find((o) => o.value === (value ?? '')) ?? null}
             setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
             options={isLoading ? undefined : options}
             caret
-            searchPlaceholder={tAssignee('detail.searchMembers')}
+            searchPlaceholder={tWaiting('detail.searchMembers')}
             buttonProps={common.label ? { 'aria-label': common.label } : undefined}
         />
     );

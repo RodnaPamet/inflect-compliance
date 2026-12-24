@@ -27,6 +27,9 @@
  * through the field usecase), and each item a value of each with
  * Islestone's chance (`RATIOS.customFieldFill`, 0.6), drawn from streams of
  * their own so the items' draws are unchanged.
+ *
+ * A14: the workspace's working calendar and the first team's, each with
+ * twelve holidays around today, as Islestone's seed writes them.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -36,6 +39,7 @@ import { createCustomField, listCustomFields } from '@/app-layer/usecases/pm/cus
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
+import { addTeamHolidays, addWorkspaceHolidays, setTeamWorkingCalendar, setWorkspaceWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
 import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
@@ -75,6 +79,8 @@ const IN_CYCLE = 0.35;
 /** A7a: each project's milestones, and the share of items aimed at one (Islestone's `milestonesPerProject`, `inMilestone`). */
 const MILESTONES_PER_PROJECT = 3;
 const IN_MILESTONE = 0.4;
+/** A10a: the share of open items that wait on somebody (Islestone's `RATIOS.waitingOn`). */
+const WAITING_ON = 0.1;
 const CUSTOMERS = ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Stark', 'Wayne', 'Wonka'] as const;
 /** Items of the project the deleted groups are cut from (its last 200). */
 const DELETED_IN = 2;
@@ -156,6 +162,7 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
         }
         teams.push({ id: team.id, states: new Map(states.map((s) => [s.name, { id: s.id, category: s.category }])), labels, cycles: await ensureCycles(tenantId, team.id) });
     }
+    await ensureCalendars(ctx, teams[0]!.id);
     const out: World['projects'] = [];
     for (const p of PROJECTS.slice(0, projects)) {
         // guardrail-allow: n+1 — five projects, once.
@@ -184,6 +191,20 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
     }
     const types = await prisma.workItemType.findMany({ where: { tenantId }, select: { id: true }, orderBy: { sortKey: 'asc' }, take: 10 });
     return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
+}
+
+/** A14: the workspace's working calendar and a team's, each with a holiday a month around today, made once. */
+async function ensureCalendars(ctx: RequestContext, teamId: string): Promise<void> {
+    if (await prisma.workingCalendar.findFirst({ where: { tenantId: ctx.tenantId, teamId: null }, select: { id: true } })) return;
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const holidays = (from: number, name: string) =>
+        Array.from({ length: 12 }, (_, i) => ({ day: new Date(from + (i - 6) * 30 * DAY).toISOString().slice(0, 10), name: `${name} ${i + 1}` }));
+    const week = { timeZone: 'Europe/Sofia', workingWeekdays: [1, 2, 3, 4, 5] };
+    await setWorkspaceWorkingCalendar(ctx, week);
+    await addWorkspaceHolidays(ctx, { holidays: holidays(today, 'Public holiday') });
+    await setTeamWorkingCalendar(ctx, teamId, week);
+    await addTeamHolidays(ctx, teamId, { holidays: holidays(today + 3 * DAY, 'Team day off') });
 }
 
 /**
@@ -237,6 +258,8 @@ interface Row {
     id: string;
     /** A7a: the milestone the item is aimed at, or none. */
     milestoneId: string | null;
+    /** A10a: whom the open item waits on, or nobody. */
+    waitingOnUserId: string | null;
     /** A6a: the cycle the item is planned in, or none. */
     cycleId: string | null;
     projectId: string;
@@ -295,6 +318,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const fieldRng = stream(slug, `fields:${p}`);
         const cycleRng = stream(slug, `cycles:${p}`);
         const milestoneRng = stream(slug, `milestones:${p}`);
+        const waitingRng = stream(slug, `waiting:${p}`);
         const past = team.cycles.filter((c) => c.past);
         const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
@@ -331,6 +355,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
                 id: ids[j]!,
                 cycleId,
                 milestoneId,
+                waitingOnUserId: !closed && waitingRng.chance(WAITING_ON) ? waitingRng.pick(w.writerIds) : null,
                 projectId: project.id,
                 teamId: team.id,
                 number: j + 1,
@@ -364,21 +389,21 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId"
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."waitingOnUserId"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
                       ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
                       ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
-                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[])
+                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('waitingOnUserId')}::text[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")`;
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
         await prisma.$executeRaw`
@@ -512,8 +537,16 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         const planned = await prisma.workItem.count({ where: { tenantId, cycleId: { not: null } } });
         const milestones = await prisma.milestone.count({ where: { tenantId } });
         if (milestones !== projects * MILESTONES_PER_PROJECT) problems.push(`${slug} has ${milestones} milestones, the seed ${projects * MILESTONES_PER_PROJECT}`);
+        // A14: the workspace's working calendar and one team's, each with its twelve holidays.
+        const calendars = await prisma.workingCalendar.count({ where: { tenantId } });
+        const holidays = await prisma.workingCalendarHoliday.count({ where: { tenantId } });
+        if (calendars !== 2 || holidays !== 24) problems.push(`${slug} has ${calendars} working calendars with ${holidays} holidays, the seed 2 with 24`);
         const aimed = await prisma.workItem.count({ where: { tenantId, milestoneId: { not: null } } });
         if (aimed < count * IN_MILESTONE * 0.8 || aimed > count * IN_MILESTONE * 1.2) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
+        // A10a: about a tenth of the open items wait on somebody, and no closed one does (the CHECK).
+        const openItems = await prisma.workItem.count({ where: { tenantId, stateCategory: { in: ['BACKLOG', 'UNSTARTED', 'STARTED'] } } });
+        const waiting = await prisma.workItem.count({ where: { tenantId, waitingOnUserId: { not: null } } });
+        if (waiting < openItems * WAITING_ON * 0.7 || waiting > openItems * WAITING_ON * 1.3) problems.push(`${slug} has ${waiting} items waiting on somebody, about ${Math.round(openItems * WAITING_ON)} expected`);
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
         // A6b: the back-dated record, ending on every item's picture.
         problems.push(...(await verifyHistory(tenantId, slug, count)));

@@ -163,9 +163,11 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), saved views (A5c4) and cycles (A6c), rail destinations as above.
+    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c) and intake (A8d), rail destinations as above.
     '/pm',
     '/pm/cycles',
+    '/pm/forms',
+    '/pm/intake',
     '/pm/projects',
     '/pm/views',
     '/pm/work-items',
@@ -255,9 +257,13 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/teams',
     '/admin/pm/teams/[teamId]',
     '/admin/pm/work-item-types',
+    '/admin/pm/work-item-types/[typeId]',
     '/admin/pm/labels',
     '/admin/pm/projects',
     '/admin/pm/project-templates',
+    '/admin/pm/intake',
+    '/admin/pm/working-calendars',
+    '/admin/pm/working-calendars/[teamId]',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
@@ -369,6 +375,10 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]',
     // Islestone module A6c: a PM cycle's page opens from the Cycles page.
     '/pm/cycles/[cycleId]',
+    // Islestone module A8c: a PM form's page opens from the Forms page.
+    '/pm/forms/[formId]',
+    // Islestone module A8d: a PM project's Intake opens from settings → Intake.
+    '/pm/projects/[projectKey]/intake',
     // Islestone module A7b: a PM project's milestones open from its page, a
     // milestone's page from them.
     '/pm/projects/[projectKey]/milestones',

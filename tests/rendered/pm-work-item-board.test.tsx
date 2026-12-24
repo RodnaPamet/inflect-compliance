@@ -92,6 +92,7 @@ const CONFIG: WorkItemViewConfig = {
     customFields: [],
     cycles: [],
     milestones: [],
+    fieldSetEntries: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -189,6 +190,13 @@ describe('the PM board', () => {
         const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
         expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-todo&order=manual&limit=50');
         expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-doing&order=manual&limit=50');
+    });
+
+    it('shows no count in a column until its first answer, so that a column still loading does not say 0', async () => {
+        mockApiGet.mockImplementation(() => new Promise(() => {}));
+        renderBoard();
+        await waitFor(() => expect(mockApiGet).toHaveBeenCalled());
+        expect(column('Todo')).not.toHaveTextContent('0');
     });
 
     it('moves a card to the next column by keyboard, announcing each step, and sends the version read', async () => {
@@ -318,6 +326,48 @@ describe('the PM board', () => {
         fireEvent.keyDown(c, { key: ' ' });
         fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
         expect(announcements()).not.toHaveTextContent('Lane GA.');
+    });
+
+    it('groups the cards by whom they wait on, and a move across lanes sets it (A10a)', async () => {
+        answerColumns([item({ waitingOnUserId: 'u-ana' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1' })]);
+        renderBoard({ laneBy: 'waitingOn' });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Ana Petrova')).toBeLessThan(headings.indexOf('Waiting on nobody'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane Waiting on nobody.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/waiting-on'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/waiting-on'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ userId: null });
+    });
+
+    it('sets no waiting-on lane in a closed column: the move alone clears it (A10a)', async () => {
+        answerColumns([
+            item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1', waitingOnUserId: 'u-ana', stateId: 's-doing', stateCategory: 'STARTED' }),
+            item({ stateId: 's-doing', stateCategory: 'STARTED' }),
+        ]);
+        renderBoard({ laneBy: 'waitingOn' });
+        await screen.findByText('Fix the footer');
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ stateId: 's-done', stateCategory: 'DONE', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowUp' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowRight' });
+        expect(announcements()).toHaveTextContent('Done');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/move'))).toBe(true));
+        expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/waiting-on'))).toBe(false);
     });
 
     it('has no axe violations', async () => {

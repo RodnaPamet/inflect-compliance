@@ -44,6 +44,11 @@ export class CommentRepository {
         });
     }
 
+    /** One live comment with its text: the item's marked answer, pinned on the detail (A10c). */
+    static async getWithBody(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
+        return db.pmComment.findFirst({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, select: commentSelect });
+    }
+
     /** A new comment by the caller: its item-text document and its projection, together. */
     static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }) {
         const row = await db.pmComment.create({
