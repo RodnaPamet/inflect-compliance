@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), or a person whose time off it is (A21a). */
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), or an event in the person's own calendar (A18b). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -47,6 +47,10 @@ export const bellKeys = {
     timesheetReminder: (tenantId: string, weekStart: string, userId: string) => `${tenantId}:PM_TIMESHEET_REMINDER:${weekStart}:${userId}`,
     /** Somebody else changed the person's time off (A21a): once per request, so a retried one rings once. `userId` is both whom it rings and whose it is. */
     timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
+    /** A day moved in the person's own calendar and not applied (A18b): once per event and day it was moved to. */
+    calendarChange: (tenantId: string, clientEventId: string, userId: string, movedTo: string) => `${tenantId}:PM_CALENDAR_CHANGE_NOT_APPLIED:${clientEventId}:${userId}:${movedTo}`,
+    /** A file the malware check holds (A31b): once per file and person, whatever happens to its item. */
+    fileHeld: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', itemId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:${itemId}:${storedFileId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 

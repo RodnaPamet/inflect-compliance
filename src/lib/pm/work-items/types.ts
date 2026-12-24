@@ -10,6 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -69,6 +70,8 @@ export interface WorkItemRow {
     labelIds: string[];
     /** The custom-field values by field id (A5b): on the detail and a one-project list's rows; absent where the read carries none. */
     customFields?: Record<string, CustomFieldValueData>;
+    /** How many files of its own the item holds (A31b): on a list's rows while files are open; absent on a write's answer. */
+    attachmentCount?: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -77,6 +80,8 @@ export interface WorkItemRow {
 export interface WorkItemPage {
     items: WorkItemRow[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
+    /** With `q` (A11a): more descriptions and comments matched than are searched, so only the most recent ones count. */
+    contentMatchesBounded?: boolean;
 }
 
 /** The detail read (`GET /pm/work-items/:id`). */
@@ -93,6 +98,14 @@ export interface WorkItemDetailData extends WorkItemRow {
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
     answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
+}
+
+/** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
+export interface WorkItemByKey {
+    item: WorkItemRow;
+    canonicalKey: string;
+    /** The asked key is an old one: a retired prefix, or a moved item's. */
+    redirected: boolean;
 }
 
 export interface ViewProject {
@@ -188,6 +201,8 @@ export interface WorkItemAffordances {
     nameGoals?: boolean;
     /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
     time?: { view: boolean; track: boolean };
+    /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
+    files?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
@@ -351,6 +366,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** Its files (A31b); empty while files are closed. */
+    attachments?: AttachmentData[];
     editedAt: string | null;
     createdAt: string;
     /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */

@@ -345,6 +345,31 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'origin', 'createdAt'],
         justification: "PageVersionRepository.compactionCandidates reads a workspace's AUTOMATIC versions, some of them past a date, each night (A27a). A page's own list reads the unique key (tenantId, pageId, number).",
     },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The item's cascade, and the removal of one item's description vector (A11a). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The comment's cascade, and the removal of a deleted comment's vector (A11a).",
+    },
+    {
+        model: 'PageContent',
+        fields: ['tenantId', 'pageId'],
+        justification: "PageContentRepository.storedBodyPage walks a workspace's stored bodies in page order for the search rebuild; plainTexts and searchSnippetTexts read named pages (A11d).",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The page's cascade, and the removal of a page's vectors (A11d). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
@@ -961,6 +986,25 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
         + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
         + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    CalendarConnection:
+        "repositories/pm/CalendarSyncRepository.ts reads a member's own connections (equality on tenantId and userId, ORDER BY provider, "
+        + 'take 2) and those of the people a change names (userId IN), served by the unique [tenantId, userId, provider], and a '
+        + "workspace's by state (ORDER BY id, take 5,000), served by [tenantId, state] (A18a).",
+    CalendarSyncedEvent:
+        "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
+        + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
+    StoredFile:
+        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
+        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
+    Attachment:
+        "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
+        + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
+    FileUpload:
+        "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
+        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+    StoredFileRemoval:
+        "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
+        + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
     TimeOff:
         "repositories/pm/TimeOffRepository.ts reads one person's dates in a window or by name (equality on tenantId and userId, a range or "
         + 'IN on day, ORDER BY day), served by the unique [tenantId, userId, day] (A21a).',

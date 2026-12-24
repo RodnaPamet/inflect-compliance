@@ -24,8 +24,10 @@
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (attachments, search vectors, automation events)
- * wait for their areas.
+ * A comment's search vector is written, or removed, in the transaction that
+ * writes or deletes its text (A11a). A comment takes the files sent while it was
+ * written, and its delete takes them with it (A31b, `./attachment.ts`).
+ * Islestone's automation events wait for their area.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -33,11 +35,13 @@ import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -47,6 +51,7 @@ import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from 
 import { isRefId } from '@/lib/pm/ref-id';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
+import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
 import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
@@ -80,11 +85,12 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
+        const attachments = await commentAttachmentsInTx(db, ctx, item, page.items);
         return {
             ...page,
             items: page.items.map(({ bodyJson, ...c }) => {
                 const mentioned = mentions.get(c.id) ?? [];
-                return { ...c, body: itemTextFromStored(c.body, bodyJson, mentioned), mentions: mentioned, affordances: commentAffordances(ctx, c, answer) };
+                return { ...c, body: itemTextFromStored(c.body, bodyJson, mentioned), mentions: mentioned, attachments: attachments.get(c.id) ?? [], affordances: commentAffordances(ctx, c, answer) };
             }),
         };
     });
@@ -97,27 +103,31 @@ function cleanBody(ctx: RequestContext, body: ItemTextInput): ItemText {
     return text;
 }
 
-export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput }) {
+export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput; uploadIds?: readonly string[] }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     const text = cleanBody(ctx, input.body);
-    const { created, mentions } = await runInPmContext(ctx, async (db) => {
+    const { created, mentions, attachments } = await runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId: row.id }, text.plainText);
+        // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
+        const files = await takeCommentUploadsInTx(db, ctx, workItemId, row.id, input.uploadIds);
         await logEvent(db, ctx, {
             action: 'COMMENT_ADDED',
             entityType: 'PmComment',
             entityId: row.id,
             details: `Commented on ${keyOf(item)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
-            metadata: { workItemId },
+            metadata: { workItemId, ...(files > 0 ? { files } : {}) },
         });
         const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
-        return { created: row, mentions: recorded };
+        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, item, [{ id: row.id, authorUserId: ctx.userId }]) : new Map();
+        return { created: row, mentions: recorded, attachments: taken.get(row.id) ?? [] };
     });
     const { bodyJson: _stored, ...shown } = created;
     void _stored;
-    return { ...shown, body: text.document, mentions };
+    return { ...shown, body: text.document, mentions, attachments };
 }
 
 export async function editComment(ctx: RequestContext, workItemId: string, commentId: string, input: { body: ItemTextInput }) {
@@ -134,6 +144,7 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
         // State, not authority: refused, not audited (Islestone's decision 113).
         if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then edit it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.edit(db, ctx, workItemId, commentId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId }, text.plainText);
         await logEvent(db, ctx, {
             action: 'COMMENT_EDITED',
             entityType: 'PmComment',
@@ -160,7 +171,10 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         }
         if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then delete it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.softDelete(db, ctx, workItemId, commentId);
+        await SearchVectorRepository.removeForSource(db, ctx, { workItemId, commentId });
         await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
+        // Its files go with it (A31b), as one deletion; the nightly purge deletes them later.
+        await FileRepository.softDeleteAttachments(db, ctx, workItemId, { commentId }, new Date());
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {

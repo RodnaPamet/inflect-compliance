@@ -276,9 +276,13 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
+    'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
+    'PageSearchVector.configName': "The name of the text-search configuration a PM module page's vector was computed with (A11d).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
+    'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
+    'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',

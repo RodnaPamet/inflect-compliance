@@ -421,6 +421,17 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
     // PM A20b — billable rates.
     BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A18a — calendar sync: the switch, the connections, the pushed events.
+    TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
+    // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
+    StoredFile: 'tests/integration/pm-files.test.ts',
+    Attachment: 'tests/integration/pm-files.test.ts',
+    FileUpload: 'tests/integration/pm-files.test.ts',
+    TenantFileUsage: 'tests/integration/pm-files.test.ts',
+    TenantFileSettings: 'tests/integration/pm-files.test.ts',
+    StoredFileRemoval: 'tests/integration/pm-files.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
@@ -442,6 +453,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PageWatcher: 'tests/integration/pm-page-mentions.test.ts',
     // PM A27a — a page's versions.
     PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
+    // PM A11a — the search vectors of descriptions and comments.
+    SearchVector: 'tests/integration/pm-search-vectors.test.ts',
+    // PM A11d — the search vectors of page bodies and page comments.
+    PageSearchVector: 'tests/integration/pm-page-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.

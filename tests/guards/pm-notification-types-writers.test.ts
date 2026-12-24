@@ -51,11 +51,25 @@ const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
 /** The one read of the workspace's mute list and of members' choices. */
 const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
-/** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. */
+/**
+ * The bell types nothing writes yet, so they have no sentence. They landed a release
+ * before their writers (A31): a running version that does not know a value cannot read
+ * a row that holds it, and a bell is read by every part of the product.
+ */
 const AWAITING: readonly string[] = [
-    'PM_CALENDAR_CHANGE_NOT_APPLIED',
-    'PM_FILE_QUARANTINED',
-    'PM_FILE_UNCHECKED',
+    'PM_AUTOMATION_AUTHOR_LEFT',
+    'PM_AUTOMATION_LIMIT_REACHED',
+    'PM_AUTOMATION_NOTICE',
+    'PM_AUTOMATION_RULE_HELD',
+    'PM_CHAT_CHANNEL_REMOVED',
+    'PM_CHAT_CONNECTION_STOPPED',
+    'PM_CHECKLIST_RECORD_COMPLETED',
+    'PM_CHECKLIST_SIGN_OFF_REQUESTED',
+    'PM_EMAIL_COMMENT_NOT_POSTED',
+    'PM_IMPORT_COMPLETED',
+    'PM_IMPORT_FAILED',
+    'PM_WEBHOOK_HELD',
+    'PM_WORK_ITEM_COMMENTED',
 ];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
@@ -70,9 +84,9 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(21);
+        expect(bells.length).toBe(34);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
-        expect(emails.length).toBe(13);
+        expect(emails.length).toBe(17);
         expect(sources.length).toBeGreaterThan(3000);
     });
 

@@ -6,13 +6,20 @@
  * workspace still holds PM before it runs one; each runs as the workspace's
  * system user, which holds the module's system role.
  */
+import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
+import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
+import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
+import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
+import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
 export async function runPmWorkItemPurge(payload: { tenantId: string }): Promise<PurgeOutcome> {
@@ -118,6 +125,19 @@ export async function runPmPageVersionCompaction(payload: { tenantId: string }):
     return compactWorkspacePageVersions(ctx);
 }
 
+/** Write one workspace's search vectors that are missing or of an older revision, or every one as the admin who asked (`pm-search-index-rebuild`, A11a). */
+export async function runPmSearchIndexRebuild(payload: { tenantId: string; force?: boolean; requestedByUserId?: string }): Promise<SearchIndexRebuildRun> {
+    const { buildTenantSystemJobContext, resolveMemberContext } = await import('@/app-layer/context-system');
+    const { rebuildSearchIndex, runRequestedRebuild } = await import('@/app-layer/usecases/pm/search-index');
+    const job = 'pm-search-index-rebuild';
+    if (payload.requestedByUserId) {
+        const admin = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job });
+        return runRequestedRebuild(admin, { force: payload.force === true });
+    }
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job });
+    return { outcome: 'rebuilt', result: await rebuildSearchIndex(ctx) };
+}
+
 /** Rewrite one workspace's long page sort keys, keeping their order (`pm-page-sortkey-rebalance`, A24). */
 export async function runPmPageSortKeyRebalance(payload: { tenantId: string }): Promise<PageRebalanceOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
@@ -132,4 +152,73 @@ export async function runPmGoalPurge(payload: { tenantId: string }): Promise<Goa
     const { purgeWorkspaceGoals } = await import('@/app-layer/usecases/pm/goal-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-goal-purge' });
     return purgeWorkspaceGoals(ctx);
+}
+
+/** Every quarter of an hour, queue one workspace's calendar runs and teardowns (`pm-calendar-sync-dispatch`, A18a). */
+export async function runPmCalendarSyncDispatch(payload: { tenantId: string }): Promise<{ runs: number; teardowns: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { dispatchCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-calendar-sync-dispatch' });
+    return dispatchCalendarSync(ctx);
+}
+
+/** Bring one member's connected calendar up to date (`pm-calendar-sync-connection`, A18a). */
+export async function runPmCalendarSyncConnection(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: CalendarSyncOutcome; pushed: number; failures: number }> {
+    const { runCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const { outcome, counts } = await runCalendarSync(payload);
+    return { outcome, pushed: (counts?.inserted ?? 0) + (counts?.patched ?? 0) + (counts?.deleted ?? 0), failures: (counts?.pushFailures ?? 0) + (counts?.deleteFailures ?? 0) };
+}
+
+/** Take what was pushed out of one member's calendar, then the token and the connection (`pm-calendar-teardown`, A18a). */
+export async function runPmCalendarTeardown(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: TeardownOutcome; deleted: number; remaining: number }> {
+    const { runCalendarTeardown } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    return runCalendarTeardown(payload);
+}
+
+/**
+ * Check one uploaded file (`pm-file-check`, A31a). A check holds its file in
+ * memory once, so one process runs at most `FILE_CHECK_CONCURRENCY` of them;
+ * `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileCheck(payload: { tenantId: string; uploadId: string }): Promise<{ outcome: FileCheckOutcome } | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { checkUpload } = await import('@/app-layer/usecases/pm/file-check');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-check' });
+    const { outcome } = await fileCheckSlot(() => checkUpload(ctx, payload.uploadId, { scheduleRetry: (delay) => queueFileCheck(payload.tenantId, payload.uploadId, delay) }));
+    return { outcome };
+}
+
+/**
+ * Make one available image's thumbnail and stripped preview copy
+ * (`pm-file-thumbnail`, A31b). It holds the image in memory, so it takes a
+ * check's slot; `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileThumbnail(payload: { tenantId: string; storedFileId: string }): Promise<FileThumbnailOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { makeFileThumbnail } = await import('@/app-layer/usecases/pm/file-thumbnail');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-thumbnail' });
+    return fileCheckSlot(() => makeFileThumbnail(ctx, payload.storedFileId));
+}
+
+/** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
+export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-sweep' });
+    return sweepWorkspaceFiles(ctx);
+}
+
+/** Purge one workspace's attachments removed or held past the window, and the files nothing names (`pm-attachment-purge`, A31a). */
+export async function runPmAttachmentPurge(payload: { tenantId: string }): Promise<AttachmentPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceAttachments } = await import('@/app-layer/usecases/pm/attachment-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-attachment-purge' });
+    return purgeWorkspaceAttachments(ctx);
 }

@@ -76,10 +76,15 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'analytics.ts mayChangeDashboard',
     'analytics.ts dashboardDeleteBasis',
     'analytics.ts dashboardAffordances',
+    'calendar-sync.ts calendarFeedIsReadOnly',
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
+    'file.ts assertCanAttach',
+    'file.ts mayChangeItemFiles',
+    'file.ts mayAttachToComment',
+    'file.ts mayRemoveCommentFile',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -99,6 +104,7 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts resolveProjectVisibility': 'The visibility, tested by case below.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
+    'project-visibility.ts projectVisibilityArgs': "The visibility as the search functions' arguments (A11); tests/integration/pm-search-definer.test.ts holds it by case.",
 };
 
 beforeEach(() => {
@@ -190,6 +196,77 @@ describe("the PM module's time rules", () => {
         await expect(time.assertCanDecideTime(OWNER, 'sheet-1')).resolves.toBeUndefined();
         await expect(time.assertCanDecideTime(ctxOf('MEMBER'), 'sheet-1')).rejects.toMatchObject({ status: 403 });
         expect(mockAudit).toHaveBeenCalledTimes(4);
+    });
+});
+
+describe("the PM module's calendar sync (A18a; Islestone's decisions 234 and 235)", () => {
+    const calendar = jest.requireActual('@/app-layer/policies/pm/calendar-sync') as typeof import('@/app-layer/policies/pm/calendar-sync');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who turns it on, who connects a calendar, and whose is a read-only feed', () => {
+        expect(holders(calendar.mayManageCalendarSync)).toEqual(['OWNER', 'ADMIN']);
+        expect(holders(calendar.mayConnectCalendar)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders((ctx) => calendar.mayConnectCalendar(ctx) && calendar.calendarFeedIsReadOnly(ctx))).toEqual(['VIEWER']);
+    });
+
+    it("a calendar is a person's: an API key, an agent and a job are refused, audited", async () => {
+        const refused = await Promise.all(
+            [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }].map((over) =>
+                calendar.assertCanConnectCalendar({ ...OWNER, ...over }).catch((e: { details?: { reason?: string } }) => e.details?.reason),
+            ),
+        );
+        expect(refused).toEqual(['NOT_A_PERSON', 'NOT_A_PERSON', 'NOT_A_PERSON']);
+        expect(mockAudit).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("the PM module's files (A31; Islestone's decisions 453 and 456)", () => {
+    const file = jest.requireActual('@/app-layer/policies/pm/file') as typeof import('@/app-layer/policies/pm/file');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = async (assert: (ctx: ReturnType<typeof ctxOf>) => Promise<void>) => {
+        const asked = await Promise.all(ROLES.map((role) => assert(ctxOf(role)).then(() => role, () => 'refused')));
+        return asked.filter((r) => r !== 'refused');
+    };
+
+    it("attaching to an item takes the item's edit key, attaching to a comment being written the comment's", async () => {
+        expect(await holders((ctx) => file.assertCanAttach(ctx, 'WORK_ITEM', 'item-1'))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const comment = await holders((ctx) => file.assertCanAttach(ctx, 'COMMENT', 'item-1'));
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(comment).toEqual(mayComment);
+        expect(mockAudit).toHaveBeenCalledTimes(ROLES.length * 2 - 3 - mayComment.length);
+    });
+
+    it("an item's files are changed by its editors, a comment's by its author, neither in an archived project nor under the marked answer", () => {
+        const live = { answerCommentId: null, project: { archivedAt: null } };
+        const archived = { answerCommentId: null, project: { archivedAt: new Date() } };
+        const may = (ask: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((role) => ask(ctxOf(role)));
+        expect(may((ctx) => file.mayChangeItemFiles(ctx, live))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(may((ctx) => file.mayAttachToComment(ctx, live))).toEqual(mayComment);
+        expect([may((ctx) => file.mayChangeItemFiles(ctx, archived)), may((ctx) => file.mayAttachToComment(ctx, archived))]).toEqual([[], []]);
+        const own = (ctx: ReturnType<typeof ctxOf>) => ({ id: 'c1', authorUserId: ctx.userId });
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), live))).toEqual(mayComment);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, { id: 'c1', authorUserId: 'someone-else' }, live))).toEqual([]);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), { ...live, answerCommentId: 'c1' }))).toEqual([]);
+    });
+
+    it('the limits and the usage are an administrator’s', async () => {
+        expect(await holders(file.assertCanManageFileSettings)).toEqual(['OWNER', 'ADMIN']);
+        expect(await holders(file.assertCanReadFileSettings)).toEqual(ROLES.filter((role) => ctxOf(role).appPermissions.pm_admin?.view === true));
+    });
+});
+
+describe("what a PM canvas offers (A30a, A30c; Islestone's decisions 381, 384 and 392 to 394)", () => {
+    const { canvasAffordances } = jest.requireActual('@/app-layer/policies/pm/canvas') as typeof import('@/app-layer/policies/pm/canvas');
+
+    it('follows the keys the routes ask: a viewer is offered the export alone', () => {
+        expect(canvasAffordances(ctxOf('MEMBER'))).toEqual({ placeItems: true, createWorkItems: true, addDependencies: true, tidyUp: true, export: true });
+        expect(canvasAffordances(ctxOf('VIEWER'))).toEqual({ placeItems: false, createWorkItems: false, addDependencies: false, tidyUp: false, export: true });
+    });
+
+    it("an archived project's canvas takes no write, and a dependency is the items' own", () => {
+        expect(canvasAffordances(ctxOf('MEMBER'), { archived: true })).toEqual({ placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: true });
     });
 });
 

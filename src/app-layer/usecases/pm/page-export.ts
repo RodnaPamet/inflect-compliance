@@ -8,6 +8,12 @@
  *     access", never its title; links are absolute.
  *   - `printPage` (`pm_pages.view`): the title and the validated document the
  *     print view draws, which names things by id only.
+ *   - `recordCanvasExport` (`pm_pages.view`): a canvas's drawing, whole or the
+ *     selection, as PNG or SVG (A30c; Islestone's decision 384). The browser makes
+ *     the file from what the reader already sees; this records it first and
+ *     answers its name, so nothing unrecorded is handed out.
+ *
+ * A canvas (A29a) is read out as its title and its shapes' texts in a list.
  *
  * Each is recorded as `PAGE_EXPORTED` with its format, in the transaction that
  * read the page, never the title or the text: a read that cannot be recorded
@@ -21,6 +27,9 @@ import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRe
 import type { PageRow } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
+import { badRequest } from '@/lib/errors/types';
+import { canvasFilename, type CanvasExport } from '@/lib/pm/canvas/export-record';
+import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
 import type { PagePrintData } from '@/lib/pm/pages/types';
@@ -42,19 +51,30 @@ export function markdownFilename(title: string): string {
     return `${base || 'page'}.md`;
 }
 
+const EXPORTED_AS = {
+    md: 'Exported the page as Markdown',
+    print: 'Opened the page to print',
+    png: 'Exported the canvas as a PNG image',
+    svg: 'Exported the canvas as an SVG image',
+} as const;
+
+function recordExport(db: PrismaTx, ctx: RequestContext, pageId: string, format: keyof typeof EXPORTED_AS, more: Record<string, string> = {}): Promise<void> {
+    return logEvent(db, ctx, {
+        action: 'PAGE_EXPORTED',
+        entityType: 'Page',
+        entityId: pageId,
+        details: EXPORTED_AS[format],
+        detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: 1, model: 'Page', reason: format },
+        metadata: { format, ...more },
+    });
+}
+
 /** The page and its stored document, read as the caller and recorded as read out. */
 async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, format: 'md' | 'print'): Promise<{ page: PageRow; content: Record<string, unknown> | null }> {
     const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
     const stored = await PageContentRepository.readProjection(db, ctx, page.id);
-    await logEvent(db, ctx, {
-        action: 'PAGE_EXPORTED',
-        entityType: 'Page',
-        entityId: page.id,
-        details: format === 'md' ? 'Exported the page as Markdown' : 'Opened the page to print',
-        detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: 1, model: 'Page', reason: format },
-        metadata: { format },
-    });
-    return { page, content: stored?.contentJson ? (JSON.parse(stored.contentJson) as Record<string, unknown>) : null };
+    await recordExport(db, ctx, page.id, format);
+    return { page, content: storedDocumentOf(page.kind, stored?.contentJson ?? null) };
 }
 
 export async function exportPageMarkdown(ctx: RequestContext, pageId: string, locale: string): Promise<{ filename: string; body: string }> {
@@ -72,5 +92,15 @@ export async function printPage(ctx: RequestContext, pageId: string): Promise<Pa
     return runInPmContext(ctx, async (db) => {
         const { page, content } = await readOut(db, ctx, pageId, 'print');
         return { id: page.id, title: page.title, content, contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null };
+    });
+}
+
+export async function recordCanvasExport(ctx: RequestContext, pageId: string, { format, scope }: CanvasExport): Promise<{ filename: string }> {
+    await assertCanReadPages(ctx, pageId);
+    return runInPmContext(ctx, async (db) => {
+        const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
+        if (page.kind !== 'CANVAS') throw badRequest('Only a canvas is exported as an image.', { reason: 'NOT_A_CANVAS' });
+        await recordExport(db, ctx, page.id, format, { scope });
+        return { filename: canvasFilename(page.title, format) };
     });
 }

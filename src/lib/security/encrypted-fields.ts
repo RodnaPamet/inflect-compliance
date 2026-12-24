@@ -211,6 +211,19 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  is its only reader and writer, and an empty string marks a revoked row.
     UserCalendarConnection: ['tokenEncrypted'],
 
+    // ─── The Islestone module's calendar sync (A18a) ─────
+    //  A member's Google / Microsoft OAuth payload for the module's own
+    //  calendar connection, as ONE JSON string, sealed under the tenant's DEK.
+    //  NULL once the provider refused it; deleted with the row by the teardown.
+    //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
+    CalendarConnection: ['tokenEncrypted'],
+
+    // ─── The Islestone module's files (A31a) ─────
+    //  A file's name is what the person called it, and an allowance's reason is
+    //  free text. Everything else of a file is an id, a size, a hash or a type.
+    StoredFile: ['fileName', 'allowReason'],
+    FileUpload: ['fileName'],
+
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
     //  held for ONE run and deleted when that run settles (owner decision of
@@ -863,8 +876,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `state` is `yjsState` here: a manifest name encrypts by field name, and
     // `state` is a lookup column of eight other models.
     PageContent: ['yjsState', 'contentJson', 'plainText'],
-    // A27a: a page as it was at one moment, the same projection.
-    PageVersion: ['contentJson'],
+    // A27a: a page as it was at one moment, the same projection; A30b: a canvas's
+    // Yjs state, under the same name as the page's.
+    PageVersion: ['contentJson', 'yjsState'],
     // A16: a goal's and an initiative's description; the title and name are what lists sort and name them by.
     Goal: ['description'],
     Initiative: ['description'],

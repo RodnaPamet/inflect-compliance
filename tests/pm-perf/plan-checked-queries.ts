@@ -126,11 +126,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // index that leads with the project serves it, as for a purged one, and the context rows are probed by their ids on
     // a key or, at 100k, on the covering index, the same probe ──
     { name: 'timeline: scope, count and context', methods: ['WorkItemRepository.listForTimeline', 'WorkItemRepository.countForTimeline', 'WorkItemRepository.timelineContextRows'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key|WorkItem_tenantId_projectId_stateId_sortKey_idx|WorkItem_tenantId_projectId_updatedAt_id_idx', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering'], maxBuffers: 2000, maxBuffers100k: 6300 },
-    { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key'], maxBuffers: 1000, maxBuffers100k: 1000 },
+    // The item's probe by id may take `WorkItem_search_live_ids` (A11a), the partial index of live items: the same probe
+    // by key on a smaller index (Islestone's owner decision 548). Measured at 10k: 16 buffers.
+    { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_search_live_ids'], maxBuffers: 1000, maxBuffers100k: 1000 },
     // ── The calendar (A17): a month grid's 42 days, its count and the undated items; Islestone's entries of its
     // 3.3a and their budgets ──
     { name: 'calendar: workspace, a month grid', methods: ['WorkItemRepository.listForCalendar', 'WorkItemRepository.countForCalendar', 'WorkItemRepository.countWithoutDueDate'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 5200, maxBuffers100k: 40000 },
     { name: 'calendar: project, a month grid', methods: ['WorkItemRepository.listForCalendar', 'WorkItemRepository.countWithoutDueDate'], indexes: ['WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 1000, maxBuffers100k: 10000 },
+    // ── Calendar sync (A18a): a member's open assigned items in the push window, their count and their projects;
+    // Islestone's entry of its 3.3b and its budgets ──
+    { name: "calendar sync: a member's items and projects", methods: ['WorkItemRepository.listAssignedForCalendarSync', 'WorkItemRepository.countAssignedForCalendarSync', 'WorkItemRepository.projectsWithOpenAssigned'], indexes: ['WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx'], maxBuffers: 7500, maxBuffers100k: 75000 },
     // ── Analytics (A22a): twelve weeks of the workspace's and a project's record; Islestone's entries of its 3.6a and
     // their budgets ──
     { name: 'analytics: completions in a window, workspace', methods: ['WorkItemTransitionRepository.completionsPerDay', 'WorkItemTransitionRepository.windowCounts'], indexes: ['WorkItemTransition_completions', 'WorkItemTransition_creations', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 100000, maxBuffers100k: 1000000 },
@@ -192,7 +197,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // The budget was 330 while the seed held 11,000 items and the index was two levels deep; `WorkItem_pkey` alone still is at
     // 10k, 300 buffers, but the planner prefers an index that holds the workspace too, and at 100k it is three levels deep as
     // well. Any of the three is the same probe by key (Islestone's decision 548 accepts its own such index).
-    { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering'], maxBuffers: 420, maxBuffers100k: 450 },
+    // Or `WorkItem_search_live_ids` (A11a), as above; measured at 10k on it: 402 buffers, inside the same budget.
+    { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 420, maxBuffers100k: 450 },
+    // A28a: the live views' rows read, the same probe by key, with each row's labels, review and values. Islestone's budgets are
+    // 1,700 and 1,900. At 100k that holds (1,198 measured, 2026-12-22: 100 probes of `CustomFieldValue_tenantId_workItemId_idx`
+    // for the values). At 10k the values' whole table is 1,469 pages, and the planner reads all of it rather than probe it 100
+    // times: 2,152 to 2,233 measured on this seed, about 1,550 of them that one read. The budget is that and a tenth, and
+    // 100k's is the same, since a larger shape's is never the smaller; a read of the whole table there is ten times over it.
+    // Or `WorkItem_search_live_ids` (A11a), as above: the same probe by id, 2,153 and 2,234 measured at 10k on it.
+    { name: 'live: the rows read (100 ids)', methods: ['WorkItemRepository.rowsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 2450, maxBuffers100k: 2450 },
     // A19c and A19d: time, Islestone's entries and budgets.
     { name: "time: a person's week", methods: ['TimeEntryRepository.listForPerson'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 300, maxBuffers100k: 900 },
     {
@@ -256,10 +269,125 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // from. Islestone's index and budgets (measured: 36 at 10k, 156 at 100k).
     { name: 'workload: capacity and time-off dates in a window', methods: [], indexes: ['TimeOff_tenantId_userId_day_key'], maxBuffers: 100, maxBuffers100k: 500 },
     { name: "time: a page of weeks' sums", methods: ['TimeEntryRepository.sumsForWeeks'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 6_000, maxBuffers100k: 9_000 },
+    // ── Search (A11): Islestone's entries of the same names, its budgets unchanged. Each function's own statement is judged
+    // too: under row-level security it could not search these indexes at all (its decision 245). ──
+    {
+        name: 'search: titles (trigram and full text)',
+        methods: ['WorkItemRepository.searchTitleIds'],
+        indexes: ['WorkItem_search_title_fts', 'WorkItem_search_title_trgm'],
+        maxBuffers: 1800,
+        maxBuffers100k: 14_000,
+        conditions: [
+            { index: 'WorkItem_search_title_trgm', operator: '~~*' },
+            { index: 'WorkItem_search_title_fts', operator: '@@' },
+        ],
+    },
+    {
+        name: 'search: contents and snippets',
+        methods: ['SearchVectorRepository.matchItems', 'WorkItemRepository.findSearchRows', 'WorkItemRepository.searchSnippetSources'],
+        indexes: ['SearchVector_search_lexemes', 'SearchVector_search_recent', 'WorkItem_search_live_ids', 'PmComment_search_live_ids'],
+        maxBuffers: 5000,
+        maxBuffers100k: 73_000,
+        conditions: [{ index: 'SearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: 'list: q (titles, stemmed titles, contents)',
+        methods: ['WorkItemRepository.titleFullTextIds', 'SearchVectorRepository.matchItems', 'WorkItemRepository.titleSubstringIds', 'WorkItemRepository.list'],
+        indexes: ['WorkItem_search_title_fts', 'WorkItem_search_title_trgm', 'SearchVector_search_lexemes', 'SearchVector_search_recent'],
+        maxBuffers: 7000,
+        maxBuffers100k: 86_000,
+        conditions: [
+            { index: 'WorkItem_search_title_fts', operator: '@@' },
+            { index: 'SearchVector_search_lexemes', operator: '@@' },
+            { index: 'WorkItem_search_title_trgm', operator: '~~*' },
+        ],
+    },
+    {
+        name: 'job: the search-index rebuild',
+        methods: ['SearchVectorRepository.staleDescriptionPage', 'SearchVectorRepository.staleCommentPage'],
+        indexes: ['SearchVector_one_per_description', 'SearchVector_one_per_comment', 'PmComment_search_live_ids'],
+        maxBuffers: 10_000,
+        maxBuffers100k: 10_000,
+    },
+    // ── Page search (A11d): titles, bodies and comments, and the rebuild's walk of them; Islestone's entries of its 4.1a
+    // and 4.1f and their budgets. A body's probe may take either `(tenantId, pageId)` index: one probe of the page's own
+    // key ──
+    {
+        name: 'pages: titles (trigram and full text)',
+        methods: ['PageRepository.searchTitleIds', 'PageRepository.findSearchRows'],
+        indexes: ['Page_search_title_fts', 'Page_search_title_trgm'],
+        maxBuffers: 300,
+        maxBuffers100k: 2000,
+        conditions: [
+            { index: 'Page_search_title_trgm', operator: '~~*' },
+            { index: 'Page_search_title_fts', operator: '@@' },
+        ],
+    },
+    {
+        name: 'search: page contents and snippets',
+        methods: ['PageSearchVectorRepository.matchPages', 'PageRepository.findSearchRows', 'PageCommentRepository.searchSnippetBodies'],
+        indexes: ['PageSearchVector_search_lexemes', 'PageSearchVector_search_recent', 'Page_search_live_ids'],
+        maxBuffers: 1200,
+        maxBuffers100k: 12_000,
+        conditions: [{ index: 'PageSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: "job: the search-index rebuild's pages",
+        methods: ['PageSearchVectorRepository.staleBodies', 'PageSearchVectorRepository.staleCommentPage'],
+        indexes: [
+            'PageContent_tenantId_pageId_idx',
+            'PageSearchVector_one_per_body|PageSearchVector_tenantId_pageId_idx',
+            'PmComment_page_search_live_ids',
+            'PageSearchVector_one_per_comment|PageSearchVector_tenantId_commentId_idx',
+        ],
+        maxBuffers: 6000,
+        maxBuffers100k: 6000,
+    },
+    // ── Files (A31b): Islestone's entries of the same names (4.4a, 4.4b), its budgets unchanged ──
+    {
+        // The list's paperclip (its owner decision 517): the first page of a project's list, then one grouped count of
+        // its items' own live files, read after the page on the item's attachment index; never a `_count` in the list's own read.
+        name: "list: the page's paperclip counts",
+        methods: ['FileRepository.countListedByItems'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 600,
+        maxBuffers100k: 900,
+    },
+    {
+        name: "attachments: an item's and its comments'",
+        methods: ['FileRepository.listItemAttachments', 'FileRepository.listCommentAttachments'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx', 'Attachment_tenantId_commentId_idx|Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 100,
+        maxBuffers100k: 100,
+    },
+    {
+        // The nightly purge (A31a): one page of attachments removed before the window, then one page of stored files no
+        // attachment names, found on the indexes alone before a row is read (its owner decision 550).
+        name: 'job: the attachment purge',
+        methods: ['FileRepository.purgeRemovedAttachments', 'FileRepository.lockUnattachedFiles'],
+        indexes: ['Attachment_tenantId_deletedAt_idx', 'Attachment_tenantId_storedFileId_idx', 'StoredFile_id_tenantId_key'],
+        maxBuffers: 500,
+        maxBuffers100k: 5000,
+        locks: true,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
+    'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
+    'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
+    'CalendarSyncRepository.connectedOfAssignees':
+        "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
+    'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
+    'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
+    'FileRepository.itemOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
+    'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
+    'FileRepository.countOnItem': "Not a list read: one item's live attachments on Attachment_tenantId_workItemId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
+    'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items for the change notices (A31a).",
+    'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
+    'FileRepository.parentIsLive':
+        "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':
         "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
     'WorkItemRepository.keyTitlesByIds':
@@ -310,8 +438,6 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'PageRepository.idsOfGroups': "Not a list read: the nightly purge's named delete groups on `Page_tenantId_deletionId_idx` (A24).",
     'PageRepository.siblingGroupsNeedingRebalance': "Not a list read: the nightly rebalance's probe for a key past 64 characters in one workspace's pages (no index serves length()), at most 500 groups (A24).",
     'PageRepository.siblingsInOrder': "Not a list read: the nightly rebalance's one sibling group in order, deleted rows included, on `Page_tenantId_projectId_parentId_sortKey_idx` (A24).",
-    'PageRepository.searchTitles':
-        "The move dialog's parent search: a plain title match over one workspace's live pages, at most 50, until the module's search (A11, A27) brings Islestone's `search_page_titles` and its trigram and full-text indexes, whose plan check joins with them (A24).",
 };
 
 /** The buffer budget a query is judged by at `shape`, or `null` where buffers are only reported. */

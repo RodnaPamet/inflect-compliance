@@ -4,9 +4,11 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to the fields of the areas built so far: attachments and presence arrive
- * with theirs). Both read the same SWR keys,
- * so a change made in either is the other's at once, and in every list.
+ * to the fields of the areas built so far). Its files (A31c) load apart from it,
+ * where the deployment opened them.
+ * Both read the same SWR keys, so a change made in either is the other's at
+ * once, and in every list. The people who have the item open besides the reader
+ * stand in its first row (A28c).
  *
  * The type's field set (A10b): a hidden field with no value is not offered, a
  * required one is marked, and an open item lists what it lacks. The marked
@@ -42,6 +44,7 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../item-text/ItemRichText';
 import { ItemTextBox } from '../item-text/ItemTextBox';
+import { LazyItemHereNow } from '../presence/lazy-here-now';
 import { PriorityBadge, StateBadge } from './badges';
 import { useReviewWaitingOn } from './data/use-review';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
@@ -61,6 +64,7 @@ import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker,
 
 /** The review section, with its dialogs, loads apart from the page (A13d). */
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
 const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
     ssr: false,
     loading: () => <Skeleton className="h-20 w-full" />,
@@ -149,6 +153,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     }, [serverTitle, serverVersion]);
     // The description being written (A12d), and the text and version it was opened on.
     const [description, setDescription] = useState<{ base: DraftBase<ItemTextDocument | null>; doc: ItemTextDocument | null; changed: boolean } | null>(null);
+
+    // What "Here now" says this person is doing here (A28c); the description wins.
+    const [writingComment, setWritingComment] = useState(false);
+    const doing = description ? 'editingDescription' : writingComment ? 'writingComment' : 'viewing';
 
     const row = useMemo<WorkItemRow | null>(() => (item ? toRow(item) : null), [item]);
     const markAnswer = useMarkAnswer(row);
@@ -375,6 +383,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
                         <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />
@@ -391,7 +400,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} />;
+                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} onWriting={setWritingComment} />;
             case 'activity':
                 return <ActivityPanel workItemId={item.id} />;
         }
@@ -422,6 +431,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         </button>
                     </span>
                 )}
+                <LazyItemHereNow key={item.id} workItemId={item.id} doing={doing} />
             </div>
         </div>
     );

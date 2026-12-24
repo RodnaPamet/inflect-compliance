@@ -3,8 +3,8 @@
 The canvas under **Manage → Processes** maps business and IT processes, places
 governance controls on the connections between steps, and — on an automation
 map — is the visual editor for the automation rules those steps configure. It
-is drawn with [tldraw](https://tldraw.dev) 3.15.6 (`^3.15.6`, whose licence
-needs no key provided the watermark stays). The earlier `@xyflow/react`
+is drawn with [tldraw](https://tldraw.dev) 3.15.6 (pinned exactly, decision
+828; its licence needs no key provided the watermark stays). The earlier `@xyflow/react`
 renderer was deleted in #3079. The design rationale for the node vocabulary is
 in [the semantics doc](./processes-canvas-semantics.md).
 
@@ -49,7 +49,9 @@ from `cdn.tldraw.com` (owner decision 2026-11-24, #5870). Every `<Tldraw>`
 mount — the process canvas, the agent view and the agent-flow canvas — passes
 `assetUrls={TLDRAW_ASSET_URLS}` from `src/components/processes/tldraw/asset-urls.ts`.
 The CSP `font-src` stays `'self' data: https://fonts.gstatic.com`; do not widen
-it for tldraw. Icons and translations still come from tldraw's own URLs.
+it for tldraw. Icons and translations still come from tldraw's own URLs here;
+the Islestone module's canvas (`src/components/pm/canvas/CanvasEditor.tsx`)
+serves those too, from `icons/` and `translations/` in the same folder.
 
 The folder is named for the tldraw version and must equal the installed one:
 `tests/rendered/tldraw-fonts-are-self-hosted-at-the-installed-version.test.tsx`

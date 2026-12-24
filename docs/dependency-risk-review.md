@@ -386,7 +386,14 @@ No new advisory is introduced and no package is removed from the image.
 
 ## Review — 2026-09-29 — the canvas SDK
 
-### `tldraw` — `^3.15.6`
+### `tldraw` — `3.15.6`, exact
+
+**Update, 2026-12-22.** The range `^3.15.6` this review adopted is now exactly
+`3.15.6` (Islestone module, owner decision 828). The module's canvas schema
+(`src/lib/pm/canvas/schema.ts`) mirrors the records that version writes, and
+Islestone re-reads the licence and the trademark policy at every version, a patch
+included. `tests/guards/tldraw-pinned.test.ts` holds it; the rest of this review
+stands as written.
 
 Reviewed on adoption (#2960), under ground **(d)**: the licence binds the
 version range. Also the first entry here to carry an audit exemption.
@@ -824,6 +831,81 @@ holds text and plain numbers, no dates and no number formats.
 
 `npm audit --omit=dev --audit-level=moderate` and `npm run license:check` are
 as they were before it.
+
+## Review — 2026-12-22 — files in the PM module
+
+Reviewed on ground (b), they parse untrusted input: every byte is a person's
+upload, and every header the browser's (Islestone module A31a; the packages and
+exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
+826 and 828).
+
+### `file-type` — `22.3.0` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | Reads a file's type from its first 4,100 bytes. The type the browser names is never read. |
+| **Usage** | One file, `src/lib/pm/files/detect.ts`, in the file check, which the worker runs. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the worker runs it. |
+| **Licence** | MIT, as are the ones it brings: `strtok3` 10.10.1, `token-types` 6.2.1, `uint8array-extras` 1.6.0, `@tokenizer/inflate` 0.6.1, `@tokenizer/token` 1.0.0, `@borewit/text-codec` 0.2.3. `ieee754` is BSD-3-Clause. None has an install script. |
+| **Input** | At most 4,100 bytes, never the whole file, so an archive built to expand has nothing to expand. A wrong answer changes only the type a download carries: nothing is served as a page, whatever its type. |
+| **Decision** | **Adopt**, exact. |
+
+### `@tus/server` — `2.4.7`, `@tus/file-store` — `2.1.2` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The tus protocol (uploads in chunks that resume) and its store on the staging volume. |
+| **Usage** | One file, `src/lib/pm/files/tus.ts`, behind the two upload routes. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the routes run them. |
+| **Licence** | MIT, as are `@tus/utils` 0.7.3, `srvx` 0.11.22 and `lodash.throttle`. `@redis/client` 5.12.5 and `ioredis` (both MIT, over `cluster-key-slot`, Apache-2.0) come with the server's and the store's optional Redis lockers and configstore, which nothing here loads. |
+| **Input** | A request reaches it only after the route has found the person, their permission and the upload's row, reserved the size and refused a deferred length. The upload's id is the row's, never the request's, so no path is built from what a person sent. |
+| **Decision** | **Adopt**, exact. |
+
+### `sharp` — `0.35.5` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | An uploaded image's thumbnail and its preview copy with no metadata (Islestone module A31b; its decisions 458 and 459). |
+| **Usage** | One file, `src/app-layer/usecases/pm/file-thumbnail.ts`, in the thumbnail job, which the worker runs. Loaded by a dynamic import, so no route holds it. |
+| **Classification** | `dependencies` ✓: the worker runs it. It was in the image before, as an optional dependency of `next`, at the version the `overrides` block pins; declaring it adds no package. |
+| **Licence** | Apache-2.0, as is its binding. The prebuilt `@img/sharp-libvips-*` library is LGPL-3.0-or-later, loaded as a shared library and not changed. |
+| **Input** | A person's image, only after the malware check called it clean and its bytes say PNG, JPEG, GIF or WebP: an SVG never reaches it. An image above 100 million pixels is refused before it is decoded; an animation's first frame is read. A failure to read leaves the file without a preview. |
+| **Decision** | **Adopt**, exact. The advisories against its libraries (libvips, librsvg) are answered by moving the pin and the override together. |
+
+### `@uppy/core` — `6.3.2`, `@uppy/tus` — `6.0.1` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The browser's half of an upload: a queue of files and the tus client that sends them in chunks and resumes (Islestone module A31c; its decision 453). |
+| **Usage** | One file, `src/components/pm/work-items/data/use-uploads.ts`, by a dynamic import the first time a person chooses a file (`tests/guards/pm-attachments-client-seam.test.ts`). Neither draws anything: no dashboard, drop zone or remote source is installed. |
+| **Classification** | `dependencies` ✓: the page runs them. |
+| **Licence** | MIT, as are `tus-js-client` 4.3.1, `@transloadit/prettier-bytes`, `p-queue`, `p-retry` and most of the rest of the 24 packages they bring; `js-base64` is BSD-3-Clause, `mime-match` and `custom-error-instance` ISC, `type-fest` MIT or CC0-1.0. `combine-errors` names no licence in its `package.json`; its tarball carries the MIT text. |
+| **Input** | The file the person chose and this app's own answers. The endpoint is this app's; the client follows the `Location` it answers with. |
+| **Decision** | **Adopt**, exact. |
+
+### `pdfjs-dist` — `6.5.438` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | A PDF's preview: its first five pages drawn in the browser (Islestone module A31c; its decisions 459 and 461). |
+| **Usage** | One file, `src/components/pm/work-items/attachments/PdfPages.tsx`, by a dynamic import when a person opens a PDF. Its worker is a committed copy of the package's own (`public/vendor/pdfjs/<version>/`, `npm run pdfjs:vendor`), held to it byte for byte by `tests/guards/pm-pdfjs-worker-vendored.test.ts`. |
+| **Classification** | `dependencies` ✓: the page runs it. |
+| **Licence** | Apache-2.0. Its optional `@napi-rs/canvas` (MIT) is for Node, which nothing here uses it in. |
+| **Input** | A person's PDF, only after the malware check called it clean, parsed in the reader's browser and never on the server. This version has no `eval` path; no annotation layer is drawn, so no script, form or link of the document works. The page's policy admits nothing new for it. |
+| **Size** | About 38 MB in `node_modules`, and 66 MB for the optional canvas's two Linux builds. The production image carries `node_modules`, so it grows by that. The browser loads about 475 KB of library and 1.3 MB of worker, once, and only for a preview. |
+| **Decision** | **Adopt**, exact. |
+
+### Summary — 2026-12-22, files
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `file-type` | `dependencies` ✓ | `22.3.0` exact | Adopt; parses untrusted input |
+| `@tus/server` | `dependencies` ✓ | `2.4.7` exact | Adopt; parses untrusted input |
+| `@tus/file-store` | `dependencies` ✓ | `2.1.2` exact | Adopt |
+| `sharp` | `dependencies` ✓ | `0.35.5` exact | Adopt; parses untrusted input |
+| `@uppy/core` | `dependencies` ✓ | `6.3.2` exact | Adopt |
+| `@uppy/tus` | `dependencies` ✓ | `6.0.1` exact | Adopt |
+| `pdfjs-dist` | `dependencies` ✓ | `6.5.438` exact | Adopt; parses untrusted input, in the browser alone |
 
 ## Re-running this review
 

@@ -4,8 +4,8 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (reviews, search, automation and calendar sync) arrives with
- * its area; an item's goal and the goal filters came with A16b. The field-set checks
+ * area's branch (automation) arrives with its area: a description's search
+ * vector is written in the transaction that writes it (A11a), and an item's goal and the goal filters came with A16b. The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
  *
@@ -41,6 +41,7 @@ import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
+import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { CommentRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
@@ -70,6 +71,7 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
+import { normaliseSearchQuery } from '@/lib/pm/search/query';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
 import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
@@ -82,6 +84,7 @@ import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-shared';
 import { assertMilestoneOfProject } from './milestone';
@@ -105,6 +108,7 @@ import {
     preconditionRequired,
     throwWriteConflict,
     toWorkItemDto,
+    withAttachmentCounts,
     type WorkItemDto,
 } from './work-item-shared';
 
@@ -223,7 +227,7 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 
 // ─── List / get / key lookup ──────────────────────────────────────────────
 
-export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds'> {
+export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds' | 'fullTextMatchIds' | 'titleSubstringMatchIds'> {
     limit?: number;
     cursor?: string;
     /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
@@ -231,6 +235,33 @@ export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields'
     dir?: SortDirection;
     /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
     customFields?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The live, visible items whose title (stemmed), description or a live comment
+ * matches `q` in full text (A11a; Islestone's 2.7f), each at most
+ * `SEARCH_MATCH_CAP`; the list keeps its own sort. `contentMatchesBounded`:
+ * more descriptions and comments matched than the content match ranks
+ * (Islestone's decision 250), so the content half holds the most recently
+ * written matches only.
+ */
+async function fullTextMatchIdsFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, q: string): Promise<{ ids: string[]; contentMatchesBounded: boolean }> {
+    const query = normaliseSearchQuery(q);
+    if (!query) return { ids: [], contentMatchesBounded: false };
+    const titles = await WorkItemRepository.titleFullTextIds(db, ctx, v, query, SEARCH_MATCH_CAP);
+    const content = await SearchVectorRepository.matchItems(db, ctx, v, query, SEARCH_MATCH_CAP);
+    return { ids: [...new Set([...titles, ...content.matches.map((m) => m.workItemId)])], contentMatchesBounded: content.bounded };
+}
+
+/**
+ * The live, visible items whose title holds `q` (Islestone's decision 245),
+ * read on the trigram index through the search function, or `undefined` when
+ * the cap came back full: then there may be more, and the list filters by the
+ * pattern itself (a broad `q`, whose matches its own order finds quickly).
+ */
+async function titleSubstringMatchIdsFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, q: string): Promise<string[] | undefined> {
+    const ids = await WorkItemRepository.titleSubstringIds(db, ctx, v, q, SEARCH_MATCH_CAP);
+    return ids.length < SEARCH_MATCH_CAP ? ids : undefined;
 }
 
 /** `q` as an exact key: the item it names, if its prefix is one the workspace held. */
@@ -313,8 +344,8 @@ async function resolveGoalFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVi
 }
 
 /**
- * The list's filters as the repository reads them: `q`'s key hit, the
- * `cf.<fieldId>` conditions parsed against their fields, `cycleId=current`
+ * The list's filters as the repository reads them: `q`'s key hit and its
+ * full-text matches (A11a), the `cf.<fieldId>` conditions parsed against their fields, `cycleId=current`
  * resolved, and `goalId` and `initiativeId` resolved to the projects and
  * goals they reach (A16b). The list and the timeline (A15) both call it, so a
  * timeline and a list with the same filters hold the same items. The caller
@@ -337,7 +368,12 @@ export async function resolveListFiltersInTx(
     delete listFilters.initiativeProjectIds;
     if (filters.initiativeId) listFilters.initiativeProjectIds = await resolveInitiativeFilter(db, ctx, v, filters.initiativeId);
     if (filters.goalId) listFilters.goalScope = await resolveGoalFilter(db, ctx, v, filters.goalId);
-    return { listFilters, keyHit, sortField };
+    // `q` also matches stemmed titles, descriptions and comments (A11a): the ids are the usecase's, never the request's.
+    const fullText = filters.q ? await fullTextMatchIdsFor(db, ctx, v, filters.q) : null;
+    listFilters.fullTextMatchIds = fullText?.ids;
+    // The functions leave archived projects out, so a read that includes them keeps the title pattern itself.
+    listFilters.titleSubstringMatchIds = filters.q && !filters.includeArchived ? await titleSubstringMatchIdsFor(db, ctx, v, filters.q) : undefined;
+    return { listFilters, keyHit, sortField, contentMatchesBounded: fullText?.contentMatchesBounded ?? false };
 }
 
 /**
@@ -356,7 +392,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     const limit = clampLimit(rawLimit);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const { listFilters, keyHit, sortField } = await resolveListFiltersInTx(db, ctx, v, filters, sortFieldId);
+        const { listFilters, keyHit, sortField, contentMatchesBounded } = await resolveListFiltersInTx(db, ctx, v, filters, sortFieldId);
         if (sortField) {
             const direction = dir ?? 'asc';
             const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
@@ -369,8 +405,9 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
             if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
             const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
             return {
-                items: page.rows.slice(0, limit).map(toWorkItemDto),
+                items: await withAttachmentCounts(db, ctx, page.rows.slice(0, limit).map(toWorkItemDto)),
                 pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+                contentMatchesBounded,
             };
         }
         const named = order as (typeof LIST_SORTS)[number];
@@ -378,7 +415,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
         const cursor = sortCursorOf(rawCursor, sort);
         const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
         const page = computeSortPage(rows, limit, sort);
-        return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo };
+        return { items: await withAttachmentCounts(db, ctx, page.items.map(toWorkItemDto)), pageInfo: page.pageInfo, contentMatchesBounded };
     });
 }
 
@@ -804,6 +841,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
+    // The description's search vector, in this transaction (A11a).
+    if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
     // The values after the row: a person value's membership is locked after the item (a removal's order).
     const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
@@ -839,6 +878,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
     ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
     ringDue(db, ctx, row.id, row.dueDate);
+    syncCalendars(db, ctx, { userIds: [row.assigneeId] });
     // The template's sub-items, in its order, in this transaction, each
     // checked by the same type's field set.
     const subSkipped = new Set<string>();
@@ -947,6 +987,8 @@ export async function insertTemplateItemInTx(
         estimatePoints: sub.estimatePoints ?? null,
         estimateMinutes: sub.estimateMinutes ?? null,
     });
+    // The description's search vector, in this transaction (A11a).
+    if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
     const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
@@ -1000,12 +1042,23 @@ export interface UpdateWorkItemInput {
 }
 
 /**
+ * Where an edit came from, when not the item's own forms (A18b): the calendar
+ * read-back applies a day a member moved in their calendar as that member's own
+ * edit, refused on a closed item (Islestone's decision 225) and audited with
+ * `via` and the provider.
+ */
+export interface UpdateWorkItemVia {
+    via: 'calendar';
+    provider: 'GOOGLE' | 'MICROSOFT';
+}
+
+/**
  * A multi-field edit. A title or description change must name the version
  * it was based on (`If-Match`): a 428 without it, a 409 when the item has
  * moved on. The audit entry lists the changed field NAMES only, never the
  * description's text.
  */
-export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number) {
+export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number, origin?: UpdateWorkItemVia) {
     await assertCanEditWorkItems(ctx, id);
     if ((input.title !== undefined || input.description !== undefined) && expectedVersion === undefined) throw preconditionRequired();
     const patch: WorkItemPatch = {};
@@ -1024,6 +1077,9 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const before = await loadWritableItem(db, ctx, v, id);
+        if (origin && isClosedCategory(before.stateCategory)) {
+            throw new ConflictError('The work item is closed; its due date is not changed from a calendar.', { reason: 'ITEM_CLOSED' });
+        }
         if (input.typeId !== undefined && input.typeId !== before.typeId) {
             const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
             if (!type) throw notFound('Work item type not found');
@@ -1054,13 +1110,15 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        // Its search vector, in this transaction; a cleared description has none (A11a).
+        if (text !== undefined) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: id, commentId: null }, text?.plainText);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_UPDATED',
             entityType: 'WorkItem',
             entityId: id,
             details: `Updated work item ${keyOf(before)}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
-            metadata: { changedFields },
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields, ...origin },
+            metadata: { changedFields, ...origin },
         });
         if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
         // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
@@ -1068,6 +1126,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
         if (dates) ringWatchers(db, ctx, id, 'updated', dates);
         if (moved(before.dueDate, patch.dueDate)) ringDue(db, ctx, id, patch.dueDate);
+        // A connected calendar shows the title and the due date.
+        if (patch.title !== undefined || patch.dueDate !== undefined) syncCalendars(db, ctx, { userIds: [before.assigneeId] });
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1091,6 +1151,7 @@ export async function applyStateAudit(
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
     ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
+    syncCalendars(db, ctx, { workItemIds: [item.id] });
 }
 
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
@@ -1143,6 +1204,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
         ringAssigned(db, ctx, id, input.assigneeId);
         if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
+        syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1208,6 +1270,7 @@ async function softDeleteSubtrees(db: PrismaTx, ctx: RequestContext, rootIds: re
     // An open review round ends with its item; a restore does not reopen it (A13a).
     await endOpenRoundsOnClose(db, ctx, locked, 'ITEM_DELETED');
     const count = await WorkItemRepository.softDelete(db, ctx, locked, deletionId, new Date());
+    syncCalendars(db, ctx, { workItemIds: locked });
     return { deletionId, count };
 }
 
@@ -1298,6 +1361,7 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
             const placed = group.filter((r) => r.projectId === item.projectId);
             const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
             const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
+            syncCalendars(db, ctx, { workItemIds: [...inGroup] });
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_RESTORED',
                 entityType: 'WorkItem',

@@ -1,8 +1,8 @@
 /**
  * The PM module's pages and their tree (Islestone module A24; Islestone's
  * `src/app-layer/usecases/page.ts`, sub-phase 4.1a, same licensor; its owner
- * decisions 339 and 341 to 344, ADR 0015 §1). Its automation events (A35) and
- * canvases (A29) arrive with their own parts of the module.
+ * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1). Its
+ * automation events (A35) arrive with their own part of the module.
  *
  *   - Two kinds of tree, one table: a project's (`projectId` set) and the
  *     workspace's (`projectId` NULL). A page's parent is in its own tree;
@@ -12,6 +12,9 @@
  *     `pm_pages.view`. An archived project's pages are readable and take no
  *     write (409 `PROJECT_ARCHIVED`). A page the caller cannot read is a 404,
  *     never a 403.
+ *   - A page is a text page or a canvas (A29a), chosen at create and never
+ *     changed (the trigger `page_kind_immutable`); the tree, the keys and every
+ *     rule here are the same for both.
  *   - The title is a plaintext row field of at most 200 characters, renamed
  *     by a versioned write (`If-Match` required).
  *   - Every create, move, reorder, delete and restore waits its workspace's
@@ -60,11 +63,13 @@ import {
     type PageCrumb,
     type PageData,
     type PageDetail,
+    type PageKindValue,
     type PageNode,
     type PageScope,
     type PageSearchHit,
     type PageTreeKey,
 } from '@/lib/pm/pages/types';
+import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
@@ -78,6 +83,7 @@ export function toPageDto(row: PageRow): PageData {
         projectId: row.projectId,
         parentId: row.parentId,
         title: row.title,
+        kind: row.kind,
         version: row.version,
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
@@ -268,20 +274,32 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
     });
 }
 
+/** The visibility of one tree, so that the match's bound is not spent on other projects' pages: never wider than `v`. */
+function narrowedToTree(v: ProjectVisibility, projectId: string | null | undefined): ProjectVisibility {
+    if (projectId === undefined) return v;
+    if (projectId === null || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) return { kind: 'GRANTED', projectIds: [] };
+    return { kind: 'GRANTED', projectIds: [projectId] };
+}
+
 /**
  * Pages by title in the trees the caller reads, or in one of them (the move
  * dialog's parent search). An archived project's pages are left out, though
- * they are readable, as the work-item list leaves its items out. Fewer than
- * {@link PAGE_SEARCH_MIN} characters find nothing.
+ * they are readable, as the work-item list leaves its items out. The match is
+ * the search's (A11d): the title holds the text or all its words, stemmed, the
+ * best first. Fewer than {@link PAGE_SEARCH_MIN} characters find nothing.
  */
 export async function searchPageTitles(ctx: RequestContext, rawQuery: string, ref?: PageTreeKey): Promise<{ pages: PageSearchHit[] }> {
     await assertCanReadPages(ctx);
-    const text = rawQuery.replace(/\s+/g, ' ').trim();
+    const text = normaliseSearchQuery(rawQuery.replace(/\s+/g, ' '));
     if (text.length < PAGE_SEARCH_MIN) return { pages: [] };
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const projectId = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
-        return { pages: await PageRepository.searchTitles(db, ctx, v, text, { projectId, take: PAGE_SEARCH_TAKE }) };
+        const wanted = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
+        const within = narrowedToTree(v, wanted);
+        const ids = await PageRepository.searchTitleIds(db, ctx, within, text, { limit: SEARCH_ROW_CAP });
+        const rows = new Map((await PageRepository.findSearchRows(db, ctx, within, ids.map((i) => i.id))).map((r) => [r.id, r] as const));
+        const pages = ids.flatMap((i) => rows.get(i.id) ?? []).filter((r) => wanted === undefined || r.projectId === wanted);
+        return { pages: pages.slice(0, PAGE_SEARCH_TAKE) };
     });
 }
 
@@ -344,18 +362,21 @@ export interface CreatePageInput {
     projectId: string | null;
     parentId?: string | null;
     title?: string;
+    /** A text page when absent. */
+    kind?: PageKindValue;
     afterId?: string | null;
     beforeId?: string | null;
 }
 
 /**
- * Create a page in a tree, under an optional parent (it must fit), at a place
+ * Create a page (a text page or a canvas) in a tree, under an optional parent (it must fit), at a place
  * among its siblings (last by default), with its empty content row, audited
  * `PAGE_CREATED`. The creator watches it.
  */
 export async function createPage(ctx: RequestContext, input: CreatePageInput): Promise<PageData> {
     await assertCanCreatePages(ctx);
     const title = checkedTitle(input.title, PAGE_DEFAULT_TITLE);
+    const kind = input.kind ?? 'TEXT';
     return inPageTree(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const projectId = projectIdOf(await resolveWritableTree(db, ctx, v, treeRefOf(input)));
@@ -366,7 +387,7 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             if (!subpageFits(chain.length)) tooDeep(chain.length + 1);
         }
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input);
-        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, sortKey });
+        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, kind, sortKey });
         // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
         const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
         await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
@@ -374,9 +395,9 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             action: 'PAGE_CREATED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Created page ${title}`,
+            details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${title}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
-            metadata: { projectId, parentId, creatorWatching: creator.size > 0 },
+            metadata: { projectId, parentId, kind, creatorWatching: creator.size > 0 },
         });
         return toPageDto(page);
     });

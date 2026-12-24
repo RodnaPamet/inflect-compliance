@@ -224,9 +224,27 @@ describe('an executor that computes a refusal must report one', () => {
             // 91 since `pm-page-version-compaction` (Islestone module A27a),
             // which refuses nothing: a page with nothing to thin is not
             // counted, and a failure throws.
-            callSites: 91,
-            carryingASignal: 15,
-            withoutASignal: 76,
+            // 94 since `module-quarter-hour-dispatch`, `pm-calendar-sync-dispatch`,
+            // `pm-calendar-sync-connection` and `pm-calendar-teardown`
+            // (Islestone module A18a). The run of a connection carries the
+            // provider's refusal as an error that is not retried; the others
+            // refuse nothing: a teardown throttled by the provider is counted
+            // in `remaining` and queued again, and a failure throws.
+            // 98 since `pm-file-check`, `pm-file-sweep` and `pm-attachment-purge`
+            // (Islestone module A31a). The check carries lost bytes and a missing
+            // store as an error that is not retried; the other two refuse
+            // nothing: an object the store would not delete is counted failed
+            // and kept for the next pass, and a failure throws.
+            // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
+            // results: its one refusal (the admin who asked left or lost the
+            // key) is an error that is not retried, and the run refuses nothing.
+            // 101 since `pm-file-thumbnail` (Islestone module A31b), which says
+            // what became of the image and passes: a file gone or not an image
+            // has no copies to make, one that cannot be read is still
+            // downloaded, and a store that does not answer throws.
+            callSites: 101,
+            carryingASignal: 19,
+            withoutASignal: 82,
         });
     });
 

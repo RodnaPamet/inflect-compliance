@@ -3,10 +3,10 @@
 /**
  * The one place a PM work-item change reaches every view that shows the item
  * (Islestone module A3; Islestone's `work-item-cache.ts`, same licensor: the
- * list, the detail, the timeline (A15), the calendar (A17) and the workload
- * (A21c); the refs read arrives with its area). Every view reads through
- * the same hooks (`useWorkItemList`, the detail's read), which keep their data
- * in the one SWR cache; this module is how a mutation writes into it.
+ * list, the detail, the timeline (A15), the calendar (A17), the workload
+ * (A21c) and a page's chips (A26c)). Every view reads through the same hooks
+ * (`useWorkItemList`, the detail's read), which keep their data in the one SWR
+ * cache; this module is how a mutation, or a change notice (A28b), writes into it.
  *
  *   - `applyRow(row)` puts a row where it belongs in every loaded list: out of
  *     the lists it no longer matches, into the ones it now matches at its
@@ -39,6 +39,8 @@ export interface RegisteredList {
     filters: WorkItemListFilters;
     /** The list route's tenant-relative path (`/pm/work-items`, or an item's `/sub-items`). */
     path: string;
+    /** The loaded pages now, or `undefined` before the first answer. */
+    pages: () => WorkItemPage[] | undefined;
     /** Apply a change to the list's pages without a refetch. */
     update: (fn: (pages: WorkItemPage[]) => WorkItemPage[]) => void;
     /** Refetch the list's loaded pages. */
@@ -82,6 +84,8 @@ export function registerWorkItemTimeline(timeline: RegisteredTimeline): () => vo
 export interface RegisteredCalendar {
     /** The list filters the calendar was read with. */
     filters: WorkItemListFilters;
+    /** The cached read now, or `undefined` before the first answer. */
+    current: () => CalendarResponse | undefined;
     /** Apply a change to the cached calendar; `fn` answers `null` when it cannot place the change. */
     update: (fn: (current: CalendarResponse) => CalendarResponse | null) => void;
     revalidate: () => void;
@@ -116,6 +120,35 @@ function revalidateWorkloads(): void {
     for (const workload of workloads) workload.revalidate();
 }
 
+/**
+ * A mounted refs read (A26c, `useWorkItemRefs`: a page's chips and embeds): a
+ * change of an item it names reads it again, so a chip shows the current key,
+ * title, state and dates.
+ */
+export interface RegisteredRefs {
+    holds: (id: string) => boolean;
+    revalidate: () => void;
+}
+
+const refReads = new Set<RegisteredRefs>();
+
+/** Register a mounted refs read; returns the unregister function. */
+export function registerWorkItemRefs(refs: RegisteredRefs): () => void {
+    refReads.add(refs);
+    return () => {
+        refReads.delete(refs);
+    };
+}
+
+function revalidateRefsOf(id: string): void {
+    for (const refs of refReads) if (refs.holds(id)) refs.revalidate();
+}
+
+/** Every mounted read a change notice may reach (A28b, `live-work-items.ts`); the workload is not one (decision 429). */
+export function liveSurfaces(): { lists: RegisteredList[]; timelines: RegisteredTimeline[]; calendars: RegisteredCalendar[]; refs: RegisteredRefs[] } {
+    return { lists: [...lists], timelines: [...timelines], calendars: [...calendars], refs: [...refReads] };
+}
+
 /** Register a mounted list; returns the unregister function. */
 export function registerWorkItemList(list: RegisteredList): () => void {
     lists.add(list);
@@ -145,15 +178,19 @@ function withoutRow(pages: WorkItemPage[], id: string): { pages: WorkItemPage[];
 /**
  * Place `row` in a list's pages (pure). A row that sorts after everything
  * loaded while more pages exist is left for the next page. A row that came
- * without custom-field values (a read across projects, A5c) keeps the values
- * the list's own row held; a sort the client cannot evaluate (A5b: created,
- * due, priority, key, a field) keeps the row where it was, and the next
- * revalidation settles it.
+ * without custom-field values (a read across projects, A5c) or without its
+ * files' count (a write's answer, A31c) keeps what the list's own row held; a
+ * sort the client cannot evaluate (A5b: created, due, priority, key, a field)
+ * keeps the row where it was, and the next revalidation settles it.
  */
 export function placeRow(pages: WorkItemPage[], filters: WorkItemListFilters, incoming: WorkItemRow, belongs: 'yes' | 'no' | 'unknown' = rowBelongs(filters, incoming)): WorkItemPage[] {
     const { pages: removed, at, previous } = withoutRow(pages, incoming.id);
-    const held = (previous as WorkItemRow | null)?.customFields;
-    const row = !incoming.customFields && held ? { ...incoming, customFields: held } : incoming;
+    const held = previous as WorkItemRow | null;
+    const row = {
+        ...incoming,
+        ...(!incoming.customFields && held?.customFields ? { customFields: held.customFields } : {}),
+        ...(incoming.attachmentCount === undefined && held?.attachmentCount !== undefined ? { attachmentCount: held.attachmentCount } : {}),
+    };
     if (belongs === 'no') return removed;
     if (belongs === 'unknown' || !clientOrdered(filters.order, filters.dir)) {
         if (!at) return removed;
@@ -208,6 +245,7 @@ export function useWorkItemCache(): WorkItemCache {
                 for (const timeline of timelines) timeline.update((current) => placeRowInTimeline(current, row));
                 for (const calendar of calendars) calendar.update((current) => placeRowInCalendar(current, row, rowBelongs(calendar.filters, row)));
                 revalidateWorkloads();
+                revalidateRefsOf(row.id);
                 // Only a detail that is loaded: SWR drops an in-flight fetch's
                 // answer when its key is mutated after the fetch began.
                 const key = apiUrl(workItemDetailPath(row.id));
@@ -219,6 +257,7 @@ export function useWorkItemCache(): WorkItemCache {
                 for (const timeline of timelines) timeline.update((current) => removeRowFromTimeline(current, id));
                 for (const calendar of calendars) calendar.update((current) => removeRowFromCalendar(current, id) ?? current);
                 revalidateWorkloads();
+                revalidateRefsOf(id);
             },
             revalidateLists(match) {
                 for (const list of lists) if (!match || match(list.filters)) list.revalidate();

@@ -1200,6 +1200,21 @@ executorRegistry.register('pm-page-version-compaction', async (payload) => {
     return makeResult('pm-page-version-compaction', startedAt, startMs, r.versions, r.versions, 0, { tenantId, pages: r.pages, versions: r.versions });
 });
 
+// Islestone module A11a: one workspace's search vectors, nightly or as the admin who asked.
+executorRegistry.register('pm-search-index-rebuild', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, force, requestedByUserId } = payload;
+    const { runPmSearchIndexRebuild } = await import('@/lib/modules/pm/jobs');
+    const run = await runPmSearchIndexRebuild({ tenantId, force, requestedByUserId });
+    if (run.outcome === 'refused') {
+        // The admin who asked left or lost the key: nothing ran, and a retry would not change it.
+        return makeResult('pm-search-index-rebuild', startedAt, startMs, 0, 0, 0, { tenantId, status: run.outcome }, { status: 'ERROR', errorMessage: 'search index rebuild: refused', noRetry: true });
+    }
+    const written = run.result.descriptions + run.result.comments;
+    return makeResult('pm-search-index-rebuild', startedAt, startMs, written, written, 0, { tenantId, ...run.result }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
@@ -1228,6 +1243,115 @@ executorRegistry.register('pm-goal-purge', async (payload) => {
     const r = await runPmGoalPurge({ tenantId });
     const purged = r.goals + r.initiatives;
     return makeResult('pm-goal-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+// Islestone module A18a: the modules' jobs that cannot wait for the night, per workspace.
+executorRegistry.register('module-quarter-hour-dispatch', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleQuarterHourDispatch } = await import('./module-quarter-hour-dispatch');
+    const r = await runModuleQuarterHourDispatch();
+    return makeResult('module-quarter-hour-dispatch', startedAt, startMs, r.enqueued + r.failed, r.enqueued, r.failed, {
+        enqueued: r.enqueued,
+        failed: r.failed,
+        workspaces: r.workspaces,
+        truncated: r.truncated,
+    });
+});
+
+// Islestone module A18a: the PM calendar sync's dispatch, one connection's run and one connection's teardown.
+executorRegistry.register('pm-calendar-sync-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCalendarSyncDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarSyncDispatch({ tenantId });
+    return makeResult('pm-calendar-sync-dispatch', startedAt, startMs, r.runs + r.teardowns, r.runs + r.teardowns, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-calendar-sync-connection', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmCalendarSyncConnection } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarSyncConnection({ tenantId, connectionId });
+    // A token the provider refused, or an event it did, is not a pass. Not retried: a refused
+    // token needs the member, and the next quarter of an hour tries a failed event again.
+    const refused = r.outcome === 'revoked' || r.outcome === 'failed';
+    return makeResult(
+        'pm-calendar-sync-connection',
+        startedAt,
+        startMs,
+        r.pushed + r.failures,
+        r.pushed,
+        r.failures,
+        { tenantId, connectionId, status: r.outcome, pushed: r.pushed, failures: r.failures },
+        refused ? { status: 'ERROR', errorMessage: `calendar sync: ${r.outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-calendar-teardown', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmCalendarTeardown } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarTeardown({ tenantId, connectionId });
+    return makeResult('pm-calendar-teardown', startedAt, startMs, r.deleted + r.remaining, r.deleted, r.remaining, { tenantId, connectionId, ...r });
+});
+
+// Islestone module A31a: one uploaded file's check, a workspace's file sweep and its attachment purge.
+executorRegistry.register('pm-file-check', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, uploadId } = payload;
+    const { runPmFileCheck } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileCheck({ tenantId, uploadId }))?.outcome ?? 'CLOSED';
+    // A file refused, quarantined or held is the check working. The bytes lost
+    // is not, nor a deployment with no store; neither is retried here: the
+    // sweep queues a check that may still answer.
+    const failed = outcome === 'LOST' || outcome === 'NO_STORAGE';
+    return makeResult(
+        'pm-file-check',
+        startedAt,
+        startMs,
+        1,
+        failed ? 0 : 1,
+        failed ? 1 : 0,
+        { tenantId, uploadId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `file check: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module A31b: one available image's thumbnail and stripped preview copy.
+executorRegistry.register('pm-file-thumbnail', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, storedFileId } = payload;
+    const { runPmFileThumbnail } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileThumbnail({ tenantId, storedFileId })) ?? 'CLOSED';
+    // An image that cannot be read has no copies and is still downloaded: the
+    // job did its work. A store that does not answer throws, and is retried.
+    return makeResult('pm-file-thumbnail', startedAt, startMs, 1, outcome === 'MADE' ? 1 : 0, 0, { tenantId, storedFileId, status: outcome }, { status: 'PASSED' });
+});
+
+executorRegistry.register('pm-file-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmFileSweep({ tenantId });
+    const done = r.queued + r.expired + r.removed;
+    return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-attachment-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAttachmentPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAttachmentPurge({ tenantId });
+    const purged = r.files + r.heldAttachments + r.removedAttachments;
+    return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {

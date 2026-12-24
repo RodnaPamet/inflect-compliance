@@ -51,6 +51,8 @@ page	admin/modules	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/project-templates	-	REFUSE	REFUSE	REFUSE
@@ -215,6 +217,7 @@ page	pm/roadmap/goals	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives/[initiativeId]	-	REFUSE	REFUSE	REFUSE
+page	pm/search	-	REFUSE	REFUSE	REFUSE
 page	pm/time	-	REFUSE	REFUSE	REFUSE
 page	pm/time/timesheets	-	REFUSE	REFUSE	REFUSE
 page	pm/time/totals	-	REFUSE	REFUSE	REFUSE
@@ -1202,6 +1205,12 @@ api	pm/analytics/waiting	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/[rateId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/workspace	PUT	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connect	POST	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	POST	REFUSE	REFUSE	REFUSE
@@ -1215,6 +1224,11 @@ api	pm/dashboards/[dashboardId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]/widgets	PUT	REFUSE	REFUSE	REFUSE
+api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1272,6 +1286,8 @@ api	pm/pages	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/canvas/export	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/canvas/work-items	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments	POST	REFUSE	REFUSE	REFUSE
@@ -1341,6 +1357,9 @@ api	pm/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
+api	pm/search	GET	REFUSE	REFUSE	REFUSE
+api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
+api	pm/search/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]	GET	REFUSE	REFUSE	REFUSE
@@ -1379,6 +1398,10 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/views	GET	REFUSE	REFUSE	REFUSE
 api	pm/views	POST	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	GET	REFUSE	REFUSE	REFUSE
@@ -1402,10 +1425,13 @@ api	pm/work-items/[workItemId]/ancestry	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/assign	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/attachments	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/comments/[commentId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
@@ -1419,6 +1445,7 @@ api	pm/work-items/[workItemId]/links/[linkId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/milestone	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/pages	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/presence-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	DELETE	REFUSE	REFUSE	REFUSE
@@ -1453,6 +1480,7 @@ api	pm/work-items/by-key/[key]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/deleted	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/refs	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/rows	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/timeline	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
@@ -1863,6 +1891,7 @@ flat	org	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
+flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE

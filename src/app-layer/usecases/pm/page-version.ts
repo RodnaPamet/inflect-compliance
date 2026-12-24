@@ -10,7 +10,9 @@
  *   - `getPageVersionContent` (`pm_pages.view`; `current` is the page's stored
  *     content): the validated document, which names things by id only and is
  *     drawn as a stored page is, and the same content as Markdown for the
- *     compare (decision 350), its references resolved for this reader.
+ *     compare (decision 350), its references resolved for this reader. A
+ *     canvas's is its validated records too (A30b, its decision 395), drawn and
+ *     compared as shapes; an item's shape holds the item's id alone.
  *   - `savePageVersion` and `restorePageVersion` (`pm_pages.edit`, a person's
  *     acts): sent to the collaboration server's private port (decision 361),
  *     which records the version in the store path's own transaction and audits
@@ -29,6 +31,9 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { applyPageChange, CollaborationRefusedError, CollaborationUnavailableError, type PageChange } from '@/lib/pm/collab/internal';
+import { canvasContentRecords } from '@/lib/pm/canvas/restore';
+import type { CanvasRecord } from '@/lib/pm/canvas/schema';
+import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
 import type { PageScope } from '@/lib/pm/pages/types';
@@ -85,9 +90,15 @@ export async function getPageVersionContent(ctx: RequestContext, pageId: string,
                 ? { id: CURRENT_VERSION_ID, number: null, contentJson: (await PageContentRepository.readProjection(db, ctx, page.id))?.contentJson ?? null }
                 : await PageVersionRepository.get(db, ctx, page.id, versionId);
         if (!version) versionNotFound();
-        const content = version.contentJson ? (JSON.parse(version.contentJson) as Record<string, unknown>) : null;
+        const content = storedDocumentOf(page.kind, version.contentJson);
         const doc = (content ?? JSON.parse(EMPTY_PAGE_CONTENT_JSON)) as PageJsonNode;
-        return { id: version.id, number: version.number, content, markdown: pageToMarkdown(doc, await resolvePageReferences(db, ctx, doc), labels) };
+        return {
+            id: version.id,
+            number: version.number,
+            content,
+            markdown: pageToMarkdown(doc, await resolvePageReferences(db, ctx, doc), labels),
+            ...(page.kind === 'CANVAS' ? { canvas: { records: [...(canvasContentRecords(version.contentJson ?? '') ?? new Map<string, CanvasRecord>()).values()] } } : {}),
+        };
     });
 }
 

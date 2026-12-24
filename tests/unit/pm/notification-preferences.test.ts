@@ -49,6 +49,9 @@ describe('the PM notification preferences', () => {
             PM_TIMESHEET_APPROVED: 'OFF',
             PM_TIMESHEET_REMINDER: 'OFF',
             PM_TIME_OFF_CHANGED_BY_OTHER: 'OFF',
+            PM_CALENDAR_CHANGE_NOT_APPLIED: 'OFF',
+            PM_FILE_QUARANTINED: 'OFF',
+            PM_FILE_UNCHECKED: 'OFF',
         });
     });
 
@@ -60,8 +63,8 @@ describe('the PM notification preferences', () => {
     });
 
     it('offer no email for the types the CHECK keeps in the bell alone, and no other', () => {
-        const kept = /"type" <> '([A-Z_]+)' OR "emailDelivery" = 'OFF'/.exec(newestCheck('PmNotificationPreference_in_app_only_types'))![1]!;
-        expect(PREFERENCE_TYPES.filter((t) => emailChoicesFor(t).join() === 'OFF')).toEqual([kept]);
+        const kept = /"type" NOT IN \(([^)]*)\) OR "emailDelivery" = 'OFF'/.exec(newestCheck('PmNotificationPreference_in_app_only_types'))![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+        expect(PREFERENCE_TYPES.filter((t) => emailChoicesFor(t).join() === 'OFF').sort()).toEqual(kept.sort());
         expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, email: 'DAILY' })).toBe('EMAIL_NOT_OFFERED');
         expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: false, email: 'OFF' })).toBeNull();
         expect(resolveDelivery('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, emailDelivery: 'DAILY' }, OPEN)).toMatchObject({ inApp: true, email: 'OFF', emailCap: null });
@@ -118,6 +121,9 @@ describe("a bell's key", () => {
         }
         expect(about('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'))).toEqual({ about: 'ownWeek', id: DAY });
         expect(about('PM_TIME_OFF_CHANGED_BY_OTHER', bellKeys.timeOffChanged('t', 'u', 'set', 'req-1'))).toEqual({ about: 'ownTimeOff', id: 'u' });
+        expect(about('PM_CALENDAR_CHANGE_NOT_APPLIED', bellKeys.calendarChange('t', 'event-1', 'u', DAY))).toEqual({ about: 'ownCalendar', id: 'event-1' });
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeld('t', 'PM_FILE_QUARANTINED', 'item-1', 'file-1', 'u'))).toEqual(item);
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeld('t', 'PM_FILE_UNCHECKED', 'item-1', 'file-1', 'u'))).toEqual(item);
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

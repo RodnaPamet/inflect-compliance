@@ -8,8 +8,8 @@
  * Every provider in the tab attaches to the socket `acquireCollabSocket` hands
  * out, so a tab is one socket however many documents it shows; the server
  * authenticates each document on it apart and holds each to its own rates
- * (decision 438). Today that is a page's editor; presence rooms (A28) and
- * canvases (A29) join it. The socket is counted by its holders: the last
+ * (decision 438): a page's or a canvas's editor and an item's presence room
+ * (A28c, A29). The socket is counted by its holders: the last
  * `release` closes it after a short grace, so moving from one page to the next
  * reuses it (the server's limit of upgrades per address counts sockets).
  */

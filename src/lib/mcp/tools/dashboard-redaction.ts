@@ -369,12 +369,14 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
-    'Dashboard', 'DashboardWidget', 'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender',
-    'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page',
-    'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention', 'WorkItemReviewRound',
+    'Dashboard', 'DashboardWidget', 'TenantCalendarSettings', 'CalendarConnection', 'CalendarSyncedEvent',
+    'StoredFile', 'Attachment', 'FileUpload', 'TenantFileUsage', 'TenantFileSettings', 'StoredFileRemoval',
+    'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail',
+    'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page', 'PageContent',
+    'PageVersion', 'PageWatcher', 'PageItemMention', 'PageSearchVector', 'WorkItemReviewRound',
     'WorkItemReviewStep', 'WorkItemReviewStepList', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
     'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet', 'TenantTimeSettings', 'BillableRate',
-    'Mention', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
+    'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];
