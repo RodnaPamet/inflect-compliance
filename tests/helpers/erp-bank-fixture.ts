@@ -75,8 +75,17 @@ export interface BankBook {
 /** The accounts postings name. */
 export const CODES = { bank: '503', bankUsd: '504', receivable: '411', payable: '401', revenue: '703', vat: '4532', fee: '629', fxGain: '724', fxLoss: '624', transit: '509', capital: '101' } as const;
 
+/** The one customer and one supplier a workspace's bank books share. */
+async function parties(clerk: RequestContext) {
+    const customerId = (await createErpCustomer(clerk, { legalName: 'Buyer OOD', countryCode: 'BG' })).id;
+    await addErpTaxRegistration(clerk, { customerId }, { registrationKind: 'VAT', countryCode: 'BG', registrationNumber: '987654321', validFrom: '2026-01-01' });
+    const supplierId = (await createErpSupplier(clerk, { legalName: 'Seller EOOD', countryCode: 'BG' })).id;
+    await addErpTaxRegistration(clerk, { supplierId }, { registrationKind: 'VAT', countryCode: 'BG', registrationNumber: '123456789', validFrom: '2026-01-01' });
+    return { customerId, supplierId };
+}
+
 /** Sets up T1's book with €1,000.00 opening cash when `opening` is given. */
-export async function bankBook(prisma: PrismaClient, w: LedgerWorld, opts: { opening?: string; code?: string } = {}): Promise<BankBook> {
+export async function bankBook(prisma: PrismaClient, w: LedgerWorld, opts: { opening?: string; code?: string; beside?: { book: BankBook; ibans: readonly [string, string] } } = {}): Promise<BankBook> {
     for (const who of ['owner', 'controller', 'clerk'] as const) await grantRestricted(prisma, w.T1, w.user[who], ['erp.bank_view']);
     await grantRestricted(prisma, w.T2, w.user.owner2, ['erp.bank_view']);
     const clerk = await w.ctxOf(w.T1, 'clerk');
@@ -101,10 +110,7 @@ export async function bankBook(prisma: PrismaClient, w: LedgerWorld, opts: { ope
     await acct(CODES.fxLoss, 'DEBIT');
     await acct(CODES.transit, 'DEBIT');
     await acct(CODES.capital, 'CREDIT');
-    const customerId = (await createErpCustomer(clerk, { legalName: 'Buyer OOD', countryCode: 'BG' })).id;
-    await addErpTaxRegistration(clerk, { customerId }, { registrationKind: 'VAT', countryCode: 'BG', registrationNumber: '987654321', validFrom: '2026-01-01' });
-    const supplierId = (await createErpSupplier(clerk, { legalName: 'Seller EOOD', countryCode: 'BG' })).id;
-    await addErpTaxRegistration(clerk, { supplierId }, { registrationKind: 'VAT', countryCode: 'BG', registrationNumber: '123456789', validFrom: '2026-01-01' });
+    const { customerId, supplierId } = opts.beside?.book ?? await parties(clerk);
     if (opts.opening) {
         const opening = await importErpOpening(clerk, book.id, {
             entryDate: '2026-01-01',
@@ -115,8 +121,9 @@ export async function bankBook(prisma: PrismaClient, w: LedgerWorld, opts: { ope
         });
         await postErpJournal(owner, opening.id, { expectedVersion: opening.version });
     }
-    const main = await createErpBankAccount(clerk, book.id, { label: 'Main account', identifierKind: 'IBAN', identifier: IBAN_MAIN, currency: 'EUR', ledgerAccountCode: CODES.bank });
-    const usd = await createErpBankAccount(clerk, book.id, { label: 'Dollar account', identifierKind: 'IBAN', identifier: IBAN_USD, currency: 'USD', ledgerAccountCode: CODES.bankUsd });
+    const [ibanMain, ibanUsd] = opts.beside?.ibans ?? [IBAN_MAIN, IBAN_USD];
+    const main = await createErpBankAccount(clerk, book.id, { label: 'Main account', identifierKind: 'IBAN', identifier: ibanMain, currency: 'EUR', ledgerAccountCode: CODES.bank });
+    const usd = await createErpBankAccount(clerk, book.id, { label: 'Dollar account', identifierKind: 'IBAN', identifier: ibanUsd, currency: 'USD', ledgerAccountCode: CODES.bankUsd });
     const profile = await createErpBankProfile(clerk, book.id, { label: 'Synthetic bank', mapping: MAPPING });
     return { bookId: book.id, customerId, supplierId, bankAccountId: main.id, usdAccountId: usd.id, profileId: profile.id };
 }

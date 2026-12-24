@@ -1,62 +1,61 @@
 /**
- * What the bank work screens offer is what the bank usecases admit (Inflect
- * Business P20.3): each answer is compared with the gate the act itself asks,
- * over every combination of the keys and every kind of caller, so a page
- * cannot show a button the API refuses.
+ * What the bank screens may offer (`usecases/erp/bank-match-screens.ts`):
+ * the same answer the usecases give, so a page never shows a button the API
+ * would refuse. Bank access is a person's, given one by one, so no built-in
+ * role opens the bank on its own and no key, agent or job is offered an act.
  */
-jest.mock('@/lib/audit', () =>
-    strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), {
-        appendAuditEntry: jest.fn().mockResolvedValue(undefined),
-    }),
-);
-jest.mock('@/lib/server/module-grants.server', () => ({
-    assertTenantHoldsModule: jest.fn().mockResolvedValue(undefined),
-}));
-
-import { makeRequestContext } from '../../helpers/make-context';
-import { strictMock } from '../../helpers/strict-mock';
+import { mayCorrectErpBankTransaction, mayProposeErpBankMatch, mayReadErpBank } from '@/app-layer/usecases/erp/bank-match-screens';
 import type { RequestContext } from '@/app-layer/types';
-import { mayProposeErpBankMatch, mayReadErpBank } from '@/app-layer/usecases/erp/bank-match-screens';
-import { assertErpBank, assertErpBankPerson } from '@/app-layer/usecases/erp/policy';
+import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
+import { makeRequestContext } from '../../helpers/make-context';
 
-const CALLERS: Record<string, Partial<RequestContext>> = {
-    person: {},
-    'API key': { apiKeyId: 'key-1' },
-    agent: { agentId: 'agent-1' },
-    job: { actorType: 'JOB' },
-};
-
-function ctxWith(keys: { view: boolean; manage: boolean; bank: boolean }, caller: Partial<RequestContext>): RequestContext {
-    const base = makeRequestContext('EDITOR', { userId: 'u-1', tenantId: 't-1', ...caller });
+type Held = Partial<PermissionSet['erp_accounting']> & { bank_view?: boolean };
+const permissionsWith = ({ bank_view = false, ...accounting }: Held): PermissionSet => {
+    const p = getPermissionsForRole('READER');
     return {
-        ...base,
-        appPermissions: {
-            ...base.appPermissions,
-            erp: { ...base.appPermissions.erp, bank_view: keys.bank },
-            erp_accounting: {
-                view: keys.view, records_manage: false, accounting_manage: keys.manage, accounting_approve: false, filings_manage: false,
-            },
-        },
-    } as RequestContext;
-}
+        ...p,
+        erp: { ...p.erp, bank_view },
+        erp_accounting: { ...p.erp_accounting, view: false, accounting_manage: false, accounting_approve: false, ...accounting },
+    };
+};
+const ctxWith = (held: Held, rest: Partial<RequestContext> = {}) =>
+    makeRequestContext('EDITOR', { appPermissions: permissionsWith(held), ...rest });
 
-const admitted = (gate: Promise<void>) => gate.then(() => true, () => false);
+const ALL = { view: true, bank_view: true, accounting_manage: true, accounting_approve: true } as const;
 
-const CASES = Object.keys(CALLERS).flatMap((caller) =>
-    [false, true].flatMap((view) => [false, true].flatMap((manage) => [false, true].map((bank) => ({ caller, view, manage, bank })))),
-);
-
-describe('the bank work screens', () => {
-    it.each(CASES)('offer $caller (view $view, manage $manage, bank $bank) what the gates admit', async ({ caller, ...keys }) => {
-        const ctx = ctxWith(keys, CALLERS[caller]);
-        const reads = await admitted(assertErpBank(ctx, 'view'));
-        const proposes = await admitted(assertErpBankPerson(ctx, 'accounting_manage'));
-        expect(mayReadErpBank(ctx)).toBe(reads);
-        expect(mayProposeErpBankMatch(ctx)).toBe(reads && proposes);
+describe('reading the bank', () => {
+    test('needs ERP access and the person\'s own bank access', () => {
+        expect(mayReadErpBank(ctxWith({ view: true, bank_view: true }))).toBe(true);
+        expect(mayReadErpBank(ctxWith({ view: true }))).toBe(false);
+        expect(mayReadErpBank(ctxWith({ bank_view: true }))).toBe(false);
     });
 
-    it('offer proposing to a person who keeps the books and holds bank access, and to nobody else', () => {
-        const offered = CASES.filter(({ caller, ...keys }) => mayProposeErpBankMatch(ctxWith(keys, CALLERS[caller])));
-        expect(offered).toEqual([{ caller: 'person', view: true, manage: true, bank: true }]);
+    test.each(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR'])('%s alone does not open it', (role) => {
+        expect(mayReadErpBank(makeRequestContext(role))).toBe(false);
+    });
+
+    test('a context that carries no permissions reads nothing', () => {
+        expect(mayReadErpBank({ ...ctxWith(ALL), appPermissions: undefined } as unknown as RequestContext)).toBe(false);
+    });
+});
+
+describe('proposing and correcting', () => {
+    test('a bookkeeper proposes, an approver corrects, and each needs bank access', () => {
+        const keeper = ctxWith({ view: true, bank_view: true, accounting_manage: true });
+        const approver = ctxWith({ view: true, bank_view: true, accounting_approve: true });
+        expect([mayProposeErpBankMatch(keeper), mayCorrectErpBankTransaction(keeper)]).toEqual([true, false]);
+        expect([mayProposeErpBankMatch(approver), mayCorrectErpBankTransaction(approver)]).toEqual([false, true]);
+        const noBank = ctxWith({ ...ALL, bank_view: false });
+        expect([mayProposeErpBankMatch(noBank), mayCorrectErpBankTransaction(noBank)]).toEqual([false, false]);
+    });
+
+    test.each<[string, Partial<RequestContext>]>([
+        ['an API key', { apiKeyId: 'key-1' }],
+        ['an agent', { agentId: 'agent-1' }],
+        ['a job', { actorType: 'JOB' }],
+    ])('%s is offered neither, whatever it may read', (_name, over) => {
+        const ctx = ctxWith(ALL, over);
+        expect(mayProposeErpBankMatch(ctx)).toBe(false);
+        expect(mayCorrectErpBankTransaction(ctx)).toBe(false);
     });
 });
