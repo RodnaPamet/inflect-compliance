@@ -44,7 +44,7 @@ export function MandateModal({ bookId, today, onClose, onReread, onDone }: { boo
             onDone={onDone}
         >
             <FormField label={t('erp.benefits.mandates.col.signer')} description={t('erp.benefits.mandates.ask.signerHint')} required>
-                <UserCombobox id="noi-mandate-signer" tenantSlug={tenantSlug} selectedId={signer} onChange={(userId) => setSigner(userId)} required forceDropdown matchTriggerWidth />
+                <UserCombobox id="noi-mandate-signer" tenantSlug={tenantSlug} selectedId={signer} onChange={(userId) => setSigner(userId)} placeholder={t('erp.benefits.choose')} required forceDropdown matchTriggerWidth />
             </FormField>
             <TextField id="noi-mandate-reference" label={t('erp.benefits.mandates.col.evidence')} required value={reference} onChange={setReference} description={t('erp.benefits.mandates.ask.referenceHint')} maxLength={200} />
             <EvidenceField id="noi-mandate-sha256" label={t('erp.benefits.mandates.ask.scan')} hint={t('erp.benefits.mandates.ask.scanHint')} required value={sha256} onChange={setSha256} />

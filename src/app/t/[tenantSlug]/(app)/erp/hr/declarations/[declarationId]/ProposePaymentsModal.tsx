@@ -58,7 +58,7 @@ export function ProposePaymentsModal({
             {error && !listed && <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>}
             {payees?.length === 0 && (
                 <InlineNotice variant="warning" id="erp-propose-payments-no-payee">
-                    {t('erp.declarations.payments.propose.payeeMissing')}{' '}
+                    {t('erp.declarations.payments.propose.taxPayeeMissing')}{' '}
                     <Link className="underline" href={tenantHref(`/erp/payments/payees?book=${view.bookId}`)}>
                         {t('erp.declarations.payments.propose.seePayees')}
                     </Link>

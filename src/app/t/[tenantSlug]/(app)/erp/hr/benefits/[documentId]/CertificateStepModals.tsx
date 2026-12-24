@@ -53,8 +53,8 @@ export function ApproveCertificateModal({ certificate: c, ...dialog }: StepProps
                 return send(benefitPath.certificateStep(c.id, 'approve'), { expectedVersion, contentHash: c.contentHash, acceptedWarnings: c.warnings });
             }}
         >
-            <InlineNotice variant="info" id="benefit-approve-unread">
-                {t(c.can.readContent ? 'erp.benefits.approve.readFirst' : 'erp.benefits.approve.unread')}
+            <InlineNotice variant="info" id="benefit-approve-check">
+                {t(c.can.readContent ? 'erp.benefits.approve.readFirst' : 'erp.benefits.approve.notSigner')}
             </InlineNotice>
             {c.warnings.map((w) => (
                 <Acknowledge

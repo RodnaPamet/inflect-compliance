@@ -68,7 +68,7 @@ export function OverviewPanel({ d, today, monthHref }: { d: DeclarationDetail; t
                 </InlineNotice>
             )}
             {warnings.length > 0 && d.status !== 'DISCARDED' && (
-                <InlineNotice variant="warning" id="erp-declaration-warnings" title={t('erp.declarations.warningsTitle')}>
+                <InlineNotice variant="warning" id="erp-declaration-warnings" title={t(d.status === 'APPROVED' ? 'erp.declarations.warningsNoted' : 'erp.declarations.warningsTitle')}>
                     <FindingList groups={warnings} d={d} onSaved={() => setSaved(true)} />
                 </InlineNotice>
             )}

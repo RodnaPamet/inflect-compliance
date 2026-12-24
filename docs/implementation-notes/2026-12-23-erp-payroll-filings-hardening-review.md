@@ -74,6 +74,11 @@ Found while the screens were joined: a certificate missing only facts that are
 stated while preparing it could not be prepared, and a file whose only
 warnings were duplicates could not be acknowledged. Both work.
 
+Found while every screen was opened in a browser: a certificate НОИ had already
+given a number still read as late, a filing only prepared here read as handed
+off, and four texts said the wrong thing (declaration 6 named the wrong portal
+path, an approver was told the certificate had not loaded). All are corrected.
+
 Known limits:
 
 - The total of a payment batch, and the salary figure of the cash forecast,

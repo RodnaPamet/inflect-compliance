@@ -81,8 +81,8 @@ export const ATTEMPT_STATUS_VARIANT: Readonly<Record<AttemptStatus, StatusBadgeV
 const SOON_DAYS = 3;
 
 /** Late, close, or in time; nothing once there is nothing left to file. */
-export function deadlineOf(row: Pick<BenefitDocumentRow, 'state' | 'overdue' | 'fileBy'>, today: string): DeadlineState | null {
-    if (row.state === 'ACCEPTED' || row.state === 'CLOSED' || row.state === 'ON_HOLD') return null;
+export function deadlineOf(row: Pick<BenefitDocumentRow, 'state' | 'received' | 'overdue' | 'fileBy'>, today: string): DeadlineState | null {
+    if (row.received || row.state === 'ACCEPTED' || row.state === 'CLOSED' || row.state === 'ON_HOLD') return null;
     if (row.overdue) return 'LATE';
     const left = (Date.parse(`${row.fileBy}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
     return left <= SOON_DAYS ? 'DUE_SOON' : 'ON_TIME';

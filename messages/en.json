@@ -30749,6 +30749,7 @@
         "blockersAsk": "Somebody who prepares payroll has to mend it and prepare the month again.",
         "mended": "Saved. Discard this declaration and prepare the month again to use it.",
         "warningsTitle": "Look at this before you approve",
+        "warningsNoted": "Noted when it was prepared",
         "nothingLeavesTitle": "Nothing is sent to the NRA from here",
         "nothingLeaves": "The control sheet shows what to file. It is not the NRA’s own file format.",
         "sourceRun": "Pay run {no}",
@@ -30779,7 +30780,10 @@
           "putAside": "This declaration was put aside and is not filed.",
           "offTitle": "Handing filings off is switched off",
           "off": "File at the NRA portal in the usual way for now. The handing off and the numbers cannot be recorded here yet.",
-          "how": "Forms 1 and 6 are filed together by a person at the NRA portal. The number and the answer are then recorded here.",
+          "how": {
+            "CONTRIBUTIONS": "Forms 1 and 6 are filed together by a person at the NRA portal. The number and the answer are then recorded here.",
+            "TAX": "Form 6 is filed by a person at the NRA portal. The number and the answer are then recorded here."
+          },
           "noneDesc": "Choose who files and who follows the answer.",
           "form": {
             "NAP_D1": "Form 1",
@@ -30895,7 +30899,7 @@
             "submit": "Propose payment",
             "payeeMissing": "Choose a payee for every amount.",
             "twinMissing": "Say for each one that it is a different payment.",
-            "payeeMissing": "This book has no tax authority among its payees.",
+            "taxPayeeMissing": "This book has no tax authority among its payees.",
             "seePayees": "Open the payees",
             "payee": "{liability}, {amount}: payee",
             "twins": "These look like the same payment. Tick each one that is a different payment.",
@@ -37690,7 +37694,7 @@
             "KEY_FIELD_CHANGED": "Something changed that NSSI does not let you correct. The old certificate is deleted first, then a new one is filed.",
             "CONTENT_CHANGED": "The records changed after NSSI accepted the certificate.",
             "CHANGE_RETURNED": "NSSI returned the correction or the deletion. Prepare it again.",
-            "NOT_ANSWERED": "The last certificate has no answer from NSSI yet.",
+            "NOT_ANSWERED": "The last certificate has to be filed and answered by NSSI first.",
             "NOTHING_CHANGED": "NSSI accepted the certificate and nothing changed since.",
             "NEVER_FILED": "The document is withdrawn and NSSI never got a certificate for it.",
             "ON_HOLD": "The document is on hold for an appeal."
@@ -37817,7 +37821,7 @@
           "somebodyElse": "Somebody else must approve what you prepared or sent.",
           "waits": "It waits for somebody who approves employment records.",
           "readFirst": "Check the document above and accept each warning.",
-          "unread": "The certificate is not read yet. Try again in a moment.",
+          "notSigner": "Check the document on this page against the paper and accept each warning. Only the signer named by the mandate opens the certificate itself.",
           "accept": "I checked it: {warning}"
         },
         "discard": {

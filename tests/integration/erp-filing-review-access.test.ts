@@ -174,9 +174,10 @@ describe('the workspace gains and loses ERP', () => {
             expect((await bill('SUSPENDED', 40)).outcome).toBe('APPLIED');
             const got = await sweep(boss);
             expect(Object.entries(got).filter(([n, a]) => !n.startsWith('GET') && a !== '403 MODULE_READ_ONLY')).toEqual([]);
-            // Reading an attempt's papers takes the key of whoever may file, and a workspace that may not write has none.
+            // Choosing who files, and reading an attempt's papers, take the key of whoever may file, and a workspace that may not write has none.
             const refused = Object.entries(got).filter(([n, a]) => n.startsWith('GET') && a !== '200' && !(n in FILES)).map(([n, a]) => `${n}: ${a}`);
             expect(refused).toEqual([
+                'GET declarations/choices: 403',
                 'GET filing-attempts/[attemptId]/protocols/[protocolId]: 403 ERP_HR_PAYROLL_PREPARE_REQUIRED',
                 'GET filing-attempts/[attemptId]/protocols/[protocolId] (НОИ): 403 ERP_HR_MANAGE_REQUIRED',
                 'GET benefits/certificates/[certificateId]/attempts: 403',

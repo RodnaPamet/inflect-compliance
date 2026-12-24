@@ -142,14 +142,21 @@ describe('a document in the list', () => {
         expect(rowOf(stored(), new Date('2026-08-11T12:00:00.000Z')).overdue).toBe(true);
     });
 
+    it('waits for an answer only once the filing has left, and is not late once it has a number', () => {
+        const filed = (attemptStatus: string) => rowOf(stored({ certificates: [certificate({ attempts: [{ attemptStatus }] })] }), new Date('2026-08-11T12:00:00.000Z'));
+        expect(filed('READY')).toMatchObject({ state: 'TO_FILE', received: false, overdue: true });
+        expect(filed('UNKNOWN')).toMatchObject({ state: 'AWAITING_ANSWER', received: false, overdue: true });
+        expect(filed('RECEIVED')).toMatchObject({ state: 'AWAITING_ANSWER', received: true, overdue: false });
+    });
+
     it('is due again on the day the refusal set', () => {
-        const returned = certificate({ certificateResult: 'RETURNED', refileDueDay: day('2026-08-20'), attempts: [{ id: 'a' }] });
+        const returned = certificate({ certificateResult: 'RETURNED', refileDueDay: day('2026-08-20'), attempts: [{ attemptStatus: 'REJECTED' }] });
         expect(rowOf(stored({ certificates: [returned] }))).toMatchObject({ state: 'RETURNED', dueOn: '2026-08-20' });
     });
 
     it('awaits an answer only once its certificate was filed', () => {
         expect(rowOf(stored({ certificates: [certificate()] })).state).toBe('TO_FILE');
-        expect(rowOf(stored({ certificates: [certificate({ attempts: [{ id: 'a' }] })] })).state).toBe('AWAITING_ANSWER');
+        expect(rowOf(stored({ certificates: [certificate({ attempts: [{ attemptStatus: 'UNKNOWN' }] })] })).state).toBe('AWAITING_ANSWER');
     });
 
     it('asks for no service after an accident at work', () => {

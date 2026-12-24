@@ -13,7 +13,7 @@ export function certificateSummary(over: Partial<CertificateSummary> = {}): Cert
 export function documentRow(over: Partial<BenefitDocumentRow> = {}): BenefitDocumentRow {
     return {
         id: 'd-1', bookId: 'b-1', person: PERSON, documentKind: 'SICK_NOTE', documentStatus: 'RECORDED', presentedOn: '2026-07-20', dueOn: '2026-08-10', fileBy: '2026-08-10',
-        state: 'TO_PREPARE', overdue: false, needsAbsence: false, needsService: false, certificate: null, version: 3, ...over,
+        state: 'TO_PREPARE', received: false, overdue: false, needsAbsence: false, needsService: false, certificate: null, version: 3, ...over,
     } as BenefitDocumentRow;
 }
 

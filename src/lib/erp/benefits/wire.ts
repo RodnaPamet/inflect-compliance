@@ -28,6 +28,8 @@ export interface BenefitDocumentRow {
     readonly dueOn: string;
     readonly fileBy: string;
     readonly state: DocumentState;
+    /** НОИ has given the filing a number and has not answered yet. */
+    readonly received: boolean;
     /** Past its due day with something still to file. */
     readonly overdue: boolean;
     /** A sick note no approved absence is linked to. */

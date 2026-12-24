@@ -35,12 +35,14 @@ describe('the next step of a document', () => {
 });
 
 describe('the deadline of a document', () => {
-    const at = (over = {}) => deadlineOf({ state: 'TO_PREPARE', overdue: false, fileBy: '2026-08-10', ...over }, '2026-08-01');
+    const at = (over = {}) => deadlineOf({ state: 'TO_PREPARE', received: false, overdue: false, fileBy: '2026-08-10', ...over }, '2026-08-01');
     it('is late, close or in time only while something is still to file', () => {
         expect(at()).toBe('ON_TIME');
         expect(at({ fileBy: '2026-08-02' })).toBe('DUE_SOON');
         expect(at({ overdue: true })).toBe('LATE');
         expect(at({ overdue: true, state: 'ACCEPTED' })).toBeNull();
+        expect(at({ state: 'AWAITING_ANSWER', received: true })).toBeNull();
+        expect(at({ state: 'AWAITING_ANSWER', overdue: true })).toBe('LATE');
     });
 });
 

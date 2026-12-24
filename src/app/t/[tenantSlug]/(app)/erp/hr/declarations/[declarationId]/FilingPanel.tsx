@@ -40,7 +40,7 @@ export function FilingPanel({ d, onChanged }: { d: DeclarationDetail; onChanged:
                     {t('erp.declarations.filing.off')}
                 </InlineNotice>
             )}
-            <p className="text-sm text-content-muted">{t('erp.declarations.filing.how')}</p>
+            <p className="text-sm text-content-muted">{t(`erp.declarations.filing.how.${d.declarationKind}`)}</p>
             {done && (
                 <InlineNotice variant="success" id="erp-declaration-filing-done" onDismiss={() => setDone(null)}>
                     {done}

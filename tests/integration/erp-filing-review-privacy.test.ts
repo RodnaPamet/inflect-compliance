@@ -111,7 +111,8 @@ const rowsOf = async (tenantId: string) => Object.fromEntries(await Promise.all(
     t, (await prisma.$queryRawUnsafe<Array<{ row: string }>>(`SELECT to_jsonb(x)::text AS row FROM "${t}" x WHERE "tenantId" = $1 ORDER BY "id"`, tenantId)).map((r) => r.row),
 ] as const)));
 /** Without who did it: people's display names are the Platform's, erased and re-keyed by its own jobs. */
-const stable = (text: string) => text.replace(/"(\w*ByName|signerName|preparedBy|submittedBy|decidedBy|openedBy|closedBy|recordedBy|statedBy)":(null|"[^"]*")/g, '"$1":-');
+const stable = (text: string) => text.replace(/"(\w*ByName|signerName|preparedBy|submittedBy|decidedBy|openedBy|closedBy|recordedBy|statedBy|ownerName)":(null|"[^"]*")/g, '"$1":-')
+    .replace(/"owners":\[[^\]]*\]/g, '"owners":-');
 /** Every read of the filings, by somebody holding every key. */
 async function readAll({ w, boss }: Opened): Promise<string> {
     const out: string[] = [];
