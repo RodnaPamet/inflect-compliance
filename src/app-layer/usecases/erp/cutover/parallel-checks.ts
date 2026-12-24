@@ -202,10 +202,9 @@ export function parallelSideDigest(kind: ParallelCheckKind, side: ParallelErpSid
 
 // ─── Recording ────────────────────────────────────────────────────────────
 
-const FORMER_REFUSAL: Record<FormerRefusal, { reason: string; sentence: string }> = {
+const FORMER_REFUSAL: Record<Exclude<FormerRefusal, 'NOT_NONE'>, { reason: string; sentence: string }> = {
     NONE: { reason: 'ERP_PARALLEL_NO_FORMER_FIGURES', sentence: 'Give the former system\'s figures. Without them nothing is compared.' },
     ALL_ZERO: { reason: 'ERP_PARALLEL_NO_FORMER_FIGURES', sentence: 'Every figure of the former system is zero, so nothing is compared.' },
-    NOT_NONE: { reason: 'ERP_PARALLEL_NOT_NONE', sentence: 'Only sales or purchases can be stated as none, and then every figure is zero.' },
     LINE_MISSING: { reason: 'ERP_PARALLEL_LINE_MISSING', sentence: 'State every line of this check, a zero too.' },
     LINE_UNKNOWN: { reason: 'ERP_PARALLEL_LINE_UNKNOWN', sentence: 'One of these lines is not part of this check.' },
     LINE_TWICE: { reason: 'ERP_PARALLEL_LINE_TWICE', sentence: 'A line is stated once.' },
@@ -246,6 +245,7 @@ export async function recordErpParallelCheck(ctx: RequestContext, runId: string,
     }
     const former = readFormerSide(kind, input.former, input.statedNone === true);
     if ('refused' in former) {
+        if (former.refused === 'NOT_NONE') throw badRequest('Only sales or purchases can be stated as none, and then every figure is zero.', { reason: 'ERP_PARALLEL_NOT_NONE' });
         const { reason, sentence } = FORMER_REFUSAL[former.refused];
         throw badRequest(sentence, { reason, ...(former.lineCodes ? { lineCodes: former.lineCodes.slice(0, 50) } : {}) });
     }
