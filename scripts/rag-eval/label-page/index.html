@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Answer labelling</title>
+<meta name="claude:search" content="A labelling tool for assistant answers. It shows a question, one passage of a policy and one statement, and asks three yes or no questions about them. Every answer is saved as it is given, with progress, a rubric to accept first and a second round for checking agreement. Also called an annotation or evaluation labelling page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#23201d);--ink:light-dark(#16130f,#f3efe9);--soft:light-dark(#5d564e,#b3aaa0);--line:light-dark(#cbc5bc,#453f39);--accent:light-dark(#b8311a,#f0745a);--onaccent:light-dark(#fff,#1b0f0b);--mark:light-dark(#16130f,#f3efe9);--onmark:light-dark(#fff,#16130f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+header,main{max-width:1180px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding-block:18px 10px}
+h1{font-size:24px;line-height:1.1;margin:0;font-weight:700}
+h2{font-size:15px;margin:0 0 6px;font-weight:700}
+p{margin:0 0 10px}
+button{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.go{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:700}
+#bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:6px}
+#bar i{display:block;height:100%;width:0;background:var(--accent)}
+#state{color:var(--soft);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;margin-bottom:14px}
+#note{border:1px solid var(--accent);background:var(--panel);padding:12px 14px;border-radius:6px;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px}
+#card{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+#query{grid-column:1/-1;font-size:24px;line-height:1.25;font-weight:700;margin:0;overflow-wrap:anywhere}
+#passage{white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch}
+#doc{color:var(--soft);font-size:14px;margin-bottom:8px}
+#statement{font-size:19px;line-height:1.4;font-weight:500;overflow-wrap:anywhere;margin:0}
+.side{display:grid;gap:14px}
+.ask{border-top:1px solid var(--line);padding-block:14px}
+.ask:first-child{border-top:0;padding-top:0}
+.ask:last-child{padding-bottom:0}
+.ask b{display:block;font-weight:700}
+.ask small{display:block;color:var(--soft);font-size:14px;line-height:1.45;margin-top:2px}
+.opts{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-top:10px}
+.opts button{padding-inline:6px}
+.opts button[aria-pressed=true]{background:var(--mark);border-color:var(--mark);color:var(--onmark);font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-block:14px 6px}
+nav div{display:flex;gap:10px}
+#keys{color:var(--soft);font-size:14px;margin-block:0 40px}
+#rules{max-width:820px;margin-bottom:40px}
+#rules h2{font-size:18px;margin-top:22px}
+#rules h2:first-child{margin-top:0}
+#rules dl{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:4px 10px;margin:0 0 8px}
+#rules dt{font-weight:700}#rules dd{margin:0}
+#rules .eg{color:var(--soft)}
+#rules ul{padding-left:1.2em;margin:0 0 16px}
+[hidden]{display:none!important}
+@media(max-width:760px){#card{grid-template-columns:minmax(0,1fr)}#query{font-size:20px}#keys{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Answer labelling</h1>
+  <div><button id="showrules" hidden>Rules</button></div>
+</header>
+<main>
+  <div id="note" role="status" hidden></div>
+  <section id="rules" class="panel" hidden></section>
+  <section id="work" hidden>
+    <div id="bar"><i></i></div>
+    <div id="state"><span id="done"></span><span id="saved" role="status"></span></div>
+    <div id="card">
+      <p id="query"></p>
+      <div class="panel"><h2>Passage</h2><div id="doc"></div><div id="passage"></div></div>
+      <div class="side">
+        <div class="panel"><h2>Statement</h2><p id="statement"></p></div>
+        <div class="panel" id="asks"></div>
+      </div>
+    </div>
+    <nav><div><button id="back">Back</button><button id="next" class="go">Next</button></div><button id="jump">First one without an answer</button></nav>
+    <p id="keys">Keys: Y, N or U answers the next open question. Enter goes on, Backspace goes back.</p>
+  </section>
+  <p id="wait">Loading the questions and your saved answers…</p>
+</main>
+<script>
+{
+const $=(id)=>document.getElementById(id);
+const OPTS=[['yes','Yes'],['no','No'],['unsure',"Can't tell"]];
+const DAY=86400000;
+const local=(d)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const daysSince=(day)=>Math.round((Date.parse(local(new Date())+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/DAY);
+let data=null,db=null,at=0,round=1,accepted=null,ready=false,browsing=false;
+const saved=new Map(),draft=new Map(),writing=new Map(),failed=new Set();
+
+const note=(text)=>{$('note').textContent=text;$('note').hidden=!text};
+const idOf=(t,r=round)=>t.id+'-r'+r;
+const complete=(l)=>!!l&&data.rubric.questions.every((q)=>l[q.key]);
+const list=()=>round===1?data.triples:data.triples.filter((t)=>t.overlap).slice().sort((a,b)=>a.id<b.id?-1:1);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+// Markdown marks off, structure kept: the passage is read as text, never as markup.
+const readable=(s)=>s.replace(/^#{1,6}\s+/gm,'').replace(/\*\*|__/g,'').replace(/^(\s*)[-*]\s+/gm,'$1•  ');
+
+function drawRules(){
+  const r=data.rubric,box=$('rules');box.textContent='';
+  box.append(el('h2','What this is'),el('p','You read a question somebody asked the assistant, one passage it found in the policies, and one statement from the answer it gave. You answer three questions about them. Your answers teach a small model to judge the same way, and they test it.'));
+  box.append(el('p','The examples below use this question and passage.'));
+  const eg=el('p',undefined,'eg');eg.append(el('strong',r.example.question),document.createElement('br'),r.example.passage);box.append(eg);
+  for(const q of r.questions){
+    box.append(el('h2',q.ask));
+    const dl=el('dl');dl.append(el('dt','Yes'),el('dd',q.yes),el('dt','No'),el('dd',q.no));box.append(dl);
+    const ul=el('ul',undefined,'eg');for(const x of q.examples)ul.append(el('li',x.text+' '+(x.answer==='yes'?'Yes.':'No.')));box.append(ul);
+  }
+  box.append(el('h2','Also'));const ul=el('ul');for(const n of r.notes)ul.append(el('li',n));box.append(ul);
+  const go=el('button',accepted?'Back to labelling':'I accept these rules, start','go');go.id='accept';
+  go.disabled=!db||!ready;
+  go.onclick=async()=>{
+    if(!accepted){
+      go.disabled=true;
+      const doc={version:r.version,triplesHash:data.triplesHash,acceptedOn:local(new Date())};
+      try{await db.doc('acceptance/rubric').set(doc);accepted=doc;note('')}catch(e){go.disabled=false;note('That was not saved ('+(e&&e.code||'no answer')+'). Try again.');return}
+    }
+    open('work');
+  };
+  box.append(go);
+}
+function open(which){
+  $('rules').hidden=which!=='rules';$('work').hidden=which!=='work';$('showrules').hidden=which!=='work';$('wait').hidden=true;
+  if(which==='rules')drawRules();else{pickRound();draw()}
+  scrollTo(0,0);
+}
+const firstOpen=()=>list().findIndex((t)=>!complete(saved.get(idOf(t))));
+function pickRound(){
+  round=1;
+  if(firstOpen()===-1&&data.triples.filter((t)=>t.overlap).every((t)=>daysSince(saved.get(idOf(t,1)).labelledOn)>=data.secondRoundDays))round=2;
+  at=Math.max(0,firstOpen());browsing=false;
+}
+function draw(){
+  const L=list(),t=L[at],done=L.filter((x)=>complete(saved.get(idOf(x)))).length;
+  $('title').textContent=round===1?'Answer labelling':'Second round';
+  $('bar').firstElementChild.style.width=100*done/L.length+'%';
+  $('done').textContent=done===L.length?finished(L.length):(at+1)+' of '+L.length+' · '+done+' answered';
+  $('query').textContent=t.query;$('doc').textContent=t.title;$('passage').textContent=readable(t.passage);$('statement').textContent=t.answer;
+  drawAsks();
+}
+function finished(n){
+  if(round===2)return 'Both rounds are finished. Thank you.';
+  const last=data.triples.filter((t)=>t.overlap).map((t)=>saved.get(idOf(t,1)).labelledOn).sort().pop();
+  const opens=new Date(Date.parse(last+'T12:00:00')+data.secondRoundDays*DAY);
+  return 'All '+n+' answered. '+data.triples.filter((t)=>t.overlap).length+' of them come back on '+opens.toLocaleDateString('en-GB',{day:'numeric',month:'long'})+' for a second reading.';
+}
+const current=()=>{const t=list()[at];return draft.get(idOf(t))||saved.get(idOf(t))||{}};
+function drawAsks(){
+  const box=$('asks'),l=current();
+  if(!box.firstChild)for(const q of data.rubric.questions){
+    const d=el('div',undefined,'ask');d.append(el('b',q.ask),el('small','Yes: '+q.yes),el('small','No: '+q.no));
+    const o=el('div',undefined,'opts');o.setAttribute('role','group');o.setAttribute('aria-label',q.ask);
+    for(const [v,label] of OPTS){const b=el('button',label);b.id=q.key+'-'+v;b.onclick=()=>answer(q.key,v);o.append(b)}
+    d.append(o);box.append(d);
+  }
+  for(const q of data.rubric.questions)for(const [v] of OPTS)$(q.key+'-'+v).setAttribute('aria-pressed',String(l[q.key]===v));
+  $('back').disabled=at===0;
+  $('next').disabled=!complete(l)||at===list().length-1;
+  $('jump').hidden=firstOpen()===-1||firstOpen()===at;
+  $('saved').textContent=failed.size?'Not saved yet, trying again':writing.size?'Saving…':complete(saved.get(idOf(list()[at])))?'Saved':'';
+}
+function answer(key,v){
+  const t=list()[at],id=idOf(t),l={...current(),[key]:v};
+  if(current()[key]===v)return;
+  draft.set(id,l);drawAsks();
+  if(complete(l))save(id,{tripleId:t.id,round,labelledOn:local(new Date()),...Object.fromEntries(data.rubric.questions.map((q)=>[q.key,l[q.key]]))});
+}
+// One write at a time for one answer; the newest value wins, and a failed one is tried again.
+async function save(id,doc){
+  if(writing.has(id)){writing.set(id,doc);return}
+  writing.set(id,doc);
+  for(let tries=0;;){
+    const now=writing.get(id);
+    try{
+      await db.doc('labels/'+id).set(now);
+      saved.set(id,now);failed.delete(id);
+      if(writing.get(id)===now){writing.delete(id);draft.delete(id);break}
+    }catch(e){
+      failed.add(id);
+      if(++tries===5||['quota_exceeded','revoked','not_granted','invalid_argument'].includes(e&&e.code)){writing.delete(id);note('An answer could not be saved ('+(e&&e.code||'no answer')+'). Your earlier answers are safe. Reload the page and answer it again.');break}
+      drawAsks();await new Promise((r)=>setTimeout(r,800*2**tries));
+    }
+  }
+  const L=list(),done=L.filter((x)=>complete(saved.get(idOf(x)))).length;
+  $('bar').firstElementChild.style.width=100*done/L.length+'%';
+  $('done').textContent=done===L.length?finished(L.length):(at+1)+' of '+L.length+' · '+done+' answered';
+  drawAsks();
+}
+const go=(n)=>{if(n<0||n>=list().length)return;at=n;draw();if(innerWidth<=760)scrollTo(0,0)};
+$('back').onclick=()=>go(at-1);
+$('next').onclick=()=>go(at+1);
+$('jump').onclick=()=>go(firstOpen());
+$('showrules').onclick=()=>open('rules');
+addEventListener('keydown',(e)=>{
+  if($('work').hidden||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const v={y:'yes',n:'no',u:'unsure'}[e.key.toLowerCase()];
+  if(v){const q=data.rubric.questions.find((x)=>!current()[x.key]);if(q)answer(q.key,v);e.preventDefault()}
+  else if(e.key==='Enter'){
+    // On a button, Enter is that button's own key, unless it is an answer already given.
+    const b=document.activeElement;
+    if(b&&b.tagName==='BUTTON'&&b.getAttribute('aria-pressed')!=='true')return;
+    e.preventDefault();if(!$('next').disabled)go(at+1);
+  }
+  else if(e.key==='Backspace'){go(at-1);e.preventDefault()}
+});
+(async()=>{
+  try{
+    const r=await fetch('triples.json');if(!r.ok)throw new Error(String(r.status));
+    data=await r.json();
+  }catch{$('wait').hidden=true;note('The questions did not load. Reload the page.');return}
+  open('rules');
+  const slow=setTimeout(()=>note('Your saved answers have not loaded yet. Labelling starts once they do.'),10000);
+  db=window.claude&&await window.claude.use('db');
+  if(!db){clearTimeout(slow);note('Answers cannot be saved in this view. Open the page on claude.ai, signed in as its owner.');return}
+  // Read once, whole and confirmed: a copy from an earlier visit could offer an answered one again.
+  const whole=(ref)=>new Promise((ok,no)=>{const stop=ref.onSnapshot((s)=>{if(!s.metadata.fromCache){ok(s);setTimeout(()=>stop(),0)}},no)});
+  try{
+    const [a,l]=await Promise.all([whole(db.doc('acceptance/rubric')),whole(db.collection('labels'))]);
+    if(a.exists&&a.data().version===data.rubric.version&&a.data().triplesHash===data.triplesHash)accepted=a.data();
+    for(const d of l.docs)saved.set(d.id,d.data());
+  }catch(e){clearTimeout(slow);note('Your saved answers could not be read ('+(e&&e.code||'no answer')+'). Reload the page.');return}
+  clearTimeout(slow);note('');ready=true;
+  open(accepted?'work':'rules');
+})();
+}
+</script>
+</body>
+</html>
