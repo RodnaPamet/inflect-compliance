@@ -1,0 +1,99 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's capacity and time off (Islestone; module map, A21;
+//  Islestone's sub-phase 3.5a, same licensor; its ADR 0013 and owner decisions
+//  282 to 303), in the `pm` schema.
+//
+//  A workspace's default hours a week, each member's hours a week from a
+//  Monday until their next row, and each member's time off, one row per date.
+//  A person's rows go with their membership (both keys cascade): planning data
+//  about somebody who has left serves no reader.
+//
+//  What Prisma cannot declare (the CHECKs on minutes, the Monday and the
+//  ciphertext shape of the type, the team link clearing only its own column,
+//  row-level security with the module-visibility policy, the grants) lives in
+//  migration `20270107100000_pm_workload`.
+// ─────────────────────────────────────────────────────────────────
+
+/// A workspace's default capacity (A21a); no row is 40 hours a week.
+model TenantWorkloadSettings {
+  tenantId             String   @id
+  /// Minutes a week of a member with no row of their own in force: 0 to 6,000 (CHECK).
+  defaultWeeklyMinutes Int      @default(2400)
+  /// Optimistic concurrency (`If-Match`).
+  version              Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// A member's capacity from a Monday until their next row (decision 284). Past
+/// rows are kept as history.
+model MemberCapacity {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// FK `(tenantId, userId)` → `TenantMembership`, ON DELETE CASCADE.
+  userId          String
+  /// A Monday (CHECK), date-only.
+  effectiveFrom   DateTime @db.Date
+  /// 0 to 6,000 (CHECK). 0 is a member who works no hours here.
+  weeklyMinutes   Int
+  /// The team whose working calendar the person counts on (decision 285); NULL
+  /// the workspace's. `ON DELETE SET NULL ("calendarTeamId")` in SQL.
+  calendarTeamId  String?
+  /// Who set it: an actor stamp, no FK.
+  createdByUserId String
+  /// Optimistic concurrency for a change of the same Monday (`If-Match`).
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member       TenantMembership @relation("PmMemberCapacityMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+  calendarTeam Team?            @relation(fields: [calendarTeamId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+
+  /// A person's rows by date: the one in force for a week, and the history.
+  @@unique([tenantId, userId, effectiveFrom])
+  @@unique([id, tenantId])
+  /// The team link.
+  @@index([tenantId, calendarTeamId])
+  @@schema("pm")
+}
+
+/// One person's time off on one date (decision 286): hours, or the whole day,
+/// with a type held apart (decisions 287 and 303).
+model TimeOff {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// FK `(tenantId, userId)` → `TenantMembership`, ON DELETE CASCADE.
+  userId          String
+  /// Date-only.
+  day             DateTime @db.Date
+  /// NULL: the whole day, whatever the day's share of the week is. Otherwise 1
+  /// to 1,439 minutes (CHECK).
+  minutes         Int?
+  /// VACATION, SICK or OTHER. "Sick" is health data, so it is ENCRYPTED
+  /// (manifest), padded to one length first so no ciphertext tells one from
+  /// another, and CHECKed to a ciphertext's shape. Read only for the person and
+  /// for `pm_workload.manage`; never audited, logged, indexed or notified. Not
+  /// named `type`: a manifest name encrypts by field name, and `type` is a
+  /// lookup column of many other models.
+  offType         String
+  /// Who recorded it, and who last changed it: actor stamps, no FK.
+  createdByUserId String
+  updatedByUserId String
+  /// Optimistic concurrency for a date's change.
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member TenantMembership @relation("PmTimeOffMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  /// One row per person and date; serves every read (a window of dates for the people in scope).
+  @@unique([tenantId, userId, day])
+  @@unique([id, tenantId])
+  @@schema("pm")
+}

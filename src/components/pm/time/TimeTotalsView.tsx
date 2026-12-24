@@ -7,8 +7,8 @@
  * by project, person, item or week, with a project, a person and billable or
  * not to narrow it. Money only where the server sends it (`viewer.rates`): an
  * amount column, and the time with no rate beside it; nothing here asks a role
- * or a key. "Export" (A20d) downloads the entries behind the same filter as
- * CSV; past the most entries a file holds it says so instead.
+ * or a key. "Export" (A20d, A20g) downloads the entries behind the same filter
+ * as CSV or an Excel workbook; past the most entries a file holds it says so instead.
  */
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -24,6 +24,7 @@ import { FormField } from '@/components/ui/form-field';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { createColumns } from '@/components/ui/table';
 import { ToggleGroup } from '@/components/ui/toggle-group';
+import { TIME_EXPORT_FORMATS } from '@/lib/pm/time/export';
 import { formatMinorAmount } from '@/lib/pm/time/money';
 import type { TimeAffordances } from '@/lib/pm/time/timesheets';
 import { TIME_TOTALS_GROUPS, TIME_TOTALS_LIMITS, type TimeTotalsFilter, type TimeTotalsGroup, type TimeTotalsGroupBy, type TimeTotalsSubject } from '@/lib/pm/time/totals';
@@ -136,9 +137,13 @@ export function TimeTotalsView({
                 back,
                 actions:
                     exportable && !tooLarge ? (
-                        <a href={apiUrl(TIMESHEET_PATHS.export(filter))} download className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="pm-time-totals-export">
-                            {t('export')}
-                        </a>
+                        <div className="flex items-center gap-tight" role="group" aria-label={t('export')}>
+                            {TIME_EXPORT_FORMATS.map((format) => (
+                                <a key={format} href={apiUrl(TIMESHEET_PATHS.export(filter, format))} download className={buttonVariants({ variant: 'secondary', size: 'sm' })} id={`pm-time-totals-export-${format}`}>
+                                    {t(`exportAs.${format}`)}
+                                </a>
+                            ))}
+                        </div>
                     ) : undefined,
             }}
             kpis={

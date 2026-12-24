@@ -349,10 +349,12 @@
       "pmProject": "Project",
       "pmMilestones": "Milestones",
       "pmPages": "Pages",
+      "pmPage": "Page",
       "pmForms": "Forms",
       "aiFeatures": "AI features",
       "pmInbox": "Inbox",
       "pmTime": "My time",
+      "pmAnalytics": "Analytics",
       "pmRoadmap": "Roadmap",
       "pmGoals": "Goals",
       "pmInitiatives": "Initiatives"
@@ -21273,6 +21275,9 @@
       "PM_WORK_ITEM_REVIEW_RETURNED": "Work item returned",
       "PM_WORK_ITEM_REVIEW_COMPLETED": "Review completed",
       "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
+      "PM_PAGE_MENTIONED": "You were mentioned on a page",
+      "PM_PAGE_COMMENTED": "New comment on a page",
+      "PM_PAGE_COMMENT_REPLIED": "New comment on a page",
       "PM_INTAKE_REQUEST_RECEIVED": "New intake request",
       "PM_INTAKE_REQUEST_WOKEN": "Snoozed request is back",
       "PM_TIMESHEET_SUBMITTED": "Timesheet submitted",
@@ -21280,6 +21285,10 @@
       "PM_TIMESHEET_REOPENED": "Timesheet reopened",
       "PM_TIMESHEET_APPROVED": "Timesheet approved",
       "PM_TIMESHEET_REMINDER": "Timesheet to submit",
+      "PM_TIME_OFF_SET_MANY": "Time off changed for you",
+      "PM_TIME_OFF_SET": "Time off changed for you",
+      "PM_TIME_OFF_REMOVED_MANY": "Time off changed for you",
+      "PM_TIME_OFF_REMOVED": "Time off changed for you",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22182,6 +22191,12 @@
       "SAVED_VIEW_UPDATED": "View changed",
       "SAVED_VIEW_DELETED": "View deleted",
       "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
+      "DASHBOARD_CREATED": "Dashboard saved",
+      "DASHBOARD_UPDATED": "Dashboard changed",
+      "DASHBOARD_WIDGETS_SET": "Dashboard's widgets changed",
+      "DASHBOARD_DELETED": "Dashboard deleted",
+      "DASHBOARD_MODERATED": "Shared dashboard removed by an admin",
+      "DASHBOARDS_DELETED_ON_MEMBER_REMOVAL": "Personal dashboards deleted on member removal",
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
@@ -22198,6 +22213,11 @@
       "TIME_ENTRY_DELETED": "Time entry deleted",
       "BILLABLE_RATE_SET": "Billable rate set",
       "BILLABLE_RATE_REMOVED": "Billable rate removed",
+      "WORKLOAD_SETTINGS_SET": "Default capacity changed",
+      "MEMBER_CAPACITY_SET": "Member's capacity set",
+      "MEMBER_CAPACITY_REMOVED": "Member's capacity change removed",
+      "TIME_OFF_SET": "Time off recorded",
+      "TIME_OFF_REMOVED": "Time off removed",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -22263,7 +22283,20 @@
       "PAGE_MOVED": "Page moved",
       "PAGE_DELETED": "Page deleted",
       "PAGE_RESTORED": "Page restored",
+      "PAGE_MENTIONED": "People mentioned on a page",
+      "PAGE_MENTIONS_REMOVED": "Mentions removed from a page",
+      "PAGE_EXPORTED": "Page exported",
+      "PAGE_VERSION_SAVED": "Page version saved",
+      "PAGE_VERSION_RESTORED": "Page version restored",
+      "PAGE_WATCHER_ADDED": "Page watcher added",
+      "PAGE_WATCHER_REMOVED": "Page watcher removed",
+      "PAGE_COMMENT_ADDED": "Comment added to a page",
+      "PAGE_COMMENT_EDITED": "Page comment edited",
+      "PAGE_COMMENT_DELETED": "Page comment deleted",
+      "PAGE_COMMENT_RESOLVED": "Page comment resolved",
+      "PAGE_COMMENT_REOPENED": "Page comment reopened",
       "NOTIFICATIONS_PURGED": "PM notifications past retention purged",
+      "PAGE_VERSIONS_COMPACTED": "Automatic page versions thinned",
       "PAGES_PURGED": "Deleted pages purged",
       "GOAL_CREATED": "Goal created",
       "GOAL_UPDATED": "Goal changed",
@@ -22758,6 +22791,8 @@
       "custom_field_option": "Field option",
       "custom_field_value": "Field value",
       "saved_view": "View",
+      "dashboard": "Dashboard",
+      "dashboard_widget": "Dashboard widget",
       "cycle": "Cycle",
       "cycle_schedule": "Cycle schedule",
       "work_item_transition": "Work item transition",
@@ -22767,10 +22802,14 @@
       "project_template": "Project template",
       "work_item_review_round": "Work item review round",
       "work_item_review_step": "Work item review step",
+      "work_item_review_step_list": "Recipient list of a review step",
       "work_item_reviewer": "Work item reviewer",
       "work_item_recurrence": "Repeat",
       "page": "Page",
       "page_content": "Page content",
+      "page_version": "Page version",
+      "page_watcher": "Page watcher",
+      "page_item_mention": "Work item named on a page",
       "goal": "Goal",
       "initiative": "Initiative",
       "project_intake": "Project intake",
@@ -22790,6 +22829,9 @@
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",
       "tenant_time_settings": "Time tracking settings",
+      "tenant_workload_settings": "Workload settings",
+      "member_capacity": "Member's capacity",
+      "time_off": "Time off",
       "mention": "Mention"
     }
   },
@@ -23591,6 +23633,9 @@
       "PM_WORK_ITEM_REVIEW_RETURNED": "{who} returned {label} at the review step \"{step}\".",
       "PM_WORK_ITEM_REVIEW_COMPLETED": "Round {round} of the review of {label} is complete.",
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
+      "PM_PAGE_MENTIONED": "{who} mentioned you on \"{page}\".",
+      "PM_PAGE_COMMENTED": "{who} commented on \"{page}\".",
+      "PM_PAGE_COMMENT_REPLIED": "{who} replied to a comment on \"{page}\".",
       "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" arrived in intake.",
       "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" is back in intake.",
       "PM_TIMESHEET_SUBMITTED": "{who} submitted their timesheet for the week of {week}.",
@@ -23598,6 +23643,10 @@
       "PM_TIMESHEET_REOPENED": "{who} reopened your approved timesheet for the week of {week}. Open it to see why.",
       "PM_TIMESHEET_APPROVED": "{who} approved your timesheet for the week of {week}.",
       "PM_TIMESHEET_REMINDER": "You recorded time in the week of {week}. Submit your timesheet for it.",
+      "PM_TIME_OFF_SET_MANY": "{who} recorded time off for you on {count} dates from {from} to {to}.",
+      "PM_TIME_OFF_SET": "{who} recorded time off for you on {days}.",
+      "PM_TIME_OFF_REMOVED_MANY": "{who} removed your time off on {count} dates from {from} to {to}.",
+      "PM_TIME_OFF_REMOVED": "{who} removed your time off on {days}.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -28939,7 +28988,9 @@
         "forms": "Forms",
         "intake": "Intake",
         "inbox": "Inbox",
-        "roadmap": "Roadmap"
+        "roadmap": "Roadmap",
+        "analytics": "Analytics",
+        "workload": "Workload"
       },
       "home": {
         "title": "Islestone",
@@ -29064,7 +29115,10 @@
           "waitingOnNobody": "Nobody",
           "waitingOnClosed": "A closed item waits on nobody.",
           "addRecipientList": "Add a recipient list",
-          "searchRecipientLists": "Search recipient lists…"
+          "searchRecipientLists": "Search recipient lists…",
+          "linkPage": "Link a page",
+          "noAccessPage": "No access to this page",
+          "mentionedInPages": "Mentioned in pages"
         },
         "filters": {
           "category": "Category",
@@ -29858,6 +29912,12 @@
           "pending": "Pending",
           "notAskedYet": "Asked when the step opens",
           "nobodyYet": "Nobody is named yet",
+          "listsNamed": "Recipient lists: {lists}",
+          "archivedList": "{name} (archived)",
+          "otherList": "{name} (another project's)",
+          "workspaceList": "{name} (workspace)",
+          "via": "via {list}",
+          "aList": "a recipient list",
           "changedSinceSignedOff": "Changed since signed off",
           "youResponded": "You responded: {outcome}. You can change it while the step is open.",
           "signOff": "Sign off",
@@ -29888,7 +29948,7 @@
           "editor": {
             "addTitle": "New review step",
             "editTitle": "Edit review step",
-            "description": "Name the people to ask, and whether all of them or any one must sign off. They are asked when the step opens.",
+            "description": "Name the people to ask, members or recipient lists, and whether all of them or any one must sign off. They are asked when the step opens.",
             "name": "Name",
             "mode": "Who must sign off",
             "days": "Due in working days",
@@ -29896,10 +29956,15 @@
             "members": "Reviewers",
             "nobodyNamed": "No member named",
             "searchMembers": "Search members…",
+            "lists": "Recipient lists",
+            "listsHint": "The workspace's lists and this project's. Their people are asked when the step opens.",
+            "workspaceListsHint": "The workspace's lists only: a type's default steps apply in every project. Their people are asked when a step opens.",
+            "noLists": "No recipient list",
+            "searchLists": "Search recipient lists…",
             "save": "Save step",
             "nameRequired": "Give the review step a name.",
             "daysInvalid": "Due in working days is a whole number from 1 to {max}.",
-            "nobody": "Name at least one reviewer."
+            "nobody": "Name at least one reviewer or recipient list."
           },
           "respond": {
             "signOffTitle": "Sign off {step}",
@@ -29977,6 +30042,11 @@
             "title": "Time tracking",
             "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
             "open": "Manage time tracking"
+          },
+          "workload": {
+            "title": "Workload",
+            "body": "The default hours a week, each member's capacity from a date, and anyone's time off.",
+            "open": "Manage workload"
           }
         },
         "common": {
@@ -30115,7 +30185,8 @@
           "intake": "Intake",
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
-          "timeTracking": "Time tracking"
+          "timeTracking": "Time tracking",
+          "workload": "Workload"
         },
         "projects": {
           "title": "Projects",
@@ -30436,9 +30507,69 @@
           "notYet": "Not yet in force",
           "pickMember": "Choose a member"
         },
+        "workload": {
+          "title": "Workload",
+          "description": "The hours a week members can work, their changes, and anyone's time off.",
+          "readOnly": "Only whoever manages workload changes capacity and other members' time off.",
+          "default": {
+            "heading": "Default capacity",
+            "body": "The hours a week of a member with no capacity of their own, shared over the working days of the workspace calendar.",
+            "label": "Hours a week",
+            "hint": "For example 40h or 37h 30m; at most 100h.",
+            "save": "Save default",
+            "saved": "Default capacity saved",
+            "value": "{hours} a week",
+            "invalid": "Enter 0h to 100h.",
+            "loadFailed": "The default capacity could not be loaded."
+          },
+          "members": {
+            "heading": "Members' capacity",
+            "body": "Each change applies from a Monday; earlier weeks keep theirs.",
+            "name": "Member",
+            "capacity": "Capacity this week",
+            "calendar": "Working calendar",
+            "next": "Next change",
+            "actions": "Actions",
+            "usesDefault": "Default ({hours})",
+            "workspaceCalendar": "Workspace calendar",
+            "teamGone": "A removed team",
+            "nextValue": "{hours} from {date}",
+            "none": "None",
+            "removeNext": "Remove",
+            "removeNextNamed": "Remove the next capacity change of {name}",
+            "change": "Change capacity",
+            "changeNamed": "Change the capacity of {name}",
+            "unnamed": "Unnamed member",
+            "empty": "No members",
+            "resource": "member",
+            "resourcePlural": "members",
+            "loadFailed": "Members' capacity could not be loaded."
+          },
+          "capacity": {
+            "title": "Change capacity: {name}",
+            "description": "From a Monday until the next change.",
+            "unnamed": "Unnamed member",
+            "from": "From",
+            "fromHint": "A Monday.",
+            "hours": "Hours a week",
+            "hoursHint": "For example 24h; 0h for no hours.",
+            "calendar": "Working calendar",
+            "calendarHint": "The calendar whose working days and holidays the hours are shared over.",
+            "workspaceCalendar": "Workspace calendar",
+            "notMonday": "Choose a Monday.",
+            "invalid": "Enter 0h to 100h.",
+            "save": "Save"
+          },
+          "timeOff": {
+            "heading": "Time off",
+            "body": "Record or change a member's time off. They are told when someone else does.",
+            "member": "Member",
+            "unnamed": "Unnamed member"
+          }
+        },
         "typeReviewSteps": {
           "title": "{type} review steps",
-          "description": "The review steps every new work item of this type starts with: its first round, planned and not yet sent. A change applies to items made afterwards, never to existing ones, and an item's assignee is never asked to review it.",
+          "description": "The review steps every new work item of this type starts with: its first round, planned and not yet sent. They name members and the workspace's recipient lists. A change applies to items made afterwards, never to existing ones, and an item's assignee is never asked to review it.",
           "add": "Review step",
           "required": "Review must finish before Done",
           "requiredFor": "Review must finish before an item of the type {type} moves to Done",
@@ -30454,6 +30585,8 @@
             "reviewers": "Reviewers"
           },
           "formerMember": "Former member",
+          "list": "{name} (list)",
+          "archivedList": "{name} (archived list, not copied)",
           "nobody": "Nobody named: a new item gets this step without reviewers.",
           "edit": "Edit",
           "editNamed": "Edit the review step {name}",
@@ -30805,9 +30938,14 @@
           "noRateTotal": "{time} billable with no rate",
           "noCurrency": "No currency is set, so there are no amounts",
           "export": "Export",
+          "exportAs": {
+            "csv": "Export CSV",
+            "xlsx": "Export Excel"
+          },
           "exportTooLarge": "An export holds at most {max, number} entries. Choose a shorter range to export it."
         },
         "export": {
+          "sheet": "Time entries",
           "yes": "Yes",
           "no": "No",
           "col": {
@@ -31026,8 +31164,141 @@
             "table": "Table",
             "toggle": "Toggle",
             "callout": "Callout",
-            "tableOfContents": "Table of contents"
+            "tableOfContents": "Table of contents",
+            "workItem": "Work item",
+            "mentionWorkItem": "Mention work item",
+            "linkPage": "Link to page",
+            "mentionPerson": "Mention person"
+          },
+          "refs": {
+            "loading": "Loading…",
+            "noAccess": "No access",
+            "noAccessItem": "No access to this work item",
+            "assignedTo": "Assigned to {name}",
+            "somebody": "someone",
+            "unassigned": "Unassigned",
+            "due": "Due {date}",
+            "title": {
+              "embed": "Embed a work item",
+              "mention": "Mention a work item",
+              "page": "Link to a page"
+            },
+            "insert": "Insert",
+            "item": "Work item",
+            "page": "Page"
           }
+        },
+        "watch": {
+          "start": "Watch",
+          "stop": "Stop watching",
+          "started": "You are watching this page.",
+          "stopped": "You no longer watch this page.",
+          "failed": "Watching could not be changed. Try again."
+        },
+        "picker": {
+          "placeholder": "Choose a page",
+          "search": "Search pages by title",
+          "type": "Type at least 2 characters of a title",
+          "none": "No page found"
+        },
+        "comments": {
+          "heading": "Comments",
+          "none": "No comments yet",
+          "loadFailed": "The comments could not be loaded",
+          "failed": "The comment could not be saved. Try again.",
+          "onSelection": "Comment on selection",
+          "onWholePage": "Comment on the whole page",
+          "selectFirst": "Select some text in the page first.",
+          "editorNotReady": "The page is still loading, or cannot be reached. Try again in a moment.",
+          "commentingOn": "Commenting on the selected text",
+          "wholePage": "On the whole page",
+          "onText": "On text in the page",
+          "anchorRemoved": "The text this comment was on was removed.",
+          "showInPage": "Show in page",
+          "newLabel": "New comment",
+          "placeholder": "Write a comment. Type @ to mention someone.",
+          "comment": "Comment",
+          "cancel": "Cancel",
+          "aMember": "A former member",
+          "edited": "edited",
+          "edit": "Edit",
+          "editBy": "Edit the comment by {name}",
+          "editLabel": "Edit comment",
+          "save": "Save",
+          "delete": "Delete",
+          "deleteBy": "Delete the comment by {name}",
+          "deleted": "Comment deleted",
+          "replyDeleted": "Reply deleted",
+          "undo": "Undo",
+          "reply": "Reply",
+          "replyTo": "Reply to the comment by {name}",
+          "replyLabel": "Your reply",
+          "resolve": "Resolve",
+          "resolveBy": "Resolve the conversation started by {name}",
+          "resolved": "Conversation resolved",
+          "reopen": "Reopen",
+          "reopenBy": "Reopen the conversation started by {name}",
+          "reopened": "Conversation reopened",
+          "showResolved": "Show resolved ({count})",
+          "hideResolved": "Hide resolved ({count})",
+          "conversationBy": "Conversation started by {name}",
+          "truncated": "This page has more comments than are shown here."
+        },
+        "versions": {
+          "heading": "Versions",
+          "title": "Versions of {title}",
+          "loadingAria": "Loading the page's versions",
+          "current": "Current",
+          "storedAt": "Last saved {when}",
+          "label": "Version {number}",
+          "namedLabel": "Version {number}: {name}",
+          "origin": {
+            "automatic": "Automatic",
+            "saved": "Saved",
+            "beforeRestore": "Before a restore"
+          },
+          "by": "by {name}",
+          "contributors": "Edited by {names}",
+          "contributorCount": "{count, plural, one {# person edited} other {# people edited}}",
+          "none": "No versions yet",
+          "noneHint": "One is made when an editing session goes quiet, every hour while it goes on, and when someone saves one.",
+          "truncated": "Only the newest versions are listed.",
+          "empty": "This version is empty",
+          "loadFailed": "The version could not be loaded.",
+          "save": "Save version",
+          "saveForm": {
+            "title": "Save a version",
+            "description": "Records the page as it is now. Saved versions are kept for the life of the page.",
+            "name": "Name",
+            "nameHint": "Optional, at most 120 characters.",
+            "submit": "Save version",
+            "failed": "The version could not be saved."
+          },
+          "saved": "Saved as version {number}.",
+          "restore": "Restore this version",
+          "restoringToast": "Restoring version {number}",
+          "undo": "Undo",
+          "restored": "Restored version {number}.",
+          "restoredWithBefore": "Restored version {number}. What the page held before is version {before}.",
+          "restoreFailed": "The version could not be restored.",
+          "compareAction": "Compare",
+          "compareHeading": "Compare versions",
+          "closeCompare": "Close comparison",
+          "compare": {
+            "from": "From",
+            "to": "To",
+            "pickTwo": "Pick two different versions to see what changed.",
+            "noChanges": "No changes between {from} and {to}",
+            "bodyLabel": "Changes from {from} to {to}",
+            "failed": "The versions could not be compared."
+          }
+        },
+        "exportMarkdown": "Download Markdown",
+        "print": {
+          "print": "Print",
+          "opensInNewTab": "(opens in a new tab)",
+          "storedAt": "Last saved {when}",
+          "empty": "This page is empty"
         }
       },
       "intake": {
@@ -31305,6 +31576,11 @@
             "description": "{who} mentioned you in the description of a work item:",
             "somebody": "Someone"
           },
+          "pageMentioned": {
+            "subject": "Mentioned on the page {label}",
+            "line": "{who} mentioned you on a page:",
+            "open": "Open the page"
+          },
           "timesheet": {
             "week": "Week of {date}",
             "open": "Open your week",
@@ -31361,12 +31637,15 @@
           "PM_WORK_ITEM_REVIEW_DUE": "Reviews due",
           "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
+          "PM_PAGE_MENTIONED": "Mentioned you on a page",
+          "PM_PAGE_COMMENTED": "Comments on pages you watch",
           "PM_INTAKE_REQUEST_RECEIVED": "New intake requests",
           "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back",
           "PM_TIMESHEET_SUBMITTED": "Timesheets to approve",
           "PM_TIMESHEET_RETURNED": "Your timesheet returned",
           "PM_TIMESHEET_APPROVED": "Your timesheet approved",
-          "PM_TIMESHEET_REMINDER": "Your timesheet to submit"
+          "PM_TIMESHEET_REMINDER": "Your timesheet to submit",
+          "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else"
         },
         "preferences": {
           "title": "Notification preferences",
@@ -31775,6 +32054,514 @@
           "roadmap": "Roadmap"
         },
         "emptyNone": "No initiatives yet"
+      },
+      "analytics": {
+        "title": "Analytics",
+        "loadingAria": "Loading analytics",
+        "window": {
+          "label": "Window",
+          "weeks": "{weeks} weeks"
+        },
+        "counts": {
+          "label": "Counts",
+          "open": "Open now",
+          "started": "Started now",
+          "done": "Done in the window",
+          "created": "Created in the window"
+        },
+        "chart": {
+          "showTable": "Show as table",
+          "showChart": "Show as chart",
+          "loading": "Loading the figures…",
+          "failed": "This chart could not be loaded.",
+          "empty": "Nothing to show for these filters and this window",
+          "tooLarge": {
+            "completions": "More than {limit, number} items were done in this window ({count, number}). Narrow the filters or the window.",
+            "items": "These filters and this window follow more than {limit, number} items ({count, number}). Narrow the filters or the window.",
+            "filter": "The filters select more than {limit, number} items ({count, number}). Narrow them.",
+            "reviews": "More than {limit, number} reviewers were asked in this window ({count, number}). Narrow the filters or the window."
+          }
+        },
+        "throughput": {
+          "title": "Throughput",
+          "legend": {
+            "week": "Done per week",
+            "day": "Done per day"
+          },
+          "summary": {
+            "week": "{total, plural, one {# item} other {# items}} done; a median of {median, number} in a whole week.",
+            "day": "{total, plural, one {# item} other {# items}} done; a median of {median, number} a day."
+          },
+          "summaryNoMedian": "{total, plural, one {# item} other {# items}} done; no whole week in the window yet.",
+          "tooltip": "{count, plural, one {# item} other {# items}} done",
+          "caption": "Items done per period",
+          "from": "From",
+          "to": "To",
+          "done": "Done"
+        },
+        "flow": {
+          "title": "Cumulative flow",
+          "band": {
+            "backlog": "Backlog",
+            "unstarted": "Unstarted",
+            "started": "Started",
+            "done": "Done in the window"
+          },
+          "summary": "{items, plural, one {# item} other {# items}} followed. On the last day: {backlog, number} in backlog, {unstarted, number} unstarted, {started, number} started, {done, number} done in the window.",
+          "tooltip": "{backlog, number} backlog, {unstarted, number} unstarted, {started, number} started, {done, number} done",
+          "caption": "Items in each state category at the end of each day",
+          "date": "Day"
+        },
+        "burnUp": {
+          "title": "Burn-up"
+        },
+        "durations": {
+          "cycleTitle": "Cycle time",
+          "cycleAbout": "From an item's first start to the day it was done, in working days.",
+          "leadTitle": "Lead time",
+          "leadAbout": "From an item's creation to the day it was done, in working days.",
+          "legend": {
+            "done": "Done",
+            "age": "Age of open, started items",
+            "percentiles": "50th, 85th and 95th percentiles",
+            "items": "Items"
+          },
+          "percentiles": "{count, plural, one {# item} other {# items}} done: half within {p50, number} working days, 85% within {p85, number}, 95% within {p95, number}.",
+          "noneDone": "Nothing measured in this window.",
+          "doneWithoutStarting": "{count, plural, one {# item was done without a recorded start and has} other {# items were done without a recorded start and have}} no cycle time.",
+          "ageSummary": "{count, plural, one {# open item has} other {# open items have}} started, marked at today.",
+          "ageShown": "The oldest {shown, number} are drawn.",
+          "newestOnly": "The newest {count, number} are drawn; the percentiles are over all of them.",
+          "newestOnlyDistribution": "The bars show the newest {count, number}; the percentiles are over all of them.",
+          "cycleCaption": "Cycle time of the newest items done",
+          "ageCaption": "Age of open, started items, the oldest first",
+          "leadCaption": "Items by lead time in whole working days",
+          "item": "Item",
+          "title": "Title",
+          "completedOn": "Done on",
+          "cycleTime": "Cycle time",
+          "notStarted": "No recorded start",
+          "days": "{days, plural, one {# day} other {# days}}",
+          "startedOn": "Started on",
+          "age": "Age",
+          "leadDays": "Lead time",
+          "items": "Items",
+          "daysRange": "{from, number} to {to, number} days"
+        },
+        "waiting": {
+          "title": "Time waiting",
+          "about": "How long open work waited on a person, named in Waiting on or asked for a review, in working days.",
+          "legend": {
+            "waitingOn": "Waiting on",
+            "review": "As a reviewer"
+          },
+          "summary": {
+            "share": "Unstarted and started items spent {share, number}% of their time waiting on someone ({waiting, number} of {open, number} working days).",
+            "shareNone": "No item was unstarted or started in this window.",
+            "ended": "{count, plural, one {# wait ended} other {# waits ended}}: a median of {p50, number} working days, 85% within {p85, number}.",
+            "now": "{count, plural, one {# item waits} other {# items wait}} on someone now.",
+            "nowNone": "Nothing waits on anyone now.",
+            "ownRow": "You see your own row. Other people's figures and the totals are shown to the module's owners and admins."
+          },
+          "aria": "Work waited on {name} for {days, number} working days, {review, number} of them as a reviewer.",
+          "caption": "Time waited on each person in the window, in working days",
+          "nowCaption": "What waits now, the oldest first",
+          "nowCut": "Only the oldest waits are listed.",
+          "person": "Waited on",
+          "waited": "Waited",
+          "asReviewer": "As a reviewer",
+          "items": "Items",
+          "ended": "Waits ended",
+          "noneEnded": "None ended",
+          "endedFigures": "{count, number}: median {p50, number} days, 85% within {p85, number}",
+          "waitingNow": "Waiting now",
+          "item": "Item",
+          "itemTitle": "Title",
+          "age": "Waiting for",
+          "kind": {
+            "label": "Waiting as",
+            "waitingOn": "Waiting on",
+            "review": "Reviewer"
+          },
+          "days": "{days, plural, one {# day} other {# days}}",
+          "former": "Former members",
+          "unnamed": "A member with no name",
+          "deactivated": "{name} (deactivated)"
+        },
+        "forecast": {
+          "title": "Forecast",
+          "open": "Forecast",
+          "details": "Details",
+          "loading": "Working out the forecast…",
+          "failed": "The forecast could not be loaded.",
+          "tooLarge": "This forecast's history holds more than {limit, number} completed items. Base it on fewer projects or a shorter window.",
+          "noneRemaining": "No open items.",
+          "remaining": "{count, plural, one {# open item} other {# open items}}.",
+          "basedOn": {
+            "projects": "Based on {names}: {completions, plural, one {# item} other {# items}} finished in the last {weeks} weeks.",
+            "team": "Based on the {team} team: {completions, plural, one {# item} other {# items}} finished in the last {weeks} weeks.",
+            "workspace": "Based on the workspace: {completions, plural, one {# item} other {# items}} finished in the last {weeks} weeks."
+          },
+          "assumesAll": "Assumes these items get all of that throughput and no new items are added.",
+          "assumes": "Assumes these items get {share}% of that throughput and no new items are added.",
+          "caution": "Based on few items; the range is wide.",
+          "due": "{percent}% chance of finishing by the due date, {date}.",
+          "duePassed": "The due date, {date}, is today or has passed.",
+          "setAside": "Set aside (a forecast counts open items whatever their status): {filters}.",
+          "setAsideNames": {
+            "stateId": "State",
+            "stateCategory": "Category",
+            "due": "Due"
+          },
+          "likely": {
+            "label": "Likely dates",
+            "p50": "50% likely",
+            "p85": "85% likely",
+            "p95": "95% likely",
+            "later": "Later than {date}"
+          },
+          "refused": {
+            "NOTHING_REMAINING": "Nothing left to forecast: no open items.",
+            "NO_SHARE": "Nothing to forecast with no share of the throughput.",
+            "TOO_FEW_COMPLETIONS": "Not enough history to forecast: {completions, plural, one {# item} other {# items}} finished in the last {weeks} weeks; a forecast needs at least {needed}.",
+            "TOO_FEW_WORKING_DAYS": "Not enough history to forecast: this scope has {workingDays, plural, one {# working day} other {# working days}} of history; a forecast needs at least {needed}.",
+            "BEYOND_TWO_YEARS": "No forecast within two years at the recent pace: {completions, plural, one {# item} other {# items}} finished in the last {weeks} weeks."
+          },
+          "controls": {
+            "window": "History",
+            "weeks": "{weeks} weeks",
+            "share": "Share of throughput",
+            "sharePercent": "{share}%",
+            "basedOn": "Based on",
+            "projects": "Projects",
+            "team": "{team} (team)",
+            "workspace": "Workspace",
+            "chooseProjects": "Projects in the history"
+          },
+          "histogram": {
+            "title": "Distribution",
+            "summary": {
+              "day": "Trials finishing on each working day.",
+              "week": "Trials finishing in each week."
+            },
+            "beyond": "{count, plural, one {# trial} other {# trials}} not done within two years are not drawn.",
+            "caption": {
+              "day": "Trials finishing per working day",
+              "week": "Trials finishing per week"
+            },
+            "from": "From",
+            "to": "To",
+            "trials": "Trials",
+            "range": "{from} to {to}",
+            "bucket": "{when}: {trials, plural, one {# trial} other {# trials}} ({share, number}%)",
+            "buckets": "Finishing days",
+            "due": "Due {date}",
+            "aria": "Distribution of {trials, number} trials over {buckets, plural, one {# period} other {# periods}}."
+          },
+          "curve": {
+            "title": "Chance finished by",
+            "caption": "The chance of every open item being done by each working day",
+            "date": "By",
+            "chance": "Chance",
+            "percent": "{value}%",
+            "due": "Due {date}",
+            "aria": "The chance of finishing rises to 50% by {p50} and 85% by {p85}."
+          },
+          "how": {
+            "title": "How this was computed",
+            "method": "Each of the trials draws, for every working day ahead, the completions of a random working day of the history, until the open items are done. The dates are the days by which half, 85% and 95% of the trials were done.",
+            "window": "History: {from} to {to}, {workingDays, plural, one {# working day} other {# working days}} ({zone}), {completions, plural, one {# item} other {# items}} finished.",
+            "windowEmpty": "No history recorded before today.",
+            "trials": "{trials, number} trials; seed {seed}.",
+            "record": {
+              "SHOWN": "Of {scorable} earlier forecasts here, the 85% date held {held} times (50%: {p50Held} of {p50}; 95%: {p95Held} of {p95}). Each was a forecast of the next {size} completions from the start of a week in the last year, with the history as it stood then.",
+              "NOT_ENOUGH": "Not enough history to show how forecasts held here.",
+              "TOO_LARGE": "Too much history to show how forecasts held here (more than {limit, number} completed items).",
+              "NONE": "How forecasts held here is shown beside a forecast that gives dates."
+            }
+          }
+        },
+        "dashboards": {
+          "defaultName": "Default dashboard",
+          "describedDefault": "The default dashboard: the work you can see over the last twelve weeks. Customise it to keep your own copy.",
+          "describedPersonal": "Your personal dashboard. Each widget shows only the work you can see.",
+          "describedShared": "A shared dashboard. Each widget shows only the work you can see, so others may see different figures.",
+          "describedSharedMine": "A dashboard you share. Each widget shows each viewer only the work they can see.",
+          "describedSharedFormer": "A shared dashboard created by a former member. Each widget shows only the work you can see.",
+          "daysCut": "Days are cut in {timeZone}; a widget over one team uses that team's own calendar. Filters on state and due date are not offered, because an item's state is part of what is measured.",
+          "menu": {
+            "label": "Dashboard",
+            "shared": "{name} (shared)",
+            "sharedMine": "{name} (shared by you)",
+            "sharedFormer": "{name} (shared, created by a former member)"
+          },
+          "customise": "Customise",
+          "customisedName": "My dashboard",
+          "duplicate": "Duplicate",
+          "copyName": "{name} (copy)",
+          "new": "New dashboard",
+          "edit": "Edit",
+          "addWidget": "Add widget",
+          "rename": "Rename and share",
+          "delete": "Delete dashboard",
+          "done": "Done",
+          "dragHint": "Drag to move",
+          "widgetSettings": "Settings",
+          "widgetSettingsAria": "Settings of {name}",
+          "removeWidget": "Remove",
+          "removeWidgetAria": "Remove {name}",
+          "renameTitle": "Rename and share the dashboard",
+          "newTitle": "New dashboard",
+          "name": "Name",
+          "visibility": "Who sees it",
+          "personal": "Only me",
+          "shared": "Everyone who sees analytics",
+          "save": "Save",
+          "create": "Create",
+          "emptyTitle": "This dashboard has no widgets",
+          "emptyEditor": "Choose Edit, then Add widget.",
+          "emptyEditing": "Choose Add widget.",
+          "emptyReader": "Ask the person who made it to add widgets.",
+          "tooMany": "A dashboard holds at most {limit} widgets.",
+          "changedElsewhere": "This dashboard was changed by someone else; it shows their version now.",
+          "failed": "The dashboard could not be saved. Try again.",
+          "loadFailed": "The dashboard could not be loaded.",
+          "deletedToast": "Deleted {name}",
+          "widgetRemoved": "Removed {name}",
+          "undo": "Undo",
+          "notFoundTitle": "Dashboard not found",
+          "notFound": "This dashboard does not exist, or it is someone else's personal dashboard.",
+          "loadingTitle": "Dashboard",
+          "loading": "Loading…",
+          "types": {
+            "COUNTS": "Counts",
+            "THROUGHPUT": "Throughput",
+            "CYCLE_TIME": "Cycle time",
+            "LEAD_TIME": "Lead time",
+            "CUMULATIVE_FLOW": "Cumulative flow",
+            "BURN_UP": "Burn-up",
+            "FORECAST": "Forecast",
+            "TIME_WAITING": "Time waiting"
+          },
+          "widget": {
+            "unreadable": "This widget was saved in a form this version cannot read. Open its settings to choose again.",
+            "scopeAll": "all the work you can see",
+            "scopeFiltered": "{count, plural, one {# filter} other {# filters}}",
+            "removedTeam": "a removed team",
+            "noCurrentCycle": "{team} has no current cycle",
+            "windowWeeks": "Last {weeks} weeks",
+            "windowCycle": "Current cycle of {team}",
+            "frame": "{window}, {scope}",
+            "forecastFrame": "Open items, {scope}",
+            "measureUnavailable": "The teams in scope no longer all estimate in the chosen unit; the chart counts items."
+          },
+          "picker": {
+            "addTitle": "Add widget",
+            "editTitle": "Widget settings",
+            "description": "What the widget shows and what it is over. Each viewer sees only the work they can see.",
+            "type": "Type",
+            "titleLabel": "Title",
+            "titleHint": "Leave empty to call it {name}.",
+            "currentCycle": "Current cycle",
+            "cycleTeam": "Team whose cycle it follows",
+            "bin": "Bars per",
+            "binWeek": "Week",
+            "binDay": "Day",
+            "measure": "Measure",
+            "measures": {
+              "items": "Items",
+              "points": "Points",
+              "hours": "Hours"
+            },
+            "serverDefault": "Default",
+            "basedOnOptions": {
+              "projects": "Its projects",
+              "team": "Its team",
+              "workspace": "The workspace"
+            },
+            "scope": "Scope",
+            "scopeHint": "The list's filters, except those on state and due date.",
+            "searchPlaceholder": "Search work items…",
+            "fromView": "Start from a view…",
+            "leftOut": "{count, plural, one {# filter was} other {# filters were}} left out: a widget cannot filter by state, due date or a custom field.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "add": "Add widget"
+          }
+        }
+      },
+      "workload": {
+        "title": "Workload",
+        "description": "Each person's work by week against the hours they can work: their hours a week, less holidays and time off.",
+        "loadingAria": "Loading workload",
+        "mine": {
+          "heading": "My capacity and time off",
+          "capacityWorkspaceCalendar": "{hours} a week · Workspace calendar",
+          "capacityTeamCalendar": "{hours} a week · A team's working calendar",
+          "capacityDefault": "{hours} a week (the workspace's default)",
+          "next": "From {date}: {hours} a week",
+          "loadFailed": "Your capacity could not be loaded."
+        },
+        "timeOff": {
+          "add": "Add time off",
+          "previousMonth": "Previous month",
+          "nextMonth": "Next month",
+          "gridLabel": "Time off in {month}",
+          "cellLabel": "{date}: time off, {value}",
+          "cellNone": "{date}: no time off",
+          "holiday": "Holiday",
+          "wholeDay": "Whole day",
+          "addedForPerson": "Recorded by someone else",
+          "loading": "Loading time off…",
+          "loadFailed": "Time off could not be loaded.",
+          "type": {
+            "VACATION": "Vacation",
+            "SICK": "Sick",
+            "OTHER": "Other"
+          }
+        },
+        "dialog": {
+          "title": "Add time off",
+          "description": "Choose the dates and whether it is all day or for some hours. Each working day is recorded on its own, so one can be changed later.",
+          "editTitle": "Time off on {date}",
+          "from": "From",
+          "to": "To",
+          "type": "Type",
+          "typeNote": "Only the person and whoever manages workload see the type.",
+          "extent": "How much of each day",
+          "whole": "Whole days",
+          "hoursChoice": "Some hours each day",
+          "hours": "Hours off each day",
+          "hoursHint": "For example 4h or 2h 30m.",
+          "previewEmpty": "No working days chosen",
+          "preview": "{count, plural, one {# working day} other {# working days}}",
+          "previewNone": "No working days in these dates.",
+          "replaces": "The time off already on {count, plural, one {# date} other {# dates}} is replaced.",
+          "replacesDay": "replaces {value}",
+          "wholeDay": "Whole day",
+          "removeDate": "Leave out",
+          "keepDate": "Keep",
+          "removeDateNamed": "Leave out {date}",
+          "keepDateNamed": "Keep {date}",
+          "pickRange": "Choose the dates, at most a year.",
+          "invalidHours": "Enter 1 minute to 23h 59m, or choose whole days.",
+          "loadFailed": "The time off already on these dates could not be loaded.",
+          "save": "Save",
+          "cancel": "Cancel",
+          "remove": "Remove"
+        },
+        "grid": {
+          "heading": "Workload by week",
+          "gridLabel": "Workload by week, {range}",
+          "person": "Person",
+          "weekOf": "Week of {date}",
+          "cellLabel": "{name}, week of {week}: {allocated} allocated of {capacity}",
+          "cellLabelUnassigned": "Unassigned, week of {week}: {allocated} allocated",
+          "cellLabelOver": ", over by {over}",
+          "cellLabelOff": "; time off on {count, plural, one {# day} other {# days}}, {off}",
+          "cellLabelShare": "; {share} in {scope}",
+          "cellText": "{allocated} / {capacity}",
+          "overBy": "Over by {over}",
+          "share": "{share} of {allocated} in {scope}",
+          "thisProject": "this project",
+          "thisTeam": "this team",
+          "timeOffMark": "Time off {off}",
+          "inactive": "Deactivated",
+          "unnamed": "Unnamed member",
+          "unassigned": "Unassigned",
+          "unassignedNote": "Work assigned to nobody",
+          "figures": "Not placed",
+          "noDates": "No dates: {count} · {hours}",
+          "notEstimated": "Not estimated: {count}",
+          "pointsWork": "Points work: {count} · {points, plural, one {# point} other {# points}}",
+          "later": "Later: {hours}",
+          "previous": "Previous weeks",
+          "thisWeek": "This week",
+          "next": "Next weeks",
+          "loading": "Loading workload…",
+          "loadFailed": "Workload could not be loaded.",
+          "tooLarge": "Too much to show at once: narrow it with the filters.",
+          "timeSpentNotCounted": "Each item counts its whole estimate: you cannot see the time recorded on items.",
+          "empty": "Nobody to show",
+          "filteredEmpty": "Nobody matches these filters"
+        },
+        "writes": {
+          "capacityRemoved": "Capacity change removed",
+          "timeOffRemoved": "Time off removed on {count, plural, one {# date} other {# dates}}",
+          "undo": "Undo",
+          "failed": "That did not work. Try again."
+        },
+        "filters": {
+          "people": "People",
+          "project": "Project",
+          "team": "Team",
+          "recipientList": "Recipient list",
+          "over": "Capacity",
+          "overOnly": "Over capacity only"
+        },
+        "cell": {
+          "title": "{name}, week of {week}",
+          "titleUnassigned": "Unassigned work, week of {week}",
+          "summary": "{allocated} allocated of {capacity}",
+          "summaryOver": "{allocated} allocated of {capacity}, over by {over}",
+          "summaryUnassigned": "{allocated} allocated",
+          "timeOff": "Time off: {dates}",
+          "timeOffDay": "{date} ({value})",
+          "wholeDay": "whole day",
+          "inactive": "Deactivated: no capacity until reactivated.",
+          "itemsHeading": "Items filling this week",
+          "empty": "No counted work in this week",
+          "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",
+          "itemsHidden": "You cannot see work items, so the items are not listed.",
+          "loading": "Loading the week…",
+          "loadFailed": "The week could not be loaded.",
+          "resource": "item",
+          "resourcePlural": "items",
+          "col": {
+            "key": "Key",
+            "title": "Title",
+            "hours": "This week",
+            "dates": "Dates",
+            "why": "Why"
+          },
+          "why": {
+            "OVERDUE": "Overdue: on the next working day",
+            "ONE_DAY": "On {date}",
+            "SPREAD": "Spread over {count, plural, one {# working day} other {# working days}}, {from} to {to}"
+          },
+          "remaining": "{remaining} left of {estimate}",
+          "rebalanceTooFar": "Ways to rebalance are worked out for weeks up to a year ahead."
+        },
+        "myWork": {
+          "label": "Your workload:",
+          "thisWeek": "This week {allocated} of {capacity}",
+          "thisWeekOver": "This week over by {over}",
+          "nextWeek": "next week {allocated} of {capacity}",
+          "nextWeekOver": "next week over by {over}",
+          "open": "Open Workload"
+        },
+        "rebalance": {
+          "heading": "Ways to rebalance",
+          "intro": "Each opens the usual confirmation; nothing changes until you confirm.",
+          "thisWeek": "{hours} this week",
+          "assignTo": "Assign to {name}",
+          "free": "{hours} free that week",
+          "moveDates": "Move dates to {dates}",
+          "assignNone": "Nobody else on this project has room in every week it covers.",
+          "moveNone": "No later dates fit within {weeks, plural, one {# week} other {# weeks}}.",
+          "assignUnavailable": "This workspace has too much counted work to say who else has room.",
+          "dueDuringTimeOff": "Due during time off",
+          "dueOnDayOff": "{title} is due on {date}, a day {name} is off.",
+          "someone": "Someone",
+          "assign": {
+            "title": "Assign {key}",
+            "assignee": "Assignee",
+            "hint": "{name} has {hours} free that week and stays within capacity in every week it covers.",
+            "confirm": "Assign",
+            "loading": "Reading {key}…",
+            "loadFailed": "The item could not be read. Try again."
+          }
+        }
       }
     }
   },

@@ -341,12 +341,19 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    TimeOff:
+        'offType is one of three closed codes (Islestone module A21a), held to them by TimeOffTypeSchema and padded by ' +
+        'padTimeOffType in lib/pm/workload/time-off.ts, never free text.',
     PageContent:
         'A create writes a page\'s content row empty, and its one other writer is the collaboration server\'s store ' +
         '(storePageContent in usecases/pm/page-content-store.ts, held to one caller by pm-page-content-write-seam). yjsState ' +
         'is the encoded state of the collaborative editor, never HTML; contentJson and plainText are built from it by ' +
         'src/lib/pm/pages/projection.ts, which keeps only the page schema\'s nodes, marks and checked attributes, drops a ' +
         'link outside the sanitiser\'s schemes, and stores no projection of a document the schema refuses.',
+    PageVersion:
+        'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
+        'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
+        'restore validates it against the page schema again (Islestone module A27a).',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

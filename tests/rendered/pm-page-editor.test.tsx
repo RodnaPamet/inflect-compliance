@@ -27,6 +27,10 @@ jest.mock('@/components/ui/hooks', () => ({
     useToast: () => ({ error: mockToastError, success: jest.fn() }),
 }));
 
+// What the text names is `pm-page-references.test.tsx`; nothing here names anything.
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: () => ({ data: undefined, mutate: jest.fn() }) }));
+jest.mock('@/lib/tenant-context-provider', () => ({ ...jest.requireActual('@/lib/tenant-context-provider'), useTenantApiUrl: () => (path: string) => path }));
+
 import PageEditor from '@/components/pm/pages/editor/PageEditor';
 import { filterSlashItems, SLASH_ITEMS, slashQueryAt } from '@/components/pm/pages/editor/slash-menu';
 import en from '../../messages/en.json';
@@ -45,7 +49,7 @@ function mount(editable = true) {
     const doc = new Y.Doc();
     const awareness = new Awareness(doc);
     const provider = { awareness } as unknown as HocuspocusProvider;
-    const view = render(<PageEditor doc={doc} provider={provider} editable={editable} />);
+    const view = render(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable={editable} />);
     return { doc, awareness, provider, ...view };
 }
 
@@ -96,7 +100,7 @@ describe('the page editor', () => {
         await waitFor(() => expect(el).toHaveTextContent('Read me'));
         expect(el).toHaveAttribute('contenteditable', 'false');
         expect(screen.queryByRole('toolbar')).toBeNull();
-        rerender(<PageEditor doc={doc} provider={provider} editable />);
+        rerender(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable />);
         await waitFor(() => expect(el).toHaveAttribute('contenteditable', 'true'));
         expect(screen.getByRole('toolbar')).toBeInTheDocument();
     });
@@ -160,6 +164,7 @@ describe('the slash menu', () => {
     it("lists decision 351's blocks and no checkbox list, and filters them by label or keyword", () => {
         expect(SLASH_ITEMS.map((i) => label(i.id))).toEqual([
             'Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider', 'Table', 'Toggle', 'Callout', 'Table of contents',
+            'Work item', 'Mention work item', 'Link to page', 'Mention person',
         ]);
         expect(filterSlashItems('head', label).map((i) => i.id)).toEqual(['heading1', 'heading2', 'heading3']);
         expect(filterSlashItems('toc', label).map((i) => i.id)).toEqual(['tableOfContents']);

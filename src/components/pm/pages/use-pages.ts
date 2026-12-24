@@ -29,10 +29,14 @@ export const PAGE_PATHS = {
     one: (id: string) => `/pm/pages/${encodeURIComponent(id)}`,
     collaborationToken: (id: string) => `/pm/pages/${encodeURIComponent(id)}/collaboration-token`,
     content: (id: string) => `/pm/pages/${encodeURIComponent(id)}/content`,
+    comments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/comments`,
+    mentions: (id: string) => `/pm/pages/${encodeURIComponent(id)}/mentions`,
+    watch: (id: string) => `/pm/pages/${encodeURIComponent(id)}/watch`,
+    export: (id: string) => `/pm/pages/${encodeURIComponent(id)}/export?format=md`,
     move: (id: string) => `/pm/pages/${encodeURIComponent(id)}/move`,
     restore: (id: string) => `/pm/pages/${encodeURIComponent(id)}/restore`,
     deleted: (tree: PageTreeKey) => `/pm/pages/deleted?${treeQuery(tree)}`,
-    search: (q: string, tree: PageTreeKey) => `/pm/pages/search?q=${encodeURIComponent(q)}&${treeQuery(tree)}`,
+    search: (q: string, tree: PageTreeKey | null) => `/pm/pages/search?q=${encodeURIComponent(q)}${tree ? `&${treeQuery(tree)}` : ''}`,
 } as const;
 
 /** A tree's children: the top level (`parentId` null) or a page's subpages, a page at a time. */
@@ -50,8 +54,8 @@ export function useDeletedPages(tree: PageTreeKey) {
     return useTenantSWR<{ pages: DeletedPageData[] }>(PAGE_PATHS.deleted(tree));
 }
 
-/** The pages of a tree whose title holds `q`; nothing is asked before {@link PAGE_SEARCH_MIN} characters. */
-export function usePageSearch(q: string, tree: PageTreeKey) {
+/** The pages of a tree (or, with `null`, of every tree the reader sees) whose title holds `q`; nothing is asked before {@link PAGE_SEARCH_MIN} characters. */
+export function usePageSearch(q: string, tree: PageTreeKey | null) {
     const text = q.trim();
     return useTenantSWR<{ pages: PageSearchHit[] }>(text.length >= PAGE_SEARCH_MIN ? PAGE_PATHS.search(text, tree) : null);
 }

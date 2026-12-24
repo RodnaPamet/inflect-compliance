@@ -17,11 +17,11 @@
  *   - **Amounts** (decision 273): priced per entry by `timeAmounts` from the
  *     rate history, or from the frozen rate when the entry's week is
  *     approved; computed on read, never stored.
- *   - **The export** (A20d, decision 275): the entries behind the same filter
- *     as CSV, one row each, at most 50,000 (422 `TIME_EXPORT_TOO_LARGE`, never
+ *   - **The export** (A20d and A20g, decision 275): the entries behind the same
+ *     filter as CSV or an Excel workbook, one row each, at most 50,000 (422 `TIME_EXPORT_TOO_LARGE`, never
  *     cut); rates and amounts only for `pm_time.rates`, a description only on
  *     the caller's own entries or for an approver. Audited `TIME_EXPORTED` with
- *     the filter and the count.
+ *     the format, the filter and the count.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { entryAmount, entryRate, timeAmounts, type RateBook } from '@/app-layer/domain/pm/billable-rate';
@@ -37,9 +37,11 @@ import type { PrismaTx } from '@/lib/db-context';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import { AppError, badRequest } from '@/lib/errors/types';
 import { workspaceTranslator } from '@/lib/i18n/workspace-text';
+import { XLSX_CONTENT_TYPE } from '@/lib/xlsx/write-xlsx';
 import { runInPmContext } from '@/lib/pm/db-context';
 import type { TimeEntryItem } from '@/lib/pm/time/entries';
-import { timeExportTable, type TimeExportEntry, type TimeExportText } from '@/lib/pm/time/export';
+import { timeExportLines, timeExportTable, type TimeExportEntry, type TimeExportFormat, type TimeExportText } from '@/lib/pm/time/export';
+import { timeExportWorkbook } from '@/lib/pm/time/export-xlsx';
 import {
     TIME_TOTALS_LIMITS,
     type TimeTotalsData,
@@ -197,7 +199,7 @@ export async function getTimeTotals(ctx: RequestContext, input: { filter: TimeTo
     });
 }
 
-/** What each group is: a project (deleted ones too), a person, an item or a week. */
+/** What each group is: a project (deleted ones and tombstones too), a person, an item or a week. */
 async function subjectsOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, groupBy: TimeTotalsGroupBy, keys: ReadonlyArray<string | null>): Promise<Map<string, TimeTotalsSubject>> {
     const out = new Map<string, TimeTotalsSubject>();
     const ids = keys.filter((k): k is string => k !== null);
@@ -232,10 +234,18 @@ async function subjectsOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibilit
 /** An export reads and prices up to 50,000 entries in one transaction, so it may take longer than a page's read. */
 const EXPORT_TX_TIMEOUT_MS = 30_000;
 
-/** The entries behind Time totals' filter as CSV, in the exporter's language (`pm_time.view`). Audited. */
-export async function exportTimeEntries(ctx: RequestContext, input: { filter: TimeTotalsFilter; locale: string }): Promise<{ filename: string; csv: string; rows: number }> {
+export interface TimeExportFile {
+    filename: string;
+    contentType: string;
+    /** The CSV's text or the workbook's bytes. */
+    body: string | Uint8Array<ArrayBuffer>;
+    rows: number;
+}
+
+/** The entries behind Time totals' filter as CSV or an Excel workbook, in the exporter's language (`pm_time.view`). Audited. */
+export async function exportTimeEntries(ctx: RequestContext, input: { filter: TimeTotalsFilter; format: TimeExportFormat; locale: string }): Promise<TimeExportFile> {
     await assertCanViewTime(ctx);
-    const { filter, locale } = input;
+    const { filter, format, locale } = input;
     const rates = mayManageRates(ctx);
     const everyDescription = mayApproveTime(ctx);
     const t = await workspaceTranslator(locale, 'modules.pm.time');
@@ -289,19 +299,22 @@ export async function exportTimeEntries(ctx: RequestContext, input: { filter: Ti
                 action: 'TIME_EXPORTED',
                 entityType: 'TimeEntry',
                 entityId: ctx.tenantId,
-                details: `Exported ${entries.length} time entries as CSV`,
+                details: `Exported ${entries.length} time entries as ${format.toUpperCase()}`,
                 detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: entries.length, model: 'TimeEntry' },
-                // The filter and the count, never what an entry says.
-                metadata: { from: filter.from, to: filter.to, projectId: filter.projectId ?? null, userId: filter.userId ?? null, billable: filter.billable ?? null, rows: entries.length, rates: currency !== null },
+                // The format, the filter and the count, never what an entry says.
+                metadata: { format, from: filter.from, to: filter.to, projectId: filter.projectId ?? null, userId: filter.userId ?? null, billable: filter.billable ?? null, rows: entries.length, rates: currency !== null },
             });
             return { entries, currency };
         },
         { timeout: EXPORT_TX_TIMEOUT_MS },
     );
     const text: TimeExportText = (key, values) => t(`export.${key}`, values);
+    const table = timeExportTable(built.entries, built.currency, text);
     return {
-        filename: `time-entries-${filter.from}-to-${filter.to}.csv`,
-        csv: csvForLocale(toCsv(timeExportTable(built.entries, built.currency, text)), locale),
+        filename: `time-entries-${filter.from}-to-${filter.to}.${format}`,
         rows: built.entries.length,
+        ...(format === 'csv'
+            ? { contentType: 'text/csv; charset=utf-8', body: csvForLocale(toCsv(timeExportLines(table)), locale) }
+            : { contentType: XLSX_CONTENT_TYPE, body: await timeExportWorkbook(table, t('export.sheet')) }),
     };
 }

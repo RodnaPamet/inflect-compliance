@@ -19,8 +19,8 @@
  * lists filtered by reviewer or by "waiting on me" are read again: the client
  * cannot place a row in them.
  *
- * A step names people only here: naming a recipient list waits for its part
- * of the review tables.
+ * A step not yet opened names members and recipient lists (A13e); a list's
+ * people are asked when it opens.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
@@ -46,15 +46,17 @@ export interface ReviewStepDraft {
     mode: ReviewStepModeValue;
     dueInWorkingDays: number;
     memberIds: string[];
+    recipientListIds: string[];
 }
 
-/** A step not yet opened, as the editor and the PUT read it. */
+/** A step not yet opened, as the editor and the PUT read it: its named members and lists. */
 export function draftOf(step: ReviewStepData): ReviewStepDraft {
     return {
         name: step.name,
         mode: step.mode,
         dueInWorkingDays: step.dueInWorkingDays,
-        memberIds: step.reviewers.filter((r) => r.withdrawnAt === null).map((r) => r.userId),
+        memberIds: step.reviewers.filter((r) => r.withdrawnAt === null && r.viaRecipientListId === null).map((r) => r.userId),
+        recipientListIds: step.lists.map((l) => l.id),
     };
 }
 
