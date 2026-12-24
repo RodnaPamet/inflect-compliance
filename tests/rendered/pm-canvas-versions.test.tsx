@@ -49,7 +49,7 @@ jest.mock('@/components/pm/canvas/CanvasEditor', () => ({
     },
 }));
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import * as React from 'react';
 

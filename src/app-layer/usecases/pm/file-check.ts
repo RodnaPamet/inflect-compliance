@@ -33,7 +33,7 @@
  * promotion: the object just written is deleted and nothing else changes.
  */
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 
 import type { FileCheck } from '@prisma/client';
 
@@ -110,10 +110,16 @@ async function claim(ctx: RequestContext, uploadId: string, now: Date): Promise<
 async function readStaged(uploadId: string, byteCount: bigint): Promise<Buffer | null> {
     const path = stagedUploadPath(uploadId);
     try {
-        // The size first, so a file that is not the one reserved is never read into memory.
-        if (BigInt((await stat(path)).size) !== byteCount) return null;
-        const bytes = await readFile(path);
-        return BigInt(bytes.length) === byteCount ? bytes : null;
+        // The size and the bytes come through one handle, so they are the same file's;
+        // the size first, so a file that is not the one reserved is never read into memory.
+        const staged = await open(path, 'r');
+        try {
+            if (BigInt((await staged.stat()).size) !== byteCount) return null;
+            const bytes = await staged.readFile();
+            return BigInt(bytes.length) === byteCount ? bytes : null;
+        } finally {
+            await staged.close();
+        }
     } catch {
         return null;
     }
