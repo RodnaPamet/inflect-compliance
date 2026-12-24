@@ -1,0 +1,58 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's public API (Islestone; module map, A37; Islestone's
+//  sub-phase 5.2, same licensor; its ADR 0020 and owner decisions 641 to 660),
+//  in the `pm` schema.
+//
+//  The keys are the Platform's `TenantApiKey` (the module map's decision 824);
+//  this file holds only what the module adds to one: the projects a key is
+//  limited to.
+//
+//  What Prisma cannot declare (the CHECKs, the trigger, row-level security with
+//  the module-visibility policy, the grants) lives in the migration.
+// ─────────────────────────────────────────────────────────────────
+
+/// The projects one API key is limited to (Islestone's decision 648). A key
+/// with a module scope and no row sees what its creator sees; a row whose
+/// projects are all gone leaves it none, never all. Written with the key and
+/// never changed: app_user holds no UPDATE and no DELETE.
+model ApiKeyProjectLimit {
+  apiKeyId   String   @id
+  tenantId   String
+  /// 1 to 50 projects of the workspace, each once (CHECK and trigger). No key
+  /// to Project: a purged project's id stays and names nothing.
+  projectIds String[]
+  createdAt  DateTime @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiKey TenantApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, apiKeyId])
+  @@schema("pm")
+}
+
+/// One POST to the module's public API made with an `Idempotency-Key`
+/// (Islestone module A37b, its owner decision 643), kept 24 hours per API key.
+/// Neither the header's value nor the request's body is stored: their hex
+/// SHA-256s are. The answer's JSON is encrypted, written once when the request
+/// succeeds; an answer that is not a success deletes the row. The nightly
+/// `pm-api-idempotency-purge` deletes rows past their expiry.
+model ApiIdempotentRequest {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  apiKeyId              String
+  idempotencyKeyHash    String
+  requestHash           String
+  httpStatus            Int?
+  responseBodyEncrypted String?
+  completedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  expiresAt             DateTime
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiKey TenantApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, apiKeyId, idempotencyKeyHash])
+  @@index([tenantId, expiresAt])
+  @@index([apiKeyId])
+  @@schema("pm")
+}

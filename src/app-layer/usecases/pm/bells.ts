@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -28,16 +28,20 @@
  * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
  * of the digest leaves the bell to it.
  */
+import type { WebhookHold } from '@prisma/client';
+
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
-import { bellKeys } from '@/app-layer/domain/pm/bell-key';
+import { bellKeys, type NoticeAbout } from '@/app-layer/domain/pm/bell-key';
 import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/domain/pm/work-item-due';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
-import { mailPageMentioned, mailPmNotices, mailTimesheetReturned, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -51,9 +55,12 @@ import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemC
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { env } from '@/env';
+import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
+import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import { SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
+import { logger } from '@/lib/observability/logger';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { intakePath } from '@/lib/pm/intake/paths';
@@ -666,21 +673,187 @@ const OWNERS_TOLD = 50;
 /**
  * The malware check holds a file (A31b; Islestone's decisions 462 and 463): in
  * the bell alone, to whoever uploaded it, or to the module's Owners once that
- * person left. Never the file's name. A file whose item is gone rings nobody:
- * nobody can open it to see why.
+ * person left. Never the file's name; one on a page (A32a) says "a page", never
+ * its title. A file whose item or page is gone rings nobody: nobody can open it
+ * to see why.
  */
 export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTINED' | 'UNCHECKED', file: { id: string; uploadedByUserId: string }): void {
     const type = `PM_FILE_${check}` as const;
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const workItemId = await FileRepository.itemOfFile(after, ctx, file.id);
-            const [item] = workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [workItemId]) : [];
-            if (!item) return;
+            const place = await FileRepository.placeOfFile(after, ctx, file.id);
+            const [item] = place?.workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [place.workItemId]) : [];
+            const page = place?.pageId ? await pageForBells(after, ctx, place.pageId, null) : null;
+            const recordId = place?.checkResultId ? await ChecklistRecordRepository.recordOfResult(after, ctx, place.checkResultId) : null;
+            if (!item && !page && !recordId) return;
             const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
             const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
-            const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
-            const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
-            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
+            if (page) {
+                const kind: PmBellKind = toUploader ? `${type}_PAGE` : `${type}_PAGE_OWNERS`;
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl: page.path, dedupeKey: bellKeys.fileHeldOnPage(ctx.tenantId, type, page.id, file.id, userId) })));
+            } else if (recordId) {
+                const kind: PmBellKind = toUploader ? `${type}_RECORD` : `${type}_RECORD_OWNERS`;
+                const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/checklists/records/${encodeURIComponent(recordId)}`);
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.fileHeldOnRecord(ctx.tenantId, type, recordId, file.id, userId) })));
+            } else if (item) {
+                const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
+                const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
+            }
         }).then(() => undefined),
     );
+}
+
+// ─── Automation rules ─────────────────────────────────────────────────────
+
+/** At most this many of those who manage rules hear about one (Islestone's decision 622). */
+const RULE_MANAGERS_TOLD = 50;
+
+const RULE_HELD_KINDS = {
+    REPEATED_FAILURES: 'PM_AUTOMATION_RULE_HELD_FAILURES',
+    PROJECT_ARCHIVED: 'PM_AUTOMATION_RULE_HELD_PROJECT',
+    SETTING_GONE: 'PM_AUTOMATION_RULE_HELD_SETTING',
+} as const satisfies Record<AutomationRuleHold, PmBellKind>;
+
+/** The Automations page, open on one rule or not. */
+const rulesLink = (slug: string | null, ruleId: string | null) => tenantPageLink(slug, `/pm/automations${ruleId ? `?rule=${encodeURIComponent(ruleId)}` : ''}`);
+
+/** A bell about rules, to those who manage them: nobody owns a rule (Islestone's decision 617). Once per `key` and person. */
+async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, ruleId: string | null, kind: PmBellKind, params: Readonly<Record<string, string>>, key: (userId: string) => string): Promise<number> {
+    const told = await PmMemberRepository.holdersOf(db, ctx, (p) => p.pm_automations.manage, RULE_MANAGERS_TOLD);
+    if (told.length === 0) return 0;
+    const linkUrl = rulesLink(await resolveTenantSlugForLinks(db, ctx), ruleId);
+    return (await writePmBells(db, ctx.tenantId, told.map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: key(userId) })))).count;
+}
+
+/** The engine put a rule on hold (A35c; Islestone's decision 623): why, in the bell alone. `version` is the rule's before the hold. */
+export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string; version: number }, reason: AutomationRuleHold): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule.id, RULE_HELD_KINDS[reason], { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
+    );
+}
+
+/** A rule, or all of them together (`rule` null), reached the hour's limit (A35c; Islestone's decision 622): told once an hour, which the caller has claimed. */
+export function ringLimitReached(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string } | null, hourStart: Date): void {
+    const [kind, params]: [PmBellKind, Record<string, string>] = rule ? ['PM_AUTOMATION_LIMIT_RULE', { rule: rule.name }] : ['PM_AUTOMATION_LIMIT_WORKSPACE', {}];
+    const hour = hourStart.toISOString().slice(0, 13);
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule?.id ?? null, kind, params, (userId) => bellKeys.limitReached(ctx.tenantId, rule?.id ?? 'workspace', hour, userId))).then(() => undefined),
+    );
+}
+
+/** The rules named one by one in the bell about whoever made them. */
+const AUTHOR_RULES_NAMED = 3;
+
+/**
+ * Whoever made these rules left the workspace (A35c; Islestone's decision 631): the
+ * rules keep running, and those who manage rules are asked to look at them. Called
+ * after the removal's commit. Answers how many bells were new.
+ */
+export async function tellRuleAuthorLeft(db: PrismaTx, ctx: RequestContext, leaverId: string, ruleNames: readonly string[]): Promise<number> {
+    if (ruleNames.length === 0) return 0;
+    const rules = ruleNames.slice(0, AUTHOR_RULES_NAMED).map((name) => `"${name}"`).join(', ');
+    const more = ruleNames.length - AUTHOR_RULES_NAMED;
+    const [kind, params]: [PmBellKind, Record<string, string>] = more > 0 ? ['PM_AUTOMATION_AUTHOR_LEFT_MORE', { rules, count: String(more) }] : ['PM_AUTOMATION_AUTHOR_LEFT', { rules }];
+    return tellRuleManagers(db, ctx, null, kind, params, (userId) => bellKeys.ruleAuthorLeft(ctx.tenantId, leaverId, userId));
+}
+
+/** A rule's notice as its action worked it out. */
+export interface AutomationNotice {
+    rule: string;
+    executionId: string;
+    words: string;
+    /** What the notice is about, where it opens, and what a person must be able to read to be told. */
+    about: { what: NoticeAbout; id: string; path: string | null; projectId: string | null; may: (p: PmPermissionSet) => boolean };
+    userIds: readonly string[];
+    recipientListIds: readonly string[];
+}
+
+/**
+ * Send an automation rule's notice (A35c; Islestone's decisions 79 and 624) to the
+ * people and lists its rule names: each once, an ACTIVE member who may read what the
+ * event is about now, by their own choice for these notices. Never an item's
+ * description or a comment's text. Answers how many bells and emails were new, so a
+ * repeated execution tells nobody twice.
+ */
+export async function sendAutomationNotice(db: PrismaTx, ctx: RequestContext, notice: AutomationNotice): Promise<{ notified: number; mailed: number }> {
+    const { rule, executionId, words, about } = notice;
+    const { userIds } = await resolveListRecipients(db, ctx, { listIds: notice.recipientListIds, projectId: about.projectId, alsoUserIds: notice.userIds, may: about.may });
+    const told = about.what === 'page' ? [...(await PmMemberRepository.pageReadersAmong(db, ctx, about.projectId, userIds, false))] : userIds;
+    if (told.length === 0) return { notified: 0, mailed: 0 };
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const linkUrl = about.path === null ? null : tenantPageLink(slug, about.path);
+    const { count, deliveryOf } = await writePmBells(
+        db,
+        ctx.tenantId,
+        told.map((userId) => ({ kind: 'PM_AUTOMATION_NOTICE' as const, userId, params: { rule, words }, linkUrl, dedupeKey: bellKeys.automationNotice(ctx.tenantId, about.what, about.id, executionId, userId) })),
+    );
+    const atOnce = told.filter((userId) => deliveryOf(userId, 'PM_AUTOMATION_NOTICE').email === 'IMMEDIATE');
+    const link = linkUrl === null ? pmHomeLink(slug) : appLink(linkUrl);
+    if (atOnce.length === 0 || link === null) return { notified: count, mailed: 0 };
+    const contacts = await PmMemberRepository.contactsOf(db, ctx, atOnce);
+    const opens = linkUrl === null || about.what === 'ruleWords' ? null : about.what === 'page' ? 'page' : 'item';
+    let mailed = 0;
+    for (const to of contacts.values()) {
+        // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address and execution.
+        if (await mailAutomationNotice(db, ctx, { executionId, rule, words }, to, { link, opens })) mailed += 1;
+    }
+    return { notified: count, mailed };
+}
+
+// ─── Webhooks ─────────────────────────────────────────────────────────────
+
+/** At most this many of those who manage webhooks hear about one (Islestone's `WEBHOOK_MANAGERS_NOTIFIED`). */
+const WEBHOOK_MANAGERS_TOLD = 50;
+
+const WEBHOOK_HELD_KINDS = {
+    REPEATED_FAILURES: 'PM_WEBHOOK_HELD_FAILURES',
+    PROJECT_ARCHIVED: 'PM_WEBHOOK_HELD_PROJECT',
+    URL_REFUSED: 'PM_WEBHOOK_HELD_URL',
+} as const satisfies Record<WebhookHold, PmBellKind>;
+
+/**
+ * A webhook was put on hold (A37d; Islestone's decision 656): why, in the bell
+ * alone, to those who manage webhooks, since nobody owns one. Once per hold and
+ * person. Its name and host, never the rest of its address.
+ */
+export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string }, reason: WebhookHold, heldAt: Date): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, WEBHOOK_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/admin/pm/webhooks/${encodeURIComponent(webhook.id)}`);
+            const params = { webhook: webhook.name, host: webhook.urlHost };
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: WEBHOOK_HELD_KINDS[reason], userId, params, linkUrl, dedupeKey: bellKeys.webhookHeld(ctx.tenantId, webhook.id, heldAt, userId) })));
+        }).then(() => undefined),
+    );
+}
+
+// ─── Imports ──────────────────────────────────────────────────────────────
+
+/**
+ * An import ended (A39a; Islestone's decision 734): one bell to who started it
+ * and one to who resumed it last, the only bell an import rings. Counts or a
+ * code, never a value of the source. A failure rings again when a resumed import
+ * fails again. Never throws: the import's end is committed already.
+ */
+export async function ringImportEnded(
+    ctx: RequestContext,
+    ended: { importId: string; userIds: readonly string[]; outcome: { kind: 'COMPLETED'; created: number; updated: number; refused: number } | { kind: 'FAILED'; code: string } },
+    now: Date = new Date(),
+): Promise<void> {
+    const { importId, outcome } = ended;
+    const kind = `PM_IMPORT_${outcome.kind}` as const;
+    const params: Record<string, string> =
+        outcome.kind === 'COMPLETED' ? { created: String(outcome.created), updated: String(outcome.updated), refused: String(outcome.refused) } : { code: outcome.code };
+    const once = outcome.kind === 'COMPLETED' ? 'done' : `${outcome.code}-${now.getTime()}`;
+    try {
+        await runInPmContext(ctx, async (db) => {
+            const people = await PmMemberRepository.activeUserIds(db, ctx, [...new Set(ended.userIds)]);
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/admin/pm/import/${importId}`);
+            await writePmBells(db, ctx.tenantId, [...people].map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: bellKeys.importEnded(ctx.tenantId, kind, importId, userId, once) })));
+        });
+    } catch (err) {
+        logger.warn('failed to ring the end of an import', { component: 'pm-imports', importId, error: err instanceof Error ? err.name : 'unknown' });
+    }
 }

@@ -1334,6 +1334,29 @@ executorRegistry.register('pm-file-thumbnail', async (payload) => {
     return makeResult('pm-file-thumbnail', startedAt, startMs, 1, outcome === 'MADE' ? 1 : 0, 0, { tenantId, storedFileId, status: outcome }, { status: 'PASSED' });
 });
 
+// Islestone module A32b: one held file scanned again, as the person who asked.
+executorRegistry.register('pm-file-recheck', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, storedFileId, attachmentId, requestedByUserId } = payload;
+    const { runPmFileRecheck } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileRecheck({ tenantId, storedFileId, attachmentId, requestedByUserId })) ?? 'CLOSED';
+    // A file still held is the re-check working. Bytes that are not the ones
+    // that were checked are not, nor a scanner that is missing or did not
+    // answer, nor a person who left: none is retried here, and nothing changed.
+    const failed = outcome === 'MISMATCH' || outcome === 'NO_SCANNER' || outcome === 'NO_ANSWER' || outcome === 'REFUSED';
+    return makeResult(
+        'pm-file-recheck',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'CLEAN' || outcome === 'QUARANTINED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, storedFileId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `file re-check: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
@@ -1352,6 +1375,167 @@ executorRegistry.register('pm-attachment-purge', async (payload) => {
     const r = await runPmAttachmentPurge({ tenantId });
     const purged = r.files + r.heldAttachments + r.removedAttachments;
     return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+// Islestone module A35b: one automation event's rules, a rule that follows another, and a workspace's sweep and purge.
+executorRegistry.register('pm-automation-event-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, eventId } = payload;
+    const { runPmAutomationEventDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationEventDispatch({ tenantId, eventId });
+    // An action its usecase refused is the rule's own FAILED row, told there; the
+    // event was handled. One given up was not, and no retry would change it.
+    const ran = r.outcome === 'handled' ? r.runs.filter((run) => run.kind === 'recorded') : [];
+    const refused = ran.filter((run) => run.kind === 'recorded' && run.status === 'FAILED').length;
+    return makeResult(
+        'pm-automation-event-dispatch',
+        startedAt,
+        startMs,
+        ran.length,
+        ran.length - refused,
+        refused,
+        { tenantId, eventId, status: r.outcome },
+        r.outcome === 'given_up' ? { status: 'ERROR', errorMessage: `automation event: ${r.reason}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-automation-rule-chain-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, ruleId, sourceExecutionId, branch } = payload;
+    const { runPmAutomationRuleChainDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationRuleChainDispatch({ tenantId, ruleId, sourceExecutionId, branch });
+    const failed = r?.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    const ran = r?.kind === 'recorded' ? 1 : 0;
+    // As above: a refused action is the rule's own FAILED row, and a rule turned
+    // off meanwhile is not run, as its owner asked. Neither is the job's failure.
+    return makeResult(
+        'pm-automation-rule-chain-dispatch',
+        startedAt,
+        startMs,
+        ran,
+        ran - failed,
+        failed,
+        { tenantId, ruleId, sourceExecutionId, status: r?.kind === 'recorded' ? r.status : (r?.kind ?? 'off') },
+        { status: 'PASSED' },
+    );
+});
+
+// Islestone module A35d: a rule a person ran by hand.
+executorRegistry.register('pm-automation-execution-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, executionId } = payload;
+    const { runPmAutomationExecutionRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationExecutionRun({ tenantId, executionId });
+    const ran = r.kind === 'recorded' ? 1 : 0;
+    const failed = r.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    // As above: a refused action is the execution's own FAILED row, and one cancelled before it began does nothing.
+    return makeResult('pm-automation-execution-run', startedAt, startMs, ran, ran - failed, failed, { tenantId, executionId, status: r.kind === 'recorded' ? r.status : r.kind }, { status: 'PASSED' });
+});
+
+executorRegistry.register('pm-automation-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationSweep({ tenantId });
+    const done = r.timedOut + r.neverStarted + r.queued;
+    return makeResult('pm-automation-sweep', startedAt, startMs, done + r.notQueued, done, r.notQueued, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-automation-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationPurge({ tenantId });
+    const purged = r.executions + r.usageRows + r.events;
+    return makeResult('pm-automation-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-api-idempotency-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmApiIdempotencyPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmApiIdempotencyPurge({ tenantId });
+    return makeResult('pm-api-idempotency-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
+});
+
+executorRegistry.register('pm-webhook-delivery', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, deliveryId } = payload;
+    const { runPmWebhookDelivery } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmWebhookDelivery({ tenantId, deliveryId });
+    const sent = outcome.kind === 'settled' ? 1 : 0;
+    return makeResult('pm-webhook-delivery', startedAt, startMs, 1, sent, 1 - sent, { tenantId, deliveryId, outcome: outcome.kind });
+});
+
+executorRegistry.register('pm-webhook-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWebhookUpkeep({ tenantId });
+    const done = r.leasesTakenBack + r.requeued + r.held;
+    return makeResult('pm-webhook-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-webhook-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmWebhookPurge({ tenantId });
+    return makeResult('pm-webhook-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
+});
+
+executorRegistry.register('pm-import-dry-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportDryRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportDryRun({ tenantId, importId });
+    return makeResult('pm-import-dry-run', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-write', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId, ordinal } = payload;
+    const { runPmImportWrite } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportWrite({ tenantId, importId, ordinal });
+    return makeResult('pm-import-write', startedAt, startMs, r.rows, r.rows, r.outcome === 'next' || r.outcome === 'done' ? 0 : 1, { tenantId, importId, ordinal, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-undo', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportUndo } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportUndo({ tenantId, importId });
+    return makeResult('pm-import-undo', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-watchdog', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
+    const { restarted } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted, restarted, 0, { tenantId, restarted });
+});
+
+executorRegistry.register('pm-import-staged-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportStagedPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportStagedPurge({ tenantId });
+    return makeResult('pm-import-staged-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, ...r });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {

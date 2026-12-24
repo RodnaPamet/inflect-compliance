@@ -11,7 +11,18 @@ import { useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-export function AttachFilesButton({ label, variant, onFiles }: { label: string; variant: 'secondary' | 'ghost'; onFiles: (files: File[]) => void }) {
+export interface AttachFilesButtonProps {
+    label: string;
+    variant: 'secondary' | 'ghost';
+    onFiles: (files: File[]) => void;
+    /** The button's accessible name, where its text alone does not say what the files go to. */
+    ariaLabel?: string;
+    className?: string;
+    /** What the dialog offers first (`accept`); the server decides what it takes. */
+    accept?: string;
+}
+
+export function AttachFilesButton({ label, variant, onFiles, ariaLabel, className, accept }: AttachFilesButtonProps) {
     const input = useRef<HTMLInputElement>(null);
     return (
         <>
@@ -20,6 +31,7 @@ export function AttachFilesButton({ label, variant, onFiles }: { label: string; 
                 ref={input}
                 type="file"
                 multiple
+                accept={accept}
                 className="sr-only"
                 tabIndex={-1}
                 aria-hidden="true"
@@ -30,7 +42,7 @@ export function AttachFilesButton({ label, variant, onFiles }: { label: string; 
                     onFiles(chosen);
                 }}
             />
-            <Button variant={variant} size="sm" text={label} onClick={() => input.current?.click()} />
+            <Button variant={variant} size="sm" className={className} text={label} aria-label={ariaLabel} onClick={() => input.current?.click()} />
         </>
     );
 }

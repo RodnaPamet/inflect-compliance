@@ -126,6 +126,22 @@ describe('the rule', () => {
         [['tasks:write'], 'GET', '/api/findings', 'unmapped_path'],
         [['comments:write'], 'POST', '/api/t/a/comments', null],
         [['controls:read'], 'GET', '/api/t/a/comments', 'no_scope_on_resource'],
+        // A role-layered module: its public API only, with one of its own scopes.
+        [['*'], 'GET', '/api/t/a/pm/projects', 'module_public_api_only'],
+        [['*', 'pm_work_items:write'], 'GET', '/api/t/a/pm/work-items', 'module_public_api_only'],
+        [['pm_work_items:write'], 'POST', '/api/t/a/pm', 'module_public_api_only'],
+        [['pm_work_items:write'], 'GET', '/api/t/a/pm/v10/work-items', 'module_public_api_only'],
+        [['*', 'pm_work_items:write'], 'GET', '/api/t/a/%70m/work-items', 'module_public_api_only'],
+        [['*', 'pm_work_items:write'], 'GET', '/api/t/a//pm//work-items', 'module_public_api_only'],
+        [['*', 'pm_work_items:write'], 'GET', '/api/t/a/pm/v1%2Fwork-items', 'module_public_api_only'],
+        [['*'], 'GET', '/api/t/a/pm/v1/work-items', 'no_scope_on_resource'],
+        [['tasks:write'], 'GET', '/api/t/a/pm/v1/work-items', 'no_scope_on_resource'],
+        [['pm:read'], 'GET', '/api/t/a/pm/v1/work-items', null],
+        [['pm:read'], 'HEAD', '/api/t/a/pm/v1/', null],
+        [['pm:read', 'pm_work_items:read'], 'POST', '/api/t/a/pm/v1/work-items', 'read_only_scope'],
+        [['pm_comments:write'], 'POST', '/api/t/a/pm/v1/work-items/ENG-1/comments', null],
+        [['pm_work_items:write'], 'GET', '/api/t/a/tasks', 'no_scope_on_resource'],
+        [['pm_work_items:write'], 'GET', '/api/t/a/search', 'unmapped_path'],
     ])('%j %s %s → %s', (scopes, method, pathname, expected) => {
         const refusal = apiKeyPathRefusal(scopes as string[], method as string, pathname as string);
         expect(refusal?.reason ?? null).toBe(expected);
@@ -149,9 +165,9 @@ describe('every tenant API segment is classified', () => {
         // yet, so only a `*` key in a granted workspace reaches their preview
         // reads. Their own resources arrive with their first records.
         'crm', 'erp',
-        // The PM module (the Islestone module map, F1): an API key holds no
-        // module key until the module's API (A37), so even a `*` key is refused
-        // by every PM usecase.
+        // The PM module (the Islestone module map, A37): `ModuleKeyApi.root`
+        // governs it, and every path of it outside `pm/v1` refuses every key,
+        // `*` included.
         'pm',
         // A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a): a
         // person's act; `agent-365-work-iq.ts` refuses every API key.

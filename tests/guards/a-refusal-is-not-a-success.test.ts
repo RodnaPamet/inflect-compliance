@@ -235,6 +235,13 @@ describe('an executor that computes a refusal must report one', () => {
             // store as an error that is not retried; the other two refuse
             // nothing: an object the store would not delete is counted failed
             // and kept for the next pass, and a failure throws.
+            // 101 since `pm-api-idempotency-purge` (Islestone module A37b),
+            // which refuses nothing: a row deleted first is not counted, and
+            // a failure throws.
+            // 103 since `pm-webhook-delivery` and `pm-webhook-upkeep` (Islestone
+            // module A37c). An attempt that was not sent counts as skipped and
+            // says why; one that failed is the delivery's own row, tried again
+            // on its schedule. The upkeep refuses nothing.
             // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
             // results: its one refusal (the admin who asked left or lost the
             // key) is an error that is not retried, and the run refuses nothing.
@@ -242,9 +249,30 @@ describe('an executor that computes a refusal must report one', () => {
             // what became of the image and passes: a file gone or not an image
             // has no copies to make, one that cannot be read is still
             // downloaded, and a store that does not answer throws.
-            callSites: 101,
-            carryingASignal: 19,
-            withoutASignal: 82,
+            // 104 since `pm-automation-event-dispatch`,
+            // `pm-automation-rule-chain-dispatch`, `pm-automation-sweep` and
+            // `pm-automation-purge` (Islestone module A35b). The first carries an
+            // event given up as an error that is not retried. The second says it
+            // passed: an action its usecase refused is the rule's own FAILED
+            // execution, counted failed here. The sweep and the purge refuse
+            // nothing: an event the queue would not take is counted failed and
+            // kept for the next sweep; a failure throws.
+            // 109 since `pm-automation-execution-run` (Islestone module A35d),
+            // which carries how the execution ended and says it passed, as a rule
+            // that follows another does: a refused action is the execution's own
+            // FAILED row, counted failed here.
+            // 109 since `pm-webhook-purge` (Islestone module A37d), which refuses
+            // nothing: a row deleted first is not counted, and a failure throws.
+            // 109 since `pm-file-recheck` (Islestone module A32b), whose refusal (the
+            // person who asked left), missing scanner, unanswered scan and changed
+            // bytes are an error that is not retried; a file left held passes.
+            // 113 since the five of the imports (Islestone module A39a). A chunk, a
+            // dry run and an undo that stopped are the import's own FAILED row,
+            // with its code and a bell, and count as skipped here with the
+            // outcome; the watchdog and the purge refuse nothing.
+            callSites: 116,
+            carryingASignal: 23,
+            withoutASignal: 93,
         });
     });
 
