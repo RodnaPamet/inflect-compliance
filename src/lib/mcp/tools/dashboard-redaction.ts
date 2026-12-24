@@ -369,11 +369,12 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
-    'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail',
-    'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page', 'PageContent',
-    'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
+    'Dashboard', 'DashboardWidget', 'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender',
+    'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page',
+    'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention', 'WorkItemReviewRound',
+    'WorkItemReviewStep', 'WorkItemReviewStepList', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
     'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet', 'TenantTimeSettings', 'BillableRate',
-    'Mention',
+    'Mention', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

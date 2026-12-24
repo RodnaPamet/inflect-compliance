@@ -41,7 +41,8 @@ export interface TimeTotalsFilter {
 
 /** What one group is: its label parts, as the page shows them. */
 export type TimeTotalsSubject =
-    | { kind: 'project'; projectId: string; name: string; keyPrefix: string; teamId: string; deleted: boolean }
+    /** `teamId` is null on a tombstone: a purged project its time still names. */
+    | { kind: 'project'; projectId: string; name: string; keyPrefix: string; teamId: string | null; deleted: boolean }
     | { kind: 'person'; userId: string; name: string | null }
     | { kind: 'item'; item: { kind: 'visible'; id: string; key: string; title: string } | { kind: 'deleted' } | { kind: 'hidden' } }
     | { kind: 'week'; weekStart: string };

@@ -71,6 +71,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
+    'parentLabels.pmAnalytics',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmRoadmap',
@@ -80,6 +81,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmTime',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
+    'parentLabels.pmPage',
     'parentLabels.pmProject',
     'parentLabels.pmProjects',
     'parentLabels.pmSettings',
@@ -271,6 +273,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
+    '/admin/pm/workload': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
@@ -354,6 +357,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // Islestone module A3.
     '/pm/projects/[projectKey]': { href: '/pm/projects', labelKey: 'parentLabels.pmProjects' },
     '/pm/work-items/[workItemKey]': { href: '/pm/work-items', labelKey: 'parentLabels.pmWorkItems' },
+    // A23d: a saved dashboard is reached from Analytics.
+    '/pm/analytics/dashboards/[dashboardId]': { href: '/pm/analytics', labelKey: 'parentLabels.pmAnalytics' },
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
@@ -369,6 +374,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
+    '/pm/pages/[pageId]/print': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
+    '/pm/pages/[pageId]/versions': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
     // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
     '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
     '/pm/roadmap/goals/[goalId]': { href: '/pm/roadmap/goals', labelKey: 'parentLabels.pmGoals' },

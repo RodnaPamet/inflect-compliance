@@ -228,6 +228,7 @@ describe('owners', () => {
             'jobs.pm-notification-purge',
             'jobs.pm-page-purge',
             'jobs.pm-page-sortkey-rebalance',
+            'jobs.pm-page-version-compaction',
             'jobs.pm-timesheet-reminder',
             'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
@@ -258,6 +259,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.pm-analytics.prisma',
             'schemaFiles.pm-cycles.prisma',
             'schemaFiles.pm-fields.prisma',
             'schemaFiles.pm-goals.prisma',
@@ -269,6 +271,7 @@ describe('owners', () => {
             'schemaFiles.pm-scheduling.prisma',
             'schemaFiles.pm-time.prisma',
             'schemaFiles.pm-work.prisma',
+            'schemaFiles.pm-workload.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {

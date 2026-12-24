@@ -2,7 +2,8 @@
  * The work item's review section (Islestone module A13d3), rendered: the live
  * round's steps with their reviewers, due days and responses; Sign off and
  * Return for the named reviewer (text required to Return), and changing a
- * response while the step is open; nothing to answer for anyone else; the
+ * response while the step is open; nothing to answer for anyone else; a
+ * recipient list a step names, and who came through it (A13e); the
  * step editor (all or any, the order) and "Send for review", each with the
  * round's version as `If-Match`; a reviewer removed through the undo toast;
  * "changed since signed off"; the earlier rounds read-only; every button from
@@ -30,6 +31,7 @@ import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { ReviewerData, ReviewRoundData, ReviewStepData, ReviewViewerAffordances, WorkItemReviewData } from '@/lib/pm/work-items/types';
+import type { RecipientListData } from '@/lib/pm/recipient-lists/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const ITEM = 'wi-1';
@@ -39,6 +41,16 @@ const PEOPLE = [
     { id: 'u-bob', name: 'Bob Builder', email: 'bob@example.com', image: null },
     { id: 'u-cy', name: 'Cy Reviewer', email: 'cy@example.com', image: null },
 ];
+const recipientList = (id: string, name: string, projectId: string | null): RecipientListData => ({
+    id,
+    projectId,
+    name,
+    description: null,
+    archived: false,
+    memberUserIds: ['u-cy'],
+    createdAt: '2026-11-01T10:00:00.000Z',
+    updatedAt: '2026-11-01T10:00:00.000Z',
+});
 
 const VIEWER: ReviewViewerAffordances = { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null };
 
@@ -51,6 +63,7 @@ function reviewer(userId: string, over: Partial<ReviewerData> = {}): ReviewerDat
         itemVersionAt: null,
         withdrawnAt: null,
         withdrawnReason: null,
+        viaRecipientListId: null,
         ...over,
     };
 }
@@ -72,6 +85,7 @@ function step(id: string, name: string, over: Partial<ReviewStepData> = {}): Rev
         reviewers,
         pendingUserIds: reviewers.filter((r) => !r.outcome && !r.withdrawnAt).map((r) => r.userId),
         noReviewersLeft: false,
+        lists: [],
         ...over,
     };
 }
@@ -89,7 +103,7 @@ type Answer = { status?: number; body: unknown };
 /** The routes the section calls, each with its answer, and every call it made. */
 function routes(answer: WorkItemReviewData, more: Record<string, Answer> = {}) {
     const calls: Array<{ method: string; path: string; body: unknown; ifMatch: string | null }> = [];
-    const all: Record<string, Answer> = { [`GET ${BASE}`]: { body: answer }, 'GET /pm/members': { body: PEOPLE }, ...more };
+    const all: Record<string, Answer> = { [`GET ${BASE}`]: { body: answer }, 'GET /pm/members': { body: PEOPLE }, 'GET /pm/recipient-lists': { body: [recipientList('rl-legal', 'Legal team', null), recipientList('rl-desk', 'Service desk', 'pr-1')] }, ...more };
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method ?? 'GET';
         const path = new URL(String(input).replace(/^.*\/api\/t\/acme/, 'http://x')).pathname;
@@ -124,7 +138,7 @@ function Wrap({ children }: { children: React.ReactNode }) {
     );
 }
 
-const render = (viewerId = 'u-ada') => renderUi(<ReviewSteps workItemId={ITEM} viewerId={viewerId} />, { wrapper: Wrap });
+const render = (viewerId = 'u-ada') => renderUi(<ReviewSteps workItemId={ITEM} projectId="pr-1" viewerId={viewerId} />, { wrapper: Wrap });
 
 const openStep = (reviewers: ReviewerData[]) =>
     step('st-peer', 'Peer review', { status: 'OPEN', openedAt: '2026-11-20T09:00:00.000Z', dueOn: '2026-11-25', reviewers });
@@ -259,7 +273,7 @@ describe('editing and sending', () => {
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give the review step a name.');
         fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Legal' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer.');
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
         fireEvent.click(within(dialog).getByRole('combobox', { name: 'All must sign off' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Any one signs off' }));
         fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
@@ -272,8 +286,8 @@ describe('editing and sending', () => {
         expect(put.ifMatch).toBe('"3"');
         expect(put.body).toEqual({
             steps: [
-                { name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-bob'] },
-                { name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'] },
+                { name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-bob'], recipientListIds: [] },
+                { name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'], recipientListIds: [] },
             ],
         });
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New review step' })).toBeNull());
@@ -281,6 +295,44 @@ describe('editing and sending', () => {
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `${BASE}/send`)).toBe(true));
         expect(calls.find((c) => c.path === `${BASE}/send`)!.ifMatch).toBe('"3"');
         expect(await screen.findByText('Round 1: open')).toBeInTheDocument();
+    });
+
+    it("names the workspace's and the project's lists beside members, and keeps an archived one it names until it is taken out", async () => {
+        const planned = review(
+            [
+                round('r-1', 1, 'PLANNED', [
+                    step('st-1', 'Peer review', { reviewers: [reviewer('u-bob')], lists: [{ id: 'rl-old', name: 'Old board', archived: true }] }),
+                ]),
+            ],
+            { editSteps: true, send: true },
+        );
+        const { calls } = routes(planned, { [`PUT ${BASE}/steps`]: { body: planned } });
+        const { baseElement } = render();
+        expect(await screen.findByText('Recipient lists: Old board (archived)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
+        fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Old board (archived)' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'Old board (archived)' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Legal team (workspace)' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Service desk' }));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(await axe(baseElement, { rules: { region: { enabled: false } } })).toHaveNoViolations();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+        expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({
+            steps: [{ name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-bob'], recipientListIds: ['rl-legal', 'rl-desk'] }],
+        });
+    });
+
+    it('says through which list each person was asked; a list gone since is "a recipient list"', async () => {
+        const via = [reviewer('u-ada', { viaRecipientListId: 'rl-gone' }), reviewer('u-bob'), reviewer('u-cy', { viaRecipientListId: 'rl-legal' })];
+        routes(review([round('r-1', 1, 'OPEN', [{ ...openStep(via), lists: [{ id: 'rl-legal', name: 'Legal team', archived: false }] }])]));
+        const { container } = render();
+        const peer = await screen.findByRole('list', { name: 'Reviewers of Peer review' });
+        await within(peer).findByText('Bob Builder');
+        expect(within(peer).getAllByRole('listitem').map((li) => /via (.*?)Pending/.exec(li.textContent ?? '')?.[1] ?? null)).toEqual(['a recipient list', null, 'Legal team']);
+        expect(screen.getByText('Recipient lists: Legal team')).toBeInTheDocument();
+        expect(await axe(container)).toHaveNoViolations();
     });
 
     it('reorders the steps not yet opened in one PUT', async () => {

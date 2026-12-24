@@ -386,9 +386,12 @@ export interface RelationsData {
 
 export interface LinkRow {
     id: string;
-    type: 'URL' | 'PULL_REQUEST' | 'COMMIT';
+    /** `PAGE`: `location` is the page's id, `title` its current title, null with `access: 'none'` for a page the reader may not see (A26a). */
+    type: 'URL' | 'PULL_REQUEST' | 'COMMIT' | 'PAGE';
     location: string;
     title: string | null;
+    /** On a `PAGE` link only. */
+    access?: 'read' | 'none';
     createdByUserId: string;
     createdAt: string;
 }
@@ -441,6 +444,8 @@ export type ReviewStepStatusValue = 'PENDING' | 'OPEN' | 'COMPLETED' | 'RETURNED
 /** One reviewer row of a step, as `GET …/pm/work-items/:id/review` returns it (A13a). */
 export interface ReviewerData {
     userId: string;
+    /** The recipient list they came from ("via Legal"), null when named directly (A13e). */
+    viaRecipientListId: string | null;
     outcome: ReviewOutcomeValue | null;
     respondedAt: string | null;
     /** Decrypted for readers of the item. */
@@ -449,6 +454,13 @@ export interface ReviewerData {
     itemVersionAt: number | null;
     withdrawnAt: string | null;
     withdrawnReason: string | null;
+}
+
+/** A recipient list a review step names (A13e). */
+export interface ReviewStepListData {
+    id: string;
+    name: string;
+    archived: boolean;
 }
 
 export interface ReviewStepData {
@@ -464,6 +476,8 @@ export interface ReviewStepData {
     endedAt: string | null;
     skippedByUserId: string | null;
     skipReason: string | null;
+    /** The recipient lists it names; their people are asked when it opens. */
+    lists: ReviewStepListData[];
     reviewers: ReviewerData[];
     pendingUserIds: string[];
     /** Open with nobody still asked: flagged, never completed. */
@@ -503,7 +517,7 @@ export interface WorkItemReviewData {
     viewer: ReviewViewerAffordances;
 }
 
-/** One default review step of a type (A13b), and the members it names. */
+/** One default review step of a type (A13b), and the members and workspace lists it names. */
 export interface TypeReviewStepData {
     id: string;
     position: number;
@@ -511,6 +525,9 @@ export interface TypeReviewStepData {
     mode: ReviewStepModeValue;
     dueInWorkingDays: number;
     memberIds: string[];
+    recipientListIds: string[];
+    /** The same lists with their names, archived ones included: those are not copied onto an item. */
+    lists: ReviewStepListData[];
 }
 
 /** `GET`/`PUT …/pm/work-item-types/:typeId/review-steps` (A13b). */

@@ -9,8 +9,8 @@
 //  What Prisma cannot declare (one live round per item, one open step per
 //  round, the CHECKs, the triggers that freeze an ended round and a completed
 //  step's responses, row-level security with the module-visibility policy, the
-//  grants) lives in migration `20261230100000_pm_reviews`. A step that names
-//  recipient lists comes with the lists (A12g).
+//  grants) lives in migration `20261230100000_pm_reviews`, and for a step that
+//  names recipient lists (A13e) in `20270106100000_pm_review_recipient_lists`.
 // ─────────────────────────────────────────────────────────────────
 
 /// A review round's state. PLANNED: steps editable, nothing open; OPEN: one
@@ -96,8 +96,9 @@ model WorkItemReviewRound {
 }
 
 /// One ordered step of a round: a name, all or any, a due date in working
-/// days. While PENDING it is edited (decision 150); when it opens `dueOn` is
-/// stored (decision 151); once it ends (COMPLETED, RETURNED, SKIPPED, WITHDRAWN) it
+/// days. While PENDING it is edited (decision 150); when it opens its lists
+/// are resolved into reviewer rows (decision 154) and `dueOn` is stored
+/// (decision 151); once it ends (COMPLETED, RETURNED, SKIPPED, WITHDRAWN) it
 /// and its reviewers' responses are frozen (decision 162, trigger).
 model WorkItemReviewStep {
   id               String           @id @default(cuid())
@@ -124,8 +125,9 @@ model WorkItemReviewStep {
   skipReason       String?
   createdAt        DateTime         @default(now())
 
-  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  round     WorkItemReviewRound @relation(fields: [roundId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  tenant    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  round     WorkItemReviewRound      @relation(fields: [roundId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  lists     WorkItemReviewStepList[]
   reviewers WorkItemReviewer[]
 
   @@unique([id, tenantId])
@@ -135,11 +137,36 @@ model WorkItemReviewStep {
   @@index([tenantId, roundId, workItemId])
   /// The reminder job: open steps by due day.
   @@index([tenantId, status, dueOn])
+  /// A22b: time waiting's steps, those that ended in or after a window.
+  @@index([tenantId, endedAt])
   @@schema("pm")
 }
 
-/// One person asked to respond to one step. A member named on a PENDING
-/// step is a row with no response. `userId` is an FK to `User`, not to the membership: a departed
+/// A recipient list a step names (A13e), resolved to reviewer rows when the
+/// step opens (decision 154): later changes of the list ask nobody new. Changed
+/// only while the step is PENDING (trigger). A list is archived, never
+/// deleted; one goes only with its project's purge, and an item that moved to
+/// another project may still name it, so the row goes with the list (Islestone
+/// holds the list with RESTRICT here, which would stop that purge).
+model WorkItemReviewStepList {
+  tenantId        String
+  stepId          String
+  recipientListId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  step   WorkItemReviewStep @relation(fields: [stepId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  list   RecipientList      @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([stepId, recipientListId])
+  @@index([tenantId, stepId])
+  @@index([tenantId, recipientListId])
+  @@schema("pm")
+}
+
+/// One person asked to respond to one step. A member named directly on a
+/// PENDING step is a row with no response; a list's people get rows when the
+/// step opens. `userId` is an FK to `User`, not to the membership: a departed
 /// reviewer's response outlives their membership (as `PmComment.authorUserId`).
 /// The response (`outcome`, `respondedAt`, `responseText`, `itemVersionAt`)
 /// may change while the step is open (decision 162) and is frozen once the
@@ -147,27 +174,30 @@ model WorkItemReviewStep {
 /// `app_user` holds no DELETE. Only the respond usecase writes `outcome`
 /// (`tests/guards/pm-review-response-seam.test.ts`).
 model WorkItemReviewer {
-  id              String         @id @default(cuid())
-  tenantId        String
-  stepId          String
-  roundId         String
-  workItemId      String
-  userId          String
-  outcome         ReviewOutcome?
+  id                 String         @id @default(cuid())
+  tenantId           String
+  stepId             String
+  roundId            String
+  workItemId         String
+  userId             String
+  /// The list this person came from ("via Legal"); a pointer kept for display,
+  /// no FK. NULL: named directly, also when a list names them too.
+  viaRecipientListId String?
+  outcome            ReviewOutcome?
   /// The last response's time (a change moves it; the audit trail keeps each).
-  respondedAt     DateTime?
+  respondedAt        DateTime?
   /// ENCRYPTED (manifest) and sanitised; at most 4,000 characters; required to
   /// Return (CHECK). Never searched, never mentions (decision 157).
-  responseText    String?
+  responseText       String?
   /// The item's `version` when they responded (decision 163).
-  itemVersionAt   Int?
-  withdrawnAt     DateTime?
+  itemVersionAt      Int?
+  withdrawnAt        DateTime?
   /// MEMBER_REMOVED, STEP_ENDED, REMOVED_BY_PERSON, BECAME_ASSIGNEE,
   /// NOT_ELIGIBLE (CHECK).
-  withdrawnReason String?
+  withdrawnReason    String?
   /// An actor stamp: a plain column, no FK.
-  addedById       String
-  createdAt       DateTime       @default(now())
+  addedById          String
+  createdAt          DateTime       @default(now())
 
   tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   step     WorkItemReviewStep @relation(fields: [stepId, roundId, workItemId, tenantId], references: [id, roundId, workItemId, tenantId], onDelete: Cascade)
@@ -210,22 +240,27 @@ model WorkItemTypeReviewStep {
   @@schema("pm")
 }
 
-/// Whom a default step names: an ACTIVE member when written. The membership's
-/// key cascades, so a removed member leaves every default. A default step that
-/// names a recipient list waits for the lists (A12g).
+/// Whom a default step names: exactly one (CHECK) of a member (ACTIVE when
+/// written; the membership's key cascades, so a removed member leaves every
+/// default) or a workspace recipient list (A13e; a type spans projects, so
+/// never a project's list; lists are archived, never deleted).
 model WorkItemTypeReviewStepReviewer {
-  id        String   @id @default(cuid())
-  tenantId  String
-  stepId    String
-  userId    String
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  tenantId        String
+  stepId          String
+  userId          String?
+  recipientListId String?
+  createdAt       DateTime @default(now())
 
   tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   step   WorkItemTypeReviewStep @relation(fields: [stepId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  member TenantMembership       @relation("PmTypeReviewStepMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+  member TenantMembership?      @relation("PmTypeReviewStepMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+  list   RecipientList?         @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction)
 
   @@unique([stepId, userId])
+  @@unique([stepId, recipientListId])
   @@index([tenantId, stepId])
   @@index([tenantId, userId])
+  @@index([tenantId, recipientListId])
   @@schema("pm")
 }

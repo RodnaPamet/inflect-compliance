@@ -110,6 +110,103 @@ export interface WorkItemFilters {
     customFields?: ReadonlyArray<{ field: { id: string; type: CustomFieldType }; condition: CustomFieldCondition }>;
 }
 
+/**
+ * The filters `openCountsByProject`'s per-project probe applies itself
+ * (Islestone's decision 557): the project filters on `Project`, the rest on the
+ * item's own columns, each with `_buildWhere`'s meaning. `goalId` and
+ * `initiativeId` are read only in their resolved forms (`goalScope`,
+ * `initiativeProjectIds`), as `_buildWhere` reads them; `includeArchived` is
+ * overridden (a forecast leaves archived projects out). Any other filter with
+ * a value keeps the grouped read.
+ */
+export const OPEN_COUNT_PROBE_FILTERS: ReadonlySet<keyof WorkItemFilters> = new Set<keyof WorkItemFilters>([
+    'projectId',
+    'teamId',
+    'typeId',
+    'priority',
+    'parentId',
+    'assigneeId',
+    'createdById',
+    'waitingOnId',
+    'cycleId',
+    'milestoneId',
+    'goalId',
+    'goalScope',
+    'initiativeId',
+    'initiativeProjectIds',
+    'includeArchived',
+    'customFields',
+]);
+
+/** A comma-joined id list's members as `parseIdListFilter` reads them, or null for no filter. */
+function idListOf(raw: string | undefined): string[] | null {
+    const parsed = parseIdListFilter(raw);
+    if (parsed === undefined) return null;
+    return typeof parsed === 'string' ? [parsed] : parsed.in;
+}
+
+/** A nullable column's ids-or-`none` filter (`cycleId`, `milestoneId`, `waitingOnId`), as `_buildWhere` builds it. */
+function idsOrNoneSql(column: Prisma.Sql, raw: string, me?: string): Prisma.Sql {
+    const members = [
+        ...new Set(
+            raw
+                .split(',')
+                .map((m) => m.trim())
+                .filter(Boolean)
+                .map((m) => (me !== undefined && m === 'me' ? me : m)),
+        ),
+    ];
+    const ids = members.filter((m) => m !== 'none');
+    const none = members.length !== ids.length;
+    if (none && ids.length > 0) return Prisma.sql` AND (${column} IS NULL OR ${column} = ANY(${ids}::text[]))`;
+    if (none) return Prisma.sql` AND ${column} IS NULL`;
+    return Prisma.sql` AND ${column} = ANY(${ids}::text[])`;
+}
+
+/** An id list or `none` alone (`parentId`, `assigneeId`), as `_buildWhere` reads them. */
+function idsOrNullSql(column: Prisma.Sql, raw: string): Prisma.Sql {
+    if (raw === 'none') return Prisma.sql` AND ${column} IS NULL`;
+    const ids = idListOf(raw);
+    return ids ? Prisma.sql` AND ${column} = ANY(${ids}::text[])` : Prisma.empty;
+}
+
+/**
+ * The probe's two fragments (`items` on `WorkItem w`, `projects` on `Project
+ * p`) for filters it applies, or null when a filter needs the list's own
+ * `where` (`WorkItemRepository.openCountsByProject`).
+ */
+function openCountProbe(ctx: RequestContext, filters: WorkItemFilters): { items: Prisma.Sql; projects: Prisma.Sql } | null {
+    for (const [key, value] of Object.entries(filters) as Array<[keyof WorkItemFilters, unknown]>) {
+        if (value !== undefined && !OPEN_COUNT_PROBE_FILTERS.has(key)) return null;
+    }
+    if ((filters.customFields ?? []).length > 0) return null;
+    // Unresolved, `_buildWhere` refuses them: the grouped read throws its own error.
+    if ((filters.goalId && !filters.goalScope) || (filters.initiativeId && !filters.initiativeProjectIds)) return null;
+    const items: Prisma.Sql[] = [];
+    const projects: Prisma.Sql[] = [];
+    const projectIds = idListOf(filters.projectId);
+    if (projectIds) projects.push(Prisma.sql` AND p."id" = ANY(${projectIds}::text[])`);
+    // An item's team is its project's, by the composite key.
+    const teamIds = idListOf(filters.teamId);
+    if (teamIds) projects.push(Prisma.sql` AND p."teamId" = ANY(${teamIds}::text[])`);
+    if (filters.initiativeProjectIds) projects.push(Prisma.sql` AND p."id" = ANY(${[...filters.initiativeProjectIds]}::text[])`);
+    const typeIds = idListOf(filters.typeId);
+    if (typeIds) items.push(Prisma.sql` AND w."typeId" = ANY(${typeIds}::text[])`);
+    const priority = parseEnumListFilter<WorkItemPriority>(filters.priority, PRIORITIES, 'priority');
+    if (priority) items.push(Prisma.sql` AND w."priority"::text = ANY(${typeof priority === 'string' ? [priority] : priority.in}::text[])`);
+    if (filters.parentId) items.push(idsOrNullSql(Prisma.sql`w."parentId"`, filters.parentId));
+    if (filters.assigneeId) items.push(idsOrNullSql(Prisma.sql`w."assigneeId"`, filters.assigneeId));
+    const creators = idListOf(filters.createdById);
+    if (creators) items.push(Prisma.sql` AND w."createdByUserId" = ANY(${creators}::text[])`);
+    if (filters.waitingOnId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."waitingOnUserId"`, filters.waitingOnId, ctx.userId));
+    if (filters.cycleId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."cycleId"`, filters.cycleId));
+    if (filters.milestoneId !== undefined) items.push(idsOrNoneSql(Prisma.sql`w."milestoneId"`, filters.milestoneId));
+    if (filters.goalScope) {
+        items.push(Prisma.sql` AND (w."projectId" = ANY(${[...filters.goalScope.projectIds]}::text[]) OR w."goalId" = ANY(${[...filters.goalScope.goalIds]}::text[]))`);
+    }
+    return { items: items.length ? Prisma.join(items, '') : Prisma.empty, projects: projects.length ? Prisma.join(projects, '') : Prisma.empty };
+}
+
 export interface KeyHit {
     projectId: string;
     number: number;
@@ -336,6 +433,21 @@ export const workItemCalendarSelect = {
 } satisfies Prisma.WorkItemSelect;
 
 export type WorkItemCalendarRow = Prisma.WorkItemGetPayload<{ select: typeof workItemCalendarSelect }>;
+
+/** What the Workload page reads of a counted item (A21b): no description, comment or field value, no relation. */
+export const workItemWorkloadSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    assigneeId: true,
+    startDate: true,
+    dueDate: true,
+    estimateMinutes: true,
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemWorkloadRow = Prisma.WorkItemGetPayload<{ select: typeof workItemWorkloadSelect }>;
 
 /** Whether a list reads its rows' values: it names exactly one project. */
 function listReadsValues(filters: WorkItemFilters): boolean {
@@ -770,6 +882,160 @@ export class WorkItemRepository {
         return db.workItem.count({ where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, keyHit), { dueDate: null }) });
     }
 
+    // ── Workload (A21b; Islestone's 3.5b) ────────────────────────────
+
+    /**
+     * The counted work of the Workload page (Islestone's decision 292): live,
+     * open, assigned or unassigned items in visible, unarchived projects of
+     * teams that estimate in hours (read through the project's team in the same
+     * statement), with a counted estimate. `assigneeIds` narrows to those people
+     * (no unassigned work), `unassignedOnly` to the unassigned; neither, every
+     * assignee and the unassigned. `dueOnOrAfter` (a window that starts after the
+     * current week) leaves out items due earlier, which only the current week
+     * can show; undated and start-only items are always read. By id, at most
+     * `take` (the caller reads one past its limit).
+     */
+    static async listForWorkload(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        query: { assigneeIds?: readonly string[]; unassignedOnly?: boolean; dueOnOrAfter?: Date | null; take: number },
+    ): Promise<WorkItemWorkloadRow[]> {
+        if (query.assigneeIds && query.assigneeIds.length === 0) return [];
+        // The item's team is its project's (the composite key), so the project's team carries the unit.
+        const and: Prisma.WorkItemWhereInput[] = [projectVisibilityWhere(v), { project: { team: { estimateUnit: 'HOURS' } } }];
+        if (query.dueOnOrAfter) and.push({ OR: [{ dueDate: { gte: query.dueOnOrAfter } }, { dueDate: null }] });
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                estimateMinutes: { not: null },
+                ...(query.unassignedOnly ? { assigneeId: null } : query.assigneeIds ? { assigneeId: { in: [...query.assigneeIds] } } : {}),
+                AND: and,
+            },
+            orderBy: { id: 'asc' },
+            take: query.take,
+            select: workItemWorkloadSelect,
+        });
+    }
+
+    /**
+     * What the Workload page names beside the hours (Islestone's decisions 292
+     * and 294), per assignee of live, open items in visible, unarchived projects,
+     * in ONE statement with each item's team's unit: "Not estimated" (an hours
+     * team's items without an hours estimate, and every item of a team that does
+     * not estimate) and "Points work" (a points team's items and their points,
+     * never converted). Every assignee with an open item is a row, so the caller
+     * also learns who holds open work (a deactivated member is shown).
+     */
+    static async workloadUnplacedCounts(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, query: { assigneeIds?: readonly string[]; take: number }) {
+        if (query.assigneeIds && query.assigneeIds.length === 0) return [];
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        // A named set is its own condition (never `$everyone OR …`), so a generic plan can still use the assignee index.
+        const narrowed = query.assigneeIds ? Prisma.sql`AND w."assigneeId" = ANY(${[...query.assigneeIds]}::text[])` : Prisma.empty;
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<Array<{ assigneeId: string; notEstimated: number; pointsCount: number; points: number }>>(Prisma.sql`
+            SELECT w."assigneeId",
+                   (count(*) FILTER (WHERE tm."estimateUnit" IS NULL OR (tm."estimateUnit" = 'HOURS' AND w."estimateMinutes" IS NULL)))::int AS "notEstimated",
+                   (count(*) FILTER (WHERE tm."estimateUnit" = 'POINTS'))::int AS "pointsCount",
+                   (COALESCE(sum(w."estimatePoints") FILTER (WHERE tm."estimateUnit" = 'POINTS'), 0))::int AS "points"
+              FROM "pm"."WorkItem" w
+              JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL AND p."archivedAt" IS NULL
+              JOIN "pm"."Team" tm ON tm."id" = w."teamId" AND tm."tenantId" = ${t}
+             WHERE w."tenantId" = ${t}
+               AND w."deletedAt" IS NULL
+               AND w."stateCategory" IN ('BACKLOG', 'UNSTARTED', 'STARTED')
+               AND w."assigneeId" IS NOT NULL
+               ${narrowed}
+               AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+             GROUP BY w."assigneeId"
+             ORDER BY w."assigneeId"
+             LIMIT ${query.take}`);
+        return rows.map((r) => ({ assigneeId: r.assigneeId, notEstimated: r.notEstimated, pointsWork: { count: r.pointsCount, points: r.points } }));
+    }
+
+    // ── Analytics (A22a) ─────────────────────────────────────────────
+
+    /**
+     * The items a filter on CURRENT values selects (Islestone's decision 315:
+     * type, labels, assignee, waiting on, priority, custom fields, goal,
+     * created by, reviewer, watching, `q`), deleted ones included: a deletion
+     * is a recorded field, judged by the record at each instant, so a deleted
+     * item's history still counts while it was live. Only visible, live
+     * projects' items (archived included: their history counts); a purged
+     * item has no current values and is never selected. At most `take`. The
+     * caller passes no recorded or status filter.
+     */
+    static async idsMatchingCurrentValues(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, opts: { take: number; keyHit?: KeyHit | null }): Promise<string[]> {
+        const { deletedAt: _live, ...where } = WorkItemRepository._buildWhere(ctx, v, { ...filters, includeArchived: true }, opts.keyHit ?? null);
+        void _live;
+        const rows = await db.workItem.findMany({ where, orderBy: { id: 'asc' }, take: opts.take, select: { id: true } });
+        return rows.map((r) => r.id);
+    }
+
+    /** Live, visible items now per category, under the list's own `where` (the Analytics counts). */
+    static async countsByCategory(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null): Promise<Record<WorkflowStateCategory, number>> {
+        const where = WorkItemRepository._buildWhere(ctx, v, filters, keyHit);
+        const rows = await db.workItem.groupBy({ by: ['stateCategory'], where, _count: { _all: true } });
+        const counts: Record<WorkflowStateCategory, number> = { BACKLOG: 0, UNSTARTED: 0, STARTED: 0, DONE: 0, CANCELLED: 0 };
+        for (const row of rows) counts[row.stateCategory] = row._count._all;
+        return counts;
+    }
+
+    /**
+     * The open items (Backlog, Unstarted, Started) the filters select now, per
+     * project: a forecast's remaining items (A23a). Live items of visible,
+     * UNARCHIVED projects only, whatever `includeArchived` says (an archived
+     * project's open items are left out of forecasts). One statement, projects
+     * with none left out, ordered by project id.
+     *
+     * One index probe per project in scope (Islestone's decision 557): the
+     * visible, live, unarchived projects the project filters name are read from
+     * `Project`, and each counts its own items on `"projectId" = p."id"`, which
+     * the partial `WorkItem_progress_project_path` answers index only when no
+     * item filter needs the row, whatever the statistics say. A filter outside
+     * `OPEN_COUNT_PROBE_FILTERS` (labels, a reviewer, watching, custom fields,
+     * `q`, ids) keeps a grouped read under the list's own `where`;
+     * `tests/integration/pm-forecast-open-counts.test.ts` holds both equal.
+     */
+    static async openCountsByProject(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null): Promise<Array<{ projectId: string; count: number }>> {
+        const probe = openCountProbe(ctx, filters);
+        if (!probe) {
+            const where = WorkItemRepository._buildWhere(ctx, v, { ...filters, includeArchived: false }, keyHit);
+            const grouped = await db.workItem.groupBy({
+                by: ['projectId'],
+                where: { AND: [where, { tenantId: ctx.tenantId, deletedAt: null, stateCategory: OPEN_CATEGORY_FILTER }] },
+                _count: { _all: true },
+                orderBy: { projectId: 'asc' },
+            });
+            return grouped.map((r) => ({ projectId: r.projectId, count: r._count._all }));
+        }
+        const t = ctx.tenantId;
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const rows = await db.$queryRaw<Array<{ projectId: string; count: number }>>(Prisma.sql`
+            SELECT p."id" AS "projectId", c."count"
+              FROM "pm"."Project" p
+              CROSS JOIN LATERAL (
+                  SELECT count(*)::int AS "count"
+                    FROM "pm"."WorkItem" w
+                   WHERE w."tenantId" = ${t}
+                     AND w."projectId" = p."id"
+                     AND w."deletedAt" IS NULL
+                     AND w."stateCategory" <> 'CANCELLED'
+                     AND w."stateCategory" IN ('BACKLOG', 'UNSTARTED', 'STARTED')${probe.items}
+              ) c
+             WHERE p."tenantId" = ${t}
+               AND p."deletedAt" IS NULL
+               AND p."archivedAt" IS NULL
+               AND (${all}::boolean OR p."id" = ANY(${granted}::text[]))${probe.projects}
+               AND c."count" > 0
+             ORDER BY p."id"`);
+        return rows.map((r) => ({ projectId: r.projectId, count: Number(r.count) }));
+    }
+
     /** The Deleted view, newest first, `cap + 1` rows. */
     static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
         return db.workItem.findMany({
@@ -819,6 +1085,30 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
             select: workItemGateSelect,
+        });
+    }
+
+    /**
+     * The chips' fields of the live items among `ids` the caller sees, archived
+     * projects included (A26a: the work items a page names). An absent id reads
+     * "No access".
+     */
+    static async refsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                stateCategory: true,
+                assigneeId: true,
+                dueDate: true,
+                project: { select: { keyPrefix: true } },
+                state: { select: { name: true } },
+                reviewRounds: workItemListSelect.reviewRounds,
+            },
         });
     }
 
@@ -1506,10 +1796,10 @@ export class WorkItemRepository {
         return result.count;
     }
 
-    /** Projects deleted before `before` that hold no time (A19c), a batch at a time. */
+    /** Projects deleted before `before` and not yet purged, a batch at a time: a tombstone is never picked again. */
     static async purgeableProjectIds(db: PrismaTx, ctx: RequestContext, before: Date, take: number) {
         const rows = await db.project.findMany({
-            where: { tenantId: ctx.tenantId, deletedAt: { lt: before }, timeEntries: { none: {} } },
+            where: { tenantId: ctx.tenantId, deletedAt: { lt: before }, purgedAt: null },
             orderBy: { id: 'asc' },
             take,
             select: { id: true },
@@ -1533,8 +1823,39 @@ export class WorkItemRepository {
 
     /** A purged project and everything it holds, by its cascades (its items are gone first). */
     static async hardDeleteProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date) {
-        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { lt: before } } });
+        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { lt: before }, purgedAt: null } });
         return result.count;
+    }
+
+    /**
+     * Leave a tombstone of a deleted project whose items are gone but which
+     * time entries name (Islestone's `tombstoneProject`, its owner decisions
+     * 281 and 305). In the caller's transaction: the time entries' link is
+     * deferred, the row is deleted, so every child goes by the cascades the
+     * database declares, and it is inserted again under the same id with its
+     * name, key prefix and stamps, marked `purgedAt`, with no team, due date or
+     * initiative; at the commit the deferred check finds it. Its billable rates
+     * are written back under their own ids, so its entries' amounts do not
+     * change. Raw SQL: the purge's one counts-only audit entry records it.
+     */
+    static async tombstoneProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date, now: Date): Promise<number> {
+        await db.$executeRaw`SET CONSTRAINTS pm."TimeEntry_projectId_tenantId_fkey" DEFERRED`;
+        // As JSON, whole rows: what comes back is what was there, a column added later included.
+        const [rates] = await db.$queryRaw<Array<{ rows: string | null }>>`
+            SELECT jsonb_agg(to_jsonb(r))::text AS "rows" FROM pm."BillableRate" r WHERE r."tenantId" = ${ctx.tenantId} AND r."projectId" = ${projectId}`;
+        const [row] = await db.$queryRaw<
+            Array<{ id: string; name: string; keyPrefix: string; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
+        >`DELETE FROM pm."Project"
+           WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" < ${before} AND "purgedAt" IS NULL
+          RETURNING "id", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
+        if (!row) return 0;
+        await db.$executeRaw`
+            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
+            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
+        if (rates?.rows) {
+            await db.$executeRaw`INSERT INTO pm."BillableRate" SELECT * FROM jsonb_populate_recordset(NULL::pm."BillableRate", ${rates.rows}::jsonb)`;
+        }
+        return 1;
     }
 
     /**

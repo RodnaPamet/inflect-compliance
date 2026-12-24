@@ -93,16 +93,22 @@ export class RecipientListRepository {
         });
     }
 
+    /** Of `ids`, the lists that exist, by id (A13e: the lists a review step names, asked in one read). */
+    static async byIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Map<string, RecipientListRow>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.recipientList.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, take: ids.length, select: recipientListSelect });
+        return new Map(rows.map((r) => [r.id, r]));
+    }
+
     /** The people on those of `listIds` that are live and the workspace's (or `projectId`'s, when one is named), first added first. */
-    static async listLiveMembers(db: PrismaTx, ctx: Ctx, listIds: readonly string[], projectId: string | null): Promise<string[]> {
+    static async listLiveMembers(db: PrismaTx, ctx: Ctx, listIds: readonly string[], projectId: string | null): Promise<Array<{ listId: string; userId: string }>> {
         if (listIds.length === 0) return [];
-        const rows = await db.recipientListMember.findMany({
+        return db.recipientListMember.findMany({
             where: { tenantId: ctx.tenantId, listId: { in: [...listIds] }, list: { archivedAt: null, OR: [{ projectId: null }, ...(projectId ? [{ projectId }] : [])] } },
             orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
             take: listIds.length * RECIPIENT_LIST_MEMBERS_MAX,
-            select: { userId: true },
+            select: { listId: true, userId: true },
         });
-        return rows.map((r) => r.userId);
     }
 
     static async addMembers(db: PrismaTx, ctx: Ctx, listId: string, userIds: readonly string[]): Promise<void> {
