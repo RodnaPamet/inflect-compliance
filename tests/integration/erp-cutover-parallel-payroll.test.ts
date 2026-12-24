@@ -3,64 +3,35 @@
  * database with synthetic people.
  *
  * Three people worked every weekday of July for 1,850.00. What they and the
- * State are owed is worked out by hand below, so a check that compared ERP
- * with itself fails here. What is kept of a payroll check is that it matches
+ * State are owed is worked out by hand (`erp-cutover-parallel-month`), so a
+ * check that compared ERP with itself fails here. What is kept of a payroll check is that it matches
  * or differs, and on which lines: never an amount, and never a person.
  */
-import { randomUUID } from 'crypto';
-import { Role, type PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
-import { asDate } from '../helpers/erp-hr-fixtures';
-import { closeCommand } from '../helpers/erp-close';
-import { amountsIn, openPayrollShop, reasonOf, type PaidPerson, type PayrollShop } from '../helpers/erp-payroll-fixtures';
+import { FORMER, HAND, JULY, PAY_ACK as ACK, money, openParallelMonth, type Figures, type ParallelMonth } from '../helpers/erp-cutover-parallel-month';
+import { amountsIn, reasonOf, type PaidPerson, type PayrollShop } from '../helpers/erp-payroll-fixtures';
 import type { RequestContext } from '@/app-layer/types';
-import { freezeErpCloseRun, lockErpCloseRun } from '@/app-layer/usecases/erp/close/lock';
-import { getErpCloseRun, signErpCloseItem, startErpCloseRun } from '@/app-layer/usecases/erp/close/runs';
-import { readCloseScopeInTx } from '@/app-layer/usecases/erp/close/scope';
-import { explainErpParallelVariance, parallelSideDigest, readParallelErpSideInTx, recordErpParallelCheck } from '@/app-layer/usecases/erp/cutover/parallel-checks';
+import { explainErpParallelVariance } from '@/app-layer/usecases/erp/cutover/parallel-checks';
 import { signOffErpParallelRun } from '@/app-layer/usecases/erp/cutover/parallel-certificate';
-import { getErpParallelRun, openErpParallelRun } from '@/app-layer/usecases/erp/cutover/parallel-runs';
-import { getTimeMonth, reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
+import { getErpParallelRun } from '@/app-layer/usecases/erp/cutover/parallel-runs';
 import { postErpPayRun } from '@/app-layer/usecases/erp/hr/payroll/run-posting';
-import { prepareErpPayRunCorrection } from '@/app-layer/usecases/erp/hr/payroll/runs';
-import { voidShift } from '@/app-layer/usecases/erp/hr/shifts';
-import { PARALLEL_LIABILITIES, type ParallelCheckKind } from '@/lib/erp/cutover/parallel';
-import { runInTenantContext } from '@/lib/db-context';
+import type { ParallelCheckKind } from '@/lib/erp/cutover/parallel';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
 
-const JULY = '2026-07';
-const ACK = { acknowledgeSmallGroup: true, acknowledgeIsolated: true };
-/**
- * One person by hand, in cents. Pensions 121.73 + 152.07, sickness 25.90 +
- * 38.85, unemployment 7.40 + 11.10, accidents 7.40; the second pillar 40.70 +
- * 51.80; health 59.20 + 88.80; tax 10 % of 1,595.07; the rest is paid out.
- */
-const HAND: Record<(typeof PARALLEL_LIABILITIES)[number], number> = {
-    NET_PAY: 143_556, INCOME_TAX: 15_951, STATE_INSURANCE: 36_445, SUPPLEMENTARY_PENSION: 9_250, PROFESSIONAL_PENSION: 0, HEALTH_INSURANCE: 14_800, NET_DEDUCTIONS: 0,
-};
-const money = (minor: number) => (minor / 100).toFixed(2);
-type Figures = Record<string, string>;
-const FORMER: Figures = { 'PEOPLE.COUNT': '3', ...Object.fromEntries(PARALLEL_LIABILITIES.map((l) => [l, money(3 * HAND[l])])) };
-const lines = (figures: Figures) => Object.entries(figures).map(([lineCode, figure]) => ({ lineCode, figure }));
-
+let month: ParallelMonth;
 let shop: PayrollShop;
 let people: PaidPerson[] = [];
 let second: RequestContext;
-let bookId = '';
 let tenantId = '';
 let runId = '';
 let julyRun = '';
 let correctionRun = '';
 
-const check = (who: RequestContext, checkKind: ParallelCheckKind, figures: Figures, payRunId?: string) =>
-    recordErpParallelCheck(who, runId, { checkKind, former: lines(figures), evidenceReference: 'FORMER-PAY', ...(payRunId ? { payRunId } : {}) });
+const check = (who: RequestContext, checkKind: ParallelCheckKind, figures: Figures, payRunId?: string) => month.check(who, checkKind, figures, payRunId);
 const waitsOf = (p: Promise<unknown>) => p.then(() => 'accepted', (e: { details?: { reason?: string; waits?: string } }) => `${e.details?.reason} ${e.details?.waits}`);
-const owed = async (id: string): Promise<Figures> => {
-    const run = await prisma.erpPayRun.findUniqueOrThrow({ where: { id }, include: { obligations: true } });
-    return { 'PEOPLE.COUNT': String(run.peopleCount - run.isolatedCount), ...Object.fromEntries(run.obligations.map((o) => [o.liability, money(o.amountMinor)])) };
-};
 /** Everything the parallel month and its audit trail keep. */
 async function kept(): Promise<string> {
     const where = { tenantId };
@@ -79,27 +50,11 @@ async function keepsNoPay(): Promise<void> {
 }
 
 beforeAll(async () => {
-    shop = await openPayrollShop(prisma, 'cutover-pay');
-    ({ tenantId, bookId } = shop.ws);
-    // The shop comes with its book, and a rehearsal is marked before the first one.
-    await prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
-        await tx.erpRehearsalWorkspace.create({ data: { tenantId, markedByUserId: shop.preparer.userId as string } });
-    });
-    await prisma.erpAccount.updateMany({ where: { tenantId, nature: 'DEBIT' }, data: { statementLine: 'PL.13', version: { increment: 1 } } });
-    await prisma.erpAccount.updateMany({ where: { tenantId, nature: 'CREDIT' }, data: { statementLine: 'BS.E.8.1', version: { increment: 1 } } });
-    second = await shop.ws.ctxOf(await shop.ws.addMember('second', Role.ADMIN, ['erp.payroll_view']));
-    for (const name of ['Synthetic Parallel A', 'Synthetic Parallel B', 'Synthetic Parallel C']) people.push(await shop.person(name));
-    await shop.work(people, JULY);
-    await shop.approveMonth(JULY);
-    runId = (await openErpParallelRun(shop.preparer, { bookId, periodCode: JULY, formerSystemLabel: 'Former payroll', commandId: randomUUID() })).id;
+    month = await openParallelMonth(prisma, 'cutover-pay');
+    ({ shop, people, second, tenantId, runId } = month);
 });
 afterAll(async () => {
-    const mine = { where: { tenantId } };
-    for (const table of [prisma.erpParallelVariance, prisma.erpParallelCheck, prisma.erpParallelRun, prisma.erpRehearsalWorkspace, prisma.erpBankStatement, prisma.erpBankAccount, prisma.taskLink, prisma.erpCloseImport, prisma.erpCloseItem, prisma.erpCloseSnapshot, prisma.erpCloseRun]) {
-        await (table as unknown as { deleteMany(q: typeof mine): Promise<unknown> }).deleteMany(mine);
-    }
-    await shop.close();
+    await month.tearDown();
     await prisma.$disconnect();
 });
 
@@ -165,32 +120,18 @@ describe('the payroll of a parallel month', () => {
 
     it('closes the month, then compares a correction ERP has approved', async () => {
         await postErpPayRun(shop.preparer, julyRun);
-        const close = await startErpCloseRun(shop.preparer, { bookId, periodCode: JULY, commandId: closeCommand() });
-        for (const i of (await getErpCloseRun(shop.preparer, bookId, close.id)).items) {
-            if (i.itemStatus !== 'NOT_APPLICABLE' && !i.current) await signErpCloseItem(shop.preparer, bookId, close.id, i.itemCode, { expectedVersion: i.version });
-        }
-        const frozen = await freezeErpCloseRun(shop.preparer, bookId, close.id, { expectedVersion: 1 });
-        await lockErpCloseRun(shop.approver, bookId, close.id, { expectedVersion: frozen.version });
+        await month.closeMonth();
 
         // The month's own run is not a correction.
         expect(await waitsOf(check(shop.preparer, 'PAYROLL_CORRECTION', FORMER))).toBe('ERP_PARALLEL_ERP_NOT_READY PAY_CORRECTION_NOT_APPROVED');
         expect(await waitsOf(check(shop.preparer, 'PAYROLL_CORRECTION', FORMER, julyRun))).toBe('ERP_PARALLEL_ERP_NOT_READY PAY_CORRECTION_NOT_APPROVED');
-        const { version } = await getTimeMonth(shop.preparer, JULY, { bookId });
-        await reopenTimeMonth(shop.preparer, JULY, { bookId, expectedVersion: version as number, reopenCause: 'LATE_ABSENCE' });
-        const shift = await prisma.erpShift.findFirstOrThrow({ where: { employmentId: people[0].id, workedOn: asDate('2026-07-15'), shiftStatus: 'APPROVED' } });
-        await voidShift(shop.hr, shift.id, { expectedVersion: shift.version });
-        const absence = await prisma.erpAbsence.create({
-            data: { tenantId, employmentId: people[0].id, absenceKind: 'UNPAID_LEAVE', startsOn: asDate('2026-07-15'), endsOn: asDate('2026-07-15'), workingDays: 1, requestedByUserId: shop.hr.userId as string },
-        });
-        await prisma.erpAbsence.update({ where: { id: absence.id }, data: { absenceStatus: 'APPROVED', decidedByUserId: shop.preparer.userId as string, decidedAt: new Date(), version: 2 } });
-        await shop.approveMonth(JULY);
-        const on = '2026-08-31';
-        const prepared = await prepareErpPayRunCorrection(shop.preparer, { bookId, periodCode: JULY, paymentOn: on, withholdingOn: on, accrualOn: on, commandId: randomUUID() });
+        await month.lateAbsence();
+        const prepared = await month.prepareCorrection();
         expect(await waitsOf(check(shop.preparer, 'PAYROLL_CORRECTION', FORMER))).toBe('ERP_PARALLEL_ERP_NOT_READY PAY_CORRECTION_NOT_APPROVED');
         correctionRun = (await shop.decide(prepared, ACK)).id;
 
         // One day of 1,850.00 over 23 is 80.43 less pay: the correction is what changed, never the month again.
-        const changed = await owed(correctionRun);
+        const changed = await month.owed(correctionRun);
         expect(Number(changed.NET_PAY)).toBeLessThan(0);
         expect(Number(changed.NET_PAY)).toBeGreaterThan(-80.43);
         expect(await check(shop.preparer, 'PAYROLL_CORRECTION', FORMER)).toMatchObject({ checkResult: 'DIFFERS' });
@@ -202,43 +143,13 @@ describe('the payroll of a parallel month', () => {
     });
 
     it('goes into the certificate as counts and hashes, read again when it is signed', async () => {
-        // This synthetic company sold and bought nothing, and its bank account was quiet, which a check refuses. Those areas are written past it.
-        const { id: ledgerAccountId } = await prisma.erpAccount.create({
-            data: { tenantId, bookId, code: '5031', label: 'Quiet account', nature: 'DEBIT', kind: 'POSTING', controlKind: 'BANK', currency: 'EUR', effectiveFrom: asDate('2026-01-01') },
-        });
-        const by = shop.preparer.userId as string;
-        const bank = await prisma.erpBankAccount.create({
-            data: { tenantId, bookId, accountLabel: 'Quiet account', identifierKind: 'LOCAL', bankIdentifier: 'SYN-1', bankIdentifierHash: 'syn-1', bankIdentifierTail: 'SYN1', currency: 'EUR', ledgerAccountId, createdByUserId: by },
-        });
-        await prisma.erpBankStatement.create({
-            data: {
-                tenantId, bookId, bankAccountId: bank.id, statementSource: 'FILE', statementKey: 'quiet-month', commandHash: 'b'.repeat(64), contentHash: 'b'.repeat(64), profileId: 'syn', mappingHash: 'b'.repeat(64), fileSha256: 'b'.repeat(64),
-                periodFrom: asDate('2026-07-01'), periodTo: asDate('2026-07-31'), currency: 'EUR', openingMinor: 0, closingMinor: 0, creditMinor: 0, debitMinor: 0, lineCount: 0, importedByUserId: by,
-            },
-        });
-        const { scope } = await getErpParallelRun(shop.preparer, runId);
-        const others = scope.filter((k) => !k.startsWith('PAYROLL'));
-        const digests = new Map<ParallelCheckKind, string>();
-        await runInTenantContext(shop.preparer, async (db) => {
-            const closeScope = await readCloseScopeInTx(db, tenantId, bookId, JULY);
-            for (const kind of others) {
-                const side = await readParallelErpSideInTx(db, shop.preparer, closeScope, kind);
-                if ('waits' in side) throw new Error(`${kind} waits for ${side.waits}`);
-                digests.set(kind, parallelSideDigest(kind, side));
-            }
-        });
-        const write = (checkKind: ParallelCheckKind, revision: number, digest: string) => prisma.erpParallelCheck.create({
-            data: {
-                tenantId, runId, bookId, checkKind, revision, checkResult: 'MATCHES', contentHash: 'a'.repeat(64), evidenceReference: 'SYN', recordedByUserId: shop.preparer.userId as string,
-                formerFiguresJson: {}, erpFiguresJson: { digest, linesCompared: 1, linesDiffering: 0 },
-            },
-        });
+        const { kinds: others, write } = await month.quietAreas();
         for (const kind of others) await write(kind, 1, 'moved');
         const { version } = (await getErpParallelRun(shop.preparer, runId)).run;
         const refused = await signOffErpParallelRun(shop.approver, runId, { expectedVersion: version }).then(() => null, (e: { details: unknown }) => e.details);
         // Only the three looks at pay still say what ERP says.
         expect(refused).toMatchObject({ reason: 'ERP_PARALLEL_CHECK_STALE', checkKinds: others });
-        for (const kind of others) await write(kind, 2, digests.get(kind) as string);
+        for (const kind of others) await write(kind, 2);
         const signed = await signOffErpParallelRun(shop.approver, runId, { expectedVersion: version });
         expect(signed.certificate.checks.filter((c) => c.checkKind.startsWith('PAYROLL')).map((c) => [c.checkKind, c.checkResult, c.linesCompared])).toEqual([
             ['PAYROLL', 'MATCHES', 8], ['PAYROLL_SECOND', 'MATCHES', 8], ['PAYROLL_CORRECTION', 'MATCHES', 8],

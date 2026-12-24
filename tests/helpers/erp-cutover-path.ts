@@ -197,6 +197,7 @@ export async function eraseWorkspaceRows(prisma: PrismaClient, tenants: readonly
     await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
         for (const t of tables) if (t.table !== 'TenantMembership') await tx.$executeRawUnsafe(`DELETE FROM public."${t.table}" WHERE "tenantId" = ANY($1)`, tenants);
+        await tx.orgAuditLog.deleteMany({ where: { organization: { tenants: { some: { id: { in: [...tenants] } } } } } });
         await tx.tenantMembership.deleteMany({ where: { userId: { in: tenants.map((t) => `sys_${t}`) } } });
         await tx.user.deleteMany({ where: { id: { in: tenants.map((t) => `sys_${t}`) } } });
     }, { timeout: 120_000 });
@@ -289,4 +290,13 @@ export async function crmBesideErp(prisma: PrismaClient, p: CutoverPath, custome
         else process.env.MODULE_PREVIEW_CRM_TENANTS = saved;
     }
     return { crmAccountId, dealId, queuedEntry, handOffAndName, connectedCompany, restoreEnv };
+}
+
+/** A digest of every row each table holds for a workspace, so a review can say that nothing in it moved. */
+export async function workspaceContent(prisma: PrismaClient, tenantId: string, except: readonly string[] = []): Promise<Record<string, string>> {
+    const tables = (await workspaceTables(prisma)).map((t) => t.table).filter((t) => !except.includes(t));
+    const rows = await prisma.$queryRawUnsafe<{ table: string; h: string | null }[]>(
+        tables.map((t) => `SELECT '${t}' AS "table", md5(string_agg(x::text, '|' ORDER BY x::text)) AS "h" FROM public."${t}" x WHERE x."tenantId" = $1`).join(' UNION ALL '), tenantId,
+    );
+    return Object.fromEntries(rows.filter((r) => r.h !== null).map((r) => [r.table, r.h as string]));
 }
