@@ -14,6 +14,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import type { RequestContext } from '@/app-layer/types';
+import { NAP_AUTHORITY_SERVICES } from '@/lib/erp/nap-authority';
 import { createErpBook } from '@/app-layer/usecases/erp/books';
 import {
     activateNapAuthority,
@@ -128,7 +129,7 @@ describe('requesting an authority', () => {
             [{ services: 'VAT_RETURN' }, 'ERP_FIELD_INVALID:services'],
             [{ services: [] }, 'ERP_FIELD_INVALID:services'],
             [{ services: ['VAT_RETURN', 'PAYROLL_RETURN'] }, 'ERP_FIELD_INVALID:services'],
-            [{ services: Array.from({ length: 6 }, () => 'VAT_RETURN') }, 'ERP_FIELD_INVALID:services'],
+            [{ services: Array.from({ length: NAP_AUTHORITY_SERVICES.length + 1 }, () => 'VAT_RETURN') }, 'ERP_FIELD_INVALID:services'],
             [{ validFrom: '2026-02-30' }, 'ERP_FIELD_INVALID:validTo'],
             [{ validTo: 'next year' }, 'ERP_FIELD_INVALID:validTo'],
             [{ validFrom: dayOffset(10), validTo: dayOffset(9) }, 'ERP_FIELD_INVALID:validTo'],
