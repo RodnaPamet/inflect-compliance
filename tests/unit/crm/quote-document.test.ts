@@ -4,7 +4,6 @@
  * draft, that an unknown template is refused, and that the same revision
  * renders the same bytes (the property a stored offer's hash rests on).
  */
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { priceQuote } from '@/lib/crm/quote-pricing';
 import { CRM_QUOTE_TEMPLATE_VERSION, revisionContentHash, type QuoteContentInput } from '@/lib/crm/quote-content';
 import {
@@ -15,6 +14,7 @@ import {
     NBSP,
 } from '@/lib/crm/quote-document/format';
 import { buildQuoteDocumentModel, renderQuoteDocument, type QuoteDocumentInput } from '@/lib/crm/quote-document/render';
+import { readPdf } from '../../helpers/read-pdf';
 
 function content(overrides: Partial<QuoteContentInput> = {}): QuoteContentInput {
     const priced = priceQuote(
@@ -80,11 +80,7 @@ function input(overrides: Partial<QuoteDocumentInput> = {}): QuoteDocumentInput 
 
 /** The PDF's text with every run of whitespace (no-break space included) as one space. */
 async function textOf(bytes: Buffer): Promise<string> {
-    // pdf.js 1.10 (inside pdf-parse) misreads a Node Buffer: it reads from
-    // the start of the Buffer's pooled ArrayBuffer, and its loopback clone
-    // re-wraps a Buffer through the deprecated constructor. A plain
-    // Uint8Array copy is read as given.
-    const parsed = await pdfParse(new Uint8Array(bytes) as unknown as Buffer, { max: 10 });
+    const parsed = await readPdf(bytes, { max: 10 });
     return parsed.text.replace(/[\s\u00A0]+/g, ' ');
 }
 
