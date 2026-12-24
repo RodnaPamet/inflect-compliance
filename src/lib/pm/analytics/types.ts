@@ -109,7 +109,8 @@ export interface DurationPoint {
     completedOn: string;
     /** Null: done without starting (Islestone's decision 312). */
     cycleTime: number | null;
-    leadTime: number;
+    /** Null: the item arrived with an import (Islestone's decision 730), so when it was asked for here is not known. */
+    leadTime: number | null;
 }
 
 export interface AgePoint {

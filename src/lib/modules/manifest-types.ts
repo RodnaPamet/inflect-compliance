@@ -126,9 +126,10 @@ export interface GrantedModuleManifest {
      * The jobs of `jobs` the Platform's `module-quarter-hour-dispatch` enqueues
      * every quarter of an hour for every live workspace holding the module,
      * each with the deployment switch that opens it: while that is not `1`,
-     * nothing is read or enqueued (Islestone module A18a). Absent: none.
+     * nothing is read or enqueued (Islestone module A18a). `ALWAYS`: the job
+     * waits on no switch (A35b). Absent: none.
      */
-    readonly quarterHourlyJobs?: Readonly<Record<string, ModuleDeploymentSwitch>>;
+    readonly quarterHourlyJobs?: Readonly<Record<string, ModuleDeploymentSwitch | 'ALWAYS'>>;
     /** The search providers it feeds into the shared search (each checks the grant). */
     readonly search: readonly string[];
     /**
@@ -140,7 +141,7 @@ export interface GrantedModuleManifest {
 }
 
 /** The environment's switches a module's quarter-hour job may wait on (`src/env.ts`). */
-export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_FILES';
+export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_FILES' | 'PM_IMPORTS';
 
 /** A module that is the product as it is, gated by the edition. */
 export interface EditionModuleManifest {

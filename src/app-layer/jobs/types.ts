@@ -1086,10 +1086,40 @@ export interface JobPayloadMap {
     'pm-file-check': { tenantId: string; uploadId: string };
     /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
     'pm-file-thumbnail': { tenantId: string; storedFileId: string };
+    /** Islestone module A32b: scan one held file again, as the person who asked. */
+    'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
     'pm-attachment-purge': { tenantId: string };
+    /** Islestone module A35b: run the PM automation rules that listen to one recorded event. */
+    'pm-automation-event-dispatch': { tenantId: string; eventId: string };
+    /** Islestone module A35b: run a PM rule's Next or Otherwise rule after the execution it follows. */
+    'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
+    /** Islestone module A35d: run a PM automation execution a person asked for. */
+    'pm-automation-execution-run': { tenantId: string; executionId: string };
+    /** Islestone module A35b: end a workspace's stuck PM executions and queue its waiting events again. */
+    'pm-automation-sweep': { tenantId: string };
+    /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
+    'pm-automation-purge': { tenantId: string };
+    /** Islestone module A37b: delete a workspace's idempotent requests past their 24 hours. */
+    'pm-api-idempotency-purge': { tenantId: string };
+    /** Islestone module A37c: one attempt of one webhook delivery. */
+    'pm-webhook-delivery': { tenantId: string; deliveryId: string };
+    /** Islestone module A37c: take back lapsed webhook attempts, queue due deliveries again and put due holds on. */
+    'pm-webhook-upkeep': { tenantId: string };
+    /** Islestone module A37d: delete a workspace's webhook deliveries past the log's 30 days. */
+    'pm-webhook-purge': { tenantId: string };
+    /** Islestone module A39a: read an import's file into the encrypted staged copy and plan every row. */
+    'pm-import-dry-run': { tenantId: string; importId: string };
+    /** Islestone module A39a: write one chunk of an import; `ordinal` is where the chain is, -1 for the project. */
+    'pm-import-write': { tenantId: string; importId: string; ordinal: number };
+    /** Islestone module A39a: delete what an import made and nobody changed since. */
+    'pm-import-undo': { tenantId: string; importId: string };
+    /** Islestone module A39a: start one workspace's stuck import again. */
+    'pm-import-watchdog': { tenantId: string };
+    /** Islestone module A39a: delete one workspace's staged copies past their 30 days. */
+    'pm-import-staged-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2428,6 +2458,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-file-recheck': {
+        // Retried: a store that did not answer. A scanner that did not is not:
+        // the file stays held, and a person may ask again in the next hour (the
+        // job's id names the file and the hour).
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-file-sweep': {
         // ONE attempt: the next quarter of an hour takes what this one left.
         attempts: 1,
@@ -2438,6 +2477,109 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-attachment-purge': {
         // Retried: a page a transaction, deleting only what is past the window,
         // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-event-dispatch': {
+        // Retried: a rule the event already ran has its row and is not run
+        // again. After the last attempt the quarter-hour sweep queues it.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-rule-chain-dispatch': {
+        // Retried: the execution it follows is its key, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-execution-run': {
+        // Retried: only a pending execution is begun, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-purge': {
+        // Retried: a page a transaction, deleting only what is past the
+        // window, so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-api-idempotency-purge': {
+        // Retried: a page a transaction, deleting only what is past its expiry.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-delivery': {
+        // ONE attempt: a delivery has its own schedule of eight, kept on its row.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-upkeep': {
+        // Retried: each step takes only what is still due, so a retry finds what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-purge': {
+        // Retried: a page a transaction, deleting only what is past the log's days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-dry-run': {
+        // ONE attempt: a failure stops the import with its code, and the person
+        // starts a new dry run. Removed when it ends, so the watchdog may
+        // enqueue the same id again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-write': {
+        // ONE attempt a chunk: an interrupted one left nothing, and the watchdog
+        // or a resume runs it again under the same id, so none is kept.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-undo': {
+        // As a chunk: what is deleted stays deleted, and it begins again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-watchdog': {
+        // ONE attempt: the next pass is a quarter of an hour away.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
+    },
+    'pm-import-staged-purge': {
+        // Retried: a retry deletes only what is still due.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

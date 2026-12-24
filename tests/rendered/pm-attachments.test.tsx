@@ -14,7 +14,10 @@
  *     on its way;
  *   - an image's preview is its stripped copy, a PDF's its first pages from this
  *     app's own worker, and one that fails offers the download;
- *   - the list's paperclip count.
+ *   - the list's paperclip count;
+ *   - a held file is checked again or allowed (A32c; Islestone's owner decisions
+ *     462 and 520) only where the server's answer offers it, and one that was
+ *     allowed says so and is never previewed.
  *
  * Uppy and pdf.js are stand-ins that keep what they are given: no test here
  * sends a byte or draws a page.
@@ -180,6 +183,9 @@ const file = (id: string, over: Partial<AttachmentData> = {}): AttachmentData =>
     createdAt: '2026-12-01T10:00:00.000Z',
     createdBy: { id: 'u-bob', name: 'Bob' },
     removable: true,
+    allowed: false,
+    allowable: false,
+    recheckable: false,
     ...over,
 });
 const FILES = [
@@ -289,6 +295,70 @@ describe("an item's files", () => {
         expect(within(list).getByText(/проверката откри зловреден код/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Прикачване на файлове' })).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
+    });
+});
+
+describe('a held file', () => {
+    const HELD = [
+        file('bad', { fileName: 'bad.exe', state: 'quarantined', preview: null, allowable: true, recheckable: true }),
+        file('odd', { fileName: 'odd.bin', state: 'unchecked', preview: null, recheckable: true }),
+        file('fine', { fileName: 'fine.bin', preview: null, allowed: true }),
+    ];
+    const open = async (more: Routes = {}) => {
+        const state = { attachments: HELD };
+        const calls = installFetch({ ...MEMBERS, [`GET ${PATH}`]: () => answer(state.attachments), ...more });
+        const view = renderPm(itemPanel);
+        await screen.findByRole('button', { name: 'Check odd.bin again' });
+        return { calls, state, ...view };
+    };
+
+    it('offers each act where the server does, and one that was allowed is only downloaded', async () => {
+        const { container } = await open();
+        const [bad, odd, fine] = within(screen.getByRole('list', { name: 'Attachments' })).getAllByRole('listitem');
+        expect(within(bad!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Check bad.exe again', 'Allow bad.exe', 'Remove bad.exe']);
+        expect(within(odd!).queryByRole('button', { name: /Allow/ })).toBeNull();
+        expect(fine).toHaveTextContent('Allowed by an owner without a clean malware check. Download only.');
+        expect(within(fine!).getByRole('link', { name: 'Download fine.bin' })).toBeInTheDocument();
+        expect(within(fine!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Remove fine.bin']);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('is checked again, and the list then shows it being checked', async () => {
+        const { calls, state } = await open({ 'POST /pm/files/odd/recheck': { queued: true } });
+        state.attachments = [file('odd', { fileName: 'odd.bin', state: 'checking', preview: null })];
+        fireEvent.click(screen.getByRole('button', { name: 'Check odd.bin again' }));
+        expect(await screen.findByText('odd.bin will be checked again.')).toBeInTheDocument();
+        expect(await screen.findByText('Checking for malware…')).toBeInTheDocument();
+        expect(sent(calls, 'POST')).toMatchObject([{ path: '/pm/files/odd/recheck' }]);
+    });
+
+    it('is allowed with a reason, never without one', async () => {
+        const { calls, state } = await open({ 'POST /pm/files/bad/allow': { allowed: true } });
+        fireEvent.click(screen.getByRole('button', { name: 'Allow bad.exe' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Allow this file' });
+        expect(await axe(dialog)).toHaveNoViolations();
+        const reason = within(dialog).getByRole('textbox', { name: /Why this file is safe/ });
+        fireEvent.change(reason, { target: { value: '   safe    ' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Allow this file' }));
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give a reason of at least 10 characters.');
+        expect(sent(calls, 'POST')).toEqual([]);
+
+        state.attachments = [file('bad', { fileName: 'bad.exe', preview: null, allowed: true })];
+        fireEvent.change(reason, { target: { value: ' Our own installer, built today. ' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Allow this file' }));
+        expect(await screen.findByRole('link', { name: 'Download bad.exe' })).toBeInTheDocument();
+        expect(sent(calls, 'POST')).toEqual([{ method: 'POST', path: '/pm/files/bad/allow', body: { reason: 'Our own installer, built today.' } }]);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('reads in Bulgarian', async () => {
+        mockLocale = 'bg';
+        bindDateLocale('bg');
+        installFetch({ ...MEMBERS, [`GET ${PATH}`]: answer(HELD) });
+        renderPm(itemPanel);
+        fireEvent.click(await screen.findByRole('button', { name: 'Разрешаване на bad.exe' }));
+        expect(await screen.findByRole('dialog', { name: 'Разрешаване на файла' })).toHaveTextContent('Поне 10 знака. Пази се с файла.');
+        expect(screen.getByText(/^Разрешен от собственик/)).toBeInTheDocument();
     });
 });
 

@@ -129,13 +129,18 @@ export const PM_SETTINGS_PAGES = {
     calendarSync: '/admin/pm/calendar-sync',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    webhooks: '/admin/pm/webhooks',
+    webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
+    import: '/admin/pm/import',
+    electricalEquipment: '/admin/pm/electrical-equipment',
     workload: '/admin/pm/workload',
     workingCalendars: '/admin/pm/working-calendars',
     teamWorkingCalendar: (teamId: string) => `/admin/pm/working-calendars/${encodeURIComponent(teamId)}`,
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
-export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETTINGS_PATHS.team(teamId));
+/** One team with its states; nothing is read while `teamId` is empty. */
+export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(teamId ? SETTINGS_PATHS.team(teamId) : null);
 /** Every work item type; read only while `enabled` (a part that is open). */
 export const useWorkItemTypes = (enabled = true) => useTenantSWR<SettingsType[]>(enabled ? SETTINGS_PATHS.types : null);
 export const useTypeFields = (typeId: string) => useTenantSWR<SettingsTypeFields>(SETTINGS_PATHS.typeFields(typeId));
