@@ -7397,6 +7397,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     rule changes its hash, and so asks for a new review.
   - A correction is a new revision on a basis worked out again at every step.
     A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
+- **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
+  `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
+  notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts
+  the valuing (`run.ts`); every write takes the book's lock first.
+  - A value entry is append-only and history is never re-costed. A late cost, a
+    price difference or a count is a NEW entry, in the first open day when its
+    own month is closed (`late`). Never move an earlier entry.
+  - What cannot be valued is a HOLD, never a zero. A cost a person states is an
+    `ErpCostAdjustment` another person approves.
+  - A stock-cost journal is posted through `postErpSourceEvent`, a day at a
+    time, and is never reversed by hand (`ERP_JOURNAL_KEPT_BY_STOCK`): stock is
+    corrected in stock. A transfer between two companies' warehouses is refused.
+  - The close reads live stock figures from the month of the first warehouse's
+    opening day (`close/sources/inventory.ts`), and the trigger
+    `erp_period_stock_costed` refuses a month with stock not valued or not
+    posted, for every writer. It is P26's own: do not fold it into
+    `erp_period_needs_close_run`.
+  - The Audit export is `inflect-business.audit-evidence/1`
+    (`docs/inflect-business/audit-evidence-format.md`): a manifest and five
+    CSVs, pinned to an entry number, approved by a second person against the
+    manifest's hash after the stored bytes are read back. A finished set never
+    changes; an edit makes a new REVISION naming what changed, and a withdrawn
+    one keeps its hash. `verifyStockExport` decides from the bytes alone.
+    ERP never calls Audit and Audit never writes back: no import either way.
+    It shares no code, key or record with SAF-T or the N-18 annex.
+  - When a finishing commit's answer is lost, delete only files no record names
+    (`exports-build.ts`), and nothing while that is unknown.
+  - Values take `erp_accounting.view`, never a warehouse key.
+    `ERP_STOCK_COSTING_ACTIVE` and `ERP_STOCK_EXPORT_ACTIVE`
+    (`costing-brake.ts`) stop new work; released sets stay readable.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
