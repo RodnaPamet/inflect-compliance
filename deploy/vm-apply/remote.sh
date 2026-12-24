@@ -99,8 +99,9 @@
 #   continuous-backup-off        the reverse: its units, its slot, both
 #                                settings and its files on the VM. What is in
 #                                the bucket stays
-#   knowledge-backfill-preflight in the worker container, what the knowledge
-#                                index does not hold and why (`node
+#   knowledge-backfill-preflight in a container of its own from the worker
+#                                service, what the knowledge index does not
+#                                hold and why (`node
 #                                dist/knowledge-backfill.mjs --all --totals`):
 #                                counts, and the outcome code of each missing
 #                                file's last run. Writes nothing
@@ -227,15 +228,25 @@ backfill_lines() {
         { n++ }
         END {
             if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
-            if (!seen) { print "no totals line: the command failed, or the running worker image is older than this action"; exit 1 }
+            if (!seen) { print "no totals line: the command failed, or the worker image is older than this action"; exit 1 }
         }'
 }
 
-# The backfill command, in the running worker container, with fixed arguments:
-# the only word passed is, for the write action, `--confirm`. Its exit code is
-# the command's (pipefail).
+# The backfill command, with fixed arguments: the only word passed is, for the
+# write action, `--confirm`. It runs in a container of its own, made from the
+# worker service (its image, environment, networks and memory limit) and removed
+# when it ends, never with `exec` in the running worker: the command needs about
+# 480 MiB and the worker up to about 450 of its 768, so together the kernel
+# kills one of them, without a word from the command and possibly the worker
+# itself (run 51478843896). `--pull never` keeps to the image already on the VM;
+# the label keeps Watchtower from recreating the container mid-run. A failure
+# names the command's exit code, because a killed process prints nothing.
 knowledge_backfill() {
-    compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines
+    compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines || {
+        local rc="${PIPESTATUS[0]}"
+        if [ "$rc" = 137 ]; then echo "exit code 137: the command was killed, as when its container runs out of memory"; else echo "exit code of the command: $rc"; fi
+        return 1
+    }
 }
 
 retire_tei_service() {

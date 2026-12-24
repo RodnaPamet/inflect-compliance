@@ -58,8 +58,13 @@ const APPLY_SH = 'deploy/apply.sh';
 const IAP_SH = 'deploy/lib/iap.sh';
 const SCRIPTS = [VM_SH, REMOTE_SH];
 
-/** The knowledge backfill's one compose call, with no variable but the action's own literal word. */
-const BACKFILL_RUN = 'compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines';
+/**
+ * The knowledge backfill's one compose call, with no variable but the action's
+ * own literal word: a container of its own, never `exec` in the running worker,
+ * where the two together pass its memory limit and the kernel kills one.
+ */
+const BACKFILL_RUN =
+    'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines || {';
 
 /** Code lines: comments and blank lines dropped. */
 const code = (rel: string) =>
@@ -262,8 +267,9 @@ describe('the OrangeHRM lab', () => {
         const services = code(REMOTE_SH).filter((l) => /^\s*LAB_SERVICES=/.test(l)).map((l) => l.trim());
         expect(services).toEqual(['LAB_SERVICES=(orangehrm-mcp orangehrm orangehrm-db)']);
         // The lab's, tei-embed's and the proving server's (each of the last two
-        // asserted with its own action below).
-        const rm = commands(REMOTE_SH).filter((l) => /\bcompose\b.*\brm\b/.test(l));
+        // asserted with its own action below). The command `rm`, not `run`'s
+        // `--rm` option, which removes only the container that `run` made.
+        const rm = commands(REMOTE_SH).filter((l) => /\bcompose\b.*\srm\s/.test(l));
         expect(rm).toHaveLength(3);
         expect(rm.filter((l) => l.includes('rm --stop --force "${LAB_SERVICES[@]}"'))).toHaveLength(1);
         // `down` removes the project's networks, inflect_default first, which
@@ -368,9 +374,11 @@ describe('the knowledge backfill reports what is missing, and queues it only on 
         expect(branch('knowledge-backfill')).toEqual(['knowledge_backfill', 'knowledge_backfill --confirm']);
     });
 
-    it('runs the bundled command in the worker container with --totals, passing nothing but --confirm', () => {
+    it('runs the bundled command in a container of its own with --totals, passing nothing but --confirm', () => {
         const body = shellFunction(REMOTE_SH, 'knowledge_backfill').split('\n').slice(1, -1).map((l) => l.trim());
-        expect(body).toEqual([BACKFILL_RUN]);
+        expect(body[0]).toBe(BACKFILL_RUN);
+        expect(body.slice(1).filter((l) => /\b(compose|docker)\b/.test(l))).toEqual([]);
+        expect(code(REMOTE_SH).filter((l) => /\bexec\b.*\bworker\b/.test(l))).toEqual([]);
         const callers = code(REMOTE_SH).map((l) => l.trim()).filter((l) => /^knowledge_backfill(\s|$)/.test(l));
         expect(callers.sort()).toEqual(['knowledge_backfill', 'knowledge_backfill', 'knowledge_backfill --confirm']);
     });
@@ -407,10 +415,40 @@ describe('the knowledge backfill reports what is missing, and queues it only on 
         expect(rc).not.toBe(0);
         expect(out).toEqual([
             '  [1 line(s) withheld: this log is public]',
-            'no totals line: the command failed, or the running worker image is older than this action',
+            'no totals line: the command failed, or the worker image is older than this action',
         ]);
         // A named refusal alone is no report either.
         expect(filter(['[knowledge-backfill] REFUSED TENANT_NOT_FOUND: no live tenant matches']).rc).not.toBe(0);
+    });
+
+    // The whole function, RUN with `compose` stood in for: what it prints, and
+    // that a failure stops the write that would follow it.
+    const runAction = (compose: string) => {
+        const script = [
+            'set -euo pipefail',
+            `compose() { ${compose}; }`,
+            shellFunction(REMOTE_SH, 'backfill_lines'),
+            shellFunction(REMOTE_SH, 'knowledge_backfill'),
+            'knowledge_backfill',
+            'echo WRITE-FOLLOWS',
+        ].join('\n');
+        const r = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+        return { rc: r.status, out: r.stdout.split('\n').filter(Boolean) };
+    };
+
+    it('a killed command prints nothing itself, so the action names its exit code and no write follows', () => {
+        const NO_TOTALS = 'no totals line: the command failed, or the worker image is older than this action';
+        expect(runAction('return 137')).toEqual({
+            rc: 1,
+            out: [NO_TOTALS, 'exit code 137: the command was killed, as when its container runs out of memory'],
+        });
+        expect(runAction('echo "[knowledge-backfill] FAILED Error"; return 1')).toEqual({
+            rc: 1,
+            out: ['[knowledge-backfill] FAILED Error', NO_TOTALS, 'exit code of the command: 1'],
+        });
+        // A report with a refusal in it (exit 1) stops the write too.
+        expect(runAction(`echo '${TOTALS}'; return 1`)).toEqual({ rc: 1, out: [TOTALS, 'exit code of the command: 1'] });
+        expect(runAction(`echo '${TOTALS}'`)).toEqual({ rc: 0, out: [TOTALS, 'WRITE-FOLLOWS'] });
     });
 });
 
