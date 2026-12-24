@@ -22276,6 +22276,7 @@
       "ERP_DRILL_RECORDED": "Exercise recorded",
       "ERP_DRILL_REVIEWED": "Exercise reviewed",
       "ERP_LOST_EFFECT_RECORDED": "Record missing after a restore listed",
+      "ERP_LOST_EFFECT_RECORDED_HERE": "Record missing after a restore named by its new hand-off",
       "ERP_LOST_EFFECT_SETTLED": "Record missing after a restore settled",
       "ERP_MIGRATION_ACCEPT_REFUSED": "Set of records not accepted: ERP differs",
       "ERP_MIGRATION_PACK_ACCEPTED": "Set of records accepted",

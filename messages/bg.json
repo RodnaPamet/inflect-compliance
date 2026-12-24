@@ -22276,6 +22276,7 @@
       "ERP_DRILL_RECORDED": "Записана проверка",
       "ERP_DRILL_REVIEWED": "Прегледана проверка",
       "ERP_LOST_EFFECT_RECORDED": "Вписан липсващ запис след възстановяване",
+      "ERP_LOST_EFFECT_RECORDED_HERE": "Липсващ запис е свързан с новото си подаване",
       "ERP_LOST_EFFECT_SETTLED": "Уреден липсващ запис след възстановяване",
       "ERP_MIGRATION_ACCEPT_REFUSED": "Пакет записи не е приет: данните се различават",
       "ERP_MIGRATION_PACK_ACCEPTED": "Приет пакет записи",
