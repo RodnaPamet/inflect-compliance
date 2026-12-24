@@ -2101,13 +2101,15 @@ As built (A9b2, the public form pages and the builder's public settings):
   that is not open is the framework's 404, the same page as any unknown
   address. It reads no session and sends no cookie.
 - **`/pm-forms/confirm/<token>`**: a button that POSTs the emailed token.
-  Opening it changes and reads nothing, so it cannot tell a valid token from
-  any other; closed with public forms.
+  Opening it changes nothing. It asks whether the link still works, and that
+  asks the link's workspace for PM, as every public page of a module must
+  (Islestone's reads nothing). A link that does not work says so and offers no
+  button, with one sentence for every reason; closed with public forms.
 - **Language**: both are in the workspace's language, as every page this
   product serves to someone outside a workspace (#5996), where Islestone uses
   the reader's cookie. The confirmation link names the email's language
-  (`?lang=`), because asking the token's workspace would tell a valid token
-  apart. Each page carries only its own part of the catalogue
+  (`?lang=`), so a link that no longer works is answered in it too. Each page
+  carries only its own part of the catalogue
   (`PUBLIC_INTAKE_MESSAGE_PATHS`).
 - **Refusals are the page's own sentences**, in that language: a refused
   field through `fieldRefusalKey` (the members' form too, which showed the

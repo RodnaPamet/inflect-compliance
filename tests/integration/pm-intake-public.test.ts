@@ -40,7 +40,7 @@ import { POST as confirmRoute } from '@/app/api/pm-intake/confirm/route';
 import { POST as submitRoute } from '@/app/api/pm-intake/forms/[publicId]/route';
 import { blockSender, unblockSender } from '@/app-layer/usecases/pm/intake-blocked-senders';
 import { createIntakeForm, updateIntakeForm } from '@/app-layer/usecases/pm/intake-form';
-import { getPublicIntakeForm, submitPublicIntakeRequest, WORKSPACE_PUBLIC_DAILY_CAP } from '@/app-layer/usecases/pm/intake-public';
+import { getPublicIntakeForm, intakeConfirmLinkOpens, submitPublicIntakeRequest, WORKSPACE_PUBLIC_DAILY_CAP } from '@/app-layer/usecases/pm/intake-public';
 import { acceptIntakeRequest, declineIntakeRequest, getIntakeRequest, mergeIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
 import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -564,6 +564,8 @@ describeFn('the PM public intake forms', () => {
             confirmedId = row.id;
             const said: string[] = [];
             const refused = async (t: unknown) => {
+                // The link's page says so before anybody presses its button.
+                expect(await intakeConfirmLinkOpens(t as string)).toBe(false);
                 const res = await confirm(t);
                 said.push(`${res.status} ${await res.text()}`);
             };
@@ -575,6 +577,13 @@ describeFn('the PM public intake forms', () => {
             process.env.MODULE_PREVIEW_PM_TENANTS = 'someone-else';
             await refused(token);
             process.env.MODULE_PREVIEW_PM_TENANTS = SLUG;
+            process.env.PM_INTAKE_PUBLIC_FORMS = '0';
+            expect(await intakeConfirmLinkOpens(token)).toBe(false);
+            process.env.PM_INTAKE_PUBLIC_FORMS = '1';
+
+            // Opening the page confirms nothing, however often a mail scanner does it.
+            for (let i = 0; i < 2; i++) expect(await intakeConfirmLinkOpens(token)).toBe(true);
+            expect(await prisma.intakeRequest.findUnique({ where: { id: row.id }, select: { updatesConfirmedAt: true, confirmTokenHash: true } })).toEqual({ updatesConfirmedAt: null, confirmTokenHash: row.confirmTokenHash });
 
             const ok = await confirm(token);
             expect(ok.status).toBe(200);

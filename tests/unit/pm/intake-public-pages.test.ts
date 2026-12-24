@@ -10,7 +10,8 @@
  *     the person;
  *   - a form that is not open and a closed deployment are the framework's
  *     404, and their titles say nothing;
- *   - the confirmation page reads nothing: it cannot tell a valid token.
+ *   - the confirmation page asks only whether its link still works, and offers
+ *     nothing for one that does not.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -24,11 +25,11 @@ import { publicIntakeConfirmPath, publicIntakeFormPath } from '@/lib/pm/intake/p
 import { reachFrom } from '../../helpers/client-import-graph';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
-jest.mock('@/app-layer/usecases/pm/intake-public', () => ({ getPublicIntakeForm: jest.fn() }));
+jest.mock('@/app-layer/usecases/pm/intake-public', () => ({ getPublicIntakeForm: jest.fn(), intakeConfirmLinkOpens: jest.fn() }));
 jest.mock('@/components/pm/intake/public/PublicIntakeForm', () => ({ PublicIntakeForm: () => null }));
 jest.mock('@/components/pm/intake/public/ConfirmAddress', () => ({ ConfirmAddress: () => null }));
 
-import { getPublicIntakeForm } from '@/app-layer/usecases/pm/intake-public';
+import { getPublicIntakeForm, intakeConfirmLinkOpens } from '@/app-layer/usecases/pm/intake-public';
 import ConfirmAddressPage, { generateMetadata as confirmMetadata } from '@/app/pm-forms/confirm/[token]/page';
 import PublicIntakeFormPage, { generateMetadata as formMetadata } from '@/app/pm-forms/[publicId]/page';
 
@@ -37,6 +38,7 @@ const PARTS = ['PublicIntakeForm.tsx', 'ConfirmAddress.tsx'].map((f) => path.joi
 const NOT_FOUND = expect.objectContaining({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
 const view = (locale: string) => ({ publicId: ID, name: 'Report a problem', definition: {}, locale, token: 'tok' });
 const readForm = getPublicIntakeForm as jest.Mock;
+const linkOpens = intakeConfirmLinkOpens as jest.Mock;
 
 function at(messages: Record<string, unknown>, dotted: string): unknown {
     return dotted.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), messages);
@@ -169,7 +171,10 @@ describe('the form page', () => {
 describe('the confirmation page', () => {
     const saved = process.env.PM_INTAKE_PUBLIC_FORMS;
     const props = (token: string, lang?: string | string[]) => ({ params: Promise.resolve({ token }), searchParams: Promise.resolve({ lang }) });
-    beforeEach(() => readForm.mockReset());
+    beforeEach(() => {
+        readForm.mockReset();
+        linkOpens.mockReset();
+    });
     afterEach(() => {
         if (saved === undefined) delete process.env.PM_INTAKE_PUBLIC_FORMS;
         else process.env.PM_INTAKE_PUBLIC_FORMS = saved;
@@ -179,14 +184,20 @@ describe('the confirmation page', () => {
         process.env.PM_INTAKE_PUBLIC_FORMS = '0';
         await expect(ConfirmAddressPage(props('A'.repeat(43), 'en'))).rejects.toEqual(NOT_FOUND);
         expect(await confirmMetadata(props('A'.repeat(43), 'en'))).toEqual({ robots: { index: false, follow: false }, referrer: 'no-referrer' });
+        expect(linkOpens).not.toHaveBeenCalled();
     });
 
-    it('opens for any token, in the language its link names, and reads nothing', async () => {
+    it('asks whether its link still works, passes the answer on, and is in the language the link names either way', async () => {
         process.env.PM_INTAKE_PUBLIC_FORMS = '1';
-        for (const [lang, locale] of [['bg', 'bg'], ['en', 'en'], [undefined, 'en'], ['../x', 'en'], [['bg', 'en'], 'en']] as const) {
-            const page = await ConfirmAddressPage(props('anything', lang as string | string[] | undefined));
-            expect(page.props.locale).toBe(locale);
+        for (const opens of [true, false]) {
+            linkOpens.mockResolvedValue(opens);
+            for (const [lang, locale] of [['bg', 'bg'], ['en', 'en'], [undefined, 'en'], ['../x', 'en'], [['bg', 'en'], 'en']] as const) {
+                const page = await ConfirmAddressPage(props('anything', lang as string | string[] | undefined));
+                expect(page.props.locale).toBe(locale);
+                expect(page.props.children.props.children.props).toEqual({ token: 'anything', opens });
+            }
         }
+        expect(linkOpens).toHaveBeenCalledWith('anything');
         expect((await confirmMetadata(props('x', 'bg'))).title).toBe('Потвърдете имейл адреса си');
         expect(readForm).not.toHaveBeenCalled();
     });

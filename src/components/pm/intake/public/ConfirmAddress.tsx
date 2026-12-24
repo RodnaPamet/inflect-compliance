@@ -5,7 +5,8 @@
  * `ConfirmAddress.tsx`, sub-phase 2.6b, same licensor; its owner decision
  * 89): a button that POSTs the emailed token. Opening the page confirms
  * nothing, because mail scanners follow links; a person pressing the button
- * does.
+ * does. A link that no longer works (`opens` false, the server's answer) gets
+ * the sentence that says so and no button.
  */
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -13,9 +14,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Heading } from '@/components/ui/typography';
 
-export function ConfirmAddress({ token }: { token: string }) {
+export function ConfirmAddress({ token, opens }: { token: string; opens: boolean }) {
     const t = useTranslations('modules.pm.intake.publicConfirm');
-    const [state, setState] = useState<'idle' | 'sending' | 'done' | 'invalid' | 'failed'>('idle');
+    const [state, setState] = useState<'idle' | 'sending' | 'done' | 'invalid' | 'failed'>(opens ? 'idle' : 'invalid');
 
     const confirm = async () => {
         setState('sending');
