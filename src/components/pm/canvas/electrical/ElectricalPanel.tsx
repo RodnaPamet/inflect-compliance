@@ -64,6 +64,7 @@ import {
 } from '@/lib/pm/electrical/spec';
 import type { ElectricalTables as Tables } from '@/lib/pm/electrical/tables';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { cn } from '@inflect/ui/lib/cn';
 
 import { ArrayLayoutSection, type ArrayLayoutSectionProps, type LayoutStringChoice } from './ArrayLayoutSection';
 import { ElectricalChecks } from './ElectricalChecks';
@@ -150,8 +151,8 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
     const [view, setView] = useState<PanelView>('symbols');
     const warnings = props.checks?.counts.warning ?? 0;
     return (
-        <aside aria-label={tPanel('label')} className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border-subtle" data-testid="electrical-panel">
-            <div className="border-b border-border-subtle p-2">
+        <aside aria-label={tPanel('label')} className="flex w-72 shrink-0 flex-col border-l border-border-subtle" data-testid="electrical-panel">
+            <div className="shrink-0 border-b border-border-subtle p-2">
                 <ToggleGroup
                     ariaLabel={tPanel('view')}
                     size="sm"
@@ -166,16 +167,19 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
             </div>
             {view === 'symbols' ? (
                 <>
-                    <LineStyleSection {...props.lineStyle} editable={props.editable} />
-                    <PlanSection {...props.plan} editable={props.editable} onPlaceArrayLayout={props.onPlaceArrayLayout} />
-                    {props.editable && (
-                        <ElectricalPalette
-                            onPlace={props.onPlace}
-                            onConductorTool={props.onConductorTool}
-                            conductorToolActive={props.conductorToolActive}
-                            onPlaceTitleBlock={props.onPlaceTitleBlock}
-                        />
-                    )}
+                    {/* The values of what is selected scroll on their own, so they show without scrolling past every symbol. */}
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                        <LineStyleSection {...props.lineStyle} editable={props.editable} />
+                        <PlanSection {...props.plan} editable={props.editable} onPlaceArrayLayout={props.onPlaceArrayLayout} />
+                        {props.editable && (
+                            <ElectricalPalette
+                                onPlace={props.onPlace}
+                                onConductorTool={props.onConductorTool}
+                                conductorToolActive={props.conductorToolActive}
+                                onPlaceTitleBlock={props.onPlaceTitleBlock}
+                            />
+                        )}
+                    </div>
                     <ElectricalInspector
                         selection={props.selection}
                         selectedCount={props.selectedCount}
@@ -187,27 +191,31 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
                         items={props.items}
                     />
                 </>
-            ) : view === 'tables' ? (
-                <ElectricalTables
-                    pageId={props.pageId}
-                    tables={props.tables}
-                    billSettings={props.billSettings}
-                    editable={props.editable}
-                    recordExport={props.recordExport}
-                    mayCreate={props.items.mayCreate}
-                    room={props.items.room}
-                    onCreate={props.items.onCreate}
-                    onMarginChange={props.onMarginChange}
-                    onShow={props.onShowShapes}
-                />
             ) : (
-                <ElectricalChecks
-                    report={props.checks}
-                    basis={props.designBasis}
-                    editable={props.editable}
-                    onBasisChange={props.onDesignBasisChange}
-                    onShow={props.onShowShapes}
-                />
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    {view === 'tables' ? (
+                        <ElectricalTables
+                            pageId={props.pageId}
+                            tables={props.tables}
+                            billSettings={props.billSettings}
+                            editable={props.editable}
+                            recordExport={props.recordExport}
+                            mayCreate={props.items.mayCreate}
+                            room={props.items.room}
+                            onCreate={props.items.onCreate}
+                            onMarginChange={props.onMarginChange}
+                            onShow={props.onShowShapes}
+                        />
+                    ) : (
+                        <ElectricalChecks
+                            report={props.checks}
+                            basis={props.designBasis}
+                            editable={props.editable}
+                            onBasisChange={props.onDesignBasisChange}
+                            onShow={props.onShowShapes}
+                        />
+                    )}
+                </div>
             )}
         </aside>
     );
@@ -283,7 +291,11 @@ function ElectricalInspector({
     const missing = fields.filter((f) => f.needed && values[f.name] === undefined).length;
 
     return (
-        <section aria-labelledby={headingId} className="space-y-default p-3" data-testid="electrical-inspector">
+        <section
+            aria-labelledby={headingId}
+            className={cn('space-y-default overflow-y-auto p-3', selection ? 'min-h-0 flex-1 border-t border-border-subtle' : 'shrink-0')}
+            data-testid="electrical-inspector"
+        >
             <Heading level={3} id={headingId}>
                 {selection
                     ? selection.kind === 'symbol'
