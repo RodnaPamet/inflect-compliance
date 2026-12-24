@@ -42,7 +42,6 @@ import {
     Magnifier,
     MarketingTarget,
     MoneyBills2,
-    PaperPlane,
     Msgs,
     Note,
     OfficeBuilding,
