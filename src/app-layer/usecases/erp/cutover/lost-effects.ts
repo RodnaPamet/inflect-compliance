@@ -35,6 +35,7 @@ import { obligationRemainingInTx } from '../payment-obligations';
 import { assertErp, assertErpPerson, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import { findLostEffectsInTx, lostEffectData, openErpHoldInTx } from '../restore-hold';
 import { cleanTaxRef } from '../tax-support';
+import { appendErpEffectUnconfirmedInTx } from './events';
 
 export type ErpLostEffectRow = Prisma.ErpLostEffectGetPayload<object>;
 
@@ -302,6 +303,7 @@ export async function recordErpLostEffect(ctx: RequestContext, effect: unknown):
         if (line.documentNumber !== undefined) {
             await db.erpNumberFloor.create({ data: { tenantId: ctx.tenantId, bookId: line.bookId, floorCause: 'RESTORE', causeId: row.id, floorNumber: line.documentNumber } });
         }
+        await appendErpEffectUnconfirmedInTx(db, ctx, { kind: 'LOST_EFFECT', id: row.id });
         await logEvent(db, ctx, {
             action: 'ERP_LOST_EFFECT_RECORDED', entityType: 'ErpLostEffect', entityId: row.id,
             detailsJson: {

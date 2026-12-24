@@ -1130,6 +1130,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpCutover:
         'usecases/erp/cutover/views.ts lists a workspace\'s or one book\'s cutovers, newest first, a page at a time (equality on tenantId and an ' +
         'optional bookId), and usecases/erp/release-gate.ts one book\'s in order; both served by the unique [tenantId, bookId, cutoverNo]. A book has a handful.',
+    ErpParallelRun:
+        'usecases/erp/cutover/parallel-runs.ts lists one book\'s runs, newest month first (equality on tenantId and bookId, a page at a time), ' +
+        'served by [tenantId, bookId, periodCode].',
+    ErpParallelCheck:
+        'usecases/erp/cutover/parallel-*.ts read one run\'s checks (equality on tenantId and runId, ORDER BY checkKind, revision, bounded), served ' +
+        'by the unique [tenantId, runId, checkKind, revision].',
+    ErpParallelVariance:
+        'usecases/erp/cutover/parallel-*.ts read one run\'s differences (equality on tenantId and runId, bounded), served by ' +
+        '[tenantId, runId, varianceStatus] and the unique [tenantId, checkId, lineCode].',
+    ErpParallelCertificate:
+        'usecases/erp/cutover/parallel-certificate.ts reads one book\'s certificates (equality on tenantId and bookId, take 24), served by the ' +
+        'unique [tenantId, bookId, certificateHash]. A book has a handful.',
+    ErpStockExportFile:
+        'usecases/erp/restore-checks.ts reads a workspace\'s newest stored export files, a sample (equality on tenantId, take-bounded), when a ' +
+        'person checks a restore; served by the unique [tenantId, exportId, fileKind]. An export has six files.',
     ErpMigrationPack:
         'usecases/erp/cutover/migration-packs.ts lists one book\'s packs, newest first (equality on tenantId and bookId, fifty at most a page), ' +
         'served by the unique [tenantId, bookId, packNo], and migration-accept.ts reads its accepted ones by [tenantId, bookId, packStatus].',
