@@ -483,6 +483,9 @@ export function Combobox<
                       {...triggerA11yProps}
                       disabled={disabled || buttonProps?.disabled}
                       className={cn(
+                          // A long choice is cut inside the button, never
+                          // drawn past the edge of a phone.
+                          "max-w-full",
                           buttonProps?.className,
                           "flex gap-tight",
                           effectiveInvalid &&

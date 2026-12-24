@@ -12,7 +12,6 @@
  * A row shows what the bell stored, worded in the reader's language: titles
  * and names, never a description or a comment.
  */
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
@@ -21,6 +20,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useKeyboardShortcut } from '@/lib/hooks/use-keyboard-shortcut';
 import { INBOX_COUNT_CAP, INBOX_VIEWS, type InboxRowData, type InboxView as View } from '@/lib/modules/pm/inbox';
@@ -89,9 +89,9 @@ export function InboxView({ title, initialType }: { title: string; initialType: 
                 actions: (
                     <div className="flex flex-wrap items-center gap-default">
                         {view !== 'done' && inbox.unreadCount > 0 && <Button variant="secondary" text={t('markAllRead')} onClick={() => void inbox.markAllRead()} />}
-                        <Link className="text-sm text-content-emphasis underline" href={tenantHref('/pm/inbox/notification-preferences')}>
+                        <TextLink href={tenantHref('/pm/inbox/notification-preferences')} tone="underline" className="text-sm text-content-emphasis">
                             {t('preferencesLink')}
-                        </Link>
+                        </TextLink>
                     </div>
                 ),
             }}
