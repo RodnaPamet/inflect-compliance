@@ -118,7 +118,7 @@ const checkSelect = {
     checkKey: true,
     position: true,
     title: true,
-    guidance: true,
+    guidanceText: true,
     evidenceRequired: true,
     failNeedsWorkItem: true,
     notApplicableAllowed: true,
@@ -230,8 +230,8 @@ export class ChecklistRecordRepository {
 
     /** A cancelled record's reason (decrypted by the client's extension). */
     static async cancelReasonOf(db: PrismaTx, ctx: Ctx, id: string): Promise<string | null> {
-        const row = await db.checklistRecord.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { cancelReason: true } });
-        return row?.cancelReason ?? null;
+        const row = await db.checklistRecord.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { cancelReasonText: true } });
+        return row?.cancelReasonText ?? null;
     }
 
     /**

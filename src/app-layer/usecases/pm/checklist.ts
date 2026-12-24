@@ -75,7 +75,7 @@ function toVersionData(rows: ChecklistVersionContentRows): ChecklistVersionData 
         list.push({
             checkKey: c.checkKey,
             title: c.title,
-            guidance: c.guidance,
+            guidance: c.guidanceText,
             evidenceRequired: c.evidenceRequired,
             failNeedsWorkItem: c.failNeedsWorkItem,
             notApplicableAllowed: c.notApplicableAllowed,

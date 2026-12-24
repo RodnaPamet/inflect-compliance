@@ -49,7 +49,7 @@ CREATE TABLE "pm"."ChecklistRecord" (
     "completedAt" TIMESTAMP(3),
     "cancelledByUserId" TEXT,
     "cancelledAt" TIMESTAMP(3),
-    "cancelReason" TEXT,
+    "cancelReasonText" TEXT,
     "contentHash" TEXT,
     "supersedesChecklistRecordId" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
@@ -187,15 +187,15 @@ ALTER TABLE "pm"."ChecklistRecord" ADD CONSTRAINT "ChecklistRecord_version_posit
 ALTER TABLE "pm"."ChecklistRecord" ADD CONSTRAINT "ChecklistRecord_content_hash_shape"
     CHECK ("contentHash" IS NULL OR "contentHash" ~ '^[0-9a-f]{64}$');
 ALTER TABLE "pm"."ChecklistRecord" ADD CONSTRAINT "ChecklistRecord_cancel_reason_ciphertext"
-    CHECK ("cancelReason" IS NULL OR "cancelReason" ~ '^v[0-9]+:');
+    CHECK ("cancelReasonText" IS NULL OR "cancelReasonText" ~ '^v[0-9]+:');
 -- Each status with its stamps, and nothing of another's.
 ALTER TABLE "pm"."ChecklistRecord" ADD CONSTRAINT "ChecklistRecord_status_stamps" CHECK (
     ("status" = 'STARTED'
         AND "completedAt" IS NULL AND "completedByUserId" IS NULL AND "contentHash" IS NULL
-        AND "cancelledAt" IS NULL AND "cancelledByUserId" IS NULL AND "cancelReason" IS NULL)
+        AND "cancelledAt" IS NULL AND "cancelledByUserId" IS NULL AND "cancelReasonText" IS NULL)
     OR ("status" = 'COMPLETED'
         AND "completedAt" IS NOT NULL AND "completedByUserId" IS NOT NULL AND "contentHash" IS NOT NULL
-        AND "cancelledAt" IS NULL AND "cancelledByUserId" IS NULL AND "cancelReason" IS NULL)
+        AND "cancelledAt" IS NULL AND "cancelledByUserId" IS NULL AND "cancelReasonText" IS NULL)
     OR ("status" = 'CANCELLED'
         AND "cancelledAt" IS NOT NULL AND "cancelledByUserId" IS NOT NULL
         AND "completedAt" IS NULL AND "completedByUserId" IS NULL AND "contentHash" IS NULL)
@@ -241,9 +241,9 @@ AS $$
 BEGIN
     IF OLD."status" <> 'STARTED' THEN
         -- The key rotations' re-wrap: one ciphertext for another, nothing else.
-        IF NEW."cancelReason" IS DISTINCT FROM OLD."cancelReason"
-           AND OLD."cancelReason" ~ '^v[0-9]+:' AND NEW."cancelReason" ~ '^v[0-9]+:'
-           AND (to_jsonb(NEW) - 'cancelReason') = (to_jsonb(OLD) - 'cancelReason') THEN
+        IF NEW."cancelReasonText" IS DISTINCT FROM OLD."cancelReasonText"
+           AND OLD."cancelReasonText" ~ '^v[0-9]+:' AND NEW."cancelReasonText" ~ '^v[0-9]+:'
+           AND (to_jsonb(NEW) - 'cancelReasonText') = (to_jsonb(OLD) - 'cancelReasonText') THEN
             RETURN NEW;
         END IF;
         RAISE EXCEPTION 'RECORD_FROZEN: a completed or cancelled record is never changed'

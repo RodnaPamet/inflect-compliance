@@ -4877,6 +4877,11 @@ sub-phase 4.5a without its pages):
   signers, at most 20 (Islestone's rule 13).
 - The description and guidance are encrypted; names and titles are not, as
   theirs. The audit names ids, numbers and hashes.
+- **An encrypted column needs a name no other model uses.** The encryption layer
+  seals a manifest name on every model, so the columns are `guidanceText` and
+  `cancelReasonText` (A33b): the bare `cancelReason` is a code of `CrmBooking`,
+  whose CHECK refuses anything else. A guard holds the list
+  (`tests/guardrails/encrypted-names-shared-with-another-model.test.ts`).
 
 As built (A33b, checklist records, results and sign-offs on the server:
 Islestone's sub-phase 4.5b without its pages):

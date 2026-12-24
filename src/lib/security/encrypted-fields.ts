@@ -923,13 +923,15 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
     // PM A33a — a checklist version's description and a check's guidance.
+    // `guidanceText` and `cancelReasonText`, not the bare words: a name listed
+    // here is sealed on every model, and `CrmBooking.cancelReason` is a code.
     ChecklistVersion: ['description'],
-    ChecklistCheck: ['guidance'],
+    ChecklistCheck: ['guidanceText'],
     // PM A33b — what a person remarked on a check's result, and why a record was cancelled.
     CheckResult: ['remark'],
     // PM A34b — what a person remarked about a product of the equipment library.
     ElectricalEquipment: ['remark'],
-    ChecklistRecord: ['cancelReason'],
+    ChecklistRecord: ['cancelReasonText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

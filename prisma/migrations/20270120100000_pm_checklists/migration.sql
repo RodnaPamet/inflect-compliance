@@ -81,7 +81,7 @@ CREATE TABLE "pm"."ChecklistCheck" (
     "checkKey" TEXT NOT NULL,
     "position" INTEGER NOT NULL,
     "title" TEXT NOT NULL,
-    "guidance" TEXT,
+    "guidanceText" TEXT,
     "evidenceRequired" BOOLEAN NOT NULL DEFAULT false,
     "failNeedsWorkItem" BOOLEAN NOT NULL DEFAULT false,
     "notApplicableAllowed" BOOLEAN NOT NULL DEFAULT true,
@@ -234,8 +234,8 @@ BEGIN
             RETURN NEW;
         END IF;
     ELSIF TG_TABLE_NAME = 'ChecklistCheck' THEN
-        IF NEW."guidance" IS DISTINCT FROM OLD."guidance"
-           AND OLD."guidance" ~ '^v[0-9]+:' AND NEW."guidance" ~ '^v[0-9]+:'
+        IF NEW."guidanceText" IS DISTINCT FROM OLD."guidanceText"
+           AND OLD."guidanceText" ~ '^v[0-9]+:' AND NEW."guidanceText" ~ '^v[0-9]+:'
            AND (NEW."id", NEW."tenantId", NEW."versionId", NEW."sectionId", NEW."checkKey",
                 NEW."position", NEW."title", NEW."evidenceRequired", NEW."failNeedsWorkItem",
                 NEW."notApplicableAllowed", NEW."workItemTypeId")
