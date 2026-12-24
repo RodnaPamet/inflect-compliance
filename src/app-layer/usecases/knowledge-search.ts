@@ -111,6 +111,9 @@ export const KNOWLEDGE_SOURCE_READ_POLICY: Readonly<Record<KnowledgeSourceModel,
     Control: assertCanReadControls,
     // The questionnaire pages show the library's answers under `controls.view`.
     QuestionnaireAnswerLibrary: assertCanReadControls,
+    // A note is text nobody approved: found by who may search evidence files
+    // (Owner, Admin and Editor), never by every reader of policies.
+    KnowledgeNote: assertCanSearchEvidenceFileText,
 };
 
 export interface KnowledgeSearchInput {

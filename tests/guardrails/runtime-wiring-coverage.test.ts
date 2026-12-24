@@ -204,6 +204,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '
         + 'and restore); it enqueues nothing while the vector store or the embedding route is off.',
+    'notes-index': 'dispatched by enqueueNotesIndex (app-layer/jobs/knowledge-index-enqueue.ts) after a '
+        + 'notes import finishes or the vault is deleted (usecases/notes-vault.ts), by the knowledge '
+        + 'backfill, and by the job itself while notes remain; nothing changes a note between imports.',
 };
 
 function registeredExecutorJobs(): string[] {

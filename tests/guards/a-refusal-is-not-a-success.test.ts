@@ -278,8 +278,10 @@ describe('an executor that computes a refusal must report one', () => {
             // 119 since `pm-automation-date-sweep` (Islestone module A36a), which
             // names its outcome though its details hold no refusal: a rule that
             // could not be fired is an error, so the job is tried again.
-            callSites: 119,
-            carryingASignal: 24,
+            // 120 since `notes-index`, which carries its outcome as `status` and
+            // reports ERROR for a run that could not cover the notes.
+            callSites: 120,
+            carryingASignal: 25,
             withoutASignal: 95,
         });
     });
