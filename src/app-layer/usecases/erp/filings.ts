@@ -16,8 +16,9 @@
  * channel is the signed portal handoff: direct submission is refused for
  * every service until U17 names one (`NAP_DIRECT_SUBMISSION_SERVICES`). A
  * handoff needs a live authority covering the service and the book's
- * taxpayer; recording the filing needs the portal's reference. Nothing here
- * contacts НАП.
+ * taxpayer; recording the filing needs the portal's reference. A VAT or VIES
+ * filing is handed off only with an approved package and closed only by
+ * НАП's processing decision on it (P17). Nothing here contacts НАП.
  *
  * @module usecases/erp/filings
  */
@@ -43,6 +44,8 @@ import {
     type ErpFilingServiceCode,
 } from '@/lib/erp/nap-authority';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
+import { lockTaxBook } from './tax-support';
 
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 // Latin or Cyrillic letters: a portal reference may carry either.
@@ -382,6 +385,15 @@ async function readFiling(db: PrismaTx, ctx: RequestContext, filingId: string) {
 }
 
 /**
+ * The filing as it stands under the book's lock, which every step of a tax
+ * package takes too: a withdrawal, an approval and a handoff decide in turn.
+ */
+async function lockFiling(db: PrismaTx, ctx: RequestContext, filingId: string) {
+    await lockTaxBook(db, (await readFiling(db, ctx, filingId)).bookId);
+    return readFiling(db, ctx, filingId);
+}
+
+/**
  * Hand a filing off through the signed portal under a live authority. The
  * package itself is prepared and signed outside Inflect; this records that
  * it was handed off, by whom and under which authority.
@@ -394,7 +406,7 @@ export async function handOffErpFiling(
 ) {
     await assertErpPerson(ctx, 'filings_manage', 'ErpFilingObligation', filingId);
     return runInTenantContext(ctx, async (db) => {
-        const f = await readFiling(db, ctx, filingId);
+        const f = await lockFiling(db, ctx, filingId);
         if (f.status === 'HANDED_OFF' && f.authorityId === input.authorityId && f.version === input.expectedVersion + 1) {
             const { book: _book, ...rest } = f;
             return { ...filingView(rest), replayed: true };
@@ -408,6 +420,7 @@ export async function handOffErpFiling(
             throw new ConflictError('Direct submission is not enabled for this service; use the portal handoff.', { reason: 'ERP_FILING_CHANNEL_NOT_VERIFIED' });
         }
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, input.authorityId, { service: f.service, taxpayerId: f.book.taxpayerId }, now);
+        if (isPackagedService(f.service)) await assertApprovedPackageInTx(db, ctx.tenantId, f.bookId, f.service, f.periodLabel);
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: { status: 'HANDED_OFF', authorityId: input.authorityId, handedOffAt: now, handedOffByUserId: ctx.userId, version: f.version + 1 },
@@ -431,12 +444,19 @@ export async function recordErpFilingOutcome(
     if (input.outcome === 'FILED' && (!input.filedOn || !isCalendarDay(input.filedOn))) throw badRequest('The filing day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'filedOn' });
     const filingReference = input.outcome === 'FILED' ? cleanRef(input.filingReference, 'filingReference') : null;
     return runInTenantContext(ctx, async (db) => {
-        const f = await readFiling(db, ctx, filingId);
+        const f = await lockFiling(db, ctx, filingId);
         const { book: _book, ...rest } = f;
         if (f.status === input.outcome && f.version === input.expectedVersion + 1) return { ...filingView(rest), replayed: true };
         const from = input.outcome === 'FILED' ? 'HANDED_OFF' : 'OPEN';
         if (f.status !== from) throw new ConflictError('This filing cannot move to that state.', { reason: 'ERP_FILING_STATE' });
         if (f.version !== input.expectedVersion) throw erpStaleVersion('filing', filingView(rest));
+        if (isPackagedService(f.service)) {
+            // НАП's processing decision closes it, recorded on the package (P17).
+            if (input.outcome === 'FILED') {
+                throw new ConflictError('An incoming number does not close this filing. Record НАП\'s decision on the package.', { reason: 'ERP_FILING_NEEDS_PROCESSING_DECISION' });
+            }
+            await assertNotRequiredInTx(db, ctx, f.bookId, f.service, f.periodLabel);
+        }
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: {

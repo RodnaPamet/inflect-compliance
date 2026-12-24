@@ -975,6 +975,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
+    ErpTaxRulesetReview:
+        'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
+    ErpTaxApproverSetting:
+        'usecases/erp/tax-approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpTaxCoefficient:
+        'usecases/erp/tax-rules.ts lists one book\'s coefficients (equality on tenantId and bookId, ORDER BY taxYear, revision, take 100), served by the unique [tenantId, bookId, taxYear, revision].',
+    ErpTaxEntry:
+        'usecases/erp/tax-entries.ts::listErpTaxEntries lists one book\'s decisions (equality on tenantId and bookId, optional periodCode and status, keyset on id, take n), served by [tenantId, bookId, periodCode, entryStatus].',
+    ErpTaxPackage:
+        'usecases/erp/tax-packages.ts::listErpTaxPackages lists one book\'s packages (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, taxService, periodCode, revision].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

@@ -827,6 +827,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // P17 — the filer and submitter НАП's files name (a personal number and an
+    // address among them), the exact file bytes, and a person's own words on a
+    // difference between the VAT accounts and the return.
+    ErpTaxFilerProfile: ['taxFilerJson'],
+    ErpTaxPackageFile: ['taxFileBase64'],
+    ErpTaxBridgeSignoff: ['signoffNote'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).

@@ -58,6 +58,15 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    ErpTaxRulesetReview: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxApproverSetting: 'tests/integration/erp-tax-approver.test.ts',
+    ErpTaxCoefficient: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxEntry: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxFilerProfile: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackage: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackageFile: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackageEvent: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the
