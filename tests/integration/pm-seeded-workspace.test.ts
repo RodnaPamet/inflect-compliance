@@ -26,6 +26,8 @@ import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { PM_SEED_ORG_SLUG, PM_SEED_OWNER_EMAIL, PM_SEED_PROJECT_KEY, PM_SEED_READER_EMAIL, PM_SEED_WORKSPACE_SLUG, seedPmWorkspace } from '../../prisma/pm-workspace-seed';
+import { PM_ORG_SLUG, PM_TENANT_SLUG } from '../../scripts/mobile-audit/routes';
+import { PM_OWNER_USER } from '../../scripts/mobile-audit/users';
 import { PM_E2E_WORKSPACE_SLUGS } from '../e2e/pm-workspace-names';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
@@ -151,6 +153,13 @@ describeFn("the seed's PM workspace", () => {
 
     it('is named for the browser suite too, with the workspaces its tests make', () => {
         expect(e2eFlag().split(',')).toEqual([PM_SEED_WORKSPACE_SLUG, ...PM_E2E_WORKSPACE_SLUGS]);
+    });
+
+    it('is where the nightly phone audit measures the module, with the two pages behind a switch open', () => {
+        const workflow = yaml.load(fs.readFileSync(path.join(ROOT, '.github/workflows/mobile-audit.yml'), 'utf8')) as { jobs: { audit: { env: Record<string, string> } } };
+        const env = workflow.jobs.audit.env;
+        expect({ flag: env[FLAG], forms: env.PM_INTAKE_PUBLIC_FORMS, imports: env.PM_IMPORTS }).toEqual({ flag: PM_SEED_WORKSPACE_SLUG, forms: '1', imports: '1' });
+        expect({ workspace: PM_TENANT_SLUG, organization: PM_ORG_SLUG, email: PM_OWNER_USER.email }).toEqual({ workspace: PM_SEED_WORKSPACE_SLUG, organization: PM_SEED_ORG_SLUG, email: PM_SEED_OWNER_EMAIL });
     });
 
     it('is closed to all of them when the flag stops naming it', async () => {

@@ -210,6 +210,10 @@ test.describe('the remaining metrics', () => {
     test('wideTables counts a table wider than the screen', async ({ page }) => {
         expect((await measure(page, shell('<div style="overflow-x:auto"><table style="width:800px"><tr><td>a</td></tr></table></div>'))).wideTables.count).toBe(1);
     });
+    test('wideTables leaves out a chart\'s figures, in a box only a screen reader reaches', async ({ page }) => {
+        const hidden = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+        expect((await measure(page, shell(`<div style="position:relative"><div style="${hidden}"><table style="width:800px"><tr><td>a</td></tr></table></div></div>`))).wideTables.count).toBe(0);
+    });
     test('docScrollsSideways is false when the shell clips the overflow', async ({ page }) => {
         expect((await measure(page, shell('<div style="width:900px">широко</div>'))).docScrollsSideways).toBe(false);
     });
