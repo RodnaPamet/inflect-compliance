@@ -161,6 +161,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpStatementSignature.setContentHash':
         'The content hash of the exact statement set a person signed (Inflect Business P18.3), never the content: ' +
         'the signature trigger compares it with the set\'s own by equality, which an encrypted column could not be.',
+    'ErpFilingPacket.contentHash':
+        'The hex SHA-256 of a filing packet\'s canonical content and files (Inflect Business P19), never the content: ' +
+        'recomputed by every read of a file and compared by equality with the hash a person approved, so it must be plaintext.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

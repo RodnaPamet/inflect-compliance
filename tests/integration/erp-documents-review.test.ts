@@ -684,7 +684,8 @@ describe('НАП: payment, shop and outlet are classified before a number is giv
         for (const f of erpFiles) {
             const text = fs.readFileSync(path.join(process.cwd(), f), 'utf8');
             const browserSide = text.includes("'use client'") || /-ui\.ts$/.test(f);
-            expect({ f, net: !browserSide && /\bfetch\(|https?:\/\/(?!localhost)/.test(text) }).toEqual({ f, net: false });
+            // An XML namespace is a name at www.w3.org, never an address the code reads.
+            expect({ f, net: !browserSide && /\bfetch\(|https?:\/\/(?!localhost|www\.w3\.org\/)/.test(text) }).toEqual({ f, net: false });
         }
     });
 });

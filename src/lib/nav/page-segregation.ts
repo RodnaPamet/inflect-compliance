@@ -161,6 +161,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/assets',
     '/erp/close',
     '/erp/financial-statements',
+    // P19: the tax filing calendar, its decisions and its submissions.
+    '/erp/filings',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
@@ -400,6 +402,10 @@ export const SUBPAGES: readonly string[] = [
     '/erp/assets/[assetId]',
     '/erp/close/[runId]',
     '/erp/financial-statements/[setId]',
+    '/erp/filings/packets/[packetId]',
+    '/erp/filings/saft',
+    // P19: the year's corporate tax opens from the filing register's own tabs.
+    '/erp/filings/corporate-tax',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's

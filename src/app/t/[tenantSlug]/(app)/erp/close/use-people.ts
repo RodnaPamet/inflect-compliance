@@ -22,8 +22,9 @@ export function useClosePeople(userId: string | null): ClosePersonName {
         (id: string | null, place: 'alone' | 'by' = 'alone'): string => {
             if (id === null) return '—';
             if (id === userId) return t(place === 'by' ? 'erp.close.byYou' : 'erp.close.you');
-            return names.get(id) ?? t('erp.close.someone');
+            // Until the members are read, nobody is said to have left.
+            return names.get(id) ?? (data ? t('erp.close.someone') : '…');
         },
-        [names, t, userId],
+        [data, names, t, userId],
     );
 }

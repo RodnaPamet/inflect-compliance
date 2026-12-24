@@ -1,0 +1,363 @@
+// Inflect Business P19: what a company files, what it files with, and what
+// the authority answered.
+//
+// A packet is what is filed, frozen when it leaves preparation. An attempt is
+// one try at filing it, committed before anything leaves. The authority's
+// answer settles both. Nothing here holds a signing secret or a portal
+// credential, and nothing is sent. Books, records and people are plain ids.
+// Every table is kept by the tenant purge.
+
+/// Whether a service is owed for a range of periods, as somebody stated it
+/// and another person approved it. Decided revisions are never rewritten.
+model ErpFilingScope {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// `CIT_ANNUAL_RETURN` or `SAF_T`.
+  filingService   String
+  revision        Int
+  /// `IN_SCOPE` or `OUT_OF_SCOPE`.
+  scopeDecision   String
+  effectiveFrom   DateTime  @db.Date
+  effectiveTo     DateTime? @db.Date
+  /// The rule relied on, from the ruleset's list.
+  basisCode       String
+  /// The size, sales and receipts it was judged on.
+  scopeFactsJson  Json
+  /// The document it rests on: a reference and its SHA-256.
+  proofRef        String
+  proofSha256     String
+  rulesetVersion  String
+  rulesetHash     String
+  /// `PROPOSED`, `APPROVED` or `DECLINED`.
+  scopeStatus     String
+  statedByUserId  String
+  decidedByUserId String?
+  decidedAt       DateTime?
+  approvedAlone   Boolean   @default(false)
+  commandId       String
+  commandHash     String
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, filingService, revision])
+  @@index([tenantId, bookId, filingService, scopeStatus])
+  @@schema("public")
+}
+
+/// Whether a book's filings need a second person. The newest revision decides;
+/// none means two people. The workspace's owner changes it.
+model ErpFilingApproverSetting {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  revision        Int
+  secondApprover  Boolean
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@index([tenantId, bookId])
+  @@schema("public")
+}
+
+/// The facts of a tax year the books do not hold.
+model ErpCitYear {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  taxYear         Int
+  /// Net sales two years back, a new company, activity in the year, the loss election.
+  citFactsJson    Json
+  statedByUserId  String
+  updatedByUserId String
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, taxYear])
+  @@schema("public")
+}
+
+/// A stated figure of a tax year: an adjustment, a loss carried forward or an
+/// advance paid. A correction removes it and adds another.
+model ErpCitEntry {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  taxYear         Int
+  /// `ADJUSTMENT`, `LOSS` or `ADVANCE`.
+  entryKind       String
+  /// The adjustment's code, the loss's origin year, or the instalment's number.
+  entryCode       String
+  /// The amount in euro cents; a loss's amount as it arose; an advance as paid.
+  amountMinor     Int
+  /// Of a loss, what earlier years already used.
+  usedMinor       Int?
+  /// When an advance was paid.
+  occurredOn      DateTime? @db.Date
+  proofRef        String
+  proofSha256     String?
+  /// Why, in the preparer's words. Encrypted.
+  citExplanation  String?
+  /// `ACTIVE` or `REMOVED`.
+  entryStatus     String
+  statedByUserId  String
+  removedByUserId String?
+  removedAt       DateTime?
+  commandId       String
+  commandHash     String
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, taxYear, entryKind])
+  @@schema("public")
+}
+
+/// What a SAF-T header needs and the books do not hold: address, contact,
+/// bank accounts and ownership. Written once per revision; encrypted.
+model ErpSaftProfile {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  revision        Int
+  saftProfileJson String
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@index([tenantId, bookId])
+  @@schema("public")
+}
+
+/// What SAF-T asks about one customer or supplier: its address and which kind
+/// of number identifies it. Written once per revision; encrypted.
+model ErpSaftParty {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// `CUSTOMER` or `SUPPLIER`.
+  partyKind       String
+  partyId         String
+  revision        Int
+  saftPartyJson   String
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, partyKind, partyId, revision])
+  @@index([tenantId, bookId, partyKind, partyId])
+  @@schema("public")
+}
+
+/// How one of the book's own codes reads in the authority's lists. Written
+/// once per revision; the newest decides.
+model ErpSaftMapping {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// `ACCOUNT`, `UNIT`, `VAT_TREATMENT`, `ITEM_COMMODITY` or `ASSET_CATEGORY`.
+  mappingKind     String
+  sourceKey       String
+  /// Null takes the mapping away.
+  targetCode      String?
+  detailJson      Json?
+  revision        Int
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, mappingKind, sourceKey, revision])
+  @@index([tenantId, bookId, mappingKind])
+  @@schema("public")
+}
+
+/// What is filed for a service and a period. Frozen when it leaves
+/// preparation, but for its status, forward only.
+model ErpFilingPacket {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  filingService      String
+  /// `ANNUAL_RETURN`, `MONTHLY`, `ANNUAL` or `ON_DEMAND`.
+  datasetKind        String
+  /// The filing register's own label of the period.
+  periodLabel        String
+  revision           Int
+  /// `BUILDING`, `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `WITHDRAWN` or `INVALIDATED`.
+  packetStatus       String
+  rulesetVersion     String
+  rulesetHash        String
+  /// SHA-256 of everything it was built from.
+  sourceHash         String
+  /// SHA-256 of its content and its parts; set when it is finished.
+  contentHash        String?
+  /// The manifest, the figures and the comparisons with the books.
+  contentJson        Json?
+  /// Where a file being written has got to.
+  buildJson          Json?
+  /// The first findings; the counts are of all of them.
+  findingsJson       Json?
+  blockerCount       Int       @default(0)
+  warningCount       Int       @default(0)
+  /// The warning codes present, sorted.
+  warningCodes       String[]
+  /// The codes the approver accepted by name.
+  acceptedWarnings   String[]
+  /// Everybody whose figures it carries, the preparer included.
+  contributorUserIds String[]
+  preparedByUserId   String
+  submittedByUserId  String?
+  submittedAt        DateTime?
+  approvedByUserId   String?
+  approvedAlone      Boolean   @default(false)
+  approvedAt         DateTime?
+  /// SHA-256 of what was approved, by whom it was prepared and the warnings accepted.
+  packetHash         String?
+  /// The settled revision this one corrects, and why it may.
+  amendsPacketId     String?
+  amendmentBasis     String?
+  /// The authority's decision on it: `ACCEPTED` or `REJECTED`.
+  settledOutcome     String?
+  settledAt          DateTime?
+  closedCode         String?
+  closedByUserId     String?
+  closedAt           DateTime?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parts    ErpFilingPacketPart[]
+  attempts ErpFilingAttempt[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, filingService, periodLabel, revision])
+  @@index([tenantId, bookId, periodLabel])
+  @@index([tenantId, amendsPacketId])
+  @@schema("public")
+}
+
+/// One part of a packet's file, in order. Written once; encrypted.
+model ErpFilingPacketPart {
+  id               String   @id @default(cuid())
+  tenantId         String
+  packetId         String
+  /// `SAFT_XML`, `CIT_SCHEDULE` or `CIT_SCHEDULE_CSV`.
+  partKind         String
+  partNo           Int
+  partSha256       String
+  byteLength       Int
+  recordCount      Int
+  filingPartBase64 String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  packet ErpFilingPacket @relation(fields: [packetId], references: [id], onDelete: NoAction)
+
+  @@unique([packetId, partKind, partNo])
+  @@index([tenantId, packetId])
+  @@schema("public")
+}
+
+/// One try at filing a packet, committed before anything leaves.
+model ErpFilingAttempt {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// Plain id of the filing in the register.
+  filingId           String
+  packetId           String
+  /// What was approved and is filed.
+  packetHash         String
+  filingService      String
+  /// The service's own adapter and its version.
+  adapterCode        String
+  /// `PORTAL_HANDOFF`; an API only once the authority documents one.
+  attemptChannel     String
+  attemptNo          Int
+  /// `READY`, `DISPATCHING`, `UNKNOWN`, `RECEIVED`, `ACCEPTED`, `REJECTED` or `NOT_SENT`.
+  attemptStatus      String
+  /// Who answers for its outcome.
+  ownerUserId        String
+  authorityId        String
+  dispatchedAt       DateTime?
+  dispatchedByUserId String?
+  /// The authority's incoming number and when it was given.
+  incomingNumber     String?
+  receivedAt         DateTime?
+  settledAt          DateTime?
+  /// By when a rejected filing is corrected.
+  correctionDueDay   DateTime? @db.Date
+  /// The attempt this one follows.
+  replacesAttemptId  String?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+
+  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  packet ErpFilingPacket         @relation(fields: [packetId], references: [id], onDelete: NoAction)
+  events ErpFilingAttemptEvent[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, filingId, attemptNo])
+  @@index([tenantId, packetId])
+  @@index([tenantId, bookId, attemptStatus])
+  @@index([tenantId, authorityId])
+  @@index([tenantId, replacesAttemptId])
+  @@schema("public")
+}
+
+/// One step of an attempt and what it rests on. Written once.
+model ErpFilingAttemptEvent {
+  id               String   @id @default(cuid())
+  tenantId         String
+  attemptId        String
+  /// The attempt's version after this step.
+  attemptVersion   Int
+  /// `PREPARED`, `HANDED_OFF`, `SIGNING_REFUSED`, `UNCERTAIN`, `RECEIPT`,
+  /// `RECEIPT_WITHDRAWN`, `ACCEPTED`, `REJECTED`, `NOT_SENT` or `OWNER_CHANGED`.
+  eventKind        String
+  fromStatus       String?
+  toStatus         String
+  occurredAt       DateTime
+  /// `INFLECT`, `PORTAL`, `EMAIL_NOTICE` or `PAPER`.
+  acquisition      String
+  incomingNumber   String?
+  /// SHA-256 of the signed file, its timestamp and the notice, kept outside.
+  signedSha256     String?
+  timestampSha256  String?
+  noticeSha256     String?
+  /// The authority's own codes, or our reason code.
+  outcomeCodes     String[]
+  ownerUserId      String
+  recordedByUserId String
+  commandId        String
+  commandHash      String
+  createdAt        DateTime @default(now())
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempt ErpFilingAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction)
+
+  @@unique([tenantId, commandId])
+  @@unique([attemptId, attemptVersion])
+  @@index([tenantId, attemptId])
+  @@schema("public")
+}

@@ -291,23 +291,23 @@ describe('the filing register', () => {
         expect(waived.status).toBe('NOT_REQUIRED');
 
         // A revoked authority blocks every handoff from that moment.
-        const saft = await createErpFiling(owner, { bookId, service: 'SAF_T', periodLabel: '2026-11', deadline: '2026-12-31' });
+        const later = await createErpFiling(owner, { bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2027-01', deadline: '2027-02-25' });
         const revoked = await revokeNapAuthority(owner, live.id, { revocationCode: 'SECRET_COMPROMISED', expectedVersion: live.version });
         expect(revoked.state).toBe('REVOKED');
-        expect(await reasonOf(handOffErpFiling(owner, saft.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_NAP_AUTHORITY_REVOKED');
+        expect(await reasonOf(handOffErpFiling(owner, later.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_NAP_AUTHORITY_REVOKED');
         // A second revocation replays the first, its code unchanged.
         expect(await revokeNapAuthority(owner, live.id, { revocationCode: 'OTHER', expectedVersion: revoked.version }))
             .toMatchObject({ replayed: true, revocationCode: 'SECRET_COMPROMISED' });
 
         // The database refuses the same, whatever the writer.
         await expect(prisma.erpFilingObligation.update({
-            where: { id: saft.id }, data: { status: 'HANDED_OFF', authorityId: live.id, handedOffAt: new Date(), handedOffByUserId: user.owner, version: 2 },
+            where: { id: later.id }, data: { status: 'HANDED_OFF', authorityId: live.id, handedOffAt: new Date(), handedOffByUserId: user.owner, version: 2 },
         })).rejects.toThrow(/ERP_NAP_AUTHORITY_NOT_LIVE/);
         await expect(prisma.erpNapAuthority.update({ where: { id: live.id }, data: { status: 'ACTIVE' } })).rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
         await expect(prisma.erpNapAuthority.update({ where: { id: pending.authority.id }, data: { validTo: new Date(Date.now() + 360 * DAY) } }))
             .rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
         await expect(prisma.erpFilingObligation.update({ where: { id: social.id }, data: { status: 'OPEN' } })).rejects.toThrow(/ERP_FILING_FIXED/);
-        await expect(prisma.erpFilingObligation.update({ where: { id: saft.id }, data: { periodLabel: '2026-10' } })).rejects.toThrow(/ERP_FILING_FIXED/);
+        await expect(prisma.erpFilingObligation.update({ where: { id: later.id }, data: { periodLabel: '2026-10' } })).rejects.toThrow(/ERP_FILING_FIXED/);
         await expect(runInTenantContext(owner, (db) => db.erpFilingObligation.deleteMany({ where: { id: vat.id } }))).rejects.toThrow(/permission denied/);
         await expect(runInTenantContext(owner, (db) => db.erpNapAuthority.deleteMany({ where: { id: live.id } }))).rejects.toThrow(/permission denied/);
     });

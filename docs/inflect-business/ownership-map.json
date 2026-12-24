@@ -486,6 +486,7 @@
     "erp-assets.prisma": "ERP",
     "erp-close.prisma": "ERP",
     "erp-documents.prisma": "ERP",
+    "erp-filing.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
     "erp-statements.prisma": "ERP",
     "erp-tax.prisma": "ERP",

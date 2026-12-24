@@ -135,7 +135,11 @@ export async function recordErpTaxReceipt(ctx: RequestContext, packageId: string
         const receivedAt = cleanMoment(input.receivedAt, p, now);
         // One number, one submission, in every book of the workspace.
         await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-tax-incoming:${ctx.tenantId}:${incomingNumber}`);
-        const used = await db.erpTaxPackage.findFirst({ where: { tenantId: ctx.tenantId, incomingNumber }, select: { id: true } });
+        const same = { where: { tenantId: ctx.tenantId, incomingNumber }, select: { id: true } };
+        // Corporate tax and SAF-T attempts take their numbers under this same lock (P19).
+        const used = (await db.erpTaxPackage.findFirst(same)) ?? (await db.erpFilingAttempt.findFirst(same))
+            // A filing with no package behind it holds the number a person typed.
+            ?? (await db.erpFilingObligation.findFirst({ where: { tenantId: ctx.tenantId, filingReference: incomingNumber }, select: { id: true } }));
         if (used) throw new ConflictError('Another package has this incoming number.', { reason: 'ERP_TAX_INCOMING_NUMBER_USED' });
         await writeEvent(db, ctx, p, {
             eventKind: 'RECEIPT', occurredAt: receivedAt, acquisition, incomingNumber, noticeSha256, rejectionCodes: [], correctionDueDay: null, commandId, commandHash,

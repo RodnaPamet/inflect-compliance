@@ -954,10 +954,30 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
     FixedAssetEvent:
         'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
+    FixedAssetSchedule:
+        'usecases/erp/cit/source.ts reads the tax schedules of one book\'s assets above the car limit (equality on tenantId, assetId IN, take n), served by [assetId].',
     ErpDepreciationRun:
         'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
     ErpDepreciationLine:
         'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpFilingScope:
+        'usecases/erp/filing/scope.ts and support.ts read one book\'s decisions for one filing (equality on tenantId, bookId and filingService, optional scopeStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, filingService, revision].',
+    ErpFilingApproverSetting:
+        'usecases/erp/filing/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpCitEntry:
+        'usecases/erp/cit reads one book\'s entries of one tax year (equality on tenantId, bookId and taxYear, optional kind, take n), served by [tenantId, bookId, taxYear, entryKind].',
+    ErpSaftParty:
+        'usecases/erp/saft reads the latest details of a set of partners (equality on tenantId, bookId and partyKind, partyId IN, take n), served by the unique [tenantId, bookId, partyKind, partyId, revision].',
+    ErpSaftMapping:
+        'usecases/erp/saft reads one book\'s mappings of one kind (equality on tenantId, bookId and mappingKind, ORDER BY sourceKey, revision, take n), served by the unique [tenantId, bookId, mappingKind, sourceKey, revision].',
+    ErpFilingPacket:
+        'usecases/erp/filing/packets.ts lists one book\'s packets (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, filingService, periodLabel, revision].',
+    ErpFilingPacketPart:
+        'usecases/erp/filing/packets.ts reads one packet\'s pieces of one file (equality on packetId and partKind, ORDER BY partNo), served by the unique [packetId, partKind, partNo].',
+    ErpFilingAttempt:
+        'usecases/erp/filing/attempts.ts reads one packet\'s or one filing\'s attempts (equality on tenantId and packetId, or filingId, take n), served by [tenantId, packetId] and the unique [tenantId, filingId, attemptNo]; the unresolved list is served by [tenantId, bookId, attemptStatus].',
+    ErpFilingAttemptEvent:
+        'usecases/erp/filing/attempts.ts reads one attempt\'s steps (equality on attemptId, ORDER BY attemptVersion, take n), served by the unique [attemptId, attemptVersion].',
     ErpCloseApproverSetting:
         'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
     ErpCloseRun:

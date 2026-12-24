@@ -7848,6 +7848,46 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     recorded answer changes that. Nothing is sent to the Registry Agency;
     `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
     these journals with every other. No table has a DELETE for `app_user`.
+- **ERP's tax and SAF-T filings (P19)** (`erp-filing.prisma`,
+  `src/app-layer/usecases/erp/{filing,cit,saft}`, pure rules in
+  `src/lib/erp/{filing,cit,saft}`). The annual corporate tax return and the
+  SAF-T files. Every write is a person's and takes the book's lock first
+  (`lockTaxBook`). Nothing is sent to НАП.
+  - A PACKET is frozen once built and bound to hashes: `contentHash` over every
+    file, `packetHash` over that, the sources, the rules' version and hash and
+    the accepted warnings. Approval names the hash and every warning. The
+    sources are read again at each step, at submit, approval, attempt and
+    handoff; a change commits INVALIDATED and the 409 is thrown AFTER the
+    transaction.
+  - The frozen close (`readProvisionalCloseInTx`) is the only source of
+    figures, classified from its own account lines, never the live ledger or
+    chart. A packet needs it LOCKED.
+  - An ATTEMPT is committed DISPATCHING before anything leaves. UNKNOWN is
+    never repeated and blocks the filing until a person records, with
+    evidence, what the official channel shows. A receipt is a number, never
+    acceptance: ACCEPTED comes only from RECEIVED, on НАП's notice.
+  - `ERP_FILING_DISPATCH_ACTIVE` is false and `approvedTransportFor` answers
+    `null` for every service: U17 is open. `SAFT_VALIDATOR_STATUS` is
+    UNRESOLVED: U11 is open. A SAF-T handoff, one of a tax form НАП has not
+    published and an on-demand file without a stock source are refused by
+    name. Never turn one of these to make a step pass.
+  - Each НАП service has its own adapter (`adapters.ts`); proof of one channel
+    is never proof of another. No signing key, PIN or portal password is ever
+    asked for or stored, only hashes of what a person signed.
+  - The SAF-T validator shares no code with the exporter. The published schema
+    is pinned by SHA-256 and its bytes are never edited; the one repair is in
+    memory, after the hash check. A finding stores a code and a place, never
+    the text it found. VALID is not НАП's acceptance.
+  - Whether a filing applies is an `ErpFilingScope`: the rules propose, one
+    person states it with proof, another decides. No packet without one.
+  - The one-person setting is `ErpFilingApproverSetting`, separate from P17's
+    and P18's, the workspace OWNER's alone. Without it nobody approves what
+    they prepared, submitted, built a step of or stated a fact for.
+  - The rulesets are NOT_REVIEWED: approval, attempt and handoff need the
+    LATEST review of the exact version and hash to be an approval. Changing a
+    rule changes its hash, and so asks for a new review.
+  - A correction is a new revision on a basis worked out again at every step.
+    A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

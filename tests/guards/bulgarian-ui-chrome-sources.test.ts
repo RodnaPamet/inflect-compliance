@@ -523,6 +523,25 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
         why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
     },
+    'src/app-layer/usecases/erp/filing/attempt-support.ts': {
+        sites: 1,
+        codes: [
+            'ERP_FILING_ATTEMPT_HANDED_OFF',
+            'ERP_FILING_ATTEMPT_SIGNING_REFUSED',
+            'ERP_FILING_ATTEMPT_UNCERTAIN',
+            'ERP_FILING_ATTEMPT_RECEIPT',
+            'ERP_FILING_ATTEMPT_ACCEPTED',
+            'ERP_FILING_ATTEMPT_REJECTED',
+            'ERP_FILING_ATTEMPT_NOT_SENT',
+            'ERP_FILING_ATTEMPT_OWNER_CHANGED',
+        ],
+        why: 'ERP_FILING_ATTEMPT_<kind>, the one step writer of a filing attempt (P19)',
+    },
+    'src/app-layer/usecases/erp/filing/packets.ts': {
+        sites: 1,
+        codes: ['ERP_FILING_PACKET_SUBMITTED', 'ERP_FILING_PACKET_APPROVED'],
+        why: 'the one step writer’s parameter: a filing packet sent for approval or approved (P19)',
+    },
     'src/app-layer/usecases/erp/statements/comparatives.ts': {
         sites: 1,
         codes: ['ERP_STATEMENT_COMPARATIVE_APPROVED', 'ERP_STATEMENT_COMPARATIVE_REJECTED'],

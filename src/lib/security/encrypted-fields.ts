@@ -803,6 +803,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpTaxFilerProfile: ['taxFilerJson'],
     ErpTaxPackageFile: ['taxFileBase64'],
     ErpTaxBridgeSignoff: ['signoffNote'],
+    // P19 — why a corporate tax adjustment was made, in the preparer's words; the
+    // people, addresses and accounts a SAF-T file names; and the exact file bytes.
+    ErpCitEntry: ['citExplanation'],
+    ErpSaftProfile: ['saftProfileJson'],
+    ErpSaftParty: ['saftPartyJson'],
+    ErpFilingPacketPart: ['filingPartBase64'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
