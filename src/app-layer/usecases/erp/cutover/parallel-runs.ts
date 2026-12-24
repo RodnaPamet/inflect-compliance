@@ -16,13 +16,17 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import {
-    PARALLEL_ABANDON_CODES, parallelGaps, parallelScope, type ParallelCheckKind, type ParallelLatestCheck,
+    isPayrollCheck, PARALLEL_ABANDON_CODES, parallelGaps, parallelScope, type ParallelCheckKind, type ParallelLatestCheck, type ParallelRunStatus,
 } from '@/lib/erp/cutover/parallel';
+import { approvedAloneInTx } from '../close/approver';
+import { readProvisionalCloseInTx } from '../close/snapshot';
 import { assertVersion, commandReused } from '../close/support';
 import { monthHasPayRunInTx } from '../close/sources/payroll';
 import { registeredInMonth } from '../close/sources/vat';
 import { employedInMonth } from '../hr/payroll/inputs';
-import { assertErp, assertErpCommandId, assertErpPerson, erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
+import {
+    assertErp, assertErpCommandId, assertErpPerson, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, mayReadPayrollPayments,
+} from '../policy';
 import { cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { isErpRehearsalInTx } from './authority';
 
@@ -33,7 +37,7 @@ export const parallelRunSelect = {
 export type ParallelRunRow = Prisma.ErpParallelRunGetPayload<{ select: typeof parallelRunSelect }>;
 
 export function parallelRunView({ createKey: _key, ...run }: ParallelRunRow) {
-    return run;
+    return { ...run, runStatus: run.runStatus as ParallelRunStatus };
 }
 
 /** The checks one run keeps, every revision of them. */
@@ -117,7 +121,41 @@ export function latestFactOf(c: LatestParallelCheck): ParallelLatestCheck {
     };
 }
 
+/** Everybody who opened the month, checked any revision of it or explained a difference. */
+export async function parallelPreparersInTx(db: PrismaTx, run: Pick<ParallelRunRow, 'id' | 'openedByUserId'>, tenantId: string): Promise<string[]> {
+    const checked = await db.erpParallelCheck.findMany({ where: { tenantId, runId: run.id }, distinct: ['recordedByUserId'], select: { recordedByUserId: true }, take: PARALLEL_CHECKS_MAX });
+    const explained = await db.erpParallelVariance.findMany({
+        where: { tenantId, runId: run.id, explainedByUserId: { not: null } }, distinct: ['explainedByUserId'], select: { explainedByUserId: true }, take: PARALLEL_CHECKS_MAX,
+    });
+    return [run.openedByUserId, ...checked.map((c) => c.recordedByUserId), ...explained.map((v) => v.explainedByUserId as string)];
+}
+
 // ─── Reading ──────────────────────────────────────────────────────────────
+
+/**
+ * What the reader may do with the month now, by the checks the commands make.
+ * Whether ERP's records moved since a check is found only when it is signed.
+ */
+async function parallelStandingInTx(db: PrismaTx, ctx: RequestContext, run: ParallelRunRow, scope: readonly ParallelCheckKind[], ready: boolean) {
+    const open = run.runStatus === 'OPEN';
+    const manages = open && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
+    const signs = open && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve');
+    const seesPay = mayReadPayrollPayments(ctx);
+    const explain = manages ? scope.filter((k) => !isPayrollCheck(k) || seesPay) : [];
+    const alone = signs ? await approvedAloneInTx(db, ctx, run.bookId, ...(await parallelPreparersInTx(db, run, ctx.tenantId))) : false;
+    const monthLocked = (await readProvisionalCloseInTx(db, ctx.tenantId, run.bookId, run.periodCode))?.closeStatus === 'LOCKED';
+    return {
+        monthLocked,
+        /** The reader prepared a part of the month, so somebody else signs it. */
+        needsAnother: alone === null,
+        /** The reader would sign what they prepared, which the book allows. */
+        signsAlone: alone === true,
+        can: {
+            record: explain.filter((k) => k !== 'BANK' || ctx.appPermissions?.erp?.bank_view === true), explain, abandon: manages,
+            signOff: signs && alone !== null && ready && monthLocked,
+        },
+    };
+}
 
 export async function getErpParallelRun(ctx: RequestContext, runId: string) {
     await assertErp(ctx, 'view', 'ErpParallelRun', runId);
@@ -125,7 +163,9 @@ export async function getErpParallelRun(ctx: RequestContext, runId: string) {
         const run = await readParallelRunInTx(db, ctx, runId);
         const scope = await parallelScopeInTx(db, ctx.tenantId, run);
         const checks = await latestParallelChecksInTx(db, ctx.tenantId, run.id);
-        return { run: parallelRunView(run), scope, checks, gaps: parallelGaps(scope, checks.map(latestFactOf)) };
+        const gaps = parallelGaps(scope, checks.map(latestFactOf));
+        const ready = gaps.missing.length === 0 && gaps.unexplained.length === 0 && !gaps.secondNotSeparate;
+        return { run: parallelRunView(run), scope, checks, gaps, ...(await parallelStandingInTx(db, ctx, run, scope, ready)) };
     });
 }
 export type ErpParallelRunDetail = Awaited<ReturnType<typeof getErpParallelRun>>;
@@ -137,7 +177,8 @@ export async function listErpParallelRuns(ctx: RequestContext, query: { bookId: 
         const rows = await db.erpParallelRun.findMany({
             where: { tenantId: ctx.tenantId, bookId: book.id }, orderBy: [{ periodCode: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: erpPageSize(query.limit), select: parallelRunSelect,
         });
-        return { bookId: book.id, rehearsal: await isErpRehearsalInTx(db, ctx.tenantId), runs: rows.map(parallelRunView) };
+        const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);
+        return { bookId: book.id, rehearsal, runs: rows.map(parallelRunView), can: { open: rehearsal && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') } };
     });
 }
 

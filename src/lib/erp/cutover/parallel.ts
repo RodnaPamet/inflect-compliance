@@ -9,8 +9,8 @@
  * every account either side names is compared, and one that a side leaves out
  * is a difference unless the other side holds zero there.
  */
-import { isPeriodCode } from '../books';
 import { ACCOUNT_CODE } from '../ledger';
+import { isPeriodCode } from '../period-code';
 
 export const PARALLEL_CHECK_KINDS = ['SALES', 'PURCHASES', 'PAYROLL', 'PAYROLL_SECOND', 'PAYROLL_CORRECTION', 'STOCK', 'TRIAL_BALANCE', 'VAT', 'BANK', 'CLOSE'] as const;
 export type ParallelCheckKind = (typeof PARALLEL_CHECK_KINDS)[number];
@@ -22,6 +22,9 @@ export const PARALLEL_CAUSES = ['TIMING', 'ROUNDING', 'FORMER_SYSTEM_ERROR', 'SE
 export type ParallelCause = (typeof PARALLEL_CAUSES)[number];
 
 export const PARALLEL_ABANDON_CODES = ['WRONG_MONTH', 'SETUP_CHANGED', 'FORMER_FIGURES_WRONG', 'STARTED_BY_MISTAKE'] as const;
+
+/** Where a run stands; the database holds the same list. */
+export type ParallelRunStatus = 'OPEN' | 'SIGNED_OFF' | 'ABANDONED';
 
 // ─── What a month has to compare ──────────────────────────────────────────
 

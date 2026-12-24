@@ -16,7 +16,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import {
     drillStanding, ERP_DRILL_KINDS, ERP_DRILL_OUTCOMES, readDrillMeasures, type ErpDrillKind, type ErpDrillOutcome, type ErpDrillStanding,
 } from '@/lib/erp/cutover/drills';
-import { approvedAloneInTx } from '../close/approver';
+import { approvedAloneInTx, oneClosePersonAllowedInTx } from '../close/approver';
 import { assertVersion, commandReused } from '../close/support';
 import { assertErp, assertErpCommandId, assertErpPerson, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
@@ -30,7 +30,10 @@ const drillSelect = {
 } satisfies Prisma.ErpCutoverDrillSelect;
 type DrillRow = Prisma.ErpCutoverDrillGetPayload<{ select: typeof drillSelect }>;
 
-const drillView = ({ createKey: _key, measuresJson, ...d }: DrillRow) => ({ ...d, measures: measuresJson as Record<string, number> });
+const drillView = ({ createKey: _key, measuresJson, ...d }: DrillRow) => ({
+    ...d, drillKind: d.drillKind as ErpDrillKind, drillOutcome: d.drillOutcome as ErpDrillOutcome, reviewOutcome: d.reviewOutcome as ErpDrillReview | null,
+    measures: measuresJson as Record<string, number>,
+});
 
 const drillAudit = (event: string, d: DrillRow, more: Record<string, unknown> = {}) =>
     ({ category: 'custom', event, bookId: d.bookId, drillKind: d.drillKind, drillOutcome: d.drillOutcome, ...more });
@@ -154,9 +157,17 @@ export async function listErpDrills(ctx: RequestContext, query: { bookId: string
             where: { tenantId: ctx.tenantId, bookId: book.id, ...(drillKind ? { drillKind } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: erpPageSize(query.limit), select: drillSelect,
         });
         const person = isErpPerson(ctx);
+        const reviews = person && holdsErpKey(ctx, 'accounting_approve');
+        const alone = reviews && (await oneClosePersonAllowedInTx(db, ctx, book.id));
         return {
-            bookId: book.id, drills: rows.map(drillView), standing: await readErpDrillStandingInTx(db, ctx.tenantId, book.id),
-            can: { record: person && holdsErpKey(ctx, 'accounting_manage'), review: person && holdsErpKey(ctx, 'accounting_approve') },
+            bookId: book.id,
+            drills: rows.map((d) => {
+                const own = d.recordedByUserId === ctx.userId;
+                // Their own record waits for somebody else, unless the book lets one person do both.
+                return { ...drillView(d), needsAnother: d.reviewOutcome === null && own && !alone, canReview: d.reviewOutcome === null && reviews && (!own || alone) };
+            }),
+            standing: await readErpDrillStandingInTx(db, ctx.tenantId, book.id),
+            can: { record: person && holdsErpKey(ctx, 'accounting_manage'), review: reviews },
         };
     });
 }
