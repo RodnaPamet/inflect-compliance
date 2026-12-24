@@ -118,6 +118,15 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CalendarSyncedEvent.contentHash':
         'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
         '(Islestone module A18a); the title itself is not kept here.',
+    'ChecklistVersion.contentHash':
+        "A SHA-256 over the whole of a PM checklist's version (Islestone module A33a), compared to skip a save that changes nothing and named in a completed " +
+        "record's own hash. The description and guidance it covers stay encrypted; a digest over the whole text discloses neither.",
+    'ChecklistSection.contentHash':
+        'A SHA-256 over one section of a PM checklist (Islestone module A33a), compared to decide whether a sign-off carries over to a newer version; ' +
+        'the guidance it covers stays encrypted.',
+    'ChecklistRecord.contentHash':
+        "A SHA-256 over a completed checklist record (Islestone module A33b), what a signed PDF and a later reader check it against. It covers each remark by " +
+        "the remark's own digest over the whole text, so it discloses none of them; the remarks stay encrypted.",
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",
@@ -127,6 +136,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
         'person decides the revision, so it must be plaintext.',
+    'ImportStagedEntity.contentHash':
+        "A SHA-256 over one whole row of an import's staged copy (Islestone module A39a), so a row can be told from another without reading it; the row stays encrypted.",
+    'ImportedEntity.contentHash':
+        'A SHA-256 over what a source last held of one item (Islestone module A39a: title, description, priority and dates together), compared to leave an unchanged item alone.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
@@ -387,6 +400,15 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     // ── Admin-authored CONFIGURATION labels, not tenant business
     //    records. Low breach value; sanitised at the usecase. ──────────
     'AutomationRule.description': 'Automation-rule config label.',
+    'PmAutomationRule.description':
+        "What a PM module rule is for, in its author's words (Islestone module A35a): a configuration label beside the rule's name, plaintext as Islestone's. " +
+        'What the rule says to people is `actionConfigJson`, which is encrypted.',
+    'AutomationEvent.failureReason':
+        'Why the PM module gave up handling an event (Islestone module A35a): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureReason':
+        'Why an execution of a PM module rule stopped (Islestone module A35b): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureDetail':
+        "The refusing usecase's own sentence, sanitised and cut to 500 characters (Islestone module A35b), as Islestone keeps it: what an API caller is answered, never an unexpected error's.",
     'ControlTestPlan.description': 'Test-plan configuration label.',
     'KeyRiskIndicator.description': 'KRI metric definition (config), not incident content.',
     'ProcessMap.description': 'Process-map config description.',
