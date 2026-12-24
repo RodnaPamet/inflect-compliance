@@ -117,6 +117,10 @@ describe('the payroll of a parallel month', () => {
 
     it('is read only by somebody who sees pay', async () => {
         await expect(check(shop.hr, 'PAYROLL', FORMER)).rejects.toMatchObject({ status: 403 });
+        const pay = ['PAYROLL', 'PAYROLL_SECOND', 'PAYROLL_CORRECTION'];
+        const offered = async (who: RequestContext) => { const { can } = await getErpParallelRun(who, runId); return pay.filter((k) => ([...can.record, ...can.explain] as string[]).includes(k)); };
+        expect(await offered(shop.preparer)).toEqual(pay);
+        expect(await offered({ ...shop.preparer, appPermissions: { ...shop.preparer.appPermissions, erp: { ...shop.preparer.appPermissions.erp, payroll_view: false } } })).toEqual([]);
         expect(await reasonOf(check(second, 'PAYROLL_SECOND', FORMER))).toBe('ERP_PARALLEL_FIRST_PAYROLL_MISSING');
         expect(await reasonOf(check(shop.preparer, 'PAYROLL', FORMER, julyRun))).toBe('ERP_FIELD_INVALID');
     });

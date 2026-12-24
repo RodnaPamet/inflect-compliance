@@ -134,6 +134,9 @@ describe('which drills count', () => {
         expect(Object.values(await standing(bookId)).every((x) => x === null)).toBe(true);
 
         const mine = await recordErpDrill(controller, input(bookId));
+        // The list offers a review to whoever the command would take it from.
+        const offered = async (who: RequestContext) => (await listErpDrills(who, { bookId })).drills.map((d) => [d.canReview, d.needsAnother]);
+        expect([await offered(clerk), await offered(controller), await offered(owner)]).toEqual([[[false, false]], [[false, true]], [[true, false]]]);
         expect((await standing(bookId)).RESTORE).toBeNull();
         expect(await reasonOf(reviewErpDrill(clerk, mine.id, { decision: 'CONFIRMED', expectedVersion: 1 }))).toBe('ERP_ACCOUNTING_APPROVE_REQUIRED');
         expect(await reasonOf(reviewErpDrill(controller, mine.id, { decision: 'CONFIRMED', expectedVersion: 1 }))).toBe('ERP_DRILL_SELF_REVIEW');
@@ -172,7 +175,9 @@ describe('which drills count', () => {
         const { bookId } = await company();
         const drill = await recordErpDrill(owner, input(bookId, { drillKind: 'SECOND_WRITER', measures: { SECOND_WRITES_REFUSED: 4 } }));
         expect(await reasonOf(reviewErpDrill(owner, drill.id, { decision: 'CONFIRMED', expectedVersion: 1 }))).toBe('ERP_DRILL_SELF_REVIEW');
+        expect((await listErpDrills(owner, { bookId })).drills[0]).toMatchObject({ canReview: false, needsAnother: true });
         await setErpCloseApproverSetting(owner, { bookId, secondApprover: false, expectedRevision: 0 });
+        expect((await listErpDrills(owner, { bookId })).drills[0]).toMatchObject({ canReview: true, needsAnother: false });
         expect(await reviewErpDrill(owner, drill.id, { decision: 'CONFIRMED', expectedVersion: 1 })).toMatchObject({ approvedAlone: true });
         expect((await standing(bookId)).SECOND_WRITER).toMatchObject({ approvedAlone: true });
     });

@@ -26,12 +26,12 @@ import { approvedAloneInTx } from '../close/approver';
 import { readCloseScopeInTx } from '../close/scope';
 import { readProvisionalCloseInTx } from '../close/snapshot';
 import { assertVersion } from '../close/support';
-import { assertErp, assertErpPerson, erpStaleVersion, recordErpDenial } from '../policy';
+import { assertErp, assertErpPerson, erpStaleVersion, holdsErpKey, isErpPerson, recordErpDenial } from '../policy';
 import { asJson, lockTaxBook, readTaxBook } from '../tax-support';
 import { isErpRehearsalInTx } from './authority';
 import { parallelSideDigest, readParallelErpSideInTx } from './parallel-checks';
 import {
-    assertParallelOpen, latestFactOf, latestParallelChecksInTx, lockParallelRunInTx, PARALLEL_CHECKS_MAX, parallelAudit, parallelRunSelect, parallelRunView, parallelScopeInTx, readParallelRunInTx,
+    assertParallelOpen, latestFactOf, latestParallelChecksInTx, lockParallelRunInTx, parallelAudit, parallelPreparersInTx, parallelRunSelect, parallelRunView, parallelScopeInTx, readParallelRunInTx,
     type LatestParallelCheck, type ParallelRunRow,
 } from './parallel-runs';
 
@@ -63,15 +63,6 @@ const causesOf = (c: LatestParallelCheck): Partial<Record<ParallelCause, number>
     return causes;
 };
 
-/** Everybody who opened the month, checked any revision of it or explained a difference. */
-async function preparersInTx(db: PrismaTx, run: ParallelRunRow, tenantId: string): Promise<string[]> {
-    const checked = await db.erpParallelCheck.findMany({ where: { tenantId, runId: run.id }, distinct: ['recordedByUserId'], select: { recordedByUserId: true }, take: PARALLEL_CHECKS_MAX });
-    const explained = await db.erpParallelVariance.findMany({
-        where: { tenantId, runId: run.id, explainedByUserId: { not: null } }, distinct: ['explainedByUserId'], select: { explainedByUserId: true }, take: PARALLEL_CHECKS_MAX,
-    });
-    return [run.openedByUserId, ...checked.map((c) => c.recordedByUserId), ...explained.map((v) => v.explainedByUserId as string)];
-}
-
 /** The checks whose records say something else than when they were made. */
 async function staleKindsInTx(db: PrismaTx, ctx: RequestContext, run: ParallelRunRow, checks: readonly LatestParallelCheck[]): Promise<ParallelCheckKind[]> {
     const scope = await readCloseScopeInTx(db, ctx.tenantId, run.bookId, run.periodCode);
@@ -97,7 +88,7 @@ export async function signOffErpParallelRun(ctx: RequestContext, runId: string, 
         }
         assertParallelOpen(run);
         if (run.version !== expectedVersion) throw erpStaleVersion('parallel month', parallelRunView(run));
-        const approvedAlone = await approvedAloneInTx(db, ctx, run.bookId, ...(await preparersInTx(db, run, ctx.tenantId)));
+        const approvedAlone = await approvedAloneInTx(db, ctx, run.bookId, ...(await parallelPreparersInTx(db, run, ctx.tenantId)));
         if (approvedAlone === null) return { selfApproval: true as const };
 
         const scope = await parallelScopeInTx(db, ctx.tenantId, run);
@@ -223,6 +214,10 @@ export async function listErpParallelCertificates(ctx: RequestContext, query: { 
     await assertErp(ctx, 'view', 'ErpParallelCertificate', query.bookId);
     return runInTenantContext(ctx, async (db) => {
         const book = await readTaxBook(db, ctx, query.bookId);
-        return { bookId: book.id, certificates: await readErpParallelStandingInTx(db, ctx.tenantId, book.id) };
+        const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);
+        return {
+            bookId: book.id, rehearsal, certificates: await readErpParallelStandingInTx(db, ctx.tenantId, book.id),
+            can: { take: !rehearsal && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
+        };
     });
 }

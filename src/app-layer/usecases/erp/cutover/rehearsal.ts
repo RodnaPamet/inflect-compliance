@@ -10,7 +10,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, forbidden } from '@/lib/errors/types';
-import { assertErp, assertErpPerson, isErpPerson, recordErpDenial } from '../policy';
+import { assertErp, assertErpPerson, holdsErpKey, isErpPerson, recordErpDenial } from '../policy';
 
 const isWorkspaceOwner = (ctx: RequestContext): boolean => ctx.role === 'OWNER' && ctx.appPermissions?.admin?.tenant_lifecycle === true;
 
@@ -20,7 +20,7 @@ export async function readErpRehearsal(ctx: RequestContext) {
     await assertErp(ctx, 'view', 'ErpRehearsalWorkspace');
     return runInTenantContext(ctx, async (db) => {
         const row = await db.erpRehearsalWorkspace.findFirst({ where: { tenantId: ctx.tenantId }, select: { createdAt: true, markedByUserId: true } });
-        const mayMark = row === null && isErpPerson(ctx) && isWorkspaceOwner(ctx) && !(await hasBooks(db, ctx.tenantId));
+        const mayMark = row === null && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve') && isWorkspaceOwner(ctx) && !(await hasBooks(db, ctx.tenantId));
         return { rehearsal: row !== null, markedAt: row?.createdAt ?? null, markedByUserId: row?.markedByUserId ?? null, can: { mark: mayMark } };
     });
 }

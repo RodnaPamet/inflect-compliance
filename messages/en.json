@@ -40735,6 +40735,470 @@
           "existing": "{count, plural, one {# was already asked for.} other {# were already asked for.}}",
           "excluded": "{count, plural, one {# was not asked for. The list says why.} other {# were not asked for. The list says why.}}"
         }
+      },
+      "parallel": {
+        "title": "Trial months and exercises",
+        "description": "Compare a month in ERP with the former system, and practise what can go wrong, before ERP takes over.",
+        "loadFailed": "The list could not be read. Reload the page to try again.",
+        "truncated": "Only the newest records are shown here.",
+        "archivedBook": "This book is archived. Its trial months and exercises can be read, but nothing in them can change.",
+        "noBooks": "No books yet",
+        "bookNeeded": {
+          "real": "Set up a book in Accounting first. Certificates and exercises are kept for each book.",
+          "rehearsal": "Set up the company’s book here as you will in the real workspace. Its trial months are compared here."
+        },
+        "noMatchDesc": "Change the filters or the search to see more.",
+        "onePerson": "Approved by one person",
+        "referenceWrong": "Write the number or name of the document in one line, up to 120 characters.",
+        "notKept": "Not kept",
+        "notNamed": "Not given",
+        "refusalNames": "This is about: {names}.",
+        "filters": {
+          "book": "Book",
+          "bookDesc": "The company’s book that these records belong to."
+        },
+        "view": {
+          "label": "What to show",
+          "months": "Trial months",
+          "certificates": "Certificates",
+          "exercises": "Exercises"
+        },
+        "document": {
+          "label": "Document",
+          "hint": "The number or name of the document behind this, such as a statement, a memo or a ticket.",
+          "shown": "Document: {reference}.",
+          "INVOICE": "Invoices, {part}",
+          "DEBIT_NOTE": "Debit notes, {part}",
+          "CREDIT_NOTE": "Credit notes, {part}",
+          "BILL": "Supplier bills, {part}"
+        },
+        "part": {
+          "COUNT": "number",
+          "NET": "amount without VAT",
+          "VAT": "VAT",
+          "GROSS": "total with VAT"
+        },
+        "line": {
+          "BOX": "Box {box}",
+          "VOIDED_COUNT": "Voided documents, number",
+          "PEOPLE_COUNT": "People paid, number",
+          "NET_PAY": "Net pay",
+          "INCOME_TAX": "Income tax",
+          "STATE_INSURANCE": "State insurance",
+          "SUPPLEMENTARY_PENSION": "Universal pension funds",
+          "PROFESSIONAL_PENSION": "Professional pension funds",
+          "HEALTH_INSURANCE": "Health insurance",
+          "NET_DEDUCTIONS": "Deductions from net pay",
+          "TURNOVER_DEBIT": "Debit turnover for the month",
+          "TURNOVER_CREDIT": "Credit turnover for the month",
+          "COEFFICIENT_BP": "Share of partial VAT credit",
+          "CLOSING_DEBIT": "Closing debit balances, total",
+          "CLOSING_CREDIT": "Closing credit balances, total",
+          "RESULT_BEFORE_TAX": "Result before tax"
+        },
+        "kind": {
+          "SALES": "Sales",
+          "PURCHASES": "Purchases",
+          "PAYROLL": "First pay run",
+          "PAYROLL_SECOND": "Second pay run",
+          "PAYROLL_CORRECTION": "Corrected pay",
+          "STOCK": "Stock value",
+          "TRIAL_BALANCE": "Trial balance",
+          "VAT": "VAT return",
+          "BANK": "Bank balances",
+          "CLOSE": "Closed month"
+        },
+        "kindAbout": {
+          "SALES": "Issued invoices and notes with a tax event in the month: how many, net, VAT and total.",
+          "PURCHASES": "Approved supplier bills dated in the month: how many, net, VAT and total.",
+          "PAYROLL": "The month’s approved pay run: people, net pay, tax and contributions.",
+          "PAYROLL_SECOND": "The same comparison made again by somebody else, or on another pay run.",
+          "PAYROLL_CORRECTION": "A correction of pay for the month, worked out in both systems.",
+          "STOCK": "What the stock is worth at the end of the month, by account.",
+          "TRIAL_BALANCE": "The month’s turnover, and the closing balance of each account.",
+          "VAT": "The boxes of the month’s approved VAT return.",
+          "BANK": "The ledger balance of each bank account at the end of the month.",
+          "CLOSE": "The totals of the locked month and its result before tax."
+        },
+        "rehearsal": {
+          "marked": {
+            "name": "This is a rehearsal workspace",
+            "about": "Months are worked here in ERP while the former system stays in use. Nothing made here is sent to an authority, and it stays a rehearsal workspace for good."
+          },
+          "real": {
+            "name": "Trial months are worked in a separate workspace",
+            "about": "Open another workspace for the company, mark it as a rehearsal workspace and compare a month there with the former system. When the month is signed off, download its certificate there and add it here, under Certificates."
+          },
+          "empty": {
+            "name": "Is this workspace for rehearsal?",
+            "about": "A rehearsal workspace is where the company’s month is worked in ERP beside the former system before ERP takes over. This workspace has no book yet, so it can still be marked as one. If the company’s real books will be kept here, do not mark it.",
+            "forever": "This cannot be undone.",
+            "ownerOnly": "The workspace’s owner can mark it, if they may also approve accounting entries."
+          },
+          "since": "Since {day}",
+          "mark": "Mark as rehearsal",
+          "askTitle": "Mark this workspace as rehearsal?",
+          "askDescription": "Read this first. It cannot be undone.",
+          "done": "This is now a rehearsal workspace",
+          "point": {
+            "never": "It stays a rehearsal workspace for good. Nobody can change it back.",
+            "test": "Every book opened here is for rehearsal and never becomes the company’s real book.",
+            "nothingLeaves": "Nothing made here is filed with an authority or paid.",
+            "realElsewhere": "The company’s real books are kept in another workspace."
+          }
+        },
+        "runStatus": {
+          "OPEN": "In progress",
+          "SIGNED_OFF": "Signed off",
+          "ABANDONED": "Stopped"
+        },
+        "months": {
+          "colMonth": "Month",
+          "colState": "State",
+          "colFormer": "Former system",
+          "colStartedBy": "Started by",
+          "colEnded": "Ended",
+          "new": "Trial month",
+          "searchPlaceholder": "Search trial months…",
+          "resourcePlural": "trial months",
+          "resourceSingular": "trial month",
+          "noRuns": "No trial months yet",
+          "startHere": "Start with a month that is finished in the former system and worked in ERP here.",
+          "startThere": "Trial months are started in the rehearsal workspace. Their certificates are added here.",
+          "noMatch": "No matching trial months"
+        },
+        "open": {
+          "title": "Trial month",
+          "description": "Choose the month to compare. ERP lists what to compare from what the company uses.",
+          "confirm": "Start trial month",
+          "formerHint": "The name of the program or the accounting office that the figures come from."
+        },
+        "certificates": {
+          "colCovers": "What was compared",
+          "colSigned": "Signed off",
+          "colTaken": "Added",
+          "new": "Certificate",
+          "searchPlaceholder": "Search certificates…",
+          "resourcePlural": "certificates",
+          "resourceSingular": "certificate",
+          "noneTaken": "No certificates yet",
+          "noneTakenDesc": "Download the certificate of a signed trial month in the rehearsal workspace, then add the file here.",
+          "rehearsalDesc": "Certificates are added in the company’s real workspace. Here you download them from each signed trial month.",
+          "noMatch": "No matching certificates"
+        },
+        "take": {
+          "title": "Certificate",
+          "description": "Add the certificate of a trial month signed off in the rehearsal workspace.",
+          "confirm": "Add certificate",
+          "file": "Certificate file",
+          "fileHint": "The file downloaded from the signed trial month. Do not change anything in it.",
+          "paste": "Or paste what the file holds",
+          "wrong": "This is not a trial month’s certificate. Choose the file as it was downloaded.",
+          "preview": "Trial month {month}, signed off on {day}.",
+          "done": "Certificate added",
+          "already": "This certificate was already added"
+        },
+        "exercise": {
+          "RESTORE": {
+            "name": "Bring back a backup",
+            "about": "Restore yesterday’s backup and check that nothing is missing."
+          },
+          "SECOND_WRITER": {
+            "name": "Two systems at once",
+            "about": "Try to enter the same thing in both systems and see that ERP refuses the second."
+          },
+          "ROLLBACK": {
+            "name": "Go back to the former system",
+            "about": "Go back for a day, then check that both systems hold the same figures."
+          },
+          "CORRECTION": {
+            "name": "Correct after the change",
+            "about": "Correct a document from before the change and see that it lands in the right place once."
+          },
+          "CAPACITY": {
+            "name": "The busiest day",
+            "about": "Check who does the work on the busiest day, and who stands in for them."
+          },
+          "NAP_OUTAGE": {
+            "name": "The tax agency’s portal is down",
+            "about": "Practise what you do when the portal does not answer. A filing with no answer is never sent twice."
+          },
+          "REJECTED_FILE": {
+            "name": "A refused file",
+            "about": "Practise a file that the tax agency refuses: find the mistake, correct it and file again."
+          },
+          "AUTHORIZED_FALLBACK": {
+            "name": "Filing another way",
+            "about": "File by the other way that the tax agency allows, when the usual one does not work."
+          },
+          "DEADLINE_TIMEOUT": {
+            "name": "No answer before the deadline",
+            "about": "Practise a filing on its last day that gets no answer."
+          },
+          "SIGNER_LOST": {
+            "name": "The signer is away",
+            "about": "Practise a filing when the person with the electronic signature is not there."
+          }
+        },
+        "exercises": {
+          "colExercise": "Exercise",
+          "colAsked": "Needed",
+          "colState": "State",
+          "colLast": "Last time",
+          "askedAll": "Always",
+          "askedFiling": "If ERP will prepare filings",
+          "review": "Review",
+          "reviewAria": "Review {name}",
+          "new": "Exercise",
+          "searchPlaceholder": "Search exercises…",
+          "resourcePlural": "exercises",
+          "resourceSingular": "exercise",
+          "noMatch": "No matching exercises",
+          "neverDone": "Nobody has recorded this exercise yet.",
+          "needsAnother": "You recorded this, so somebody else reviews it."
+        },
+        "kindState": {
+          "CONFIRMED": "Done and confirmed",
+          "WAITS": "Waits for review",
+          "FAILED": "Went wrong",
+          "REFUSED": "Not accepted",
+          "NOT_DONE": "Not done"
+        },
+        "outcome": {
+          "PASSED": "Went well",
+          "FAILED": "Went wrong"
+        },
+        "reviewState": {
+          "WAITS": "Waits for review",
+          "CONFIRMED": "Confirmed",
+          "REFUSED": "Not accepted"
+        },
+        "measure": {
+          "MINUTES_TAKEN": "Minutes it took",
+          "ROWS_COMPARED": "Records compared",
+          "ROWS_DIFFERENT": "Records that differ",
+          "SECOND_WRITES_TRIED": "Second entries tried",
+          "SECOND_WRITES_REFUSED": "Second entries refused",
+          "CORRECTIONS_TRIED": "Corrections tried",
+          "CORRECTIONS_RIGHT": "Corrections that came out right",
+          "PEAK_WORKERS": "People needed on the busiest day",
+          "BACKUP_WORKERS": "People who can stand in",
+          "FILINGS_TRIED": "Filings practised",
+          "FILINGS_HELD": "Filings held until an answer came",
+          "SENT_TWICE": "Filings sent twice",
+          "FILES_REJECTED": "Files refused",
+          "FILES_CORRECTED": "Files corrected and accepted",
+          "FILINGS_BY_SUBSTITUTE": "Filings made by the stand-in",
+          "ANSWERS_MISSED": "Answers that did not come in time",
+          "other": "Another count"
+        },
+        "record": {
+          "title": "Exercise",
+          "description": "Record an exercise that was done, with what was counted. One that went wrong is recorded too.",
+          "confirm": "Record exercise",
+          "outcome": "How it went",
+          "started": "Started",
+          "finished": "Finished",
+          "backwards": "It must finish after it starts.",
+          "future": "The times cannot be later than now.",
+          "whole": "Write a whole number, zero or more.",
+          "by": "Recorded by",
+          "reviewedBy": "Reviewed by",
+          "done": "Exercise recorded"
+        },
+        "review": {
+          "title": "Review: {name}",
+          "description": "Read the document and the counts, then decide. The decision cannot be changed.",
+          "confirm": "Confirm exercise",
+          "refuse": "Reject exercise",
+          "decision": "Decision",
+          "option": {
+            "CONFIRMED": "The record is right",
+            "REFUSED": "The record cannot be accepted"
+          },
+          "said": {
+            "PASSED": "It is recorded as having gone well.",
+            "FAILED": "It is recorded as having gone wrong. Confirming keeps it as a failed exercise, so it still has to be done again."
+          },
+          "own": "You also recorded this. It will be marked as approved by one person.",
+          "done": {
+            "CONFIRMED": "Exercise confirmed",
+            "REFUSED": "Exercise rejected"
+          }
+        },
+        "run": {
+          "loading": "Loading the trial month",
+          "title": "Trial month {month}",
+          "compared": "Compared",
+          "comparedOf": "{done} of {all}",
+          "tabCompare": "What to compare",
+          "tabDifferences": "Differences",
+          "act": {
+            "signOff": "Sign off",
+            "download": "Download certificate",
+            "abandon": "Stop trial month"
+          },
+          "withheld": "You may not see the figures of these comparisons: {names}. Ask somebody who may see pay or bank records.",
+          "signedBy": "Signed off by {name}, {when}.",
+          "signedAlone": "One person prepared and signed it.",
+          "carry": "Download the certificate and add it in the company’s real workspace.",
+          "abandonedOn": "This trial month was stopped on {day}. Start a new one to compare the month again.",
+          "downloaded": "Certificate downloaded",
+          "downloadFailed": "The certificate could not be downloaded. Try again."
+        },
+        "signOffWaits": {
+          "intro": "Before this month can be signed off:",
+          "MISSING": "Still to compare: {names}.",
+          "UNEXPLAINED": "Differences with no cause yet: {names}.",
+          "SECOND_NOT_SEPARATE": "The second pay run must be compared by somebody else, or on another pay run, after the first.",
+          "MONTH_NOT_LOCKED": "The month must be closed and locked in ERP.",
+          "NEEDS_ANOTHER": "You worked on this month, so somebody else signs it off.",
+          "ready": "Everything is compared and every difference has a cause. The month can be signed off.",
+          "readyOther": "Everything is compared and every difference has a cause. It waits for somebody who may approve accounting entries."
+        },
+        "checkState": {
+          "MISSING": "Not compared",
+          "MATCHES": "Agrees",
+          "DIFFERS": "Differs",
+          "EXPLAINED": "Differences explained"
+        },
+        "check": {
+          "compared": "Figures compared: {lines}.",
+          "agrees": "They all agree.",
+          "differs": "Differences: {count}.",
+          "madeBy": "Comparison {revision}, made by {name}, {when}.",
+          "payNotKept": "Pay figures are compared but not kept here. Only whether they agree is recorded.",
+          "again": "Compare again",
+          "enter": "Enter figures",
+          "figures": "Figures",
+          "seeDifferences": "See differences",
+          "actAria": "{act}: {name}",
+          "sheetDescription": "{month}, comparison {revision}",
+          "linePlural": "figures",
+          "lineSingular": "figure",
+          "emptyLines": "There are no figures to show.",
+          "title": "Former system’s figures: {name}",
+          "description": "Copy the figures for {month} from the former system. ERP adds its own and compares them.",
+          "confirm": "Compare",
+          "doneAgrees": "Both systems agree",
+          "doneDiffers": "Compared, differences: {count}",
+          "blank": "{count, plural, one {# figure is still empty.} other {# figures are still empty.}} Leave nothing empty: write 0 where the former system shows nothing.",
+          "zeros": "Write 0 in the empty ones",
+          "countWrong": "Write a whole number, zero or more.",
+          "shareWrong": "Write a number from 0 to 1 with up to four decimals, for example 0.8250.",
+          "amountWrong": "Write an amount with up to two decimals, for example 1250.40. Use a minus for a negative one.",
+          "currency": "Another currency",
+          "currencyHint": "Only if the month has documents in a currency other than euro.",
+          "currencyAdd": "Add currency",
+          "currencyDrop": "Remove {currency}",
+          "accounts": "Balance of each account",
+          "accountsHint": "One account per line: its number, a semicolon and the amount. Write a debit balance without a sign and a credit balance with a minus. You can paste two columns from a spreadsheet.",
+          "accountsWrong": "Every line needs an account number and an amount, and each account only once.",
+          "accountsUnknown": "ERP has no such accounts in this book: {names}. Use the numbers of ERP’s accounts.",
+          "documentHint": "The number or name of the former system’s report that you copy from."
+        },
+        "differences": {
+          "colLine": "Figure",
+          "colFormer": "Former system",
+          "colErp": "ERP",
+          "colDifference": "Difference",
+          "colCause": "Cause",
+          "unexplained": "No cause yet",
+          "explain": "Explain",
+          "explainAria": "Explain {line}",
+          "resourcePlural": "differences",
+          "resourceSingular": "difference",
+          "noneFound": "No differences",
+          "noneFoundDesc": "Everything compared so far agrees.",
+          "notComparedDesc": "Nothing has been compared yet."
+        },
+        "cause": {
+          "TIMING": "Entered in another month",
+          "ROUNDING": "Rounding",
+          "FORMER_SYSTEM_ERROR": "Mistake in the former system",
+          "SETUP_CORRECTED": "Wrong setting in ERP, now corrected",
+          "DIFFERENT_RULE": "The two systems use different rules",
+          "NOT_BROUGHT_OVER": "Not brought over from the former system"
+        },
+        "explain": {
+          "title": "Explain difference",
+          "description": "Say why the two systems differ and name the document that shows it. It cannot be changed later.",
+          "done": "Difference explained"
+        },
+        "signOff": {
+          "title": "Sign off {month}",
+          "description": "You confirm that the month in ERP agrees with the former system, apart from the differences explained.",
+          "readAgain": "ERP reads its own figures again first. If any have changed since they were compared, the month is not signed.",
+          "alone": "You also worked on this month. It will be marked as approved by one person.",
+          "done": "Trial month signed off"
+        },
+        "abandon": {
+          "title": "Stop trial month {month}?",
+          "description": "What was compared stays on record, but this trial month can no longer be signed off. You can start the month again.",
+          "confirm": "Discard trial month",
+          "why": "Why it stops",
+          "done": "Trial month stopped"
+        },
+        "abandonCode": {
+          "WRONG_MONTH": "The wrong month was chosen",
+          "SETUP_CHANGED": "ERP’s settings changed",
+          "FORMER_FIGURES_WRONG": "The former system’s figures were wrong",
+          "STARTED_BY_MISTAKE": "It was started by mistake"
+        },
+        "refusal": {
+          "NO_ANSWER": "No answer arrived, so it is not known whether this was saved. Press the button again: the same request is never carried out twice.",
+          "ERP_STALE_VERSION": "This changed since it was read. It has been read again; repeat your step.",
+          "ERP_COMMAND_REUSED": "This request was already used for something else. Close the window and start again.",
+          "ERP_FIELD_INVALID": "One of the fields cannot be saved as written.",
+          "ERP_SECRET_REFUSED": "The text looks like a password or a key. Remove it.",
+          "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_PAYROLL_VIEW_REQUIRED": "You may not see pay, so somebody who may has to do this.",
+          "ERP_BANK_VIEW_REQUIRED": "You may not see bank records, so somebody who may has to do this.",
+          "ERP_REHEARSAL_OWNER_ONLY": "Only the workspace’s owner can mark it as rehearsal.",
+          "ERP_REHEARSAL_HAS_BOOKS": "This workspace already has a book, so it cannot become a rehearsal workspace. Open a new workspace for the rehearsal.",
+          "ERP_PARALLEL_NO_FORMER_FIGURES": "Enter the former system’s figures. A comparison where every figure is zero shows nothing.",
+          "ERP_PARALLEL_LINE_MISSING": "Some figures are missing. Write 0 where the former system shows nothing.",
+          "ERP_PARALLEL_LINE_UNKNOWN": "Some of these figures do not belong to this comparison.",
+          "ERP_PARALLEL_LINE_TWICE": "The same figure is entered twice.",
+          "ERP_PARALLEL_FIGURE_INVALID": "One of the figures is not written as it should be.",
+          "ERP_PARALLEL_TOO_MANY_LINES": "There are too many lines for one comparison.",
+          "ERP_PARALLEL_NOT_IN_SCOPE": "The company does not use this in ERP, so it is not compared.",
+          "ERP_PARALLEL_ERP_NOT_READY": "The month is not ready in ERP for this comparison yet.",
+          "ERP_PARALLEL_FIRST_PAYROLL_MISSING": "Compare the first pay run before the second.",
+          "ERP_PARALLEL_SECOND_NOT_SEPARATE": "The second pay run must be compared by somebody else, or on another pay run.",
+          "ERP_PARALLEL_TOO_MANY_CHECKS": "This was compared too many times. Stop this trial month and start it again.",
+          "ERP_PARALLEL_CHECK_REPLACED": "This was compared again since, so explain the differences of the newest comparison.",
+          "ERP_PARALLEL_ALREADY_EXPLAINED": "This difference already has a cause.",
+          "ERP_PARALLEL_NOT_ROUNDING": "The difference is too large to be rounding. Choose another cause.",
+          "ERP_PARALLEL_RUN_FINISHED": "This trial month has ended, so nothing in it can change.",
+          "ERP_PARALLEL_RUN_EXISTS": "There is already a trial month in progress for this month.",
+          "ERP_PARALLEL_NEEDS_REHEARSAL": "Trial months are worked only in a rehearsal workspace.",
+          "ERP_PARALLEL_SELF_SIGNOFF": "You worked on this month, so somebody else signs it off.",
+          "ERP_PARALLEL_INCOMPLETE": "Not everything has been compared yet.",
+          "ERP_PARALLEL_UNEXPLAINED": "Some differences have no cause yet.",
+          "ERP_PARALLEL_MONTH_NOT_LOCKED": "Close and lock the month in ERP first.",
+          "ERP_PARALLEL_CHECK_STALE": "ERP’s figures changed after they were compared. Compare these again.",
+          "ERP_PARALLEL_NOT_SIGNED_OFF": "The certificate can be downloaded once the month is signed off.",
+          "ERP_PARALLEL_CERTIFICATE_INVALID": "This certificate is not whole or was changed. Download it again from the rehearsal workspace.",
+          "ERP_PARALLEL_LIVE_ONLY": "Certificates are added in the company’s real workspace, not in a rehearsal one.",
+          "ERP_PARALLEL_OTHER_COMPANY": "This certificate is for another company. Choose the book of the company that it names.",
+          "ERP_DRILL_MEASURES_INVALID": "Enter every count as a whole number.",
+          "ERP_DRILL_REVIEWED": "This exercise was already reviewed.",
+          "ERP_DRILL_SELF_REVIEW": "You recorded this exercise, so somebody else reviews it.",
+          "generic": "This could not be done. Reload the page and try again."
+        },
+        "waits": {
+          "PAY_RUN_NOT_APPROVED": "The month has no approved pay run in ERP yet.",
+          "PAY_CORRECTION_NOT_APPROVED": "The month has no approved pay correction in ERP yet.",
+          "STOCK_NOT_LIVE": "ERP does not keep the stock of every warehouse yet.",
+          "STOCK_NOT_COSTED": "Some of the month’s stock has no value in ERP yet.",
+          "OTHER_CURRENCY_MOVED": "The month has entries in another currency, which cannot be compared here.",
+          "VAT_NOT_APPROVED": "The month’s VAT return is not approved in ERP yet.",
+          "BANK_ACCOUNT_MISSING": "The book has no bank account in ERP yet.",
+          "BANK_STATEMENT_MISSING": "A bank statement for the end of the month is missing in ERP.",
+          "BANK_NOT_RECONCILED": "The bank is not matched with the books for this month yet.",
+          "MONTH_NOT_LOCKED": "Close and lock the month in ERP first."
+        }
       }
     },
     "org": {

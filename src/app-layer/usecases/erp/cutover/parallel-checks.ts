@@ -311,12 +311,14 @@ function assertSecondCheck(ctx: RequestContext, latest: readonly LatestParallelC
 // ─── Explaining ───────────────────────────────────────────────────────────
 
 /** Say why a difference is there, once, with proof. Only a difference of the newest check is explained. */
-export async function explainErpParallelVariance(ctx: RequestContext, varianceId: string, input: { causeCode: string; evidenceReference: string; expectedVersion: number }) {
+export async function explainErpParallelVariance(ctx: RequestContext, varianceId: string, input: { causeCode: string; evidenceReference: string; expectedVersion: number; runId?: string }) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpParallelVariance', varianceId);
     const causeCode = oneOf(input.causeCode, PARALLEL_CAUSES, 'causeCode');
     const evidenceReference = cleanTaxRef(input.evidenceReference, 'evidenceReference');
     const expectedVersion = assertVersion(input.expectedVersion);
-    const kindOf = await runInTenantContext(ctx, async (db) => (await readVarianceInTx(db, ctx, varianceId)).check.checkKind as ParallelCheckKind);
+    const { runId, check: { checkKind } } = await runInTenantContext(ctx, (db) => readVarianceInTx(db, ctx, varianceId));
+    if (input.runId !== undefined && input.runId !== runId) throw notFound('Difference not found.');
+    const kindOf = checkKind as ParallelCheckKind;
     if (isPayrollCheck(kindOf)) await assertPayrollView(ctx, 'ErpParallelVariance', varianceId);
     return runInTenantContext(ctx, async (db) => {
         const run: ParallelRunRow = await lockParallelRunInTx(db, ctx, (await readVarianceInTx(db, ctx, varianceId)).runId);

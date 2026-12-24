@@ -8,6 +8,7 @@
  * approved VAT return and a locked close. Only then is it signed off, by
  * somebody who prepared none of it, and carried by value to another workspace.
  */
+import { NextRequest } from 'next/server';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
@@ -29,6 +30,12 @@ import {
 import { parallelLineCodes, type ParallelCheckKind } from '@/lib/erp/cutover/parallel';
 import { runInTenantContext } from '@/lib/db-context';
 
+/** The person a request is signed in as. */
+let mockSignedIn: { userId: string; email: string } | null = null;
+jest.mock('@/lib/auth', () => {
+    const actual = jest.requireActual('@/lib/auth');
+    return { ...actual, getSessionOrThrow: async () => mockSignedIn ?? actual.getSessionOrThrow() };
+});
 jest.mock('@/lib/storage/av-scan', () => ({ ...jest.requireActual('@/lib/storage/av-scan'), scanBuffer: async () => ({ status: 'CLEAN', engine: 'test', durationMs: 1 }) }));
 
 const prisma: PrismaClient = prismaTestClient();
@@ -93,6 +100,10 @@ describe('a rehearsal workspace', () => {
         const owner = await t.as('owner');
         expect(await readErpRehearsal(owner)).toMatchObject({ rehearsal: false, can: { mark: true } });
         expect((await readErpRehearsal(await t.as('clerk'))).can.mark).toBe(false);
+        // An owner whose own role lost the approval key is offered nothing the command would refuse.
+        const unkeyed = { ...owner, appPermissions: { ...owner.appPermissions, erp_accounting: { ...owner.appPermissions.erp_accounting, accounting_approve: false } } };
+        expect((await readErpRehearsal(unkeyed)).can.mark).toBe(false);
+        await expect(markErpRehearsal(unkeyed)).rejects.toMatchObject({ status: 403 });
         await expect(markErpRehearsal(await t.as('clerk'))).rejects.toMatchObject({ status: 403 });
         for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }]) await expect(markErpRehearsal({ ...owner, ...over })).rejects.toMatchObject({ status: 403 });
         expect(await prisma.erpRehearsalWorkspace.count({ where: { tenantId: w.T1 } })).toBe(0);
@@ -109,7 +120,9 @@ describe('a rehearsal workspace', () => {
         expect(await readErpRehearsal(live)).toMatchObject({ rehearsal: false, can: { mark: false } });
         expect(await reasonOf(markErpRehearsal(live))).toBe('ERP_REHEARSAL_HAS_BOOKS');
         await expect(prisma.erpRehearsalWorkspace.create({ data: { tenantId: w.T2, markedByUserId: w.user.owner2 } })).rejects.toThrow('ERP_REHEARSAL_HAS_BOOKS');
-        // The live workspace runs no month beside another system.
+        // The live workspace runs no month beside another system, and takes a certificate instead.
+        expect(await listErpParallelRuns(live, { bookId: other.id })).toMatchObject({ rehearsal: false, runs: [], can: { open: false } });
+        expect(await listErpParallelCertificates(live, { bookId: other.id })).toMatchObject({ rehearsal: false, certificates: [], can: { take: true } });
         expect(await reasonOf(openErpParallelRun(live, { bookId: other.id, periodCode: MONTH, formerSystemLabel: 'Former', commandId: cmd() }))).toBe('ERP_PARALLEL_NEEDS_REHEARSAL');
     });
 });
@@ -137,7 +150,16 @@ describe('the month', () => {
         expect(await reasonOf(openErpParallelRun(c.clerk, { ...input, periodCode: '2026-09', commandId: cmd() }))).toBe('status-404');
         runId = a.id;
         // Nobody is employed and there is no warehouse; the company has a VAT number.
-        expect(await detail()).toMatchObject({ scope: ['SALES', 'PURCHASES', 'TRIAL_BALANCE', 'VAT', 'BANK', 'CLOSE'], checks: [] });
+        const scope = ['SALES', 'PURCHASES', 'TRIAL_BALANCE', 'VAT', 'BANK', 'CLOSE'];
+        expect(await detail()).toMatchObject({ scope, checks: [], monthLocked: false, needsAnother: false, can: { record: [], explain: [], abandon: false, signOff: false } });
+        expect(await getErpParallelRun(c.clerk, runId)).toMatchObject({ can: { record: scope, explain: scope, abandon: true, signOff: false } });
+        expect((await getErpParallelRun({ ...c.clerk, apiKeyId: 'key-1' }, runId)).can).toMatchObject({ record: [], abandon: false });
+        // Without the bank key the bank is not compared, and a difference in it is still explained.
+        const noBank = await getErpParallelRun({ ...c.clerk, appPermissions: { ...c.clerk.appPermissions, erp: { ...c.clerk.appPermissions.erp, bank_view: false } } }, runId);
+        expect([noBank.can.record, noBank.can.explain]).toEqual([scope.filter((k) => k !== 'BANK'), scope]);
+        expect((await listErpParallelRuns(c.clerk, { bookId: book.bookId })).can.open).toBe(true);
+        expect((await listErpParallelRuns(c.reader, { bookId: book.bookId })).can.open).toBe(false);
+        expect(await listErpParallelCertificates(c.clerk, { bookId: book.bookId })).toMatchObject({ rehearsal: true, can: { take: false } });
     });
 
     it('is given up with a reason, and another can begin', async () => {
@@ -228,12 +250,17 @@ describe('the month', () => {
         expect(await reasonOf(explain(sale.id, 'ROUNDING'))).toBe('ERP_PARALLEL_NOT_ROUNDING');
         await expect(explain(sale.id, 'WHATEVER')).rejects.toMatchObject({ status: 400 });
         expect(await reasonOf(explain(cent.id, 'ROUNDING', 5))).toBe('ERP_STALE_VERSION');
+        // A difference is explained in its own month.
+        expect(await reasonOf(explainErpParallelVariance(c.clerk, cent.id, { causeCode: 'ROUNDING', evidenceReference: 'MEMO-7', expectedVersion: 1, runId: 'another-month' }))).toBe('status-404');
         await explain(cent.id, 'ROUNDING');
         expect(await explain(cent.id, 'ROUNDING')).toMatchObject({ replayed: true });
         expect(await reasonOf(explain(cent.id, 'TIMING', 2))).toBe('ERP_PARALLEL_ALREADY_EXPLAINED');
         expect(await refusal(signOff())).toMatchObject({ reason: 'ERP_PARALLEL_UNEXPLAINED' });
         await explain(sale.id, 'FORMER_SYSTEM_ERROR');
         expect((await detail()).gaps).toMatchObject({ missing: [], unexplained: [] });
+        // Offered to whoever prepared none of it, and to nobody who only reads.
+        expect(await getErpParallelRun(c.controller, runId)).toMatchObject({ monthLocked: true, needsAnother: false, signsAlone: false, can: { signOff: true } });
+        expect(await detail()).toMatchObject({ monthLocked: true, can: { signOff: false } });
     });
 
     it('is signed off only by somebody who prepared none of it', async () => {
@@ -242,6 +269,7 @@ describe('the month', () => {
         await check('PURCHASES', {}, c.controller);
         await check('PURCHASES', { 'BILL.NET': '400.02' }, c.controller).then((r) => expect(r.checkResult).toBe('DIFFERS'));
         await check('PURCHASES');
+        expect(await getErpParallelRun(c.controller, runId)).toMatchObject({ needsAnother: true, can: { signOff: false } });
         expect(await reasonOf(signOff('controller'))).toBe('ERP_PARALLEL_SELF_SIGNOFF');
         const denied = await prisma.auditLog.findMany({ where: { tenantId: w.T1, action: 'AUTHZ_DENIED', entityId: runId } });
         expect(JSON.stringify(denied.map((d) => d.detailsJson))).toContain('ERP_PARALLEL_SELF_SIGNOFF');
@@ -273,6 +301,7 @@ describe('the month', () => {
             ['SALES', 'MATCHES', 13], ['PURCHASES', 'MATCHES', 4], ['TRIAL_BALANCE', 'DIFFERS', 10], ['VAT', 'MATCHES', 30], ['BANK', 'MATCHES', 1], ['CLOSE', 'MATCHES', 3],
         ]);
         expect(a.certificate.checks[2].causes).toEqual({ FORMER_SYSTEM_ERROR: 1, ROUNDING: 1 });
+        expect(await getErpParallelRun(c.owner, runId)).toMatchObject({ can: { record: [], explain: [], abandon: false, signOff: false } });
         const text = JSON.stringify(a.certificate);
         for (const kept of [TAXPAYER, 'Former ledger', 'MEMO-7', w.user.owner, w.user.clerk, '5000.00', '500000']) expect(text).not.toContain(kept);
         expect(await getErpParallelCertificate(c.reader, runId)).toEqual({ certificate: a.certificate, certificateHash: a.certificateHash, seal: a.seal });
@@ -334,6 +363,25 @@ describe('the live workspace', () => {
         await seal(row.certificateSeal);
         expect(await standing(same)).toHaveLength(1);
     });
+
+    it('leaves one workspace as a file and arrives in the other as it is', async () => {
+        const as = (who: 'reader' | 'owner2') => { mockSignedIn = { userId: w.user[who], email: `${who}@example.test` }; };
+        const { GET } = await import('@/app/api/t/[tenantSlug]/erp/parallel-runs/[runId]/certificate/route');
+        const { POST } = await import('@/app/api/t/[tenantSlug]/erp/books/[bookId]/parallel-certificates/route');
+        try {
+            as('reader');
+            const file = await GET(new NextRequest(`http://localhost/api/t/${w.T1}/erp/parallel-runs/${runId}/certificate`), { params: Promise.resolve({ tenantSlug: w.T1, runId }) });
+            expect(file.status).toBe(200);
+            expect(file.headers.get('content-disposition')).toContain(`trial-month-${MONTH}.json`);
+            expect(file.headers.get('cache-control')).toBe('private, no-store');
+            as('owner2');
+            const req = new NextRequest(`http://localhost/api/t/${w.T2}/erp/books/${same}/parallel-certificates`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: await file.text() });
+            const taken = await POST(req, { params: Promise.resolve({ tenantSlug: w.T2, bookId: same }) });
+            expect([taken.status, ((await taken.json()) as { replayed: boolean }).replayed]).toEqual([200, true]);
+        } finally {
+            mockSignedIn = null;
+        }
+    });
 });
 
 it('one person signs what they prepared only where the owner turned that on', async () => {
@@ -344,5 +392,6 @@ it('one person signs what they prepared only where the owner turned that on', as
     expect(await reasonOf(alone())).toBe('ERP_PARALLEL_SELF_SIGNOFF');
     await setErpCloseApproverSetting(c.owner, { bookId: book.bookId, secondApprover: false, expectedRevision: 0 });
     // Past the two people rule, the month still has to be complete.
+    expect(await getErpParallelRun(c.owner, march!.id)).toMatchObject({ needsAnother: false, signsAlone: true, can: { signOff: false } });
     expect(await reasonOf(alone())).toBe('ERP_PARALLEL_INCOMPLETE');
 });
