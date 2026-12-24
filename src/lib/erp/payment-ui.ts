@@ -205,7 +205,7 @@ export function mayPayAgain(line: Pick<PaymentBatchLineWire, 'state' | 'retriedB
     return prepare && (ERP_LINE_RETRYABLE as readonly string[]).includes(line.state) && line.retriedByInstructionId === null;
 }
 
-const KNOWN_STATE_CODES = [...ERP_LINE_REJECT_CODES, 'NO_ANSWER', ERP_HOLD_CONFLICT, ERP_PROVIDER_SETTLED, 'PROVIDER_REFUSED', 'EDITED_OUT', 'BATCH_CANCELLED'] as const;
+const KNOWN_STATE_CODES = [...ERP_LINE_REJECT_CODES, 'NO_ANSWER', ERP_HOLD_CONFLICT, ERP_PROVIDER_SETTLED, 'PROVIDER_REFUSED', 'EDITED_OUT', 'BATCH_CANCELLED', 'RESTORE_UNCERTAIN'] as const;
 export type KnownStateCode = (typeof KNOWN_STATE_CODES)[number];
 /** A code the screens have words for; any other is a bank's own and is shown as it came. */
 export function knownStateCode(code: string | null): KnownStateCode | null {

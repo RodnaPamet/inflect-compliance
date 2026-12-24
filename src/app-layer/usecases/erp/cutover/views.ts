@@ -7,7 +7,7 @@
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
-import { capacitiesFor, firstCloseDay, type ErpCutoverCapacity, type ErpFigures } from '@/lib/erp/cutover/plan';
+import { capacitiesFor, firstCloseDay, isSystemCode, notNeededAllowed, type ErpCutoverCapacity, type ErpFigures } from '@/lib/erp/cutover/plan';
 import { dateAsDay } from '@/lib/erp/books';
 import type { ConflictError } from '@/lib/errors/types';
 import { assertErp, erpPageSize, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
@@ -67,7 +67,14 @@ export async function getErpCutover(ctx: RequestContext, cutoverId: string, now 
         const cutoverDay = dateAsDay(cutover.cutoverDay);
         return {
             ...cutoverHead(cutover),
-            bookCode: book.code, items: items.map(itemView), open,
+            bookCode: book.code,
+            // What a line may be answered with, by the same rules `answerErpCutoverItem` asks.
+            items: items.map((i) => ({
+                ...itemView(i),
+                system: isSystemCode(i.itemCode),
+                mayBeNotNeeded: notNeededAllowed(i.itemCode, cutover.formerSystemLabel !== null),
+            })),
+            open,
             figures: freezeOf(cutover)?.figures ?? null,
             signatures, capacities: capacitiesFor(areasOf(cutover)), missing: missingCapacities(cutover, signatures),
             closableFrom: firstCloseDay(cutoverDay),
@@ -95,7 +102,7 @@ export interface ErpCutoverListQuery {
     limit?: number;
 }
 
-/** Newest first. With a book, whether one can be planned and which areas are free. */
+/** Newest first. With a book, who writes each area now, which areas are free and whether a move can be planned. */
 export async function listErpCutovers(ctx: RequestContext, query: ErpCutoverListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpCutover', query.bookId ?? '-');
     const take = erpPageSize(query.limit);
@@ -106,13 +113,17 @@ export async function listErpCutovers(ctx: RequestContext, query: ErpCutoverList
             ...(isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         });
         const taken = book
-            ? await db.erpCutoverDomain.findMany({ where: { tenantId: ctx.tenantId, bookId: book.id, domainState: { in: ['PLANNED', 'FROZEN', 'NATIVE'] } }, select: { domain: true }, take: ERP_AREAS.length })
+            ? await db.erpCutoverDomain.findMany({ where: { tenantId: ctx.tenantId, bookId: book.id, domainState: { in: ['PLANNED', 'FROZEN', 'NATIVE'] } }, select: { domain: true, domainState: true, nativeFrom: true, cutoverId: true }, take: ERP_AREAS.length })
             : [];
+        const areas = (book ? ERP_AREAS : []).map((area) => {
+            const row = taken.find((t) => t.domain === area);
+            return { area, state: row?.domainState ?? null, nativeFrom: row?.nativeFrom ? dateAsDay(row.nativeFrom) : null, cutoverId: row?.cutoverId ?? null };
+        });
         const freeAreas = book ? ERP_AREAS.filter((a) => !taken.some((t) => t.domain === a)) : [];
         const may = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') && book?.status === 'OPEN' && freeAreas.length > 0;
         const page = rows.slice(0, take);
         return {
-            cutovers: page.map(cutoverHead), nextCursor: rows.length > take ? page[page.length - 1].id : null, freeAreas,
+            cutovers: page.map(cutoverHead), nextCursor: rows.length > take ? page[page.length - 1].id : null, areas, freeAreas,
             can: { plan: may && !(await isErpRehearsalInTx(db, ctx.tenantId)) },
         };
     });

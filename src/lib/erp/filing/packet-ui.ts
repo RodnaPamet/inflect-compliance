@@ -72,6 +72,6 @@ export function fileSizeText(bytes: number, locale: string): string {
 export const ATTEMPT_CODES = [
     'CANCELLED_BEFORE_HANDOFF', 'NOT_SUBMITTED', 'NOT_IN_PORTAL', 'SIGNER_DECLINED', 'CERTIFICATE_EXPIRED', 'CERTIFICATE_REFUSED', 'MANDATE_MISSING', 'PORTAL_NO_ANSWER',
     'CONNECTION_LOST', 'NUMBER_NOT_SHOWN', 'NO_ANSWER', 'UNREADABLE_ANSWER', 'ANSWERED_UNCONFIRMED',
-    'MISTYPED_NUMBER', 'ANOTHER_FILING', 'NOT_A_RECEIPT',
+    'MISTYPED_NUMBER', 'ANOTHER_FILING', 'NOT_A_RECEIPT', 'RESTORE_UNCERTAIN',
 ] as const;
 export const attemptCodeKey = (code: string): (typeof ATTEMPT_CODES)[number] | null => ATTEMPT_CODES.find((c) => c === code) ?? null;
