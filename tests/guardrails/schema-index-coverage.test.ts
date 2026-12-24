@@ -1127,6 +1127,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpSalaryInstruction:
         'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
         'served by the unique [runId, employmentId].',
+    ErpCutover:
+        'usecases/erp/cutover/views.ts lists a workspace\'s or one book\'s cutovers, newest first, a page at a time (equality on tenantId and an ' +
+        'optional bookId), served by the unique [tenantId, bookId, cutoverNo]; a book has a handful.',
+    ErpCutoverItem:
+        'usecases/erp/cutover/support.ts reads one cutover\'s checklist (equality on tenantId and cutoverId, ORDER BY itemCode, itemSubject, ' +
+        'bounded), served by the unique [tenantId, cutoverId, itemCode, itemSubject].',
+    ErpCutoverSignature:
+        'usecases/erp/cutover/signatures.ts reads the signatures on one freeze (equality on cutoverId and signedHash, one per part), served by ' +
+        'the unique [tenantId, cutoverId, capacity, signedHash].',
+    ErpCutoverDrill:
+        'usecases/erp/cutover/checklist.ts reads one book\'s confirmed drills, the newest per kind (bounded), served by ' +
+        '[tenantId, bookId, drillKind, createdAt].',
+    ErpNumberFloor:
+        'usecases/erp/cutover/figures.ts reads one book\'s number floors (equality on tenantId and bookId, bounded), served by the unique ' +
+        '[tenantId, bookId, floorCause, causeId].',
     ErpDeclaration:
         'usecases/erp/hr/declarations reads one month\'s declarations (equality on tenantId, bookId, kind and periodLabel, ORDER BY sequence) ' +
         'and lists a book\'s by month, newest first (bounded), served by [tenantId, bookId, periodLabel] and the unique [bookId, declarationKind, periodLabel, sequence].',
