@@ -4014,3 +4014,178 @@ enum CrmMarketingEventKind {
 
   @@schema("public")
 }
+
+/// Whether an ERP master record is in use (P14.1). An archived record stays
+/// readable and keeps every document that names it; it is offered for nothing new.
+enum ErpRecordStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// How an ERP master record was written (P14.1): typed, or by an import batch.
+enum ErpRecordSource {
+  DIRECT
+  IMPORT
+
+  @@schema("public")
+}
+
+/// Whether an ERP customer or supplier is a company or a natural person (P14.1).
+enum ErpPartyKind {
+  COMPANY
+  PERSON
+
+  @@schema("public")
+}
+
+/// A registration an ERP party carries (P14.1): a VAT registration, or a
+/// company registration (the Bulgarian ЕИК / БУЛСТАТ).
+enum ErpTaxRegistrationKind {
+  VAT
+  COMPANY
+
+  @@schema("public")
+}
+
+/// Whether an ERP item is goods or a service (P14.1).
+enum ErpItemKind {
+  GOODS
+  SERVICE
+
+  @@schema("public")
+}
+
+/// The CRM record an ERP mapping names (P14.1): a CRM account maps to an ERP
+/// customer, a CRM product to an ERP item.
+enum ErpCrmMappingEntity {
+  CRM_ACCOUNT
+  CRM_PRODUCT
+
+  @@schema("public")
+}
+
+/// An ERP-to-CRM mapping's state (P14.1): in force, replaced by a newer one,
+/// or ended with nothing in its place.
+enum ErpCrmMappingState {
+  EFFECTIVE
+  REPLACED
+  UNLINKED
+
+  @@schema("public")
+}
+
+/// What an ERP import batch writes (P14.1).
+enum ErpImportKind {
+  CUSTOMERS
+  SUPPLIERS
+  ITEMS
+
+  @@schema("public")
+}
+
+/// An ERP book's state (P14.2): open for entries, or archived (read only).
+enum ErpBookStatus {
+  OPEN
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// An ERP fiscal period's state (P14.2). A closed period never reopens.
+enum ErpPeriodStatus {
+  OPEN
+  CLOSED
+
+  @@schema("public")
+}
+
+/// A book's VAT status under an accounting policy (P14.2).
+enum ErpVatStatus {
+  REGISTERED
+  NOT_REGISTERED
+
+  @@schema("public")
+}
+
+/// An accounting policy revision's state (P14.2). Drafted by one person and
+/// approved or rejected by another; an approved revision is never changed.
+enum ErpPolicyStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// A НАП service ERP's filing register tracks (P14.2b).
+enum ErpFilingService {
+  VAT_RETURN
+  VIES_RETURN
+  CIT_ANNUAL_RETURN
+  SOCIAL_INSURANCE_DECLARATION
+  SAF_T
+
+  @@schema("public")
+}
+
+/// How a filing reaches НАП (P14.2b). Direct submission stays off until a
+/// service's channel is independently verified (U17).
+enum ErpFilingChannel {
+  PORTAL_HANDOFF
+  NAP_DIRECT
+
+  @@schema("public")
+}
+
+/// A filing obligation's state (P14.2b): open, handed off through the
+/// portal under a live authority, filed with its receipt, or found not
+/// required. One way.
+enum ErpFilingStatus {
+  OPEN
+  HANDED_OFF
+  FILED
+  NOT_REQUIRED
+
+  @@schema("public")
+}
+
+/// A НАП authority's stored state (P14.2b). Expiry is read from `validTo`,
+/// never swept.
+enum ErpNapAuthorityStatus {
+  REQUESTED
+  ACTIVE
+  REVOKED
+
+  @@schema("public")
+}
+
+/// Who issues a book's sales documents from a cutover day on (Inflect
+/// Business P14.3): the external route (CRM's handoff or external books) or
+/// ERP itself.
+enum ErpIssuer {
+  EXTERNAL_HANDOFF
+  NATIVE_ERP
+
+  @@schema("public")
+}
+
+/// What kind of source a routed document comes from (P14.3).
+enum ErpSourceKind {
+  NATIVE_ORDER
+  MANUAL_ENTRY
+  CRM_INVOICE_REQUEST
+
+  @@schema("public")
+}
+
+/// Where a routed source stands (P14.3).
+enum ErpRoutingStatus {
+  ROUTED
+  EXTERNAL_CONFIRMED
+  HELD_FOR_REVIEW
+  REVIEWED
+
+  @@schema("public")
+}

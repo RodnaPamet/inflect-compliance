@@ -201,7 +201,9 @@ describe('owners', () => {
         // opens at, beside the link's public route. P09.2a2 adds campaign
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
         // the orders' schema file; P11.3a the automation schema file and the
-        // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
+        // idle-deal sweep; P11.3b the organization's rule-template API; P14.1a ERP's
+        // master-records schema file and its read of Vendor (suppliers link to
+        // the one vendor register). PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core), A2d its first
         // jobs (the purge and the sort-key rebalance), A4a its section of the
@@ -257,6 +259,7 @@ describe('owners', () => {
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
+            'modelOverrides.Vendor',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
@@ -283,6 +286,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.erp.prisma',
             'schemaFiles.pm-analytics.prisma',
             'schemaFiles.pm-api.prisma',
             'schemaFiles.pm-automation.prisma',
