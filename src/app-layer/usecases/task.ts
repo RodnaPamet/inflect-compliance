@@ -141,8 +141,9 @@ async function validateTypeRelevance(
  * `ACCOUNT` and `DEAL` are deliberately absent (Inflect Business P05.1a):
  * they are CRM's records, which this legacy usecase may not read, and only
  * CRM's own task writer attaches them. `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
- * `REORDER_PROPOSAL` are ERP's in the same way (P25.1). A generic link request
- * naming one is refused here (`INVALID_LINK_TYPE`) and by the route's schema.
+ * `REORDER_PROPOSAL` (P25.1) and `EMPLOYMENT` (P22) are ERP's in the same way.
+ * A generic link request naming one is refused here (`INVALID_LINK_TYPE`) and
+ * by the route's schema.
  */
 const LINK_TARGET_MODEL = {
     CONTROL: 'control',
