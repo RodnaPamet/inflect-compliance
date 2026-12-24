@@ -53,6 +53,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // superuser, and purging A leaves no row of either.
     KnowledgeChunk: 'tests/integration/vector-tenant-isolation.test.ts',
     KnowledgeChunkEmbedding: 'tests/integration/vector-tenant-isolation.test.ts',
+    // The notes vault: B reads, counts, changes and deletes nothing of A's
+    // vault or notes, deleting B's vault leaves A's chunks, and the composite
+    // FK refuses a B note in A's vault even for a superuser.
+    KnowledgeVault: 'tests/integration/notes-vault-repository.test.ts',
+    KnowledgeNote: 'tests/integration/notes-vault-repository.test.ts',
     // #4568 — the lease's isolation case opens a lease in each of two tenants
     // and asserts a sweep in one reaches only its own. RLS enforces it in the
     // database too (`FORCE ROW LEVEL SECURITY` + `tenant_isolation`), which is
