@@ -13,9 +13,9 @@
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import type { WorkImportListItem } from '@/lib/pm/import/types';
@@ -38,9 +38,9 @@ function ImportRow({ item }: { item: WorkImportListItem }) {
             <section aria-labelledby={headingId} className="space-y-tight rounded-md border border-border-subtle p-default" data-testid="pm-import-row">
                 <div className="flex flex-wrap items-center justify-between gap-tight">
                     <Heading level={2} id={headingId}>
-                        <Link href={tenantHref(`/admin/pm/import/${item.id}`)} className="hover:underline">
+                        <TextLink href={tenantHref(`/admin/pm/import/${item.id}`)} className="max-w-full font-semibold wrap-anywhere">
                             {tracker ? t('jira.title', { key: tracker.projectKey, site: tracker.site }) : (item.fileName ?? t('untitled'))}
-                        </Link>
+                        </TextLink>
                     </Heading>
                     <span className="text-sm text-content-muted">{t(tracker && item.status === 'CHECKING' ? 'jira.statusChecking' : `status.${item.status}`)}</span>
                 </div>
