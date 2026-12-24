@@ -741,7 +741,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // is destructive behind the undo toast, and the dialog's cancel is ghost. Two
 // are paid back: the bow-tie panel's Diagram / List switch was a pair of buttons
 // whose selected side was primary, and is now the shared <ToggleGroup>.
-const MAX_PRIMARY_COUNT = 237;
+// 2026-12-24 — agent memory, starting facts (D-MEM-12): 237 -> 239. Two
+// primaries are earned: "Starting facts", the Memory page's one header action,
+// and the dialog's one action, which reads Preview, then Add (one button, so one
+// count). The agent sheet's "Starting facts" is secondary, and the dialog's
+// "Back" and "Cancel" are ghost.
+const MAX_PRIMARY_COUNT = 239;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

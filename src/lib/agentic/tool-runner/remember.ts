@@ -12,11 +12,12 @@
  *      compacted turns, the tool results the guard let through, the final
  *      answer: `buildRememberMaterial`), fenced as data, to the run's own model
  *      through the run's own client. A strict JSON answer.
- *   2. Each fact of a kind the version names is dropped when it is an order to
- *      the agent (`memoryDirectiveOf`, Step 10, D-MEM-11) or repeats a memory
- *      this run recalled, then scanned by BOTH
- *      guards and dropped on any verdict but CLEAN; a fact naming a person is kept only
- *      with the one workspace member its address belongs to (`subjectUserId`).
+ *   2. Each fact passes the checks a person's starting facts pass
+ *      (`screenMemoryFacts`): dropped when its kind is not the version's, when it
+ *      is an order to the agent (Step 10, D-MEM-11), when it repeats a memory
+ *      this run recalled, or when either guard says anything but CLEAN; a fact
+ *      naming a person is kept only with the one workspace member its address
+ *      belongs to (`subjectUserId`).
  *   3. The facts' neighbours: the agent's live memories each fact resembles.
  *   4. DECIDE, only when a fact has neighbours: ADD, SUPERSEDE or NONE.
  *   5. WRITE through `writeExtractedMemories`, the one writer, after the kill
@@ -43,16 +44,20 @@ import type { BetaToolRunnerParams } from '@anthropic-ai/sdk/lib/tools/BetaToolR
 import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 
 import { computeInputDigest } from '@/app-layer/ai/decision-log';
-import { guardEgress, guardUntrustedInput, resolveGuardMode } from '@/app-layer/ai/guard';
+import { resolveGuardMode } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
-import { membersByEmail } from '@/app-layer/services/agent-memory-people';
+import { screenMemoryFacts } from '@/app-layer/services/agent-memory-fact-checks';
 import { runsWithPersonalData } from '@/app-layer/services/personal-run-text';
 import type { MemoryEmbedder } from '@/app-layer/services/agent-memory-embedding';
-import { normaliseMemoryText, readRememberNeighbours, writeExtractedMemories } from '@/app-layer/usecases/agent-memory';
+import {
+    AGENT_MEMORY_MAX_TEXT,
+    normaliseMemoryText,
+    readRememberNeighbours,
+    writeExtractedMemories,
+} from '@/app-layer/usecases/agent-memory';
 import { readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { parseProfileRunKey, remembers } from '@/lib/agentic/agent-profile';
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
-import { stepVerdictOf } from '@/lib/agentic/engine-tools';
 import { AGENT_MEMORY_REMEMBER_ACTIVE } from '@/lib/agentic/memory/remember-brake';
 import {
     REMEMBER_MAX_TOKENS,
@@ -63,8 +68,6 @@ import {
     insideFence,
     parseDecisionAnswer,
     parseExtractionAnswer,
-    memoryDirectiveOf,
-    personRuleOf,
     rememberCallReserve,
     rememberRefusal,
     rememberTokenReserve,
@@ -72,13 +75,13 @@ import {
     type FactForDecision,
 } from '@/lib/agentic/memory/remember-rules';
 import { effectiveProfileMemory } from '@/lib/agentic/memory/profile-memory';
+import type { MemoryFactRefusal } from '@/lib/agentic/memory/starting-facts';
 import type { RunBudget, RunCapHalt } from '@/lib/agentic/run-caps';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError } from '@/lib/errors/types';
 import { recordAgentMemoryRemember } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
-import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { lastRequestShape } from './client';
 import { runSummaryOf } from './compaction';
@@ -157,6 +160,23 @@ export interface RememberResult {
     readonly leftOutFull: number;
     readonly dropped: RememberDropped;
 }
+
+/** Which count a refused fact goes to. A blank one was never a fact. */
+const DROPPED_AS: Readonly<Record<Exclude<MemoryFactRefusal, 'EMPTY'>, keyof RememberDropped>> = {
+    KIND_NOT_USED: 'category',
+    READS_AS_ORDER: 'directive',
+    ALREADY_KNOWN: 'recalled',
+    // Not reached: an extracted fact is at most 300 characters, and only a
+    // person's fact is refused for the words it would lose.
+    TOO_LONG: 'guard',
+    TEXT_WOULD_BE_LOST: 'guard',
+    LOOKS_LIKE_ATTACK: 'guard',
+    LOOKS_LIKE_SECRET: 'guard',
+    PERSONAL_NUMBER: 'person',
+    SEVERAL_PEOPLE: 'person',
+    PERSON_WITHOUT_ADDRESS: 'person',
+    NOT_A_MEMBER: 'person',
+};
 
 const NO_DROPS: RememberDropped = { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 };
 
@@ -307,76 +327,29 @@ export async function rememberAfterRun(
         if (extraction.kind === 'FAILED') return await settle(result('failed', { reason: extraction.reason }));
         const answer = parseExtractionAnswer(extraction.text);
         if (answer === null) return await settle(result('failed', { reason: 'EXTRACTION_UNREADABLE' }));
-        // Every check below reads the text the store will keep: markup is taken
-        // out first, or an order or an address split by a tag would pass them.
-        const facts = answer
-            .map((f) => ({ ...f, text: sanitizePlainText(f.text).trim() }))
-            .filter((f) => f.text.length > 0);
 
-        // ── 2. Kinds, the guards, people ───────────────────────────────────
-        const allowed = new Set<string>(memory.categories);
-        let droppedCategory = 0;
-        let droppedDirective = 0;
-        let droppedRecalled = 0;
-        let droppedGuard = 0;
-        let droppedPerson = 0;
-        // As the store compares facts. A memory this run recalled may have been
-        // deleted since, and must not come back; a live one is held already.
+        // ── 2. Kinds, orders, the guards, people ───────────────────────────
+        // One service with a person's starting facts (`agent-memory-fact-checks`),
+        // reading the text the store will keep. As the store compares facts: a
+        // memory this run recalled may have been deleted since, and must not come
+        // back; a live one is held already.
         const recalled = new Set((rt.recalledTexts?.() ?? []).map((t) => normaliseMemoryText(t)));
-        const scanned: { text: string; category: FactForDecision['category']; namesPerson: boolean }[] = [];
-        for (const [i, fact] of facts.entries()) {
-            if (!allowed.has(fact.category)) {
-                droppedCategory += 1;
-                continue;
-            }
-            // An order to the agent is never a memory, whatever the guard says
-            // (Step 10, D-MEM-11). Only the count is kept, never the rule or the text.
-            if (memoryDirectiveOf(fact.text) !== null) {
-                droppedDirective += 1;
-                continue;
-            }
-            if (recalled.size > 0 && recalled.has(normaliseMemoryText(fact.text))) {
-                droppedRecalled += 1;
-                continue;
-            }
-            const source = `${rt.guardSource}-memory-fact:${rt.runId}:${i}`;
-            const [injection, egress] = await Promise.all([
-                guardUntrustedInput(rt.ctx, fact.text, { source }),
-                guardEgress(rt.ctx, fact.text, { source }),
-            ]);
-            if (stepVerdictOf(injection) !== 'CLEAN' || stepVerdictOf(egress) !== 'CLEAN') {
-                droppedGuard += 1;
-                continue;
-            }
-            scanned.push(fact);
-        }
-        const rules = scanned.map((f) => personRuleOf(f));
-        const members = await membersByEmail(
-            rt.ctx,
-            rules.flatMap((r) => (r.kind === 'LINK' ? [r.email] : [])),
-        );
-        const kept: FactForDecision[] = [];
-        scanned.forEach((fact, i) => {
-            const rule = rules[i];
-            if (rule.kind === 'KEEP') {
-                kept.push({ text: fact.text, category: fact.category, subjectUserId: null });
-                return;
-            }
-            const member = rule.kind === 'LINK' ? members.get(rule.email) : undefined;
-            if (member === undefined) {
-                droppedPerson += 1;
-                return;
-            }
-            kept.push({ text: fact.text, category: fact.category, subjectUserId: member });
+        const screened = await screenMemoryFacts(rt.ctx, answer, {
+            categories: memory.categories,
+            source: `${rt.guardSource}-memory-fact:${rt.runId}`,
+            maxChars: AGENT_MEMORY_MAX_TEXT,
+            known: (text) => recalled.has(normaliseMemoryText(text)),
         });
-        const dropped: RememberDropped = {
-            category: droppedCategory,
-            directive: droppedDirective,
-            recalled: droppedRecalled,
-            guard: droppedGuard,
-            person: droppedPerson,
-        };
-        const counts = { extracted: facts.length, dropped };
+        const kept: FactForDecision[] = [];
+        // Only counts are kept, never a rule or a text.
+        const dropped = { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 };
+        let blank = 0;
+        for (const fact of screened) {
+            if (fact.ok) kept.push({ text: fact.text, category: fact.category, subjectUserId: fact.subjectUserId });
+            else if (fact.reason === 'EMPTY') blank += 1;
+            else dropped[DROPPED_AS[fact.reason]] += 1;
+        }
+        const counts = { extracted: screened.length - blank, dropped };
         if (kept.length === 0) return await settle(result('nothing', counts));
 
         // ── 3. Neighbours ──────────────────────────────────────────────────

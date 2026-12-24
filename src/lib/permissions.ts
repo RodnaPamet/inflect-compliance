@@ -243,9 +243,11 @@ type InflectPermissionSet = {
      *     ADMIN and AI_ADMIN only: a memory can name a person, and whether an
      *     AUDITOR may read them is open with counsel, so AUDITOR does not, though
      *     it reads the rest of the agent inventory.
-     *   - `manage`: delete one memory or wipe an agent's. OWNER, ADMIN and
+     *   - `manage`: give an agent starting facts (owner decision D-MEM-12,
+     *     2026-12-24), delete one memory or wipe an agent's. OWNER, ADMIN and
      *     AI_ADMIN, and only in person (the usecase refuses a key, an agent and
-     *     a job whatever they hold).
+     *     a job whatever they hold). One person adds facts: there is no second
+     *     approver, so whoever holds this shapes that agent's later runs.
      *
      * A stored custom role saved before the domain existed takes `view` and
      * `manage` from its own `admin.agent_registry` (`DERIVED_FROM_KEY`), never

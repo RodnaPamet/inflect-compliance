@@ -250,6 +250,8 @@ describe('what the write decides before it writes', () => {
             tenantId: 'tenant-1',
             agentId: AGENT,
             supersededAt: null,
+            // Never a fact a person added (D-MEM-12).
+            addedByUserId: null,
             id: { in: ['gone'] },
         });
         expect(mockDb.agentMemory.create.mock.calls[0][0].data.supersedesId).toBeNull();
@@ -449,6 +451,7 @@ describe('who may read and remove', () => {
                 policyCardVersion: 1,
                 profileVersion: null,
                 sourceRunId: 'run-1',
+                addedByUserId: null,
                 memoryText: 'a fact',
                 category: 'FACT',
                 provenance: 'THIRD_PARTY_INGESTED',

@@ -64,6 +64,9 @@ function memory(id: string, text: string, extra: Partial<AgentMemoryWire> = {}):
         category: 'FACT',
         profileVersion: 1,
         sourceRunId: 'run-1',
+        addedByUserId: null,
+        addedByName: null,
+        addedByIsMember: false,
         subjectUserId: null,
         subjectName: null,
         subjectIsMember: false,
@@ -103,11 +106,15 @@ function Host({
     canManage,
     onClose,
     onChanged,
+    onAddFacts = null,
+    readAgain = 0,
 }: {
     agent: typeof AGENT;
     canManage: boolean;
     onClose: () => void;
     onChanged: () => void;
+    onAddFacts?: (() => void) | null;
+    readAgain?: number;
 }) {
     const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set());
     const [failure, setFailure] = React.useState<string | null>(null);
@@ -123,6 +130,8 @@ function Host({
             onFailure={(_agentId, message) => setFailure(message)}
             onClose={onClose}
             onChanged={onChanged}
+            onAddFacts={onAddFacts}
+            readAgain={readAgain}
         />
     );
 }
@@ -165,6 +174,42 @@ it('tells a member with no name apart from a person who has left', async () => {
     const unnamed = await screen.findByTestId('agent-memory-m-3');
     expect(unnamed.textContent).toContain('a member with no name on their profile');
     expect(screen.getByTestId('agent-memory-m-4').textContent).toContain('a person no longer in this workspace');
+});
+
+it('says who added a memory in place of a run, and nothing about a person for one a run learned', async () => {
+    const added = { sourceRunId: null, addedByUserId: 'u-ana' };
+    fetchMock.mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+            truncated: false,
+            memories: [
+                memory('m-5', 'Reports go to the board.', { ...added, addedByName: 'Ana Admin', addedByIsMember: true }),
+                memory('m-6', 'Audits start in March.', { ...added, addedByIsMember: true }),
+                memory('m-7', 'Suppliers are reviewed quarterly.', added),
+                memory('m-8', 'Learned in a run.'),
+            ],
+        }),
+    }));
+    renderSheet(true);
+    const named = await screen.findByTestId('agent-memory-m-5');
+    expect(named.textContent).toContain('Added by: Ana Admin');
+    expect(named.querySelector('a')).toBeNull();
+    expect(screen.getByTestId('agent-memory-m-6').textContent).toContain('Added by: a member with no name on their profile');
+    expect(screen.getByTestId('agent-memory-m-7').textContent).toContain('Added by: a person no longer in this workspace');
+    const learned = screen.getByTestId('agent-memory-m-8');
+    expect(learned.textContent).not.toContain('Added by');
+    expect(learned.querySelector('a')?.getAttribute('href')).toBe('/t/acme/agents/runs/run-1');
+});
+
+it('offers starting facts only when the page says this agent can be given some', async () => {
+    renderSheet(true);
+    await screen.findByTestId('agent-memory-m-1');
+    expect(screen.queryByTestId('agent-memory-add-facts')).toBeNull();
+    cleanup();
+    const onAddFacts = jest.fn();
+    render(<Host agent={AGENT} canManage onClose={jest.fn()} onChanged={jest.fn()} onAddFacts={onAddFacts} />);
+    fireEvent.click(await screen.findByTestId('agent-memory-add-facts'));
+    expect(onAddFacts).toHaveBeenCalledTimes(1);
 });
 
 it('deletes one memory through the undo toast, aimed at that memory', async () => {

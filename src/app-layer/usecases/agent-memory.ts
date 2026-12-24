@@ -10,9 +10,14 @@
  *   deleteAgentMemory      a PERSON holding `agent_memory.manage`, never a key,
  *   wipeAgentMemories      an agent or a job: removing what an agent knows is a
  *                          governance act.
+ *   previewStartingFacts,
+ *   addStartingFacts       a PERSON holding `agent_memory.manage` (D-MEM-12):
+ *                          up to 50 facts at a time for one agent, through the
+ *                          checks a learned fact passes. The preview stores
+ *                          nothing; the confirm runs every check again. No
+ *                          editing: an outdated fact is deleted.
  *   writeExtractedMemories ONLY the agent's own run: a context whose `agentId`
- *                          is the agent. No person writes a memory, and no
- *                          agent writes another's. The platform's post-run
+ *                          is the agent. No agent writes another's. The platform's post-run
  *                          extraction (Step 6, `tool-runner/remember.ts`) is
  *                          the one caller, with `readRememberNeighbours`; no
  *                          tool the agent calls reaches it. The caller hands
@@ -52,10 +57,28 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isPersonContext } from '../request-context-kind';
 import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from '@/lib/agentic/memory/categories';
+import { parseStoredProfileMemory, type ProfileMemory } from '@/lib/agentic/memory/profile-memory';
+import {
+    STARTING_FACTS_MAX,
+    STARTING_FACT_DEFAULT_DAYS,
+    STARTING_FACT_MAX_CHARS,
+    type StartingFactPreview,
+    type StartingFactsPreview,
+    type StartingFactsTarget,
+} from '@/lib/agentic/memory/starting-facts';
+import { resolvePolicyCardPin } from '@/lib/agentic/policy-card-pin';
 import { holdsRunLeaseInTx } from '@/lib/agentic/run-lease';
 import { encodeMemoryEmbedding, rankMemories } from '@/lib/agentic/memory/similarity';
 import { RECALL_PER_CALL_MAX, RECALL_QUERY_MAX_CHARS } from '@/lib/agentic/memory/recall-tool-shape';
-import { embedMemoryPassages, embedMemoryQueries, embedMemoryQuery, type MemoryEmbedder } from '../services/agent-memory-embedding';
+import { resolveGuardMode } from '../ai/guard';
+import {
+    embedMemoryPassages,
+    embedMemoryQueries,
+    embedMemoryQuery,
+    memoryEmbeddingRevisionNow,
+    type MemoryEmbedder,
+} from '../services/agent-memory-embedding';
+import { screenMemoryFacts, type ScreenedMemoryFact } from '../services/agent-memory-fact-checks';
 import {
     AGENT_MEMORY_LIST_MAX,
     AGENT_MEMORY_MAX_LIVE,
@@ -96,7 +119,13 @@ export type AgentMemoryRefusal =
     // Recall (Step 5).
     | 'NOT_AN_AGENT_RUN'
     | 'NOT_MEMORY_RECALLER'
-    | 'RECALL_QUERY_EMPTY';
+    | 'RECALL_QUERY_EMPTY'
+    // Starting facts (D-MEM-12).
+    | 'AGENT_RETIRED'
+    | 'NO_MEMORY_VERSION'
+    | 'MEMORY_KIND_NOT_USED'
+    | 'WORKSPACE_MEMORY_OFF'
+    | 'GUARD_AUDIT_MODE';
 
 function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
     const details = { reason, ...extra };
@@ -129,6 +158,16 @@ function assertMayReadMemories(ctx: RequestContext): void {
 }
 
 /** A person holding `agent_memory.manage` itself: a coarse admin tier is not enough. */
+function assertMayAddMemories(ctx: RequestContext): void {
+    if (!isPersonContext(ctx)) {
+        throw refuse('NOT_A_PERSON', 'Only a person may tell an agent what to remember.');
+    }
+    if (ctx.appPermissions?.agent_memory?.manage !== true) {
+        throw refuse('NOT_MEMORY_MANAGER', 'Adding to an agent’s memories needs the agent memory permission.');
+    }
+}
+
+/** The same authority, for taking memories away. */
 function assertMayRemoveMemories(ctx: RequestContext): void {
     if (!isPersonContext(ctx)) {
         throw refuse('NOT_A_PERSON', 'Only a person may remove what an agent remembers.');
@@ -175,6 +214,11 @@ export interface AgentMemoryView {
     readonly policyCardVersion: number;
     readonly profileVersion: number | null;
     readonly sourceRunId: string | null;
+    /** Who added it (D-MEM-12), or null for a fact the agent's own run learned. */
+    readonly addedByUserId: string | null;
+    /** That person's display name, by the subject's rule below. */
+    readonly addedByName: string | null;
+    readonly addedByIsMember: boolean;
     readonly subjectUserId: string | null;
     /** The person's display name while they are a member here and have one; null otherwise (Step 9). */
     readonly subjectName: string | null;
@@ -209,7 +253,7 @@ export async function listAgentMemories(
             limit: options.limit ?? AGENT_MEMORY_LIST_MAX,
         });
         const { rows, truncated } = read;
-        const names = await readSubjectNames(db, ctx, rows.map((r) => r.subjectUserId));
+        const names = await readMemberNames(db, ctx, rows.flatMap((r) => [r.subjectUserId, r.addedByUserId]));
         // The read is audited (owner decision 2026-12-21): the agent and how
         // many were shown, never the text, which can name people.
         await logEvent(db, ctx, {
@@ -239,6 +283,9 @@ export async function listAgentMemories(
                 policyCardVersion: r.policyCardVersion,
                 profileVersion: r.profileVersion,
                 sourceRunId: r.sourceRunId,
+                addedByUserId: r.addedByUserId,
+                addedByName: r.addedByUserId !== null ? names.get(r.addedByUserId) ?? null : null,
+                addedByIsMember: r.addedByUserId !== null && names.has(r.addedByUserId),
                 subjectUserId: r.subjectUserId,
                 subjectName: r.subjectUserId !== null ? names.get(r.subjectUserId) ?? null : null,
                 subjectIsMember: r.subjectUserId !== null && names.has(r.subjectUserId),
@@ -253,12 +300,12 @@ export async function listAgentMemories(
 }
 
 /**
- * The display names of the people some memories name, read in one query, for
- * the ones who are members of this workspace now. A former member reads as
+ * The display names of the people some memories name, or were added by, read in
+ * one query, for the ones who are members of this workspace now. A former member reads as
  * absent and a member with no name as null: the page says which rather than
  * showing a bare id.
  */
-async function readSubjectNames(
+async function readMemberNames(
     db: PrismaTx,
     ctx: RequestContext,
     userIds: readonly (string | null)[],
@@ -281,6 +328,7 @@ export interface AgentWithMemories {
     readonly total: number;
     /** The ones recall returns now. */
     readonly live: number;
+    /** When its newest memory was written, learned or added. */
     readonly lastRememberedAt: Date | null;
 }
 
@@ -620,6 +668,69 @@ export async function writeExtractedMemories(
     }
     const input = parsed.data;
     assertAgentsOwnRun(ctx, input.agentId);
+    return storeMemories(
+        ctx,
+        { ...input, addedByUserId: null },
+        {
+            // Inside the write's transaction, once this agent's writers have taken turns.
+            admit: async (db) => {
+                if (!(await holdsRunLeaseInTx(db, ctx, input.sourceRunId))) {
+                    throw refuse('RUN_LEASE_LOST', 'Another worker holds this run, so it remembers nothing here.');
+                }
+                const agent = await findAgent(db, ctx, input.agentId);
+                if (agent.status !== 'ACTIVE') {
+                    throw refuse('AGENT_NOT_ACTIVE', 'Only an active agent writes memories.', { status: agent.status });
+                }
+                if (await AgentMemoryRepository.holdsRowFromRun(db, ctx, agent.id, input.sourceRunId)) {
+                    throw refuse('RUN_ALREADY_REMEMBERED', 'This run has already written its memories.');
+                }
+                return agent;
+            },
+            holds: () => true,
+            allOrNothing: false,
+        },
+        options,
+    );
+}
+
+/** What one write stores, whoever makes it. Exactly one of the run and the person is named. */
+interface MemoryWrite {
+    readonly agentId: string;
+    readonly sourceRunId: string | null;
+    readonly addedByUserId: string | null;
+    readonly policyCardVersion: number;
+    readonly profileVersion: number | null;
+    readonly retentionDays: number;
+    readonly items: readonly {
+        readonly text: string;
+        readonly category: AgentMemoryCategory;
+        readonly subjectUserId: string | null;
+        readonly supersedesId: string | null;
+    }[];
+}
+
+type HeldMemory = Awaited<ReturnType<typeof AgentMemoryRepository.findCurrentByDigests>>[number];
+
+interface MemoryWriteTerms {
+    /** The caller's own conditions, asked in the write's transaction after the agent's lock. */
+    readonly admit: (db: PrismaTx) => Promise<{ readonly id: string; readonly name: string }>;
+    /** Whether a row recall can still return for the same fact makes the item a repeat. If not, the item takes its place. */
+    readonly holds: (row: HeldMemory) => boolean;
+    /** Refuse the write when any new fact would not fit, instead of leaving it out. */
+    readonly allOrNothing: boolean;
+}
+
+/**
+ * The write itself, for both callers above: sanitise, digest, embed, dedupe,
+ * hold the limit, insert, audit. It decides nothing about who may write;
+ * `terms.admit` does.
+ */
+async function storeMemories(
+    ctx: RequestContext,
+    input: MemoryWrite,
+    terms: MemoryWriteTerms,
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder },
+): Promise<WriteExtractedMemoriesResult> {
     const now = options.now ?? new Date();
     const expiresAt = new Date(now.getTime() + input.retentionDays * DAY_MS);
 
@@ -635,7 +746,7 @@ export async function writeExtractedMemories(
             index,
             text,
             digest: agentMemoryDigest(ctx.tenantId, text),
-            category: item.category as AgentMemoryCategory,
+            category: item.category,
             subjectUserId: item.subjectUserId,
             supersedesId: item.supersedesId,
         };
@@ -653,7 +764,7 @@ export async function writeExtractedMemories(
         { embedder: options.embedder },
     );
     if (!embedded.ok) {
-        throw refuse('MEMORY_EMBEDDING_UNAVAILABLE', 'This agent’s memories cannot be embedded now.', {
+        throw refuse('MEMORY_EMBEDDING_UNAVAILABLE', 'Memory search is not available now, so nothing can be added to this agent’s memory. Ask whoever runs your Inflect installation.', {
             embedding: embedded.reason,
             ...(embedded.reason === 'ROUTE_REFUSED' ? { route: embedded.route } : {}),
             ...(embedded.reason === 'EMBED_FAILED' ? { failure: embedded.failure } : {}),
@@ -663,16 +774,7 @@ export async function writeExtractedMemories(
 
     return runInTenantContext(ctx, async (db) => {
         await AgentMemoryRepository.lockAgent(db, ctx, input.agentId);
-        if (!(await holdsRunLeaseInTx(db, ctx, input.sourceRunId))) {
-            throw refuse('RUN_LEASE_LOST', 'Another worker holds this run, so it remembers nothing here.');
-        }
-        const agent = await findAgent(db, ctx, input.agentId);
-        if (agent.status !== 'ACTIVE') {
-            throw refuse('AGENT_NOT_ACTIVE', 'Only an active agent writes memories.', { status: agent.status });
-        }
-        if (await AgentMemoryRepository.holdsRowFromRun(db, ctx, agent.id, input.sourceRunId)) {
-            throw refuse('RUN_ALREADY_REMEMBERED', 'This run has already written its memories.');
-        }
+        const agent = await terms.admit(db);
 
         const current = await AgentMemoryRepository.findCurrentByDigests(
             db,
@@ -703,7 +805,8 @@ export async function writeExtractedMemories(
             const held = currentByDigest.get(p.digest);
             const supersedesId = p.supersedesId !== null && replaceable.has(p.supersedesId) ? p.supersedesId : null;
             // A row of another embedding revision is one recall never returns.
-            const recallable = held !== undefined && held.expiresAt > now && held.embeddingRevision === embedded.revision;
+            const recallable =
+                held !== undefined && held.expiresAt > now && held.embeddingRevision === embedded.revision && terms.holds(held);
             if (held && recallable && held.id !== supersedesId) {
                 results[p.index] = { outcome: 'DUPLICATE', memoryId: held.id };
                 continue;
@@ -717,6 +820,7 @@ export async function writeExtractedMemories(
                     policyCardVersion: input.policyCardVersion,
                     profileVersion: input.profileVersion,
                     sourceRunId: input.sourceRunId,
+                    addedByUserId: input.addedByUserId,
                     memoryText: p.text,
                     memoryEmbedding: vectorOf.get(p.digest)!,
                     embeddingRevision: embedded.revision,
@@ -750,7 +854,8 @@ export async function writeExtractedMemories(
             free -= 1;
             return free >= 0;
         });
-        if (toInsert.length === 0 && candidates.length > 0) {
+        const refusedByLimit = terms.allOrNothing ? toInsert.length < candidates.length : toInsert.length === 0 && candidates.length > 0;
+        if (refusedByLimit) {
             throw refuse('AGENT_MEMORY_FULL', 'This agent’s memory is full.', { live, max: AGENT_MEMORY_MAX_LIVE });
         }
 
@@ -785,9 +890,13 @@ export async function writeExtractedMemories(
         const memoryIds = written.map((w) => w.memoryId);
         const supersededIds = [...toStamp].sort();
         const memoryDigests = [...new Set(toInsert.map((t) => t.row.textDigest))].sort();
-        const details = `Agent ${agent.name} remembered ${writtenCount} new fact(s) from a run`;
+        const byPerson = input.addedByUserId !== null;
+        const details = byPerson
+            ? `Gave agent ${agent.name} ${writtenCount} starting fact(s)`
+            : `Agent ${agent.name} remembered ${writtenCount} new fact(s) from a run`;
         await logEvent(db, ctx, {
-            action: 'AGENT_MEMORY_WRITTEN',
+            // Its own action, so what a person added and what a run learned are told apart.
+            action: byPerson ? 'AGENT_STARTING_FACTS_ADDED' : 'AGENT_MEMORY_WRITTEN',
             entityType: 'RegisteredAgent',
             entityId: agent.id,
             details,
@@ -810,5 +919,318 @@ export async function writeExtractedMemories(
             },
         });
         return { results: final, written: writtenCount, duplicates: duplicateCount, ...counts };
+    });
+}
+
+// ─── Starting facts (D-MEM-12) ───────────────────────────────────────
+
+const StartingFactSchema = z.object({ text: z.string().max(STARTING_FACT_MAX_CHARS * 4) }).strict();
+
+export const PreviewStartingFactsSchema = z
+    .object({
+        category: z.enum(AGENT_MEMORY_CATEGORIES),
+        facts: z.array(StartingFactSchema).min(1).max(STARTING_FACTS_MAX),
+    })
+    .strict();
+
+export const AddStartingFactsSchema = PreviewStartingFactsSchema.extend({
+    /** The approved version the preview was read against. */
+    profileVersion: z.number().int().min(1),
+    /** The person's word that no fact is about somebody it does not name by address. */
+    peopleConfirmed: z.literal(true),
+}).strict();
+
+export type PreviewStartingFactsInput = z.input<typeof PreviewStartingFactsSchema>;
+export type AddStartingFactsInput = z.input<typeof AddStartingFactsSchema>;
+
+export type AddStartingFactsResult =
+    | {
+          readonly status: 'ADDED';
+          readonly added: number;
+          /** Facts of the list the agent already holds: nothing written for them. */
+          readonly alreadyHeld: number;
+          readonly expiresAt: string;
+      }
+    /** Something moved since the preview. Nothing was written; the preview is the new one. */
+    | { readonly status: 'CHANGED'; readonly preview: StartingFactsPreview };
+
+interface StartingFactsTerms {
+    readonly agent: { readonly id: string; readonly name: string; readonly status: string };
+    readonly profileVersion: number;
+    readonly memory: ProfileMemory;
+    readonly retentionDays: number;
+}
+
+/** How long a fact added now is kept: the version's own retention, or a year when it only recalls. */
+function startingFactRetention(memory: ProfileMemory): number {
+    return memory.retentionDays ?? STARTING_FACT_DEFAULT_DAYS;
+}
+
+/**
+ * Whether facts may be added to this agent, and under which terms. The agent
+ * may be a draft or suspended, never retired; its approved version in force
+ * must recall memories, or the facts would reach no run; the workspace's switch
+ * is on; and the guard blocks, because in audit mode a flagged fact reads as
+ * clean.
+ */
+async function readStartingFactsTerms(db: PrismaTx, ctx: RequestContext, agentId: string): Promise<StartingFactsTerms> {
+    const agent = await findAgent(db, ctx, agentId);
+    if (agent.status === 'RETIRED') {
+        throw refuse('AGENT_RETIRED', 'This agent is retired, so it learns nothing more.');
+    }
+    const settings = await db.tenantSecuritySettings.findUnique({
+        where: { tenantId: ctx.tenantId },
+        select: { agentMemoryEnabled: true, aiGuardMode: true },
+    });
+    if (settings?.agentMemoryEnabled !== true) {
+        throw refuse('WORKSPACE_MEMORY_OFF', 'Agent memory is off for this workspace. An owner turns it on under Admin, AI features.');
+    }
+    if (resolveGuardMode(settings) === 'audit') {
+        throw refuse('GUARD_AUDIT_MODE', 'The AI guard only observes in this workspace, so a harmful fact would not be stopped. An administrator sets it to block first.');
+    }
+    const profile = await db.agentProfile.findFirst({
+        where: { tenantId: ctx.tenantId, agentId },
+        select: { id: true, currentApprovedVersion: true },
+    });
+    const version =
+        profile?.currentApprovedVersion == null
+            ? null
+            : await db.agentProfileVersion.findFirst({
+                  where: { tenantId: ctx.tenantId, profileId: profile.id, version: profile.currentApprovedVersion, status: 'APPROVED' },
+                  select: { version: true, memoryMode: true, memoryRetentionDays: true, memoryCategories: true },
+              });
+    const memory = version ? parseStoredProfileMemory(version) : null;
+    if (!version || !memory || memory.mode === 'OFF') {
+        throw refuse('NO_MEMORY_VERSION', 'This agent has no approved behaviour that uses memory, so no run would read these facts.');
+    }
+    return { agent, profileVersion: version.version, memory, retentionDays: startingFactRetention(memory) };
+}
+
+/**
+ * Whether the agent already holds a fact as a person would add it: added by a
+ * person, and of a kind the version recalls. A copy a run learned keeps the
+ * run's own expiry and a later run may replace it, so the person's fact takes
+ * its place.
+ */
+function heldAsAdded(memory: ProfileMemory): (row: HeldMemory) => boolean {
+    return (row) => row.addedByUserId !== null && (memory.categories as readonly string[]).includes(row.category);
+}
+
+/** Every check, for the preview and again for the confirm. Reads only. */
+async function checkStartingFacts(
+    ctx: RequestContext,
+    agentId: string,
+    input: z.output<typeof PreviewStartingFactsSchema>,
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder },
+): Promise<{ preview: StartingFactsPreview; accepted: Extract<ScreenedMemoryFact, { ok: true }>[]; alreadyHeld: number; memory: ProfileMemory }> {
+    const now = options.now ?? new Date();
+    const terms = await runInTenantContext(ctx, (db) => readStartingFactsTerms(db, ctx, agentId));
+    if (!terms.memory.categories.includes(input.category)) {
+        throw refuse('MEMORY_KIND_NOT_USED', 'This agent’s approved behaviour does not keep that kind of memory.', {
+            categories: [...terms.memory.categories],
+        });
+    }
+    const revision = await memoryEmbeddingRevisionNow(ctx, { embedder: options.embedder });
+    if (revision === null) {
+        throw refuse('MEMORY_EMBEDDING_UNAVAILABLE', 'Memory search is not available now, so nothing can be added to this agent’s memory. Ask whoever runs your Inflect installation.');
+    }
+    const screened = await screenMemoryFacts(
+        ctx,
+        input.facts.map((f) => ({ text: f.text, category: input.category })),
+        {
+            categories: terms.memory.categories,
+            source: `agent-starting-fact:${terms.agent.id}`,
+            maxChars: STARTING_FACT_MAX_CHARS,
+            wholeText: true,
+        },
+    );
+    const digests = screened.map((f) => (f.ok ? agentMemoryDigest(ctx.tenantId, f.text) : null));
+    const { held, liveCount, names } = await runInTenantContext(ctx, async (db) => ({
+        held: await AgentMemoryRepository.findCurrentByDigests(
+            db,
+            ctx,
+            terms.agent.id,
+            [...new Set(digests.filter((d): d is string => d !== null))],
+        ),
+        liveCount: await AgentMemoryRepository.countLive(db, ctx, terms.agent.id, now),
+        names: await readMemberNames(db, ctx, screened.map((f) => (f.ok ? f.subjectUserId : null))),
+    }));
+    // As the write reads it: a row recall can no longer return is learned again.
+    const holds = heldAsAdded(terms.memory);
+    const known = new Set(
+        held.filter((h) => h.expiresAt > now && h.embeddingRevision === revision && holds(h)).map((h) => h.textDigest),
+    );
+    const live = new Set(held.filter((h) => h.expiresAt > now).map((h) => h.textDigest));
+
+    const accepted: Extract<ScreenedMemoryFact, { ok: true }>[] = [];
+    const seen = new Set<string>();
+    let alreadyHeld = 0;
+    const facts = screened.map((f, i): StartingFactPreview => {
+        if (!f.ok) {
+            // No fact is known beforehand here, so that reason is a run's alone.
+            return { outcome: 'REFUSED', text: f.text, reason: f.reason === 'ALREADY_KNOWN' ? 'ALREADY_HELD' : f.reason };
+        }
+        const digest = digests[i]!;
+        if (known.has(digest)) {
+            alreadyHeld += 1;
+            return { outcome: 'REFUSED', text: f.text, reason: 'ALREADY_HELD' };
+        }
+        if (seen.has(digest)) return { outcome: 'REFUSED', text: f.text, reason: 'REPEATED' };
+        seen.add(digest);
+        accepted.push(f);
+        return {
+            outcome: 'ACCEPTED',
+            text: f.text,
+            namesMember: f.subjectUserId !== null,
+            memberName: f.subjectUserId !== null ? names.get(f.subjectUserId) ?? null : null,
+        };
+    });
+    const free = Math.max(0, AGENT_MEMORY_MAX_LIVE - liveCount);
+    // A fact that takes a live row's place needs no free one.
+    const places = [...seen].filter((digest) => !live.has(digest)).length;
+    return {
+        accepted,
+        alreadyHeld,
+        memory: terms.memory,
+        preview: {
+            agentId: terms.agent.id,
+            profileVersion: terms.profileVersion,
+            category: input.category,
+            retentionDays: terms.retentionDays,
+            expiresAt: new Date(now.getTime() + terms.retentionDays * DAY_MS).toISOString(),
+            facts,
+            accepted: accepted.length,
+            free,
+            fits: places <= free,
+        },
+    };
+}
+
+/**
+ * What would happen to a list of facts for one agent: each accepted, or refused
+ * with its reason. Stores nothing. The guards audit a fact they flag, by rule id.
+ */
+export async function previewStartingFacts(
+    ctx: RequestContext,
+    agentId: string,
+    rawInput: PreviewStartingFactsInput,
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder } = {},
+): Promise<StartingFactsPreview> {
+    assertMayAddMemories(ctx);
+    const input = PreviewStartingFactsSchema.parse(rawInput);
+    return (await checkStartingFacts(ctx, agentId, input, options)).preview;
+}
+
+/**
+ * Give one agent the facts a person confirmed (D-MEM-12): a person holding
+ * `agent_memory.manage`, one confirmation, no second approver.
+ *
+ * Nothing the client says decides anything: every check runs again on the text
+ * received, and when the approved version is another one, a fact is refused or
+ * the list no longer fits, nothing is written and the new preview is answered.
+ * A fact the agent already holds is not a change, so a confirm sent twice
+ * writes once. The version, the switch, the guard's mode and the agent's status
+ * are read once more inside the write's transaction, after the agent's writers
+ * have taken turns.
+ */
+export async function addStartingFacts(
+    ctx: RequestContext,
+    agentId: string,
+    rawInput: AddStartingFactsInput,
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder } = {},
+): Promise<AddStartingFactsResult> {
+    assertMayAddMemories(ctx);
+    const input = AddStartingFactsSchema.parse(rawInput);
+    const now = options.now ?? new Date();
+    const checked = await checkStartingFacts(ctx, agentId, input, { ...options, now });
+    const { preview, accepted } = checked;
+    const refused = preview.facts.some(
+        (f) => f.outcome === 'REFUSED' && f.reason !== 'ALREADY_HELD' && f.reason !== 'REPEATED',
+    );
+    if (preview.profileVersion !== input.profileVersion || refused || !preview.fits) return { status: 'CHANGED', preview };
+    if (accepted.length === 0) {
+        return { status: 'ADDED', added: 0, alreadyHeld: checked.alreadyHeld, expiresAt: preview.expiresAt };
+    }
+    const policyCardVersion = await resolvePolicyCardPin(ctx.tenantId, agentId);
+    const written = await storeMemories(
+        ctx,
+        {
+            agentId,
+            sourceRunId: null,
+            addedByUserId: ctx.userId,
+            policyCardVersion,
+            profileVersion: preview.profileVersion,
+            retentionDays: preview.retentionDays,
+            items: accepted.map((f) => ({ text: f.text, category: f.category, subjectUserId: f.subjectUserId, supersedesId: null })),
+        },
+        {
+            admit: async (db) => {
+                const terms = await readStartingFactsTerms(db, ctx, agentId);
+                if (terms.profileVersion !== preview.profileVersion) {
+                    throw refuse('CONCURRENT_CHANGE', 'This agent’s approved behaviour changed while the facts were being added. Nothing was added.');
+                }
+                return terms.agent;
+            },
+            holds: heldAsAdded(checked.memory),
+            allOrNothing: true,
+        },
+        { ...options, now },
+    );
+    return {
+        status: 'ADDED',
+        added: written.written,
+        alreadyHeld: checked.alreadyHeld + written.duplicates,
+        expiresAt: preview.expiresAt,
+    };
+}
+
+/** The most agents the dialog offers. */
+const STARTING_FACTS_TARGETS_MAX = 500;
+
+/**
+ * The agents a person may give facts to: not retired, with an approved version
+ * in force that recalls memories. Read for the dialog, because an agent that
+ * has remembered nothing is on no list of the Memory page.
+ */
+export async function listStartingFactsTargets(
+    ctx: RequestContext,
+): Promise<{ targets: StartingFactsTarget[]; truncated: boolean }> {
+    assertMayAddMemories(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const versions = await db.agentProfileVersion.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                status: 'APPROVED',
+                memoryMode: { not: 'OFF' },
+                profile: { agent: { deletedAt: null, status: { not: 'RETIRED' } } },
+            },
+            select: {
+                version: true,
+                memoryMode: true,
+                memoryRetentionDays: true,
+                memoryCategories: true,
+                profile: {
+                    select: { currentApprovedVersion: true, agent: { select: { id: true, name: true, status: true } } },
+                },
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: STARTING_FACTS_TARGETS_MAX + 1,
+        });
+        const targets = versions.slice(0, STARTING_FACTS_TARGETS_MAX).flatMap((v): StartingFactsTarget[] => {
+            const memory = parseStoredProfileMemory(v);
+            if (memory === null || memory.mode === 'OFF' || v.version !== v.profile.currentApprovedVersion) return [];
+            return [
+                {
+                    agentId: v.profile.agent.id,
+                    name: v.profile.agent.name,
+                    status: v.profile.agent.status,
+                    profileVersion: v.version,
+                    categories: memory.categories,
+                    retentionDays: startingFactRetention(memory),
+                },
+            ];
+        });
+        targets.sort((a, b) => a.name.localeCompare(b.name));
+        return { targets, truncated: versions.length > STARTING_FACTS_TARGETS_MAX };
     });
 }

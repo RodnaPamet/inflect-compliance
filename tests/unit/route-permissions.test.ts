@@ -159,6 +159,8 @@ describe('agent memory routes (agent memory, Step 9) take their own key, not the
         ['/api/t/acme/admin/agents/ag-1/memories', 'GET', 'agent_memory.view'],
         ['/api/t/acme/admin/agents/ag-1/memories', 'DELETE', 'agent_memory.manage'],
         ['/api/t/acme/admin/agents/ag-1/memories/m-1', 'DELETE', 'agent_memory.manage'],
+        ['/api/t/acme/admin/agents/ag-1/memories/starting-facts', 'POST', 'agent_memory.manage'],
+        ['/api/t/acme/admin/agents/ag-1/memories/starting-facts/preview', 'POST', 'agent_memory.manage'],
     ] as const)('%s %s → %s', (path, method, key) => {
         expect(resolveRoutePermission(path, method)?.permission).toBe(key);
     });

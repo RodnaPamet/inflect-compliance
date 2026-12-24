@@ -3630,9 +3630,10 @@ model AgentRunCodeArtefact {
 ///
 /// ## Plain ids, no foreign keys, for the run and the person
 ///
-/// `sourceRunId` and `subjectUserId` carry no FK. A run is deleted only with its
-/// agent or tenant, both of which delete its memories by cascade first; and a
-/// memory names a person by id for the DSAR erasure (Step 8).
+/// `sourceRunId`, `subjectUserId` and `addedByUserId` carry no FK. A run is
+/// deleted only with its agent or tenant, both of which delete its memories by
+/// cascade first; a memory names a person by id for the DSAR erasure (Step 8);
+/// and a fact outlives the account of the person who added it.
 ///
 /// Written only by `AgentMemoryRepository` (`tests/guards/agent-memory-single-write-seam.test.ts`);
 /// `app_user` holds no UPDATE but through the trigger's admitted changes.
@@ -3646,6 +3647,10 @@ model AgentMemory {
   profileVersion    Int?
   /// The run whose results it was drawn from. A plain id (see the header).
   sourceRunId       String?
+  /// The person who gave the agent this fact (a starting fact, D-MEM-12), or
+  /// NULL for one its own run learned. Set exactly when `provenance` is
+  /// TENANT_AUTHORED, never beside a run (CHECK). A plain id (see the header).
+  addedByUserId     String?
   /// The fact, sanitised. ENCRYPTED (Epic B).
   memoryText        String
   /// The vector, as a JSON array of numbers. ENCRYPTED (Epic B).
@@ -3662,6 +3667,8 @@ model AgentMemory {
   /// One of `AGENT_MEMORY_CATEGORIES` (CHECK). Personal and health categories
   /// are not on the list at all.
   category          String
+  /// TENANT_AUTHORED for a fact a person added, THIRD_PARTY_INGESTED for one a
+  /// run learned. Neither is trusted: recall labels both as data.
   provenance        AgentContentProvenance @default(THIRD_PARTY_INGESTED)
   /// CLEAN is the only verdict written: a fact either guard flags is dropped.
   /// The CHECK also admits REDACTED, which nothing writes.

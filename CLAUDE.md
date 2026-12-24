@@ -1921,6 +1921,10 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.manage` may give one agent starting facts
+(D-MEM-12, `addStartingFacts`): the same checks as a learned fact
+(`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
+one (`findCurrentByIds` leaves out `addedByUserId`).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 

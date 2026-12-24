@@ -146,7 +146,7 @@ export function sanitizeRichTextHtml(input: string | null | undefined): string {
  * pass, so multi-level encodings still fully resolve. Invalid code points are
  * left verbatim rather than throwing.
  */
-function decodeHtmlEntities(s: string): string {
+export function decodeHtmlEntities(s: string): string {
     return s
         .replace(/&#x([0-9a-f]+);/gi, (m, hex: string) => codePointOrRaw(parseInt(hex, 16), m))
         .replace(/&#(\d+);/g, (m, dec: string) => codePointOrRaw(parseInt(dec, 10), m))

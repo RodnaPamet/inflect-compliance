@@ -320,7 +320,8 @@ export function parseDecisionAnswer(text: string): readonly RememberDecision[] |
 
 // ─── People ───────────────────────────────────────────────────────────
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/** In any alphabet: an address with one letter of another script must not read as no address. */
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 /** A leading + and at least seven digits, with the usual separators. */
 const PLUS_PHONE_RE = /\+\d(?:[\s().-]*\d){6,}/;
 /** At least nine digits, separated or not. */
@@ -380,13 +381,27 @@ export interface PersonMentions {
  * account's, an order's, a company's or an IP address. A fact that also carries
  * an address or speaks of a telephone gets no such reading: any of its numbers
  * may be the person's.
+ *
+ * Read as a person reads it: full-width letters and digits are plain ones, and
+ * a character that draws nothing is not there.
  */
 export function personMentionsOf(text: string): PersonMentions {
-    const emails = [...new Set((text.match(EMAIL_RE) ?? []).map((e) => e.toLowerCase()))];
+    const read = asRead(text);
+    const emails = [...new Set((read.match(EMAIL_RE) ?? []).map((e) => e.toLowerCase()))];
+    // As written too: folding can join a sign to the number after it.
+    return { emails, hasPhone: [...new Set([read, text])].some((t) => holdsPhone(t, emails.length > 0)) };
+}
+
+/** `№` keeps its form: folded, it is two letters stuck to the number. */
+function asRead(text: string): string {
+    return hiddenTextReadings(text.replace(/[^№]+/g, (part) => part.normalize('NFKC')))[0];
+}
+
+function holdsPhone(text: string, namesAddress: boolean): boolean {
     const undated = DATE_RES.reduce((t, re) => t.replace(re, ' '), text.replace(EMAIL_RE, ' '));
-    const personal = emails.length > 0 || PERSONAL_NUMBER_CUE_RE.test(undated);
+    const personal = namesAddress || PERSONAL_NUMBER_CUE_RE.test(undated);
     const rest = personal ? undated : withoutSystemNumbers(undated);
-    return { emails, hasPhone: PLUS_PHONE_RE.test(rest) || DIGIT_RUN_RE.test(rest) };
+    return PLUS_PHONE_RE.test(rest) || DIGIT_RUN_RE.test(rest);
 }
 
 /**

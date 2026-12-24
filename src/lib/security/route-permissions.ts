@@ -1085,6 +1085,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'only: the usecase refuses a key, an agent and a job.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/starting-facts(\\/preview)?$`),
+        methods: ['POST'],
+        permission: 'agent_memory.manage',
+        note:
+            'Give one agent starting facts, and preview them first (D-MEM-12). ' +
+            'The key that deletes a memory, not the register\'s. A person only: ' +
+            'the usecase refuses a key, an agent and a job.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents(\\/.*)?$`),
         permission: 'admin.agent_registry',
         note:

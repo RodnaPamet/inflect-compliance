@@ -41,6 +41,7 @@ const LIST_SELECT = {
     policyCardVersion: true,
     profileVersion: true,
     sourceRunId: true,
+    addedByUserId: true,
     memoryText: true,
     category: true,
     provenance: true,
@@ -76,6 +77,8 @@ export interface AgentMemoryInsert {
     readonly policyCardVersion: number;
     readonly profileVersion: number | null;
     readonly sourceRunId: string | null;
+    /** The person who added it, or null for a fact the agent's own run learned. Never both (CHECK). */
+    readonly addedByUserId: string | null;
     readonly memoryText: string;
     readonly memoryEmbedding: string;
     readonly embeddingRevision: string;
@@ -222,23 +225,30 @@ export class AgentMemoryRepository {
      * The NOT-superseded rows of one agent carrying any of `digests`, live or
      * expired: the partial unique index counts an expired row too, so the writer
      * must see it to supersede it before learning the fact again. The revision
-     * says whether recall can still compare it.
+     * says whether recall can still compare it, and the kind and the person
+     * whether a starting fact takes its place.
      */
     static async findCurrentByDigests(
         db: PrismaTx,
         ctx: RequestContext,
         agentId: string,
         digests: readonly string[],
-    ): Promise<{ id: string; textDigest: string; embeddingRevision: string; expiresAt: Date }[]> {
+    ): Promise<
+        { id: string; textDigest: string; embeddingRevision: string; expiresAt: Date; category: string; addedByUserId: string | null }[]
+    > {
         if (digests.length === 0) return [];
         return db.agentMemory.findMany({
             where: { tenantId: ctx.tenantId, agentId, supersededAt: null, textDigest: { in: [...digests] } },
-            select: { id: true, textDigest: true, embeddingRevision: true, expiresAt: true },
+            select: { id: true, textDigest: true, embeddingRevision: true, expiresAt: true, category: true, addedByUserId: true },
             take: digests.length,
         });
     }
 
-    /** The NOT-superseded rows of one agent among `ids`: what a supersede may name. */
+    /**
+     * The NOT-superseded rows of one agent among `ids`: what a supersede may
+     * name. Never a fact a person added (D-MEM-12): text a run read could then
+     * retire what a person wrote. The run's own fact is kept beside it.
+     */
     static async findCurrentByIds(
         db: PrismaTx,
         ctx: RequestContext,
@@ -247,7 +257,7 @@ export class AgentMemoryRepository {
     ): Promise<{ id: string; expiresAt: Date }[]> {
         if (ids.length === 0) return [];
         return db.agentMemory.findMany({
-            where: { tenantId: ctx.tenantId, agentId, supersededAt: null, id: { in: [...ids] } },
+            where: { tenantId: ctx.tenantId, agentId, supersededAt: null, addedByUserId: null, id: { in: [...ids] } },
             select: { id: true, expiresAt: true },
             take: ids.length,
         });
@@ -262,6 +272,8 @@ export class AgentMemoryRepository {
                 policyCardVersion: row.policyCardVersion,
                 profileVersion: row.profileVersion,
                 sourceRunId: row.sourceRunId,
+                addedByUserId: row.addedByUserId,
+                provenance: row.addedByUserId !== null ? 'TENANT_AUTHORED' : 'THIRD_PARTY_INGESTED',
                 memoryText: row.memoryText,
                 memoryEmbedding: row.memoryEmbedding,
                 embeddingRevision: row.embeddingRevision,
