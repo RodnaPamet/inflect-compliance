@@ -13,7 +13,7 @@ import {
 } from '../helpers/erp-migration-fixture';
 import { MIGRATION_KINDS } from '@/lib/erp/cutover/migration';
 import type { RequestContext } from '@/app-layer/types';
-import { rejectErpAsset } from '@/app-layer/usecases/erp/assets/assets';
+import { draftErpAsset, rejectErpAsset } from '@/app-layer/usecases/erp/assets/assets';
 import { approveErpAsset } from '@/app-layer/usecases/erp/assets/capitalize';
 import { setErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { approveErpCostAdjustment } from '@/app-layer/usecases/erp/costing/adjustments';
@@ -27,6 +27,11 @@ import {
     createErpMigrationPack, getErpMigrationPack, listErpMigrationPacks, listErpMigrationRows, previewErpMigrationManifest, signErpMigrationPack, stageErpMigrationRows, withdrawErpMigrationPack,
 } from '@/app-layer/usecases/erp/cutover/migration-packs';
 import { refreshErpMigrationPack } from '@/app-layer/usecases/erp/cutover/migration-refresh';
+
+jest.mock('@/app-layer/usecases/erp/assets/assets', () => {
+    const real = jest.requireActual('@/app-layer/usecases/erp/assets/assets');
+    return { ...real, draftErpAsset: jest.fn(real.draftErpAsset) };
+});
 
 jest.setTimeout(300_000);
 
@@ -484,6 +489,35 @@ describe('acceptance reads what ERP holds, not what was loaded', () => {
         await postOpening(prisma, controller, bookId);
         expect(readingCodes((await readErpMigrationReading(controller, next)).parts)).toEqual([]);
         expect((await listErpMigrationPacks(owner, bookId)).map((p) => p.packStatus).sort()).toEqual(['SIGNED', 'WITHDRAWN']);
+    });
+});
+
+describe('a pack given up while its assets load', () => {
+    const real = jest.requireActual<{ draftErpAsset: typeof draftErpAsset }>('@/app-layer/usecases/erp/assets/assets').draftErpAsset;
+    const twoAssets = () => { const [a] = smallCompany().ASSETS; return { ASSETS: [a, { ...a, sourceId: 'A2' }] }; };
+    const withdraw = async (packId: string) => reasonOf(withdrawErpMigrationPack(owner, packId, { expectedVersion: (await getErpMigrationPack(owner, packId)).version, withdrawnCode: 'ROWS_WRONG' }));
+
+    it('is refused once one is in ERP, though no row says so yet', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, twoAssets(), { sourceCurrency: 'BGN' });
+        await signPack(owner, packId);
+        let said = '';
+        jest.mocked(draftErpAsset).mockImplementationOnce(async (...args) => { const made = await real(...args); said = await withdraw(packId); return made; });
+        await loadKind(owner, packId, 'ASSETS');
+        expect(said).toBe('ERP_MIGRATION_ASSET_STANDS');
+        expect(await prisma.fixedAsset.count({ where: { bookId } })).toBe(2);
+        expect((await partOf(owner, packId, 'ASSETS')).partStatus).toBe('LOADED');
+    });
+
+    it('stops the load when it came first, and leaves no asset the next pack would bring again', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, twoAssets(), { sourceCurrency: 'BGN' });
+        await signPack(owner, packId);
+        let said = '';
+        jest.mocked(draftErpAsset).mockImplementationOnce(async (...args) => { said = await withdraw(packId); return real(...args); });
+        expect(await reasonOf(loadErpMigrationPart(owner, packId, { rowKind: 'ASSETS' }))).toBe('ERP_MIGRATION_NOT_SIGNED');
+        expect(said).toBe('resolved');
+        expect(await prisma.fixedAsset.count({ where: { bookId } })).toBe(0);
     });
 });
 

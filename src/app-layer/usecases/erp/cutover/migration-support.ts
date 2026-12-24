@@ -54,6 +54,15 @@ export function packStatusRefusal(pack: Pick<PackRow, 'packStatus'>, wanted: 'ST
     });
 }
 
+/**
+ * For a command that writes a row's record, after it took the book's lock. A
+ * withdrawal takes the same lock, so it either sees the record or stops it.
+ */
+export async function assertPackSignedInTx(db: PrismaTx, ctx: RequestContext, packId: string): Promise<void> {
+    const pack = await readPack(db, ctx, packId);
+    if (pack.packStatus !== 'SIGNED') throw packStatusRefusal(pack, 'SIGNED');
+}
+
 // ─── Hashes ──────────────────────────────────────────────────────────────
 
 /**

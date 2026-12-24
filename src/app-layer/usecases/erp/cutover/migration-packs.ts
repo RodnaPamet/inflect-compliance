@@ -282,7 +282,10 @@ export async function withdrawErpMigrationPack(ctx: RequestContext, packId: stri
         const parts = await readParts(db, ctx, packId);
         const counts = await countRows(db, ctx, parts.map((p) => p.id));
         const loaded = (p: PartRow) => counts.get(p.id)?.LOADED ?? 0;
-        const halfway = parts.filter((p) => p.partStatus === 'LOADING' && loaded(p) > 0);
+        // A month of pay a crash left without its row's mark would come over again with the next pack.
+        const payOpen = await db.erpMigrationRow.findMany({ where: { tenantId: ctx.tenantId, rowKind: 'PAYROLL_YTD', rowStatus: { in: ['WAITING', 'HELD'] }, part: { packId } }, select: { id: true }, take: MIGRATION_ROWS_MAX });
+        const unmarked = payOpen.length === 0 ? 0 : await db.erpPayrollHistoryMonth.count({ where: { tenantId: ctx.tenantId, packId, rowId: { in: payOpen.map((r) => r.id) } } });
+        const halfway = parts.filter((p) => (p.partStatus === 'LOADING' && loaded(p) > 0) || (p.rowKind === 'PAYROLL_YTD' && unmarked > 0));
         if (halfway.length > 0) {
             throw new ConflictError('A kind is halfway through loading. Finish it before the pack is withdrawn.', { reason: 'ERP_MIGRATION_PART_LOADING', kinds: halfway.map((p) => p.rowKind) });
         }
@@ -316,7 +319,7 @@ export async function withdrawErpMigrationPack(ctx: RequestContext, packId: stri
 
 /** Rows whose asset was rejected or withdrawn left nothing in ERP. One still on its way is decided first. */
 async function setGivenUpAssetsAside(db: PrismaTx, ctx: RequestContext, parts: readonly PartRow[]): Promise<void> {
-    const part = parts.find((p) => p.rowKind === 'ASSETS' && p.partStatus !== 'STAGED' && p.partStatus !== 'APPROVED');
+    const part = parts.find((p) => p.rowKind === 'ASSETS' && p.partStatus !== 'APPROVED');
     if (!part) return;
     const rows = await db.erpMigrationRow.findMany({ where: { tenantId: ctx.tenantId, partId: part.id }, select: { id: true, rowStatus: true }, take: MIGRATION_ROWS_MAX });
     const assets = await db.fixedAsset.findMany({

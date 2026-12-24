@@ -8,7 +8,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { dateAsDay, periodOfDay } from '@/lib/erp/books';
 import { sourceMinor, type AssetComponentContent } from '@/lib/erp/cutover/migration';
 import { draftErpAsset, submitErpAsset } from '../../assets/assets';
-import { heldFor, loadedAs, refusalCode, toEuroFrom, type KindLoader, type RowOutcome, type StagedRow } from '../migration-support';
+import { assertPackSignedInTx, heldFor, loadedAs, refusalCode, toEuroFrom, type KindLoader, type PackRow, type RowOutcome, type StagedRow } from '../migration-support';
 
 const ZERO = BigInt(0);
 export const assetCommandId = (rowId: string): string => `mig:${rowId}`;
@@ -27,8 +27,9 @@ export function euroComponent(sourceCurrency: string, c: AssetComponentContent):
     return { cost, priorBook, priorTax: euro(c.priorTax), residual: residual - left === BigInt(1) ? left : residual };
 }
 
-async function bring(ctx: RequestContext, bookId: string, openingPeriod: string, sourceCurrency: string, row: StagedRow<'ASSETS'>, classId: string, there: AssetHead | undefined): Promise<RowOutcome> {
+async function bring(ctx: RequestContext, pack: PackRow, openingPeriod: string, row: StagedRow<'ASSETS'>, classId: string, there: AssetHead | undefined): Promise<RowOutcome> {
     const a = row.content;
+    const { bookId, sourceCurrency } = pack;
     let asset = there;
     if (!asset) {
         const drafted = await draftErpAsset(ctx, bookId, {
@@ -40,7 +41,7 @@ async function bring(ctx: RequestContext, bookId: string, openingPeriod: string,
                     ...(c.taxRateBp === undefined ? {} : { taxRateBp: c.taxRateBp }),
                 };
             }),
-        });
+        }, (db) => assertPackSignedInTx(db, ctx, pack.id));
         asset = { id: drafted.id, version: drafted.version, assetStatus: drafted.assetStatus };
     }
     if (asset.assetStatus === 'REJECTED' || asset.assetStatus === 'WITHDRAWN') return heldFor(row, 'ERP_MIGRATION_ASSET_GIVEN_UP');
@@ -68,8 +69,13 @@ export const loadAssets: KindLoader<'ASSETS'> = async (ctx, chunk) => {
         const classId = classOf.get(row.content.classCode);
         if (!classId) { out.push(heldFor(row, 'ERP_MIGRATION_ASSET_CLASS_UNKNOWN')); continue; }
         try {
-            out.push(await bring(ctx, pack.bookId, openingPeriod, pack.sourceCurrency, row, classId, byCommand.get(assetCommandId(row.id))));
-        } catch (err) { out.push(heldFor(row, refusalCode(err))); }
+            out.push(await bring(ctx, pack, openingPeriod, row, classId, byCommand.get(assetCommandId(row.id))));
+        } catch (err) {
+            const code = refusalCode(err);
+            // The pack was withdrawn meanwhile, so no further row is tried.
+            if (code === 'ERP_MIGRATION_NOT_SIGNED') throw err;
+            out.push(heldFor(row, code));
+        }
     }
     return out;
 };

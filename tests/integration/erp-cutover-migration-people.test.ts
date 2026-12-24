@@ -7,12 +7,14 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
-import { clearErpTables, loadKind, partOf, signPack, sourceRows, stagePack, type SourceBooks } from '../helpers/erp-migration-fixture';
+import { clearErpTables, loadKind, openMigrationBook, partOf, signPack, sourceRows, stagePack, type SourceBooks } from '../helpers/erp-migration-fixture';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
+import { loadPayrollHistory } from '@/app-layer/usecases/erp/cutover/migration-kinds/people';
+import { readPack, readParts, readStagedRows } from '@/app-layer/usecases/erp/cutover/migration-support';
 import { acceptErpMigrationPack, readErpMigrationReading } from '@/app-layer/usecases/erp/cutover/migration-accept';
 import { loadErpMigrationPart, setAsideErpMigrationRow } from '@/app-layer/usecases/erp/cutover/migration-load';
-import { getErpMigrationPack, listErpMigrationRows, previewErpMigrationManifest, stageErpMigrationRows } from '@/app-layer/usecases/erp/cutover/migration-packs';
+import { getErpMigrationPack, listErpMigrationRows, previewErpMigrationManifest, stageErpMigrationRows, withdrawErpMigrationPack } from '@/app-layer/usecases/erp/cutover/migration-packs';
 
 jest.setTimeout(300_000);
 
@@ -82,6 +84,29 @@ it('makes each balance an opening leave entry, and holds the person ERP does not
     expect(await prisma.erpLeaveEntry.count({ where: { tenantId: hr.tenantId } })).toBe(2);
     // A person who has left the company and its records.
     expect(await setAsideErpMigrationRow(preparer, packId, rows[2].id, { code: 'NOT_NEEDED' })).toMatchObject({ rowStatus: 'SET_ASIDE' });
+});
+
+/** The months written, and the worker gone before it marked their rows. */
+const writeMonthsOnly = async (id: string) => loadPayrollHistory(preparer, await runInTenantContext(preparer, async (db) => {
+    const part = (await readParts(db, preparer, id)).find((p) => p.rowKind === 'PAYROLL_YTD');
+    if (!part) throw new Error('No payroll part');
+    return { pack: await readPack(db, preparer, id), part, rows: await readStagedRows(db, preparer, 'PAYROLL_YTD', { partId: part.id }) };
+}));
+
+it('does not give a pack up while a month of pay stands without its row, or every month would come over twice', async () => {
+    await writeMonthsOnly(packId);
+    expect(await history()).toBe(2);
+    const v = await getErpMigrationPack(preparer, packId);
+    expect(await reasonOf(withdrawErpMigrationPack(preparer, packId, { expectedVersion: v.version, withdrawnCode: 'ROWS_WRONG' }))).toBe('ERP_MIGRATION_PART_LOADING');
+    await prisma.$transaction(async (db) => {
+        await db.$executeRaw`SET LOCAL session_replication_role = 'replica'`;
+        await db.$executeRaw`DELETE FROM "ErpPayrollHistoryMonth" WHERE "tenantId" = ${hr.tenantId}`;
+    });
+
+    const elsewhere = await stagePack(preparer, await openMigrationBook(preparer, 'PAY2'), { PAYROLL_YTD: sourceRows('H', month(numbers[0], '2025-12', GROSS[0])) });
+    const signed = await signPack(preparer, elsewhere);
+    await withdrawErpMigrationPack(preparer, elsewhere, { expectedVersion: signed.version, withdrawnCode: 'ROWS_WRONG' });
+    expect(await reasonOf(writeMonthsOnly(elsewhere))).toBe('ERP_MIGRATION_NOT_SIGNED');
 });
 
 it('loads payroll only for somebody who may see it, and each month once', async () => {
