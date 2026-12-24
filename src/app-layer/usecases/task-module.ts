@@ -29,10 +29,11 @@ import { ConflictError, internal, notFound } from '@/lib/errors/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { storedDeadline, type TaskDeadline } from '@/lib/tasks/deadline';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
-import { bindModuleTaskWriter } from './task-module-writer';
+import type { TaskAudience } from '@/lib/modules/task-audiences';
+import { bindModuleTaskWriter, withModuleTaskAudienceInTx } from './task-module-writer';
 import { syncModuleTaskRemindersInTx } from './task-reminders';
 
-export { bindModuleTaskWriter };
+export { bindModuleTaskWriter, withModuleTaskAudienceInTx };
 
 /**
  * A module's task is changed only through its module: CRM records a
@@ -72,8 +73,10 @@ export const MODULE_TASK_SELECT = {
     assigneeUserId: true,
     createdByUserId: true,
     visibleToUserId: true,
+    visibleToAudience: true,
     completedAt: true,
     sourceModule: true,
+    createKey: true,
     createdAt: true,
     updatedAt: true,
     links: { select: { entityType: true, entityId: true } },
@@ -88,6 +91,8 @@ export interface CreateModuleTaskInput {
     deadline?: TaskDeadline | null;
     /** The one person who reads it, for a task on a record private to them. */
     visibleToUserId?: string | null;
+    /** The one group that reads it, for a task on a record only that group opens. */
+    visibleToAudience?: TaskAudience | null;
     links: readonly ModuleTaskLink[];
     /** The caller's idempotency key, and the fingerprint of what it asked. */
     createKey?: string | null;
@@ -129,6 +134,7 @@ export async function createModuleTaskInTx(
         createdByUserId: ctx.userId as string,
         sourceModule: moduleId as GrantedModule,
         visibleToUserId: input.visibleToUserId ?? null,
+        visibleToAudience: input.visibleToAudience ?? null,
         createKey: input.createKey ?? null,
         createFingerprint: input.createKey ? (input.createFingerprint ?? null) : null,
     };
@@ -288,6 +294,74 @@ export async function setModuleTaskReaderInTx(
     const moved = await db.task.updateMany({ where: { id: { in: ids }, tenantId: ctx.tenantId }, data: { visibleToUserId } });
     // A reminder never reaches somebody who can no longer see its task.
     await syncModuleTaskRemindersInTx(db, ctx, moduleId, ids);
+    return moved.count;
+}
+
+/**
+ * Point every task about a record at a narrower audience, in the module's
+ * transaction: a module calls this when the record itself becomes readable by
+ * fewer people. The caller need not belong to the audience (restricting an
+ * employment does not take the key that reads it afterwards). Answers how
+ * many moved.
+ */
+export async function setModuleTaskAudienceInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    about: ModuleTaskLink,
+    audience: TaskAudience,
+): Promise<number> {
+    await bindModuleTaskWriter(db, ctx, moduleId);
+    return withModuleTaskAudienceInTx(db, ctx, [audience], async () => {
+        const changing = await db.task.findMany({ where: otherAudienceWhere(ctx.tenantId, moduleId, [about], audience), select: { id: true } }); // guardrail-allow: unbounded — every task about the record moves, or one stays readable by the wrong people
+        if (changing.length === 0) return 0;
+        const ids = changing.map((t) => t.id);
+        const moved = await db.task.updateMany({ where: { id: { in: ids }, tenantId: ctx.tenantId }, data: { visibleToAudience: audience } });
+        await syncModuleTaskRemindersInTx(db, ctx, moduleId, ids);
+        return moved.count;
+    });
+}
+
+/** A module's tasks about these records that name another audience, or none (`NOT (x = y)` would skip a NULL). */
+function otherAudienceWhere(
+    tenantId: string,
+    moduleId: GrantedModuleId,
+    about: readonly ModuleTaskLink[],
+    audience: TaskAudience,
+) {
+    return {
+        tenantId,
+        sourceModule: moduleId as GrantedModule,
+        links: { some: { OR: about.map((a) => ({ entityType: a.entityType, entityId: a.entityId })) } },
+        OR: [{ visibleToAudience: null }, { visibleToAudience: { not: audience } }],
+    } satisfies Prisma.TaskWhereInput;
+}
+
+/** The part of the owning client `restrictModuleTasksAsOwner` uses, so a fake can serve it. */
+export interface OwnerTaskDb {
+    task: {
+        updateMany(args: { where: Prisma.TaskWhereInput; data: { visibleToAudience: TaskAudience } }): Promise<{ count: number }>;
+    };
+}
+
+/**
+ * The same, for a pass that runs as the owning role over one workspace and
+ * names no person: a data subject's erasure restricting the records it must
+ * keep. A waiting reminder is left as it is; the reminder pass reads each task
+ * as its recipient and tells nobody who may no longer see it.
+ */
+export async function restrictModuleTasksAsOwner(
+    db: OwnerTaskDb,
+    tenantId: string,
+    moduleId: GrantedModuleId,
+    about: readonly ModuleTaskLink[],
+    audience: TaskAudience,
+): Promise<number> {
+    if (about.length === 0) return 0;
+    const moved = await db.task.updateMany({
+        where: otherAudienceWhere(tenantId, moduleId, about, audience),
+        data: { visibleToAudience: audience },
+    });
     return moved.count;
 }
 
