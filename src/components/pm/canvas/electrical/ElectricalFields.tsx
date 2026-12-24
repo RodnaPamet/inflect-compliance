@@ -48,7 +48,7 @@ export function NumberValue({
     const shown = draft ?? (value === undefined ? '' : String(value));
     const error =
         problem === 'range'
-            ? tNumber('outOfRange', { min: spec.min, max: spec.max, unit })
+            ? tNumber('outOfRange', { min: spec.min, max: spec.max, unit: unit && ` ${unit}` })
             : problem === 'whole'
               ? tNumber('wholeNumber')
               : problem === 'number'
