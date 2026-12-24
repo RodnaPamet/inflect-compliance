@@ -98,12 +98,19 @@ export async function cutoverPath(prisma: PrismaClient, prefix: string) {
         const now = await view(id);
         for (const capacity of now.missing) await signErpCutover(capacity === 'CONTROLLER' ? controller : owner, id, { capacity, freezeHash: now.freezeHash as string });
     }
+    /** What the every-minute dispatcher and its jobs do: every event that waits is published and applied. */
+    async function drain(): Promise<void> {
+        const waiting = { tenantId: w.T1, module: 'ERP', heldBackAt: null } as const;
+        await prisma.moduleOutboxEvent.updateMany({ where: { ...waiting, publishedAt: null }, data: { publishedAt: CUTOVER_NOW } });
+        await prisma.moduleOutboxEvent.updateMany({ where: { ...waiting, consumedAt: null }, data: { consumedAt: CUTOVER_NOW } });
+    }
     /** A book whose cutover is planned with every line met. */
     async function ready(over: PlanOver = {}, bookId?: string): Promise<{ id: string; bookId: string }> {
         const mine = bookId ?? await book();
         if (!bookId) await prove(mine);
         const { cutover } = await plan(mine, over);
         await answerAll(cutover.id);
+        await drain();
         await refreshErpCutoverChecklist(clerk, cutover.id, CUTOVER_NOW);
         return { id: cutover.id, bookId: mine };
     }
@@ -123,6 +130,6 @@ export async function cutoverPath(prisma: PrismaClient, prefix: string) {
         await w.tearDown([]);
     }
 
-    return { w, owner, controller, clerk, book, prove, plan, view, item, answer, answerAll, version, freeze, sign, ready, signed, tearDown };
+    return { w, owner, controller, clerk, book, prove, plan, view, item, answer, answerAll, version, freeze, sign, drain, ready, signed, tearDown };
 }
 export type CutoverPath = Awaited<ReturnType<typeof cutoverPath>>;

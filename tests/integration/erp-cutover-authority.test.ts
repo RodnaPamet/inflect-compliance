@@ -93,7 +93,7 @@ describe('who may act for a company', () => {
         await expect(act(trial, {}, other)).resolves.toEqual({ rehearsal: true });
         expect(await reasonOf(act(trial, { act: 'SEND' }, other))).toBe('ERP_REHEARSAL_WORKSPACE');
         expect(await reasonOf(act(null, { domain: 'STOCK', act: 'SEND' }, other))).toBe('ERP_REHEARSAL_WORKSPACE');
-        expect(await raised(openErpAreas(prisma, { tenantId: w.T2, bookId: trial, ownerUserId: w.user.owner2, controllerUserId: w.user.owner }))).toBe('ERP_REHEARSAL_WORKSPACE');
+        expect(await raised(openErpAreas(prisma, { tenantId: w.T2, bookId: trial, ownerUserId: w.user.owner2, controllerUserId: w.user.owner, tryInRehearsal: true }))).toBe('ERP_REHEARSAL_WORKSPACE');
     });
 
     it('is nobody after a restore, whatever was changed over', async () => {

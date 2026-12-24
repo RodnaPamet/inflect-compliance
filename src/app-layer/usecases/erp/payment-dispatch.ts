@@ -46,6 +46,7 @@ import { ERP_PAYMENT_TX_TIMEOUT_MS, applyNoticesInTx, assertPaymentKindReadable,
 import { lockForPaymentInTx } from './payment-obligations';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
 import { assertErpEffectsOpenInTx } from './cutover/authority';
+import { appendErpEffectUnconfirmedInTx } from './cutover/events';
 
 /** The state code of a payment in a batch its provider refused whole. */
 export const ERP_PROVIDER_REFUSED = 'PROVIDER_REFUSED';
@@ -217,6 +218,9 @@ async function holdUnanswered(db: PrismaTx, ctx: RequestContext, b: Head): Promi
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_HELD', entityType: 'ErpPaymentBatch', entityId: b.id, detailsJson: paymentAudit('erp_payment_held', { payments: held.count, code: ERP_HOLD_NO_ANSWER, holdOwnerUserId: b.releasedByUserId }),
         });
+        // One payment stands for the batch: its controllers get one task for all of them.
+        const one = await db.erpPaymentInstruction.findFirst({ where: { tenantId: ctx.tenantId, batchId: b.id, lineState: 'UNKNOWN' }, orderBy: { id: 'asc' }, select: { id: true } });
+        if (one) await appendErpEffectUnconfirmedInTx(db, ctx, { kind: 'PAYMENT_LINE', id: one.id });
     }
     return held.count;
 }

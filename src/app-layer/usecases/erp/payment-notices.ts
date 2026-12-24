@@ -22,6 +22,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { minorAsText } from '@/lib/erp/ledger';
 import { ERP_LINE_REJECT_CODES, auditMoney, noticeDecision, type ErpLineState, type ErpNoticeOutcome, type ErpNoticeState } from '@/lib/erp/payments';
 import { lockErpBook } from './bank-accounts';
+import { appendErpEffectUnconfirmedInTx } from './cutover/events';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import {
     assertErpCommandId,
@@ -137,6 +138,7 @@ export async function applyNoticesInTx(
     let replayed = 0;
     let keysReused = 0;
     let unplaced = 0;
+    let held: string | undefined;
     for (const n of [...notices].sort((a, b) => a.at.getTime() - b.at.getTime())) {
         const line = lineOf.get(n.endToEndRef);
         if (!line) { unplaced += 1; continue; }
@@ -187,7 +189,10 @@ export async function applyNoticesInTx(
                 ...(retry ? { retryInstructionId: retry.id, retryState: retry.lineState } : {}),
             }),
         });
+        if (said.state === 'UNKNOWN') held ??= line.id;
     }
+    // The batch is one task, so one of its held payments asks for the look.
+    if (held) await appendErpEffectUnconfirmedInTx(db, ctx, { kind: 'PAYMENT_LINE', id: held });
     if (unplaced > 0) {
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_NOTICE_REFUSED', entityType: 'ErpPaymentBatch', entityId: batch.id, detailsJson: paymentAudit('erp_payment_notice_refused', { source, reason: 'NO_SUCH_PAYMENT', count: unplaced }),

@@ -45,6 +45,7 @@ import { ERP_ROUTING_INTAKE_ACTIVE } from '@/lib/erp/routing-brake';
 import { readPolicyInForceInTx } from './books';
 import { correctionNeedsSecondApproverInTx } from './correction-approval';
 import { isErpRehearsalInTx } from './cutover/authority';
+import { appendErpAuthorityChangedInTx } from './cutover/events';
 import { journalTriggerReason } from './journals';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
@@ -183,6 +184,7 @@ export async function addErpIssuerRouteInTx(db: PrismaTx, ctx: RequestContext, b
         action: 'ERP_ROUTE_ADDED', entityType: 'ErpIssuerRoute', entityId: route.id,
         detailsJson: { category: 'custom', event: 'erp_route_added', bookId, revision: route.revision, issuer: route.issuer, effectiveFrom: input.effectiveFrom },
     });
+    await appendErpAuthorityChangedInTx(db, ctx, { routeId: route.id });
     return { ...routeView(route), replayed: false };
 }
 

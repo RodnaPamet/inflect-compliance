@@ -20,6 +20,7 @@ import { addErpIssuerRouteInTx } from '../routing';
 import { oneOf } from '../tax-support';
 import { dayOfBook, isErpRehearsalInTx, lockErpEffectsAloneInTx } from './authority';
 import { cutoverHead, finishedRefusal } from './cutovers';
+import { appendErpAuthorityChangedInTx } from './events';
 import { readErpFiguresInTx, readFirstLiveEffectInTx } from './figures';
 import { missingCapacities, readSignaturesInTx } from './signatures';
 import {
@@ -115,6 +116,7 @@ export async function activateErpArea(ctx: RequestContext, cutoverId: string, in
         await moveAreaInTx(db, ctx, area, { domainState: 'NATIVE', nativeFrom: cutover.cutoverDay, nativeByUserId: ctx.userId as string, nativeAt: now });
         await moveCutoverInTx(db, ctx, cutover, cutover.cutoverStatus === 'FROZEN' ? { cutoverStatus: 'ACTIVE' } : {});
         if (name === 'SALES') await startSalesInTx(db, ctx, book, cutover);
+        await appendErpAuthorityChangedInTx(db, ctx, { areaId: area.id });
         await logEvent(db, ctx, {
             action: 'ERP_AREA_ACTIVATED', entityType: 'ErpCutover', entityId: cutover.id,
             detailsJson: { category: 'custom', event: 'erp_area_activated', bookId: book.id, cutoverNo: cutover.cutoverNo, area: name, nativeFrom: dateAsDay(cutover.cutoverDay), freezeHash: cutover.freezeHash },
@@ -152,6 +154,7 @@ export async function returnErpArea(ctx: RequestContext, cutoverId: string, inpu
         assertCutoverVersion(cutover, input.expectedVersion);
         await moveAreaInTx(db, ctx, area, { domainState: 'RETURNED', returnedByUserId: ctx.userId as string, returnedAt: now, returnedCode });
         await moveCutoverInTx(db, ctx, cutover, afterAreaLeft(cutover, name, ctx, now));
+        await appendErpAuthorityChangedInTx(db, ctx, { areaId: area.id });
         if (name === 'SALES' && (await lastRouteInTx(db, ctx, book.id))?.issuer === 'NATIVE_ERP') {
             // From tomorrow: today may already hold a source routed to ERP.
             await addErpIssuerRouteInTx(db, ctx, book.id, { issuer: 'EXTERNAL_HANDOFF', effectiveFrom: addDays(dayOfBook(book.timeZone, now), 1) });

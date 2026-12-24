@@ -82,6 +82,7 @@ it('moves all five areas, one at a time, and is over when the first month is clo
     expect((await listErpCutovers(p.clerk, { bookId })).freeAreas).toEqual([]);
     await p.prove(bookId);
     await p.answerAll(id);
+    await p.drain();
     await p.freeze(id);
     expect(await openTasks()).toBe(0);
     expect(await grcReads()).toEqual(grc);

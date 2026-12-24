@@ -19,9 +19,11 @@ export const erpCutoverTables = (prisma: PrismaClient) => [
 
 export async function openErpAreas(
     prisma: PrismaClient,
-    input: { tenantId: string; bookId: string; ownerUserId: string; controllerUserId: string; from?: string; areas?: readonly ErpArea[] },
-): Promise<string> {
+    input: { tenantId: string; bookId: string; ownerUserId: string; controllerUserId: string; from?: string; areas?: readonly ErpArea[]; tryInRehearsal?: true },
+): Promise<string | null> {
     const { tenantId, bookId, ownerUserId, controllerUserId } = input;
+    // A rehearsal's areas are open already, and the database keeps it from ever changing over.
+    if (!input.tryInRehearsal && await prisma.erpRehearsalWorkspace.findUnique({ where: { tenantId }, select: { tenantId: true } })) return null;
     const day = new Date(`${input.from ?? '2020-01-01'}T00:00:00.000Z`);
     const at = new Date();
     const hash = 'c'.repeat(64);

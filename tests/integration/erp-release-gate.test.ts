@@ -87,7 +87,7 @@ beforeAll(async () => {
     const cutover = await openErpAreas(prisma, { tenantId: w.T1, bookId: book, ownerUserId: w.user.owner, controllerUserId: w.user.controller, from: '2026-05-01' });
     await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-        await tx.erpCutover.update({ where: { id: cutover }, data: { withCrm: true } });
+        await tx.erpCutover.update({ where: { id: cutover as string }, data: { withCrm: true } });
     });
 });
 beforeEach(() => rawRows(prisma, passing()));

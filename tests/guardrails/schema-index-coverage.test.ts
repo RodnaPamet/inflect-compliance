@@ -1129,7 +1129,20 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'served by the unique [runId, employmentId].',
     ErpCutover:
         'usecases/erp/cutover/views.ts lists a workspace\'s or one book\'s cutovers, newest first, a page at a time (equality on tenantId and an ' +
-        'optional bookId), served by the unique [tenantId, bookId, cutoverNo]; a book has a handful.',
+        'optional bookId), and usecases/erp/release-gate.ts one book\'s in order; both served by the unique [tenantId, bookId, cutoverNo]. A book has a handful.',
+    ErpMigrationPack:
+        'usecases/erp/cutover/migration-packs.ts lists one book\'s packs, newest first (equality on tenantId and bookId, fifty at most a page), ' +
+        'served by the unique [tenantId, bookId, packNo], and migration-accept.ts reads its accepted ones by [tenantId, bookId, packStatus].',
+    ErpMigrationPart:
+        'usecases/erp/cutover/migration-support.ts reads one pack\'s parts (equality on tenantId and packId, one per kind of record), served by ' +
+        'the unique [tenantId, packId, rowKind].',
+    ErpMigrationRow:
+        'usecases/erp/cutover/migration-*.ts read one part\'s rows in the order of their lines, a page or a capped part at a time (equality on ' +
+        'tenantId and partId, optional rowStatus), served by [tenantId, partId, rowStatus, lineNo] and the uniques on lineNo and sourceId; a ' +
+        'record made earlier is found by [tenantId, targetType, targetId].',
+    ErpPayrollHistoryMonth:
+        'usecases/erp/cutover reads one pack\'s months or a page of rows\' months (equality on tenantId and packId, or a bounded rowId IN), ' +
+        'served by the uniques [tenantId, packId, employmentId, periodCode] and [tenantId, rowId].',
     ErpCutoverItem:
         'usecases/erp/cutover/support.ts reads one cutover\'s checklist (equality on tenantId and cutoverId, ORDER BY itemCode, itemSubject, ' +
         'bounded), served by the unique [tenantId, cutoverId, itemCode, itemSubject].',
@@ -1160,9 +1173,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeclarationAttempt:
         'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
         'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
-    ErpCutover:
-        'usecases/erp/release-gate.ts reads the cutovers of one company (equality on tenantId and bookId, ORDER BY cutoverNo, bounded), ' +
-        'which the unique [tenantId, bookId, cutoverNo] serves in order.',
     ErpCutoverDomain:
         'usecases/erp/cutover/authority-check.ts and effect-watch.ts read the areas of one company or of the workspace (equality on ' +
         'tenantId, optional bookId and state), which [tenantId, bookId, domain, domainState] leads; a company has five areas per cutover, and every read is capped.',
