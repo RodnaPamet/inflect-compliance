@@ -39,6 +39,7 @@ import {
     DIMENSION_CODE,
     ERP_CONTROL_KINDS,
     ERP_MAX_JOURNAL_LINES,
+    ERP_MAX_OPENING_LINES,
     ERP_MAX_MINOR,
     isRateText,
     journalTotals,
@@ -195,6 +196,9 @@ async function subledgerOf(db: PrismaTx, ctx: RequestContext, journal: { source:
 
 // ─── Reading the book ─────────────────────────────────────────────────────
 
+/** An opening may carry thousands of lines, more than the ordinary transaction has time for. */
+const OPENING_TX = { timeout: 60_000 };
+
 /** The book's advisory lock: the key the period close takes (P14.2a). */
 async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
@@ -267,7 +271,7 @@ async function cashBoxAccounts(db: PrismaTx, ctx: RequestContext, accountIds: re
     const boxes = await db.erpCashBox.findMany({
         where: { tenantId: ctx.tenantId, boxStatus: 'ACTIVE', ledgerAccountId: { in: [...accountIds] } },
         select: { ledgerAccountId: true },
-        take: ERP_MAX_JOURNAL_LINES,
+        take: ERP_MAX_OPENING_LINES,
     });
     return new Set(boxes.map((b) => b.ledgerAccountId));
 }
@@ -285,7 +289,7 @@ async function assertNoCashBoxLine(db: PrismaTx, ctx: RequestContext, journal: J
     const lines = await db.erpJournalLine.findMany({
         where: { tenantId: ctx.tenantId, journalId: journal.id },
         select: { accountId: true, account: { select: { code: true } } },
-        take: ERP_MAX_JOURNAL_LINES,
+        take: ERP_MAX_OPENING_LINES,
     });
     const drawers = await cashBoxAccounts(db, ctx, [...new Set(lines.map((l) => l.accountId))]);
     const kept = lines.find((l) => drawers.has(l.accountId));
@@ -303,14 +307,15 @@ async function planJournal(
     ctx: RequestContext,
     bookId: string,
     content: ErpJournalContent,
-    opts: { controlAllowed: (kind: ErpControlKindValue) => boolean; forceRestricted?: boolean; cashAllowed?: boolean },
+    opts: { controlAllowed: (kind: ErpControlKindValue) => boolean; forceRestricted?: boolean; cashAllowed?: boolean; maxLines?: number },
 ): Promise<PlannedJournal> {
+    const maxLines = opts.maxLines ?? ERP_MAX_JOURNAL_LINES;
     if (!isCalendarDay(content.entryDate)) invalid('entryDate', 'An entry day is YYYY-MM-DD.');
     const documentDate = content.documentDate ?? content.entryDate;
     if (!isCalendarDay(documentDate)) invalid('documentDate', 'A document day is YYYY-MM-DD.');
     const memo = cleanText(content.memo, 'memo', 500);
-    if (!Array.isArray(content.lines) || content.lines.length < 2 || content.lines.length > ERP_MAX_JOURNAL_LINES) {
-        invalid('lines', `A journal has 2 to ${ERP_MAX_JOURNAL_LINES} lines.`);
+    if (!Array.isArray(content.lines) || content.lines.length < 2 || content.lines.length > maxLines) {
+        invalid('lines', `A journal has 2 to ${maxLines} lines.`);
     }
     const period = await readOpenPeriodOn(db, ctx, bookId, content.entryDate);
 
@@ -323,7 +328,7 @@ async function planJournal(
     const accounts = await db.erpAccount.findMany({
         where: { tenantId: ctx.tenantId, bookId, code: { in: [...codes] } },
         select: { id: true, code: true, kind: true, currency: true, controlKind: true, restricted: true, requiredDimensions: true, effectiveFrom: true, effectiveTo: true },
-        take: ERP_MAX_JOURNAL_LINES,
+        take: ERP_MAX_OPENING_LINES,
     });
     const byCode = new Map(accounts.map((a) => [a.code, a]));
     const drawers = opts.cashAllowed ? new Set<string>() : await cashBoxAccounts(db, ctx, accounts.map((a) => a.id));
@@ -335,15 +340,15 @@ async function planJournal(
     const dimensionValues = dimensionCodes.size === 0 ? [] : await db.erpDimensionValue.findMany({
         where: { tenantId: ctx.tenantId, bookId, code: { in: [...dimensionCodes] } },
         select: { id: true, dimension: true, code: true, active: true },
-        take: 3 * ERP_MAX_JOURNAL_LINES,
+        take: 3 * maxLines,
     });
     const valueOf = (dimension: string, code: string) => dimensionValues.find((v) => v.dimension === dimension && v.code === code);
 
     const customerIds = [...new Set(content.lines.map((l) => l.customerId).filter((v): v is string => typeof v === 'string'))];
     const supplierIds = [...new Set(content.lines.map((l) => l.supplierId).filter((v): v is string => typeof v === 'string'))];
     const [customers, suppliers] = await Promise.all([
-        customerIds.length === 0 ? [] : db.erpCustomer.findMany({ where: { tenantId: ctx.tenantId, id: { in: customerIds.filter(isErpRecordId) } }, select: { id: true }, take: ERP_MAX_JOURNAL_LINES }),
-        supplierIds.length === 0 ? [] : db.erpSupplier.findMany({ where: { tenantId: ctx.tenantId, id: { in: supplierIds.filter(isErpRecordId) } }, select: { id: true }, take: ERP_MAX_JOURNAL_LINES }),
+        customerIds.length === 0 ? [] : db.erpCustomer.findMany({ where: { tenantId: ctx.tenantId, id: { in: customerIds.filter(isErpRecordId) } }, select: { id: true }, take: maxLines }),
+        supplierIds.length === 0 ? [] : db.erpSupplier.findMany({ where: { tenantId: ctx.tenantId, id: { in: supplierIds.filter(isErpRecordId) } }, select: { id: true }, take: maxLines }),
     ]);
     const customerSet = new Set(customers.map((c) => c.id));
     const supplierSet = new Set(suppliers.map((s) => s.id));
@@ -503,7 +508,7 @@ async function readJournal(db: PrismaTx, ctx: RequestContext, journalId: string)
 
 async function readLines(db: PrismaTx, ctx: RequestContext, journalId: string) {
     return db.erpJournalLine.findMany({
-        where: { tenantId: ctx.tenantId, journalId }, select: lineSelect, orderBy: { lineNo: 'asc' }, take: ERP_MAX_JOURNAL_LINES,
+        where: { tenantId: ctx.tenantId, journalId }, select: lineSelect, orderBy: { lineNo: 'asc' }, take: ERP_MAX_OPENING_LINES,
     });
 }
 
@@ -539,7 +544,7 @@ async function postDraftInTx(db: PrismaTx, ctx: RequestContext, journal: Journal
     const lines = await db.erpJournalLine.findMany({
         where: { tenantId: ctx.tenantId, journalId: journal.id, counterpartyKind: { not: null }, account: { controlKind: { in: ['RECEIVABLE', 'PAYABLE'] } } },
         select: { id: true, accountId: true, debitMinor: true, creditMinor: true, counterpartyKind: true, customerId: true, supplierId: true, documentRef: true },
-        take: ERP_MAX_JOURNAL_LINES,
+        take: ERP_MAX_OPENING_LINES,
     });
     if (lines.length > 0) {
         await db.erpOpenItem.createMany({
@@ -630,7 +635,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
             restricted: view.restricted, approvedByUserId: view.approvedByUserId,
         }) });
         return { view, replayed: false };
-    });
+    }, OPENING_TX);
     if ('refused' in outcome) {
         await recordErpDenial(ctx, 'ErpJournal', journalId, 'ERP_JOURNAL_SELF_APPROVAL');
         throw forbidden('A restricted journal is posted by somebody other than its drafter.', { reason: 'ERP_JOURNAL_SELF_APPROVAL' });
@@ -658,7 +663,7 @@ export async function discardErpJournal(ctx: RequestContext, journalId: string, 
         if (moved.count !== 1) throw erpStaleVersion('journal', journalView(journal));
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_DISCARDED', entityType: 'ErpJournal', entityId: journalId, detailsJson: auditDetails('erp_journal_discarded', { bookId: journal.bookId, kind: journal.kind }) });
         return { view: await fullView(db, ctx, journalId), replayed: false };
-    });
+    }, OPENING_TX);
     return { ...outcome.view, replayed: outcome.replayed };
 }
 
@@ -786,7 +791,7 @@ export async function reverseErpJournal(
             bookId: original.bookId, reversesJournalId: journalId, ...auditedTotal(original.source?.subledger, minorAsText(original.totalMinor)), currency: original.currency,
         }) });
         return { view: await fullView(db, ctx, id), replayed: false };
-    });
+    }, OPENING_TX);
     return { ...result.view, replayed: result.replayed };
 }
 
@@ -861,7 +866,7 @@ export async function importErpOpening(ctx: RequestContext, bookId: string, inpu
             throw new ConflictError('This book has an opening in review. Discard it before importing another.', { reason: 'ERP_OPENING_IN_REVIEW', journalId: live.id });
         }
         const earlier = await db.erpJournal.count({ where: { tenantId: ctx.tenantId, bookId, kind: 'OPENING' } });
-        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: () => true, forceRestricted: true, cashAllowed: true });
+        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: () => true, forceRestricted: true, cashAllowed: true, maxLines: ERP_MAX_OPENING_LINES });
         const id = await insertDraft(db, ctx, bookId, plan, {
             kind: 'OPENING', commandKey: `opening:${earlier + 1}`, commandHash: payloadHash, controlTotalsJson: declared,
         }, () => ({
@@ -873,7 +878,7 @@ export async function importErpOpening(ctx: RequestContext, bookId: string, inpu
             bookId, lineCount: view.lineCount, total: view.total, currency: view.currency, matched: view.openingReview?.matched ?? true,
         }) });
         return { view, replayed: false };
-    });
+    }, OPENING_TX);
     return { ...result.view, replayed: result.replayed };
 }
 
