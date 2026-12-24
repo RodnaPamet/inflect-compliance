@@ -473,6 +473,7 @@ model ErpStockExportFile {
   controlsJson   Json
   contentSha256  String
   byteLength     Int
+  /// Under the workspace's own prefix: a purge deletes the file and keeps this row.
   fileStorageKey String
   createdAt      DateTime @default(now())
 
