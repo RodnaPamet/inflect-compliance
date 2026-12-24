@@ -19,8 +19,8 @@
  * (`refusePm`), then a 403.
  *
  * A step names members, recipient lists or both; a list's people are asked
- * when the step opens. The rule that appends a step (Islestone's 5.1d) and the
- * automation events wait for their areas.
+ * when the step opens. A round sent, completed or returned is an automation
+ * event (A35a); the rule that appends a step waits for A36.
  */
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-steps';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
@@ -40,6 +40,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewRequested, ringWatchers } from './bells';
 import { refusePm } from './policy';
 import {
@@ -323,6 +324,7 @@ export async function sendWorkItemReview(ctx: RequestContext, workItemId: string
             detailsJson: { category: 'custom', event: 'review_round_started', roundId: round.id, roundNumber: round.number, stepCount: round.steps.length },
             metadata: { roundId: round.id },
         });
+        recordAutomationEvent(db, ctx, { event: 'REVIEW_ROUND_SENT', entityId: round.id, stableKey: `${round.id}:SENT`, data: { projectId: item.projectId, workItemId, roundNumber: round.number } });
     });
     return getWorkItemReview(ctx, workItemId);
 }

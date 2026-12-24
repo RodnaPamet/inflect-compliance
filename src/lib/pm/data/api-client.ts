@@ -62,3 +62,10 @@ export async function pmSend<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DE
     const text = await res.text();
     return (text ? JSON.parse(text) : undefined) as T;
 }
+
+/** POST a file as the request's body, which the server reads as it arrives; the parsed answer. */
+export async function pmSendFile<T>(url: string, file: File, contentType: string): Promise<T> {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': contentType }, body: file });
+    if (!res.ok) await refuse(res);
+    return (await res.json()) as T;
+}
