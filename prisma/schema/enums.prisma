@@ -674,6 +674,9 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// An ERP employment (Inflect Business P22). Written only by ERP's
+  /// employment usecases.
+  EMPLOYMENT
 
   @@schema("public")
 }
@@ -4190,6 +4193,9 @@ enum ErpFilingService {
   CIT_ANNUAL_RETURN
   SOCIAL_INSURANCE_DECLARATION
   SAF_T
+  /// The Employment Register (ЕТЗ, P22.2). Filed per event, never per period:
+  /// an authority may cover it, a period obligation never names it.
+  EMPLOYMENT_REGISTER
 
   @@schema("public")
 }
