@@ -1,7 +1,7 @@
 /**
- * The canvas schema's upgrade path (Islestone module A30a; Islestone's
- * `src/lib/canvas/schema-upgrade.ts`, sub-phase 4.2c, same licensor; its owner
- * decision 387).
+ * The canvas schema's upgrade path (Islestone module A30a, A34d, A32h; Islestone's
+ * `src/lib/canvas/schema-upgrade.ts`, sub-phases 4.2c and 4.6a, same licensor;
+ * its owner decision 387).
  *
  * The collaboration server runs `upgradeCanvasDoc` on every canvas document it
  * loads, before any client syncs it, so a document is never written by two
@@ -14,6 +14,16 @@
  *     the step takes the stored one away; the first client to write states its
  *     own (`yjs-binding.ts`). A tab still on revision 1 then opens the canvas
  *     read-only, "saved by a newer version of the app".
+ *   - 2 to 3: revision 3 adds an electrical design's four shapes, the terminal
+ *     binding and what the document record's `meta` may hold, and changes nothing
+ *     else, so every record of revision 2 stands. tldraw's store schema changes
+ *     with it, so the step takes the stored one away as the first does. Every
+ *     canvas stored before it is a whiteboard, so none holds an electrical record
+ *     to carry. It is Islestone's revisions 4 to 10 in one.
+ *   - 3 to 4 (A32h): revision 4 adds images, tldraw's own image shape and asset,
+ *     whose migration sequences tldraw's schema always held, so the stored one
+ *     stays. Every record of revision 3 is one of revision 4 as it stands. A tab
+ *     still on revision 3, which would drop an image, opens the canvas read-only.
  *
  * A document with no revision (never written) is left alone, and so is one at a
  * revision this code does not know: its clients read it, and write once they
@@ -30,6 +40,11 @@ const STEPS: Readonly<Partial<Record<number, (meta: Y.Map<unknown>) => void>>> =
         meta.delete(CANVAS_META_TLDRAW_SCHEMA);
         meta.set(CANVAS_META_REVISION, 2);
     },
+    2: (meta) => {
+        meta.delete(CANVAS_META_TLDRAW_SCHEMA);
+        meta.set(CANVAS_META_REVISION, 3);
+    },
+    3: (meta) => void meta.set(CANVAS_META_REVISION, 4),
 };
 
 /** Carry a canvas document to `CANVAS_SCHEMA_REVISION`; `null` when it was there, empty, or past what this code knows. */

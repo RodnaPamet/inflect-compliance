@@ -256,9 +256,23 @@ would split a page's editors.
 - **Rolling it back**: revert the Compose file and the Caddyfile in the
   repository and apply both the same way. Pages turn read only; their content
   stays in Postgres.
-- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
-  nothing to do first. The pages the later release saved open read only in the
-  older one, saying so, and open for editing again with the later release.
+- **Rolling back a release that raised the format of a page or a canvas**
+  (`PAGE_SCHEMA_REVISION`, `CANVAS_SCHEMA_REVISION`): the pages and canvases that
+  the later release saved open read only in the older one, saying so, and open for
+  editing again with the later release. Two releases need more than that:
+  - **From a release with canvases to one without them.** The older release does
+    not know a canvas: it opens one as an empty text page that can be written in,
+    and what is written there replaces the canvas's stored words (its drawing
+    stays). So close live editing first: take the `/collab` route out of
+    `deploy/caddy/Caddyfile` in the repository and apply it (`CADDY_ONLY=1
+    CONFIRM=1 deploy/apply.sh`, or the `VM apply` workflow's `caddy-apply`). Every
+    page is read only while the older release runs. Put the route back once the
+    later release runs again.
+  - **From a release with pictures inside pages and canvases to one without them.**
+    The older release lists those pictures among the page's files, where they can be
+    removed, and a picture removed there is gone from the page as well. So tell the
+    people who write pages not to remove files from a page until the later release
+    runs again.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
@@ -524,6 +538,23 @@ try it without writing, run it, and undo it for 30 days.
 
 Closed again, an import that is running waits where it is until the switch is
 opened.
+
+### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
+site and import one of its projects. The module only reads there.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: an issue's attachments go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_JIRA=1` and no files.
+2. The server must reach `*.atlassian.net`, `api.atlassian.com` and
+   `api.media.atlassian.com` over HTTPS.
+3. Set `PM_IMPORT_JIRA=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Jira", with the account's email and
+   an API token made in Atlassian's account settings.
+
+Closed again, a connected site can still be removed, which destroys its token here.
+Revoke the token in Atlassian as well.
 
 ---
 

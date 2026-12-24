@@ -32,13 +32,14 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadPages } from '@/app-layer/policies/pm/page';
 import { assertCanReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { AttachmentSearchVectorRepository, placeOfName } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type PlaceColumns, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
+import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EMBEDDED_PER_PAGE, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import { fileCeilings, stagedUploadPath } from '@/lib/pm/files/config';
 import { effectiveLimits, release, reserve } from '@/lib/pm/files/limits';
 import { scannerAnswers } from '@/lib/pm/files/scanner';
@@ -80,6 +81,8 @@ export type UploadSurface = 'items' | { pageId: string } | { checkResultId: stri
 export interface NewUpload {
     parent: AttachmentParent;
     place: FilePlace;
+    /** EMBEDDED: an image of the page's text or canvas (A32h). */
+    placement?: 'EMBEDDED';
     fileName: string;
     byteCount: bigint;
 }
@@ -99,6 +102,7 @@ async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, 
         parent: input.parent,
         ...input.place,
         commentId: null,
+        placement: input.placement ?? 'LISTED',
         uploadedByUserId: ctx.userId,
         fileName: cleanFileName(input.fileName),
         byteCount: input.byteCount,
@@ -118,10 +122,11 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
     // The counter's lock is taken with the reservation, so the caps below
     // are read under it: two starts never both take the last place.
     const upload = await reserveInTx(db, ctx, input, now);
+    const ownCap = input.placement === 'EMBEDDED' ? EMBEDDED_PER_PAGE : input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT;
     const [held, cap] =
         input.parent === 'COMMENT'
             ? [await FileRepository.countCommentDrafts(db, ctx, input.place, now), COMMENT_UPLOADS_MAX]
-            : [await FileRepository.countOwn(db, ctx, input.place, now), input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT];
+            : [await FileRepository.countOwn(db, ctx, input.place, input.placement ?? 'LISTED', now), ownCap];
     if (held > cap) throw tooMany(cap);
     await logEvent(db, ctx, {
         action: 'FILE_UPLOAD_STARTED',
@@ -135,7 +140,8 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
 }
 
 /** The one id an audit entry names a file's place by. */
-export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } {
+export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } | { checklistRecordId: string } {
+    if (row.checklistRecordId !== null) return { checklistRecordId: row.checklistRecordId };
     if (row.checkResultId !== null) return { checkResultId: row.checkResultId };
     return row.pageId === null ? { workItemId: row.workItemId } : { pageId: row.pageId };
 }
@@ -176,16 +182,20 @@ export const isCommentDraft = (upload: Pick<FileUploadRow, 'parent' | 'commentId
 
 /**
  * Attach a file to its parent. A file already CLEAN (a comment sent after its
- * check) is audited here; otherwise the check's answer writes the entry.
+ * check) is audited here; otherwise the check's answer writes the entry. A listed
+ * file of an item, a page or a comment of either is found by its name (A32g).
  */
-export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId'>, parent: FileParent): Promise<{ id: string }> {
+export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId' | 'fileName'>, parent: FileParent): Promise<{ id: string }> {
     const row = await FileRepository.createAttachment(db, ctx, {
         parent: parent.parent,
         ...placeOf(parent),
         commentId: parent.commentId,
+        placement: parent.placement,
         storedFileId: file.id,
         createdByUserId: file.uploadedByUserId,
     });
+    const named = parent.placement === 'LISTED' ? placeOfName(parent) : null;
+    if (named) await AttachmentSearchVectorRepository.replaceForAttachment(db, ctx, row.id, named, file.fileName);
     if (file.check === 'CLEAN') await auditAttached(db, ctx, { id: row.id, parent: parent.parent }, file);
     return row;
 }

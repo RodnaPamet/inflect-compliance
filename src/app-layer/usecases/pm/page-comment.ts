@@ -36,6 +36,7 @@ import { commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comm
 import { mayRemovePageCommentFile } from '@/app-layer/policies/pm/file';
 import { assertCanCommentOnPages, assertCanReadPages, mayCommentOnPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onPage } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
@@ -280,6 +281,7 @@ export async function deletePageComment(ctx: RequestContext, pageId: string, com
         await MentionRepository.removeForPageComments(db, ctx, page.id, ids);
         await PageSearchVectorRepository.removeForComments(db, ctx, page.id, ids);
         await FileRepository.softDeleteAttachments(db, ctx, onPage(page.id), { commentIds: ids }, new Date());
+        await AttachmentSearchVectorRepository.removeForComments(db, ctx, { pageId: page.id }, ids);
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
             action: moderation ? 'COMMENT_MODERATED' : 'PAGE_COMMENT_DELETED',

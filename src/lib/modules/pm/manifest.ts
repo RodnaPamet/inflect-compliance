@@ -62,6 +62,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/dashboards',
         'pm/dashboards/[dashboardId]',
         'pm/dashboards/[dashboardId]/widgets',
+        'pm/import-sources',
+        'pm/import-sources/[sourceId]',
+        'pm/import-sources/[sourceId]/catalogue',
         'pm/imports',
         'pm/imports/[importId]',
         'pm/imports/[importId]/cancel',
@@ -186,6 +189,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/roadmap',
         'pm/search',
         'pm/search-index/rebuild',
+        'pm/search/files',
+        'pm/search/page-files',
         'pm/search/pages',
         'pm/teams',
         'pm/teams/[teamId]',
@@ -244,6 +249,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/rows',
         'pm/work-items/[workItemId]/ancestry',
         'pm/work-items/[workItemId]/goal',
+        'pm/work-items/[workItemId]/imported-changes',
         'pm/work-items/[workItemId]/milestone',
         'pm/work-items/[workItemId]/presence-token',
         'pm/work-items/[workItemId]/recurrence',
@@ -331,7 +337,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/electrical-equipment', 'admin/pm/files', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
+    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/electrical-design', 'admin/pm/electrical-equipment', 'admin/pm/files', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -349,6 +355,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/files', labelKey: 'pm.settings.nav.files', permission: 'pm_admin.view' },
         { href: 'admin/pm/webhooks', labelKey: 'pm.settings.nav.webhooks', permission: 'pm_admin.view' },
         { href: 'admin/pm/import', labelKey: 'pm.settings.nav.import', permission: 'pm_admin.view' },
+        { href: 'admin/pm/electrical-design', labelKey: 'pm.settings.nav.electricalDesign', permission: 'pm_admin.view' },
         { href: 'admin/pm/electrical-equipment', labelKey: 'pm.settings.nav.electricalEquipment', permission: 'pm_admin.view' },
     ],
     orgPages: ['pm'],
@@ -389,19 +396,20 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-checklist-record-pdf', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge', 'pm-import-source-expiry'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge', 'pm-import-source-expiry'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
-    // timesheet reminder (A20d) at 09:20.
-    nightlyJobTimes: { 'pm-work-item-due': '08:00', 'pm-notification-digest': '08:10', 'pm-timesheet-reminder': '09:20' },
+    // timesheet reminder (A20d) at 09:20. A rule on a date (A36a) fires as its day begins.
+    nightlyJobTimes: { 'pm-automation-date-sweep': '00:20', 'pm-work-item-due': '08:00', 'pm-notification-digest': '08:10', 'pm-timesheet-reminder': '09:20' },
     // Calendar sync (A18a): each member's calendar catches up every quarter of an hour, while the deployment opens it.
     // Files (A31a): the due checks, the abandoned uploads and the removed files' bytes, while the deployment opens them.
     // Imports (A39a): an import whose chain stopped, while the deployment opens them.
-    // Automation (A35b): stuck executions and waiting events, always: a rule needs no switch of the deployment's.
+    // Automation (A35b, A36a): recurring rules, stuck executions and waiting events, always: a rule needs no switch of the deployment's.
     // Webhooks (A37d): lapsed attempts, lost jobs and due holds, always.
     quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS', 'pm-import-watchdog': 'PM_IMPORTS' },
-    // A11c and A11d: the palette asks `GET /pm/search` and `GET /pm/search/pages` (`src/lib/search/module-search.ts`).
-    search: ['pm.search', 'pm.search.pages'],
+    // A11c, A11d and A32g: the palette asks each in turn (`src/lib/search/module-search.ts`); a file's hit for an item or
+    // a page that is found already is dropped.
+    search: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'],
     taskPage: null,
 };

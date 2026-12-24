@@ -1,7 +1,7 @@
 /**
- * What a rule does (Islestone module A35b, A35c; Islestone's
- * `automation/action-executor.ts`, sub-phase 5.1a, same licensor; its owner
- * decisions 617 and 626 and its map's rules 3, 4 and 7).
+ * What a rule does (Islestone modules A35b, A35c and A36b; Islestone's
+ * `automation/action-executor.ts`, sub-phases 5.1a and 5.1d, same licensor; its
+ * owner decisions 617, 626, 627 and 659 and its map's rules 3, 4 and 7).
  *
  * `runRuleAction` runs one rule's action for one event with the execution's
  * own context (`automation-context.ts`). Every action goes through the usecase
@@ -19,6 +19,11 @@
  *     about (`sendAutomationNotice`).
  *   - Create work item: `createWorkItem`, with the check for this rule's open
  *     item for the same source inside its transaction.
+ *   - Add review step: one step after those the item's review has, once a rule and
+ *     round (`appendWorkItemReviewStep`). A closed item gets none.
+ *   - Call webhook: one delivery to the webhook the rule names, on the webhook
+ *     engine, keyed by the execution. It says what the event says, and the item's
+ *     names. One Off, on hold or of another project by now fails the execution.
  *
  * Something the action names that is gone (a state, a label, a member, a
  * project) answers `hold: 'SETTING_GONE'`, and the engine holds the rule.
@@ -26,7 +31,7 @@
 import { fromEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { AutomationCreatedWorkItemRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { AutomationCreatedWorkItemRepository, AutomationReviewStepAdditionRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -35,24 +40,29 @@ import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import type {
     AddCommentActionConfig,
+    AddReviewStepActionConfig,
     AssignActionConfig,
     AutomationActionConfig,
     CreateWorkItemActionConfig,
     NotifyActionConfig,
     SetFieldActionConfig,
+    WebhookActionConfig,
 } from '@/lib/pm/automation/action-config';
 import { ITEM_ACTION_TYPES, NOTICE_WORDS_MAX } from '@/lib/pm/automation/action-config';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { webhookActorOf } from '@/lib/pm/webhooks/payload';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { sendAutomationNotice, type AutomationNotice } from './bells';
 import { setWorkItemCustomFieldValue } from './custom-field';
 import { setWorkItemCycle } from './cycle';
 import { setWorkItemMilestone } from './milestone';
+import { queueDeliveryToWebhook, type WebhookRefusal } from './webhook-delivery';
 import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from './work-item';
 import { addComment } from './work-item-collab';
 import { setWorkItemGoal } from './work-item-goal';
 import { addWorkItemLabels, removeWorkItemLabel } from './work-item-labels';
+import { appendWorkItemReviewStep } from './work-item-review';
 
 /** What an action did, or why not. `outcome` holds ids and names of fields only. */
 export type ActionResult =
@@ -67,8 +77,8 @@ export interface ActionRun {
     ruleName: string;
     executionId: string;
     action: AutomationActionConfig;
-    /** What the event is about (the source of an item the rule makes when there is no item, and what a notice is about), and when the change happened: the day a relative date counts from. */
-    event: { entityType: string; entityId: string; projectId: string | null; at: Date };
+    /** What the event is about (the source of an item the rule makes when there is no item, and what a notice is about), what it says, and when the change happened: the day a relative date counts from. */
+    event: { event: string; entityType: string; entityId: string; projectId: string | null; at: Date; data: Readonly<Record<string, unknown>> };
 }
 
 /** The item as an action reads it. */
@@ -137,8 +147,10 @@ export async function runRuleAction(ctx: RequestContext, run: ActionRun, item: I
     try {
         if (run.action.actionType === 'NOTIFY') return await notify(ctx, run, run.action.config, item);
         if (run.action.actionType === 'CREATE_WORK_ITEM') return await createItem(ctx, run, run.action.config, item);
+        if (run.action.actionType === 'WEBHOOK') return await callWebhook(ctx, run, run.action.config, item);
         if (!item) return { status: 'SKIPPED', code: 'NO_ITEM' };
         if (run.action.actionType === 'ADD_COMMENT') return await comment(ctx, run.action.config, item);
+        if (run.action.actionType === 'ADD_REVIEW_STEP') return await addReviewStep(ctx, run.ruleId, run.action.config, item);
         const write = run.action.actionType === 'ASSIGN' ? assignTo(ctx, run.action.config) : setField(ctx, run.action.config, run.event.at);
         return await onItsVersion(ctx, item, write);
     } catch (err) {
@@ -167,7 +179,15 @@ export function noticeAbout(run: Pick<ActionRun, 'event'>, item: Pick<ItemSnapsh
     }
     if (entityType === 'Page') return { what: 'page', id, path: `/pm/pages/${encodeURIComponent(id)}`, projectId, may: (p) => p.pm_pages.view };
     const may: AutomationNotice['about']['may'] =
-        entityType === 'IntakeRequest' ? (p) => p.pm_intake.view : entityType === 'Cycle' ? (p) => p.pm_cycles.view : ofChecklist ? (p) => p.pm_checklists.view : (p) => p.pm_work_items.view;
+        entityType === 'IntakeRequest'
+            ? (p) => p.pm_intake.view
+            : entityType === 'Cycle'
+              ? (p) => p.pm_cycles.view
+              : ofChecklist
+                ? (p) => p.pm_checklists.view
+                : entityType === 'Milestone' || entityType === 'PmAutomationRule'
+                  ? (p) => p.pm_projects.view
+                  : (p) => p.pm_work_items.view;
     return { what: 'ruleWords', id, path: null, projectId, may };
 }
 
@@ -304,4 +324,34 @@ async function createItem(ctx: RequestContext, run: ActionRun, config: CreateWor
         if (err instanceof OpenItemExists) return { status: 'SKIPPED', code: 'OPEN_ITEM_EXISTS', outcome: { workItemId: err.workItemId, sourceEntityId } };
         throw err;
     }
+}
+
+/** A closed item, and a round that has this rule's step, are nobody's failure. */
+async function addReviewStep(ctx: RequestContext, ruleId: string, config: AddReviewStepActionConfig, item: ItemSnapshot): Promise<ActionResult> {
+    try {
+        const { added, roundId, position } = await appendWorkItemReviewStep(ctx, item.id, config, {
+            alreadyAdded: (db, round) => AutomationReviewStepAdditionRepository.exists(db, ctx, ruleId, round),
+            record: (db, round) => AutomationReviewStepAdditionRepository.record(db, ctx, ruleId, round, item.id),
+        });
+        return added ? { status: 'SUCCEEDED', outcome: { workItemId: item.id, roundId, position } } : { status: 'SKIPPED', code: 'STEP_ALREADY_ADDED', outcome: { workItemId: item.id, roundId } };
+    } catch (err) {
+        if (reasonOf(err) === 'ITEM_CLOSED') return { status: 'SKIPPED', code: 'ITEM_CLOSED' };
+        throw err;
+    }
+}
+
+const WEBHOOK_REFUSED: Readonly<Record<Exclude<WebhookRefusal, 'WEBHOOK_NOT_FOUND'>, string>> = {
+    WEBHOOK_OFF: 'The webhook this rule calls is off.',
+    WEBHOOK_HELD: 'The webhook this rule calls is on hold.',
+    WEBHOOK_OUT_OF_SCOPE: 'The webhook this rule calls belongs to another project.',
+};
+
+async function callWebhook(ctx: RequestContext, run: ActionRun, { webhookId }: WebhookActionConfig, item: ItemSnapshot | null): Promise<ActionResult> {
+    const { event: eventName, entityType, entityId, projectId, data } = run.event;
+    const { executionId } = run;
+    const actor = webhookActorOf('AUTOMATION', null, () => false);
+    const out = await queueDeliveryToWebhook(ctx, webhookId, projectId, { cause: 'AUTOMATION', eventName, eventKey: executionId, entityType, entityId, executionId, actor, data, workItemId: item?.id });
+    if (out.refused === null) return { status: 'SUCCEEDED', outcome: { webhookId, deliveryId: out.deliveryId } };
+    if (out.refused === 'WEBHOOK_NOT_FOUND') return { status: 'FAILED', code: 'SETTING_GONE', detail: 'The webhook this rule calls was deleted.', hold: 'SETTING_GONE' };
+    return { status: 'FAILED', code: out.refused, detail: WEBHOOK_REFUSED[out.refused] };
 }

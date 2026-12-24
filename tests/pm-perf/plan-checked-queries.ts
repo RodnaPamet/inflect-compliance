@@ -92,6 +92,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'job: the sort-key rebalance', methods: ['WorkItemRepository.projectsNeedingRebalance', 'WorkItemRepository.orderedPageIncludingDeleted'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_stateId_sortKey_idx', 'WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 500, maxBuffers100k: 3100 },
     // A12c, Islestone's entry and budgets (its first index was its own `(tenantId, stateCategory, dueDate)`, which no later read here needs).
     { name: 'job: due reminders', methods: ['WorkItemRepository.dueCandidates'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 150, maxBuffers100k: 1300 },
+    // A36a: a workspace's and a project's rule on a due date.
+    { name: 'job: automation rules on a due date', methods: ['WorkItemRepository.dueForAutomation'], indexes: ['WorkItem_tenantId_dueDate_id_idx|WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 150, maxBuffers100k: 1300 },
     // A12e, Islestone's entry and budgets.
     { name: 'job: the daily digest', methods: ['WorkItemRepository.digestDueItems'], indexes: ['WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx|WorkItem_tenantId_dueDate_id_idx'], maxBuffers: 1100, maxBuffers100k: 5400 },
     { name: 'deletion: a deletion group', methods: ['WorkItemRepository.idsOfDeletion'], indexes: ['WorkItem_tenantId_deletionId_idx'], maxBuffers: 100, maxBuffers100k: 100 },
@@ -331,6 +333,30 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 12_000,
         conditions: [{ index: 'PageSearchVector_search_lexemes', operator: '@@' }],
     },
+    // Attached files' names (A32g): Islestone's three entries and budgets; 1,487, 706 and 3,103 measured at 10k (2026-12-22).
+    {
+        name: 'search: attachment names',
+        methods: ['AttachmentSearchVectorRepository.matchItems', 'WorkItemRepository.findSearchRows'],
+        indexes: ['AttachmentSearchVector_search_lexemes', 'WorkItem_search_live_ids'],
+        maxBuffers: 3700,
+        maxBuffers100k: 37_000,
+        conditions: [{ index: 'AttachmentSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: 'search: page attachment names',
+        methods: ['AttachmentSearchVectorRepository.matchPages', 'PageRepository.findSearchRows'],
+        indexes: ['AttachmentSearchVector_search_lexemes'],
+        maxBuffers: 2600,
+        maxBuffers100k: 26_000,
+        conditions: [{ index: 'AttachmentSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: "job: the search-index rebuild's attachment names",
+        methods: ['AttachmentSearchVectorRepository.stalePage', 'AttachmentSearchVectorRepository.names'],
+        indexes: ['Attachment_tenantId_id_idx', 'AttachmentSearchVector_attachmentId_tenantId_key|AttachmentSearchVector_tenantId_revision_idx'],
+        maxBuffers: 3300,
+        maxBuffers100k: 6000,
+    },
     {
         name: "job: the search-index rebuild's pages",
         methods: ['PageSearchVectorRepository.staleBodies', 'PageSearchVectorRepository.staleCommentPage'],
@@ -349,6 +375,14 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         // its items' own live files, read after the page on the item's attachment index; never a `_count` in the list's own read.
         name: "list: the page's paperclip counts",
         methods: ['FileRepository.countListedByItems'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 600,
+        maxBuffers100k: 900,
+    },
+    {
+        // A Jira import again (A39d): what each item an earlier import wrote holds already, a hundred items a read.
+        name: "imports: the files a page of items holds",
+        methods: ['FileRepository.countOwnOfItems'],
         indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
         maxBuffers: 600,
         maxBuffers100k: 900,
@@ -394,17 +428,39 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 550,
         maxBuffers100k: 700,
     },
+    // Islestone's budgets were 700 and 1,000, on Postgres 17, which reads the ids of one array in one walk of the index.
+    // Postgres 16 walks `Attachment_tenantId_checkResultId_idx` from the root for each of the 300 results: two pages each,
+    // so 730 measured at 10k (2026-12-22). The 100k figure is an estimate: one index level more.
     {
         name: 'checklist record: its results and evidence (300 checks)',
         methods: ['ChecklistRecordRepository.results', 'ChecklistRecordRepository.evidenceOf', 'FileRepository.listCheckResultAttachments'],
         indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
-        maxBuffers: 700,
-        maxBuffers100k: 1000,
+        maxBuffers: 850,
+        maxBuffers100k: 1200,
     },
     {
         name: 'checklist records: against an item, and "Opened from"',
         methods: ['ChecklistRecordRepository.resultsNamingItem'],
         indexes: ['CheckResult_tenantId_workItemId_idx'],
+        maxBuffers: 40,
+        maxBuffers100k: 60,
+    },
+    // The filed PDF (A32f). Its evidence: Islestone's entry, whose condition holds that the attachments are probed by
+    // result (its issue #219), never walked for the workspace; its 10k budget of 200 is Postgres 17's (above), and 671 is
+    // measured here (2026-12-22). The sweep's read is the port's own, over the job's window of 25 hours: 5
+    // measured at 10k.
+    {
+        name: 'checklist record PDF: its evidence files (300 checks)',
+        methods: ['ChecklistRecordRepository.evidenceFilesOf'],
+        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
+        conditions: [{ index: 'Attachment_tenantId_checkResultId_idx', operator: '"checkResultId" = ' }],
+        maxBuffers: 800,
+        maxBuffers100k: 1500,
+    },
+    {
+        name: 'checklist record PDFs: those to file, or to draw once more',
+        methods: ['ChecklistRecordRepository.pdfsDue'],
+        indexes: ['ChecklistRecord_tenantId_status_completedAt_idx', 'Attachment_generated_pdfs|Attachment_one_live_generated_per_record|Attachment_tenantId_checklistRecordId_idx'],
         maxBuffers: 40,
         maxBuffers100k: 60,
     },
@@ -438,12 +494,25 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 870,
         maxBuffers100k: 900,
     },
+    {
+        // An item's activity (A39d): the first page of what its source recorded, and what the item came from.
+        name: "imports: an item's imported changes",
+        methods: [],
+        indexes: ['ImportedChange_tenantId_workItemId_occurredAt_id_idx', 'ImportedEntity_tenantId_recordId_idx'],
+        conditions: [
+            { index: 'ImportedChange_tenantId_workItemId_occurredAt_id_idx', operator: '"workItemId"' },
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+        ],
+        maxBuffers: 25,
+        maxBuffers100k: 25,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.hasLiveInProject':
         "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
+    'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
@@ -454,8 +523,10 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read, its bell and its re-check, A32d).",
     'ChecklistRecordRepository.liveResultOf': "Not a list read: one check's result on one record, on CheckResult_recordId_checkId_key (A32d).",
     'ChecklistRecordRepository.evidenceTarget': "Not a list read: one check result by primary key, joined to its record, check, section and project by theirs, its record's sign-offs on their own index (whether its evidence may change, A32d).",
+    'FileRepository.listRecordPdfs': "Not a list read: one checklist record's PDFs, at most two, on Attachment_tenantId_checklistRecordId_idx (A32f).",
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
+    'FileRepository.embeddedIdsOfPage': "Not a list read: one page's embedded images, ids alone, at most EMBEDDED_PER_PAGE, on Attachment_tenantId_pageId_createdAt_idx (a page's or canvas's store, A32h).",
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",

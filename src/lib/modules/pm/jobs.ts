@@ -9,13 +9,15 @@
 import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
 import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
+import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
 import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
-import type { ImportJobResult } from '@/app-layer/usecases/pm/import-run';
+import type { ImportJobResult } from '@/app-layer/usecases/pm/import-chain';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
@@ -228,7 +230,26 @@ export async function runPmFileRecheck(payload: { tenantId: string; storedFileId
     return ctx ? fileCheckSlot(() => recheckHeldFile(ctx, payload.attachmentId)) : 'REFUSED';
 }
 
-/** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
+/**
+ * Draw one completed checklist record's PDF and file it on the record
+ * (`pm-checklist-record-pdf`, A32f), then queue its malware check. It holds the
+ * document and its pictures in memory, so it takes a check's slot; `null` when
+ * `PM_FILES` closed since it was queued.
+ */
+export async function runPmChecklistRecordPdf(payload: { tenantId: string; recordId: string; rerender?: boolean }): Promise<RecordPdfOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { fileChecklistRecordPdf } = await import('@/app-layer/usecases/pm/checklist-record-pdf-file');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-checklist-record-pdf' });
+    const filed = await fileCheckSlot(() => fileChecklistRecordPdf(ctx, payload.recordId, { rerender: payload.rerender === true }));
+    if (filed.outcome === 'FILED') await queueFileCheck(payload.tenantId, filed.uploadId);
+    return filed;
+}
+
+/** Every quarter of an hour, queue one workspace's due checks and checklist PDFs, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a, A32f). */
 export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
@@ -262,12 +283,20 @@ export async function runPmAutomationExecutionRun(payload: { tenantId: string; e
     return runExecutionByHand(payload);
 }
 
-/** Every quarter of an hour, end one workspace's stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b). */
+/** Every quarter of an hour, fire one workspace's recurring rules, end its stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b, A36a). */
 export async function runPmAutomationSweep(payload: { tenantId: string }): Promise<AutomationSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-sweep' });
     return sweepWorkspaceAutomation(ctx);
+}
+
+/** As a day begins, fire one workspace's automation rules on a date that comes that day (`pm-automation-date-sweep`, A36a). */
+export async function runPmAutomationDateSweep(payload: { tenantId: string }): Promise<DateSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { fireDateRules } = await import('@/app-layer/usecases/pm/automation-schedule');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-date-sweep' });
+    return fireDateRules(ctx);
 }
 
 /** Purge one workspace's automation executions past 90 days, with the counts and given-up events (`pm-automation-purge`, A35b). */
@@ -342,4 +371,12 @@ export async function runPmImportStagedPurge(payload: { tenantId: string }): Pro
     const { purgeStagedImports } = await import('@/app-layer/usecases/pm/import-run');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-staged-purge' });
     return purgeStagedImports(ctx);
+}
+
+/** Remove one workspace's import sources unused for 30 days, their credentials destroyed (`pm-import-source-expiry`, A39d). */
+export async function runPmImportSourceExpiry(payload: { tenantId: string }): Promise<{ removed: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { removeUnusedImportSources } = await import('@/app-layer/usecases/pm/import-source');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-source-expiry' });
+    return removeUnusedImportSources(ctx);
 }
