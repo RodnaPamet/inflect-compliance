@@ -3,7 +3,7 @@
  * writer of that area is (Inflect Business P27). The list names each function;
  * a function that stops asking, or asks about another area, fails here. A new
  * act adds its line. What each refusal does is proved in
- * tests/integration/erp-cutover-guard.test.ts.
+ * tests/integration/erp-cutover-guard*.test.ts.
  */
 import * as fs from 'fs';
 import { allCallExpressionsOf, codeOf, functionBodyOf } from '../../helpers/source-blocks';
@@ -48,8 +48,13 @@ const read = (file: string) => fs.readFileSync(ROOT + file, 'utf8');
 it.each(ACTS)('%s: %s asks about %s before it may %s', (file, fn, domain, act) => {
     const calls = allCallExpressionsOf(functionBodyOf(read(file), fn), GUARD);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain(`domain: '${domain}'`);
+    if (fn !== 'handOffErpFiling') expect(calls[0]).toContain(`domain: '${domain}'`);
     expect(calls[0]).toContain(`act: '${act}'`);
+});
+
+it('a social insurance filing asks about payroll, the others about filings', () => {
+    expect(allCallExpressionsOf(functionBodyOf(read('filings.ts'), 'handOffErpFiling'), GUARD)[0])
+        .toContain("domain: f.service === 'SOCIAL_INSURANCE_DECLARATION' ? 'PAYROLL' : 'FILINGS'");
 });
 
 it('the approvals of a tax package and of a filing packet go through that step', () => {

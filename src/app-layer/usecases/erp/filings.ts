@@ -462,7 +462,8 @@ export async function handOffErpFiling(
         }
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, input.authorityId, { service: f.service, taxpayerId: f.book.taxpayerId }, now);
         if (isPackagedService(f.service)) await assertApprovedPackageInTx(db, ctx.tenantId, f.bookId, f.service, f.periodLabel);
-        await assertErpEffectsOpenInTx(db, ctx, { bookId: f.bookId, domain: 'FILINGS', act: 'SEND' });
+        // Social insurance is filed by whoever runs the payroll, which moves to ERP on its own day.
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: f.bookId, domain: f.service === 'SOCIAL_INSURANCE_DECLARATION' ? 'PAYROLL' : 'FILINGS', act: 'SEND' });
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: { status: 'HANDED_OFF', authorityId: input.authorityId, handedOffAt: now, handedOffByUserId: ctx.userId, version: f.version + 1 },
