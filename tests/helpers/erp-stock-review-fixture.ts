@@ -21,6 +21,7 @@ import { approveErpPurchaseOrder, createErpPurchaseOrder, submitErpPurchaseOrder
 import { receiveErpPurchaseOrder, returnErpPurchaseOrderToSupplier } from '@/app-layer/usecases/erp/purchase-receipts';
 import { confirmErpSalesOrder, createErpSalesOrder, type ErpSalesOrderInput, type ErpSalesOrderView } from '@/app-layer/usecases/erp/sales-orders';
 import { decideStockCorrection, prepareStockCorrection, prepareStockReversal } from '@/app-layer/usecases/erp/stock-corrections';
+import { openErpAreas } from './erp-cutover-fixture';
 
 const money = (minor: number) => (minor / 100).toFixed(2);
 
@@ -41,6 +42,7 @@ export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld,
     async function book(): Promise<string> {
         if (bookId) return bookId;
         bookId = (await createErpBook(clerk, { code: 'REVIEW', entityLabel: 'Synthetic Ltd', taxpayerId: '123456781', openingPeriod: opts.month ?? '2026-01' })).id;
+        await openErpAreas(prisma, { tenantId: clerk.tenantId, bookId, ownerUserId: owner.userId, controllerUserId: controller.userId });
         if (!opts.month) await openErpFiscalPeriod(clerk, bookId, { periodCode: '2026-02' });
         const account = (code: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
             createErpAccount(clerk, bookId, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });

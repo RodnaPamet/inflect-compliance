@@ -292,7 +292,7 @@ CREATE TABLE "ErpNumberFloor" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "bookId" TEXT NOT NULL,
-    "floorNumber" INTEGER NOT NULL,
+    "floorNumber" DOUBLE PRECISION NOT NULL,
     "floorCause" TEXT NOT NULL,
     "causeId" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -308,7 +308,7 @@ CREATE TABLE "ErpLostEffect" (
     "effectKind" TEXT NOT NULL,
     "effectReference" TEXT NOT NULL,
     "sourceReference" TEXT,
-    "documentNumber" INTEGER,
+    "documentNumber" DOUBLE PRECISION,
     "happenedOn" DATE NOT NULL,
     "effectState" TEXT NOT NULL DEFAULT 'OPEN',
     "settledCode" TEXT,
@@ -514,14 +514,21 @@ ALTER TABLE "ErpCutoverItem" ADD CONSTRAINT "ErpCutoverItem_shape" CHECK (
     AND ("backupUserId" IS NULL OR "backupUserId" IS DISTINCT FROM "ownerUserId"));
 ALTER TABLE "ErpCutoverSignature" ADD CONSTRAINT "ErpCutoverSignature_shape" CHECK (
     "capacity" IN ('OWNER', 'CONTROLLER', 'ACCOUNTANT', 'PAYROLL_REVIEWER', 'TREASURY_APPROVER', 'OPERATIONS_LEAD', 'SECURITY_LEAD') AND "signedHash" ~ '^[0-9a-f]{64}$');
-ALTER TABLE "ErpNumberFloor" ADD CONSTRAINT "ErpNumberFloor_shape" CHECK ("floorCause" IN ('RESTORE', 'CUTOVER') AND "floorNumber" >= 0);
+ALTER TABLE "ErpNumberFloor" ADD CONSTRAINT "ErpNumberFloor_shape" CHECK ("floorCause" IN ('RESTORE', 'CUTOVER') AND "floorNumber" BETWEEN 0 AND 9999999999 AND "floorNumber" = trunc("floorNumber"));
 ALTER TABLE "ErpLostEffect" ADD CONSTRAINT "ErpLostEffect_shape" CHECK (
     "effectKind" IN ('SALES_DOCUMENT', 'PAYMENT_BATCH', 'FILING', 'DECLARATION', 'REGISTER_RECORD') AND "effectState" IN ('OPEN', 'SETTLED') AND "version" >= 1
     AND ("effectKind" <> 'SALES_DOCUMENT' OR "documentNumber" IS NOT NULL)
+    AND ("documentNumber" IS NULL OR ("documentNumber" BETWEEN 1 AND 9999999999 AND "documentNumber" = trunc("documentNumber")))
     AND (("effectState" = 'SETTLED') = ("settledCode" IS NOT NULL AND "settledByUserId" IS NOT NULL AND "settledAt" IS NOT NULL))
     AND ("settledCode" IS NULL OR "settledCode" IN ('RECORDED_AGAIN', 'CONFIRMED_ABSENT', 'SETTLED_OUTSIDE'))
     AND ("settledCode" IS DISTINCT FROM 'RECORDED_AGAIN' OR "settledTargetId" IS NOT NULL)
     AND ("settledCode" IS NULL OR "settledCode" = 'RECORDED_AGAIN' OR "evidenceReference" IS NOT NULL));
+
+-- A Bulgarian number has ten digits and an integer holds nine. A double holds
+-- every whole number up to 9,999,999,999 exactly, and stays a plain number in
+-- the code and in the audit trail, which a bigint would not.
+ALTER TABLE "ErpSalesDocument" ALTER COLUMN "number" TYPE DOUBLE PRECISION;
+ALTER TABLE "ErpSalesDocument" ADD CONSTRAINT "ErpSalesDocument_number_whole" CHECK ("number" IS NULL OR ("number" <= 9999999999 AND "number" = trunc("number")));
 
 -- A book takes each kind of record from one pack, is changed over once at a
 -- time in each area, and keeps one month beside its former system once.

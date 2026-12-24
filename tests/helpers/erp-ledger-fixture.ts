@@ -16,6 +16,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { makeRequestContext } from './make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from './audit-cleanup';
+import { erpCutoverTables } from './erp-cutover-fixture';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -95,7 +96,7 @@ export function ledgerWorld(prisma: PrismaClient, prefix: string, opts: { explic
         else process.env.MODULE_PREVIEW_ERP_TENANTS = saved;
         const inTenants = { where: { tenantId: { in: tenants } } };
         await deleteAuditRowsForTenants(prisma, tenants);
-        for (const del of ledgerTables) await del(inTenants);
+        for (const del of [...ledgerTables, ...erpCutoverTables(prisma)]) await del(inTenants);
         await prisma.erpAccountingPolicy.deleteMany(inTenants);
         await prisma.erpFiscalPeriod.deleteMany(inTenants);
         await prisma.erpBook.deleteMany(inTenants);

@@ -8,10 +8,12 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
+import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import { statementLineOf, STATEMENT_LINES } from '@/lib/erp/statements/catalogue';
 import type { StoredLine, StoredStatements } from '@/lib/erp/statements/content';
 import { statementsCsv, type StatementLanguage } from '@/lib/erp/statements/export';
 import { sha256Hex } from '@/lib/erp/vat/hash';
+import { isErpRehearsalInTx } from '../cutover/authority';
 import { getErpAccountLedger } from '../ledger-reports';
 import { assertErp } from '../policy';
 import { oneOf } from '../tax-support';
@@ -55,7 +57,9 @@ export async function readErpStatementFile(ctx: RequestContext, bookId: string, 
             throw new ConflictError('The stored statements are not the ones that were prepared. Do not use them.', { reason: 'ERP_STATEMENTS_ALTERED' });
         }
         const view = statementSetView(row);
-        const text = kind === 'csv' ? statementsCsv(view.statements, view.comparatives, view.currency, lang) : JSON.stringify({
+        const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);
+        const text = kind === 'csv' ? statementsCsv(view.statements, view.comparatives, view.currency, lang, rehearsal) : JSON.stringify({
+            ...(rehearsal ? { rehearsal: REHEARSAL_MARK } : {}),
             bookId, fiscalYear: view.fiscalYear, revision: view.revision, basis: view.statementBasis, framework: view.framework, currency: view.currency, setStatus: view.setStatus,
             contentHash: view.contentHash, statements: view.statements, comparatives: view.comparatives, bridge: view.bridge, checks: view.checks, unmapped: view.unmapped, differences: view.differences,
         }, null, 2);

@@ -4,6 +4,7 @@
  * spreadsheet from reading one as a formula.
  */
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
+import { markedRows } from '../cutover/test-mark';
 import { minorAsText } from '../ledger';
 import type { StoredComparatives, StoredStatements } from './content';
 import type { StatementLabel } from './catalogue';
@@ -21,7 +22,7 @@ const TITLES: Readonly<Record<'balanceSheet' | 'incomeStatement' | 'cashFlow' | 
     equity: { bg: 'Отчет за собствения капитал', en: 'Statement of changes in equity' },
 };
 
-export function statementsCsv(statements: StoredStatements, comparatives: StoredComparatives, currency: string, lang: StatementLanguage): string {
+export function statementsCsv(statements: StoredStatements, comparatives: StoredComparatives, currency: string, lang: StatementLanguage, rehearsal = false): string {
     const prior = new Map(comparatives.lines.map((l) => [l.line, l]));
     const rows: (string | null)[][] = [[...HEAD[lang]]];
     for (const part of ['balanceSheet', 'incomeStatement', 'cashFlow'] as const) {
@@ -37,5 +38,5 @@ export function statementsCsv(statements: StoredStatements, comparatives: Stored
             rows.push([TITLES.equity[lang], `${r.row}/${c.column}`, `${r.label[lang]}: ${columnLabel.get(c.column) ?? c.column}`, currency, minorAsText(BigInt(c.minor)), null, null, null]);
         }
     }
-    return csvForLocale(toCsv(rows), lang);
+    return csvForLocale(toCsv(markedRows(rows, rehearsal)), lang);
 }

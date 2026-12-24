@@ -10,6 +10,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { toCsv } from '@/lib/csv/format-csv';
 import { dateAsDay } from '@/lib/erp/books';
+import { markedRows } from '@/lib/erp/cutover/test-mark';
 import { ERP_DECLARATION_DISPATCH_ACTIVE, ERP_DECLARATION_PREPARE_ACTIVE } from '@/lib/erp/declarations/brakes';
 import {
     D6_LIABILITY, DECLARATION_KINDS, FIELDS_OF_KIND, ZERO_D6,
@@ -21,6 +22,7 @@ import { contributionsOf } from '@/lib/erp/declarations/record';
 import { columnSheet, recordFields, recordSheet, type RecordField, type SheetLocale } from '@/lib/erp/declarations/sheet';
 import { minorAsText } from '@/lib/erp/ledger';
 import type { PayrollLiability } from '@/lib/erp/payroll/types';
+import { isErpRehearsalInTx } from '../../cutover/authority';
 import { isErpRecordId } from '../../policy';
 import { sofiaDay } from '../../tax-support';
 import { readCertificateInTx } from '../benefits/certificate-records';
@@ -299,7 +301,7 @@ export async function exportDeclarationSheet(ctx: RequestContext, declarationId:
             : columnSheet((await db.erpDeclarationColumn.findMany({ where, orderBy: { columnPosition: 'asc' }, take: 4 })).map(columnOf), locale);
         if (rows.length === 1) throw new ConflictError('This declaration holds nothing for that form.', { reason: 'ERP_DECLARATION_FORM_EMPTY' });
         await recordRead(db, ctx, 'ErpDeclaration', d.id, 'erp_declaration_sheet_exported', { form });
-        return { csv: toCsv(rows), filename: `declaration-${form === 'D1' ? '1' : '6'}-${d.periodLabel}-${d.sequence}.csv` };
+        return { csv: toCsv(markedRows(rows, await isErpRehearsalInTx(db, ctx.tenantId))), filename: `declaration-${form === 'D1' ? '1' : '6'}-${d.periodLabel}-${d.sequence}.csv` };
     });
 }
 

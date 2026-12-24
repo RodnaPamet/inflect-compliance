@@ -20,6 +20,7 @@ import type { CertificateStatements, CertificateWarning } from '@/lib/erp/benefi
 import { lastCorrectionOn, presentAgainDueOn } from '@/lib/erp/benefits/deadlines';
 import { sheetRows, type SheetLocale } from '@/lib/erp/benefits/sheet';
 import type { BenefitCertificateContent, BenefitCertificateView, BenefitPage, PrepareCertificateInput } from '@/lib/erp/benefits/wire';
+import { markedRows } from '@/lib/erp/cutover/test-mark';
 import { ERP_DECLARATION_PREPARE_ACTIVE } from '@/lib/erp/declarations/brakes';
 import { assertErpCommandId, erpPageSize, erpStaleVersion } from '../../policy';
 import { assertNotOwnRecord } from '../own';
@@ -31,7 +32,7 @@ import { readDocumentInTx, type DocumentRecord } from './document-records';
 import { assertBenefits, benefitDigest, commandReused, mayBenefits, optionalText, readBenefits, requireText, writeBenefits } from './gate';
 import { isNamedSignerInTx } from './mandates';
 import { contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
-import { assertErpEffectsOpenInTx } from '../../cutover/authority';
+import { assertErpEffectsOpenInTx, isErpRehearsalInTx } from '../../cutover/authority';
 
 const ENTITY = 'ErpNoiCertificate';
 
@@ -277,7 +278,7 @@ export async function readNoiCertificate(ctx: RequestContext, certificateId: str
 }
 
 /** The whole text, for the one person a live mandate names and never about themselves. Every read goes on record. */
-async function readWhole<T>(ctx: RequestContext, certificateId: string, action: string, now: Date, show: (c: CertificateRow, stored: StoredCertificate) => T): Promise<T> {
+async function readWhole<T>(ctx: RequestContext, certificateId: string, action: string, now: Date, show: (c: CertificateRow, stored: StoredCertificate, rehearsal: boolean) => T): Promise<T> {
     await assertBenefits(ctx, 'view', ENTITY, certificateId);
     await assertNotOwnRecord(ctx, 'certificate', certificateId);
     const named = await readBenefits(ctx, async (db) => isNamedSignerInTx(db, ctx, (await readCertificateInTx(db, ctx, certificateId)).bookId, now));
@@ -286,7 +287,7 @@ async function readWhole<T>(ctx: RequestContext, certificateId: string, action: 
         const c = await readCertificateInTx(db, ctx, certificateId);
         const stored = await readStoredCertificateInTx(db, ctx.tenantId, c.id);
         if (contentDigest(stored.content) !== c.contentHash) throw contentAltered();
-        const shown = show(c, stored);
+        const shown = show(c, stored, await isErpRehearsalInTx(db, ctx.tenantId));
         await logEvent(db, ctx, { action, entityType: ENTITY, entityId: c.id, detailsJson: { category: 'access', event: action.toLowerCase(), bookId: c.bookId } });
         return shown;
     });
@@ -300,11 +301,11 @@ export async function readNoiCertificateContent(ctx: RequestContext, certificate
 
 /** What the signer types into НОИ's form, item by item. Only an approved certificate is filed. */
 export async function exportNoiControlSheet(ctx: RequestContext, certificateId: string, locale: SheetLocale, now: Date = new Date()): Promise<{ readonly csv: string; readonly filename: string }> {
-    return readWhole(ctx, certificateId, 'ERP_NOI_CERTIFICATE_SHEET_EXPORTED', now, (c, stored) => {
+    return readWhole(ctx, certificateId, 'ERP_NOI_CERTIFICATE_SHEET_EXPORTED', now, (c, stored, rehearsal) => {
         if (c.certificateStatus !== 'APPROVED') throw new ConflictError('Only an approved certificate is filed.', { reason: 'ERP_BENEFIT_NOT_APPROVED' });
         const head = locale === 'bg' ? ['Точка', 'Поле', 'Стойност'] : ['Item', 'Field', 'Value'];
         return {
-            csv: toCsv([head, ...sheetRows(stored.content, c.recordCode, locale).map((r) => [r.item, r.label, r.value])]),
+            csv: toCsv(markedRows([head, ...sheetRows(stored.content, c.recordCode, locale).map((r) => [r.item, r.label, r.value])], rehearsal)),
             // The name on a shared disk says nothing about whose it is.
             filename: `noi-certificate-${c.id.slice(-8)}.csv`,
         };

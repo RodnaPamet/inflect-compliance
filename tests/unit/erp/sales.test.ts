@@ -4,6 +4,7 @@
  * issue window, a credit note's room per VAT rate, and a rendering that is
  * byte-for-byte the same for the same content.
  */
+import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import {
     creditNoteExceeds,
     fiscalTreatmentOf,
@@ -72,6 +73,13 @@ describe('numbering', () => {
         expect(nextDocumentNumber(7, 500)).toBe(500);
         expect(nextDocumentNumber(700, 500)).toBe(701);
     });
+    test('the next number is past the floor, whichever of the three is highest', () => {
+        expect(nextDocumentNumber(null, 1, 900)).toBe(901);
+        expect(nextDocumentNumber(7, 1, 900)).toBe(901);
+        expect(nextDocumentNumber(950, 1, 900)).toBe(951);
+        expect(nextDocumentNumber(7, 1000, 900)).toBe(1000);
+        expect(nextDocumentNumber(null, 1, 9_999_999_998)).toBe(9_999_999_999);
+    });
     test('issued on the tax point or within five days after it', () => {
         expect(issueDayAllowed('2026-02-27', '2026-02-27')).toBe(true);
         expect(issueDayAllowed('2026-02-27', '2026-03-04')).toBe(true);
@@ -105,6 +113,14 @@ describe('rendering', () => {
         expect(renderedSha256(a)).toMatch(/^[0-9a-f]{64}$/);
         expect(a).toContain('No 0000000001');
         expect(a).toContain('Общо / Total: 120.00 EUR');
+    });
+    test('a rehearsal document says at both ends that it is a test, and nothing else changes', () => {
+        const real = renderSalesDocument(content);
+        const test = renderSalesDocument(content, true);
+        expect(real).not.toContain(REHEARSAL_MARK);
+        expect(test).toBe(`${REHEARSAL_MARK}\n${real}${REHEARSAL_MARK}\n`);
+        expect(REHEARSAL_MARK).toContain('ТЕСТ');
+        expect(REHEARSAL_MARK).toContain('TEST');
     });
     test('a changed buyer or line changes the content hash', () => {
         const h = salesContentHash(content);

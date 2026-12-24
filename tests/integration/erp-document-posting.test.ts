@@ -25,6 +25,7 @@ import { issueErpSalesInvoice, issueErpSalesNote, voidErpSalesDocument } from '@
 import { approveErpSupplierBill, captureErpSupplierBill } from '@/app-layer/usecases/erp/supplier-bills';
 import { postErpSalesDocument, postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import { getErpSubledgerReconciliation } from '@/app-layer/usecases/erp/ledger-reports';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 jest.mock('@/lib/storage/av-scan', () => {
     const actual = jest.requireActual('@/lib/storage/av-scan');
@@ -96,6 +97,7 @@ beforeAll(async () => {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const acct = (code: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
         createErpAccount(clerk, bookId, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });

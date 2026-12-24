@@ -12,6 +12,7 @@
  */
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
+import { markedText } from './cutover/test-mark';
 import { priceSale, type SaleLine } from './routing';
 
 export type ErpSalesKind = 'INVOICE' | 'DEBIT_NOTE' | 'CREDIT_NOTE';
@@ -88,10 +89,12 @@ export function formatDocumentNumber(prefix: string, n: number): string | null {
 
 /**
  * The next number a book gives: one past the last given, or the series'
- * next number when the policy moved it on. Never a number already given.
+ * next number when the policy moved it on. Never a number already given, nor
+ * one up to the floor: those stand on documents ERP's own records do not hold,
+ * the former system's or ones lost in a database restore.
  */
-export function nextDocumentNumber(lastGiven: number | null, seriesNext: number): number {
-    return Math.max((lastGiven ?? 0) + 1, seriesNext);
+export function nextDocumentNumber(lastGiven: number | null, seriesNext: number, floor = 0): number {
+    return Math.max((lastGiven ?? 0) + 1, seriesNext, floor + 1);
 }
 
 /** Whether a day is the tax point or up to five days after it (ЗДДС art. 113(4)). */
@@ -182,9 +185,9 @@ function money(minor: number): string {
  * The rendered document (artifact revision 1): plain UTF-8 text built only
  * from the frozen content, so rendering it again, after a lost response or
  * from another session, gives the same bytes and the same hash. Rendering
- * writes nothing.
+ * writes nothing. A rehearsal's document says at both ends that it is a test.
  */
-export function renderSalesDocument(c: SalesContent): string {
+export function renderSalesDocument(c: SalesContent, rehearsal = false): string {
     const priced = priceSale(c.lines);
     const out: string[] = [];
     out.push(`${TITLE[c.kind]}${c.advance ? ' (АВАНСОВО ПЛАЩАНЕ / ADVANCE)' : ''}`);
@@ -205,7 +208,7 @@ export function renderSalesDocument(c: SalesContent): string {
     out.push(`Общо / Total: ${money(priced.grossMinor)} ${c.currency}`);
     if (!c.vatRegistered) out.push('Доставчикът не е регистриран по ЗДДС / Supplier not VAT-registered');
     out.push(`Плащане / Payment: ${c.paymentChannel}`);
-    return `${out.join('\n')}\n`;
+    return markedText(`${out.join('\n')}\n`, rehearsal);
 }
 
 /** SHA-256 of the rendered bytes. */
