@@ -37,6 +37,16 @@ describe('the former system\'s side', () => {
         expect(refusal('STOCK', [{ lineCode: '302', figure: '0.00' }])).toBe('ALL_ZERO');
     });
 
+    it('takes a month of zeros for sales or purchases only when a person states there was nothing', () => {
+        for (const kind of ['SALES', 'PURCHASES'] as const) {
+            expect(readFormerSide(kind, stated(kind), true)).toEqual({ lines: read(kind, { [parallelLineCodes(kind)[0]]: '1' }).map((l) => ({ ...l, amount: '0' })) });
+        }
+        // Not beside a figure, not without the lines, and not for an area every month has.
+        expect(readFormerSide('SALES', stated('SALES', { 'INVOICE.COUNT': '1' }), true)).toEqual({ refused: 'NOT_NONE' });
+        expect(readFormerSide('SALES', [], true)).toEqual({ refused: 'NONE' });
+        expect(PARALLEL_CHECK_KINDS.filter((k) => 'lines' in readFormerSide(k, stated(k, k === 'STOCK' || k === 'BANK' ? { '302': '0' } : {}), true))).toEqual(['SALES', 'PURCHASES']);
+    });
+
     it('wants every known line, once, and only those', () => {
         expect(readFormerSide('PURCHASES', [{ lineCode: 'BILL.NET', figure: '10' }])).toEqual({ refused: 'LINE_MISSING', lineCodes: ['BILL.COUNT', 'BILL.VAT', 'BILL.GROSS'] });
         expect(refusal('PURCHASES', [...stated('PURCHASES', { 'BILL.NET': '1' }), { lineCode: 'BILL.NET', figure: '1' }])).toBe('LINE_TWICE');

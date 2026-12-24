@@ -512,7 +512,18 @@ describe('acceptance reads what ERP holds, not what was loaded', () => {
         await loadKind(owner, next, 'OPENING_BALANCES');
         await postOpening(prisma, controller, bookId);
         expect(readingCodes((await readErpMigrationReading(controller, next)).parts)).toEqual([]);
-        expect((await listErpMigrationPacks(owner, bookId)).map((p) => p.packStatus).sort()).toEqual(['SIGNED', 'WITHDRAWN']);
+        expect(await listErpMigrationPacks(owner, bookId)).toMatchObject({ items: [{ packStatus: 'SIGNED' }, { packStatus: 'WITHDRAWN' }], truncated: false });
+    });
+
+    it('says when the list of packs was cut', async () => {
+        const bookId = await newBook();
+        await stagePack(owner, bookId, two());
+        const first = await prisma.erpMigrationPack.findFirstOrThrow({
+            where: { bookId }, select: { tenantId: true, bookId: true, contract: true, sourceLabel: true, sourceExportedAt: true, cutoverDay: true, sourceCurrency: true, createFingerprint: true, createdByUserId: true },
+        });
+        await prisma.erpMigrationPack.createMany({ data: Array.from({ length: 50 }, (_, i) => ({ ...first, packNo: i + 2, createKey: `${bookId}-${i}` })) });
+        const list = await listErpMigrationPacks(owner, bookId);
+        expect([list.items.length, list.items[0].packNo, list.items[49].packNo, list.truncated]).toEqual([50, 51, 2, true]);
     });
 });
 

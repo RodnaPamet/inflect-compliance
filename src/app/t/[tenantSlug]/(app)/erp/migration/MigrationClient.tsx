@@ -17,7 +17,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { BulletList } from '@inflect/ui/components/ui/icons/glyphs';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { MIGRATION_PACK_VARIANT, migrationPackHref, migrationPacksPath, type MigrationPackRow } from '@/lib/erp/cutover/migration-ui';
+import { MIGRATION_PACK_VARIANT, migrationPackHref, migrationPacksPath, type MigrationPackList, type MigrationPackRow } from '@/lib/erp/cutover/migration-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantContext } from '@/lib/tenant-context-provider';
@@ -29,7 +29,7 @@ interface Props {
     books: Array<{ id: string; code: string; entityLabel: string; archived: boolean }>;
     initialBookId: string | null;
     serverFilters: Record<string, string>;
-    packs: MigrationPackRow[] | null;
+    packs: MigrationPackList | null;
     mayStart: boolean;
 }
 
@@ -55,12 +55,12 @@ function Sets({ books, initialBookId, packs, mayStart, defs }: Props & { defs: R
     const book = books.find((b) => b.id === bookId) ?? null;
     const [creatingFor, setCreatingFor] = useState<string | null>(null);
     // What the server read is for the book it read; another book is read here.
-    const read = useTenantSWR<MigrationPackRow[]>(bookId ? migrationPacksPath(bookId) : null, { fallbackData: bookId === initialBookId && packs ? packs : undefined });
+    const read = useTenantSWR<MigrationPackList>(bookId ? migrationPacksPath(bookId) : null, { fallbackData: bookId === initialBookId && packs ? packs : undefined });
 
     const wanted = state.status?.[0];
     const term = search.trim().toLowerCase();
     const rows = useMemo(
-        () => (read.data ?? []).filter((p) => (!wanted || p.packStatus === wanted) && (!term || p.sourceLabel.toLowerCase().includes(term) || String(p.packNo) === term)),
+        () => (read.data?.items ?? []).filter((p) => (!wanted || p.packStatus === wanted) && (!term || p.sourceLabel.toLowerCase().includes(term) || String(p.packNo) === term)),
         [read.data, wanted, term],
     );
     const columns = useMemo(
@@ -114,6 +114,8 @@ function Sets({ books, initialBookId, packs, mayStart, defs }: Props & { defs: R
                     <InlineNotice variant="error" id="erp-migration-notice">{t('erp.migration.loadFailed')}</InlineNotice>
                 ) : book?.archived ? (
                     <InlineNotice variant="info" id="erp-migration-notice">{t('erp.migration.archivedBook')}</InlineNotice>
+                ) : read.data?.truncated ? (
+                    <InlineNotice variant="warning" id="erp-migration-notice">{t('erp.migration.truncated')}</InlineNotice>
                 ) : undefined
             }
             filters={{ defs, searchId: 'erp-migration-search', searchPlaceholder: t('erp.migration.searchPlaceholder') }}

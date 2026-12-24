@@ -41279,7 +41279,8 @@
           "NO_ANSWER": "No answer came back. You can send it again safely: nothing is entered twice.",
           "generic": "This could not be done. Reload the page and try again.",
           "ERP_MIGRATION_SET_ASIDE_UNCONFIRMED": "Records were set aside. Confirm each kind before you accept."
-        }
+        },
+        "truncated": "Only the 50 newest sets of records are shown."
       },
       "parallel": {
         "title": "Trial months and exercises",
@@ -41640,7 +41641,11 @@
           "accountsHint": "One account per line: its number, a semicolon and the amount. Write a debit balance without a sign and a credit balance with a minus. You can paste two columns from a spreadsheet.",
           "accountsWrong": "Every line needs an account number and an amount, and each account only once.",
           "accountsUnknown": "ERP has no such accounts in this book: {names}. Use the numbers of ERP’s accounts.",
-          "documentHint": "The number or name of the former system’s report that you copy from."
+          "documentHint": "The number or name of the former system’s report that you copy from.",
+          "none": {
+            "SALES": "The former system had no sales in this month. The document named below shows it.",
+            "PURCHASES": "The former system had no purchases in this month. The document named below shows it."
+          }
         },
         "differences": {
           "colLine": "Figure",
@@ -41730,7 +41735,9 @@
           "ERP_DRILL_MEASURES_INVALID": "Enter every count as a whole number.",
           "ERP_DRILL_REVIEWED": "This exercise was already reviewed.",
           "ERP_DRILL_SELF_REVIEW": "You recorded this exercise, so somebody else reviews it.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_PARALLEL_NOT_NONE": "Only sales or purchases can be marked as none, and then every figure is zero.",
+          "ERP_PARALLEL_ERP_NOT_NONE": "ERP has documents in this area for the month, so it was not empty. Check them, or enter the former system’s figures."
         },
         "waits": {
           "PAY_RUN_NOT_APPROVED": "The month has no approved pay run in ERP yet.",

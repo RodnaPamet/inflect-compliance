@@ -4,7 +4,7 @@ import { listErpBooks } from '@/app-layer/usecases/erp/books';
 import { listErpMigrationPacks } from '@/app-layer/usecases/erp/cutover/migration-packs';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
-import { MIGRATION_PACK_STATUSES, type MigrationPackRow } from '@/lib/erp/cutover/migration-ui';
+import { MIGRATION_PACK_STATUSES, type MigrationPackList } from '@/lib/erp/cutover/migration-ui';
 import { toWire } from '@/lib/erp/ledger-ui';
 import { MigrationClient } from './MigrationClient';
 
@@ -46,7 +46,7 @@ export default async function ErpMigrationPage({
             books={books.map((b) => ({ id: b.id, code: b.code, entityLabel: b.entityLabel, archived: b.status !== 'OPEN' }))}
             initialBookId={book?.id ?? null}
             serverFilters={serverFilters}
-            packs={packs ? (toWire(packs) as MigrationPackRow[]) : null}
+            packs={packs ? (toWire(packs) as MigrationPackList) : null}
             mayStart={isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage')}
         />
     );

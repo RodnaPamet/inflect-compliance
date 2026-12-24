@@ -344,17 +344,21 @@ export async function getErpMigrationPack(ctx: RequestContext, packId: string) {
     return runInTenantContext(ctx, async (db) => packView(db, ctx, await readPack(db, ctx, packId)));
 }
 
+const PACKS_SHOWN = 50;
+
+/** The newest packs of a book. A longer list says that it was cut. */
 export async function listErpMigrationPacks(ctx: RequestContext, bookId: string) {
     await assertErp(ctx, 'view', 'ErpMigrationPack', bookId);
     return runInTenantContext(ctx, async (db) => {
         const book = await readTaxBook(db, ctx, bookId);
         const packs = await db.erpMigrationPack.findMany({
-            where: { tenantId: ctx.tenantId, bookId: book.id }, orderBy: { packNo: 'desc' }, take: 50,
+            where: { tenantId: ctx.tenantId, bookId: book.id }, orderBy: { packNo: 'desc' }, take: PACKS_SHOWN + 1,
             select: { id: true, packNo: true, sourceLabel: true, cutoverDay: true, sourceCurrency: true, packStatus: true, signedAt: true, acceptedAt: true, version: true, createdAt: true },
         });
-        return packs.map((p) => ({
+        const items = packs.slice(0, PACKS_SHOWN).map((p) => ({
             ...p, cutoverDay: dateAsDay(p.cutoverDay), signedAt: p.signedAt?.toISOString() ?? null, acceptedAt: p.acceptedAt?.toISOString() ?? null, createdAt: p.createdAt.toISOString(),
         }));
+        return { items, truncated: packs.length > PACKS_SHOWN };
     });
 }
 

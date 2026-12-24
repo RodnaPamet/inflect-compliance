@@ -19,7 +19,8 @@ import { needsApproval, type ManifestPart, type MigrationDifferenceCode, type Mi
 type PackStatus = (typeof MIGRATION_PACK_STATUSES)[number];
 type RowStatus = (typeof MIGRATION_ROW_STATUSES)[number];
 /** A state is a plain string to Prisma and one of a closed list by the table's CHECK, so the browser holds the list. */
-export type MigrationPackRow = Omit<Wire<Awaited<ReturnType<typeof listErpMigrationPacks>>>[number], 'packStatus'> & { packStatus: PackStatus };
+export type MigrationPackRow = Omit<Wire<Awaited<ReturnType<typeof listErpMigrationPacks>>['items'][number]>, 'packStatus'> & { packStatus: PackStatus };
+export interface MigrationPackList { items: MigrationPackRow[]; truncated: boolean }
 type PackRead = Wire<Awaited<ReturnType<typeof packView>>>;
 /** The manifest and the accepted reading are kept as JSON that only the server writes. */
 export type MigrationPackWire = Omit<PackRead, 'packStatus' | 'manifestJson' | 'readingJson'> & {
