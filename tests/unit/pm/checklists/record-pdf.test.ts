@@ -13,7 +13,6 @@
  * drawn, one past the bound is named with the reason, and the pictures are taken
  * in the order the document draws them.
  */
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import sharp from 'sharp';
 
 import { pdfEvidenceOf, type EvidenceFileRow } from '@/app-layer/usecases/pm/checklist-record-pdf';
@@ -23,6 +22,8 @@ import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { reportWording } from '@/lib/pdf/wording';
 import { PDF_IMAGES_MAX, renderChecklistRecordPdf, pdfText, RECORD_PDF_NAMESPACE, type ChecklistRecordPdfInput } from '@/lib/pm/checklists/record-pdf';
 import type { ChecklistRecordData, ChecklistRecordResultData } from '@/lib/pm/checklists/record-types';
+
+import { readPdf } from '../../../helpers/read-pdf';
 
 const PLANTED = 'Before <script>alert(1)</script> **bold** [link](javascript:alert(1)) <img src=x onerror=alert(2)>\u0000\u0007\u001b[31m\u202Eevil\u202C after\nsecond line';
 const LINK = 'https://app.example.test/t/acme/pm/checklists/records/rec1';
@@ -101,7 +102,7 @@ async function render(locale: 'en' | 'bg', extra: Partial<ChecklistRecordPdfInpu
         words: await workspaceTranslator(locale, RECORD_PDF_NAMESPACE),
         ...extra,
     });
-    const { text, numpages } = await pdfParse(bytes);
+    const { text, numpages } = await readPdf(bytes);
     return { raw: bytes.toString('latin1'), text, pages: numpages };
 }
 

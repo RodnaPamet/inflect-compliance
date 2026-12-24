@@ -28,7 +28,6 @@
  * notices' own part.
  */
 import type { PrismaClient } from '@prisma/client';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 import type { RequestContext } from '@/app-layer/types';
 import { createChecklist, getChecklist, saveChecklistVersion } from '@/app-layer/usecases/pm/checklist';
@@ -58,6 +57,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 
 import { prismaTestClient } from '../helpers/db';
 import { asChecklistInput, makeChecklistWorld, type ChecklistWorld } from '../helpers/pm-checklist-world';
+import { readPdf } from '../helpers/read-pdf';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -435,7 +435,7 @@ describeFn('the PM checklist records', () => {
             const done = await prisma.checklistRecord.findFirstOrThrow({ where: { tenantId, status: 'COMPLETED' }, select: { id: true, contentHash: true } });
             const { filename, body } = await exportChecklistRecordPdf(viewer, done.id, 'bg');
             expect(filename).toMatch(/^checklist-record-\d{4}-\d{2}-\d{2}\.pdf$/);
-            expect((await pdfParse(body)).text.replace(/\s+/g, '')).toContain(done.contentHash!);
+            expect((await readPdf(body)).text.replace(/\s+/g, '')).toContain(done.contentHash!);
             expect(await audits(done.id, 'CHECKLIST_RECORD_PDF_EXPORTED')).toBe(1);
 
             const open = await start();

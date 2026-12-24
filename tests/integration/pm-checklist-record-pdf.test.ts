@@ -20,7 +20,6 @@ import type { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import sharp from 'sharp';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-record-pdf-'));
@@ -57,6 +56,7 @@ import { resetScannerHealthForTests, type ScanVerdict } from '@/lib/pm/files/sca
 import { prismaTestClient } from '../helpers/db';
 import { checklistContent, makeChecklistWorld, type ChecklistWorld } from '../helpers/pm-checklist-world';
 import { LocalClamd } from '../helpers/pm-files-clamd';
+import { readPdf } from '../helpers/read-pdf';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -158,7 +158,7 @@ describeFn("a completed checklist record's filed PDF", () => {
         expect(read.fileName).toMatch(/^Doors – \d{4}-\d{2}-\d{2}\.pdf$/);
         const { storedFile } = (await pdfsOf(recordId))[0]!;
         const bytes = fs.readFileSync(path.join(ROOT, 'store', storedFile.storageKey!));
-        const text = (await pdfParse(bytes)).text.replace(/\s+/g, '');
+        const text = (await readPdf(bytes)).text.replace(/\s+/g, '');
         const evidence = await prisma.storedFile.findFirstOrThrow({ where: { tenantId: world.a, uploadedByUserId: member().userId }, orderBy: { createdAt: 'desc' } });
         const wanted = ['Seen:Alarmset', 'Аларма.png', evidence.sha256!, (await getChecklistRecord(member(), recordId)).contentHash!];
         expect(wanted.filter((w) => !text.includes(w))).toEqual([]);
