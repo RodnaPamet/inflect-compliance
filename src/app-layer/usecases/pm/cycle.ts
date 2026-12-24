@@ -54,6 +54,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -388,6 +389,7 @@ async function clearCycleItemsInTx(db: PrismaTx, ctx: RequestContext, cycle: Cyc
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: cycle.id, toCycleId: null, reason },
             metadata: { fromCycleId: cycle.id, toCycleId: null, reason },
         });
+        if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: cycle.id, toCycleId: null });
     }
     return count;
 }
@@ -566,6 +568,7 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
             metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
         ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
     });
     return getWorkItem(ctx, id);

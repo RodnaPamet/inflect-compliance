@@ -512,6 +512,19 @@ read from its bytes and the malware scanner has passed it.
 
 Closed again, every file is "not found" and none is deleted.
 
+### Imports (`PM_IMPORTS`)
+
+Open, an administrator can bring work items in from a CSV file: match the columns,
+try it without writing, run it, and undo it for 30 days.
+
+1. `PM_FILE_UPLOAD_STAGING_PATH` must be set, as for the files above. The files'
+   own switch may stay closed.
+2. Set `PM_IMPORTS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Import. Try a small file first.
+
+Closed again, an import that is running waits where it is until the switch is
+opened.
+
 ---
 
 ## The production VM's Compose file is repo-canonical
