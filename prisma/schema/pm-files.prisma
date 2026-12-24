@@ -143,6 +143,8 @@ model StoredFile {
   /// The sweep's page: a workspace's PENDING files whose next attempt is due.
   @@index([tenantId, check, nextCheckAt])
   @@index([tenantId, uploadedByUserId])
+  /// The nightly purge finds the held files nobody allowed by a partial index,
+  /// `StoredFile_held_idx`, in the migration of A32b.
   @@schema("pm")
 }
 

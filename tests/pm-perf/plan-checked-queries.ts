@@ -418,7 +418,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         name: 'job: the attachment purge',
         methods: ['FileRepository.lockHeldFilesBefore', 'FileRepository.purgeRemovedAttachments', 'FileRepository.lockUnattachedFiles'],
         indexes: [
-            'StoredFile_tenantId_check_nextCheckAt_idx',
+            'StoredFile_held_idx',
             'Attachment_tenantId_deletedAt_idx',
             'Attachment_tenantId_storedFileId_idx',
             'StoredFile_id_tenantId_key',

@@ -4733,6 +4733,10 @@ comment on either:
   never postpones a held file's removal.
 - **The trigger** `pm.stored_file_write_once` admits those changes and no other
   (migration `20270125110000_pm_file_recheck`).
+- **The nightly purge** finds the held files nobody allowed in time by a partial
+  index, `StoredFile_held_idx` (the same migration). An enum's comparison is not
+  leakproof, so under row-level security no index is searched on `check`: without
+  it the read walked every stored file of the workspace.
 - An attachment's answer says `allowable` and `recheckable`, asked on the server.
 
 As built (A32c, those files in the browser, in English and Bulgarian;

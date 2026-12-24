@@ -7,8 +7,13 @@
 -- pm-files/, and one that could not be checked may become QUARANTINED. Nothing
 -- else about a finished check changes, and an allowed file's never does.
 --
--- The function alone: the trigger names it already. The previous release never
--- writes either change, so it runs beside this one as before.
+-- The trigger names the function already. The previous release never writes
+-- either change, so it runs beside this one as before.
+--
+-- And the index the nightly purge finds the held files by. `check` is an enum,
+-- whose comparison is not leakproof, so under row-level security no index is
+-- searched on it: the read walked every stored file of the workspace. Held
+-- files are few, so the index is small.
 
 CREATE OR REPLACE FUNCTION "pm"."stored_file_write_once"()
 RETURNS trigger
@@ -55,3 +60,5 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+CREATE INDEX "StoredFile_held_idx" ON "pm"."StoredFile"("tenantId", "id") WHERE "check" IN ('QUARANTINED', 'UNCHECKED') AND "allowedAt" IS NULL;
