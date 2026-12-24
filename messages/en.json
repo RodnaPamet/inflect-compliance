@@ -30626,7 +30626,7 @@
         "scanSection": "Scan",
         "scan": "Scan or type a code",
         "scanHint": "An item’s barcode or code, a lot, a serial number or a bin.",
-        "enter": "Enter",
+        "enter": "Enter code",
         "nextBinInto": "Bin for the next scans",
         "nextBinFrom": "Bin for the next scans",
         "anyBin": "Any bin",

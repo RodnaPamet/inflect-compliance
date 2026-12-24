@@ -34,7 +34,7 @@ import { prepareStockActivation } from '@/app-layer/usecases/erp/stock-activatio
 import { prepareStockCorrection } from '@/app-layer/usecases/erp/stock-corrections';
 import { dispatchErpStockTransfer } from '@/app-layer/usecases/erp/stock-transfers';
 import { reportMissingStock } from '@/app-layer/usecases/erp/stock-exceptions';
-import { dispatchErpStock, receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
+import { receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
 import { createErpReorderRule } from '@/app-layer/usecases/erp/reorder-rules';
 import { requestErpReorderProposals } from '@/app-layer/usecases/erp/reorder-proposals';
 import { createErpPurchaseOrder, submitErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-orders';

@@ -600,3 +600,26 @@ describe('a technical identifier inside a Bulgarian sentence', () => {
         expect([...realCatalog.keptInBg]).not.toContain('SCIM 2');
     });
 });
+
+/**
+ * "Enter" is a key's name, and Bulgarian sentences say it: the command
+ * palette's hint, the assistant's and the board's. The detector calls a Latin
+ * run a leak when the English catalog holds that word as a message Bulgarian
+ * translates, so a button labelled just "Enter" turns every such sentence into
+ * a leak on pages that never show the button (found by the mobile E2E, #6774).
+ * Word the button for what it does ("Enter code") instead.
+ */
+describe('a key named in a Bulgarian sentence is not an interface label', () => {
+    const root = path.resolve(__dirname, '../..');
+    const enJson = JSON.parse(readFileSync(path.join(root, 'messages', 'en.json'), 'utf8'));
+    const bgJson = JSON.parse(readFileSync(path.join(root, 'messages', 'bg.json'), 'utf8'));
+    const texts = [bgJson.commandPalette.description, bgJson.assistant.questionHint, bgJson.assistant.questionHintTouch];
+
+    it('reads the hints that name the Enter key', () => {
+        expect(texts.map((text: string) => /\bEnter\b/.test(text))).toEqual([true, true, true]);
+    });
+
+    it('reports none of them against the real catalog', () => {
+        expect(findEnglishLeaks({ texts, chromeTexts: [] }, buildLeakCatalog(enJson, bgJson))).toEqual([]);
+    });
+});
