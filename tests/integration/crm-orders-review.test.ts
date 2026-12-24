@@ -35,13 +35,12 @@
  * prints the day in Bulgaria (`deliveryDayOf`).
  */
 import { randomUUID } from 'crypto';
-// pdf-parse's index runs a self-test on import; the library entry does not.
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { NextRequest } from 'next/server';
 import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { readPdf } from '../helpers/read-pdf';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
 import * as fs from 'node:fs';
@@ -573,7 +572,7 @@ describe('the review’s gate', () => {
         for (const [movementId, day] of [[first.id, DAY1], [second.id, DAY2]] as const) {
             const issued = await issueCrmDeliveryNote(warehouse, movementId, issueInput());
             expect(issued.note.deliveredAt).toEqual(day);
-            const text = (await pdfParse(new Uint8Array((await getCrmDeliveryNoteDocument(warehouse, issued.note.id)).bytes) as unknown as Buffer, { max: 10 })).text;
+            const text = (await readPdf((await getCrmDeliveryNoteDocument(warehouse, issued.note.id)).bytes, { max: 10 })).text;
             const lines = text.split('\n').map((l) => l.trim());
             expect(lines).toEqual(expect.arrayContaining([
                 `Delivery date: ${formatDay(day.toISOString().slice(0, 10), 'en')}`,
@@ -598,7 +597,7 @@ describe('the review’s gate', () => {
         const issued = await issueCrmDeliveryNote(warehouse, movement.id, issueInput());
         // The instant is kept as the provider gave it; the printed day is Bulgaria's.
         expect(issued.note.deliveredAt).toEqual(lateNight);
-        const text = (await pdfParse(new Uint8Array((await getCrmDeliveryNoteDocument(warehouse, issued.note.id)).bytes) as unknown as Buffer, { max: 10 })).text;
+        const text = (await readPdf((await getCrmDeliveryNoteDocument(warehouse, issued.note.id)).bytes, { max: 10 })).text;
         const lines = text.split('\n').map((l) => l.trim());
         expect(lines).toContain(`Delivery date: ${formatDay('2026-11-05', 'en')}`);
         expect(lines).not.toContain(`Delivery date: ${formatDay('2026-11-04', 'en')}`);
