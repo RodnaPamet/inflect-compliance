@@ -41,7 +41,11 @@ checks the copy:
 - the backup is recent, whole and has its roles file;
 - `pg_restore` finishes with no error;
 - extensions, migrations, tables, row-security policies, grants and triggers
-  match the live database;
+  match the live database. Migrations deployed since the backup are applied to
+  the copy first, as the app would when it starts on a restored database, so
+  they are compared whatever was deployed in between. A migration that does not
+  apply fails the drill. If the app's image does not hold one, the drill says
+  the comparison was not made;
 - `app_user` sees nothing with no workspace set, and one workspace's rows alone
   when one is set;
 - every audit-log row from before the backup is there;
