@@ -50,6 +50,13 @@ describe('the palette', () => {
 });
 
 describe('the inspector', () => {
+    it('shows the values of what is selected beside the symbols, not past the last of them', () => {
+        panel({ selection: INVERTER, selectedCount: 1 });
+        const symbols = screen.getByTestId('electrical-palette').parentElement!;
+        expect(symbols).toHaveClass('overflow-y-auto');
+        expect(symbols).not.toContainElement(screen.getByTestId('electrical-inspector'));
+    });
+
     it('asks for one selection', () => {
         panel({ selectedCount: 2 });
         expect(screen.getByText('Select one symbol, conductor or array layout to see its values.')).toBeInTheDocument();
@@ -70,7 +77,7 @@ describe('the inspector', () => {
         const mppt = screen.getByLabelText('MPPT inputs');
         fireEvent.change(mppt, { target: { value: '33' } });
         fireEvent.blur(mppt);
-        expect(screen.getByText('Between 1 and 32 .')).toBeInTheDocument();
+        expect(screen.getByText('Between 1 and 32.')).toBeInTheDocument();
         fireEvent.change(mppt, { target: { value: '1.5' } });
         fireEvent.blur(mppt);
         expect(screen.getByText('A whole number.')).toBeInTheDocument();
