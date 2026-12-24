@@ -8,8 +8,10 @@
  * It opens a task and does nothing else. It never sends, repeats or settles an
  * effect, because what has no answer may have happened. The task's key is the
  * effect's, so a second look opens nothing, and a task a person closed stays
- * closed. A book whose ERP was never switched on by a cutover gets no daily
- * task; what a restore lost always does.
+ * closed. Once the day it was due has passed, the controller is told as well,
+ * with a task of their own, whoever held the first and whatever became of it.
+ * A book whose ERP was never switched on by a cutover gets no daily task; what
+ * a restore lost always does.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { consumeModuleEventInTx, type ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
@@ -17,8 +19,8 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { createModuleTaskInTx, listModuleTasksInTx, moduleTaskFingerprint, moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { runInTenantContext, runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import type { UnsettledEffect } from '@/lib/erp/cutover/unsettled';
-import { UNSETTLED_EFFECT_ENTITY, watchSubjectOf, watchTitleOf } from '@/lib/erp/cutover/watch';
-import { controllerFor, readErpControllersInTx, type ErpController } from './controllers';
+import { UNSETTLED_EFFECT_ENTITY, overdueTitleOf, watchSubjectOf, watchTitleOf } from '@/lib/erp/cutover/watch';
+import { controllerFor, overdueControllerFor, readErpControllersInTx } from './controllers';
 import { ERP_UNCONFIRMED_EFFECT_WATCH_JOB } from './events';
 import { UNSETTLED_SOURCE_MAX, readUnsettledErpEffectsInTx } from './unsettled-effects';
 
@@ -35,14 +37,14 @@ export interface ErpUnconfirmedWatchRun {
 }
 
 /** Hashed: the key travels with the task to people who may not know what it is about. */
-const watchKeyOf = (e: UnsettledEffect): string => `erp-unconfirmed:${moduleTaskFingerprint([watchSubjectOf(e)])}`;
+const watchKeyOf = (e: UnsettledEffect, overdue = false): string => `erp-unconfirmed${overdue ? '-overdue' : ''}:${moduleTaskFingerprint([watchSubjectOf(e)])}`;
 
-async function openWatchTaskInTx(db: PrismaTx, ctx: RequestContext, e: UnsettledEffect, people: readonly ErpController[]): Promise<boolean> {
-    const createKey = watchKeyOf(e);
+async function openWatchTaskInTx(db: PrismaTx, ctx: RequestContext, e: UnsettledEffect, assigneeUserId: string | null, overdue = false): Promise<boolean> {
+    const createKey = watchKeyOf(e, overdue);
     const payment = e.kind === 'PAYMENT_DISPATCH' || e.kind === 'PAYMENT_LINE';
     const { replayed } = await createModuleTaskInTx(db, ctx, 'ERP', {
-        title: watchTitleOf(e),
-        assigneeUserId: controllerFor(people, e.access, e.ownerUserId),
+        title: overdue ? overdueTitleOf(e) : watchTitleOf(e),
+        assigneeUserId,
         // No link says what else it is: the kind of a link would tell what the title does not.
         links: [payment ? { entityType: 'PAYMENT_BATCH', entityId: e.subjectId } : { entityType: 'CUTOVER_ITEM', entityId: e.access === 'BOOKS' ? e.id : e.bookId }],
         createKey, createFingerprint: moduleTaskFingerprint([createKey]),
@@ -59,7 +61,7 @@ export async function applyErpEffectUnconfirmed(payload: ModuleEventJobPayload, 
         const read = await readUnsettledErpEffectsInTx(db, ctx.tenantId, { now });
         const effect = read.effects.find((e) => e.id === payload.entityId && UNSETTLED_EFFECT_ENTITY[e.kind] === payload.entityType);
         if (!effect) return { outcome: 'NOTHING_UNCONFIRMED', unconfirmed: 0, opened: 0, truncated: read.truncated };
-        const opened = await openWatchTaskInTx(db, ctx, effect, await readErpControllersInTx(db, ctx.tenantId));
+        const opened = await openWatchTaskInTx(db, ctx, effect, controllerFor(await readErpControllersInTx(db, ctx.tenantId), effect.access, effect.ownerUserId));
         return { outcome: 'WATCHED', unconfirmed: 1, opened: opened ? 1 : 0, truncated: read.truncated };
     });
     if (run.opened > 0) await moduleTasksChanged(ctx);
@@ -78,17 +80,24 @@ export async function watchUnconfirmedErpEffects(tenantId: string, now = new Dat
             const key = watchKeyOf(e);
             if ((e.kind === 'LOST_EFFECT' || books.has(e.bookId)) && !subjects.has(key)) subjects.set(key, e);
         }
-        const keys = [...subjects.keys()];
+        const keys = [...subjects].flatMap(([key, e]) => (e.overdue ? [key, watchKeyOf(e, true)] : [key]));
         const had = keys.length === 0 ? [] : await listModuleTasksInTx(db, ctx, 'ERP', { createKeys: keys }, { take: keys.length });
-        const known = new Set(had.map((t) => t.createKey));
-        const missing = keys.filter((k) => !known.has(k)).flatMap((k) => subjects.get(k) ?? []);
-        return { unconfirmed: keys.length, missing, truncated: read.truncated, people: missing.length === 0 ? [] : await readErpControllersInTx(db, tenantId) };
+        const known = new Map(had.map((t) => [t.createKey, t.assigneeUserId]));
+        const people = known.size === keys.length ? [] : await readErpControllersInTx(db, tenantId);
+        const missing: { effect: UnsettledEffect; assigneeUserId: string | null; overdue: boolean }[] = [];
+        for (const [key, effect] of subjects) {
+            const told = known.has(key) ? known.get(key) ?? null : controllerFor(people, effect.access, effect.ownerUserId);
+            if (!known.has(key)) missing.push({ effect, assigneeUserId: told, overdue: false });
+            const controller = effect.overdue && !known.has(watchKeyOf(effect, true)) ? overdueControllerFor(people, effect.access, effect.ownerUserId, told) : null;
+            if (controller !== null) missing.push({ effect, assigneeUserId: controller, overdue: true });
+        }
+        return { unconfirmed: subjects.size, missing, truncated: read.truncated };
     });
     if (plan.unconfirmed === 0) return { outcome: 'NOTHING_UNCONFIRMED', unconfirmed: 0, opened: 0, truncated: plan.truncated };
     let opened = 0;
     // Each in its own transaction, so one that fails keeps the ones before it.
-    for (const e of plan.missing.slice(0, WATCH_TASKS_MAX)) {
-        if (await runInTenantContext(ctx, (db) => openWatchTaskInTx(db, ctx, e, plan.people))) opened += 1;
+    for (const m of plan.missing.slice(0, WATCH_TASKS_MAX)) {
+        if (await runInTenantContext(ctx, (db) => openWatchTaskInTx(db, ctx, m.effect, m.assigneeUserId, m.overdue))) opened += 1;
     }
     if (opened > 0) await moduleTasksChanged(ctx);
     return { outcome: 'WATCHED', unconfirmed: plan.unconfirmed, opened, truncated: plan.truncated || plan.missing.length > WATCH_TASKS_MAX };

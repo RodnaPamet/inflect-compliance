@@ -49,6 +49,9 @@ export function watchTitleOf(e: UnsettledEffect): string {
     return 'Find out whether a tax filing arrived';
 }
 
+/** The same for the controller, once the day has passed. It names no more than the first. */
+export const overdueTitleOf = (e: UnsettledEffect): string => `Overdue: ${watchTitleOf(e)}`;
+
 export const ERP_AUTHORITY_MISMATCHES = [
     /** ERP issues the invoices, and new sales still go to the former system. */
     'ROUTE_STILL_EXTERNAL',

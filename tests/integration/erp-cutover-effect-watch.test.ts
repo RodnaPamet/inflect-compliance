@@ -45,9 +45,9 @@ const payloadOf = async (jobName: string): Promise<ModuleEventJobPayload> => {
     return { tenantId: w.T1, outboxEventId: e.id, entityType: e.entityType, entityId: e.entityId, policyRevision: e.policyRevision };
 };
 const attempt = (bookId: string) => ({ tenantId: w.T1, bookId, adapterCode: 'A', attemptChannel: 'PORTAL_HANDOFF', packetHash: hash, contentHash: hash, ownerUserId: w.user.clerk, dispatchedAt: ago(30), dispatchedByUserId: w.user.clerk });
-const filing = (id: string, bookId: string) => [
+const filing = (id: string, bookId: string, ownerUserId = w.user.clerk) => [
     ['ErpFilingObligation', { tenantId: w.T1, id: `f-${id}-${w.T1}`, bookId, service: 'CIT_ANNUAL_RETURN', periodLabel: '2025', deadline: day('2026-06-30'), status: 'HANDED_OFF', authorityId: 'x', handedOffAt: ago(30), handedOffByUserId: w.user.clerk, updatedAt: NOW }],
-    ['ErpFilingAttempt', { ...attempt(bookId), id: `a-${id}-${w.T1}`, filingId: `f-${id}-${w.T1}`, filingService: 'CIT_ANNUAL_RETURN', attemptStatus: 'UNKNOWN' }],
+    ['ErpFilingAttempt', { ...attempt(bookId), ownerUserId, id: `a-${id}-${w.T1}`, filingId: `f-${id}-${w.T1}`, filingService: 'CIT_ANNUAL_RETURN', attemptStatus: 'UNKNOWN' }],
 ] as const;
 const declaration = (bookId: string) => [
     ['ErpDeclaration', { tenantId: w.T1, id: `d-${w.T1}`, bookId, declarationKind: 'CONTRIBUTIONS', periodLabel: '2026-05', declarationStatus: 'APPROVED', dueOn: day('2026-06-25'), sourceHash: hash, contentHash: hash, rulesHash: hash, blockerCount: 0, submittedByUserId: w.user.clerk, submittedAt: ago(60), decidedByUserId: w.user.controller, decidedAt: ago(50) }],
@@ -94,6 +94,35 @@ describe('the watch on unconfirmed effects', () => {
         expect(task.links.map((l) => [l.entityType, l.entityId])).toEqual([['CUTOVER_ITEM', `a-1-${w.T1}`]]);
         // Nothing was settled, repeated or sent.
         expect(await prisma.erpFilingAttempt.findMany({ where: { tenantId: w.T1 }, select: { attemptStatus: true } })).toEqual([{ attemptStatus: 'UNKNOWN' }]);
+    });
+
+    it('tells the controller once the day has passed, whoever held the first task, and once', async () => {
+        await rawRows(prisma, filing('1', moved));
+        const LATE = new Date('2026-07-01T09:00:00.000Z');
+        expect(await watchUnconfirmedErpEffects(w.T1, NOW)).toMatchObject({ unconfirmed: 1, opened: 1 });
+        // Closed without an answer: the filing is still unconfirmed, so its day still reaches the controller.
+        await prisma.task.updateMany({ where: { tenantId: w.T1, sourceModule: 'ERP' }, data: { status: 'CLOSED', completedAt: NOW } });
+        expect(await watchUnconfirmedErpEffects(w.T1, LATE)).toMatchObject({ unconfirmed: 1, opened: 1 });
+        expect(await watchUnconfirmedErpEffects(w.T1, LATE)).toMatchObject({ unconfirmed: 1, opened: 0 });
+        const [first, second, ...more] = await tasks();
+        expect(more).toEqual([]);
+        expect(first).toMatchObject({ assigneeUserId: w.user.clerk, status: 'CLOSED' });
+        expect(second).toMatchObject({ title: 'Overdue: Find out whether a tax filing arrived', status: 'OPEN' });
+        expect([w.user.owner, w.user.controller]).toContain(second.assigneeUserId);
+        expect(second.links.map((l) => [l.entityType, l.entityId])).toEqual([['CUTOVER_ITEM', `a-1-${w.T1}`]]);
+        // Already late at the first look: the sender and the controller are told together.
+        await wipe();
+        await rawRows(prisma, filing('1', moved));
+        expect(await watchUnconfirmedErpEffects(w.T1, LATE)).toMatchObject({ unconfirmed: 1, opened: 2 });
+        // Sent by an approver, it goes to the other one; held by an approver who did not send it, once is enough.
+        await wipe();
+        await rawRows(prisma, filing('1', moved, w.user.owner));
+        expect(await watchUnconfirmedErpEffects(w.T1, LATE)).toMatchObject({ opened: 2 });
+        expect((await tasks()).map((t) => t.assigneeUserId)).toEqual([w.user.owner, w.user.controller]);
+        await wipe();
+        await rawRows(prisma, declaration(moved));
+        expect(await watchUnconfirmedErpEffects(w.T1, LATE)).toMatchObject({ unconfirmed: 1, opened: 1 });
+        expect(await tasks()).toHaveLength(1);
     });
 
     it('does nothing about an effect settled before the event was read', async () => {

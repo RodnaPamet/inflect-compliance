@@ -39,3 +39,9 @@ export function controllerFor(people: readonly ErpController[], access: Unsettle
     const able = people.filter((p) => p.may[access]);
     return (able.find((p) => p.userId === ownerUserId) ?? able.find((p) => p.approves) ?? people.find((p) => p.approves))?.userId ?? null;
 }
+
+/** Who else is told once the day has passed: nobody when the first task is already with an approver who did not send it. */
+export function overdueControllerFor(people: readonly ErpController[], access: UnsettledAccess, ownerUserId: string | null, toldUserId: string | null): string | null {
+    if (toldUserId !== ownerUserId && people.some((p) => p.userId === toldUserId && p.approves)) return null;
+    return controllerFor(people.filter((p) => p.approves && p.userId !== ownerUserId && p.userId !== toldUserId), access);
+}
