@@ -7,7 +7,6 @@
  * one) is offered only when the server says the viewer may create one in that scope.
  */
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
@@ -15,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import type { ChecklistSummary } from '@/lib/pm/checklists/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -52,9 +52,9 @@ export function ChecklistsView({ scope, title, description, projects, newHref, r
                     id: 'name',
                     header: t('col.name'),
                     cell: ({ row }) => (
-                        <Link href={tenantHref(`/pm/checklists/${encodeURIComponent(row.original.id)}`)} className="text-content-emphasis hover:underline">
+                        <TableTitleCell href={tenantHref(`/pm/checklists/${encodeURIComponent(row.original.id)}`)}>
                             {row.original.name}
-                        </Link>
+                        </TableTitleCell>
                     ),
                 },
                 ...(scope.kind === 'all'
