@@ -905,6 +905,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpPaymentInstruction: ['remittanceText'],
     ErpCashVoucher: ['voucherMemo'],
     ErpCashCount: ['countNote'],
+    // P27 — a record as the former system gave it (names, addresses, pay and
+    // accounts, whatever its kind), and a month of pay worked out there.
+    ErpMigrationRow: ['migrationContent'],
+    ErpPayrollHistoryMonth: ['historyFigures'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written

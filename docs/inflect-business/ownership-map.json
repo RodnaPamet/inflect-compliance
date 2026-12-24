@@ -445,6 +445,7 @@
     "erp-treasury.prisma": "ERP",
     "erp-declarations.prisma": "ERP",
     "erp-costing.prisma": "ERP",
+    "erp-cutover.prisma": "ERP",
     "erp-documents.prisma": "ERP",
     "erp-filing.prisma": "ERP",
     "erp-hr.prisma": "ERP",

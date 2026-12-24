@@ -315,6 +315,25 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpValueBatch',
     'ErpStockExport',
     'ErpStockExportFile',
+    // P27: what a company brought from its former system, how one month
+    // compared, who switched ERP on and what a restore lost. Their only keys are
+    // to each other and to the tombstone.
+    'ErpRehearsalWorkspace',
+    'ErpMigrationPack',
+    'ErpMigrationPart',
+    'ErpMigrationRow',
+    'ErpPayrollHistoryMonth',
+    'ErpParallelRun',
+    'ErpParallelCheck',
+    'ErpParallelVariance',
+    'ErpParallelCertificate',
+    'ErpCutoverDrill',
+    'ErpCutover',
+    'ErpCutoverDomain',
+    'ErpCutoverItem',
+    'ErpCutoverSignature',
+    'ErpNumberFloor',
+    'ErpLostEffect',
     // P25.3b: why a bill was let into the books, or held; ids are plain.
     'ErpBillMatch',
     'ErpBillMatchLine',

@@ -1,0 +1,436 @@
+// Inflect Business P27: bringing a company's records over from its former
+// system, running one month beside it, and switching each part of ERP on by
+// itself, with a tested way back.
+//
+// A rehearsal is a whole workspace: it computes everything and sends nothing.
+// A migration pack is signed before it is loaded, and every row keeps the
+// former system's id and what became of it. A parallel run compares one month
+// and its certificate is carried by value. ERP becomes the one issuer, payer,
+// filer, payroll or stock writer of a book only through a cutover, one domain
+// at a time. After a database restore, what the restored records no longer
+// know is listed as lost effects and settled by a person. Books, records and
+// people are plain ids. Everything here is kept by the tenant purge.
+
+/// This workspace rehearses: nothing in it is ever sent, and its numbers and
+/// papers are marked as tests. Said once, before its first book.
+model ErpRehearsalWorkspace {
+  id             String   @id @default(cuid())
+  tenantId       String   @unique
+  markedByUserId String
+  createdAt      DateTime @default(now())
+
+  @@schema("public")
+}
+
+/// One frozen export of a former system, for one book.
+model ErpMigrationPack {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  packNo            Int
+  /// `inflect-erp-migration/1`.
+  contract          String
+  sourceLabel       String
+  sourceExportedAt  DateTime
+  /// The first day ERP's own records count from.
+  cutoverDay        DateTime  @db.Date
+  sourceCurrency    String
+  packStatus        String    @default("STAGING")
+  /// Set by the signature: every part's kind, count, totals and hash.
+  manifestJson      Json?
+  manifestHash      String?
+  signedByUserId    String?
+  signedAt          DateTime?
+  /// The reconciliation the acceptance named.
+  readingJson       Json?
+  readingHash       String?
+  acceptedByUserId  String?
+  acceptedAt        DateTime?
+  approvedAlone     Boolean   @default(false)
+  withdrawnByUserId String?
+  withdrawnAt       DateTime?
+  withdrawnCode     String?
+  createKey         String
+  createFingerprint String
+  createdByUserId   String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  parts  ErpMigrationPart[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bookId, packNo])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, bookId, packStatus])
+  @@schema("public")
+}
+
+/// One kind of record in a pack. A book takes each kind from one pack only.
+model ErpMigrationPart {
+  id               String    @id @default(cuid())
+  tenantId         String
+  packId           String
+  bookId           String
+  rowKind          String
+  rowCount         Int       @default(0)
+  /// What the former system says the part adds up to, per currency.
+  controlJson      Json
+  /// SHA-256 over the rows' hashes in line order.
+  partHash         String?
+  partStatus       String    @default("STAGED")
+  /// Up to which line the loading has come.
+  loadedThrough    Int       @default(0)
+  loadedByUserId   String?
+  loadedAt         DateTime?
+  /// What a second person has to post or approve, once they have.
+  approvedByUserId String?
+  approvedAt       DateTime?
+  /// The opening journal, stock activation or adjustment the part made.
+  targetId         String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  pack   ErpMigrationPack  @relation(fields: [tenantId, packId], references: [tenantId, id], onDelete: NoAction)
+  rows   ErpMigrationRow[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, packId, rowKind])
+  @@index([tenantId, bookId, rowKind])
+  @@schema("public")
+}
+
+/// One record of the former system, as it was exported, and what it became.
+model ErpMigrationRow {
+  id               String    @id @default(cuid())
+  tenantId         String
+  partId           String
+  bookId           String
+  rowKind          String
+  lineNo           Int
+  /// The former system's own id of the record.
+  sourceId         String
+  /// The row as exported, encrypted.
+  migrationContent String
+  rowHash          String
+  rowStatus        String    @default("WAITING")
+  outcomeCode      String?
+  targetType       String?
+  targetId         String?
+  /// A held row somebody decided not to bring over.
+  setAsideCode     String?
+  setAsideByUserId String?
+  setAsideAt       DateTime?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  part   ErpMigrationPart @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, partId, lineNo])
+  @@unique([tenantId, partId, sourceId])
+  @@index([tenantId, partId, rowStatus, lineNo])
+  @@index([tenantId, targetType, targetId])
+  @@schema("public")
+}
+
+/// What the former system paid one employment for one month. The figures are
+/// encrypted, and their hash is keyed.
+model ErpPayrollHistoryMonth {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  packId          String
+  rowId           String
+  employmentId    String
+  periodCode      String
+  historyFigures  String
+  figuresHash     String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@unique([tenantId, rowId])
+  @@unique([tenantId, packId, employmentId, periodCode])
+  @@index([tenantId, employmentId, periodCode])
+  @@index([tenantId, bookId, periodCode])
+  @@schema("public")
+}
+
+/// One month kept in ERP and in the former system at the same time.
+model ErpParallelRun {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  periodId          String
+  periodCode        String
+  runStatus         String    @default("OPEN")
+  formerSystemLabel String
+  openedByUserId    String
+  signedOffByUserId String?
+  signedOffAt       DateTime?
+  approvedAlone     Boolean   @default(false)
+  /// `inflect-erp-parallel/1`, sealed, for the live workspace to take in.
+  certificateJson   Json?
+  certificateHash   String?
+  certificateSeal   String?
+  abandonedAt       DateTime?
+  createKey         String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  checks ErpParallelCheck[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, bookId, periodCode])
+  @@index([tenantId, periodId])
+  @@schema("public")
+}
+
+/// One area of the month compared once. The latest revision of a kind counts.
+model ErpParallelCheck {
+  id                String   @id @default(cuid())
+  tenantId          String
+  runId             String
+  bookId            String
+  checkKind         String
+  revision          Int
+  /// What the former system says, and what ERP holds. Payroll keeps counts
+  /// only: no amount and no person.
+  formerFiguresJson Json
+  erpFiguresJson    Json
+  checkResult       String
+  contentHash       String
+  evidenceReference String
+  recordedByUserId  String
+  createdAt         DateTime @default(now())
+
+  run       ErpParallelRun        @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: NoAction)
+  variances ErpParallelVariance[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, runId, checkKind, revision])
+  @@schema("public")
+}
+
+/// One difference a check found. A person says why, with proof.
+model ErpParallelVariance {
+  id                String    @id @default(cuid())
+  tenantId          String
+  runId             String
+  checkId           String
+  lineCode          String
+  /// Whole cents as text. Null where the amounts are payroll's.
+  formerAmount      String?
+  erpAmount         String?
+  differenceAmount  String?
+  varianceStatus    String    @default("OPEN")
+  causeCode         String?
+  evidenceReference String?
+  explainedByUserId String?
+  explainedAt       DateTime?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  check  ErpParallelCheck @relation(fields: [tenantId, checkId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, checkId, lineCode])
+  @@index([tenantId, runId, varianceStatus])
+  @@schema("public")
+}
+
+/// A rehearsal's certificate, taken into the live workspace by value.
+model ErpParallelCertificate {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  periodCode      String
+  certificateJson Json
+  certificateHash String
+  certificateSeal String
+  takenByUserId   String
+  createdAt       DateTime @default(now())
+
+  @@unique([tenantId, bookId, certificateHash])
+  @@schema("public")
+}
+
+/// One failure exercise: what was tried, what happened, who checked it.
+model ErpCutoverDrill {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  drillKind         String
+  drillOutcome      String
+  startedAt         DateTime
+  finishedAt        DateTime
+  /// Codes and counts only.
+  measuresJson      Json
+  evidenceReference String
+  /// The attempt the drill was read from, where the records hold one.
+  attemptId         String?
+  recordedByUserId  String
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  reviewOutcome     String?
+  approvedAlone     Boolean   @default(false)
+  createKey         String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  @@unique([tenantId, createKey])
+  @@index([tenantId, bookId, drillKind, createdAt])
+  @@schema("public")
+}
+
+/// The change of one book from its former system to ERP.
+model ErpCutover {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  cutoverNo         Int
+  cutoverDay        DateTime  @db.Date
+  cutoverStatus     String    @default("PLANNED")
+  /// Null: a new company, with nothing to bring over.
+  formerSystemLabel String?
+  /// CRM hands its accepted sales to this book.
+  withCrm           Boolean   @default(false)
+  certificateId     String?
+  /// The records as they stood when new effects were stopped.
+  freezeJson        Json?
+  freezeHash        String?
+  frozenByUserId    String?
+  frozenAt          DateTime?
+  endedByUserId     String?
+  endedAt           DateTime?
+  endedCode         String?
+  createKey         String
+  createFingerprint String
+  createdByUserId   String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  domains    ErpCutoverDomain[]
+  items      ErpCutoverItem[]
+  signatures ErpCutoverSignature[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bookId, cutoverNo])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, bookId, cutoverStatus])
+  @@schema("public")
+}
+
+/// Who acts for a book in one area: ERP, from a day on, while the state is
+/// NATIVE. Without such a row the former system does.
+model ErpCutoverDomain {
+  id               String    @id @default(cuid())
+  tenantId         String
+  cutoverId        String
+  bookId           String
+  domain           String
+  domainState      String    @default("PLANNED")
+  nativeFrom       DateTime? @db.Date
+  nativeByUserId   String?
+  nativeAt         DateTime?
+  returnedByUserId String?
+  returnedAt       DateTime?
+  returnedCode     String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  cutover ErpCutover @relation(fields: [tenantId, cutoverId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, cutoverId, domain])
+  @@index([tenantId, bookId, domain, domainState])
+  @@schema("public")
+}
+
+/// One thing to be sure of before a cutover, worked on as a shared task.
+model ErpCutoverItem {
+  id                String    @id @default(cuid())
+  tenantId          String
+  cutoverId         String
+  bookId            String
+  itemCode          String
+  /// The service or area an item is repeated for; empty where it is not.
+  itemSubject       String    @default("")
+  itemStatus        String    @default("OPEN")
+  /// Decided by what the records say, not by a person's word.
+  systemChecked     Boolean   @default(false)
+  evidenceReference String?
+  /// The day a stated proof holds until.
+  validUntil        DateTime? @db.Date
+  ownerUserId       String?
+  backupUserId      String?
+  taskId            String?
+  answeredByUserId  String?
+  answeredAt        DateTime?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  cutover ErpCutover @relation(fields: [tenantId, cutoverId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, cutoverId, itemCode, itemSubject])
+  @@index([tenantId, taskId])
+  @@schema("public")
+}
+
+/// One person's signature for their own part, on the frozen records.
+model ErpCutoverSignature {
+  id             String   @id @default(cuid())
+  tenantId       String
+  cutoverId      String
+  capacity       String
+  /// The hash of the freeze and the checklist the signature is about.
+  signedHash     String
+  signedByUserId String
+  createdAt      DateTime @default(now())
+
+  cutover ErpCutover @relation(fields: [tenantId, cutoverId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, cutoverId, capacity, signedHash])
+  @@schema("public")
+}
+
+/// A number the book never gives again: documents up to it exist somewhere.
+model ErpNumberFloor {
+  id          String   @id @default(cuid())
+  tenantId    String
+  bookId      String
+  floorNumber Int
+  floorCause  String
+  /// The cutover or the restore hold that set it.
+  causeId     String
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, bookId, floorCause, causeId])
+  @@schema("public")
+}
+
+/// Something that had already happened outside when the database was restored
+/// to an earlier moment, which the restored records do not know.
+model ErpLostEffect {
+  id                String    @id @default(cuid())
+  tenantId          String
+  holdId            String
+  bookId            String
+  effectKind        String
+  /// The id the effect had in the records that were lost.
+  effectReference   String
+  /// The source document or batch that asked for it.
+  sourceReference   String?
+  documentNumber    Int?
+  happenedOn        DateTime  @db.Date
+  effectState       String    @default("OPEN")
+  settledCode       String?
+  settledTargetId   String?
+  evidenceReference String?
+  settledByUserId   String?
+  settledAt         DateTime?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  @@unique([tenantId, holdId, effectKind, effectReference])
+  @@index([tenantId, bookId, effectState])
+  @@index([tenantId, sourceReference])
+  @@schema("public")
+}
