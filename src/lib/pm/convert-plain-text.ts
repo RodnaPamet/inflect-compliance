@@ -42,7 +42,7 @@ const TOKEN = /<@([^<>\s]{1,80})>/g;
  * a run of blank lines one blank line. Leading spaces on a line stay.
  */
 export function normaliseItemPlainText(text: string): string {
-    const lines = text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/\s+$/, ''));
+    const lines = text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trimEnd());
     const out: string[] = [];
     for (const line of lines) {
         if (line === '' && (out.length === 0 || out[out.length - 1] === '')) continue;
