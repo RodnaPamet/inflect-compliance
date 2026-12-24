@@ -1,7 +1,8 @@
 /**
  * BullMQ Worker — Standalone Process Entrypoint
  *
- * Processes async jobs from the `inflect-jobs` queue.
+ * Processes async jobs from the `inflect-jobs` queue, and from the CRM and ERP
+ * jobs' own queue when the operator uses one (`queue-routing.ts`).
  * Runs independently of the Next.js web server.
  *
  * Usage:
@@ -39,7 +40,8 @@ import {
 import { Worker, Job, Queue, UnrecoverableError } from 'bullmq';
 import Redis from 'ioredis';
 
-import { beat } from '../src/app-layer/jobs/worker-heartbeat';
+import { beat, heartbeatKeyOf } from '../src/app-layer/jobs/worker-heartbeat';
+import { moduleQueueIsOn, workerQueuesFor, type JobQueueName } from '../src/app-layer/jobs/queue-routing';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { jobPayloadLogFields } from '../src/lib/observability/job-payload-log';
 import {
@@ -47,6 +49,7 @@ import {
     type JobName,
 } from '../src/app-layer/jobs/types';
 import { registerSchedules } from '../src/app-layer/jobs/register-schedules';
+import { SCHEDULED_JOBS } from '../src/app-layer/jobs/schedules';
 
 // ─── Standalone logger ───
 
@@ -61,6 +64,17 @@ if (!REDIS_URL) {
     log.fatal('REDIS_URL is not set. Cannot start worker.');
     process.exit(1);
 }
+
+// The queues this process serves: the one main queue unless the operator says
+// otherwise. A value it cannot read stops it here, before it serves anything.
+const servedQueues: readonly JobQueueName[] = (() => {
+    try {
+        return workerQueuesFor(process.env.WORKER_QUEUE, moduleQueueIsOn(process.env.MODULE_JOB_QUEUE_ENABLED));
+    } catch (err) {
+        log.fatal('[startup] FATAL: ' + (err instanceof Error ? err.message : String(err)));
+        process.exit(1);
+    }
+})();
 
 // ─── GAP-03: production encryption-key fail-fast ───────────────────
 //
@@ -121,7 +135,7 @@ function createWorkerConnection(): Redis {
 
 // ─── Worker Bootstrap ───
 
-log.info({ queueName: QUEUE_NAME, redisUrl: REDIS_URL.replace(/\/\/.*@/, '//***@') }, 'starting worker');
+log.info({ queueName: servedQueues.join(', '), redisUrl: REDIS_URL.replace(/\/\/.*@/, '//***@') }, 'starting worker');
 
 // Wire the automation bus to BullMQ so any domain event emitted from
 // inside a job (e.g. a usecase running inside a scheduled sweep)
@@ -151,13 +165,13 @@ log.info({ queueName: QUEUE_NAME, redisUrl: REDIS_URL.replace(/\/\/.*@/, '//***@
     log.info('automation bus dispatcher + RLS tripwire + mailer installed');
 })();
 
-// The Worker and its Redis connection are created inside bootstrap()
+// The Workers (one per queue served) and their Redis connection are created inside bootstrap()
 // (below) so OTel is initialised before the first job runs. Declared at
 // module scope so the graceful-shutdown handler can close them.
 let connection: Redis | undefined;
-let worker: Worker | undefined;
-// The queue the `job.queue.depth` gauge reads. See bootstrap().
-let depthQueue: Queue | undefined;
+const workers: Worker[] = [];
+// The queues the `job.queue.depth` gauge reads. See bootstrap().
+const depthQueues: Queue[] = [];
 
 // ─── Boot-time schedule self-registration (item 28) ───
 //
@@ -185,7 +199,11 @@ let depthQueue: Queue | undefined;
 // `schedulerQueue.close()` does not: BullMQ treats an ioredis instance it is
 // handed as shared and leaves it open, so the connection otherwise stayed
 // open, idle, for the life of the worker.
+//
+// Every schedule lives on the main queue, so a worker serving only CRM and ERP
+// jobs leaves them to the one that serves it.
 (async () => {
+    if (!servedQueues.includes(QUEUE_NAME)) return;
     const schedulerConnection = createWorkerConnection();
     const schedulerQueue = new Queue(QUEUE_NAME, { connection: schedulerConnection });
     try {
@@ -222,8 +240,8 @@ async function bootstrap(): Promise<void> {
     connection = createWorkerConnection();
 
     // Queue depth (`job.queue.depth`, exported as `job_queue_depth_ratio`).
-    // This worker is the only long-running process that holds the queue,
-    // and QUEUE_NAME is the only queue it serves, so it is the one read.
+    // A worker is the only long-running process that holds a queue, so it
+    // reads the ones it serves.
     //
     // Here rather than earlier because the reader needs `connection`. Order
     // against initTelemetry() no longer matters: a gauge registered first is
@@ -231,23 +249,40 @@ async function bootstrap(): Promise<void> {
     // (observable-registry.ts). With OTEL_ENABLED unset the gauge is a no-op
     // and its callback never runs, so nothing reads Redis.
     //
-    // The Queue rides on `connection` rather than opening its own: BullMQ
+    // Each Queue rides on `connection` rather than opening its own: BullMQ
     // treats a passed ioredis instance as shared and leaves it open on
     // close(), so the quit in shutdown() still owns it. The cost is one
     // getJobCounts round trip per metric export (every 30s), each bounded
     // by QUEUE_DEPTH_READ_TIMEOUT_MS.
-    const queueForDepth = new Queue(QUEUE_NAME, { connection });
-    // A Queue with no 'error' listener prints every connection error to
-    // stderr. The Worker's own 'error' handler below already reports Redis
-    // trouble, so the telemetry reader keeps quiet about it.
-    queueForDepth.on('error', (err) => {
-        log.debug({ err: err instanceof Error ? err.message : String(err) }, 'queue-depth reader: redis error');
-    });
-    depthQueue = queueForDepth;
-    startQueueDepthReporting(() => queueForDepth);
+    for (const queueName of servedQueues) {
+        const queueForDepth = new Queue(queueName, { connection });
+        // A Queue with no 'error' listener prints every connection error to
+        // stderr. The Worker's own 'error' handler below already reports Redis
+        // trouble, so the telemetry reader keeps quiet about it.
+        queueForDepth.on('error', (err) => {
+            log.debug({ err: err instanceof Error ? err.message : String(err) }, 'queue-depth reader: redis error');
+        });
+        depthQueues.push(queueForDepth);
+    }
+    startQueueDepthReporting(() => depthQueues);
 
-    worker = new Worker(
-        QUEUE_NAME,
+    for (const queueName of servedQueues) workers.push(serveQueue(queueName, connection));
+
+    // The second queue has its own heartbeat, so it needs its own regular job:
+    // without one a quiet worker would look dead.
+    const moduleQueue = depthQueues.find((queue) => queue.name !== QUEUE_NAME);
+    const healthCheck = SCHEDULED_JOBS.find((job) => job.name === 'health-check');
+    if (moduleQueue && healthCheck) {
+        await moduleQueue
+            .upsertJobScheduler(healthCheck.name, { pattern: healthCheck.pattern }, { name: healthCheck.name, data: healthCheck.defaultPayload })
+            .catch((err) => log.error({ err: err instanceof Error ? err.message : String(err) }, 'failed to schedule the second queue\'s health check'));
+    }
+}
+
+/** One BullMQ Worker for one queue. Every queue is served the same way. */
+function serveQueue(queueName: JobQueueName, redis: Redis): Worker {
+    const worker = new Worker(
+        queueName,
         async (job: Job) => {
             const jobName = job.name as JobName;
 
@@ -271,7 +306,7 @@ async function bootstrap(): Promise<void> {
                     'job.id': job.id ?? 'unknown',
                     'job.attempts': job.attemptsMade,
                     'messaging.system': 'bullmq',
-                    'messaging.destination.name': QUEUE_NAME,
+                    'messaging.destination.name': queueName,
                     'messaging.operation': 'process',
                     'messaging.message.id': job.id ?? 'unknown',
                 },
@@ -334,7 +369,7 @@ async function bootstrap(): Promise<void> {
             );
         },
         {
-            connection,
+            connection: redis,
             concurrency: 5,
             limiter: {
                 max: 50,
@@ -351,12 +386,12 @@ async function bootstrap(): Promise<void> {
     // reintroduced one layer down. Reaching here means the worker pulled a job
     // off the queue, ran it, and came back.
     worker.on('completed', () => {
-        if (connection) void beat(connection);
+        void beat(redis, Date.now, heartbeatKeyOf(queueName));
     });
 
     worker.on('ready', () => {
         log.info({
-            queueName: QUEUE_NAME,
+            queueName,
             note: 'Dispatch via executor-registry (lazy-loaded on first job)',
         }, 'worker ready — listening for jobs');
     });
@@ -379,6 +414,8 @@ async function bootstrap(): Promise<void> {
             err: error instanceof Error ? { name: error.name, message: error.message } : String(error),
         }, 'worker error');
     });
+
+    return worker;
 }
 
 void bootstrap().catch((err) => {
@@ -418,17 +455,19 @@ async function shutdown(signal: string) {
         await pauseInFlightRuns(SHUTDOWN_PAUSE_RUNS_MS).catch((err) => {
             log.warn({ err }, 'shutdown: pausing in-flight agentic runs threw');
         });
-        await worker?.close();
+        await Promise.all(workers.map((worker) => worker.close()));
         // Stop the queue-depth reads before the connection they use goes:
         // shutdownTelemetry() below flushes metrics once more, and that
-        // flush runs the gauge's callback. Closing the reader's Queue leaves
+        // flush runs the gauge's callback. Closing a reader's Queue leaves
         // `connection` open (it is shared), so the quit below still owns it.
         // A failure here is logged, never thrown — it must not cost the
         // OTel drain.
         stopQueueDepthReporting();
-        await depthQueue?.close().catch((err) => {
-            log.warn({ err: err instanceof Error ? err.message : String(err) }, 'shutdown: closing the queue-depth reader threw');
-        });
+        for (const queue of depthQueues) {
+            await queue.close().catch((err) => {
+                log.warn({ err: err instanceof Error ? err.message : String(err) }, 'shutdown: closing the queue-depth reader threw');
+            });
+        }
         await connection?.quit();
         // Drain in-flight OTel span batches before exit so the final
         // jobs' execution spans reach Tempo (bounded + never throws).

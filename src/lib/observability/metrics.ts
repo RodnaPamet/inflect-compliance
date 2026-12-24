@@ -988,8 +988,8 @@ export interface QueueDepthSource {
     getJobCounts(...states: QueueDepthState[]): Promise<Record<string, number>>;
 }
 
-/** The queue the gauge reads; `null` while reporting is stopped. */
-let _queueDepthSource: (() => QueueDepthSource) | null = null;
+/** The queues the gauge reads; `null` while reporting is stopped. */
+let _queueDepthSource: (() => QueueDepthSource | readonly QueueDepthSource[]) | null = null;
 /** The gauge is created once per process; stop/start only swaps its source. */
 let _queueDepthGaugeRegistered = false;
 
@@ -1023,9 +1023,9 @@ function rejectAfter(ms: number): { promise: Promise<never>; cancel: () => void 
  * Idempotent: a second call while reporting is a no-op. `getQueueFn` is not
  * called here, only at collection.
  *
- * @param getQueueFn — returns the queue to read, e.g. a BullMQ `Queue`
+ * @param getQueueFn — returns the queue to read, e.g. a BullMQ `Queue`, or several
  */
-export function startQueueDepthReporting(getQueueFn: () => QueueDepthSource): void {
+export function startQueueDepthReporting(getQueueFn: () => QueueDepthSource | readonly QueueDepthSource[]): void {
     if (_queueDepthSource) return;
     _queueDepthSource = getQueueFn;
     if (_queueDepthGaugeRegistered) return;
@@ -1040,27 +1040,33 @@ export function startQueueDepthReporting(getQueueFn: () => QueueDepthSource): vo
         gauge.addCallback(async (result) => {
             const getQueue = _queueDepthSource;
             if (!getQueue) return; // stopped: read nothing
-            const timeout = rejectAfter(QUEUE_DEPTH_READ_TIMEOUT_MS);
-            try {
-                const queue = getQueue();
-                const counts = await Promise.race([
-                    queue.getJobCounts(...QUEUE_DEPTH_STATES),
-                    timeout.promise,
-                ]);
+            const observe = async (queue: QueueDepthSource) => {
+                const timeout = rejectAfter(QUEUE_DEPTH_READ_TIMEOUT_MS);
+                try {
+                    const counts = await Promise.race([
+                        queue.getJobCounts(...QUEUE_DEPTH_STATES),
+                        timeout.promise,
+                    ]);
 
-                for (const state of QUEUE_DEPTH_STATES) {
-                    if (counts[state] !== undefined) {
-                        result.observe(counts[state], {
-                            'queue.name': queue.name,
-                            'queue.state': state,
-                        });
+                    for (const state of QUEUE_DEPTH_STATES) {
+                        if (counts[state] !== undefined) {
+                            result.observe(counts[state], {
+                                'queue.name': queue.name,
+                                'queue.state': state,
+                            });
+                        }
                     }
+                } catch {
+                    // Queue unavailable, or the read timed out: observe nothing this
+                    // time. The export goes ahead with the last values read.
+                } finally {
+                    timeout.cancel();
                 }
+            };
+            try {
+                await Promise.all([getQueue()].flat().map(observe));
             } catch {
-                // Queue unavailable, or the read timed out: observe nothing this
-                // time. The export goes ahead with the last values read.
-            } finally {
-                timeout.cancel();
+                // The source itself threw: the same answer, nothing observed.
             }
         });
     });

@@ -182,6 +182,41 @@ How it is wired:
 > swaps the *image* only; it never applies Compose structure changes. Structure
 > reaches the VM through `deploy/apply.sh` — see the next section.
 
+### A queue of their own for CRM and ERP jobs
+
+Every job uses one queue, `inflect-jobs`. Two settings, both off by default,
+let the jobs named `crm-…` and `erp-…` use a second one, `inflect-module-jobs`,
+so a long month end never holds a slot another product's job waits for. With
+both unset, queues, job ids and order are exactly as before.
+
+| Setting | Values | Read by |
+| --- | --- | --- |
+| `MODULE_JOB_QUEUE_ENABLED` | `1` or `true` sends new CRM and ERP jobs to the second queue; unset or anything else keeps the one queue | every process: `app`, `worker`, `a2a-grpc` |
+| `WORKER_QUEUE` | `main`, `modules` or `all`. Unset: `all` while the second queue is on, else `main`. Any other word stops the worker at start | `worker` and its healthcheck |
+
+- **Turn on:** first start a worker that serves the second queue
+  (`WORKER_QUEUE=all`, or a second worker with `WORKER_QUEUE=modules` beside one
+  with `main`), then set `MODULE_JOB_QUEUE_ENABLED=1` everywhere. A process that
+  does not have it yet keeps using the first queue, which is still served.
+- **Jobs already waiting** stay in the first queue and run there: every worker
+  can run every job. A job id still held by the first queue is not added to the
+  second, so nothing runs twice.
+- **Turn off:** unset `MODULE_JOB_QUEUE_ENABLED` first and keep `WORKER_QUEUE=all`
+  until `job_queue_depth_ratio{queue_name="inflect-module-jobs"}` has nothing
+  waiting, delayed or active; then unset `WORKER_QUEUE`. A job left in a queue
+  nobody serves does not run. The second queue's own `health-check` stays among
+  its delayed jobs and can be left there. Do not turn the setting on and off in
+  quick turns: only the first queue is asked for an id, not the second.
+- **Schedules** stay on the first queue. A dispatcher runs there and hands each
+  workspace's module job to the second one. A worker with `WORKER_QUEUE=modules`
+  registers no schedule but the second queue's health check.
+- **Capacity:** each queue served by a worker has its own 5 slots, and each queue
+  its own limit of 50 jobs a minute, so `all` can use up to twice the database
+  connections of one queue.
+- **Health and metrics:** each queue has its own heartbeat, and the healthcheck
+  fails when any queue its worker serves stops. Depth is reported per
+  `queue_name`. On SIGTERM every queue the worker serves is closed before Redis.
+
 ### The A2A gRPC listener (`a2a-grpc`)
 
 The A2A v1.0 gRPC binding (#6124) runs in **its own container**, `a2a-grpc`

@@ -27,7 +27,8 @@
  */
 import Redis from 'ioredis';
 
-import { WORKER_HEARTBEAT_KEY } from '../src/app-layer/jobs/worker-heartbeat';
+import { moduleQueueIsOn, workerQueuesFor } from '../src/app-layer/jobs/queue-routing';
+import { heartbeatKeyOf } from '../src/app-layer/jobs/worker-heartbeat';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 
@@ -53,13 +54,17 @@ async function main(): Promise<number> {
 
     try {
         await redis.connect();
-        const exists = await redis.exists(WORKER_HEARTBEAT_KEY);
-        if (exists === 1) return 0;
-        process.stderr.write(
-            `worker-healthcheck: ${WORKER_HEARTBEAT_KEY} is absent — ` +
-                'the worker has not completed a job within the heartbeat TTL\n',
-        );
-        return 1;
+        // One key per queue this worker serves, every one of them fresh.
+        for (const queueName of workerQueuesFor(process.env.WORKER_QUEUE, moduleQueueIsOn(process.env.MODULE_JOB_QUEUE_ENABLED))) {
+            const key = heartbeatKeyOf(queueName);
+            if ((await redis.exists(key)) === 1) continue;
+            process.stderr.write(
+                `worker-healthcheck: ${key} is absent — ` +
+                    'the worker has not completed a job within the heartbeat TTL\n',
+            );
+            return 1;
+        }
+        return 0;
     } catch (err) {
         process.stderr.write(
             `worker-healthcheck: ${err instanceof Error ? err.message : 'probe failed'}\n`,

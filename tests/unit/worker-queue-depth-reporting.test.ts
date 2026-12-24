@@ -27,6 +27,7 @@
  */
 import { metrics } from '@opentelemetry/api';
 
+import { MODULE_QUEUE_NAME } from '@/app-layer/jobs/queue-routing';
 import { QUEUE_NAME } from '@/app-layer/jobs/types';
 
 // ─── What the mocks record ─────────────────────────────────────────────
@@ -87,6 +88,7 @@ interface FakeQueue {
     on: jest.Mock;
     close: jest.Mock;
     getJobCounts: jest.Mock;
+    upsertJobScheduler: jest.Mock;
 }
 const queues: FakeQueue[] = [];
 
@@ -135,6 +137,7 @@ jest.mock('bullmq', () => {
     class Queue {
         readonly on = jest.fn();
         readonly close: jest.Mock;
+        readonly upsertJobScheduler = jest.fn(async () => undefined);
         readonly getJobCounts = jest.fn(async (...states: string[]) => {
             events.push(`queue read: ${this.name}`);
             return Object.fromEntries(states.map((s, i) => [s, i + 1]));
@@ -248,6 +251,8 @@ beforeEach(() => {
 afterEach(() => {
     jest.restoreAllMocks();
     metrics.disable();
+    delete process.env.WORKER_QUEUE;
+    delete process.env.MODULE_JOB_QUEUE_ENABLED;
     if (savedRedisUrl === undefined) delete process.env.REDIS_URL;
     else process.env.REDIS_URL = savedRedisUrl;
 });
@@ -378,5 +383,43 @@ describe('the boot-time schedule registration closes what it opened', () => {
         expect(queue).toBe(queues[0]);
         expect(queue.close).toHaveBeenCalled();
         expect(events).toContain(`redis ${(queue.opts.connection as FakeRedis).id} quit`);
+    });
+});
+
+describe('a worker serves the queues it was started for', () => {
+    it('unset, one Worker on the one queue, and no second heartbeat job', async () => {
+        await bootWorker();
+        expect(workers.map((w) => w.name)).toEqual([QUEUE_NAME]);
+        expect(queues.flatMap((q) => q.upsertJobScheduler.mock.calls)).toEqual([]);
+    });
+
+    it('with the second queue on, serves both, each with its own depth and closed on shutdown', async () => {
+        process.env.MODULE_JOB_QUEUE_ENABLED = '1';
+        await bootWorker();
+        expect(workers.map((w) => w.name)).toEqual([QUEUE_NAME, MODULE_QUEUE_NAME]);
+        expect(new Set((await collect('job.queue.depth')).map((o) => o.attrs?.['queue.name']))).toEqual(new Set([QUEUE_NAME, MODULE_QUEUE_NAME]));
+        const second = queues.filter((q) => q.name === MODULE_QUEUE_NAME);
+        expect(second).toHaveLength(1);
+        expect(second[0].upsertJobScheduler).toHaveBeenCalledTimes(1);
+        expect(second[0].upsertJobScheduler).toHaveBeenCalledWith('health-check', { pattern: '*/2 * * * *' }, { name: 'health-check', data: {} });
+        await signalHandlers.get('SIGTERM')?.();
+        expect(exitCodes).toEqual([0]);
+        expect(events.filter((e) => e === 'worker closed')).toHaveLength(2);
+        expect(second[0].close).toHaveBeenCalled();
+    });
+
+    it('for the second queue alone, takes nothing from the first and registers none of its schedules', async () => {
+        process.env.WORKER_QUEUE = 'modules';
+        await bootWorker();
+        expect(workers.map((w) => w.name)).toEqual([MODULE_QUEUE_NAME]);
+        expect(queues.map((q) => q.name)).toEqual([MODULE_QUEUE_NAME]);
+        expect(redisConnections).toHaveLength(1);
+    });
+
+    it('stops at start on a word it does not know', () => {
+        process.env.WORKER_QUEUE = 'erp';
+        jest.spyOn(process, 'exit').mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+        expect(() => jest.isolateModules(() => { require('../../scripts/worker'); })).toThrow('exit 1');
+        expect(workers).toEqual([]);
     });
 });

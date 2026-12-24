@@ -2460,5 +2460,5 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
 };
 
-/** The single queue name used for all jobs (BullMQ supports named jobs within a queue) */
+/** The queue every job uses (BullMQ supports named jobs within a queue), unless the operator gives CRM and ERP jobs their own: `queue-routing.ts`. */
 export const QUEUE_NAME = 'inflect-jobs';

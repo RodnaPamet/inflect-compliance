@@ -253,7 +253,7 @@ describe('BOTH tiers install the drain, not just the one that had it', () => {
         // seconds, so waiting does not save the run; pausing it does, and only
         // while there is still time to write.
         const drain = workerHandler.indexOf(STAGE);
-        const close = workerHandler.indexOf('worker?.close()');
+        const close = workerHandler.indexOf('workers.map((worker) => worker.close())');
         expect(drain).toBeGreaterThan(-1);
         expect(close).toBeGreaterThan(-1);
         expect(drain).toBeLessThan(close);

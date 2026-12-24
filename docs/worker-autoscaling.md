@@ -14,7 +14,8 @@ container.
   `node dist/scheduler.mjs && node dist/worker.mjs`: the scheduler registers
   the repeatable jobs in `src/app-layer/jobs/schedules.ts`, and then the BullMQ
   worker (`scripts/worker.ts`) runs until it is stopped.
-- **One queue,** `inflect-jobs` (`QUEUE_NAME` in `src/app-layer/jobs/types.ts`).
+- **One queue,** `inflect-jobs` (`QUEUE_NAME` in `src/app-layer/jobs/types.ts`),
+  unless the operator gives CRM and ERP jobs a second one (`docs/deployment.md`).
 - **Two limits, both constants in `scripts/worker.ts`:** `concurrency: 5`, and
   a `limiter` of 50 jobs per 60 seconds. No environment variable changes
   either.
