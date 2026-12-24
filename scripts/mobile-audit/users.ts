@@ -14,3 +14,5 @@ const SEED_PASSWORD = 'password123'; // pragma: allowlist secret
 export const CLIENT_USER = { email: 'client@acme.com', password: SEED_PASSWORD };
 /** The seed's partner, who owns `acme-client` and asks the Client for evidence. */
 export const CLIENT_FIRM_USER = { email: 'partner@acme.com', password: SEED_PASSWORD };
+/** The owner of the seed's PM workspace (`prisma/pm-workspace-seed.ts`), who opens the module's pages. */
+export const PM_OWNER_USER = { email: 'pm-owner@acme.com', password: SEED_PASSWORD };
