@@ -32,7 +32,8 @@ import type { PrismaTx } from '@/lib/db-context';
 import { runInGlobalContext } from '@/lib/db-context';
 import { RequirementMappingRepository } from '../repositories/RequirementMappingRepository';
 import type { ResolvedMappingEdge, MappingStrengthValue } from '../domain/requirement-mapping.types';
-import { resolveMapping, type MappingEdgeLoader } from '../services/mapping-resolution';
+import { clampMaxDepth, resolveMapping, type MappingEdgeLoader } from '../services/mapping-resolution';
+import { resolveMappingReportSources } from '../services/mapping-report-sources';
 import {
     buildTraceabilityReport,
     analyzeGaps,
@@ -46,6 +47,7 @@ import {
     type CoverageConfidence,
 } from '../services/cross-framework-traceability';
 import { logger } from '@/lib/observability/logger';
+import { MAPPING_WALK_EDGE_CAP } from '@/lib/mapping-report-bounds';
 
 // ─── Framework Identity Registry ─────────────────────────────────────
 
@@ -79,9 +81,8 @@ async function loadFrameworkIdentityRegistry(db: PrismaTx): Promise<FrameworkIde
  * - Returns denormalized ResolvedMappingEdge DTOs
  * - The resolution engine uses this to perform BFS traversal
  *
- * NOTE: This is the uncached variant. For batch operations (gap analysis),
- * prefer createCachedDbEdgeLoader() to avoid redundant DB hits when
- * multiple BFS traversals expand the same intermediate nodes.
+ * NOTE: one query per requirement visited. The two mapping reports use
+ * `preloadMappingEdges` instead, whose query count does not grow with the walk.
  */
 export function createDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
     return async (sourceRequirementId: string): Promise<ResolvedMappingEdge[]> => {
@@ -93,82 +94,51 @@ export function createDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
 }
 
 /**
- * Create a REVERSE MappingEdgeLoader backed by persisted data.
+ * Read every mapping edge a walk from these requirements can follow, one read
+ * per LEVEL, and serve the walk from memory.
  *
- * Instead of loading outgoing edges FROM a source requirement,
- * this loader finds all edges TARGETING a given requirement.
- * The returned edges are flipped (source ↔ target) so the BFS
- * traversal walks the graph in reverse.
+ * A walk asks for one requirement's edges at a time. Asked of the database,
+ * that was one query per requirement visited: hundreds for one comparison,
+ * more of them in flight at once than the pool every request shares holds.
+ * Here level `n` is the distinct requirements `n` hops from any root, so a
+ * report costs `maxDepth + 1` reads at most (the last is the walk's depth
+ * probe) whatever the framework's size.
  *
- * Strength is preserved but not upgraded — reverse traversal
- * uses the same conservative semantics.
+ * Bounded by `MAPPING_WALK_EDGE_CAP` across the levels, one past it, so a cut
+ * is a fact the report can state (`truncated`) rather than one it cannot see.
  */
-export function createReverseDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
-    return async (targetRequirementId: string): Promise<ResolvedMappingEdge[]> => {
-        const rawMappings = await RequirementMappingRepository.findByTargetRequirement(db, {
-            targetRequirementId,
-        });
-        // Flip source ↔ target so BFS sees "outgoing" edges in reverse direction
-        return rawMappings.map(raw => {
-            const edge = RequirementMappingRepository.resolveEdge(raw);
-            return {
-                ...edge,
-                source: edge.target,
-                target: edge.source,
-            };
-        });
-    };
-}
+export async function preloadMappingEdges(
+    db: PrismaTx,
+    rootRequirementIds: readonly string[],
+    maxDepth?: number,
+): Promise<{ loadEdges: MappingEdgeLoader; truncated: boolean }> {
+    const now = new Date();
+    const bySource = new Map<string, ResolvedMappingEdge[]>();
+    let level = [...new Set(rootRequirementIds)];
+    let loaded = 0;
+    let truncated = false;
 
-/**
- * Create a CACHED REVERSE MappingEdgeLoader for batch operations.
- * Combines reverse-direction loading with in-memory caching.
- */
-export function createCachedReverseDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
-    const cache = new Map<string, ResolvedMappingEdge[]>();
-    return async (targetRequirementId: string): Promise<ResolvedMappingEdge[]> => {
-        const cached = cache.get(targetRequirementId);
-        if (cached) return cached;
-
-        const rawMappings = await RequirementMappingRepository.findByTargetRequirement(db, {
-            targetRequirementId,
+    for (let depth = 0; depth <= clampMaxDepth(maxDepth) && level.length > 0 && !truncated; depth++) {
+        for (const id of level) bySource.set(id, []);
+        const room = MAPPING_WALK_EDGE_CAP - loaded;
+        // guardrail-allow: n+1 — one read per LEVEL of the walk, at most `maxDepth + 1`
+        const rows = await RequirementMappingRepository.findBySourceRequirements(db, {
+            sourceRequirementIds: level,
+            take: room + 1,
+            now,
         });
-        const edges = rawMappings.map(raw => {
-            const edge = RequirementMappingRepository.resolveEdge(raw);
-            return {
-                ...edge,
-                source: edge.target,
-                target: edge.source,
-            };
-        });
-        cache.set(targetRequirementId, edges);
-        return edges;
-    };
-}
+        truncated = rows.length > room;
+        const next = new Set<string>();
+        for (const row of truncated ? rows.slice(0, room) : rows) {
+            const edge = RequirementMappingRepository.resolveEdge(row);
+            bySource.get(edge.source.requirementId)?.push(edge);
+            if (!bySource.has(edge.target.requirementId)) next.add(edge.target.requirementId);
+            loaded++;
+        }
+        level = [...next];
+    }
 
-/**
- * Create a CACHED MappingEdgeLoader for batch operations.
- *
- * During gap analysis, multiple BFS traversals may expand the same
- * intermediate requirement nodes. This loader caches the results of
- * each DB query in memory so the same requirement's edges are only
- * fetched once per analysis run.
- *
- * The cache is scoped to the loader instance — no cross-request leakage.
- */
-export function createCachedDbEdgeLoader(db: PrismaTx): MappingEdgeLoader {
-    const cache = new Map<string, ResolvedMappingEdge[]>();
-    return async (sourceRequirementId: string): Promise<ResolvedMappingEdge[]> => {
-        const cached = cache.get(sourceRequirementId);
-        if (cached) return cached;
-
-        const rawMappings = await RequirementMappingRepository.findBySourceRequirement(db, {
-            sourceRequirementId,
-        });
-        const edges = rawMappings.map(RequirementMappingRepository.resolveEdge);
-        cache.set(sourceRequirementId, edges);
-        return edges;
-    };
+    return { loadEdges: async (id) => bySource.get(id) ?? [], truncated };
 }
 
 // ─── Available Mapping Sets ──────────────────────────────────────────
@@ -254,7 +224,6 @@ export async function getRequirementTraceability(
     const component = 'gap-analysis';
 
     const run = async (dbCtx: PrismaTx) => {
-        const loader = createDbEdgeLoader(dbCtx);
         const frameworks = await loadFrameworkIdentityRegistry(dbCtx);
         const targetFrameworkKey = input.targetFrameworkKey ?? null;
 
@@ -279,21 +248,27 @@ export async function getRequirementTraceability(
         // `resolveMapping` reads an EMPTY filter as no filter, so "no other
         // framework exists" must not reach it: it would report the source's
         // own family as somewhere else.
-        const trace = targetFrameworkKeys.length > 0
+        const edges = targetFrameworkKeys.length > 0
+            ? await preloadMappingEdges(dbCtx, [input.sourceRequirementId], input.maxDepth)
+            : null;
+        const trace = edges
             ? await resolveMapping(
                 {
                     sourceRequirementId: input.sourceRequirementId,
                     targetFrameworkKeys,
                     maxDepth: input.maxDepth,
                 },
-                loader,
+                edges.loadEdges,
             )
             : await resolveMapping(
                 { sourceRequirementId: input.sourceRequirementId, maxDepth: input.maxDepth },
                 async () => [],
             );
 
-        const report = buildTraceabilityReport(trace, targetFrameworkKey, frameworks);
+        const report = {
+            ...buildTraceabilityReport(trace, targetFrameworkKey, frameworks),
+            edgesTruncated: edges?.truncated ?? false,
+        };
 
         logger.info('Requirement traceability resolved', {
             component,
@@ -485,7 +460,7 @@ export async function performGapAnalysis(
         // 1. Resolve framework IDs (key has @unique constraint)
         const sourceFw = await dbCtx.framework.findUnique({
             where: { key: input.sourceFrameworkKey },
-            select: { id: true, key: true, name: true },
+            select: { id: true, key: true, name: true, sourceUrn: true },
         });
         const targetFw = await dbCtx.framework.findUnique({
             where: { key: input.targetFrameworkKey },
@@ -543,13 +518,14 @@ export async function performGapAnalysis(
             targetReqs = targetReqs.slice(0, input.limit);
         }
 
-        // 4. Create CACHED DB-backed edge loader for batch efficiency
-        // Multiple BFS traversals share intermediate nodes — caching avoids
-        // redundant DB hits across source requirement resolutions.
-        const loader = createCachedDbEdgeLoader(dbCtx);
+        // 4. Walk from every row that means a source requirement, not only the
+        // requested representation's own: mapping sets hang off the library
+        // row, which the Frameworks list hides behind its installable twin.
+        const sources = await resolveMappingReportSources(dbCtx, sourceFw, sourceReqs);
+        const sourceIds = [...sources.keys()];
+        const edges = await preloadMappingEdges(dbCtx, sourceIds, input.maxDepth);
 
         // 5. Run gap analysis through the business logic layer
-        const sourceIds = sourceReqs.map(r => r.id);
         const targetReqInputs = targetReqs.map(r => ({
             requirementId: r.id,
             requirementCode: r.code,
@@ -563,14 +539,17 @@ export async function performGapAnalysis(
         // for a tenant whose requirement rows are the seeded one.
         const frameworks = await loadFrameworkIdentityRegistry(dbCtx);
 
-        const result = await analyzeGaps(
-            sourceIds,
-            targetReqInputs,
-            sourceFw.key,
-            targetFw.key,
-            loader,
-            { maxDepth: input.maxDepth, frameworks },
-        );
+        const result = {
+            ...await analyzeGaps(
+                sourceIds,
+                targetReqInputs,
+                sourceFw.key,
+                targetFw.key,
+                edges.loadEdges,
+                { maxDepth: input.maxDepth, frameworks, sources },
+            ),
+            edgesTruncated: edges.truncated,
+        };
 
         logger.info('Gap analysis completed', {
             component,

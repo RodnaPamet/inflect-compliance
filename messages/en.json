@@ -11943,6 +11943,7 @@
       "coverageAria": "{name} coverage",
       "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
       "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth.",
+      "inheritedFailed": "Some “partly covered from your other frameworks” counts could not be worked out, so a framework your controls reach may show none. Reload the page to try again.",
       "inheritedTruncatedBy": {
         "MAPPING_EDGES": "The mappings between frameworks were read up to this many for a framework, so its “partly covered from your other frameworks” count may be lower than the truth.",
         "REQUIREMENTS": "A framework's requirements were read up to this many, so its “partly covered from your other frameworks” count may be lower than the truth.",
@@ -12010,9 +12011,9 @@
         "emptyTitle": "No other framework reaches this one yet",
         "emptyDescription": "When you hold controls on a framework that is mapped to this one, the requirements they bear on appear here.",
         "allDirect": "Every requirement your other frameworks reach already has a control of its own.",
-        "truncated": "Built from part of the mapping data, so these counts are lower bounds.",
+        "truncated": "Built from part of the mapping data, so requirements your other frameworks reach may be missing and “Not reached” may be too high.",
         "truncatedBy": {
-          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds.",
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and “Not reached” may be too high.",
           "REQUIREMENTS": "This framework's requirements were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds."
         },
         "errorTitle": "Couldn't load inherited coverage",
@@ -12079,7 +12080,8 @@
         "depthLimited": "The mapping walk stopped at depth {depth}, so more mappings may exist beyond it.",
         "truncatedBy": {
           "FINDINGS": "Only the strongest mappings are listed, so more requirements in other frameworks may map to this one.",
-          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it."
+          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it.",
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so some may be missing here, and a requirement that reads as not reached may in fact be reached."
         },
         "strength": {
           "EQUAL": "Equivalent",
@@ -12102,6 +12104,13 @@
         "colFramework": "Framework",
         "colRequirement": "Requirement",
         "colStrength": "Mapping",
+        "strength": {
+          "EQUAL": "Equivalent",
+          "SUPERSET": "Fully covers it",
+          "SUBSET": "Partly covers it",
+          "INTERSECT": "Overlapping",
+          "RELATED": "Related"
+        },
         "colRoute": "Route",
         "colControls": "Your controls",
         "emptyTitle": "Nothing to trace",
@@ -12130,7 +12139,8 @@
         "colControls": "Your controls",
         "emptyTitle": "Nothing to compare",
         "emptyDescription": "One of the two frameworks has no requirements to compare.",
-        "sameFramework": "Choose a different framework to compare with."
+        "sameFramework": "Choose a different framework to compare with.",
+        "errorList": "Couldn't load the frameworks. Try again in a moment."
       }
     },
     "diff": {
