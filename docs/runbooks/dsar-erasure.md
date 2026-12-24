@@ -68,6 +68,10 @@ reason. Steps 5 and 8 are yours to check.
      is removed (check 4), it reads "a person no longer in this workspace" for
      them, as for every other former member. The erasure deletes the ones linked
      to them, so one already deleted by hand does no harm.
+   - Somebody may have downloaded an agent's memories as a file. The erasure
+     does not reach such a copy. Ask an Owner, Admin or Auditor of the workspace
+     to read through its audit log for **Agent memories downloaded**, which names
+     who took each file, and ask those people to delete what mentions the person.
    - A fact the person **added** is not one about them. It stays, and afterwards
      the page no longer names who added it. Delete it only if its text mentions
      them.

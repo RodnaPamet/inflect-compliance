@@ -16701,6 +16701,13 @@
       "emptyMatchingTitle": "No agents match",
       "emptyMatchingDesc": "Change the search or the status filter.",
       "indexTruncated": "More agents hold memories than this page lists. The first 500 are shown.",
+      "export": {
+        "open": "Download",
+        "failed": "The file could not be downloaded.",
+        "fact": "Fact",
+        "kind": "Kind",
+        "sourceRun": "Source run"
+      },
       "sheet": {
         "title": "What {name} remembers",
         "description": "Memories are facts the agent kept from its runs, or facts a person added. Recall returns only the ones in use.",
@@ -22134,6 +22141,7 @@
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
+      "AGENT_MEMORIES_EXPORTED": "Agent memories downloaded",
       "AGENT_MEMORIES_READ": "Agent memories read",
       "AGENT_MEMORIES_WIPED": "Agent memories deleted",
       "AGENT_MEMORY_DELETED": "Agent memory deleted",
@@ -22158,6 +22166,11 @@
       "CRM_PERSON_CREATED": "CRM contact created",
       "CRM_PERSON_UPDATED": "CRM contact updated",
       "CRM_IMPORT_STAGED": "CRM import file staged",
+      "CRM_MIGRATION_PAGE_READ": "CRM migration page read",
+      "CRM_MIGRATION_SUMMARY_READ": "CRM migration summary read",
+      "CRM_RESTORE_HOLD_PLACED": "CRM held after a database restore",
+      "CRM_RESTORE_CHECKS_RUN": "CRM restore checks run",
+      "CRM_RESTORE_HOLD_RELEASED": "CRM restore hold released",
       "CRM_IMPORT_MAPPED": "CRM import columns mapped",
       "CRM_IMPORT_ROW_DECIDED": "CRM import row decided",
       "CRM_IMPORT_PAUSED": "CRM import paused",
@@ -22753,6 +22766,7 @@
       "managed_agents_cleanup": "Managed agents cleanup",
       "mcp_tool": "Agent tool",
       "mcp_tool_manifest_pin": "Pinned agent tool definition",
+      "module_dispatch_hold": "Module dispatch hold",
       "module_outbox_event": "Module outbox event",
       "nis2_gap_assignment": "NIS2 gap assignment",
       "nis2_gap_domain": "NIS2 gap domain",
@@ -22932,6 +22946,7 @@
       "crm_import_row": "CRM import row",
       "crm_import_alias": "CRM import alias",
       "crm_import_journal_entry": "CRM import journal entry",
+      "crm_migration": "CRM migration",
       "crm_pipeline": "CRM pipeline",
       "crm_stage": "CRM pipeline stage",
       "crm_deal": "CRM deal",
@@ -26829,7 +26844,8 @@
             "RECIPIENT_SUPPRESSED": "The customer asked not to be written to.",
             "TIMEOUT": "The mailbox did not answer in time, so it may or may not have left.",
             "UNEXPECTED_ANSWER": "The mailbox gave an answer CRM could not read, so it may or may not have left.",
-            "STALLED": "The job sending it stopped, so it may or may not have left."
+            "STALLED": "The job sending it stopped, so it may or may not have left.",
+            "RESTORE_UNCERTAIN": "The database was restored from a backup taken before this reply settled, so it may or may not have left."
           }
         },
         "link": {

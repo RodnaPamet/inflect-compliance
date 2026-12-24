@@ -233,3 +233,46 @@ model TenantModuleRole {
   @@id([tenantId, userId, module])
   @@schema("public")
 }
+
+/// A hold on a workspace module's external dispatch after a database restore
+/// (Inflect Business P13.2a). A restored database is behind every provider
+/// it talks to: a reply, a campaign or an invoice sent after the backup is
+/// not in it, and a deletion or a suppression made after the backup is
+/// undone. While a hold is open, nothing of the module leaves Inflect: the
+/// outbox dispatcher publishes none of its events, the job executor pauses
+/// its jobs, and the module's own senders refuse. The platform operator
+/// places it (`scripts/crm-restore-hold.ts` for CRM) before the workers start; a
+/// person releases it only once the module's restore checks pass, and the
+/// release re-publishes what was published but never consumed.
+///
+/// One open hold per workspace and module (partial unique). Written once and
+/// released once (trigger); `app_user` holds no DELETE.
+model ModuleDispatchHold {
+  id                String        @id @default(cuid())
+  tenantId          String
+  module            GrantedModule
+  /// Why it was placed: `RESTORE` (CHECK). Not named `reason`: that is an
+  /// encrypted field name of other models, and a write outside the manifest
+  /// would encrypt it, so the CHECK would refuse the ciphertext.
+  holdReason        String
+  /// The point in time the restored database reflects.
+  restoredFromAt    DateTime
+  heldAt            DateTime      @default(now())
+  /// The operator's restore manifest: what the restored database cannot know.
+  /// Record ids deleted after `restoredFromAt` and the lookup hashes of
+  /// addresses suppressed after it, never an address. Frozen (trigger).
+  manifestJson      Json
+  version           Int           @default(1)
+  /// The newest run of the restore checks, and its result.
+  lastCheckedAt     DateTime?
+  lastChecksJson    Json?
+  releasedAt        DateTime?
+  releasedByUserId  String?
+  /// Events published before the hold and never consumed, re-published at release.
+  republishedEvents Int?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, module, releasedAt])
+  @@schema("public")
+}
