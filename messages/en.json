@@ -32332,6 +32332,8 @@
           "ERP_CLOSE_VALUATION_MISSING": "Choose the account for the differences of every kind of balance that is open.",
           "ERP_CLOSE_RESULT_ACCOUNT": "The result goes to a balance sheet account. Choose another one.",
           "ERP_CLOSE_NOTHING_TO_TRANSFER": "Income and expenses are already moved to the result.",
+          "ERP_CLOSE_TRANSFER_DIMENSION_MISSING": "These accounts ask for a cost center, a project or a department that some of their entries do not name. Remove the requirement from the account until the transfer is posted.",
+          "ERP_CLOSE_TRANSFER_DIMENSION_OFF": "These accounts hold amounts on cost centers, projects or departments that are switched off. Switch them on until the transfer is posted.",
           "ERP_CLOSE_REVERSAL_DAY": "The entry is taken back on a day after the month ends.",
           "ERP_CLOSE_REVERSAL_CURRENCY": "The entry would be taken back in a month kept in another currency.",
           "ERP_CLOSE_RATE_INVALID": "Give each currency once, with a rate of up to nine decimals.",

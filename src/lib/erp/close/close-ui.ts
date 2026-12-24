@@ -14,9 +14,9 @@ import type { listErpCloseImports } from '@/app-layer/usecases/erp/close/imports
 import type { getErpCloseSnapshot } from '@/app-layer/usecases/erp/close/lock';
 import type { listErpPeriodReopenings } from '@/app-layer/usecases/erp/close/reopenings';
 import type { getErpCloseRun, listErpCloseRuns } from '@/app-layer/usecases/erp/close/runs';
-import { minorAsText, parseSignedMinor } from '../ledger';
+import { minorAsText } from '../ledger';
 import { ERP_LEDGER_PAGE_SIZE, type Wire } from '../ledger-ui';
-import { ERP_REVERSING_ADJUSTMENT_KINDS, isYearEndPeriod, ERP_CLOSE_ADJUSTMENT_KINDS, type ErpCloseAdjustmentKind } from './codes';
+import { ERP_REVERSING_ADJUSTMENT_KINDS, isYearEndPeriod, ERP_CLOSE_ADJUSTMENT_KINDS, parseBalanceMinor, type ErpCloseAdjustmentKind } from './codes';
 import type { ErpExternalCloseSourceCode } from './contract';
 import type { CloseItemReading } from './readings';
 
@@ -290,7 +290,8 @@ export const CLOSE_SOURCE_CONTROL: Readonly<Record<ErpExternalCloseSourceCode, s
 
 /** An amount as a Bulgarian or an English reader writes it, in the API's spelling. */
 export const closeAmountInput = (text: string) => text.trim().replace(/\s+/g, '').replace(',', '.');
-export const isCloseBalance = (text: string) => parseSignedMinor(closeAmountInput(text)) !== null;
+/** A stated balance, by the server's own rule: it may exceed what one journal holds. */
+export const isCloseBalance = (text: string) => parseBalanceMinor(closeAmountInput(text)) !== null;
 /** A document reference: starts with a letter or a digit, at most 120 signs. */
 export const isCloseRef = (text: string) => /^[\p{L}\p{N}][\p{L}\p{N} ._:/#№-]{0,119}$/u.test(text.trim());
 
@@ -322,7 +323,7 @@ export const CLOSE_REFUSALS = [
     'ERP_CLOSE_IMPORT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_JOURNAL_WRITTEN', 'ERP_CLOSE_ADJUSTMENT_STATE', 'ERP_CLOSE_NOT_PROPOSER', 'ERP_CLOSE_ADJUSTMENT_OUTDATED',
     'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_DISCARDED', 'ERP_CLOSE_ADJUSTMENT_AWAITS_JOURNAL', 'ERP_CLOSE_ACCOUNT_UNKNOWN', 'ERP_CLOSE_ACCOUNT_CONTROL',
     'ERP_CLOSE_ADJUSTMENT_UNBALANCED', 'ERP_CLOSE_ACCOUNT_LINE', 'ERP_CLOSE_RATE_MISSING', 'ERP_CLOSE_VALUATION_MISSING', 'ERP_CLOSE_RESULT_ACCOUNT',
-    'ERP_CLOSE_NOTHING_TO_TRANSFER', 'ERP_CLOSE_REVERSAL_DAY', 'ERP_CLOSE_REVERSAL_CURRENCY', 'ERP_CLOSE_RATE_INVALID', 'ERP_CLOSE_NOT_YEAR_END', 'ERP_REOPENING_WAITING',
+    'ERP_CLOSE_NOTHING_TO_TRANSFER', 'ERP_CLOSE_TRANSFER_DIMENSION_MISSING', 'ERP_CLOSE_TRANSFER_DIMENSION_OFF', 'ERP_CLOSE_REVERSAL_DAY', 'ERP_CLOSE_REVERSAL_CURRENCY', 'ERP_CLOSE_RATE_INVALID', 'ERP_CLOSE_NOT_YEAR_END', 'ERP_REOPENING_WAITING',
     'ERP_REOPENING_STATE', 'ERP_REOPENING_SELF_APPROVAL', 'ERP_REOPENING_NOT_REQUESTER', 'NO_ANSWER',
 ] as const;
 export type CloseRefusal = (typeof CLOSE_REFUSALS)[number];

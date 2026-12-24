@@ -101,7 +101,10 @@ export interface ForecastMonth {
     readonly cumulativeMinor: number;
 }
 
-/** The charges still to come after `afterPeriod`, at most `max` months of them. */
+/** A forecast looks this many months ahead: a tiny rate on a tiny cost would otherwise take longer than the calendar has. */
+const FORECAST_HORIZON_MONTHS = 1_200;
+
+/** The charges still to come after `afterPeriod`, at most `max` months of them and never past the horizon. */
 export function forecastAfter(
     schedules: readonly AssetSchedule[], purpose: SchedulePurpose, costMinor: number, afterPeriod: string, writtenOffMinor: number, max: number,
 ): { months: ForecastMonth[]; truncated: boolean } {
@@ -113,7 +116,8 @@ export function forecastAfter(
     let done = writtenOffMinor;
     let period = addPeriods(afterPeriod, 1);
     if (period < own[0].firstPeriod) period = own.reduce((p, s) => (s.firstPeriod < p ? s.firstPeriod : p), own[0].firstPeriod);
-    while (done < end) {
+    for (let ahead = 0; done < end; ahead++) {
+        if (ahead === FORECAST_HORIZON_MONTHS) return { months, truncated: true };
         const due = amountDue(schedules, purpose, costMinor, period, done);
         if (due > 0) {
             if (months.length === max) return { months, truncated: true };

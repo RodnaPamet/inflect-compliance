@@ -14,7 +14,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { dateAsDay } from '@/lib/erp/books';
 import { ERP_CLOSE_PENDING_CODES } from '@/lib/erp/close/codes';
 import { ERP_EXTERNAL_CLOSE_SOURCES } from '@/lib/erp/close/contract';
-import { parseBalanceMinor } from '@/lib/erp/close/readings';
+import { parseBalanceMinor } from '@/lib/erp/close/codes';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { minorAsText, normaliseAccountCode } from '@/lib/erp/ledger';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
