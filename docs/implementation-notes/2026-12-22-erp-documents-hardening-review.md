@@ -103,6 +103,12 @@ withdraws 0. Restoring the fix makes it pass.
    `20261222171000_erp_reminder_resend` narrows the one-per-item-and-stage
    rule to every reminder but those (a partial unique index).
 
+Also fixed: a supplier-bill upload that was refused, or that lost to the same
+file or command sent at once, left its bytes stored with no bill naming them,
+and a workspace purge keeps that folder. The bytes are now dropped
+(`runWithWrittenFile`), and a command retried while the first was still
+running answers as a replay.
+
 Areas examined with no defect found: the credit-note cap (issued notes
 count against the invoice), the void rules, the supplier-bill duplicate key
 and bank-detail flags, and the allocation and dispute triggers.

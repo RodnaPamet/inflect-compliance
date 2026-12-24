@@ -93,8 +93,6 @@ type View = 'heatmap' | 'month' | 'gantt' | 'agenda';
 
 interface CalendarClientProps {
     tenantSlug: string;
-    /** The categories this workspace has; every one when absent. */
-    categories?: readonly CalendarEventCategory[];
 }
 
 function startOfUtcMonth(d: Date): Date {
@@ -138,7 +136,7 @@ function rangeForView(
     return monthGridRange(monthCursor);
 }
 
-export function CalendarClient({ tenantSlug, categories = CALENDAR_EVENT_CATEGORIES }: CalendarClientProps) {
+export function CalendarClient({ tenantSlug }: CalendarClientProps) {
     const t = useTranslations('calendar');
     const tc = useContentText();
     // The stock names the audit pilot and the assurance setup store in
@@ -895,7 +893,7 @@ export function CalendarClient({ tenantSlug, categories = CALENDAR_EVENT_CATEGOR
                             900px viewport, which is the whole point of the
                             panel. */}
                         <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                            {categories.map((cat) => {
+                            {CALENDAR_EVENT_CATEGORIES.map((cat) => {
                                 const active = categoryFilter.has(cat);
                                 const tone = getCategoryTone(cat);
                                 return (

@@ -264,6 +264,8 @@ model Tenant {
   probeRunOutcomes                     ProbeRunOutcome[]
   knowledgeChunks                      KnowledgeChunk[]
   knowledgeChunkEmbeddings             KnowledgeChunkEmbedding[]
+  knowledgeVault                       KnowledgeVault?
+  knowledgeNotes                       KnowledgeNote[]
   discoveredAgents                     DiscoveredAgent[]
   agentHarnessAcceptances              AgentHarnessAcceptance[]
   agentHarnessEstates                  AgentHarnessEstate[]
@@ -599,6 +601,7 @@ model Tenant {
   pmPageVersions     PageVersion[]
   pmSearchVectors    SearchVector[]
   pmPageSearchVectors PageSearchVector[]
+  pmAttachmentSearchVectors AttachmentSearchVector[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
@@ -626,6 +629,27 @@ model Tenant {
   pmFileUploads             FileUpload[]
   pmFileUsage               TenantFileUsage?
   pmFileSettings            TenantFileSettings?
+  // A35: automation rules and the events waiting for them.
+  pmAutomationRules         PmAutomationRule[]
+  pmAutomationEvents        AutomationEvent[]
+  pmAutomationExecutions    PmAutomationExecution[]
+  pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationReviewSteps   AutomationReviewStepAddition[]
+  pmAutomationSettings      TenantAutomationSettings?
+  pmAutomationUsage         TenantAutomationUsage[]
+  pmApiKeyProjectLimits     ApiKeyProjectLimit[]
+  pmApiIdempotentRequests ApiIdempotentRequest[]
+  pmWebhooks                Webhook[]
+  pmWebhookDeliveries       WebhookDelivery[]
+  pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
+  // A39: imports.
+  pmImports                 WorkImport[]
+  pmImportStagedEntities    ImportStagedEntity[]
+  pmImportedEntities        ImportedEntity[]
+  pmImportPersonMatches     ImportPersonMatch[]
+  // A39d: connected import sources, and what a source recorded of an item.
+  pmImportSources           ImportSource[]
+  pmImportedChanges         ImportedChange[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -640,6 +664,17 @@ model Tenant {
   pmReviewers               WorkItemReviewer[]
   pmTypeReviewSteps         WorkItemTypeReviewStep[]
   pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
+  // A33: checklists and their versions.
+  pmChecklists              Checklist[]
+  pmChecklistVersions       ChecklistVersion[]
+  pmChecklistSections       ChecklistSection[]
+  pmChecklistChecks         ChecklistCheck[]
+  pmChecklistRecords        ChecklistRecord[]
+  pmCheckResults            CheckResult[]
+  pmChecklistSignOffs       ChecklistSignOff[]
+  // A34: electrical design's setting and equipment library.
+  pmElectricalDesignSettings TenantElectricalDesignSettings?
+  pmElectricalEquipment     ElectricalEquipment[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1111,6 +1146,9 @@ model TenantApiKey {
   tenant                Tenant           @relation(fields: [tenantId], references: [id])
   createdBy             User             @relation("ApiKeyCreator", fields: [createdById], references: [id])
   agent                 RegisteredAgent? @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  /// The PM module's limit on this key, its projects (Islestone module A37).
+  pmProjectLimit        ApiKeyProjectLimit?
+  pmIdempotentRequests ApiIdempotentRequest[]
 
   @@unique([keyHash])
   @@index([tenantId])
@@ -1717,6 +1755,8 @@ model User {
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A33b: the checklist sections the person is named to sign.
+  pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
   /// Islestone module A20b: the person's own billable rates.
   pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")

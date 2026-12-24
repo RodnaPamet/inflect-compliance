@@ -13,6 +13,7 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModuleExportPageResult } from '@/app-layer/usecases/module-owner-export';
+import { saveBlob } from '@/lib/save-blob';
 
 /** The most pages one kind is collected from: 500 pages of 200 rows. */
 export const MODULE_EXPORT_MAX_PAGES = 500;
@@ -110,14 +111,7 @@ export function moduleExportFileName(file: Pick<ModuleExportFile, 'module' | 'ki
 /** Save the file in the browser. */
 export function downloadModuleExport(file: ModuleExportFile): void {
     const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = moduleExportFileName(file);
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, moduleExportFileName(file));
 }
 
 /** How each commercial phase reads beside an open export. */

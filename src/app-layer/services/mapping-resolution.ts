@@ -24,10 +24,12 @@
  *
  * Strength propagation:
  * - Each edge has its own strength (EQUAL, SUPERSET, SUBSET, INTERSECT, RELATED)
- * - The "effective strength" of a path is the minimum strength across all edges
- *   (weakest-link principle: a chain is only as strong as its weakest edge)
- * - This is conservative and semantically correct: transitive coverage
- *   can never be stronger than the weakest hop in the chain
+ * - The "effective strength" of a path is its edges COMPOSED in order
+ *   (`composeMappingStrengths`): what the chain logically supports saying
+ *   about its two ends. It is never stronger than the weakest hop, and often
+ *   weaker: two requirements that each overlap a third need not overlap each
+ *   other, so INTERSECT then INTERSECT is RELATED (owner decision,
+ *   2026-12-24). Taking the weakest hop instead called that chain an overlap.
  *
  * This service does NOT interact with the database directly — it accepts
  * a MappingEdgeLoader function that abstracts the data source. This makes
@@ -36,6 +38,7 @@
 
 import {
     MAPPING_STRENGTH_RANK,
+    composeMappingStrengths,
     type MappingStrengthValue,
     type ResolvedMappingEdge,
 } from '../domain/requirement-mapping.types';
@@ -44,6 +47,14 @@ import {
 
 export const DEFAULT_MAX_DEPTH = 3;
 export const ABSOLUTE_MAX_DEPTH = 10;
+
+/** How many walks a batch runs at once, and how many nodes one walk's depth probe reads at once. */
+const BATCH_CONCURRENCY = 10;
+
+/** The depth a walk asked for `maxDepth` actually stops at. */
+export function clampMaxDepth(maxDepth: number = DEFAULT_MAX_DEPTH): number {
+    return Math.min(Math.max(maxDepth, 1), ABSOLUTE_MAX_DEPTH);
+}
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -97,7 +108,7 @@ export interface MappingPath {
     readonly isDirect: boolean;
     /**
      * Effective strength of the full path.
-     * Computed as the minimum strength across all edges (weakest-link).
+     * The edges' strengths composed in order (`computeEffectiveStrength`).
      */
     readonly effectiveStrength: MappingStrengthValue;
     /** Numeric rank of the effective strength (for sorting/filtering) */
@@ -180,24 +191,24 @@ export type MappingEdgeLoader = (
 // ─── Resolution Engine ──────────────────────────────────────────────
 
 /**
- * Compute the effective strength of a path using the weakest-link principle.
- * The overall strength is the minimum strength across all edges.
+ * The effective strength of a path: its edges' strengths composed in order
+ * (`composeMappingStrengths`). An empty path claims nothing.
  */
 export function computeEffectiveStrength(edges: readonly MappingPathEdge[]): MappingStrengthValue {
     if (edges.length === 0) return 'RELATED';
+    return edges.map((edge) => edge.strength).reduce(composeMappingStrengths);
+}
 
-    let minRank = Infinity;
-    let minStrength: MappingStrengthValue = 'EQUAL';
-
-    for (const edge of edges) {
-        const rank = MAPPING_STRENGTH_RANK[edge.strength];
-        if (rank < minRank) {
-            minRank = rank;
-            minStrength = edge.strength;
-        }
-    }
-
-    return minStrength;
+/**
+ * Whether a path at `held` makes one at `candidate` pointless to follow: every
+ * continuation of `held` is at least as strong. Rank decides it for every pair
+ * but one — SUPERSET and SUBSET. Followed by SUPERSET or INTERSECT the first
+ * is the better start, followed by SUBSET the second is, so neither replaces
+ * the other and the walk follows both.
+ */
+function supersedes(held: MappingStrengthValue, candidate: MappingStrengthValue): boolean {
+    if (held === 'SUPERSET' && candidate === 'SUBSET') return false;
+    return MAPPING_STRENGTH_RANK[held] >= MAPPING_STRENGTH_RANK[candidate];
 }
 
 /**
@@ -250,6 +261,12 @@ function toPathEdge(edge: ResolvedMappingEdge, depth: number): MappingPathEdge {
  * S→X first, and the gap report showed T as REVIEW_NEEDED, not COVERED. A
  * LONGER path is never preferred, whatever its strength: depth ranks first.
  *
+ * One node can carry TWO paths to follow. A composed strength is not simply
+ * the weaker edge, so the stronger of two same-depth paths is not always the
+ * better START: from SUPERSET a SUBSET edge gives INTERSECT, from SUBSET it
+ * gives SUBSET. When a node is reached by both, the report shows the stronger
+ * and the walk extends both (`supersedes`). Its edges are still loaded once.
+ *
  * @param query - The traceability query
  * @param loadEdges - Function to load outgoing edges for a requirement
  * @returns Complete trace result with all discovered paths
@@ -258,10 +275,7 @@ export async function resolveMapping(
     query: TraceabilityQuery,
     loadEdges: MappingEdgeLoader,
 ): Promise<MappingTraceResult> {
-    const maxDepth = Math.min(
-        Math.max(query.maxDepth ?? DEFAULT_MAX_DEPTH, 1),
-        ABSOLUTE_MAX_DEPTH,
-    );
+    const maxDepth = clampMaxDepth(query.maxDepth);
     const targetFrameworkKeys = query.targetFrameworkKeys?.length
         ? query.targetFrameworkKeys
         : null;
@@ -271,30 +285,31 @@ export async function resolveMapping(
 
     // ─── BFS State ───────────────────────────────────────────────
     // visited: set of requirement IDs already expanded (cycle prevention)
-    // queue: BFS frontier — each entry is (requirementId, pathSoFar, currentDepth)
+    // queue: BFS frontier — each entry is a requirement, the paths to extend
+    // from it (one, or two: see `supersedes`) and its depth
     const visited = new Set<string>();
     visited.add(query.sourceRequirementId);
 
     interface QueueEntry {
         requirementId: string;
-        pathEdges: MappingPathEdge[];
+        paths: MappingPathEdge[][];
         depth: number;
     }
 
     const queue: QueueEntry[] = [{
         requirementId: query.sourceRequirementId,
-        pathEdges: [],
+        paths: [[]],
         depth: 0,
     }];
 
     const allPaths: MappingPath[] = [];
 
     /**
-     * The path recorded for each requirement reached, so a stronger path of the
+     * What is held for each requirement reached, so a stronger path of the
      * SAME depth found later can replace it: the queue entry (not yet expanded,
      * by BFS order) and the reported path (when it matched the framework filter).
      */
-    const reached = new Map<string, { depth: number; rank: number; entry: QueueEntry; pathIndex: number | null }>();
+    const reached = new Map<string, { rank: number; entry: QueueEntry; pathIndex: number | null }>();
 
     /**
      * The entries the loop reached AT the depth bound and did not expand. The
@@ -305,6 +320,71 @@ export async function resolveMapping(
 
     // Source info — will be populated from the first edge that references the source
     let sourceInfo: MappingTraceResult['source'] | null = null;
+
+    /** One edge, reached by one path to its source: record it, or let it replace a weaker one. */
+    const follow = (edge: ResolvedMappingEdge, prefix: readonly MappingPathEdge[], depth: number): void => {
+        const targetReqId = edge.target.requirementId;
+        const newPath = [...prefix, toPathEdge(edge, depth)];
+        const effectiveStrength = computeEffectiveStrength(newPath);
+        const effectiveRank = MAPPING_STRENGTH_RANK[effectiveStrength];
+
+        // Apply minimum strength filter
+        if (effectiveRank < minStrengthRank) return;
+
+        // Already reached (cycle detection) — unless by a path of the same
+        // depth this one improves on (#5305) or stands beside (`supersedes`).
+        if (visited.has(targetReqId)) {
+            const prior = reached.get(targetReqId);
+            if (!prior || prior.entry.depth !== depth) return;
+            const held = prior.entry.paths;
+            if (held.some((path) => supersedes(computeEffectiveStrength(path), effectiveStrength))) return;
+            prior.entry.paths = [
+                ...held.filter((path) => !supersedes(effectiveStrength, computeEffectiveStrength(path))),
+                newPath,
+            ];
+            if (effectiveRank > prior.rank) {
+                prior.rank = effectiveRank;
+                if (prior.pathIndex !== null) {
+                    allPaths[prior.pathIndex] = {
+                        ...allPaths[prior.pathIndex],
+                        edges: newPath,
+                        effectiveStrength,
+                        effectiveStrengthRank: effectiveRank,
+                    };
+                }
+            }
+            return;
+        }
+
+        // Build the mapping path
+        const mappingPath: MappingPath = {
+            target: {
+                requirementId: targetReqId,
+                requirementCode: edge.target.requirementCode,
+                requirementTitle: edge.target.requirementTitle,
+                frameworkKey: edge.target.frameworkKey,
+                frameworkName: edge.target.frameworkName,
+            },
+            edges: newPath,
+            depth: newPath.length,
+            isDirect: newPath.length === 1,
+            effectiveStrength,
+            effectiveStrengthRank: effectiveRank,
+        };
+
+        // Apply target framework filter
+        const matchesFramework = !targetFrameworkKeys ||
+            targetFrameworkKeys.includes(edge.target.frameworkKey);
+
+        const pathIndex = matchesFramework ? allPaths.push(mappingPath) - 1 : null;
+
+        // Mark as visited and enqueue for further expansion
+        // (even if filtered out by framework — it might lead to valid targets)
+        visited.add(targetReqId);
+        const entry: QueueEntry = { requirementId: targetReqId, paths: [newPath], depth };
+        reached.set(targetReqId, { rank: effectiveRank, entry, pathIndex });
+        queue.push(entry);
+    };
 
     // ─── BFS Loop ────────────────────────────────────────────────
     while (queue.length > 0) {
@@ -321,8 +401,6 @@ export async function resolveMapping(
         const edges = await loadEdges(current.requirementId);
 
         for (const edge of edges) {
-            const targetReqId = edge.target.requirementId;
-
             // Capture source info from the very first edge loaded
             if (!sourceInfo && current.depth === 0) {
                 sourceInfo = {
@@ -333,96 +411,30 @@ export async function resolveMapping(
                     frameworkName: edge.source.frameworkName,
                 };
             }
-
-            const pathEdge = toPathEdge(edge, current.depth + 1);
-            const newPath = [...current.pathEdges, pathEdge];
-
-            // Compute effective strength for the full path
-            const effectiveStrength = computeEffectiveStrength(newPath);
-            const effectiveRank = MAPPING_STRENGTH_RANK[effectiveStrength];
-
-            // Already reached (cycle detection) — unless by a weaker path of
-            // the same depth, which this stronger one replaces (#5305).
-            if (visited.has(targetReqId)) {
-                const prior = reached.get(targetReqId);
-                if (prior && prior.depth === current.depth + 1 && effectiveRank > prior.rank) {
-                    prior.rank = effectiveRank;
-                    prior.entry.pathEdges = newPath;
-                    if (prior.pathIndex !== null) {
-                        allPaths[prior.pathIndex] = {
-                            ...allPaths[prior.pathIndex],
-                            edges: newPath,
-                            effectiveStrength,
-                            effectiveStrengthRank: effectiveRank,
-                        };
-                    }
-                }
-                continue;
-            }
-
-            // Apply minimum strength filter
-            if (effectiveRank < minStrengthRank) continue;
-
-            // Build the mapping path
-            const mappingPath: MappingPath = {
-                target: {
-                    requirementId: targetReqId,
-                    requirementCode: edge.target.requirementCode,
-                    requirementTitle: edge.target.requirementTitle,
-                    frameworkKey: edge.target.frameworkKey,
-                    frameworkName: edge.target.frameworkName,
-                },
-                edges: newPath,
-                depth: newPath.length,
-                isDirect: newPath.length === 1,
-                effectiveStrength,
-                effectiveStrengthRank: effectiveRank,
-            };
-
-            // Apply target framework filter
-            const matchesFramework = !targetFrameworkKeys ||
-                targetFrameworkKeys.includes(edge.target.frameworkKey);
-
-            const pathIndex = matchesFramework ? allPaths.push(mappingPath) - 1 : null;
-
-            // Mark as visited and enqueue for further expansion
-            // (even if filtered out by framework — it might lead to valid targets)
-            visited.add(targetReqId);
-            const entry: QueueEntry = {
-                requirementId: targetReqId,
-                pathEdges: newPath,
-                depth: current.depth + 1,
-            };
-            reached.set(targetReqId, {
-                depth: entry.depth,
-                rank: effectiveRank,
-                entry,
-                pathIndex,
-            });
-            queue.push(entry);
+            for (const prefix of current.paths) follow(edge, prefix, current.depth + 1);
         }
     }
 
     // ─── Depth-bound probe ───────────────────────────────────────
-    // One batch: every node at the bound, through the same loader the loop
-    // uses, one call per node as the loop makes them. Read AFTER the loop, so
-    // each entry's path is final (a same-depth replacement may have swapped it
-    // for a stronger one). An edge counts only when it passes the tests the
-    // loop applies before reporting: an unreached target, the minimum
-    // effective strength over the extended path, and the framework filter.
-    // (A node at the bound was enqueued only with a path at or above the
-    // minimum, so by the weakest-link rule this is the edge's own strength
-    // against it; the extended path is computed anyway so the test reads as
-    // the loop's does.)
+    // Every node at the bound, through the same loader the loop uses, in
+    // chunks of BATCH_CONCURRENCY so one walk cannot send a burst wider than
+    // the batch does. Read AFTER the loop, so each entry's paths are final (a
+    // same-depth replacement may have swapped one for a stronger one). An edge
+    // counts only when it passes the tests the loop applies before reporting:
+    // an unreached target, the minimum effective strength over an extended
+    // path, and the framework filter.
     let depthLimited = false;
-    if (atBound.length > 0) {
-        const probed = await Promise.all(atBound.map((entry) => loadEdges(entry.requirementId)));
-        depthLimited = probed.some((edges, i) =>
+    for (let i = 0; i < atBound.length && !depthLimited; i += BATCH_CONCURRENCY) {
+        const chunk = atBound.slice(i, i + BATCH_CONCURRENCY);
+        const probed = await Promise.all(chunk.map((entry) => loadEdges(entry.requirementId)));
+        depthLimited = probed.some((edges, n) =>
             edges.some((edge) => {
                 if (visited.has(edge.target.requirementId)) return false;
-                const extended = [...atBound[i].pathEdges, toPathEdge(edge, maxDepth + 1)];
-                if (MAPPING_STRENGTH_RANK[computeEffectiveStrength(extended)] < minStrengthRank) return false;
-                return !targetFrameworkKeys || targetFrameworkKeys.includes(edge.target.frameworkKey);
+                if (targetFrameworkKeys && !targetFrameworkKeys.includes(edge.target.frameworkKey)) return false;
+                return chunk[n].paths.some((path) => {
+                    const extended = [...path, toPathEdge(edge, maxDepth + 1)];
+                    return MAPPING_STRENGTH_RANK[computeEffectiveStrength(extended)] >= minStrengthRank;
+                });
             }),
         );
     }
@@ -485,8 +497,6 @@ export async function resolveMapping(
  * Uses bounded parallelism (chunks of BATCH_CONCURRENCY) to reduce
  * latency while avoiding overwhelming the database connection pool.
  */
-const BATCH_CONCURRENCY = 10;
-
 export async function resolveMappingBatch(
     queries: TraceabilityQuery[],
     loadEdges: MappingEdgeLoader,

@@ -42,8 +42,6 @@ jest.mock('@/app-layer/usecases/privacy-posture', () => ({
         dsar: { intakeEnabled: true, automatedFulfilment: false },
     }),
 }));
-let policy: 'LEGACY' | 'EXPLICIT' = 'LEGACY';
-jest.mock('@/lib/server/module-grants.server', () => ({ readTenantModulePolicy: async () => policy }));
 jest.mock('@/components/nav/BackAffordance', () => ({ BackAffordance: () => null }));
 jest.mock('@/components/layout/PageBreadcrumbs', () => ({ PageBreadcrumbs: () => null }));
 
@@ -52,7 +50,6 @@ import PrivacyPage from '@/app/t/[tenantSlug]/(app)/admin/privacy/page';
 afterEach(() => {
     cleanup();
     region = 'EU_WEST_1';
-    policy = 'LEGACY';
 });
 
 async function renderPage() {
@@ -76,14 +73,6 @@ it('links to where sub-processors and retention dates are set', async () => {
     await renderPage();
     expect(document.getElementById('privacy-vendors-link')).toHaveAttribute('href', '/t/acme/vendors');
     expect(document.getElementById('privacy-evidence-link')).toHaveAttribute('href', '/t/acme/evidence');
-});
-
-it('links to neither page in an EXPLICIT module workspace, which has none', async () => {
-    policy = 'EXPLICIT';
-    await renderPage();
-    expect(document.getElementById('privacy-region')).toBeInTheDocument();
-    expect(document.getElementById('privacy-vendors-link')).toBeNull();
-    expect(document.getElementById('privacy-evidence-link')).toBeNull();
 });
 
 it('speaks of the workspace, and says no page sets up audit streaming', async () => {

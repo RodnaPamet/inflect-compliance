@@ -57,11 +57,6 @@ const T0 = new Date('2026-10-21T12:00:00Z');
 const trace: string[] = [];
 let grantRows: Array<{ toolName: string }> = [];
 
-// An ordinary (LEGACY) workspace; its module mode is not this suite's subject.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    ...jest.requireActual('@/lib/server/module-grants.server'),
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 jest.mock('@/lib/prisma', () => {
     const registeredAgent = {
         findFirst: jest.fn(async () => ({

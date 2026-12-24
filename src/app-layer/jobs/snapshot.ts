@@ -20,7 +20,6 @@
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
-import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { DashboardRepository } from '../repositories/DashboardRepository';
 import { withTenantDb } from '@/lib/db-context';
 import type { RequestContext } from '../types';
@@ -69,15 +68,11 @@ export async function runSnapshotJob(options?: {
 
         // Get target tenants
         // Live tenants only (#5307): a removed (soft-deleted) workspace gets
-        // no further daily snapshot rows, and an EXPLICIT module workspace has
-        // no GRC posture to record. An explicit `tenantId` is the
+        // no further daily snapshot rows. An explicit `tenantId` is the
         // caller's choice and is honoured as given.
         const tenants = options?.tenantId
             ? [{ id: options.tenantId }]
-            : await prisma.tenant.findMany({
-                where: { deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE },
-                select: { id: true },
-            });
+            : await prisma.tenant.findMany({ where: { deletedAt: null }, select: { id: true } });
 
         let snapshotted = 0;
         let errored = 0;

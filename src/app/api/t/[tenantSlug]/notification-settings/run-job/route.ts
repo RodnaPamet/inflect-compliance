@@ -6,7 +6,6 @@ import { assertCanAdmin } from '@/app-layer/policies/common';
 import { processOutbox } from '@/app-layer/notifications/processOutbox';
 import { runDailyEvidenceExpiryNotifications } from '@/app-layer/jobs/dailyEvidenceExpiry';
 import { jsonResponse } from '@/lib/api-response';
-import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 
 const RunJobSchema = z.object({
     jobType: z.enum(['processOutbox', 'dailySweep']),
@@ -37,8 +36,6 @@ export const POST = withApiErrorHandling(
             return jsonResponse({ success: true, jobType, stats, message: 'Outbox processed successfully' });
         }
 
-        // The sweep is over evidence, which an EXPLICIT module workspace has none of.
-        await assertHoldsRecordKind(ctx, 'EVIDENCE');
         const stats = await runDailyEvidenceExpiryNotifications({ tenantId: ctx.tenantId });
         return jsonResponse({ success: true, jobType, stats, message: 'Daily sweep executed successfully' });
     }),

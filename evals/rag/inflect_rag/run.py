@@ -1,6 +1,6 @@
 """The Ragas nightly's ANSWER and JUDGE stages: one record per run (Ragas Phase 1).
 
-    python -m inflect_rag.run --set seed-policies.json --manifest corpus.json \\
+    python -m inflect_rag.run --set seed-corpus.json --manifest corpus.json \\
         --retrieval retrieval.json --proxy http://127.0.0.1:8787 --tei http://127.0.0.1:8080 \\
         --answers answers.json --out record.json
 

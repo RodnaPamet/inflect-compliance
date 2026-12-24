@@ -106,12 +106,6 @@ const ISSUE_MIGRATION = codeOf(readFileSync(
     'utf8',
 ));
 
-// ERP's answer to a request added a review reason and its confirmation.
-const ERP_MIGRATION = codeOf(readFileSync(
-    path.join(__dirname, '../../../prisma/migrations/20261225120000_crm_invoice_issued_by_erp/migration.sql'),
-    'utf8',
-));
-
 /** The quoted values of the one `IN (…)` list that follows `column` in a CHECK. */
 function checkList(column: string, migration: string = MIGRATION): string[] {
     const shape = new RegExp(`"${column}" IN \\(([^)]*)\\)`).exec(migration);
@@ -159,8 +153,8 @@ describe('the closed vocabularies', () => {
 
     it('the exclusions, review reasons and settle reasons are the CHECKs’ lists', () => {
         expect([...CRM_INVOICE_HANDOFF_EXCLUSIONS]).toEqual(checkList('exclusionCode', ISSUE_MIGRATION));
-        expect(checkList('reviewReasonCode', ERP_MIGRATION)).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
-        expect(checkList('settleReasonCode', ERP_MIGRATION).sort()).toEqual(
+        expect(checkList('reviewReasonCode')).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
+        expect(checkList('settleReasonCode').sort()).toEqual(
             [...new Set([...CRM_INVOICE_DISMISS_REASONS, 'PRIOR_REFERENCE_WRONG'])].sort(),
         );
         expect([...CRM_INVOICE_REVIEW_DECISION_VALUES]).toEqual([...CRM_INVOICE_REVIEW_DECISIONS]);
@@ -190,7 +184,6 @@ describe("the queue sheet's history names every step and reason", () => {
     it('reads an event’s reason by its kind', () => {
         expect(eventReasonKey('HELD', 'PRICE_ERROR')).toBe('crm.finance.holdReason.PRICE_ERROR');
         expect(eventReasonKey('REVIEW_OPENED', 'REFERENCE_DIFFERS')).toBe('crm.finance.reviewReason.REFERENCE_DIFFERS');
-        expect(eventReasonKey('REVIEW_OPENED', 'ISSUED_BY_ERP')).toBe('crm.finance.reviewReason.ISSUED_BY_ERP');
         expect(eventReasonKey('REVIEW_RESOLVED', 'DUPLICATE')).toBe('crm.finance.decisionReason.DUPLICATE');
         expect(eventReasonKey('LINKED', 'OTHER')).toBeNull();
         expect(eventReasonKey('HELD', null)).toBeNull();

@@ -33,8 +33,6 @@ import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed
 import { ANTHROPIC_WORKSPACE_PROVIDER } from '@/lib/agentic/managed-agents/store';
 import { managedAgentsOnFor } from '@/lib/agentic/agent-switches-policy';
 import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
-import { LEGACY_PROVIDER_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
-import { assertReachesPages, policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import {
@@ -403,8 +401,6 @@ export async function upsertIntegrationConnection(
     // validated or written. An update cannot reach the connection under another
     // provider's name: the stored row's provider is checked below.
     if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
-    // Its jobs would write GRC records nobody in an EXPLICIT workspace can open.
-    await assertReachesPages(ctx, [LEGACY_PROVIDER_PAGE[input.provider]]);
 
     // Encrypt secrets if provided — VALIDATED FIRST.
     //
@@ -757,7 +753,6 @@ export async function testConnectionCredentials(
     // connection of that provider cannot be tested under another name: the
     // row's provider is checked below.
     if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
-    await assertReachesPages(ctx, [LEGACY_PROVIDER_PAGE[input.provider]]);
 
     let storedConfig: Record<string, unknown> = {};
     let secretEncrypted: string | null = null;
@@ -1776,17 +1771,10 @@ export function listAvailableProviders() {
  * it. The integrations page offers the card only for a provider listed here,
  * so off hides the card. The connection itself is kept, and the page does not
  * list a card-owned provider's connections anywhere else.
- *
- * An EXPLICIT module workspace is offered none that only fills a GRC register.
  */
 export async function listAvailableProvidersFor(ctx: RequestContext) {
-    const [managedAgentsOn, policy] = await Promise.all([
-        managedAgentsOnFor({ tenantId: ctx.tenantId }),
-        readPolicyOf(ctx),
-    ]);
-    const providers = listAvailableProviders();
-    const offered = offeredValues(providers.map((p) => p.id), LEGACY_PROVIDER_PAGE, (page) => policyReachesPage(policy, page));
-    return providers.filter((p) => offered.includes(p.id) && (p.id !== ANTHROPIC_WORKSPACE_PROVIDER || managedAgentsOn));
+    const managedAgentsOn = await managedAgentsOnFor({ tenantId: ctx.tenantId });
+    return listAvailableProviders().filter((p) => p.id !== ANTHROPIC_WORKSPACE_PROVIDER || managedAgentsOn);
 }
 
 function describeProvider(p: ReturnType<typeof registry.listProviders>[number]) {

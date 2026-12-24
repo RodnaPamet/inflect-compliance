@@ -11,6 +11,8 @@
  *   - What it refuses, by path: unknown nodes, marks, keys and attributes, a
  *     `javascript:` link, an agent mention, too deep, too many nodes, too
  *     many people, too long.
+ *   - A request's plain text loses the space it does not need, in one pass
+ *     however long its lines are.
  *
  * Copied from Islestone (`tests/unit/pages/item-text.test.ts`), same licensor.
  */
@@ -20,6 +22,7 @@ import fc from 'fast-check';
 import { getSchema } from '@tiptap/react';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 
+import { normaliseItemPlainText } from '@/lib/pm/convert-plain-text';
 import { itemTextSchemaExtensions } from '@/lib/pm/item-text-schema';
 import { ITEM_TEXT_MARKS, ITEM_TEXT_MARK_ATTRS, ITEM_TEXT_MAX_DEPTH, ITEM_TEXT_MAX_MENTIONS, ITEM_TEXT_NODES, itemTextHasContent, itemTextPlainText } from '@/lib/pm/item-text';
 import { sanitizeItemTextDocument } from '@/lib/pm/item-text-sanitize';
@@ -211,5 +214,18 @@ describe('a document from another realm', () => {
         expect(r).toMatchObject({ ok: true, plainText: 'from afar' });
         expect(sanitizeItemTextDocument(Object.assign(new Date(0), { type: 'doc', content: [] }))).toMatchObject({ ok: false, refusal: { path: '(document)' } });
         expect(sanitizeItemTextDocument(Object.assign(Object.create(null) as object, { type: 'doc', content: [{ type: 'paragraph' }] }))).toMatchObject({ ok: true });
+    });
+});
+
+describe("a request's plain text", () => {
+    it('loses the space at the end of its lines, and its blank lines at both ends and in a row', () => {
+        expect(normaliseItemPlainText('\r\n \n  one \t\u00a0\rtwo\n\n \n\nthree\n\n')).toBe('  one\ntwo\n\nthree');
+    });
+
+    it('is read in one pass when a line is nearly all space (the longest description a request may send)', () => {
+        const line = `${' '.repeat(99_999)}x`;
+        const from = performance.now();
+        expect(normaliseItemPlainText(line)).toBe(line);
+        expect(performance.now() - from).toBeLessThan(500);
     });
 });

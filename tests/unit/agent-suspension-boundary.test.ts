@@ -160,11 +160,6 @@ jest.mock('@/lib/prisma', () => {
 });
 
 const appendAuditEntry = jest.fn().mockResolvedValue(undefined);
-// An ordinary (LEGACY) workspace; its module mode is not this suite's subject.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    ...jest.requireActual('@/lib/server/module-grants.server'),
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 jest.mock('@/lib/audit', () => ({ appendAuditEntry: (e: unknown) => appendAuditEntry(e) }));
 
 /**

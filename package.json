@@ -1,6 +1,6 @@
 {
   "name": "inflect-compliance",
-  "version": "3.621.0",
+  "version": "3.624.0",
   "private": true,
   "license": "BUSL-1.1",
   "workspaces": [
@@ -79,6 +79,7 @@
     "smoke:prod": "node scripts/smoke-prod.mjs",
     "collab": "tsx scripts/collab.ts",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:pm": "tsx scripts/openapi-pm-v1.ts",
     "load:auth": "k6 run tests/load/auth.js",
     "load:lists": "k6 run tests/load/lists.js",
     "load:auth:50": "k6 run -e VUS=50 -e DURATION=2m tests/load/auth.js",
@@ -146,9 +147,9 @@
     "@radix-ui/react-visually-hidden": "^1.2.13",
     "@rodnapamet/scanent-contract": "https://github.com/RodnaPamet/scanent/releases/download/v0.29.0/rodnapamet-scanent-contract-0.29.0.tgz",
     "@sentry/nextjs": "^11.23.0",
-    "@svar-ui/react-gantt": "2.8.3",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
+    "@svar-ui/react-gantt": "2.8.5",
     "@t3-oss/env-nextjs": "^0.13.10",
     "@tanstack/react-table": "^9.3.1",
     "@tiptap/extension-collaboration": "3.35.1",

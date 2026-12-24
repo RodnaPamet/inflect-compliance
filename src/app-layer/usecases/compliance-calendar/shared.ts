@@ -132,11 +132,6 @@ export interface CalendarSourceDef {
     permission: PermissionKey;
     category: CalendarEventCategory;
     types: readonly CalendarEventType[];
-    /**
-     * The page the source's records live on, where its permission domain does
-     * not say so. Read by the EXPLICIT module mode check only.
-     */
-    page?: string;
     load: CalendarLoader;
 }
 

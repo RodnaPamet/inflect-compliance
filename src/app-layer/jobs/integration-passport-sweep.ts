@@ -36,7 +36,6 @@ import { recordIntegrationPassportSweep } from '@/lib/observability/integration-
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
-import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { buildDelegatedJobContext } from '../context-system';
 import { MCP_SERVER_PROVIDER_ID } from '../integrations/providers/mcp-server-provider';
 import {
@@ -68,15 +67,11 @@ export interface IntegrationPassportSweepTotals {
     readonly actioned: number;
 }
 
-/**
- * The tenants the sweep visits — see the header for why it is two populations.
- * Never an EXPLICIT module workspace: a passport is GRC evidence and its drift
- * a GRC finding, neither of which anybody there can reach.
- */
+/** The tenants the sweep visits — see the header for why it is two populations. */
 async function discoverTenants(periodStart: Date): Promise<string[]> {
     const connections = await drainPages((cursor) =>
         prisma.integrationConnection.findMany({
-            where: { provider: MCP_SERVER_PROVIDER_ID, tenant: { deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE } },
+            where: { provider: MCP_SERVER_PROVIDER_ID, tenant: { deletedAt: null } },
             // Ids only. The read crosses tenants, so it carries nothing that
             // would matter if it were logged.
             select: { id: true, tenantId: true },

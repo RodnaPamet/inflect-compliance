@@ -564,22 +564,6 @@ describe("the entry's invoice section", () => {
         expect(document.getElementById('crm-finance-review')).toBeNull();
     });
 
-    it('shows the invoice ERP issued: its issuer, its number, recorded by Inflect, and nothing to attach by hand', () => {
-        const d = detail({
-            intent: intent('i1', 1, 790_000, { status: 'LINKED', issuer: 'ERP', issuerLockedAt: '2026-12-14T09:00:00.000Z', version: 2 }),
-            handoff: null,
-            links: [link('l1', { linkSource: 'ERP', externalIssuer: 'Inflect ERP', externalReference: '0000000007', recordedByUserId: 'sys_t1' })],
-            can: { ...detail().can, recordReference: false },
-        });
-        renderSheet(d);
-        const text = document.body.textContent!;
-        expect(text).toContain('By ERP, in this workspace');
-        expect(text).toContain('Inflect ERP');
-        expect(text).toContain('0000000007');
-        expect(text).toContain('Inflect (automatic)');
-        expect(document.getElementById('crm-finance-attach')).toBeNull();
-    });
-
     it('attaches an invoice number with the version read, then reads the entry again', async () => {
         fetchMock.mockImplementationOnce(async () =>
             jsonResponse(201, { outcome: 'LINKED', intent: detail().intent, link: link('l1', { state: 'EFFECTIVE' }), event: null, replayed: false }),

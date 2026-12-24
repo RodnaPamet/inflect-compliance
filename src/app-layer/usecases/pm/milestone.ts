@@ -1,8 +1,8 @@
 /**
  * The PM module's milestones (Islestone module A7a; Islestone's
  * `usecases/milestone.ts`, same licensor; its owner decisions 62 and 72 and
- * ADR 0006 "Milestone"). Islestone's import, calendar sync, automation event
- * and field-set check arrive with their own parts of the module.
+ * ADR 0006 "Milestone"). Islestone's import, calendar sync and
+ * field-set check arrive with their own parts of the module.
  *
  * - A milestone belongs to one project: a name (unique in the project), an
  *   optional due date (date-only) and a place in the project's order
@@ -43,6 +43,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { cycleToday } from './cycle';
@@ -112,6 +113,11 @@ function cleanName(raw: string): string {
     return name;
 }
 
+/** The name a Jira version's milestone takes: a milestone's own rules, cut to its bound, since the source allows longer ones. */
+export function importedMilestoneName(raw: string): string {
+    return sanitizePlainText(raw).replace(/[\r\n\t]+/g, ' ').trim().slice(0, MILESTONE_NAME_MAX).trim() || 'Version';
+}
+
 function nameTaken(name: string): never {
     throw new ConflictError(`This project already has a milestone named ${name}.`, { reason: 'MILESTONE_NAME_TAKEN' });
 }
@@ -167,6 +173,31 @@ export async function createMilestone(ctx: RequestContext, projectId: string, in
         });
         return { ...toViewMilestone(m), progress: { scope: 0, done: 0 }, late: false };
     });
+}
+
+/**
+ * A milestone an import makes from a Jira version (A39d; Islestone's decision
+ * 726), in the import's transaction, as `createMilestone` makes one, audited with
+ * `via: 'import'`. A name the project already holds returns that milestone
+ * (`created: false`).
+ */
+export async function createImportedMilestoneInTx(db: PrismaTx, ctx: RequestContext, project: { id: string; keyPrefix: string }, input: { name: string; dueDate: string | null }, importId: string): Promise<{ id: string; created: boolean }> {
+    await assertCanManageMilestones(ctx);
+    const name = importedMilestoneName(input.name);
+    await ProjectRepository.lock(db, ctx, project.id);
+    const existing = await MilestoneRepository.idByName(db, ctx, project.id, name);
+    if (existing) return { id: existing, created: false };
+    const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
+    const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    await logEvent(db, ctx, {
+        action: 'MILESTONE_CREATED',
+        entityType: 'Milestone',
+        entityId: m.id,
+        details: `Created milestone ${name} in ${project.keyPrefix} from an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED', via: 'import' },
+        metadata: { projectId: project.id, dueDate: input.dueDate, importId },
+    });
+    return { id: m.id, created: true };
 }
 
 export interface UpdateMilestoneInput {
@@ -263,6 +294,7 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
                 detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
                 metadata: { fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
             });
+            if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', r, { fromMilestoneId: m.id, toMilestoneId: null });
         }
         await MilestoneRepository.delete(db, ctx, m);
         syncCalendars(db, ctx, 'workspace');
@@ -312,6 +344,7 @@ export async function setWorkItemMilestone(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
             metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', item, { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null });
         ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
     });
     return getWorkItem(ctx, id);

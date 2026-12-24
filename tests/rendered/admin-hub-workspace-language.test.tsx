@@ -31,11 +31,6 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-gate', () => ({
 jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEdition: async () => 'COMPLIANCE',
 }));
-// The workspace's module policy, read from the database beside the edition.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    __esModule: true,
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 jest.mock('@/components/theme/ThemeToggle', () => ({
     ThemeToggle: ({ id }: { id?: string }) => <button type="button" id={id} aria-label="theme" />,
 }));

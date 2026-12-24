@@ -288,6 +288,7 @@ describeFn('framework coverage inherited from other frameworks', () => {
             reach: {},
             truncated: false,
             truncatedBy: [],
+            failed: [],
         });
         // D holds only ISO 27001: AIUC-1 is reached, ISO 42001 is not a target of
         // any family D holds a control in.

@@ -40,7 +40,6 @@ import { BackAffordance } from '@/components/nav/BackAffordance';
 import { Heading } from '@/components/ui/typography';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { useTenantHref } from '@/lib/tenant-context-provider';
-import { useOffersPage } from '@/lib/modules/use-offered-pages';
 
 import { AiFeaturesClient } from './AiFeaturesClient';
 import { AiResidencySection } from './AiResidencySection';
@@ -56,7 +55,6 @@ import { ModuleAgentUsageSection } from './ModuleAgentUsageSection';
 export default function AiFeaturesPage() {
     const t = useTranslations('admin');
     const tenantHref = useTenantHref();
-    const offersPage = useOffersPage();
     return (
         <div className="space-y-section" data-testid="admin-ai-features-page">
             <BackAffordance />
@@ -120,9 +118,7 @@ export default function AiFeaturesPage() {
                 <AgentBuilderSection />
             </RequirePermission>
 
-            {/* Who may decide and read in the agent register, which an EXPLICIT
-                module workspace does not have. */}
-            {offersPage('/agents') && <RequirePermission
+            <RequirePermission
                 resource="admin"
                 action="tenant_lifecycle"
                 fallback={
@@ -132,7 +128,7 @@ export default function AiFeaturesPage() {
                 }
             >
                 <AgentOversightSection />
-            </RequirePermission>}
+            </RequirePermission>
 
             {/*
                 Hosted agents (Step 6b): OWNER-only, as its endpoint is. No

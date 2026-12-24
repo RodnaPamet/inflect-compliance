@@ -24,6 +24,11 @@ import { MappingReportCuts } from './MappingReportCuts';
  * walk from this requirement into every OTHER framework — and lists where it
  * leads, how strongly, by which route, and the tenant's controls on each.
  *
+ * Each row is the OTHER requirement, so its mapping is worded as what this one
+ * does for it ("Fully covers it", "Partly covers it"). The words the other two
+ * reports use ("Broader", "Narrower") describe the requirement a mapping
+ * starts from, which here is the one in the title, not the one on the row.
+ *
  * It says what it could not show: a cut finding list names its bound, and a
  * walk that stopped at its depth bound with a mapping one hop further
  * (`depthLimited`) says more may exist beyond it. An empty result reads as
@@ -80,6 +85,9 @@ export function RequirementTraceabilitySheet({
         open
             ? `/frameworks/${encodeURIComponent(frameworkKey)}?action=traceability&requirement=${encodeURIComponent(requirementCode)}`
             : null,
+        // Curated reference data that changes on a library import, and a walk
+        // to read: returning to the tab is no reason to run it again.
+        { revalidateOnFocus: false },
     );
     const title = open ? t('detail.trace.title', { code: requirementCode }) : '';
 
@@ -152,7 +160,7 @@ export function TraceBody({ tenantSlug, report }: { tenantSlug: string; report: 
                     accessorFn: (f) => f.strength,
                     cell: ({ row }) => (
                         <StatusBadge variant="neutral" size="sm" icon={null}>
-                            {t(`detail.mappingDepth.strength.${row.original.strength}`)}
+                            {t(`detail.trace.strength.${row.original.strength}`)}
                         </StatusBadge>
                     ),
                 },

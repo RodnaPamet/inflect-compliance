@@ -22,20 +22,25 @@
  *     current title, or "No access", under the reader's own visibility;
  *   - an item's Activity merges its `WORK_ITEM_*` audit entries with its live
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
- *     entries name changed fields, never a description or a comment's text.
+ *     entries name changed fields, never a description or a comment's text;
+ *     what a rule did names the rule (A35e), linked for a reader of rules.
  *
  * A comment's search vector is written, or removed, in the transaction that
  * writes or deletes its text (A11a). A comment takes the files sent while it was
- * written, and its delete takes them with it (A31b, `./attachment.ts`).
- * Islestone's automation events wait for their area.
+ * written, and its delete takes them with it (A31b, `./attachment.ts`). A new
+ * comment is an automation event (A35a).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { mayReadAutomations } from '@/app-layer/policies/pm/automation';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
+import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -49,9 +54,12 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { isRefId } from '@/lib/pm/ref-id';
+import type { ActivityAutomation } from '@/lib/pm/work-items/types';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { recordAutomationEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
@@ -85,7 +93,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
-        const attachments = await commentAttachmentsInTx(db, ctx, item, page.items);
+        const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         return {
             ...page,
             items: page.items.map(({ bodyJson, ...c }) => {
@@ -103,6 +111,39 @@ function cleanBody(ctx: RequestContext, body: ItemTextInput): ItemText {
     return text;
 }
 
+/** What an import's comment brings (A39a; Islestone's decisions 729 and 735): its author, the matched member or the workspace's system user, and the source's time. */
+export interface ImportedCommentOptions {
+    importId: string;
+    authorUserId: string;
+    createdAt?: Date;
+}
+
+/**
+ * An import's comment, in its chunk's transaction: the comment, its projection's
+ * search vector and its audit entry, as {@link addComment} writes them. It
+ * records no mention, no automation event and no bell (Islestone's decisions 129
+ * and 734): a file's words are not their importer's.
+ */
+export async function addImportedCommentInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    item: { id: string; number: number; project: { keyPrefix: string } },
+    text: Pick<ItemText, 'plainText' | 'json'>,
+    imported: ImportedCommentOptions,
+) {
+    const row = await CommentRepository.create(db, ctx, item.id, { body: text.plainText, bodyJson: text.json }, { authorUserId: imported.authorUserId, createdAt: imported.createdAt });
+    await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: item.id, commentId: row.id }, text.plainText);
+    await logEvent(db, ctx, {
+        action: 'COMMENT_ADDED',
+        entityType: 'PmComment',
+        entityId: row.id,
+        details: `Imported a comment on ${keyOf(item)}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created', via: 'import' },
+        metadata: { workItemId: item.id, importId: imported.importId, authorUserId: imported.authorUserId },
+    });
+    return row;
+}
+
 export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput; uploadIds?: readonly string[] }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     const text = cleanBody(ctx, input.body);
@@ -111,7 +152,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
         await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId: row.id }, text.plainText);
         // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
-        const files = await takeCommentUploadsInTx(db, ctx, workItemId, row.id, input.uploadIds);
+        const files = await takeCommentUploadsInTx(db, ctx, onItem(workItemId), row.id, input.uploadIds);
         await logEvent(db, ctx, {
             action: 'COMMENT_ADDED',
             entityType: 'PmComment',
@@ -120,9 +161,10 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
             metadata: { workItemId, ...(files > 0 ? { files } : {}) },
         });
+        recordAutomationEvent(db, ctx, { event: 'COMMENT_ADDED', entityId: row.id, stableKey: row.id, data: { projectId: item.projectId, workItemId, authorUserId: ctx.userId } });
         const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
-        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, item, [{ id: row.id, authorUserId: ctx.userId }]) : new Map();
+        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, onItem(item.id), [{ id: row.id, authorUserId: ctx.userId }], (c) => mayRemoveCommentFile(ctx, c, item)) : new Map();
         return { created: row, mentions: recorded, attachments: taken.get(row.id) ?? [] };
     });
     const { bodyJson: _stored, ...shown } = created;
@@ -174,7 +216,8 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         await SearchVectorRepository.removeForSource(db, ctx, { workItemId, commentId });
         await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
         // Its files go with it (A31b), as one deletion; the nightly purge deletes them later.
-        await FileRepository.softDeleteAttachments(db, ctx, workItemId, { commentId }, new Date());
+        await FileRepository.softDeleteAttachments(db, ctx, onItem(workItemId), { commentIds: [commentId] }, new Date());
+        await AttachmentSearchVectorRepository.removeForComments(db, ctx, { workItemId }, [commentId]);
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
@@ -361,6 +404,36 @@ export async function removeWorkItemLink(ctx: RequestContext, workItemId: string
 
 // ─── Activity ─────────────────────────────────────────────────────────────
 
+/** The rule an automation's audit entry names (`withAutomationStamp`), or null. */
+function ruleOfStamp(metadata: unknown): string | null {
+    const stamp = (metadata ?? {}) as { via?: unknown; ruleId?: unknown };
+    return stamp.via === 'automation' && typeof stamp.ruleId === 'string' ? stamp.ruleId : null;
+}
+
+/**
+ * The rule behind each entry a rule wrote (Islestone's 5.1b), by the entry's id:
+ * a change's own stamp, a comment's from the trail. Two reads, and only for a
+ * page that holds such an entry.
+ */
+async function automationsBehind(
+    db: PrismaTx,
+    ctx: RequestContext,
+    entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; actorUserId: string | null; metadataJson?: unknown }>,
+): Promise<Map<string, ActivityAutomation>> {
+    const ruleOf = new Map<string, string>();
+    const note = (id: string, metadata: unknown) => {
+        const ruleId = ruleOfStamp(metadata);
+        if (ruleId) ruleOf.set(id, ruleId);
+    };
+    for (const e of entries) if (e.kind === 'change') note(e.id, e.metadataJson);
+    const bySystem = entries.filter((e) => e.kind === 'comment' && isTenantSystemUserId(e.actorUserId)).map((e) => e.id);
+    for (const row of await WorkItemActivityRepository.commentAdditions(db, ctx, bySystem)) note(row.entityId, row.metadataJson);
+    if (ruleOf.size === 0) return new Map();
+    const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set(ruleOf.values())]);
+    const linkable = mayReadAutomations(ctx);
+    return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable }]));
+}
+
 /**
  * An item's Activity: its audit entries and its live comments, merged newest
  * first, one keyset page over `(createdAt, id)`. The item is checked first,
@@ -383,7 +456,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
             CommentRepository.list(db, ctx, workItemId, { limit, cursor }),
         ]);
         const merged = [
-            ...changes.map((c) => ({ kind: 'change' as const, id: c.id, createdAt: c.createdAt, actorUserId: c.userId, action: c.action, detailsJson: c.detailsJson })),
+            ...changes.map((c) => ({ kind: 'change' as const, id: c.id, createdAt: c.createdAt, actorUserId: c.userId, action: c.action, detailsJson: c.detailsJson, metadataJson: c.metadataJson })),
             ...comments.map((c) => ({
                 kind: 'comment' as const,
                 id: c.id,
@@ -392,6 +465,18 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
                 comment: { id: c.id, body: itemTextFromStored(c.body, c.bodyJson), editedAt: c.editedAt },
             })),
         ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-        return computeKeysetPage(merged, limit, ACTIVITY_ORDER);
+        const page = computeKeysetPage(merged, limit, ACTIVITY_ORDER);
+        const automations = await automationsBehind(db, ctx, page.items);
+        return {
+            ...page,
+            items: page.items.map((e) => {
+                const automation = automations.get(e.id);
+                const named = automation ? { automation } : {};
+                if (e.kind === 'comment') return { ...e, ...named };
+                const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
+                void _stamp;
+                return { ...shown, ...named };
+            }),
+        };
     });
 }

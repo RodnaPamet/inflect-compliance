@@ -6,7 +6,7 @@
  * - Transitive (depth>1) resolution across multiple frameworks
  * - Depth limiting (clamping, default, max)
  * - Cycle detection and prevention
- * - Strength propagation (weakest-link)
+ * - Strength propagation (edges composed in order)
  * - Target framework filtering
  * - Minimum strength filtering
  * - Deterministic output ordering
@@ -27,7 +27,12 @@ import {
     type MappingEdgeLoader,
     type MappingPathEdge,
 } from '@/app-layer/services/mapping-resolution';
-import type { ResolvedMappingEdge, MappingStrengthValue } from '@/app-layer/domain/requirement-mapping.types';
+import {
+    MAPPING_STRENGTHS,
+    MAPPING_STRENGTH_RANK,
+    type ResolvedMappingEdge,
+    type MappingStrengthValue,
+} from '@/app-layer/domain/requirement-mapping.types';
 
 // ─── Test Graph ──────────────────────────────────────────────────────
 //
@@ -44,11 +49,11 @@ import type { ResolvedMappingEdge, MappingStrengthValue } from '@/app-layer/doma
 //
 // A.5.1 should resolve:
 //   Direct:     GV.OC-01 (EQUAL), GV.RM-01 (SUBSET)
-//   Transitive: CC1 (via GV.OC-01, effective=RELATED since min(EQUAL,RELATED)=RELATED)
+//   Transitive: CC1 (via GV.OC-01, effective=RELATED: EQUAL then RELATED)
 //
 // A.5.2 should resolve:
 //   Direct:     GV.RR-01 (INTERSECT)
-//   Transitive: CC5 (via GV.RR-01, effective=INTERSECT since min(INTERSECT,SUPERSET)=INTERSECT)
+//   Transitive: CC5 (via GV.RR-01, effective=RELATED: INTERSECT then SUPERSET)
 
 function makeEdge(
     id: string,
@@ -149,7 +154,7 @@ describe('Mapping Resolution Engine', () => {
             expect(computeEffectiveStrength([edge])).toBe('EQUAL');
         });
 
-        it('returns the weakest strength across multiple edges', () => {
+        it('a RELATED step leaves RELATED', () => {
             const edges: MappingPathEdge[] = [
                 { id: 'e1', depth: 1, strength: 'EQUAL', rationale: null,
                   source: { requirementId: 'a', requirementCode: 'A', requirementTitle: 'A', frameworkKey: 'F1', frameworkName: 'F1' },
@@ -161,16 +166,66 @@ describe('Mapping Resolution Engine', () => {
             expect(computeEffectiveStrength(edges)).toBe('RELATED');
         });
 
-        it('weakest link: SUPERSET + SUBSET = SUBSET', () => {
-            const edges: MappingPathEdge[] = [
-                { id: 'e1', depth: 1, strength: 'SUPERSET', rationale: null,
-                  source: { requirementId: 'a', requirementCode: 'A', requirementTitle: 'A', frameworkKey: 'F1', frameworkName: 'F1' },
-                  target: { requirementId: 'b', requirementCode: 'B', requirementTitle: 'B', frameworkKey: 'F2', frameworkName: 'F2' } },
-                { id: 'e2', depth: 2, strength: 'SUBSET', rationale: null,
-                  source: { requirementId: 'b', requirementCode: 'B', requirementTitle: 'B', frameworkKey: 'F2', frameworkName: 'F2' },
-                  target: { requirementId: 'c', requirementCode: 'C', requirementTitle: 'C', frameworkKey: 'F3', frameworkName: 'F3' } },
-            ];
-            expect(computeEffectiveStrength(edges)).toBe('SUBSET');
+        // Read as sets of obligations: SUPERSET is A ⊇ B, SUBSET is A ⊆ B,
+        // INTERSECT is "they share something", RELATED claims no set relation.
+        // Owner decision 2026-12-24: a chain says only what follows from its
+        // steps. The weakest step was the old answer and overclaimed the rows
+        // marked with it.
+        const edge = (strength: MappingStrengthValue, depth: number): MappingPathEdge => ({
+            id: `e${depth}`, depth, strength, rationale: null,
+            source: { requirementId: `n${depth - 1}`, requirementCode: 'S', requirementTitle: 'S', frameworkKey: 'F', frameworkName: 'F' },
+            target: { requirementId: `n${depth}`, requirementCode: 'T', requirementTitle: 'T', frameworkKey: 'F', frameworkName: 'F' },
+        });
+        const chain = (...strengths: MappingStrengthValue[]) =>
+            computeEffectiveStrength(strengths.map((s, n) => edge(s, n + 1)));
+
+        it.each([
+            ['SUPERSET', 'SUPERSET', 'SUPERSET'],
+            ['SUBSET', 'SUBSET', 'SUBSET'],
+            ['SUPERSET', 'SUBSET', 'INTERSECT'], // was SUBSET
+            ['SUPERSET', 'INTERSECT', 'INTERSECT'],
+            ['INTERSECT', 'SUBSET', 'INTERSECT'],
+            ['INTERSECT', 'INTERSECT', 'RELATED'], // was INTERSECT
+            ['INTERSECT', 'SUPERSET', 'RELATED'], // was INTERSECT
+            ['SUBSET', 'SUPERSET', 'RELATED'], // was SUBSET
+            ['SUBSET', 'INTERSECT', 'RELATED'], // was INTERSECT
+        ] as const)('%s then %s is %s', (first, then, expected) => {
+            expect(chain(first, then)).toBe(expected);
+        });
+
+        it('EQUAL changes nothing, RELATED leaves nothing, and no chain is stronger than a step', () => {
+            for (const a of MAPPING_STRENGTHS) {
+                expect(chain('EQUAL', a)).toBe(a);
+                expect(chain(a, 'EQUAL')).toBe(a);
+                expect(chain('RELATED', a)).toBe('RELATED');
+                expect(chain(a, 'RELATED')).toBe('RELATED');
+                for (const b of MAPPING_STRENGTHS) {
+                    const weakest = Math.min(MAPPING_STRENGTH_RANK[a], MAPPING_STRENGTH_RANK[b]);
+                    expect(MAPPING_STRENGTH_RANK[chain(a, b)]).toBeLessThanOrEqual(weakest);
+                }
+            }
+        });
+
+        it('agrees with every pair of small sets it could be said of', () => {
+            // The table checked against what it means: over all triples of
+            // non-empty subsets of four obligations, a composed claim must hold
+            // of A and C whenever the two steps hold.
+            const holds: Record<MappingStrengthValue, (a: number, b: number) => boolean> = {
+                EQUAL: (a, b) => a === b,
+                SUPERSET: (a, b) => (a & b) === b,
+                SUBSET: (a, b) => (a & b) === a,
+                INTERSECT: (a, b) => (a & b) !== 0,
+                RELATED: () => true,
+            };
+            const sets = Array.from({ length: 15 }, (_, n) => n + 1);
+            for (const first of MAPPING_STRENGTHS) {
+                for (const then of MAPPING_STRENGTHS) {
+                    const composed = chain(first, then);
+                    const wrong = sets.some((a) => sets.some((b) => holds[first](a, b)
+                        && sets.some((c) => holds[then](b, c) && !holds[composed](a, c))));
+                    expect({ first, then, composed, wrong }).toEqual({ first, then, composed, wrong: false });
+                }
+            }
         });
     });
 
@@ -256,7 +311,7 @@ describe('Mapping Resolution Engine', () => {
             expect(cc1Path).toBeDefined();
             expect(cc1Path!.depth).toBe(2);
             expect(cc1Path!.isDirect).toBe(false);
-            // min(EQUAL, RELATED) = RELATED
+            // EQUAL then RELATED = RELATED
             expect(cc1Path!.effectiveStrength).toBe('RELATED');
             expect(cc1Path!.edges).toHaveLength(2);
         });
@@ -272,8 +327,11 @@ describe('Mapping Resolution Engine', () => {
             expect(result.paths).toHaveLength(2);
             const cc5Path = result.paths.find(p => p.target.requirementCode === 'CC5');
             expect(cc5Path).toBeDefined();
-            // min(INTERSECT, SUPERSET) = INTERSECT
-            expect(cc5Path!.effectiveStrength).toBe('INTERSECT');
+            // INTERSECT then SUPERSET: A.5.2 shares something with a
+            // requirement that is broader than CC5, which need not be the
+            // part CC5 asks for. (Read INTERSECT while a chain took its
+            // weakest step; owner decision 2026-12-24.)
+            expect(cc5Path!.effectiveStrength).toBe('RELATED');
         });
 
         it('includes full edge chain in transitive paths', async () => {
@@ -458,6 +516,47 @@ describe('Mapping Resolution Engine', () => {
                 ['T', 'EQUAL'],
                 ['U', 'EQUAL'],
             ]);
+        });
+    });
+
+    describe('A requirement reached by a broader and a narrower path at once', () => {
+        // S ──SUPERSET──▶ X ──EQUAL──▶ M        S covers M
+        // S ──SUBSET────▶ Y ──EQUAL──▶ M        S is part of M
+        // M ──SUBSET──▶ N, M ──INTERSECT──▶ O
+        // From M the first path is the better start for O (INTERSECT, against
+        // RELATED) and the second for N (SUBSET, against INTERSECT), so the
+        // walk has to follow both, whichever it met first.
+        const node = (id: string) => ({ reqId: `req-${id}`, code: id, title: id, fwKey: id, fwName: id });
+        const [S, X, Y, M, N, O] = ['S', 'X', 'Y', 'M', 'N', 'O'].map(node);
+        const graph = (first: 'X' | 'Y', calls: string[]): MappingEdgeLoader => async (id) => {
+            calls.push(id);
+            if (id === 'req-S') {
+                const both = [makeEdge('sx', S, X, 'SUPERSET'), makeEdge('sy', S, Y, 'SUBSET')];
+                return first === 'X' ? both : both.reverse();
+            }
+            if (id === 'req-X') return [makeEdge('xm', X, M, 'EQUAL')];
+            if (id === 'req-Y') return [makeEdge('ym', Y, M, 'EQUAL')];
+            if (id === 'req-M') return [makeEdge('mn', M, N, 'SUBSET'), makeEdge('mo', M, O, 'INTERSECT')];
+            return [];
+        };
+
+        it.each(['X', 'Y'] as const)('reports the stronger path and extends both (S→%s first)', async (first) => {
+            const calls: string[] = [];
+            const r = await resolveMapping({ sourceRequirementId: 'req-S', maxDepth: 3 }, graph(first, calls));
+            const strengths = Object.fromEntries(r.paths.map((p) => [p.target.requirementCode, p.effectiveStrength]));
+            expect(strengths).toEqual({ X: 'SUPERSET', Y: 'SUBSET', M: 'SUPERSET', N: 'SUBSET', O: 'INTERSECT' });
+            expect(r.paths.find((p) => p.target.requirementCode === 'N')?.edges.map((e) => e.id)).toEqual(['sy', 'ym', 'mn']);
+            // One path per target and one read per requirement, still.
+            expect(r.paths).toHaveLength(5);
+            expect(calls.filter((id) => id === 'req-M')).toHaveLength(1);
+        });
+
+        it('the minimum strength filter keeps the path that meets it', async () => {
+            const r = await resolveMapping(
+                { sourceRequirementId: 'req-S', maxDepth: 3, minStrength: 'SUBSET' },
+                graph('X', []),
+            );
+            expect(r.paths.map((p) => p.target.requirementCode).sort()).toEqual(['M', 'N', 'X', 'Y']);
         });
     });
 
@@ -749,6 +848,27 @@ describe('Mapping Resolution Engine', () => {
                 loader,
             );
             expect(odd.stats.depthLimited).toBe(true);
+        });
+
+        it('reads the nodes at the bound a few at a time, never all at once', async () => {
+            // One root fanning out to 60 requirements at the bound: the probe
+            // used to load all 60 together, against a pool of 25.
+            const root = { reqId: 'req-root', code: 'ROOT', title: 'Root', fwKey: 'R', fwName: 'R' };
+            const leaves = Array.from({ length: 60 }, (_, i) => ({
+                reqId: `req-l${i}`, code: `L${i}`, title: `Leaf ${i}`, fwKey: 'L', fwName: 'L',
+            }));
+            let inFlight = 0;
+            let peak = 0;
+            const loader: MappingEdgeLoader = async (id) => {
+                inFlight++;
+                peak = Math.max(peak, inFlight);
+                await new Promise((resolve) => setImmediate(resolve));
+                inFlight--;
+                return id === 'req-root' ? leaves.map((l, i) => makeEdge(`r${i}`, root, l, 'EQUAL')) : [];
+            };
+            const result = await resolveMapping({ sourceRequirementId: 'req-root', maxDepth: 1 }, loader);
+            expect(result.paths).toHaveLength(60);
+            expect(peak).toBeLessThanOrEqual(10);
         });
 
         it('is FALSE when the edge past the bound returns to a requirement already reached', async () => {

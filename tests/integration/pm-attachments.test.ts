@@ -237,7 +237,7 @@ describeFn("the PM module's attachments", () => {
             const pending = await uploaded(PDF, 'чака.pdf', { item: at });
             const list = async (key: string) => listWorkItemAttachments(ctx(key), at);
             expect((await list('vic')).attachments).toEqual([
-                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false },
+                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false, allowed: false, allowable: false, recheckable: false },
             ]);
             await check(pending);
             await attached(PDF, 'лош.pdf', { item: at }, FOUND);
@@ -436,6 +436,8 @@ describeFn("the PM module's attachments", () => {
             const added = await Promise.all(files.map((f) => audits('ATTACHMENT_ADDED', f.id)));
             expect(added.map((e) => e.length)).toEqual([1, 1]);
             expect((await listWorkItemAttachments(ctx('meg'), at)).attachments.map((a) => a.fileName)).toEqual(['items.pdf']);
+            // Each is found by its name as it is attached (A32g): the item's own and the two sent with a comment.
+            expect(await prisma.attachmentSearchVector.count({ where: { workItemId: at } })).toBe(3);
         });
 
         it('are removed by the author alone, not from the marked answer, and go with the comment', async () => {

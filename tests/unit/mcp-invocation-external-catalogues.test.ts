@@ -1,8 +1,3 @@
-// An ordinary (LEGACY) workspace; its module mode is not this suite's subject.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    ...jest.requireActual('@/lib/server/module-grants.server'),
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 /**
  * `buildMcpInvocation`'s `externalCatalogues: 'NOT_READ'` — the invocation a
  * page builds to DESCRIBE a run, never to make one.

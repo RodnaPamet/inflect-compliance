@@ -40,7 +40,7 @@ import {
     Breadcrumbs,
     type BreadcrumbItem,
 } from '@/components/ui/breadcrumbs';
-import { PHONE_TRAIL_CLASS, useBreadcrumbs, useShownBreadcrumbs } from './breadcrumbs-store';
+import { PHONE_TRAIL_CLASS, useBreadcrumbs } from './breadcrumbs-store';
 
 export interface PageBreadcrumbsProps {
     items: ReadonlyArray<BreadcrumbItem>;
@@ -61,7 +61,6 @@ export function PageBreadcrumbs({
 }: PageBreadcrumbsProps) {
     // Push to chrome — desktop renders here on first paint.
     useBreadcrumbs(items);
-    const shown = useShownBreadcrumbs(items);
 
     // Mobile fallback. The chrome is `hidden md:flex`, so on <md
     // the user only sees this inline rendering. Wrapping in
@@ -70,7 +69,7 @@ export function PageBreadcrumbs({
     // showing — one way back, in one place (`PHONE_TRAIL_CLASS`).
     return (
         <div className={`${PHONE_TRAIL_CLASS} ${className}`}>
-            <Breadcrumbs items={shown} data-testid={dataTestId} />
+            <Breadcrumbs items={items} data-testid={dataTestId} />
         </div>
     );
 }

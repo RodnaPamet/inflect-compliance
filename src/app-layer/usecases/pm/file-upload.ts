@@ -1,16 +1,18 @@
 /**
- * An upload, from its start to its file (Islestone module A31a; Islestone's
+ * An upload, from its start to its file (Islestone modules A31a and A32a; Islestone's
  * `file-upload.ts`, `attachment-bind.ts` and the upload half of `attachment.ts`,
- * sub-phases 4.4a and 4.4b, same licensor; its ADR 0017 and owner decisions
+ * sub-phases 4.4a to 4.4c, same licensor; its ADR 0017 and owner decisions
  * 450 to 456).
  *
  *   - `startUpload`: a tus creation. What the file is attached to decides who
  *     may (`assertCanAttach`); the store, the scanner and the workspace's
  *     switch must be on; the bytes are reserved on the workspace's counter
  *     under its lock, so two uploads that together pass the total leave exactly
- *     one reserved.
+ *     one reserved. A page's starts in `./page-attachment.ts`, through the same
+ *     `startUploadInTx`.
  *   - `assertOwnUpload`: a chunk, a resume probe or a stop reaches only the
- *     caller's own live upload; anyone else's is the same 404.
+ *     caller's own live upload, through the routes of the place it was started
+ *     for; anyone else's is the same 404.
  *   - `finishUpload`: the last byte arrived. The pending file is made and,
  *     unless it waits for a comment, attached, in one transaction; its check is
  *     queued after the commit (the sweep queues it again when that fails).
@@ -27,14 +29,17 @@ import type { AttachmentParent, FileStore } from '@prisma/client';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanAttach } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanReadPages } from '@/app-layer/policies/pm/page';
+import { assertCanReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
-import { FileRepository, type FileParent, type FileUploadRow, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
+import { AttachmentSearchVectorRepository, placeOfName } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
+import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type PlaceColumns, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { ATTACHMENTS_PER_ITEM, COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
+import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EMBEDDED_PER_PAGE, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import { fileCeilings, stagedUploadPath } from '@/lib/pm/files/config';
 import { effectiveLimits, release, reserve } from '@/lib/pm/files/limits';
 import { scannerAnswers } from '@/lib/pm/files/scanner';
@@ -59,18 +64,31 @@ export function cleanFileName(raw: string): string {
 }
 
 const storageOff = () => new AppError('File storage is not set up on this deployment.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_STORAGE_OFF' });
-const checksUnavailable = () => new AppError('Files cannot be checked for malware right now. Try again later.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_CHECKS_UNAVAILABLE' });
+export const checksUnavailable = () => new AppError('Files cannot be checked for malware right now. Try again later.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_CHECKS_UNAVAILABLE' });
 const tooMany = (limit: number) => new ConflictError(`At most ${limit} files can be attached here.`, { reason: 'TOO_MANY_ATTACHMENTS', limit });
 
 export interface StartUploadInput {
-    parent: AttachmentParent;
+    parent: 'WORK_ITEM' | 'COMMENT';
     workItemId: string;
     fileName: string;
     byteCount: bigint;
 }
 
+/** Whose routes an upload is reached through: the work items', one page's (A32a), or one check result's (A32d). */
+export type UploadSurface = 'items' | { pageId: string } | { checkResultId: string };
+
+/** A new upload: what it is for, its name and its length. */
+export interface NewUpload {
+    parent: AttachmentParent;
+    place: FilePlace;
+    /** EMBEDDED: an image of the page's text or canvas (A32h). */
+    placement?: 'EMBEDDED';
+    fileName: string;
+    byteCount: bigint;
+}
+
 /** Reserve the bytes on the workspace's counter and write the row, or refuse with the limit it passed. */
-async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: StartUploadInput, now: Date): Promise<FileUploadRow> {
+async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, now: Date): Promise<FileUploadRow> {
     const settings = await FileRepository.settings(db, ctx);
     if (settings && !settings.attachmentsOn) throw new ConflictError('Attachments are turned off in this workspace.', { reason: 'ATTACHMENTS_OFF' });
     const outcome = reserve(await FileRepository.lockUsage(db, ctx), effectiveLimits(fileCeilings(), settings), input.byteCount);
@@ -82,8 +100,9 @@ async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: StartUpload
     await FileRepository.setUsage(db, ctx, outcome.usage);
     return FileRepository.createUpload(db, ctx, {
         parent: input.parent,
-        workItemId: input.workItemId,
+        ...input.place,
         commentId: null,
+        placement: input.placement ?? 'LISTED',
         uploadedByUserId: ctx.userId,
         fileName: cleanFileName(input.fileName),
         byteCount: input.byteCount,
@@ -91,40 +110,69 @@ async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: StartUpload
     });
 }
 
+/** What every start needs before it reserves anything: some bytes, a store and a scanner that answers. */
+export async function assertUploadable(byteCount: bigint): Promise<void> {
+    if (byteCount <= BigInt(0)) throw badRequest('An empty file cannot be attached.', { reason: 'FILE_EMPTY' });
+    if (!configuredFileStore()) throw storageOff();
+    if (!(await scannerAnswers())) throw checksUnavailable();
+}
+
+/** The upload's row, its bytes reserved and its place's cap held. The caller has loaded the place as one the person may change. */
+export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, now: Date): Promise<{ id: string }> {
+    // The counter's lock is taken with the reservation, so the caps below
+    // are read under it: two starts never both take the last place.
+    const upload = await reserveInTx(db, ctx, input, now);
+    const ownCap = input.placement === 'EMBEDDED' ? EMBEDDED_PER_PAGE : input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT;
+    const [held, cap] =
+        input.parent === 'COMMENT'
+            ? [await FileRepository.countCommentDrafts(db, ctx, input.place, now), COMMENT_UPLOADS_MAX]
+            : [await FileRepository.countOwn(db, ctx, input.place, input.placement ?? 'LISTED', now), ownCap];
+    if (held > cap) throw tooMany(cap);
+    await logEvent(db, ctx, {
+        action: 'FILE_UPLOAD_STARTED',
+        entityType: 'FileUpload',
+        entityId: upload.id,
+        details: 'An upload was started',
+        detailsJson: { category: 'entity_lifecycle', entityName: 'FileUpload', operation: 'created' },
+        metadata: { parent: input.parent, ...placeIds(input.place), byteCount: Number(input.byteCount) },
+    });
+    return { id: upload.id };
+}
+
+/** The one id an audit entry names a file's place by. */
+export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } | { checklistRecordId: string } {
+    if (row.checklistRecordId !== null) return { checklistRecordId: row.checklistRecordId };
+    if (row.checkResultId !== null) return { checkResultId: row.checkResultId };
+    return row.pageId === null ? { workItemId: row.workItemId } : { pageId: row.pageId };
+}
+
 /** A tus creation: the row it returns names the upload, never tus. */
 export async function startUpload(ctx: RequestContext, input: StartUploadInput, now: Date = new Date()): Promise<{ id: string }> {
     await assertCanReadWorkItems(ctx, input.workItemId);
     await assertCanAttach(ctx, input.parent, input.workItemId);
-    if (input.byteCount <= BigInt(0)) throw badRequest('An empty file cannot be attached.', { reason: 'FILE_EMPTY' });
-    if (!configuredFileStore()) throw storageOff();
-    if (!(await scannerAnswers())) throw checksUnavailable();
+    await assertUploadable(input.byteCount);
     return runInPmContext(ctx, async (db) => {
         await loadWritableItem(db, ctx, await visibleProjects(ctx, db), input.workItemId);
-        // The counter's lock is taken with the reservation, so the caps below
-        // are read under it: two starts never both take the last place.
-        const upload = await reserveInTx(db, ctx, input, now);
-        const [held, cap] =
-            input.parent === 'WORK_ITEM'
-                ? [await FileRepository.countOnItem(db, ctx, input.workItemId, now), ATTACHMENTS_PER_ITEM]
-                : [await FileRepository.countCommentDrafts(db, ctx, input.workItemId, now), COMMENT_UPLOADS_MAX];
-        if (held > cap) throw tooMany(cap);
-        await logEvent(db, ctx, {
-            action: 'FILE_UPLOAD_STARTED',
-            entityType: 'FileUpload',
-            entityId: upload.id,
-            details: 'An upload was started',
-            detailsJson: { category: 'entity_lifecycle', entityName: 'FileUpload', operation: 'created' },
-            metadata: { parent: input.parent, workItemId: input.workItemId, byteCount: Number(input.byteCount) },
-        });
-        return { id: upload.id };
+        return startUploadInTx(db, ctx, { parent: input.parent, place: onItem(input.workItemId), fileName: input.fileName, byteCount: input.byteCount }, now);
     });
 }
 
-/** The caller's own live upload, or the one 404 for anyone else's, an expired one and a refused one. */
-export async function assertOwnUpload(ctx: RequestContext, uploadId: string, now: Date = new Date()): Promise<void> {
-    await assertCanReadWorkItems(ctx);
+/** The key that reads the place: the work items', the pages', or the checklists'. */
+function assertCanReach(ctx: RequestContext, surface: UploadSurface): Promise<void> {
+    if (surface === 'items') return assertCanReadWorkItems(ctx);
+    return 'pageId' in surface ? assertCanReadPages(ctx, surface.pageId) : assertCanReadChecklists(ctx);
+}
+/** An upload is reached only through the routes of the place it was started for, whose keys they carry. */
+function reachedBy(upload: PlaceColumns, surface: UploadSurface): boolean {
+    if (surface === 'items') return upload.workItemId !== null;
+    return 'pageId' in surface ? upload.pageId === surface.pageId : upload.checkResultId === surface.checkResultId;
+}
+
+/** The caller's own live upload, or the one 404 for anyone else's, another place's, an expired one and a refused one. */
+export async function assertOwnUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<void> {
+    await assertCanReach(ctx, surface);
     const upload = await runInPmReadContext(ctx, (db) => FileRepository.upload(db, ctx, uploadId));
-    if (!upload || upload.uploadedByUserId !== ctx.userId || upload.expiresAt <= now || (upload.failure !== null && upload.storedFileId === null)) {
+    if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId || upload.expiresAt <= now || (upload.failure !== null && upload.storedFileId === null)) {
         throw notFound('Upload not found');
     }
 }
@@ -134,16 +182,20 @@ export const isCommentDraft = (upload: Pick<FileUploadRow, 'parent' | 'commentId
 
 /**
  * Attach a file to its parent. A file already CLEAN (a comment sent after its
- * check) is audited here; otherwise the check's answer writes the entry.
+ * check) is audited here; otherwise the check's answer writes the entry. A listed
+ * file of an item, a page or a comment of either is found by its name (A32g).
  */
-export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId'>, parent: FileParent): Promise<{ id: string }> {
+export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId' | 'fileName'>, parent: FileParent): Promise<{ id: string }> {
     const row = await FileRepository.createAttachment(db, ctx, {
         parent: parent.parent,
-        workItemId: parent.workItemId,
+        ...placeOf(parent),
         commentId: parent.commentId,
+        placement: parent.placement,
         storedFileId: file.id,
         createdByUserId: file.uploadedByUserId,
     });
+    const named = parent.placement === 'LISTED' ? placeOfName(parent) : null;
+    if (named) await AttachmentSearchVectorRepository.replaceForAttachment(db, ctx, row.id, named, file.fileName);
     if (file.check === 'CLEAN') await auditAttached(db, ctx, { id: row.id, parent: parent.parent }, file);
     return row;
 }
@@ -179,13 +231,13 @@ export async function queueFileCheck(tenantId: string, uploadId: string, delay =
 }
 
 /** The last byte arrived. What the file is attached to may be gone by now: the check finds that and returns the bytes. */
-export async function finishUpload(ctx: RequestContext, uploadId: string, now: Date = new Date()): Promise<{ attachmentId: string | null }> {
-    await assertCanReadWorkItems(ctx);
+export async function finishUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<{ attachmentId: string | null }> {
+    await assertCanReach(ctx, surface);
     const store = configuredFileStore();
     if (!store) throw storageOff();
     const attachmentId = await runInPmContext(ctx, async (db) => {
         const upload = await FileRepository.lockUpload(db, ctx, uploadId);
-        if (!upload || upload.uploadedByUserId !== ctx.userId) throw notFound('Upload not found');
+        if (!upload || !reachedBy(upload, surface) || upload.uploadedByUserId !== ctx.userId) throw notFound('Upload not found');
         if (upload.completedAt === null) await FileRepository.completeUpload(db, ctx, upload.id, now);
         if (upload.storedFileId !== null || upload.failure !== null || !(await FileRepository.parentIsLive(db, ctx, upload))) return null;
         return (await makeFileInTx(db, ctx, upload, store, now))?.attachmentId ?? null;
@@ -205,8 +257,8 @@ export async function removeStagedUpload(uploadId: string): Promise<void> {
 }
 
 /** The person stops an unfinished upload; a finished one is the check's and is not stopped. */
-export async function cancelUpload(ctx: RequestContext, uploadId: string, now: Date = new Date()): Promise<{ cancelled: boolean }> {
-    await assertOwnUpload(ctx, uploadId, now);
+export async function cancelUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<{ cancelled: boolean }> {
+    await assertOwnUpload(ctx, uploadId, surface, now);
     const cancelled = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
         const upload = await FileRepository.lockUpload(db, ctx, uploadId);
@@ -219,7 +271,7 @@ export async function cancelUpload(ctx: RequestContext, uploadId: string, now: D
             entityId: upload.id,
             details: 'An upload was stopped',
             detailsJson: { category: 'entity_lifecycle', entityName: 'FileUpload', operation: 'deleted' },
-            metadata: { parent: upload.parent, workItemId: upload.workItemId, byteCount: Number(upload.byteCount) },
+            metadata: { parent: upload.parent, ...placeIds(upload), byteCount: Number(upload.byteCount) },
         });
         return true;
     });

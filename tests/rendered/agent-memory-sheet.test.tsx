@@ -117,6 +117,7 @@ function Host({
     readAgain?: number;
 }) {
     const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set());
+    const [deleted, setDeleted] = React.useState<ReadonlySet<string>>(new Set());
     const [failure, setFailure] = React.useState<string | null>(null);
     return (
         <AgentMemorySheet
@@ -126,6 +127,8 @@ function Host({
             hidden={hidden}
             onHide={(id) => setHidden((prev) => new Set(prev).add(id))}
             onUnhide={(id) => setHidden((prev) => new Set([...prev].filter((x) => x !== id)))}
+            deleted={deleted}
+            onDeleted={(id) => setDeleted((prev) => new Set(prev).add(id))}
             failure={failure}
             onFailure={(_agentId, message) => setFailure(message)}
             onClose={onClose}
@@ -444,4 +447,78 @@ it('says when the agent holds the most memories it can, and not one below', asyn
     renderSheet(true, { live: 499, total: 520 });
     await screen.findByTestId('agent-memory-m-1');
     expect(screen.queryByTestId('agent-memory-full')).toBeNull();
+});
+
+describe('Download', () => {
+    const createObjectURL = jest.fn(() => 'blob:x');
+    let click: jest.SpyInstance;
+    let saved: string[];
+    beforeEach(() => {
+        saved = [];
+        Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() });
+        click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            saved.push(this.download);
+        });
+    });
+    afterEach(() => click.mockRestore());
+
+    const answerExport = (answer: unknown) => {
+        const read = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+            url.endsWith('/export') ? answer : read(url, init),
+        );
+    };
+    const press = async () => {
+        await screen.findByTestId('agent-memory-m-1');
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('agent-memory-export'));
+        });
+    };
+
+    it('a reader who may delete nothing downloads the memories under the agent’s name', async () => {
+        answerExport({ ok: true, blob: async () => new Blob(['x']) });
+        renderSheet(false, { name: 'Помощник: доказателства/1' });
+        await press();
+        expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/admin/agents/ag-1/memories/export');
+        expect(saved).toEqual([expect.stringMatching(/^Помощник доказателства 1 - \d{4}-\d{2}-\d{2}\.csv$/)]);
+        expect(mockToast.error).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('agent-memory-wipe-open')).toBeNull();
+    });
+
+    it('says why the server refused, and saves nothing', async () => {
+        answerExport({ ok: false, json: async () => ({ error: { code: 'CONFLICT', message: 'Nothing to download.' } }) });
+        renderSheet(true);
+        await press();
+        expect(mockToast.error).toHaveBeenCalledWith('Nothing to download.');
+        expect(saved).toEqual([]);
+        expect((screen.getByTestId('agent-memory-export') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    const off = () => (screen.getByTestId('agent-memory-export') as HTMLButtonElement).disabled;
+
+    it('is off for an agent with nothing in use', async () => {
+        fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ truncated: false, memories: [] }) }));
+        renderSheet(true, { live: 0 });
+        await screen.findByText('Nothing to show');
+        expect(off()).toBe(true);
+    });
+
+    it('follows the memories on screen when the index has not counted them yet', async () => {
+        renderSheet(true, { live: 0 });
+        await screen.findByTestId('agent-memory-m-1');
+        expect(off()).toBe(false);
+    });
+
+    it('waits for a delete that can still be undone, because the server still holds that memory', async () => {
+        renderSheet(true);
+        fireEvent.click(await screen.findByTestId('agent-memory-delete-m-1'));
+        expect(off()).toBe(true);
+        await commitDelete();
+        expect(off()).toBe(false);
+
+        fireEvent.click(screen.getByTestId('agent-memory-delete-m-2'));
+        expect(off()).toBe(true);
+        act(() => undo.mock.calls[1][0].undoAction());
+        expect(off()).toBe(false);
+    });
 });

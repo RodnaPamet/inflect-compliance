@@ -17,8 +17,6 @@ import { runInTenantContext } from '@/lib/db-context';
 import { notificationStreamResponse } from '@/lib/notifications/notification-sse';
 import { editionAdmitsTenantPath, isEditionGatedTenantPath } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { explicitPolicyAdmitsTenantPath } from '@/lib/modules/policy';
-import { readPolicyOf } from '@/lib/server/module-policy-surface.server';
 
 const READING = 'Reading personal notifications';
 
@@ -33,23 +31,11 @@ export async function listMyNotifications(ctx: RequestContext) {
     // link is a workspace page the edition does not list is not shown, since
     // following it would be refused. One with no link, or a link elsewhere,
     // stays.
-    const linkOf = (row: { linkUrl?: string | null }) => {
+    return rows.filter((row) => {
         const link = typeof row.linkUrl === 'string' ? row.linkUrl.split(/[?#]/)[0] : null;
-        return link && isEditionGatedTenantPath(link) ? link : null;
-    };
-    const admitted = rows.filter((row) => {
-        const link = linkOf(row);
-        return link === null || editionAdmitsTenantPath(edition, link);
+        if (!link || !isEditionGatedTenantPath(link)) return true;
+        return editionAdmitsTenantPath(edition, link);
     });
-    // And the same for an EXPLICIT module workspace (Inflect Business P02.1b).
-    // Its mode is read only when a row links to a page such a workspace could
-    // not open.
-    const beyondPolicy = (row: { linkUrl?: string | null }) => {
-        const link = linkOf(row);
-        return link !== null && !explicitPolicyAdmitsTenantPath(link);
-    };
-    if (!admitted.some(beyondPolicy) || (await readPolicyOf(ctx)) === 'LEGACY') return admitted;
-    return admitted.filter((row) => !beyondPolicy(row));
 }
 
 export async function markNotificationRead(ctx: RequestContext, id: string) {

@@ -145,8 +145,26 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-calendar-teardown': 'enqueued per calendar being disconnected by pm-calendar-sync-dispatch, and at once when a member disconnects or the workspace turns sync off',
     'pm-file-check': "enqueued when an upload's last byte arrives, by its own next attempt and by pm-file-sweep",
     'pm-file-thumbnail': 'enqueued by pm-file-check once an image it found clean is stored',
+    'pm-file-recheck': 'enqueued when a person asks for a held file to be scanned again (requestFileRecheck)',
+    'pm-checklist-record-pdf': 'enqueued when a checklist record is completed, by pm-file-check when the PDF could not be checked and by pm-file-sweep',
     'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
     'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-automation-event-dispatch': 'enqueued after the commit of a change a PM automation rule listens to (recordAutomationEvent), and by pm-automation-sweep',
+    'pm-automation-rule-chain-dispatch': "enqueued when an execution ends and its rule names a Next or an Otherwise rule (enqueueChainedRule)",
+    'pm-automation-execution-run': 'enqueued when a person runs an automation rule again or on a work item (runAutomationRuleByHand)',
+    'pm-automation-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-automation-date-sweep': 'enqueued nightly by module-maintenance-dispatch for 00:20 in NOTIFICATIONS_TZ, once per live workspace holding PM',
+    'pm-automation-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-api-idempotency-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-webhook-delivery': 'enqueued when a delivery is made, for its next attempt, and by pm-webhook-upkeep',
+    'pm-webhook-upkeep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-webhook-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-import-dry-run': 'enqueued when a person starts a dry run (requestDryRun), and by pm-import-watchdog',
+    'pm-import-write': 'enqueued when a person starts or resumes an import, by each chunk for the next, and by pm-import-watchdog',
+    'pm-import-undo': 'enqueued when a person undoes an import (undoImport) or resumes an undo, and by pm-import-watchdog',
+    'pm-import-watchdog': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_IMPORTS is 1',
+    'pm-import-staged-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-import-source-expiry': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
@@ -155,8 +173,6 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'crm-marketing-optout-push': 'published from the CRM outbox by module-outbox-dispatch, one job per e-mail suppression, lift, withdrawal or grant CRM records',
     'crm-marketing-sink-events': 'published from the CRM outbox by module-outbox-dispatch, one job whenever the marketing sink reports events about the messages it accepted',
     'crm-automation-sweep': 'enqueued by the scheduled module-automation-sweep-dispatch, one job per workspace with an enabled CRM rule every four hours',
-    'erp-crm-request-answer': 'published from the ERP outbox by module-outbox-dispatch, one job per invoice issued or voided for a CRM invoice request',
-    'crm-invoice-issued': 'enqueued by erp-crm-request-answer, one job per answer to a CRM invoice request (crm-invoice-issued/1)',
     'rule-chain-dispatch': 'automation engine internal rule-chain fan-out',
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',
@@ -188,6 +204,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '
         + 'and restore); it enqueues nothing while the vector store or the embedding route is off.',
+    'notes-index': 'dispatched by enqueueNotesIndex (app-layer/jobs/knowledge-index-enqueue.ts) after a '
+        + 'notes import finishes or the vault is deleted (usecases/notes-vault.ts), by the knowledge '
+        + 'backfill, and by the job itself while notes remain; nothing changes a note between imports.',
 };
 
 function registeredExecutorJobs(): string[] {
