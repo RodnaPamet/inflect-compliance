@@ -122,6 +122,34 @@ it('brings the value in once from the named account when the opening carried non
     expect((await readErpMigrationReading(controller, packId)).accepts).toBe(true);
 });
 
+it('brings lev stock and history after the opening that is posted already, to the cent it holds', async () => {
+    const c = await company();
+    const third = '100.01';
+    const lev = { sourceCurrency: 'BGN' as const };
+    const credits = (['101', '123', '709'] as const).map((code) => bal(code, 'CREDIT', third));
+    const first = await stagePack(owner, c.bookId, { ITEMS: c.books(null).ITEMS, OPENING_BALANCES: sourceRows('B', bal('304', 'DEBIT', '300.03'), ...credits) }, lev);
+    await signPack(owner, first, { roundingAccountCode: '609' });
+    for (const kind of ['ITEMS', 'OPENING_BALANCES'] as const) await loadKind(owner, first, kind);
+    await postOpening(prisma, controller, c.bookId);
+    expect(await ledgerOf(prisma, w.T1, c.bookId)).toMatchObject({ '304': 15_340, '609': -1 });
+
+    // Each layer is 51.13 in euro by itself, 153.39 together, where the ledger holds 153.40.
+    const history = [bal('304', 'DEBIT', '300.03'), ...credits].map((b) => ({ lineKind: 'BALANCE', entryRef: 'START', entryDay: '2025-01-01', ...b }));
+    const later = await stagePack(owner, c.bookId, { STOCK_LAYERS: sourceRows('L', c.layer('I1', '60', third), c.layer('I1', '40', third), c.layer('I2', '57.25', third)), JOURNAL_LINES: sourceRows('J', ...history) }, lev);
+    const proof = await previewErpMigrationManifest(owner, later, {});
+    expect(proof.findings).toEqual([]);
+    expect(proof.manifest.standingCents).toEqual({ 304: '0.01' });
+    await signPack(owner, later);
+    for (const kind of ['STOCK_LAYERS', 'JOURNAL_LINES'] as const) await loadKind(owner, later, kind);
+    await decide(c.warehouseId, 'APPROVE');
+    expect((await prepareErpMigrationStockCosts(owner, later)).prepared).toBe(1);
+    expect((await waitingCosts(c.bookId))[0].lines.map((l) => l.amountMinor).sort()).toEqual([10_227, 5_113]);
+    await approveCosts(c.bookId);
+    const reading = await readErpMigrationReading(controller, later);
+    expect(reading.parts.flatMap((p) => p.differences)).toEqual([]);
+    expect(reading.accepts).toBe(true);
+});
+
 it('refuses to sign an opening that holds another stock value than the layers', async () => {
     const c = await company();
     const packId = await stagePack(owner, c.bookId, c.books('500.01'));

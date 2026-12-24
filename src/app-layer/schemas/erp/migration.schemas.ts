@@ -48,6 +48,12 @@ export const ErpMigrationSignBody = z
     .strict();
 export const ErpMigrationWithdrawBody = z.object({ expectedVersion: version, withdrawnCode: z.enum(MIGRATION_WITHDRAW_CODES) }).strict();
 export const ErpMigrationVersionBody = z.object({ expectedVersion: version }).strict();
+export const ErpMigrationAcceptBody = z
+    .object({
+        expectedVersion: version,
+        confirmed: z.array(z.object({ rowKind, setAside: z.number().int().min(1).max(MIGRATION_ROWS_MAX) }).strict()).max(20).optional(),
+    })
+    .strict();
 export const ErpMigrationEmptyBody = z.object({}).strict();
 export const ErpMigrationLoadBody = z.object({ retryHeld: z.boolean().optional() }).strict();
 export const ErpMigrationSetAsideBody = z.object({ code: z.enum(SET_ASIDE_CODES), targetId: z.string().min(1).max(64).optional() }).strict();

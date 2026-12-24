@@ -40980,7 +40980,8 @@
           "none": "Nothing stands in the way of signing.",
           "lines": "Lines: {names}",
           "accounts": "Accounts: {names}",
-          "count": "Records: {count}"
+          "count": "Records: {count}",
+          "day": "The day must be {day}"
         },
         "finding": {
           "ERP_MIGRATION_EMPTY": "The set has no records.",
@@ -41004,7 +41005,9 @@
           "ERP_MIGRATION_STOCK_ACCOUNT_TWICE": "The same item in one warehouse is on two stock accounts.",
           "ERP_MIGRATION_ASSET_CLASS_UNKNOWN": "These assets name a class the book does not have.",
           "ERP_MIGRATION_ASSET_VALUE_DIFFERS": "The fixed assets do not add up to the balance of their account.",
-          "generic": "Something in these records must be put right before signing."
+          "generic": "Something in these records must be put right before signing.",
+          "ERP_MIGRATION_BANK_DAY": "A bank statement is of another day than the opening balances.",
+          "ERP_MIGRATION_HISTORY_BESIDE_OPENING": "The past journals do not lead to the opening that is already posted."
         },
         "figure": {
           "debit": "Debit: {amount}",
@@ -41018,7 +41021,8 @@
           "euroDifference": "Difference: {amount}",
           "assets": "Assets: {amount}",
           "layers": "Stock: {amount}",
-          "account": "Account {name}: {amount}"
+          "account": "Account {name}: {amount}",
+          "euroAssets": "Assets in euro: {amount}"
         },
         "rows": {
           "kind": "Kind of record",
@@ -41166,7 +41170,8 @@
           "stockCounter": "Account for stock outside the opening balances",
           "stockCounterHint": "The value of stock the opening balances leave out is entered against this account.",
           "changed": "The records changed while this was open. The new totals are shown. Check them and sign again.",
-          "alone": "If your book asks for two people, another person will have to accept this set."
+          "alone": "If your book asks for two people, another person will have to accept this set.",
+          "cents": "The opening that is posted already differs by cents from these records. You sign that too:"
         },
         "load": {
           "title": "Bring over: {kind}",
@@ -41188,9 +41193,11 @@
           "title": "Accept this set",
           "description": "You confirm that ERP holds what was signed. After that the set is closed.",
           "confirm": "Accept set",
-          "matches": "Every kind matches what was signed.",
+          "matches": "ERP holds what was signed.",
           "differs": "Some kinds differ from what was signed: {names}. Open Reconciliation to see how.",
-          "reading": "Comparing…"
+          "reading": "Comparing…",
+          "confirmAside": "{kind}: I saw that {count, plural, one {# record was} other {# records were}} set aside",
+          "nothingBrought": "Nothing of this kind was brought into ERP."
         },
         "reading": {
           "notSigned": "ERP is compared with the set after it is signed.",
@@ -41203,13 +41210,17 @@
           "state": {
             "NONE": "Not brought",
             "MATCHES": "Matches",
-            "DIFFERS": "Differs"
+            "DIFFERS": "Differs",
+            "ALL_SET_ASIDE": "Everything set aside"
           },
           "heldFor": "Held, {count}: {name}",
           "setAsideFor": "Set aside, {count}: {name}",
           "expected": "Signed: {value}",
           "found": "In ERP: {value}",
-          "notBrought": "Not in this set: {names}"
+          "notBrought": "Not in this set: {names}",
+          "asideAmount": "Set aside on account {name}: {amount}",
+          "asideHidden": "What these records come to is shown in the list of records, to people who may see it.",
+          "asideInOpening": "The opening balances still hold this value, with no record under it. It is corrected in the books."
         },
         "difference": {
           "ROWS_WAITING": "Some records are still to be brought over.",
@@ -41266,7 +41277,8 @@
           "ERP_MIGRATION_SELF_APPROVAL": "You signed this set, so another person accepts it.",
           "ERP_MIGRATION_DIFFERS": "ERP does not hold what was signed yet. Open Reconciliation to see the differences.",
           "NO_ANSWER": "No answer came back. You can send it again safely: nothing is entered twice.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_MIGRATION_SET_ASIDE_UNCONFIRMED": "Records were set aside. Confirm each kind before you accept."
         }
       },
       "parallel": {

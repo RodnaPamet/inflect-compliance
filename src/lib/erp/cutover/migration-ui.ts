@@ -60,7 +60,7 @@ export const MIGRATION_PACK_STATUSES = ['STAGING', 'SIGNED', 'ACCEPTED', 'WITHDR
 export const MIGRATION_ROW_STATUSES = ['WAITING', 'LOADED', 'HELD', 'SET_ASIDE'] as const;
 export const MIGRATION_PACK_VARIANT = { STAGING: 'neutral', SIGNED: 'info', ACCEPTED: 'success', WITHDRAWN: 'neutral' } as const satisfies Record<PackStatus, StatusBadgeVariant>;
 export const MIGRATION_ROW_VARIANT = { WAITING: 'neutral', LOADED: 'success', HELD: 'warning', SET_ASIDE: 'neutral' } as const satisfies Record<RowStatus, StatusBadgeVariant>;
-export const MIGRATION_READING_VARIANT = { NONE: 'neutral', MATCHES: 'success', DIFFERS: 'error' } as const satisfies Record<MigrationReadingPart['state'], StatusBadgeVariant>;
+export const MIGRATION_READING_VARIANT = { NONE: 'neutral', MATCHES: 'success', DIFFERS: 'error', ALL_SET_ASIDE: 'warning' } as const satisfies Record<MigrationReadingPart['state'], StatusBadgeVariant>;
 
 /** Where one kind stands, in words a person can act on. */
 export type MigrationStanding = 'NONE' | 'UPLOADED' | 'TO_BRING' | 'HELD' | 'APPROVAL' | 'IN_ERP' | 'WITHDRAWN';
@@ -197,16 +197,16 @@ export const MIGRATION_FINDINGS: Readonly<Record<MigrationFindingCode, true>> = 
     ERP_MIGRATION_ACCOUNT_UNKNOWN: true, ERP_MIGRATION_ACCOUNT_KIND: true, ERP_MIGRATION_ROUNDING_ACCOUNT: true, ERP_MIGRATION_OPENING_TOO_LARGE: true,
     ERP_MIGRATION_ENTRY_UNBALANCED: true, ERP_MIGRATION_HISTORY_UNPROVEN: true, ERP_MIGRATION_BANK_DIFFERS: true, ERP_MIGRATION_BANK_TWICE: true, ERP_MIGRATION_PARTY_UNKNOWN: true,
     ERP_MIGRATION_ITEM_UNKNOWN: true, ERP_MIGRATION_PAYROLL_TWICE: true, ERP_MIGRATION_STOCK_VALUE_DIFFERS: true, ERP_MIGRATION_STOCK_COUNTER_ACCOUNT: true,
-    ERP_MIGRATION_STOCK_ACCOUNT_TWICE: true, ERP_MIGRATION_ASSET_CLASS_UNKNOWN: true, ERP_MIGRATION_ASSET_VALUE_DIFFERS: true,
+    ERP_MIGRATION_STOCK_ACCOUNT_TWICE: true, ERP_MIGRATION_ASSET_CLASS_UNKNOWN: true, ERP_MIGRATION_ASSET_VALUE_DIFFERS: true, ERP_MIGRATION_BANK_DAY: true, ERP_MIGRATION_HISTORY_BESIDE_OPENING: true,
 };
 export const migrationFindingKey = (code: string) => keyIn(Object.keys(MIGRATION_FINDINGS), code);
 
 /** The figures a finding names. Any other name is an account of the book. */
-export const MIGRATION_FINDING_AMOUNTS = ['debit', 'credit', 'balance', 'openItems', 'difference', 'euro', 'euroOpening', 'euroStatement', 'euroDifference', 'assets', 'layers'] as const;
+export const MIGRATION_FINDING_AMOUNTS = ['debit', 'credit', 'balance', 'openItems', 'difference', 'euro', 'euroOpening', 'euroStatement', 'euroAssets', 'euroDifference', 'assets', 'layers'] as const;
 export function migrationFindingAmounts(finding: { code: string; amounts?: Readonly<Record<string, string>> }, sourceCurrency: string) {
     return Object.entries(finding.amounts ?? {}).map(([name, value]) => {
         const label = MIGRATION_FINDING_AMOUNTS.find((l) => l === name) ?? null;
-        const euro = name.startsWith('euro') || finding.code === 'ERP_MIGRATION_STOCK_VALUE_DIFFERS';
+        const euro = name.startsWith('euro') || finding.code === 'ERP_MIGRATION_STOCK_VALUE_DIFFERS' || finding.code === 'ERP_MIGRATION_HISTORY_BESIDE_OPENING';
         return { label, account: label ? null : name, value, currency: euro ? 'EUR' : sourceCurrency };
     });
 }
@@ -234,7 +234,7 @@ export const MIGRATION_REFUSALS = [
     'ERP_MIGRATION_NOT_SIGNED', 'ERP_MIGRATION_ROWS_COUNT', 'ERP_MIGRATION_LINES_MAX', 'ERP_MIGRATION_MANIFEST_CHANGED', 'ERP_MIGRATION_NOT_PROVEN', 'ERP_MIGRATION_PART_LOADING',
     'ERP_MIGRATION_OPENING_WAITS', 'ERP_MIGRATION_STOCK_WAITS', 'ERP_MIGRATION_ASSET_STANDS', 'ERP_MIGRATION_KIND_EMPTY', 'ERP_MIGRATION_OPENING_WHOLE', 'ERP_MIGRATION_ROW_NOT_HELD',
     'ERP_MIGRATION_ROW_LOADING', 'ERP_MIGRATION_OPENING_NOT_POSTED', 'ERP_MIGRATION_STOCK_VALUE_DIFFERS', 'ERP_MIGRATION_STOCK_MOVED', 'ERP_MIGRATION_SELF_APPROVAL', 'ERP_MIGRATION_DIFFERS',
-    'NO_ANSWER',
+    'ERP_MIGRATION_SET_ASIDE_UNCONFIRMED', 'NO_ANSWER',
 ] as const;
 export const migrationRefusalKey = (reason: string | null | undefined) => keyIn(MIGRATION_REFUSALS, reason);
 

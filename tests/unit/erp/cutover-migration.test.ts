@@ -5,9 +5,9 @@
  */
 import { bgnMinorToEurMinor } from '@/lib/erp/books';
 import {
-    compareAmounts, controlsOf, detailsOf, isSourceId, MIGRATION_KINDS, openedByAccount, payrollTotals, planOpening, proveAssets, proveBanks,
-    proveHistory, proveReferences, proveStock, readingAccepts, readMigrationContent, sourceMinor,
-    type BalanceContent, type MigrationAccount, type MigrationReadingPart, type OpenItemContent, type StockContent,
+    balanceDayOf, compareAmounts, controlsOf, detailsOf, isSourceId, MIGRATION_KINDS, openedByAccount, payrollTotals, planOpening, proveAssets, proveBanks,
+    proveHistory, proveReferences, proveStock, readingAccepts, readMigrationContent, setAsideNeedsConfirming, sourceMinor, standingCents,
+    type BalanceContent, type MigrationAccount, type MigrationReadingPart, type OpenItemContent, type StandingBooks, type StockContent,
 } from '@/lib/erp/cutover/migration';
 
 const lev = (minor: bigint) => bgnMinorToEurMinor(minor);
@@ -19,6 +19,10 @@ const account = (code: string, controlKind: string | null = null, postable = tru
 const ACCOUNTS = new Map([account('304', 'INVENTORY'), account('411', 'RECEIVABLE'), account('401', 'PAYABLE'), account('503', 'BANK'), account('101'), account('709'), account('123')]);
 const plan = (r: Parameters<typeof planOpening>[0]['rows'], over: Partial<Parameters<typeof planOpening>[0]> = {}) => planOpening({
     rows: r, accounts: ACCOUNTS, toEuro: lev, details: new Map(), roundingAccountCode: '709', maxLines: 5_000, maxMinor: 2_000_000_000, ...over,
+});
+/** An opening posted earlier, one line an account, in cents of euro. */
+const standing = (held: Record<string, number>, source: 'BGN' | 'EUR' = 'BGN'): StandingBooks => ({
+    held: new Map(Object.entries(held).map(([code, n]) => [code, BigInt(n)])), lines: new Map(Object.keys(held).map((code) => [code, 1])), source, toEuro: source === 'BGN' ? lev : same,
 });
 const codes = (findings: ReadonlyArray<{ code: string }>) => findings.map((f) => f.code);
 
@@ -128,6 +132,15 @@ describe('the former journal proves the closing balances', () => {
         expect(controlsOf('JOURNAL_LINES', { JOURNAL_LINES: history })).toEqual({ debit: '2.00', credit: '2.00', entryCount: 1, firstDay: '2025-12-15', lastDay: '2025-12-15' });
     });
 
+    it('is held to the opening that is posted already when the pack brings none, a cent of its conversion apart', () => {
+        expect(proveHistory({ JOURNAL_LINES: history }, standing({ 123: 614, 101: -614 }))).toEqual([]);
+        expect(proveHistory({ JOURNAL_LINES: history }, standing({ 123: 615, 101: -615 }))).toEqual([]);
+        expect(proveHistory({ JOURNAL_LINES: history }, standing({ 123: 616, 101: -614 })))
+            .toEqual([{ code: 'ERP_MIGRATION_HISTORY_BESIDE_OPENING', rowKind: 'JOURNAL_LINES', count: 1, accounts: ['123'], amounts: { 123: '-0.02' } }]);
+        // A company that kept euro has no conversion to be a cent apart for.
+        expect(codes(proveHistory({ JOURNAL_LINES: history }, standing({ 123: 1201, 101: -1200 }, 'EUR')))).toEqual(['ERP_MIGRATION_HISTORY_BESIDE_OPENING']);
+    });
+
     it('names the account that does not come out, and the entry that does not balance', () => {
         expect(proveHistory({ JOURNAL_LINES: history, OPENING_BALANCES: rows(bal('123', 'DEBIT', '12.50'), bal('101', 'CREDIT', '12.50')) }))
             .toEqual([{ code: 'ERP_MIGRATION_HISTORY_UNPROVEN', rowKind: 'JOURNAL_LINES', count: 2, accounts: ['101', '123'], amounts: { 101: '0.50', 123: '-0.50' } }]);
@@ -143,14 +156,38 @@ describe('bank statements, assets and stock agree with the opening', () => {
     const opening = rows(bal('503', 'DEBIT', '300.00'), bal('101', 'CREDIT', '300.00'));
 
     it('adds up the statements of one ledger account before it converts them', () => {
-        expect(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A1', 'BGN', '100.01'), cutoff('A2', 'BGN', '199.99')) }, 'BGN', lev)).toEqual([]);
-        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A1', 'BGN', '300.05')) }, 'BGN', lev))).toEqual(['ERP_MIGRATION_BANK_DIFFERS']);
+        expect(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A1', 'BGN', '100.01'), cutoff('A2', 'BGN', '199.99')) }, 'BGN', lev, '2025-12-31')).toEqual([]);
+        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A1', 'BGN', '300.05')) }, 'BGN', lev, '2025-12-31'))).toEqual(['ERP_MIGRATION_BANK_DIFFERS']);
     });
 
     it('needs the books\' figure for a third currency, and takes one account once', () => {
-        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('U1', 'USD', '170.00')) }, 'BGN', lev))).toContain('ERP_MIGRATION_BANK_DIFFERS');
-        expect(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('U1', 'USD', '170.00', '300.00')) }, 'BGN', lev)).toEqual([]);
-        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A 1', 'BGN', '150.00'), cutoff('a1', 'BGN', '150.00')) }, 'BGN', lev))).toEqual(['ERP_MIGRATION_BANK_TWICE']);
+        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('U1', 'USD', '170.00')) }, 'BGN', lev, '2025-12-31'))).toContain('ERP_MIGRATION_BANK_DIFFERS');
+        expect(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('U1', 'USD', '170.00', '300.00')) }, 'BGN', lev, '2025-12-31')).toEqual([]);
+        expect(codes(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(cutoff('A 1', 'BGN', '150.00'), cutoff('a1', 'BGN', '150.00')) }, 'BGN', lev, '2025-12-31'))).toEqual(['ERP_MIGRATION_BANK_TWICE']);
+    });
+
+    it('takes a statement of the balance day alone', () => {
+        const late = { ...cutoff('A1', 'BGN', '300.00'), statementDay: '2026-01-05' };
+        expect(proveBanks({ OPENING_BALANCES: opening, BANK_CUTOFFS: rows(late) }, 'BGN', lev, balanceDayOf('2026-01-01')))
+            .toEqual([{ code: 'ERP_MIGRATION_BANK_DAY', rowKind: 'BANK_CUTOFFS', count: 1, lines: [1], day: '2025-12-31' }]);
+        expect(balanceDayOf('2026-03-01')).toBe('2026-02-28');
+    });
+
+    it('holds a later pack\'s bank and assets to the opening that is posted already', () => {
+        const bank = (held: number) => codes(proveBanks({ BANK_CUTOFFS: rows(cutoff('A1', 'BGN', '300.00')) }, 'BGN', lev, '2025-12-31', standing({ 503: held })));
+        expect([15_339, 15_340, 15_341, 0].map(bank)).toEqual([[], [], ['ERP_MIGRATION_BANK_DIFFERS'], ['ERP_MIGRATION_BANK_DIFFERS']]);
+        const classes = new Map([['COMP', { costAccount: '204', accumulatedAccount: '2414' }]]);
+        const assets = rows({ label: 'A', classCode: 'COMP', reference: 'R', acquiredOn: '2024-01-01', inServiceOn: '2024-01-01', components: [{ label: 'B', cost: '100.00', lifeMonths: 24, priorBook: '40.00' }] });
+        expect(proveAssets({ ASSETS: assets }, classes, standing({ 204: 5_113, 2414: -2_045 }))).toEqual([]);
+        expect(proveAssets({ ASSETS: assets }, classes, standing({ 204: 5_113, 2414: 0 }))).toEqual([
+            { code: 'ERP_MIGRATION_ASSET_VALUE_DIFFERS', rowKind: 'ASSETS', accounts: ['2414'], amounts: { euroOpening: '0.00', euroAssets: '-20.45', euroDifference: '-20.45' } },
+        ]);
+    });
+
+    it('signs the cents an earlier opening holds beside the later pack\'s own records, by account', () => {
+        const layer = { warehouseCode: 'W', binCode: 'A', itemSourceId: 'I', quantity: '1', layerValue: '50.00', accountCode: '304' };
+        expect([...standingCents({ STOCK_LAYERS: rows(layer) }, new Map(), standing({ 304: 2_557, 101: -2_557 }))]).toEqual([['304', BigInt(1)]]);
+        expect([...standingCents({ STOCK_LAYERS: rows(layer) }, new Map(), standing({ 101: 5 }))]).toEqual([]);
     });
 
     it('holds the assets\' cost and earlier depreciation to their two accounts', () => {
@@ -166,7 +203,7 @@ describe('bank statements, assets and stock agree with the opening', () => {
         const layer = (over: Partial<StockContent> = {}): StockContent => ({ warehouseCode: 'W', binCode: 'A', itemSourceId: 'I', quantity: '1', layerValue: '50.00', accountCode: '304', ...over });
         const stock = (opened: string | null, counter: string | null, layers = rows(layer())) => codes(proveStock(
             { STOCK_LAYERS: layers, OPENING_BALANCES: rows(...(opened ? [bal('304', 'DEBIT', opened)] : []), bal('101', 'CREDIT', '50.00')) },
-            { accounts: ACCOUNTS, standing: new Map(), stockCounterAccountCode: counter, toEuro: same },
+            { accounts: ACCOUNTS, standing: null, stockCounterAccountCode: counter, toEuro: same },
         ));
         it('takes the opening that already holds exactly these layers, with no account to come from', () => expect(stock('50.00', null)).toEqual([]));
         it('takes an opening without them only when the pack names where the value comes from', () => {
@@ -177,9 +214,10 @@ describe('bank statements, assets and stock agree with the opening', () => {
         it('refuses anything in between, whatever account is named', () => expect(stock('49.99', '123')).toEqual(['ERP_MIGRATION_STOCK_VALUE_DIFFERS']));
         it('refuses one item of a warehouse on two stock accounts', () => expect(stock('50.00', '123', rows(layer({ layerValue: '50.00' }), layer({ binCode: 'B', layerValue: '0', accountCode: '305' })))).toContain('ERP_MIGRATION_STOCK_ACCOUNT_TWICE'));
         it('asks an earlier opening in euro when the pack brings no balances', () => {
-            const ask = (standing: number) => codes(proveStock({ STOCK_LAYERS: rows(layer()) }, { accounts: ACCOUNTS, standing: new Map([['304', BigInt(standing)]]), stockCounterAccountCode: null, toEuro: lev }));
+            const ask = (held: number) => codes(proveStock({ STOCK_LAYERS: rows(layer()) }, { accounts: ACCOUNTS, standing: standing({ 304: held }), stockCounterAccountCode: null, toEuro: lev }));
             expect(ask(2_556)).toEqual([]);
-            expect(ask(2_557)).toEqual(['ERP_MIGRATION_STOCK_VALUE_DIFFERS']);
+            expect(ask(2_557)).toEqual([]);
+            expect(ask(2_558)).toEqual(['ERP_MIGRATION_STOCK_VALUE_DIFFERS']);
         });
     });
 
@@ -205,6 +243,11 @@ describe('a reading is accepted only when something was signed and nothing diffe
     it('refuses one difference among many matches', () => {
         expect(readingAccepts([part('MATCHES'), part('NONE')])).toBe(true);
         expect(readingAccepts([part('MATCHES'), part('DIFFERS')])).toBe(false);
+    });
+    it('asks a person about a kind left out whole, and about value the opening still holds', () => {
+        expect(readingAccepts([part('ALL_SET_ASIDE')])).toBe(false);
+        expect([part('ALL_SET_ASIDE'), part('MATCHES'), { ...part('MATCHES'), setAsideValue: { amounts: { 304: '5.00' }, inOpening: true } }, { ...part('MATCHES'), setAsideValue: { amounts: {}, inOpening: false } }].map(setAsideNeedsConfirming))
+            .toEqual([true, false, true, false]);
     });
     it('says which key differs, a missing one read as nothing', () => {
         expect(compareAmounts(new Map([['a', BigInt(5)], ['b', BigInt(1)]]), new Map([['a', BigInt(5)], ['c', BigInt(2)]]))).toEqual([

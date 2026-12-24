@@ -7,7 +7,7 @@ import type { NextRequest } from 'next/server';
 import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
-import { ErpMigrationVersionBody } from '@/app-layer/schemas/erp/migration.schemas';
+import { ErpMigrationAcceptBody } from '@/app-layer/schemas/erp/migration.schemas';
 import { acceptErpMigrationPack } from '@/app-layer/usecases/erp/cutover/migration-accept';
 
 type Params = { tenantSlug: string; packId: string };
@@ -15,6 +15,6 @@ type Params = { tenantSlug: string; packId: string };
 export const POST = withApiErrorHandling(
     requirePermission<Params>('erp_accounting.accounting_approve', async (req: NextRequest, { params }, ctx) => {
         const { packId } = await params;
-        return jsonResponse(await acceptErpMigrationPack(ctx, packId, ErpMigrationVersionBody.parse(await req.json())));
+        return jsonResponse(await acceptErpMigrationPack(ctx, packId, ErpMigrationAcceptBody.parse(await req.json())));
     }),
 );

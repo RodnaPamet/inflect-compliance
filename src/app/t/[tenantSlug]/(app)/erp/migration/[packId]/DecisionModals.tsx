@@ -2,8 +2,10 @@
 
 /** The acts that decide a whole set (Inflect Business P27.1): state what its stock cost, accept it, take it back. */
 import { useEffect, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { MIGRATION_WITHDRAW_CODES } from '@/lib/erp/cutover/migration';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { MIGRATION_WITHDRAW_CODES, setAsideNeedsConfirming } from '@/lib/erp/cutover/migration';
 import { migrationPackPath, type MigrationPackWire, type MigrationReadingWire } from '@/lib/erp/cutover/migration-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ActModal } from '../../_shared/ActModal';
@@ -11,6 +13,7 @@ import { SelectField } from '../../_shared/SelectField';
 import { useErpT } from '../../_shared/use-erp-ui';
 import { useMigrationSend } from '../use-migration-send';
 import type { PackActs } from './PackClient';
+import { SetAsideLines } from './PackReading';
 
 interface Props {
     pack: MigrationPackWire;
@@ -40,16 +43,23 @@ export function AcceptModal({ pack, acts, onClose }: Props) {
     const read = useTenantSWR<MigrationReadingWire>(`${migrationPackPath(pack.id)}/reading`);
     const { mutate } = read;
     useEffect(() => void mutate(), [mutate]);
+    const asked = (read.data?.parts ?? []).filter(setAsideNeedsConfirming);
+    // A count that changed since is another thing to have seen.
+    const seenKey = (p: { rowKind: string; setAside: number }) => `${p.rowKind}:${p.setAside}`;
+    const [seen, setSeen] = useState<readonly string[]>([]);
+    const allSeen = asked.every((p) => seen.includes(seenKey(p)));
     async function accept() {
-        const done = await act.send(`${migrationPackPath(pack.id)}/accept`, { expectedVersion: pack.version });
+        const done = await act.send(`${migrationPackPath(pack.id)}/accept`, {
+            expectedVersion: pack.version, ...(asked.length > 0 ? { confirmed: asked.map(({ rowKind, setAside }) => ({ rowKind, setAside })) } : {}),
+        });
         if (done.ok) acts.done(t('erp.migration.pack.acceptedDone'));
-        else if (done.reason === 'ERP_MIGRATION_DIFFERS') void mutate();
+        else if (done.reason === 'ERP_MIGRATION_DIFFERS' || done.reason === 'ERP_MIGRATION_SET_ASIDE_UNCONFIRMED') void mutate();
     }
     const differing = (read.data?.parts ?? []).filter((p) => p.state === 'DIFFERS').map((p) => t(`erp.migration.kind.${p.rowKind}`));
     return (
         <ActModal
             id="erp-migration-accept" title={t('erp.migration.accept.title')} description={t('erp.migration.accept.description')} confirm={t('erp.migration.accept.confirm')}
-            dismiss={t('erp.migration.action.cancel')} act={act} onConfirm={() => void accept()} onClose={onClose} disabled={!read.data?.accepts}
+            dismiss={t('erp.migration.action.cancel')} act={act} onConfirm={() => void accept()} onClose={onClose} disabled={!read.data?.accepts || !allSeen}
         >
             {read.data ? (
                 <InlineNotice variant={read.data.accepts ? 'success' : 'warning'} id="erp-migration-accept-reading">
@@ -59,6 +69,23 @@ export function AcceptModal({ pack, acts, onClose }: Props) {
                 <InlineNotice variant="error" id="erp-migration-accept-reading">{t('erp.migration.reading.failed')}</InlineNotice>
             ) : (
                 <p className="text-sm text-content-muted">{t('erp.migration.accept.reading')}</p>
+            )}
+            {read.data?.accepts && asked.length > 0 && (
+                <ul className="space-y-compact text-sm" data-testid="erp-migration-accept-aside">
+                    {asked.map((p) => (
+                        <ShadedRow as="li" key={p.rowKind} className="space-y-tight">
+                            {p.state === 'ALL_SET_ASIDE' && <p className="text-content-warning">{t('erp.migration.accept.nothingBrought')}</p>}
+                            <SetAsideLines part={p} />
+                            <label className="flex cursor-pointer items-start gap-tight text-content-default" htmlFor={`erp-migration-accept-aside-${p.rowKind}`}>
+                                <Checkbox
+                                    id={`erp-migration-accept-aside-${p.rowKind}`} size="sm" checked={seen.includes(seenKey(p))}
+                                    onCheckedChange={(on) => setSeen((now) => [...now.filter((k) => k !== seenKey(p)), ...(on === true ? [seenKey(p)] : [])])}
+                                />
+                                {t('erp.migration.accept.confirmAside', { kind: t(`erp.migration.kind.${p.rowKind}`), count: p.setAside })}
+                            </label>
+                        </ShadedRow>
+                    ))}
+                </ul>
             )}
         </ActModal>
     );

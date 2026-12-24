@@ -11,8 +11,8 @@ import type { PrismaTx } from '@/lib/db-context';
 import { canonicalJson } from '@/lib/canonical-json';
 import { dateAsDay } from '@/lib/erp/books';
 import {
-    MIGRATION_KINDS, MIGRATION_ROWS_MAX, compareAmounts, controlsOf, isOpeningKind, manifestPart, needsApproval, payrollTotals, sourceMinor,
-    type MigrationDifference, type MigrationKind, type MigrationManifest, type MigrationReadingPart, type OPENING_KINDS,
+    MIGRATION_KINDS, MIGRATION_ROWS_MAX, amountsAsText, compareAmounts, controlsOf, detailsOf, isOpeningKind, manifestPart, needsApproval, payrollTotals, sourceMinor,
+    type MigrationCurrency, type MigrationDifference, type MigrationKind, type MigrationManifest, type MigrationReadingPart, type OPENING_KINDS, type SetAsideValue,
 } from '@/lib/erp/cutover/migration';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { erpFingerprint } from '../policy';
@@ -20,9 +20,9 @@ import { euroComponent } from './migration-kinds/assets';
 import { readCutoffsInTx } from './migration-kinds/history';
 import { MASTER_TARGETS } from './migration-kinds/masters';
 import { payrollHistoryHash, payrollHistoryOf } from './migration-kinds/people';
-import { readOpeningCosts, readPackActivations, stockBrought } from './migration-kinds/stock';
+import { readOpeningCosts, readPackActivations, stockBrought, withStandingCents } from './migration-kinds/stock';
 import {
-    journalByAccount, migrationHash, readPackRows, readParts, readPostedOpening, rowHashOf, toEuroFrom, type PackRow, type PackRows, type PartRow, type StagedRow,
+    journalByAccount, migrationHash, readClassAccounts, readPackRows, readParts, readPostedOpening, rowHashOf, standingOpening, toEuroFrom, type PackRow, type PackRows, type PartRow, type StagedRow,
 } from './migration-support';
 
 const ZERO = BigInt(0);
@@ -144,7 +144,7 @@ async function readPayroll(db: PrismaTx, ctx: RequestContext, pack: PackRow, row
 
 /** What the takeovers put on the shelves, and the cost a second person approved for it. */
 async function readStock(db: PrismaTx, ctx: RequestContext, pack: PackRow, rows: ReadonlyArray<StagedRow<'STOCK_LAYERS'>>): Promise<MigrationDifference[]> {
-    const brought = await stockBrought(db, ctx, pack, rows);
+    const brought = withStandingCents(pack, await stockBrought(db, ctx, pack, rows));
     const approved = [...(await readPackActivations(db, ctx, pack.id)).values()].filter((a) => a.status === 'APPROVED');
     const standing = new Set(approved.map((a) => a.id));
     const lost = rows.filter((r) => !standing.has(r.targetId ?? ''));
@@ -211,7 +211,21 @@ async function codesOf(db: PrismaTx, ctx: RequestContext, partId: string): Promi
     return { held, aside };
 }
 
-async function readPart(db: PrismaTx, ctx: RequestContext, pack: PackRow, part: PartRow, all: PackRows): Promise<MigrationReadingPart> {
+/** What the rows of a kind that a person left out come to, and whether the posted opening still holds money for them. */
+async function setAsideValue(db: PrismaTx, ctx: RequestContext, pack: PackRow, kind: MigrationKind, rows: readonly StagedRow[], opened: ReadonlyMap<string, bigint>): Promise<SetAsideValue | null> {
+    const held = (code: string) => (opened.get(code) ?? ZERO) !== ZERO;
+    if (kind === 'BANK_CUTOFFS') return { amounts: null, inOpening: (rows as ReadonlyArray<StagedRow<'BANK_CUTOFFS'>>).some((r) => held(r.content.accountCode)) };
+    if (kind === 'PAYROLL_YTD') return { amounts: null, inOpening: false };
+    if (kind !== 'ASSETS' && kind !== 'STOCK_LAYERS') return null;
+    const own = { [kind]: rows } as PackRows;
+    const classes = await readClassAccounts(db, ctx, pack.bookId, own, 'any');
+    const euro = new Map([...detailsOf(own, pack.sourceCurrency as MigrationCurrency, classes, toEuroFrom(pack.sourceCurrency))].map(([code, d]) => [code, d.euro]));
+    // A class ERP does not know has no account to look at, so a person looks.
+    const unknown = (own.ASSETS ?? []).some((r) => !classes.has(r.content.classCode));
+    return { amounts: amountsAsText(euro), inOpening: unknown || [...euro.keys()].some(held) };
+}
+
+async function readPart(db: PrismaTx, ctx: RequestContext, pack: PackRow, part: PartRow, all: PackRows, opened: ReadonlyMap<string, bigint>): Promise<MigrationReadingPart> {
     const kind = part.rowKind as MigrationKind;
     const mine = (all[kind] ?? []) as readonly StagedRow[];
     const n = (status: string) => mine.filter((r) => r.rowStatus === status).length;
@@ -231,9 +245,10 @@ async function readPart(db: PrismaTx, ctx: RequestContext, pack: PackRow, part: 
         const writesBalances = isOpeningKind(kind) && (all.OPENING_BALANCES?.length ?? 0) > 0;
         differences.push(...await liveDifferences(db, ctx, pack, part, all, writesBalances));
     }
+    const aside = setAside > 0 ? await setAsideValue(db, ctx, pack, kind, mine.filter((r) => r.rowStatus === 'SET_ASIDE'), opened) : null;
     return {
-        rowKind: kind, packNo: pack.packNo, state: differences.length === 0 ? 'MATCHES' : 'DIFFERS', signed: manifestPart(pack.manifestJson, kind)?.rowCount ?? 0, loaded, setAside, waiting, held,
-        ...(setAside > 0 ? { setAsideByCode: codes.aside } : {}), ...(held > 0 ? { heldByCode: codes.held } : {}), differences: differences.slice(0, SHOWN),
+        rowKind: kind, packNo: pack.packNo, state: differences.length > 0 ? 'DIFFERS' : loaded === 0 && setAside > 0 ? 'ALL_SET_ASIDE' : 'MATCHES', signed: manifestPart(pack.manifestJson, kind)?.rowCount ?? 0, loaded, setAside, waiting, held,
+        ...(setAside > 0 ? { setAsideByCode: codes.aside } : {}), ...(aside ? { setAsideValue: aside } : {}), ...(held > 0 ? { heldByCode: codes.held } : {}), differences: differences.slice(0, SHOWN),
     };
 }
 
@@ -244,11 +259,12 @@ async function readPart(db: PrismaTx, ctx: RequestContext, pack: PackRow, part: 
  */
 export async function readReadingInTx(db: PrismaTx, ctx: RequestContext, pack: PackRow, earlier: readonly PackRow[]): Promise<MigrationReadingPart[]> {
     const out = new Map<string, MigrationReadingPart>();
+    const opened = await standingOpening(db, ctx, pack.bookId);
     for (const p of [pack, ...earlier]) {
         const parts = (await readParts(db, ctx, p.id)).filter((x) => x.rowCount > 0 && x.partStatus !== 'WITHDRAWN' && !out.has(x.rowKind)); // guardrail-allow: n+1
         if (parts.length === 0) continue;
         const rows = await readPackRows(db, ctx, parts); // guardrail-allow: n+1
-        for (const part of parts) out.set(part.rowKind, await readPart(db, ctx, p, part, rows)); // guardrail-allow: n+1
+        for (const part of parts) out.set(part.rowKind, await readPart(db, ctx, p, part, rows, opened)); // guardrail-allow: n+1
     }
     return MIGRATION_KINDS.map((rowKind) => out.get(rowKind) ?? { rowKind, packNo: pack.packNo, state: 'NONE', signed: 0, loaded: 0, setAside: 0, waiting: 0, held: 0, differences: [] });
 }

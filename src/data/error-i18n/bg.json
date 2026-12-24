@@ -1969,6 +1969,7 @@
   "Rounding explains one cent on one line. This difference is something else.": "Закръглянето обяснява един цент на един ред. Тази разлика е от нещо друго.",
   "Routed source not found.": "Насоченият източник не е намерен.",
   "Row not found.": "Редът не е намерен.",
+  "Rows were left out of this pack. Confirm what was left out before you accept it.": "В този пакет има отделени редове. Потвърдете какво е отделено, преди да го приемете.",
   "Rule chain would create a cycle": "Веригата от правила би създала цикъл",
   "Rule not found.": "Правилото не е намерено.",
   "Run is already {0}": "Изпълнението вече е в статус {0}",
