@@ -3,13 +3,14 @@
  * database with row-level security live. Finance entries are put into every
  * state the chain reads through the product's own usecases (handed off,
  * linked by hand with and without a balance check or a fact, issued through
- * the synthetic company's book with the reply lost, a second reference put to
- * review, one handed off whose stored PDF was then altered, and one left in
+ * the synthetic company's book with the reply lost, refused by it, never sent,
+ * reconciled as not issued, a second reference put to review, one handed off whose stored PDF was then altered, and one left in
  * the queue), and the verdict is held to an ORACLE:
  * the gaps worked out independently from each entry's own detail
  * (`getCrmInvoiceIntent`) at the same instant, with zero mismatches. Also:
  * another workspace sees nothing of it, a seller is refused, the read writes
- * nothing, a cut read lists nobody, and the statements it sends do not grow
+ * nothing, a cut read lists nobody (the reconciliation's alone still lists the
+ * other gaps), and the statements it sends do not grow
  * with the population.
  */
 import { randomUUID } from 'crypto';
@@ -65,9 +66,10 @@ import {
     updateCrmAccountingConnection,
 } from '@/app-layer/usecases/crm/accounting-connections';
 import { setCrmAccountingLink } from '@/app-layer/usecases/crm/accounting-links';
-import { issueCrmInvoiceIntent } from '@/app-layer/usecases/crm/invoice-issue';
+import { issueCrmInvoiceIntent, reconcileCrmInvoiceAttempt } from '@/app-layer/usecases/crm/invoice-issue';
 import { recordCrmInvoiceBalanceCheck, recordCrmInvoiceFact } from '@/app-layer/usecases/crm/invoice-status';
 import { getCrmInvoiceEvidenceChain, type CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
+import { logger } from '@/lib/observability/logger';
 import { observeQueries } from '@/lib/prisma';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -350,6 +352,12 @@ async function expectedGaps(finance: RequestContext, now: Date): Promise<{ asses
         const oldest = (dates: Date[]) => dates.sort((a, b) => a.getTime() - b.getTime())[0];
         const open = d.attempts.filter((a) => a.state === 'UNKNOWN' || (a.state === 'DISPATCHING' && now.getTime() - a.dispatchedAt.getTime() >= 120_000));
         if (open.length) gaps.push({ intentId: id, code: 'ATTEMPT_UNRESOLVED', since: oldest(open.map((a) => a.dispatchedAt)).toISOString() });
+        const openNow = d.attempts.some((a) => a.state === 'UNKNOWN' || a.state === 'DISPATCHING');
+        if (status === 'ISSUING' && !openNow) {
+            const last = [...d.attempts].sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
+            const settled = (last.resolvedAt ?? last.answeredAt)!;
+            if (now.getTime() - settled.getTime() >= 14 * DAY_MS) gaps.push({ intentId: id, code: 'ISSUING_NO_INVOICE', since: settled.toISOString() });
+        }
         const review = d.links.filter((l) => l.state === 'IN_REVIEW');
         if (review.length) gaps.push({ intentId: id, code: 'IN_REVIEW_OPEN', since: oldest(review.map((l) => l.recordedAt)).toISOString() });
         const effective = d.links.filter((l) => l.state === 'EFFECTIVE');
@@ -480,6 +488,33 @@ describe('the evidence chain', () => {
         const lost = await issue(finance, toIssue, conn.id);
         mockFaults.current = {};
         expect(lost.attempt.state).toBe('UNKNOWN');
+        // (hardening): three entries whose attempt made no invoice and nobody repeated,
+        // and one refused at first and then issued on the same connection.
+        const refused = await queued(fixture.fittingId);
+        mockFaults.current = { status: { createInvoice: 422 } };
+        expect((await issue(finance, refused, conn.id)).attempt.state).toBe('REFUSED');
+        const unsent = await queued(fixture.fittingId);
+        mockFaults.current = { transport: { createInvoice: 'NOT_REACHABLE' } };
+        expect((await issue(finance, unsent, conn.id)).attempt.state).toBe('NOT_SENT');
+        // Its own figures: the lost reply above left an invoice in the book, and one like it would keep this one unresolved.
+        const notInBook = await queued(fixture.kitchenId);
+        mockFaults.current = { transport: { createInvoice: 'TIMEOUT' } };
+        const silent = await issue(finance, notInBook, conn.id);
+        const retried = await queued(fixture.fittingId);
+        mockFaults.current = { status: { createInvoice: 422 } };
+        const firstTry = await issue(finance, retried, conn.id);
+        mockFaults.current = {};
+        expect(silent.attempt.state).toBe('UNKNOWN');
+        const settled = await reconcileCrmInvoiceAttempt(finance, notInBook.id, {
+            attemptId: silent.attempt.id,
+            expectedVersion: silent.attempt.version,
+            resolution: 'NOT_ISSUED',
+            reasonCode: 'NOT_IN_BOOK',
+            commandId: command(),
+        });
+        expect(settled.attempt.state).toBe('RESOLVED_NOT_ISSUED');
+        const secondTry = await issue(finance, firstTry.intent, conn.id);
+        expect(secondTry.intent.status).toBe('LINKED');
 
         // (second gate): an in-flight entry whose stored PDF no longer matches, and a
         // LINKED one altered the same way, which is settled and never re-priced.
@@ -518,11 +553,15 @@ describe('the evidence chain', () => {
         expect(codesOf(corrected.id)).toEqual([]);
         expect(codesOf(reviewed.id)).toEqual(['IN_REVIEW_OPEN']);
         expect(codesOf(toIssue.id)).toEqual(['ATTEMPT_UNRESOLVED']);
+        expect(codesOf(refused.id)).toEqual(['ISSUING_NO_INVOICE']);
+        expect(codesOf(unsent.id)).toEqual(['ISSUING_NO_INVOICE']);
+        expect(codesOf(notInBook.id)).toEqual(['ISSUING_NO_INVOICE']);
+        expect(codesOf(retried.id)).toEqual(['LINKED_NO_RECORD']);
         const now = complete(await getCrmInvoiceEvidenceChain(finance));
         expect(now.gaps.map((g) => g.code).sort()).toEqual(['ATTEMPT_UNRESOLVED', 'IN_REVIEW_OPEN']);
     });
 
-    it('lists nobody when a read is cut, and names the read', async () => {
+    it('lists nobody when a read is cut, and names the read; only the reconciliation’s cut keeps the list', async () => {
         const finance = await ctxOf(T1, user.manager);
         const v = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { handedOff: 0 } });
         expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['handedOff'], gaps: [] });
@@ -531,16 +570,30 @@ describe('the evidence chain', () => {
         const inFlight = await prisma.crmInvoiceIntent.count({ where: { tenantId: T1, status: { in: ['HANDED_OFF', 'ISSUING', 'IN_REVIEW'] } } });
         expect(inFlight).toBeGreaterThan(1);
         // One past the cap is cut; exactly at it is not.
-        const cut = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { reconcile: inFlight - 1 } });
-        expect(cut).toMatchObject({ status: 'INCOMPLETE', cutReads: ['reconcile'], gaps: [] });
-        expect((await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { reconcile: inFlight } })).status).toBe('COMPLETE');
+        const at = LATER();
+        const whole = complete(await getCrmInvoiceEvidenceChain(finance, { now: at, caps: { reconcile: inFlight } }));
+        // The reconciliation's cut hides its own gaps only: every other one is still listed.
+        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+        try {
+            const cut = await getCrmInvoiceEvidenceChain(finance, { now: at, caps: { reconcile: inFlight - 1 } });
+            expect(cut).toMatchObject({ status: 'PARTIAL', reconcileCut: { cap: inFlight - 1 }, assessed: whole.assessed });
+            expect(cut.status === 'PARTIAL' && cut.gaps).toEqual(whole.gaps);
+            expect(whole.gaps.map((g) => g.code)).toEqual(expect.arrayContaining(['ATTEMPT_UNRESOLVED', 'IN_REVIEW_OPEN', 'HANDED_OFF_NO_LINK', 'ISSUING_NO_INVOICE']));
+            await getCrmInvoiceEvidenceChain(finance, { now: at, caps: { issuing: 0 } });
+            expect(warn.mock.calls.map(([, fields]) => fields)).toEqual([
+                expect.objectContaining({ tenantId: T1, status: 'PARTIAL', cutReads: ['reconcile'], caps: { reconcile: inFlight - 1 } }),
+                expect.objectContaining({ tenantId: T1, status: 'INCOMPLETE', cutReads: ['issuing'], caps: { issuing: 0 } }),
+            ]);
+        } finally {
+            warn.mockRestore();
+        }
     });
 
     it('reads the outstanding work, not the history: settled invoices never fill a cap', async () => {
         const finance = await ctxOf(T1, user.manager);
-        // What the earlier cases left outstanding at LATER: four references to judge
-        // (one bare, three with a correction or retraction), four observations and two facts.
-        const caps = { recordLinks: 4, observations: 4, facts: 2 };
+        // What the earlier cases left outstanding at LATER: five references to judge
+        // (two bare, three with a correction or retraction), four observations and two facts.
+        const caps = { recordLinks: 5, observations: 4, facts: 2 };
         const before = complete(await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps }));
         // Six more invoices, each with a live record and a few refreshes: history, not work.
         const settled: string[] = [];

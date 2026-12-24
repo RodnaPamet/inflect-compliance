@@ -11,12 +11,15 @@
  * finance queue is theirs and an entry is read by finance even after its
  * account was made private.
  *
- * TWELVE READS, whatever the population, in three rounds:
+ * THIRTEEN READS, whatever the population, in three rounds:
  *  1. the population COUNTED by status (one GROUP BY, never capped);
  *  2. the in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW, at most
  *     `EVIDENCE_RECONCILE_MAX`, one past it); the HANDED_OFF entries with no
- *     effective reference; the workspace's
- *     attempts in DISPATCHING or UNKNOWN (`[tenantId, state, dispatchedAt]`);
+ *     effective reference; the workspace's attempts in DISPATCHING or UNKNOWN
+ *     (`[tenantId, state, dispatchedAt]`);
+ *     the ISSUING entries with no such attempt, each with its latest one
+ *     (a relation load on `[tenantId, intentId, attemptNumber]`, which reads
+ *     those entries' attempts and keeps the last: one a person started each);
  *     its references IN_REVIEW; and the LINKED entries' effective references
  *     recorded before the 7-day line that carry no record at all or carry a
  *     correction or retraction (the database filters through the reference's
@@ -30,17 +33,21 @@
  *     by the finance queue's own `reconcileWith`: pricing and document checks
  *     are never derived here. A stored document is unique per revision and
  *     language, so the document read (ten a revision) is never cut. The
- *     revision's lines and quote, and a document's file record, are relation
- *     loads of one statement each, sent when the parent read returns a row:
- *     with no in-flight entry the call sends fewer statements, never more.
+ *     revision's lines and quote, a document's file record and an issuing
+ *     entry's attempts are relation loads of one statement each, sent when the
+ *     parent read returns a row: with no such entry the call sends fewer
+ *     statements, never more.
  * The reference reads are tenant-led on `[tenantId, intentId, state]` with
  * `state` filtered after the prefix: no `[tenantId, state]` index was added,
  * as the sets read are the outstanding work, small by construction. Every
  * capped read takes one row past its cap; a cut read makes the verdict
- * INCOMPLETE.
+ * INCOMPLETE, or PARTIAL when it is the reconciliation's alone, and is logged
+ * as a warning with ids, names and counts: the page says it to finance, the
+ * log to an operator.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
+import { logger } from '@/lib/observability/logger';
 import {
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_CHAIN_STATUSES,
@@ -63,9 +70,8 @@ import { quoteReference } from './quote-views';
 
 /** A gap as the sheet reads it: the core's, with the quote printed as `Q-0001`. */
 export type CrmEvidenceGapView = CrmEvidenceGap & { quoteReference: string };
-export type CrmEvidenceChainView =
-    | Exclude<CrmEvidenceChainVerdict, { status: 'COMPLETE' }>
-    | (Omit<Extract<CrmEvidenceChainVerdict, { status: 'COMPLETE' }>, 'gaps'> & { gaps: CrmEvidenceGapView[] });
+type WithReferences<V> = V extends { gaps: CrmEvidenceGap[] } ? Omit<V, 'gaps'> & { gaps: CrmEvidenceGapView[] } : V;
+export type CrmEvidenceChainView = WithReferences<CrmEvidenceChainVerdict>;
 
 export interface CrmEvidenceChainOptions {
     /** The instant "now". Defaults to the current time. */
@@ -92,7 +98,7 @@ export async function getCrmInvoiceEvidenceChain(
     const cutoff = recordLinkCutoff(now);
 
     return runInTenantContext(ctx, async (db) => {
-        const [byStatus, inFlight, handedOff, attempts, reviewLinks, recordLinks] = await Promise.all([
+        const [byStatus, inFlight, handedOff, attempts, issuing, reviewLinks, recordLinks] = await Promise.all([
             db.crmInvoiceIntent.groupBy({
                 by: ['status'],
                 where: { tenantId: ctx.tenantId, status: { in: [...CRM_EVIDENCE_CHAIN_STATUSES] } },
@@ -115,6 +121,19 @@ export async function getCrmInvoiceEvidenceChain(
                 orderBy: [{ dispatchedAt: 'asc' }, { id: 'asc' }],
                 take: caps.attempts + 1,
                 select: { id: true, intentId: true, state: true, dispatchedAt: true },
+            }),
+            db.crmInvoiceIntent.findMany({
+                where: { tenantId: ctx.tenantId, status: 'ISSUING', attempts: { none: { state: { in: ['DISPATCHING', 'UNKNOWN'] } } } },
+                orderBy: [{ offeredAt: 'asc' }, { id: 'asc' }],
+                take: caps.issuing + 1,
+                select: {
+                    ...intentDisplaySelect,
+                    attempts: {
+                        orderBy: { attemptNumber: 'desc' },
+                        take: 1,
+                        select: { state: true, dispatchedAt: true, answeredAt: true, resolvedAt: true },
+                    },
+                },
             }),
             db.crmInvoiceLink.findMany({
                 where: { tenantId: ctx.tenantId, state: 'IN_REVIEW' },
@@ -230,6 +249,10 @@ export async function getCrmInvoiceEvidenceChain(
             handedOff: handedOffRead,
             events: capped(events, caps.events),
             attempts: attemptRead,
+            issuing: capped(
+                issuing.map(({ attempts: latest, ...intent }) => ({ intent, latestAttempt: latest[0] ?? null })),
+                caps.issuing,
+            ),
             reviewLinks: reviewRead,
             recordLinks: recordRead,
             // Text columns under a CHECK of the same closed lists, as the standing's own reader casts them.
@@ -244,7 +267,18 @@ export async function getCrmInvoiceEvidenceChain(
             reconcile: { rows: reconciled, cut: inFlightRead.cut },
             intents,
         });
-        if (verdict.status !== 'COMPLETE') return verdict;
+        if (verdict.status === 'INCOMPLETE' || verdict.status === 'PARTIAL') {
+            const cutReads: CrmEvidenceChainReadName[] = verdict.status === 'INCOMPLETE' ? verdict.cutReads : ['reconcile'];
+            logger.warn('Invoice evidence chain read cut at its limit', {
+                component: 'crm-invoice-evidence-chain',
+                tenantId: ctx.tenantId,
+                status: verdict.status,
+                cutReads,
+                caps: Object.fromEntries(cutReads.map((read) => [read, caps[read]])),
+                entries: counts,
+            });
+        }
+        if (verdict.status === 'NOT_ASSESSED' || verdict.status === 'INCOMPLETE') return verdict;
         return { ...verdict, gaps: verdict.gaps.map((g) => ({ ...g, quoteReference: quoteReference(g.quoteNumber) })) };
     });
 }
