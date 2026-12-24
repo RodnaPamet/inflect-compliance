@@ -462,8 +462,9 @@ const RUNNERS: Record<string, Runner> = {
         const comments = await PageCommentRepository.listForPage(db, c, w.attachedPageId, PAGE_COMMENTS_MAX + 1);
         return FileRepository.listCommentAttachments(db, c, onPage(w.attachedPageId), comments.map((x) => x.id));
     },
-    // Both pages as the purge takes them: every seeded file is attached and none was removed ninety days ago, so the cost is finding that out.
+    // The three pages as the purge takes them: every seeded file is clean and attached, and none was removed ninety days ago, so the cost is finding that out.
     'job: the attachment purge': async (db, c) => {
+        await FileRepository.lockHeldFilesBefore(db, c, new Date(Date.now() - 90 * DAY_MS));
         await FileRepository.purgeRemovedAttachments(db, c, new Date(Date.now() - 90 * DAY_MS));
         return FileRepository.lockUnattachedFiles(db, c);
     },
