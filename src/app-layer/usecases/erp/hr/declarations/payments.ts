@@ -28,6 +28,7 @@ import { readPayrollBookInTx } from '../payroll/setup';
 import { assertPaymentRegistrar, assertPayrollPaymentsRead, assertRegistrationActive, assertSameCommand, mayRegisterPayments, rowCommandId, typedAmountsInTx } from '../payment-registration';
 import { disputedMonthsInTx, requireDeclarationMonth, type DeclarationMonth } from './disputes';
 import { filedBeforeInTx } from './sources';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 const LABELS: Readonly<Record<DeclaredLiability, string>> = {
     STATE_INSURANCE: 'State insurance', SUPPLEMENTARY_PENSION: 'Supplementary pension insurance', PROFESSIONAL_PENSION: 'Professional pension fund',
@@ -274,6 +275,7 @@ export async function proposeDeclarationPayments(ctx: RequestContext, declaratio
         await assertTaxPayeesInTx(db, ctx, bookId, named);
         await assertNotTypedInTx(db, ctx, bookId, ready.map(({ p, dueOn }) => ({ amountMinor: p.plan.differenceMinor, dueOn })), input.acknowledgedDuplicates ?? []);
         const told = { ...d, recordCount: ready.some(({ p }) => p.asked.length > 0) ? await changedPeopleInTx(db, ctx.tenantId, month, d) : d.recordCount };
+        if (ready.length > 0) await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'PAYROLL', act: 'ISSUE' });
         for (const [i, { p, dueOn, accountId }] of ready.entries()) {
             const made = await proposeSourcedObligationInTx(db, ctx, {
                 bookId, obligationKind: tellsOnePersonsPay(told, p.asked.length > 0) ? 'PAYROLL' : 'TAX', source: DECLARATION_PAYMENT_SOURCE, sourceKey: p.sourceKey, sourceRevision: p.plan.nextRevision,

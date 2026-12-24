@@ -24,6 +24,7 @@ import { readStatementSetInTx, statementContentHash } from './sets';
 import { assertSignable, readSignaturesInTx, signersOfSetInTx } from './signatures';
 import { cleanFiscalYear } from './source';
 import { asStored, cleanEvidence, cleanPastDay } from './support';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 
 export const PUBLICATION_WITHDRAW_CODES = ['ATTACHMENT_WRONG', 'STATEMENTS_CORRECTED', 'REFUSED_BY_REGISTRY', 'OTHER'] as const;
 export type PublicationWithdrawCode = (typeof PUBLICATION_WITHDRAW_CODES)[number];
@@ -108,6 +109,7 @@ export async function prepareErpPublicationPackage(ctx: RequestContext, bookId: 
             adoption, representative,
         });
         const last = await db.erpPublicationPackage.findFirst({ where: { tenantId: ctx.tenantId, bookId, fiscalYear: set.fiscalYear }, orderBy: { packageNo: 'desc' }, select: { packageNo: true } });
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: bookId, domain: 'FILINGS', act: 'SEND' });
         const row = await db.erpPublicationPackage.create({
             data: {
                 tenantId: ctx.tenantId, bookId, fiscalYear: set.fiscalYear, setId: set.id, packageNo: (last?.packageNo ?? 0) + 1, manifestJson: asJson(manifest),

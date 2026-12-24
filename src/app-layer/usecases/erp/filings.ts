@@ -54,6 +54,7 @@ import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './po
 import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
 import { lockTaxBook, sofiaDay } from './tax-support';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 // Latin or Cyrillic letters: a portal reference may carry either.
@@ -461,6 +462,7 @@ export async function handOffErpFiling(
         }
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, input.authorityId, { service: f.service, taxpayerId: f.book.taxpayerId }, now);
         if (isPackagedService(f.service)) await assertApprovedPackageInTx(db, ctx.tenantId, f.bookId, f.service, f.periodLabel);
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: f.bookId, domain: 'FILINGS', act: 'SEND' });
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: { status: 'HANDED_OFF', authorityId: input.authorityId, handedOffAt: now, handedOffByUserId: ctx.userId, version: f.version + 1 },

@@ -25,6 +25,7 @@ import { pinnedPostingMapInTx } from './posting-maps';
 import { readPayRunInTx, recordPayRead, type PayRunRow } from './run-records';
 import { PAY_RUN_TX } from './runs';
 import { invalidField, readPayrollBookInTx } from './setup';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 export const SALARY_PAYMENT_EXCLUSIONS = [
     /** The run has no instruction of that key. */
@@ -141,7 +142,12 @@ export async function registerSalaryPayments(ctx: RequestContext, runId: string,
         await readPayrollBookInTx(db, ctx, bookId, true);
         const { rows, writtenKeys } = await weighInTx(db, ctx, runId, input.acknowledgedDuplicates ?? []);
         const items: SalaryPaymentRow[] = [];
-        for (const key of wanted ?? rows.map((r) => r.instruction.instructionKey)) {
+        const keys = wanted ?? rows.map((r) => r.instruction.instructionKey);
+        // What was registered before is answered whoever writes the payroll now.
+        const making = rows.some((r) => keys.includes(r.instruction.instructionKey) && r.decision.state === 'READY'
+            && !r.asked.some((a) => a.commandId === rowCommandId(commandId, r.instruction.instructionKey)));
+        if (making) await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'PAYROLL', act: 'ISSUE' });
+        for (const key of keys) {
             const row = rows.find((r) => r.instruction.instructionKey === key);
             if (!row) {
                 items.push({ instructionKey: key, outcome: 'EXCLUDED', code: writtenKeys.has(key) ? 'WITHDRAWN' : 'NOT_FOUND', obligationId: null, obligationStatus: null, accountChangedSinceApproval: false, duplicates: [] });

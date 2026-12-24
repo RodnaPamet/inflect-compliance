@@ -22,6 +22,7 @@ import { isOwnEmploymentInTx, readPayRunInTx, readSlipsInTx, recordPayRead, type
 import { PAY_RUN_TX } from './runs';
 import { invalidField, readPayrollBookInTx, requireOneOf } from './setup';
 import { standingInstructionsInTx, type SalaryInstruction } from './standing-instructions';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 export type { SalaryInstruction } from './standing-instructions';
 
@@ -124,6 +125,7 @@ export async function completeErpSalaryInstructions(ctx: RequestContext, runId: 
         }
         if (rows.length === 0) return { id: run.id, written: false };
         if (withdrawnBy.has(actorId(ctx))) return null;
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: bookId, domain: 'PAYROLL', act: 'ISSUE' });
         // Nested, so the trail holds that it happened and never an amount or an account.
         await db.erpPayRun.update({ where: { id: run.id }, data: { salaryInstructions: { createMany: { data: rows.map((r) => ({ ...r, createdAt: afterApproval(run) })) } } }, select: { id: true } });
         await logEvent(db, ctx, {

@@ -32,6 +32,7 @@ import { amendmentOf, correctionBasisRefusalInTx, rulesRefusalInTx } from './ame
 import type { FilingBook, FilingPacketService } from './packet-service';
 import { packetServiceOf } from './services';
 import { cleanFilingPeriod, filingOnePersonAllowedInTx, scopeInForceInTx } from './support';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 
 export const ERP_FILING_PACKET_CONTRACT = 'inflect-erp-filing-packet/1';
 
@@ -291,6 +292,7 @@ async function advance(
         const refusal = await refusalToAdvance(db, ctx, p, now);
         if (refusal) throw refusal;
         step.check?.(p);
+        if (step.to === 'APPROVED') await assertErpEffectsOpenInTx(db, ctx, { bookId: p.bookId, domain: 'FILINGS', act: 'ISSUE' });
         const row = await moveFilingPacketInTx(db, ctx, p, { packetStatus: step.to, ...step.data(p) });
         await logEvent(db, ctx, {
             action: step.action, entityType: 'ErpFilingPacket', entityId: row.id,
@@ -566,6 +568,7 @@ export async function readErpFilingFile(ctx: RequestContext, packetId: string, k
         }
         const bytes = Buffer.concat(pieces.map((x) => x.bytes));
         const sha256 = sha256Hex(bytes);
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: p.bookId, domain: 'FILINGS', act: 'SEND' });
         await logEvent(db, ctx, {
             action: 'ERP_FILING_FILE_DOWNLOADED', entityType: 'ErpFilingPacket', entityId: p.id, detailsJson: auditDetails('erp_filing_file_downloaded', p, { partKind, sha256 }),
         });

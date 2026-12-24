@@ -31,6 +31,7 @@ import { readDocumentInTx, type DocumentRecord } from './document-records';
 import { assertBenefits, benefitDigest, commandReused, mayBenefits, optionalText, readBenefits, requireText, writeBenefits } from './gate';
 import { isNamedSignerInTx } from './mandates';
 import { contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 const ENTITY = 'ErpNoiCertificate';
 
@@ -215,6 +216,7 @@ export async function approveNoiCertificate(ctx: RequestContext, certificateId: 
             const open = c.warningCodes.filter((w) => !input.acceptedWarnings.includes(w));
             if (open.length > 0) throw new ConflictError('Accept every warning of this certificate first.', { reason: 'ERP_BENEFIT_WARNINGS_NOT_ACCEPTED', warnings: open });
             if (await sourceMovedInTx(db, ctx, c)) throw sourceChanged();
+            await assertErpEffectsOpenInTx(db, ctx, { bookId: c.bookId, domain: 'PAYROLL', act: 'ISSUE' });
             return {
                 data: { certificateStatus: 'APPROVED', acceptedWarnings: c.warningCodes, decidedByUserId: actorId(ctx), decidedAt: now },
                 codes: { acceptedWarnings: c.warningCodes },

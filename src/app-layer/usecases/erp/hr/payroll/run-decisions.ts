@@ -30,6 +30,7 @@ import {
 } from './run-records';
 import { invalidField, readPayrollBookInTx, requireOneOf } from './setup';
 import { PAY_RUN_TX, payrollNote } from './runs';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 export const PAY_RUN_DISCARD_CODES = ['SOURCE_CHANGED', 'SOURCE_WRONG', 'DATES_WRONG', 'RESULT_REFUSED', 'OTHER'] as const;
 export type PayRunDiscardCode = (typeof PAY_RUN_DISCARD_CODES)[number];
@@ -154,6 +155,7 @@ export async function approveErpPayRun(ctx: RequestContext, runId: string, input
         const dates = runDates(run);
         const decidedAt = new Date();
         const instructions = (await salaryInstructionRowsInTx(db, ctx.tenantId, run, slips)).rows.map((r) => ({ ...r, createdAt: decidedAt }));
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: run.bookId, domain: 'PAYROLL', act: 'ISSUE' });
         // The run's row first, then what hangs on it: a guard admits each only on an approved run.
         await db.erpPayRun.update({
             where: { id: run.id, version: run.version },

@@ -71,6 +71,7 @@ import {
     erpStaleVersion,
     isErpRecordId,
 } from './policy';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 /** The series a book's invoices and notes are numbered in. */
 export const ERP_SALES_SERIES_KIND = 'INVOICE';
@@ -392,6 +393,7 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
         const { series, vatRegistered } = await readNumbering(db, ctx, binding.bookId, documentDay);
         assertVatFits(lines, vatRegistered);
         const buyer = await readBuyer(db, ctx, input.customerId, documentDay);
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: binding.bookId, domain: 'SALES', act: 'ISSUE' });
         const row = await writeDocument(db, ctx, {
             bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
             taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
@@ -479,6 +481,7 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
                 throw new ConflictError('A credit note credits more than is left on the invoice.', { reason: 'ERP_SALES_CREDIT_EXCEEDS', vatRatesBp: over });
             }
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: fresh.bookId, domain: 'SALES', act: 'ISSUE' });
         const row = await writeDocument(db, ctx, {
             bookId: fresh.bookId, kind: input.kind, advance: false, routedSourceId: null,
             relatesTo: { id: fresh.id, documentNumber: fresh.documentNumber }, noteReason: input.noteReason,
@@ -539,6 +542,7 @@ export async function voidErpSalesDocument(
         if (reported) {
             throw new ConflictError('A VAT return reports this document. Correct it by a note.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: fresh.bookId, domain: 'SALES', act: 'ISSUE' });
         const moved = await db.erpSalesDocument.updateMany({
             where: { id: fresh.id, tenantId: ctx.tenantId, status: 'ISSUED', version: fresh.version },
             data: { status: 'VOIDED', voidCode: input.voidCode, voidedByUserId: ctx.userId ?? null, voidedAt: new Date(), version: fresh.version + 1 },
