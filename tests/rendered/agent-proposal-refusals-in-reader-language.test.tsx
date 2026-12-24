@@ -120,7 +120,7 @@ async function approveRefusedWith(message: string, reason: string): Promise<HTML
         status: 403,
         json: async () => ({ error: { code: 'FORBIDDEN', message, details: { reason } } }),
     }) as unknown as typeof fetch;
-    render(<AgentProposalsClient tenantSlug="acme" initialProposals={[row()]} canOperate />);
+    render(<AgentProposalsClient canReadMemories={false} tenantSlug="acme" initialProposals={[row()]} canOperate />);
     await act(async () => {
         screen.getByTestId('proposal-approve-p1').click();
     });

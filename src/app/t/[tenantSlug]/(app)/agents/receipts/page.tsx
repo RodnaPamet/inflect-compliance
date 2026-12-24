@@ -9,6 +9,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { getTenantCtx } from '@/app-layer/context';
 import { readReceiptPage } from '@/app-layer/usecases/agent-action-receipt';
 import { oversightReadsFor } from '@/app-layer/usecases/agent-oversight-settings';
@@ -164,6 +165,7 @@ export default async function AgentReceiptsPage({
                         canInvestigate={ctx.appPermissions.admin.agent_registry}
                         oversightReads={reads}
                         canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                        canReadMemories={(await viewerAgentMemoryAffordances(ctx, tenantSlug)).canRead}
                     />
                 }
             />

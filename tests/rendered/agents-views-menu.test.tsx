@@ -119,7 +119,7 @@ async function openMenu(
             canCompose={opts.canCompose}
             canInvestigate={opts.canInvestigate ?? true}
             canReadReports={opts.canReadReports}
-            canReadMemories={opts.canReadMemories}
+            canReadMemories={opts.canReadMemories ?? true}
             proposalsAwaitingReview={opts.proposalsAwaitingReview ?? null}
         />,
     );
@@ -238,6 +238,8 @@ describe('a permission-absent entry is NOT RENDERED', () => {
             'agents-view-compose',
             'agents-view-proposals',
             'agents-view-runs',
+            // Its own key: a custom role holds it with or without the register key.
+            'agents-view-memory',
         ]);
     });
 
@@ -245,11 +247,11 @@ describe('a permission-absent entry is NOT RENDERED', () => {
         await openMenu({ canInvestigate: false });
         // The distinction the falsy filtering exists for. A disabled row in a
         // navigation menu advertises a destination whose page would refuse the
-        // click; these three have no row at all.
+        // click; these have no row at all.
         for (const id of ['agents-view-receipts', 'agents-view-quarantine']) {
             expect(document.getElementById(id)).toBeNull();
         }
-        expect(screen.queryAllByRole('menuitem', { hidden: true }).length).toBe(3);
+        expect(screen.queryAllByRole('menuitem', { hidden: true }).length).toBe(4);
         expect(document.querySelectorAll('[aria-disabled="true"]').length).toBe(0);
         expect(document.querySelectorAll('[disabled]').length).toBe(0);
     });
@@ -260,8 +262,8 @@ describe('a permission-absent entry is NOT RENDERED', () => {
         expect(screen.queryByText(VIEWS.groupAssurance)).toBeNull();
     });
 
-    it('with neither permission the menu renders NOTHING — not an empty popover', async () => {
-        await openMenu({ canReviewProposals: false, canInvestigate: false });
+    it('with no permission the menu renders NOTHING — not an empty popover', async () => {
+        await openMenu({ canReviewProposals: false, canInvestigate: false, canReadMemories: false });
         // Not even the trigger: `ViewsMenu` returns null when every group is
         // empty, so there is no button to click and no heading to read.
         expect(document.getElementById('agents-views-menu')).toBeNull();
@@ -274,7 +276,13 @@ describe('a view-key reader (#3710) gets exactly the entries whose pages admit i
     // AUDITOR: the inventory view key opens proposals, runs and the pack, and
     // neither `admin.view` (compose) nor the register key (the rest).
     it('proposals, runs and reports — and not compose, nor the register-key surfaces', async () => {
-        await openMenu({ canReviewProposals: true, canCompose: false, canInvestigate: false, canReadReports: true });
+        await openMenu({
+            canReviewProposals: true,
+            canCompose: false,
+            canInvestigate: false,
+            canReadReports: true,
+            canReadMemories: false,
+        });
         expect(items().map((el) => el.id)).toEqual([
             'agents-view-proposals',
             'agents-view-runs',
@@ -286,12 +294,12 @@ describe('a view-key reader (#3710) gets exactly the entries whose pages admit i
         await openMenu({ canReviewProposals: true, canInvestigate: true });
         expect(items().map((el) => el.id)).toEqual([...ENTRY_IDS]);
         cleanup();
-        await openMenu({ canReviewProposals: false, canInvestigate: false });
+        await openMenu({ canReviewProposals: false, canInvestigate: false, canReadMemories: false });
         expect(items()).toEqual([]);
     });
 });
 
-describe('the Memory entry asks agent_memory.view (agent memory, Step 9)', () => {
+describe('the Memory entry asks its own gate, never the register key (agent memory, Step 9)', () => {
     it('is absent without the key, even with the register key', async () => {
         await openMenu({ canInvestigate: true, canReadMemories: false });
         expect(document.getElementById('agents-view-memory')).toBeNull();

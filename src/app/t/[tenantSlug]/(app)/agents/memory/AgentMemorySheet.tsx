@@ -8,18 +8,20 @@
  * never as markdown or HTML: an agent wrote it from what a run saw.
  *
  * A holder of `agent_memory.manage` deletes one memory with the Epic 67 undo
- * toast (the DELETE is sent when the window closes; Undo shows the row again),
- * or every memory of the agent after typing the agent's name. Nothing here
- * edits a memory: D-MEM-4.
+ * toast (the DELETE is sent when the window closes; Undo shows the row again).
+ * The sheet may be closed by then, so the hidden ids and a failure live in the
+ * page (`MemoryClient`), and a failure also raises an error toast. The same
+ * holder deletes every memory of the agent after typing the agent's name.
+ * Nothing here edits a memory: D-MEM-4.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormField } from '@/components/ui/form-field';
-import { useToastWithUndo } from '@/components/ui/hooks';
+import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -33,6 +35,8 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
     agentMemoriesPath,
+    MEMORY_LIVE_LIMIT,
+    memoryAlreadyGone,
     wipeConfirmed,
     type AgentMemoriesWire,
     type AgentMemoryWire,
@@ -67,12 +71,24 @@ export function AgentMemorySheet({
     tenantSlug,
     agent,
     canManage,
+    hidden,
+    onHide,
+    onUnhide,
+    failure,
+    onFailure,
     onClose,
     onChanged,
 }: {
     tenantSlug: string;
     agent: AgentWithMemoriesWire;
     canManage: boolean;
+    /** Memories deleted on screen, kept by the page so a reopened sheet leaves them out too. */
+    hidden: ReadonlySet<string>;
+    onHide: (memoryId: string) => void;
+    onUnhide: (memoryId: string) => void;
+    /** Why this agent's last delete failed, kept by the page. */
+    failure: string | null;
+    onFailure: (agentId: string, message: string | null) => void;
     onClose: () => void;
     /** A delete committed: the index reads its counts again. */
     onChanged: () => void;
@@ -81,28 +97,32 @@ export function AgentMemorySheet({
     const tCommon = useTranslations('common');
     const apiUrl = useTenantApiUrl();
     const triggerUndoToast = useToastWithUndo();
+    const toast = useToast();
     const [history, setHistory] = useState(false);
     const [load, setLoad] = useState<Load>({ kind: 'loading' });
-    /** Memories taken off on screen while their Undo window is open. */
-    const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-    const [notice, setNotice] = useState<string | null>(null);
     const [wiping, setWiping] = useState(false);
     const [typed, setTyped] = useState('');
     const [wipeBusy, setWipeBusy] = useState(false);
     const [wipeError, setWipeError] = useState<string | null>(null);
 
     // Sets state only after the request answers; the caller that changes what
-    // is read (the history switch) shows the loading state itself.
+    // is read (the history switch) shows the loading state itself. An answer
+    // that is not the newest request's is dropped, so a slow one never replaces
+    // the view that was asked for after it.
+    const newestRead = useRef(0);
     const read = useCallback(async () => {
+        const mine = ++newestRead.current;
         try {
             const res = await fetch(apiUrl(agentMemoriesPath(agent.agentId, history)));
             const body = await res.json().catch(() => null);
+            if (mine !== newestRead.current) return;
             if (!res.ok) {
                 setLoad({ kind: 'error', message: apiErrorMessage(body, t('memory.sheet.readFailed')) });
                 return;
             }
             setLoad({ kind: 'ready', data: body as AgentMemoriesWire });
         } catch {
+            if (mine !== newestRead.current) return;
             setLoad({ kind: 'error', message: t('memory.sheet.readFailed') });
         }
     }, [agent.agentId, apiUrl, history, t]);
@@ -114,16 +134,9 @@ export function AgentMemorySheet({
         void read();
     }, [read]);
 
-    const unhide = (id: string) =>
-        setHidden((prev) => {
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-        });
-
     const deleteMemory = (memory: AgentMemoryWire) => {
-        setNotice(null);
-        setHidden((prev) => new Set(prev).add(memory.id));
+        onFailure(agent.agentId, null);
+        onHide(memory.id);
         triggerUndoToast({
             message: t('memory.sheet.deletedToast'),
             undoMessage: t('memory.sheet.undo'),
@@ -131,17 +144,23 @@ export function AgentMemorySheet({
                 const res = await fetch(
                     apiUrl(`${agentMemoriesPath(agent.agentId, false)}/${encodeURIComponent(memory.id)}`),
                     { method: 'DELETE' },
-                );
-                if (!res.ok) {
-                    const body = await res.json().catch(() => null);
-                    throw new Error(apiErrorMessage(body, t('memory.sheet.deleteFailed')));
+                ).catch(() => null);
+                if (!res?.ok) {
+                    const body = await res?.json().catch(() => null);
+                    // Somebody deleted it first, "Delete all" included: it is gone.
+                    if (!memoryAlreadyGone(body)) {
+                        throw new Error(apiErrorMessage(body, t('memory.sheet.deleteFailed')));
+                    }
                 }
                 onChanged();
             },
-            undoAction: () => unhide(memory.id),
+            undoAction: () => onUnhide(memory.id),
             onError: (error) => {
-                unhide(memory.id);
-                setNotice(error instanceof Error ? error.message : t('memory.sheet.deleteFailed'));
+                const message = error instanceof Error ? error.message : t('memory.sheet.deleteFailed');
+                onUnhide(memory.id);
+                onFailure(agent.agentId, message);
+                // The sheet may be closed, or on another agent: the toast names this one.
+                toast.error(t('memory.deleteFailedToast', { name: agent.name }), { description: message });
             },
         });
     };
@@ -166,9 +185,9 @@ export function AgentMemorySheet({
             }
             setWiping(false);
             setTyped('');
-            setHidden(new Set());
+            toast.success(t('memory.wipedToast', { name: agent.name, count: body?.deleted ?? agent.total }));
             onChanged();
-            await read();
+            onClose();
         } catch {
             setWipeError(t('memory.sheet.wipeFailed'));
         } finally {
@@ -178,6 +197,8 @@ export function AgentMemorySheet({
 
     const memories = load.kind === 'ready' ? load.data.memories.filter((m) => !hidden.has(m.id)) : [];
     const title = t('memory.sheet.title', { name: agent.name });
+    /** Replaced or expired memories the agent still holds, which the live view leaves out. */
+    const notInUse = Math.max(0, agent.total - agent.live);
 
     return (
         <Sheet open onOpenChange={(next) => !next && !wipeBusy && onClose()} size="lg" title={title}>
@@ -205,9 +226,14 @@ export function AgentMemorySheet({
                         </Link>
                     </div>
 
-                    {notice && (
-                        <InlineNotice variant="error" icon={null}>
-                            {notice}
+                    {failure && (
+                        <InlineNotice variant="error" icon={null} data-testid="agent-memory-delete-failed">
+                            {failure}
+                        </InlineNotice>
+                    )}
+                    {agent.live >= MEMORY_LIVE_LIMIT && (
+                        <InlineNotice variant="warning" icon={null} data-testid="agent-memory-full">
+                            {t('memory.sheet.full')}
                         </InlineNotice>
                     )}
 
@@ -230,7 +256,13 @@ export function AgentMemorySheet({
                         <EmptyState
                             icon={Book2}
                             title={t('memory.sheet.emptyTitle')}
-                            description={history ? t('memory.sheet.emptyHistoryDesc') : t('memory.sheet.emptyDesc')}
+                            description={
+                                history
+                                    ? t('memory.sheet.emptyHistoryDesc')
+                                    : notInUse > 0
+                                      ? t('memory.sheet.emptyLiveDesc', { count: notInUse })
+                                      : t('memory.sheet.emptyDesc')
+                            }
                         />
                     )}
 
@@ -251,14 +283,14 @@ export function AgentMemorySheet({
                                         <StatusBadge variant="info" size="sm">
                                             {CATEGORY_LABEL_KEY[m.category] ? t(CATEGORY_LABEL_KEY[m.category]) : m.category}
                                         </StatusBadge>
-                                        {m.guardVerdict !== 'CLEAN' && (
-                                            <StatusBadge variant="warning" size="sm">
-                                                {t('memory.sheet.redacted')}
-                                            </StatusBadge>
-                                        )}
                                     </div>
                                     {/* Plain text: an agent wrote it. */}
-                                    <p className="whitespace-pre-wrap break-words text-sm text-content-default">{m.text}</p>
+                                    <p
+                                        id={`agent-memory-text-${m.id}`}
+                                        className="whitespace-pre-wrap break-words text-sm text-content-default"
+                                    >
+                                        {m.text}
+                                    </p>
                                     <dl className="grid grid-cols-1 gap-x-default gap-y-tight text-xs text-content-muted sm:grid-cols-2">
                                         <div>
                                             <dt className="inline">{t('memory.sheet.remembered')}: </dt>
@@ -298,6 +330,8 @@ export function AgentMemorySheet({
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => deleteMemory(m)}
+                                                // Every button reads "Delete": the text says which memory.
+                                                aria-describedby={`agent-memory-text-${m.id}`}
                                                 data-testid={`agent-memory-delete-${m.id}`}
                                                 text={t('memory.sheet.delete')}
                                             />
@@ -316,7 +350,9 @@ export function AgentMemorySheet({
                         variant="destructive"
                         size="sm"
                         onClick={() => setWiping(true)}
-                        disabled={load.kind !== 'ready' || load.data.memories.length === 0}
+                        // The agent's own count, not the view's: replaced and
+                        // expired memories are deleted too.
+                        disabled={agent.total === 0}
                         data-testid="agent-memory-wipe-open"
                         text={t('memory.sheet.wipeOpen')}
                     />

@@ -196,6 +196,7 @@ function spending(state: PackView['spendingAuthority']['body']['discovery']['sta
 const renderPack = (over: Partial<PackView> = {}, enforcing = true) =>
     render(
         <ReportsClient
+            canReadMemories={false}
             tenantSlug="acme"
             pack={pack(over)}
             enforcing={enforcing}
@@ -364,6 +365,7 @@ describe('the review-quality link follows that page’s own gate (#4474)', () =>
     const renderWith = (canInvestigate: boolean) =>
         render(
             <ReportsClient
+                canReadMemories={false}
                 tenantSlug="acme"
                 pack={pack()}
                 enforcing

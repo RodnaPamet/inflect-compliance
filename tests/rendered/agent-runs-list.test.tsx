@@ -111,7 +111,7 @@ function renderRuns({
     truncated?: boolean;
 } = {}) {
     return render(
-        <AgentRunsClient tenantSlug="acme" runs={runs} truncated={truncated} workflows={workflows} canOperate={canOperate} />,
+        <AgentRunsClient canReadMemories={false} tenantSlug="acme" runs={runs} truncated={truncated} workflows={workflows} canOperate={canOperate} />,
     );
 }
 

@@ -80,7 +80,7 @@ const PAUSED: RunRow = {
 };
 
 const renderRuns = (runs: RunRow[]) =>
-    render(<AgentRunsClient tenantSlug="acme" runs={runs} workflows={[]} canOperate={false} />);
+    render(<AgentRunsClient canReadMemories={false} tenantSlug="acme" runs={runs} workflows={[]} canOperate={false} />);
 
 const rowOf = (id: string) => document.getElementById(`run-${id}`) as HTMLElement;
 
