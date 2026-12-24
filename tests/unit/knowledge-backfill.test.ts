@@ -9,6 +9,8 @@ const db = {
     control: { findMany: jest.fn() },
     questionnaireAnswerLibrary: { findMany: jest.fn() },
     knowledgeChunk: { findMany: jest.fn() },
+    knowledgeNote: { count: jest.fn() },
+    knowledgeVault: { findUnique: jest.fn(async () => null) },
 };
 jest.mock('@/lib/db/rls-middleware', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (d: typeof db) => unknown) => fn(db)),
@@ -17,11 +19,13 @@ const enqueueKnowledgeIndex = jest.fn();
 const enqueueKnowledgeIndexForFiles = jest.fn();
 const enqueueKnowledgeIndexForControls = jest.fn();
 const enqueueKnowledgeIndexForLibraryAnswers = jest.fn();
+const enqueueNotesIndex = jest.fn();
 jest.mock('@/app-layer/jobs/knowledge-index-enqueue', () => ({
     enqueueKnowledgeIndex: (...a: unknown[]) => enqueueKnowledgeIndex(...a),
     enqueueKnowledgeIndexForFiles: (...a: unknown[]) => enqueueKnowledgeIndexForFiles(...a),
     enqueueKnowledgeIndexForControls: (...a: unknown[]) => enqueueKnowledgeIndexForControls(...a),
     enqueueKnowledgeIndexForLibraryAnswers: (...a: unknown[]) => enqueueKnowledgeIndexForLibraryAnswers(...a),
+    enqueueNotesIndex: (...a: unknown[]) => enqueueNotesIndex(...a),
 }));
 jest.mock('@/app-layer/services/knowledge-index', () => ({
     indexContext: (tenantId: string) => ({ tenantId, requestId: 'job:knowledge-index' }),
@@ -36,8 +40,11 @@ function stored(
     versions: string[],
     files: Array<string | null>,
     chunked: Record<string, string[]> = {},
-    rows: { controls?: string[]; answers?: string[] } = {},
+    rows: { controls?: string[]; answers?: string[]; notes?: { indexed: number; unindexed: number } } = {},
 ) {
+    db.knowledgeNote.count.mockImplementation(async (q: { where: { indexedDigest: null | { not: null } } }) =>
+        q.where.indexedDigest === null ? (rows.notes?.unindexed ?? 0) : (rows.notes?.indexed ?? 0),
+    );
     db.control.findMany.mockResolvedValue((rows.controls ?? []).map((id) => ({ id })));
     db.questionnaireAnswerLibrary.findMany.mockResolvedValue((rows.answers ?? []).map((id) => ({ id })));
     db.policyApproval.findMany.mockResolvedValue(versions.map((policyVersionId) => ({ policyVersionId })));
@@ -50,6 +57,7 @@ function stored(
 beforeEach(() => {
     jest.clearAllMocks();
     enqueueKnowledgeIndex.mockResolvedValue({ enqueued: true });
+    enqueueNotesIndex.mockResolvedValue({ enqueued: true });
     for (const many of [enqueueKnowledgeIndexForFiles, enqueueKnowledgeIndexForControls, enqueueKnowledgeIndexForLibraryAnswers]) {
         many.mockImplementation(async (_ctx: unknown, ids: string[]) => ({ enqueued: ids.length }));
     }
@@ -61,15 +69,16 @@ describe('planKnowledgeBackfill', () => {
             ['pv-1', 'pv-2'],
             ['f-1', 'f-2', 'f-3'],
             { PolicyVersion: ['pv-2'], FileRecord: ['f-1'], Control: ['c-1', 'c-3'], QuestionnaireAnswerLibrary: ['q-2'] },
-            { controls: ['c-1', 'c-2', 'c-3'], answers: ['q-1', 'q-2'] },
+            { controls: ['c-1', 'c-2', 'c-3'], answers: ['q-1', 'q-2'], notes: { indexed: 10, unindexed: 30 } },
         );
         const plan = await planKnowledgeBackfill('t-1');
         expect(plan.policyVersionIds).toEqual(['pv-1']);
         expect(plan.controlIds).toEqual(['c-2']);
         expect(plan.answerIds).toEqual(['q-1']);
         expect(plan.fileRecordIds).toEqual(['f-2', 'f-3']);
-        expect(plan.alreadyIndexed).toEqual({ policyVersions: 1, controls: 2, questionnaireAnswers: 1, files: 1 });
-        expect(plan.truncated).toEqual({ policyVersions: false, controls: false, questionnaireAnswers: false, files: false });
+        expect(plan.unindexedNotes).toBe(30);
+        expect(plan.alreadyIndexed).toEqual({ policyVersions: 1, controls: 2, questionnaireAnswers: 1, notes: 10, files: 1 });
+        expect(plan.truncated).toEqual({ policyVersions: false, controls: false, questionnaireAnswers: false, notes: false, files: false });
     });
 
     it('reads approved versions of live policies and files of live, unarchived evidence, in its own tenant', async () => {
@@ -94,7 +103,7 @@ describe('planKnowledgeBackfill', () => {
         stored(many, ['f-1']);
         const first = await planKnowledgeBackfill('t-1');
         expect(first.policyVersionIds).toEqual(many.slice(0, BACKFILL_MAX_PER_SOURCE));
-        expect(first.truncated).toEqual({ policyVersions: true, controls: false, questionnaireAnswers: false, files: false });
+        expect(first.truncated).toEqual({ policyVersions: true, controls: false, questionnaireAnswers: false, notes: false, files: false });
 
         // The first run's rows have a chunk now: the cap counts the rows without one.
         stored(many, ['f-1'], { PolicyVersion: [...first.policyVersionIds] });
@@ -113,14 +122,14 @@ describe('planKnowledgeBackfill', () => {
     });
 });
 
-const NONE = { policyVersions: 0, controls: 0, questionnaireAnswers: 0, files: 0 };
+const NONE = { policyVersions: 0, controls: 0, questionnaireAnswers: 0, notes: 0, files: 0 };
 
 describe('backfillTenantKnowledge', () => {
     it('without confirm it plans and enqueues nothing', async () => {
-        stored(['pv-1'], ['f-1']);
+        stored(['pv-1'], ['f-1'], {}, { notes: { indexed: 0, unindexed: 1 } });
         const r = await backfillTenantKnowledge({ tenantId: 't-1', confirm: false });
         expect(r.outcome).toBe('PLANNED');
-        for (const enqueue of [enqueueKnowledgeIndex, enqueueKnowledgeIndexForControls, enqueueKnowledgeIndexForLibraryAnswers, enqueueKnowledgeIndexForFiles]) {
+        for (const enqueue of [enqueueKnowledgeIndex, enqueueKnowledgeIndexForControls, enqueueKnowledgeIndexForLibraryAnswers, enqueueNotesIndex, enqueueKnowledgeIndexForFiles]) {
             expect(enqueue).not.toHaveBeenCalled();
         }
     });
@@ -136,6 +145,21 @@ describe('backfillTenantKnowledge', () => {
         expect(ctx).toEqual({ tenantId: 't-1' });
         expect(ids).toEqual(['f-1']);
         expect(timing).toBe('parser-window');
+    });
+
+    it('a workspace’s notes are one job, however many there are, and none when the index covers them all', async () => {
+        stored([], [], {}, { notes: { indexed: 10, unindexed: 30 } });
+        const r = await backfillTenantKnowledge({ tenantId: 't-1', confirm: true });
+        expect(r).toMatchObject({ outcome: 'ENQUEUED', enqueued: { ...NONE, notes: 30 } });
+        expect(enqueueNotesIndex.mock.calls).toEqual([[{ tenantId: 't-1' }]]);
+
+        stored([], [], {}, { notes: { indexed: 40, unindexed: 0 } });
+        expect(await backfillTenantKnowledge({ tenantId: 't-1', confirm: true })).toMatchObject({ outcome: 'ENQUEUED', enqueued: NONE });
+        expect(enqueueNotesIndex).toHaveBeenCalledTimes(1);
+
+        stored([], [], {}, { notes: { indexed: 0, unindexed: 1 } });
+        enqueueNotesIndex.mockResolvedValue({ enqueued: false, reason: 'VECTOR_STORE_DISABLED' });
+        expect(await backfillTenantKnowledge({ tenantId: 't-1', confirm: true })).toMatchObject({ outcome: 'REFUSED', reason: 'VECTOR_STORE_DISABLED', enqueued: NONE });
     });
 
     it('an index that is off is a refusal naming the switch, never "0 enqueued"', async () => {
@@ -168,9 +192,10 @@ describe('the knowledge-backfill command', () => {
         policyVersionIds: ['pv-secret-id'],
         controlIds: ['c-secret-id', 'c-2', 'c-3'],
         answerIds: ['q-secret-id'],
+        unindexedNotes: 7,
         fileRecordIds: ['f-secret-id', 'f-2'],
         alreadyIndexed: { ...NONE, controls: 4, files: 3 },
-        truncated: { policyVersions: false, controls: true, questionnaireAnswers: false, files: false },
+        truncated: { policyVersions: false, controls: true, questionnaireAnswers: false, notes: false, files: false },
     };
     function deps(over: Partial<BackfillDeps> = {}) {
         const out: string[] = [];
@@ -210,7 +235,7 @@ describe('the knowledge-backfill command', () => {
         expect(JSON.parse(out[0])).toEqual({
             tenant: 'acme',
             outcome: 'PLANNED',
-            candidates: { policyVersions: 1, controls: 3, questionnaireAnswers: 1, files: 2 },
+            candidates: { policyVersions: 1, controls: 3, questionnaireAnswers: 1, notes: 7, files: 2 },
             unindexedFiles: [{ kind: 'pdf', lastRun: 'PARSE_FAILED (UNREACHABLE)', day: '2026-12-19', files: 2 }],
             alreadyIndexed: { ...NONE, controls: 4, files: 3 },
             truncated: plan.truncated,
@@ -237,7 +262,7 @@ describe('the knowledge-backfill command', () => {
             expect(out[0].startsWith('[knowledge-backfill] totals {')).toBe(true);
             expect(JSON.parse(out[0].slice('[knowledge-backfill] totals '.length))).toEqual({
                 outcome: 'PLANNED',
-                candidates: { policyVersions: 2, controls: 6, questionnaireAnswers: 2, files: 4 },
+                candidates: { policyVersions: 2, controls: 6, questionnaireAnswers: 2, notes: 14, files: 4 },
                 unindexedFiles: [{ kind: 'pdf', lastRun: 'PARSE_FAILED (UNREACHABLE)', day: '2026-12-19', files: 4 }],
                 alreadyIndexed: { ...NONE, controls: 8, files: 6 },
                 truncated: plan.truncated,

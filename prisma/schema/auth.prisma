@@ -264,6 +264,8 @@ model Tenant {
   probeRunOutcomes                     ProbeRunOutcome[]
   knowledgeChunks                      KnowledgeChunk[]
   knowledgeChunkEmbeddings             KnowledgeChunkEmbedding[]
+  knowledgeVault                       KnowledgeVault?
+  knowledgeNotes                       KnowledgeNote[]
   discoveredAgents                     DiscoveredAgent[]
   agentHarnessAcceptances              AgentHarnessAcceptance[]
   agentHarnessEstates                  AgentHarnessEstate[]
@@ -590,6 +592,7 @@ model Tenant {
   pmPageVersions     PageVersion[]
   pmSearchVectors    SearchVector[]
   pmPageSearchVectors PageSearchVector[]
+  pmAttachmentSearchVectors AttachmentSearchVector[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
@@ -622,6 +625,7 @@ model Tenant {
   pmAutomationEvents        AutomationEvent[]
   pmAutomationExecutions    PmAutomationExecution[]
   pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationReviewSteps   AutomationReviewStepAddition[]
   pmAutomationSettings      TenantAutomationSettings?
   pmAutomationUsage         TenantAutomationUsage[]
   pmApiKeyProjectLimits     ApiKeyProjectLimit[]
@@ -634,6 +638,9 @@ model Tenant {
   pmImportStagedEntities    ImportStagedEntity[]
   pmImportedEntities        ImportedEntity[]
   pmImportPersonMatches     ImportPersonMatch[]
+  // A39d: connected import sources, and what a source recorded of an item.
+  pmImportSources           ImportSource[]
+  pmImportedChanges         ImportedChange[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.

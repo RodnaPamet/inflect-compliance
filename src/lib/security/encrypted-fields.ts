@@ -237,6 +237,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
     ImportStagedEntity: ['payloadEncrypted'],
     ImportPersonMatch: ['displayNameEncrypted'],
+    //  A connected Jira site's email and API token, read only to make a request
+    //  (A39d), and a change the source recorded: names and values of an issue.
+    ImportSource: ['credentialEncrypted'],
+    ImportedChange: ['changeEncrypted'],
 
     // ─── The Islestone module's automation rules (A35a) ─────
     //  What the rule does, as JSON text: a comment's words, a notice's, a new
@@ -792,6 +796,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // parsed file's chunk sits under: headings are the document's own text,
     // so it is encrypted like the chunk. Read with the chunk, never filtered.
     KnowledgeChunk: ['text', 'sectionPath'],
+    // The notes vault: the folders an administrator chose, and each note's path
+    // and text. A folder or file name often names a person, so paths are
+    // encrypted too and matched by keyed digest. The column names are this
+    // vault's own, because a manifest field NAME is encrypted on every model
+    // outside the manifest.
+    KnowledgeVault: ['vaultFolders'],
+    KnowledgeNote: ['vaultNotePath', 'vaultNoteText'],
     // #6286 — a chunk of a client's evidence document uploaded into an
     // external NIS2 assessment. The text and its headings are the document's
     // own words, encrypted like a knowledge chunk.

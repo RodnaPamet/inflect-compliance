@@ -53,6 +53,7 @@ page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
@@ -1404,7 +1405,12 @@ api	pm/goals/[goalId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/health	PUT	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/import-sources	GET	REFUSE	REFUSE	REFUSE
+api	pm/import-sources	POST	REFUSE	REFUSE	REFUSE
+api	pm/import-sources/[sourceId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/import-sources/[sourceId]/catalogue	GET	REFUSE	REFUSE	REFUSE
 api	pm/imports	GET	REFUSE	REFUSE	REFUSE
+api	pm/imports	POST	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]/cancel	POST	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]/dry-run	POST	REFUSE	REFUSE	REFUSE
@@ -1555,6 +1561,8 @@ api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
 api	pm/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
+api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
+api	pm/search/page-files	GET	REFUSE	REFUSE	REFUSE
 api	pm/search/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE
@@ -1677,6 +1685,7 @@ api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/goal	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/imported-changes	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE

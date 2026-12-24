@@ -10,6 +10,8 @@
  *   - "Attach files" only where the server's answer lets this reader attach;
  *   - a comment is posted with the files sent for it, never while one is still
  *     on its way;
+ *   - an image of the page's content goes to the page's uploads as one, answers the
+ *     attachment the server made, and is waited for until it can be drawn (A32h);
  *   - nothing of it is shown or asked for while the deployment keeps
  *     attachments closed.
  *
@@ -105,8 +107,10 @@ jest.mock('@uppy/core', () => ({
 
 import { PageAttachmentsPanel } from '@/components/pm/pages/attachments/PageAttachmentsPanel';
 import PageCommentsPanel from '@/components/pm/pages/comments/PageCommentsPanel';
+import { pageImageStateOf, waitForPageImage } from '@/components/pm/pages/attachments/use-page-attachments';
 import { PageView } from '@/components/pm/pages/PageView';
-import type { AttachmentData } from '@/lib/pm/files/attachments';
+import { uploadPageImage } from '@/components/pm/work-items/data/use-uploads';
+import { ATTACHMENT_ID_HEADER, type AttachmentData } from '@/lib/pm/files/attachments';
 import type { PageDetail } from '@/lib/pm/pages/types';
 
 const PAGE = '/api/t/acme/pm/pages/pg-1';
@@ -128,7 +132,7 @@ const file = (id: string, over: Partial<AttachmentData> = {}): AttachmentData =>
     recheckable: false,
     ...over,
 });
-const list = (attachments: AttachmentData[], mayAttach = true) => ({ attachments, viewer: { attach: mayAttach, attachToComment: mayAttach } });
+const list = (attachments: AttachmentData[], mayAttach = true) => ({ attachments, embedded: [] as AttachmentData[], viewer: { attach: mayAttach, attachToComment: mayAttach } });
 const comment = (attachments: AttachmentData[]) => ({
     id: 'c-1',
     pageId: 'pg-1',
@@ -146,7 +150,7 @@ const comment = (attachments: AttachmentData[]) => ({
 });
 const comments = (attachments: AttachmentData[] | null) => ({ comments: attachments ? [comment(attachments)] : [], truncated: false, mayComment: true });
 const DETAIL: PageDetail = {
-    page: { id: 'pg-1', projectId: null, parentId: null, kind: 'TEXT', title: 'Spec', version: 1, createdByUserId: 'u-bob', createdAt: at, updatedAt: at, childCount: 0, affordances: undefined } as unknown as PageDetail['page'],
+    page: { id: 'pg-1', projectId: null, parentId: null, kind: 'TEXT', canvasKind: null, title: 'Spec', version: 1, createdByUserId: 'u-bob', createdAt: at, updatedAt: at, childCount: 0, affordances: undefined } as unknown as PageDetail['page'],
     scope: { kind: 'workspace' } as PageDetail['scope'],
     ancestors: [],
     level: 1,
@@ -260,6 +264,53 @@ describe("a page comment's files", () => {
         await waitFor(() => expect(post).toBeEnabled());
         fireEvent.click(post);
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', `${PAGE}/comments`, expect.objectContaining({ uploadIds: ['up-1'] })));
+    });
+});
+
+describe("an image of the page's content (A32h)", () => {
+    const api = (path: string) => `/api/t/acme${path}`;
+    const image = (over: Partial<AttachmentData> = {}) => file('img', { fileName: 'a.png', preview: 'image', thumbnail: true, removable: false, ...over });
+    const upload = () => uploadPageImage(api, 'pg-1', new File(['x'], 'a.png', { type: 'image/png' }));
+
+    it("is sent to the page's uploads as one, and answers the attachment the server says it made", async () => {
+        const sent = upload();
+        await waitFor(() => expect(mockUppy.files.size).toBe(1));
+        expect(mockUppy.options).toMatchObject({ meta: { target: 'EMBEDDED' } });
+        expect(mockUppy.tus).toMatchObject({ endpoint: `${PAGE}/uploads`, allowedMetaFields: ['filename', 'target'] });
+        const { onAfterResponse } = mockUppy.tus as { onAfterResponse: (req: unknown, res: { getHeader: (name: string) => string | undefined }) => void };
+        onAfterResponse(null, { getHeader: () => undefined });
+        onAfterResponse(null, { getHeader: (name) => (name === ATTACHMENT_ID_HEADER ? 'att_9' : undefined) });
+        say('upload-success', 'a.png', {});
+        await expect(sent).resolves.toBe('att_9');
+        expect(mockUppy.files.size).toBe(0);
+    });
+
+    it('fails with the refusal, or when no attachment came of it', async () => {
+        const refused = upload().catch((err: Error) => err.message);
+        await waitFor(() => expect(mockUppy.files.size).toBe(1));
+        say('upload-error', 'a.png', new Error('refused'));
+        expect(await refused).toBe('refused');
+        const nothing = upload().catch((err: Error) => err.message);
+        await waitFor(() => expect(mockUppy.files.size).toBe(1));
+        say('upload-success', 'a.png', {});
+        expect(await nothing).toBe('The upload made no attachment');
+    });
+
+    it('is ready once its preview copy is made, and is waited for only while that can still come', async () => {
+        const states = [undefined, image(), image({ thumbnail: false }), image({ state: 'checking', preview: null, thumbnail: false }), image({ state: 'quarantined', preview: null }), image({ state: 'unchecked', preview: null }), image({ preview: null, thumbnail: false })];
+        expect(states.map(pageImageStateOf)).toEqual(['missing', 'ready', 'checking', 'checking', 'held', 'held', 'missing']);
+        const answers = (embedded: AttachmentData[]) => {
+            mockReads[`${PAGE}/attachments`] = { ...list([]), embedded };
+        };
+        answers([image({ thumbnail: false })]);
+        const waiting = waitForPageImage(api, 'pg-1', 'img', { stepMs: 1 });
+        await waitFor(() => expect(mockAsked.length).toBeGreaterThan(1));
+        answers([image()]);
+        expect(await waiting).toMatchObject({ state: 'ready', image: { id: 'img' } });
+        answers([image({ state: 'checking', preview: null, thumbnail: false })]);
+        expect(await waitForPageImage(api, 'pg-1', 'img', { timeoutMs: 5, stepMs: 1 })).toEqual({ state: 'checking' });
+        answers([]);
+        expect(await waitForPageImage(api, 'pg-1', 'img')).toEqual({ state: 'missing' });
     });
 });
 

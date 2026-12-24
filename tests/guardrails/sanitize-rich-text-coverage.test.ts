@@ -155,6 +155,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     // results, recalled into a later run and shown to an operator. Sanitised at
     // the single write seam before it is digested and encrypted.
     AgentMemory: { usecases: ['src/app-layer/usecases/agent-memory.ts'], sanitizer: 'sanitizePlainText' },
+    // The notes vault: each note's path and text, checked and sanitised by the
+    // screening every batch passes before anything is stored.
+    KnowledgeNote: { usecases: ['src/app-layer/services/note-screening.ts'], sanitizer: 'sanitizePlainText' },
     // An agent profile's instructions (#4143): what a tenant tells its agent,
     // and the operator's block in every prompt the profile runs under.
     // Sanitised at the single write seam before they are scanned, hashed and
@@ -262,7 +265,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // (`allowReason` is written from A32 on.)
     FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
     StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
-    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
+    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-chain.ts'], sanitizer: 'sanitizePlainText' },
+    ImportedChange: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
     // A9c — an emailed request passes the same cleanTitle and cleanText, a
@@ -357,6 +361,9 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     WorkImport:
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
+    ImportSource:
+        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), sent to Jira as they are: no page shows either, and " +
+        "changing one would break the sign-in. The source's label is plain text, sanitised in usecases/pm/import-source.ts.",
     ImportStagedEntity:
         "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
         'whose writer defuses a formula. Changing it would import something else; the item it becomes is sanitised by the work item usecases.',
@@ -501,6 +508,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'break the check that a quoted passage is in the document. It is ' +
         'rendered only as React text and reaches a model only through the AI ' +
         'Guard (guardParsedDocument at read time).',
+    KnowledgeVault:
+        'vaultFolders is a JSON list of folder paths the administrator ticked, ' +
+        'each in the one form normaliseNotePath gives it. It decides which note ' +
+        'paths are accepted and is shown as plain React text, never as HTML; a ' +
+        'note path itself is refused when sanitising would change it ' +
+        '(note-screening.ts).',
     KnowledgeChunk:
         'text is a CHUNK of a source row\'s text (vector store Phase 1.4), cut ' +
         'by the index pipeline from a field that is sanitised at its own write ' +

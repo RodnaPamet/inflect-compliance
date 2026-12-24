@@ -65,6 +65,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // superuser, and purging A leaves no row of either.
     KnowledgeChunk: 'tests/integration/vector-tenant-isolation.test.ts',
     KnowledgeChunkEmbedding: 'tests/integration/vector-tenant-isolation.test.ts',
+    // The notes vault: B reads, counts, changes and deletes nothing of A's
+    // vault or notes, deleting B's vault leaves A's chunks, and the composite
+    // FK refuses a B note in A's vault even for a superuser.
+    KnowledgeVault: 'tests/integration/notes-vault-repository.test.ts',
+    KnowledgeNote: 'tests/integration/notes-vault-repository.test.ts',
     // #4568 — the lease's isolation case opens a lease in each of two tenants
     // and asserts a sweep in one reaches only its own. RLS enforces it in the
     // database too (`FORCE ROW LEVEL SECURITY` + `tenant_isolation`), which is
@@ -467,6 +472,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
     // PM A39a — imports: an import, its staged copy, what it wrote, and its people.
     WorkImport: 'tests/integration/pm-import-tables.test.ts',
+    ImportSource: 'tests/integration/pm-import-sources.test.ts',
+    ImportedChange: 'tests/integration/pm-import-sources.test.ts',
     ImportStagedEntity: 'tests/integration/pm-import-tables.test.ts',
     ImportedEntity: 'tests/integration/pm-import-tables.test.ts',
     ImportPersonMatch: 'tests/integration/pm-import-tables.test.ts',
@@ -485,6 +492,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
     PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
     AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationReviewStepAddition: 'tests/integration/pm-automation-actions.test.ts',
     TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
     TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM A21a — capacity and time off.
@@ -521,6 +529,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     SearchVector: 'tests/integration/pm-search-vectors.test.ts',
     // PM A11d — the search vectors of page bodies and page comments.
     PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A32g — the search vectors of attached files' names.
+    AttachmentSearchVector: 'tests/integration/pm-attachment-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.

@@ -156,6 +156,9 @@ const FK_INDEX_EXEMPT: Record<string, string> = {
     // The PM module's page references (Islestone module A26a).
     'PageWatcher.pageId': R_PRIMARY_KEY,
     'PageItemMention.pageId': R_PRIMARY_KEY,
+    // The imports of one connected source (Islestone module A39d): asked only whether one is in progress, of the workspace's few imports.
+    'WorkImport.importSourceId':
+        "repositories/pm/ImportRepository.ts asks only whether an import of a source is checking, importing or undoing, and at most one import of a workspace is (WorkImport_one_in_progress); a source's row is never deleted but with its workspace.",
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -370,16 +373,26 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'commentId'],
         justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
     },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The removal of the vectors of a deleted item comment's files (A32g). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The removal of the vectors of a deleted page comment's files (A32g).",
+    },
     // ── The PM module's automation (Islestone module A35) ──────────
     {
         model: 'PmAutomationRule',
         fields: ['tenantId', 'triggerEvent', 'status'],
-        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event.",
+        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event; scheduled and countRecurringOn: those on a date or a schedule (A36a).",
     },
     {
         model: 'AutomationEvent',
         fields: ['tenantId', 'gaveUpAt', 'createdAt'],
-        justification: 'AutomationEventRepository.waitingIds: the events nobody is handling, the oldest first, and the purge of those given up.',
+        justification: 'AutomationEventRepository.waiting: the events nobody is handling, the oldest first, and the purge of those given up.',
     },
     {
         model: 'PmAutomationExecution',
@@ -1123,7 +1136,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'take at most 500), served by the unique [tenantId, workImportId, ordinal]; the rows of one outcome are a filter on that walk (A39a).',
     ImportedEntity:
         "repositories/pm/ImportRepository.ts reads a chunk's records by the unique key, or on text alone by [tenantId, sourceWorkspaceId, sourceEntityId], one "
-        + "import's in id order by [tenantId, firstImportId, id], and a source's key by [tenantId, sourceKey] (A39a).",
+        + "import's in id order by [tenantId, firstImportId, id], and a source's key by [tenantId, sourceKey] (A39a); what a row came from by [tenantId, recordId] (A39d).",
+    ImportSource:
+        "repositories/pm/ImportRepository.ts lists a workspace's connected sites (equality on tenantId, ORDER BY createdAt DESC, take 50), served by "
+        + '[tenantId, createdAt]; the live one of a site is the partial unique ImportSource_one_live_per_source, and the expiry and a removal read the same few rows (A39d).',
+    ImportedChange:
+        "repositories/pm/ImportRepository.ts pages one item's imported history (equality on tenantId and workItemId, a range and ORDER BY on occurredAt, id, "
+        + 'take 101), served by [tenantId, workItemId, occurredAt, id] (A39d).',
     ImportPersonMatch:
         "repositories/pm/ImportRepository.ts lists one import's people (equality on tenantId and workImportId, ORDER BY sourceUserId, take 5,000), served by the "
         + 'unique [tenantId, workImportId, sourceUserId] (A39a).',
@@ -1905,6 +1924,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
         + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
+    // The notes vault — at most 1,000 notes a workspace.
+    KnowledgeNote:
+        'findByPathDigests reads by (tenantId, vaultId, pathDigest IN …), exactly the '
+        + '@@unique([tenantId, vaultId, pathDigest]), take = the digests asked about; '
+        + 'pageUnindexed reads by tenantId ordered by id, take ≤ 100. A workspace holds one '
+        + 'vault of at most 1,000 notes (NOTES_VAULT_MAX_NOTES), so the sort and the '
+        + 'indexedDigest filter run over very few rows.',
     // RQ-6 — KRIs listed by tenantId (+ optional riskId/isActive) ordered by createdAt.
     KeyRiskIndicator:
         'RQ-6 listKris filters by tenantId (+ optional riskId/isActive) — covered by @@index([tenantId]) + @@index([tenantId, riskId]) + @@index([tenantId, isActive]); bounded take:500.',

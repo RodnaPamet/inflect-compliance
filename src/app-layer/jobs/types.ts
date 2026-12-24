@@ -1088,6 +1088,8 @@ export interface JobPayloadMap {
     'pm-file-thumbnail': { tenantId: string; storedFileId: string };
     /** Islestone module A32b: scan one held file again, as the person who asked. */
     'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
+    /** Islestone module A32f: draw a completed checklist record's PDF and file it on the record; `rerender` once more, when its check could not finish. */
+    'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
@@ -1098,8 +1100,10 @@ export interface JobPayloadMap {
     'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
     /** Islestone module A35d: run a PM automation execution a person asked for. */
     'pm-automation-execution-run': { tenantId: string; executionId: string };
-    /** Islestone module A35b: end a workspace's stuck PM executions and queue its waiting events again. */
+    /** Islestone modules A35b and A36a: fire a workspace's recurring PM rules, end its stuck executions and queue its waiting events again. */
     'pm-automation-sweep': { tenantId: string };
+    /** Islestone module A36a: fire a workspace's PM rules on a date that comes today. */
+    'pm-automation-date-sweep': { tenantId: string };
     /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
     'pm-automation-purge': { tenantId: string };
     /** Islestone module A37b: delete a workspace's idempotent requests past their 24 hours. */
@@ -1120,6 +1124,8 @@ export interface JobPayloadMap {
     'pm-import-watchdog': { tenantId: string };
     /** Islestone module A39a: delete one workspace's staged copies past their 30 days. */
     'pm-import-staged-purge': { tenantId: string };
+    /** Islestone module A39d: remove one workspace's import sources unused for 30 days, their credentials destroyed. */
+    'pm-import-source-expiry': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -1211,6 +1217,7 @@ export interface JobPayloadMap {
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
+    'notes-index': NotesIndexPayload;
     'nis2-external-extract': Nis2ExternalExtractPayload;
     'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
@@ -1273,6 +1280,17 @@ export interface KnowledgeIndexPayload {
     sourceModel: string;
     sourceId: string;
     requestId?: string;
+}
+
+/**
+ * notes-index — index the changed notes of one workspace's vault, a few a run
+ * (`jobs/notes-index.ts`). Carries no note text and no path.
+ */
+export interface NotesIndexPayload {
+    tenantId: string;
+    requestId?: string;
+    /** Set by the job itself when a walk needs another run: the last note read, and the walk's counts so far. */
+    walk?: { afterId: string; indexed: number; failed: number };
 }
 
 /**
@@ -1879,6 +1897,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 200,
         removeOnFail: 500,
     },
+    'notes-index': {
+        // As `knowledge-index`: a retry skips every note already covered.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 120_000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
     'agent-kill-switch-drill': {
         // ONE attempt, and it is a correctness constraint rather than courtesy.
         // Each run WRITES: a drill row, an Evidence row, and — when it fails — a
@@ -2467,6 +2492,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-checklist-record-pdf': {
+        // Retried: a store that did not answer. The quarter-hour sweep asks
+        // again, for a day, for a record that still has no PDF; a run that finds
+        // one draws nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'pm-file-sweep': {
         // ONE attempt: the next quarter of an hour takes what this one left.
         attempts: 1,
@@ -2508,6 +2542,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         // ONE attempt: the next quarter of an hour takes what this one left.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-date-sweep': {
+        // Retried: a fire that ran is not made again, and one still waiting runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },
@@ -2580,6 +2621,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-import-staged-purge': {
         // Retried: a retry deletes only what is still due.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-source-expiry': {
+        // Retried: a retry removes only what is still unused.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

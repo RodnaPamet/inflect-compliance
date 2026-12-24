@@ -20044,7 +20044,8 @@
     "matchedIn": {
       "description": "In the description",
       "comment": "In a comment",
-      "body": "In the page"
+      "body": "In the page",
+      "attachment": "In a file's name"
     },
     "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
   },
@@ -21866,6 +21867,10 @@
       "NIS2_ASSIGNMENT_SAVED": "NIS2 assignment saved",
       "NIS2_ASSIGNMENT_SUBMITTED": "NIS2 assignment submitted",
       "NIS2_REMEDIATIONS_APPLIED": "NIS2 remediations applied",
+      "NOTES_IMPORT_CANCELLED": "Notes import cancelled",
+      "NOTES_IMPORT_FINISHED": "Notes import finished",
+      "NOTES_IMPORT_STARTED": "Notes import started",
+      "NOTES_VAULT_DELETED": "Notes vault deleted",
       "NOTIFICATION_SETTINGS_UPDATED": "Notification settings updated",
       "ONBOARDING_ASSETS_CREATED": "Onboarding assets created",
       "ONBOARDING_FINISHED": "Onboarding finished",
@@ -22381,6 +22386,7 @@
       "CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
       "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
+      "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
       "DASHBOARD_CREATED": "Dashboard saved",
       "DASHBOARD_UPDATED": "Dashboard changed",
       "DASHBOARD_WIDGETS_SET": "Dashboard's widgets changed",
@@ -22559,7 +22565,7 @@
       "WEBHOOK_DELIVERIES_SENT_AGAIN": "Webhook deliveries sent again",
       "WEBHOOK_DELIVERIES_PURGED": "Old webhook deliveries deleted",
       "WEBHOOK_DELETED": "Webhook deleted",
-      "WORK_IMPORT_CREATED": "Import started from a file",
+      "WORK_IMPORT_CREATED": "Import created",
       "WORK_IMPORT_MAPPING_SET": "Import mapping saved",
       "WORK_IMPORT_PEOPLE_SET": "People of an import matched",
       "WORK_IMPORT_DRY_RUN_STARTED": "Import dry run started",
@@ -22603,6 +22609,9 @@
       "ERP_SOURCE_HELD": "Source held for review",
       "ERP_SOURCE_EXTERNAL_CONFIRMED": "External document confirmed",
       "ERP_SOURCE_REVIEWED": "Held source reviewed",
+      "IMPORT_SOURCE_CONNECTED": "Import source connected",
+      "IMPORT_SOURCE_REMOVED": "Import source removed",
+      "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed",
       "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
       "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
@@ -22682,6 +22691,7 @@
       "asset_key_sequence": "Asset key sequence",
       "asset_risk_link": "Asset risk link",
       "asset_vulnerability": "Asset vulnerability",
+      "attachment_search_vector": "Attachment search index",
       "audit": "Audit",
       "audit_checklist_item": "Audit checklist item",
       "audit_cycle": "Audit cycle",
@@ -22790,6 +22800,8 @@
       "key_risk_indicator": "Key risk indicator",
       "knowledge_chunk": "Knowledge chunk",
       "knowledge_chunk_embedding": "Knowledge chunk embedding",
+      "knowledge_note": "Vault note",
+      "knowledge_vault": "Notes vault",
       "kri_reading": "KRI reading",
       "legacy_access_snapshot": "Legacy access snapshot",
       "legacy_account": "Legacy account",
@@ -23178,10 +23190,13 @@
       "import_staged_entity": "A row of an import",
       "imported_entity": "What an imported row became",
       "import_person_match": "A person an import names",
+      "import_source": "A connected import source",
+      "imported_change": "A change an import's source recorded",
       "pm_automation_rule": "Project automation rule",
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
+      "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
     }
@@ -30671,7 +30686,17 @@
           "dismissNamed": "Dismiss {name}",
           "uploadFailed": "The upload failed. Try again.",
           "tooLarge": "This file is larger than this deployment accepts.",
-          "paperclip": "{count, plural, one {# file attached} other {# files attached}}"
+          "paperclip": "{count, plural, one {# file attached} other {# files attached}}",
+          "generated": "Filed automatically"
+        },
+        "imported": {
+          "heading": "From the import",
+          "source": "Imported from {kind}",
+          "sourceKey": "Imported from {kind} as {key}",
+          "change": "In {kind}: {field} from {from} to {to}",
+          "empty": "nothing",
+          "someone": "someone",
+          "more": "Show more changes"
         }
       },
       "settings": {
@@ -30741,6 +30766,11 @@
             "title": "Files",
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
+          },
+          "electricalDesign": {
+            "title": "Electrical design",
+            "body": "Whether members can make electrical design canvases, with their symbols, conductors and inspector.",
+            "open": "Open electrical design settings"
           },
           "electricalEquipment": {
             "title": "Equipment library",
@@ -30898,6 +30928,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
           "webhooks": "Webhooks"
@@ -31413,6 +31444,19 @@
             "done": "{created, plural, one {# entry added} other {# entries added}}, {updated, plural, one {# replaced} other {# replaced}}.",
             "failed": "The list was not imported."
           }
+        },
+        "electricalDesign": {
+          "title": "Electrical design",
+          "description": "Electrical design canvases: single-line diagrams of solar and other low-voltage installations.",
+          "readOnly": "Only an admin can change this setting.",
+          "loadFailed": "The setting could not be loaded.",
+          "failed": "The setting was not saved.",
+          "turnedOn": "Electrical design is on.",
+          "turnedOff": "Electrical design is off.",
+          "switchHeading": "Electrical design",
+          "enabled": "Offer electrical design",
+          "enabledHelp": "\"New canvas\" offers Electrical design and the Solar single-line diagram, and an electrical design canvas shows its symbols palette and inspector.",
+          "offKeeps": "Turning it off makes nothing disappear: electrical design canvases already made still open and keep every symbol and conductor."
         }
       },
       "views": {
@@ -32021,6 +32065,13 @@
           "openChecklist": "Open the checklist",
           "contentHash": "Content hash {hash}",
           "downloadPdf": "Download the PDF",
+          "filedPdf": {
+            "title": "Filed PDF",
+            "preparing": "The PDF is being prepared.",
+            "notMade": "No PDF was filed for this checklist record.",
+            "label": "The checklist record's filed PDF",
+            "note": "Made once, when the checklist record was completed, with the pictures of its evidence. It never changes."
+          },
           "supersedes": "Replaces an earlier checklist record",
           "against": "Carried out against",
           "itemHidden": "a work item you cannot see",
@@ -32211,6 +32262,18 @@
           "recordedBy": "Recorded by {name}, {when}",
           "workItemOfResult": "Work item",
           "openedHere": "opened from this check",
+          "evidence": "Evidence",
+          "fileLine": "{name}, {size}, {state}",
+          "sha256": "SHA-256 {hash}",
+          "fileState": {
+            "available": "available",
+            "allowed": "could not be found clean, allowed by an owner",
+            "checking": "still being checked",
+            "quarantined": "held: malware was found in it",
+            "unchecked": "held: it could not be checked"
+          },
+          "imageOmitted": "Not drawn here: this PDF draws at most {max} pictures.",
+          "fileName": "{checklist} – {name}.pdf",
           "removedTitle": "Removed in later versions",
           "removedIntro": "These results were recorded on an earlier version of the checklist, on checks a later version no longer has. They are kept and do not count.",
           "removedIn": "removed in version {number}",
@@ -32276,7 +32339,22 @@
           "createCanvas": "Create canvas",
           "canvasCreated": "Canvas created",
           "renamed": "Page renamed",
-          "failed": "That did not work. Try again."
+          "failed": "That did not work. Try again.",
+          "canvasKinds": {
+            "label": "Canvas kind",
+            "whiteboard": {
+              "label": "Whiteboard",
+              "hint": "Stickies, shapes, connectors, freehand drawing and work items."
+            },
+            "electricalDesign": {
+              "label": "Electrical design",
+              "hint": "Electrical symbols, conductors, text, frames and work items."
+            },
+            "solar": {
+              "label": "Solar single-line diagram",
+              "hint": "An electrical design that starts with a grid connection point, a bidirectional meter, a distribution board, one inverter and one string, connected."
+            }
+          }
         },
         "move": {
           "title": "Move {title}",
@@ -32338,6 +32416,7 @@
             "unknownAddress": "That address is not a work item you can see.",
             "createTitle": "Create work items from shapes",
             "createDescription": "One work item for each shape. Each shape becomes its work item, in the same place and with its connectors.",
+            "createDescriptionElectrical": "One work item for each row: a symbol or a string is linked to its work item, a text becomes a work item shape in its place, and a bill of materials line's work item is placed on the canvas.",
             "titles": "Titles",
             "rowTitle": "Title {number, number}",
             "titleRequired": "Give every work item a title.",
@@ -32369,6 +32448,14 @@
             "svgDark": "SVG, dark",
             "nothingToExport": "There is nothing on this canvas to export.",
             "exportFailed": "The canvas could not be exported. Try again."
+          },
+          "images": {
+            "uploading": "{count, plural, one {# image is being uploaded. It is placed once the malware check clears it.} other {# images are being uploaded. Each is placed once the malware check clears it.}}",
+            "typeRefused": "Only PNG, JPEG, GIF and WebP images can be placed on a canvas.",
+            "held": "The image is held: the malware check did not clear it. It was not placed.",
+            "notReady": "The image is still being checked. Place it again in a moment.",
+            "tooLarge": "This image is larger than the workspace allows.",
+            "uploadFailed": "The image could not be uploaded. Try again."
           }
         },
         "editor": {
@@ -32422,7 +32509,8 @@
             "workItem": "Work item",
             "mentionWorkItem": "Mention work item",
             "linkPage": "Link to page",
-            "mentionPerson": "Mention person"
+            "mentionPerson": "Mention person",
+            "image": "Image"
           },
           "refs": {
             "loading": "Loading…",
@@ -32440,6 +32528,16 @@
             "insert": "Insert",
             "item": "Work item",
             "page": "Page"
+          },
+          "image": {
+            "insert": "Image",
+            "checking": "Checking this image for malware…",
+            "held": "This image is held: the malware check did not clear it.",
+            "missing": "This image is not available.",
+            "uploading": "{count, plural, one {# image is being uploaded…} other {# images are being uploaded…}}",
+            "typeRefused": "Only PNG, JPEG, GIF and WebP images can be placed in a page.",
+            "tooLarge": "This image is larger than the workspace allows.",
+            "uploadFailed": "The image could not be uploaded. Try again."
           }
         },
         "watch": {
@@ -32574,7 +32672,13 @@
               "draw": "Drawing",
               "line": "Line",
               "workItem": "Work item",
-              "end": "Connector end"
+              "islestone-electrical": "Symbol",
+              "islestone-conductor": "Conductor",
+              "islestone-title-block": "Title block",
+              "islestone-array-layout": "Array layout",
+              "end": "Connector end",
+              "image": "Image",
+              "conductorEnd": "Conductor end"
             }
           }
         },
@@ -33975,14 +34079,20 @@
           "PAGE_DELETED": "A page is deleted",
           "PAGE_RESTORED": "A page is restored",
           "PAGE_EDITED": "A page is edited",
-          "PAGE_COMMENT_ADDED": "A comment is added to a page"
+          "PAGE_COMMENT_ADDED": "A comment is added to a page",
+          "WORK_ITEM_DUE": "A work item's due date comes",
+          "CYCLE_STARTED": "A cycle starts",
+          "MILESTONE_DUE": "A milestone's due date comes",
+          "RULE_SCHEDULE_FIRED": "On a schedule"
         },
         "actions": {
           "NOTIFY": "Notify",
           "CREATE_WORK_ITEM": "Create work item",
           "SET_FIELD": "Set field",
           "ASSIGN": "Assign",
-          "ADD_COMMENT": "Add comment"
+          "ADD_COMMENT": "Add comment",
+          "ADD_REVIEW_STEP": "Add review step",
+          "WEBHOOK": "Call webhook"
         },
         "col": {
           "name": "Name",
@@ -34017,7 +34127,10 @@
           "assignTo": "Assign to {name}",
           "assignCreator": "Assign to the item's creator",
           "unassign": "Unassign",
-          "addComment": "Add a comment"
+          "addComment": "Add a comment",
+          "addReviewStep": "Add the review step \"{name}\" for {who}, due in {days, plural, one {# working day} other {# working days}}",
+          "callWebhook": "Call the webhook {name}",
+          "callAWebhook": "Call a webhook"
         },
         "operators": {
           "eq": "is",
@@ -34117,7 +34230,11 @@
           "fromVersionNumber": "From version",
           "toVersionNumber": "To version",
           "editorUserId": "Editor",
-          "commentId": "Comment"
+          "commentId": "Comment",
+          "date": "Date",
+          "offsetDays": "Days before or after",
+          "fireDay": "Day it fires",
+          "scheduledFor": "Scheduled time"
         },
         "values": {
           "PASSED": "Passed",
@@ -34154,7 +34271,8 @@
           "pm_work_items_edit": "change work items",
           "pm_work_items_assign": "assign work items",
           "pm_work_items_comment": "comment on work items",
-          "pm_work_items_create": "create work items"
+          "pm_work_items_create": "create work items",
+          "pm_integrations_manage": "manage webhooks"
         },
         "hold": {
           "REPEATED_FAILURES": "It failed ten times in a row. Turn it on again once its cause is fixed.",
@@ -34191,7 +34309,8 @@
           "turnOn": "Turn on",
           "archive": "Archive",
           "recent": "Recent executions",
-          "recentEmpty": "This rule has not run yet"
+          "recentEmpty": "This rule has not run yet",
+          "nextFire": "Next: {at}"
         },
         "tools": {
           "heading": "Test and run",
@@ -34236,7 +34355,9 @@
         "cause": {
           "EVENT": "An event",
           "NEXT_RULE": "A Next or Otherwise rule",
-          "MANUAL": "A person (Run now or Run again)"
+          "MANUAL": "A person (Run now or Run again)",
+          "SCHEDULE": "A date",
+          "RECURRING": "A schedule"
         },
         "reason": {
           "CONDITIONS_NOT_MET": "The conditions were not met",
@@ -34407,7 +34528,7 @@
           "conditionsHint": "Conditions on the item as it is when the rule runs, in the work-item list's filters. None: every item.",
           "then": "Then",
           "action": "Action",
-          "actionsWithoutItem": "This trigger names no work item: only Notify (people and lists) and Create work item act on it.",
+          "actionsWithoutItem": "This trigger names no work item: only Notify (people and lists), Call webhook and Create work item act on it.",
           "pickAction": "Choose an action…",
           "words": "Words",
           "placeholdersHint": "{key}, {title} and {state} are replaced with the item's.",
@@ -34485,16 +34606,121 @@
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
-            "actionNeedsItem": "This trigger names no work item: choose Notify or Create work item.",
+            "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
-            "createElsewhere": "A project's rule creates items in its own project only."
+            "createElsewhere": "A project's rule creates items in its own project only.",
+            "schedule": "The schedule: how many days, or on which days."
           },
           "saved": "Rule saved",
           "created": "Rule created",
           "failed": "Could not save the rule.",
           "cancel": "Cancel",
           "save": "Save",
-          "create": "Create"
+          "create": "Create",
+          "reviewStepHint": "Added after the steps the item's review has, once a round. A step added while a round is open waits for the steps before it. Automation never responds to one.",
+          "reviewStepName": "Step name",
+          "reviewStepMode": "Who must sign off",
+          "reviewStepModes": {
+            "ALL": "Everyone asked",
+            "ANY": "Any one of them"
+          },
+          "reviewStepDue": "Due in working days",
+          "reviewStepDueHint": "{min} to {max} working days after the step opens.",
+          "reviewStepPeople": "Reviewers",
+          "webhook": "Webhook",
+          "pickWebhook": "Choose a webhook…",
+          "webhookHint": "A webhook from Settings, Webhooks: the workspace's, or this rule's project's. Its retries, signing and delivery log are the webhook's.",
+          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one."
+        },
+        "schedule": {
+          "dateLegend": "When, from the date",
+          "dateHint": "Once for each item, cycle or milestone and its date, from a daily check shortly after midnight.",
+          "whenLabel": "Day",
+          "when": {
+            "before": "Days before",
+            "on": "On the day",
+            "after": "Days after"
+          },
+          "days": "Days",
+          "daysHint": "1 to {max}.",
+          "recurringLegend": "Schedule",
+          "recurringHint": "At most once a day. A recurring rule names no work item: it can notify, call a webhook or create a work item.",
+          "frequencyLabel": "Repeats",
+          "frequency": {
+            "DAILY": "Every day",
+            "WORKING_DAYS": "Every working day",
+            "WEEKLY": "Some days of the week",
+            "MONTHLY": "One day a month"
+          },
+          "time": "Time",
+          "weekdaysLabel": "Days of the week",
+          "weekdays": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "everyWeekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "dayOfMonth": "Day of the month",
+          "lastDay": "The last day",
+          "zoneHint": "In the working calendar's time zone: the project's team's for a project rule, the workspace's otherwise.",
+          "words": {
+            "onTheDay": "On the day",
+            "daysBefore": "{days, plural, one {# day} other {# days}} before",
+            "daysAfter": "{days, plural, one {# day} other {# days}} after",
+            "daily": "Every day at {time}",
+            "workingDays": "Every working day at {time}",
+            "weekly": "Every {days} at {time}",
+            "monthly": "On day {day} of each month at {time}",
+            "monthlyLast": "On the last day of each month at {time}"
+          }
+        },
+        "view": {
+          "label": "Show the rules as",
+          "list": "List",
+          "flow": "Flow"
+        },
+        "flow": {
+          "regionLabel": "Rules as a flow",
+          "descriptionManage": "Each card is a rule. A solid arrow leads to its Next rule, a dashed one to its Otherwise rule. Drag from a card's Next or Otherwise handle onto another card to set it. From the keyboard, open a rule and set its Next or Otherwise rule in the builder.",
+          "descriptionView": "Each card is a rule. A solid arrow leads to its Next rule, a dashed one to its Otherwise rule. Open a rule to see it in full.",
+          "empty": "Nothing to show",
+          "loadFailed": "The flow view could not be shown. The list shows the same rules.",
+          "showList": "Show the list",
+          "open": "Open {name}",
+          "next": "Next",
+          "nextAfter": "Next, after {minutes, plural, one {# minute} other {# minutes}}",
+          "otherwise": "Otherwise",
+          "triggerAt": "{trigger}: {schedule}",
+          "outsideFilter": "Not in the filter",
+          "gone": "A rule archived or no longer there",
+          "conditions": "{count, plural, one {# condition} other {# conditions}}",
+          "unconditional": "No conditions",
+          "saving": "Saving…",
+          "setNext": "{target} is now the Next rule of {source}.",
+          "setOtherwise": "{target} is now the Otherwise rule of {source}.",
+          "unset": "Not set",
+          "refused": "Not set: {reason}",
+          "dismiss": "Dismiss",
+          "refusals": {
+            "SELF": "A rule cannot follow itself.",
+            "UNKNOWN_RULE": "That rule is not in the list any more.",
+            "OUT_OF_SCOPE": "A project's rule leads only to a rule of the same project or of the workspace, and a workspace rule only to a workspace rule.",
+            "RULE_WOULD_CYCLE": "This would lead back to {source}: rules never run in a loop.",
+            "ACTION_KEY_MISSING": "{source} needs permission to {keys}, which you do not have."
+          },
+          "saveFailed": "The rule was not changed."
         }
       },
       "workload": {
@@ -34672,7 +34898,7 @@
       },
       "search": {
         "title": "Search",
-        "description": "Work items by title, key, description and comment, projects by name and key, and pages by title, text and comment, among what you can see.",
+        "description": "Work items by title, key, description, comment and attached file's name, projects by name and key, and pages by title, text, comment and attached file's name, among what you can see.",
         "loadingAria": "Loading the search",
         "label": "Words, a phrase in quotes, or a key",
         "placeholder": "Search work items, projects and pages…",
@@ -34689,7 +34915,8 @@
         "matchedIn": {
           "description": "In the description",
           "comment": "In a comment",
-          "body": "In the page"
+          "body": "In the page",
+          "attachment": "In a file's name"
         },
         "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
       },
@@ -34712,16 +34939,52 @@
       "electrical": {
         "symbols": {
           "pv-module": "PV module",
+          "pv-string": "PV string",
+          "pv-array": "PV array",
           "optimiser": "Optimiser",
           "combiner-box": "Combiner box",
+          "fuse": "Fuse",
+          "isolator": "Isolator",
+          "spd": "Surge protective device",
           "inverter": "Inverter",
           "hybrid-inverter": "Hybrid inverter",
           "charge-controller": "Charge controller",
           "battery": "Battery",
+          "breaker": "Circuit breaker",
+          "rcd": "Residual current device",
+          "rcbo": "RCBO",
+          "contactor": "Contactor",
+          "changeover-switch": "Changeover switch",
+          "distribution-board": "Distribution board",
+          "busbar": "Busbar",
           "meter": "Meter",
+          "current-transformer": "Current transformer",
           "monitoring-device": "Monitoring device",
+          "grid-connection": "Grid connection point",
+          "mv-transformer": "MV transformer",
+          "ring-main-unit": "Ring main unit",
+          "mv-switchgear": "MV switchgear",
+          "mv-circuit-breaker": "MV circuit breaker",
+          "mv-current-transformer": "MV current transformer",
+          "protection-relay": "Protection relay",
+          "mv-grid-connection": "MV grid connection point",
           "generator": "Generator",
-          "ev-charger": "EV charger"
+          "load": "Load",
+          "ev-charger": "EV charger",
+          "earth-electrode": "Earth electrode",
+          "earthing-terminal": "Main earthing terminal"
+        },
+        "groups": {
+          "generator": "PV generator",
+          "dcSide": "DC side",
+          "conversion": "Conversion",
+          "storage": "Storage",
+          "acSide": "AC side",
+          "metering": "Metering",
+          "grid": "Grid",
+          "mediumVoltage": "Medium voltage",
+          "earthing": "Earthing",
+          "other": "Other sources and loads"
         },
         "fields": {
           "pmaxWp": "Maximum power (STC)",
@@ -34771,7 +35034,68 @@
           "ratedPowerKva": "Rated apparent power",
           "ratedPowerKw": "Rated power",
           "dataPorts": "Data ports",
-          "maxDcAcRatio": "Maximum DC/AC ratio"
+          "maxDcAcRatio": "Maximum DC/AC ratio",
+          "manufacturer": "Manufacturer",
+          "model": "Model",
+          "location": "Location",
+          "modulesInSeries": "Modules in series",
+          "stringsInParallel": "Strings in parallel",
+          "azimuthDeg": "Azimuth",
+          "tiltDeg": "Tilt",
+          "system": "System",
+          "ratedVoltageV": "Rated voltage",
+          "fuseClass": "Fuse class",
+          "poles": "Poles",
+          "curve": "Tripping curve",
+          "breakingCapacityKa": "Breaking capacity",
+          "rcdType": "RCD type",
+          "residualCurrentMa": "Rated residual current",
+          "spdType": "SPD type",
+          "maxContinuousVoltageV": "Maximum continuous voltage (Uc)",
+          "nominalDischargeKa": "Nominal discharge current (In)",
+          "maxDischargeKa": "Maximum discharge current (Imax)",
+          "changeoverKind": "Changeover",
+          "coilVoltageV": "Coil voltage",
+          "modulesInParallel": "Modules in parallel",
+          "ways": "Ways",
+          "busbarRatingA": "Busbar rating",
+          "taps": "Taps",
+          "meterRole": "Meter role",
+          "ctPrimaryA": "CT primary current",
+          "ctSecondaryA": "CT secondary current",
+          "earthingSystem": "Earthing system",
+          "networkOperator": "Network operator",
+          "maxExportKw": "Maximum export power",
+          "prospectiveShortCircuitKa": "Prospective short-circuit current",
+          "electrodeKind": "Electrode kind",
+          "resistanceOhm": "Earth resistance",
+          "connections": "Connections",
+          "lightningProtection": "Lightning protection",
+          "cores": "Cores",
+          "crossSectionMm2": "Cross-section",
+          "material": "Conductor material",
+          "lengthM": "Length",
+          "cableType": "Cable type",
+          "installationMethod": "Installation method",
+          "columnGapMm": "Gap between columns",
+          "rowGapMm": "Gap between rows",
+          "ratedVoltageKv": "Rated voltage",
+          "networkVoltageKv": "Network voltage",
+          "mvWindingVoltageKv": "MV winding voltage",
+          "lvWindingVoltageV": "LV winding voltage",
+          "vectorGroup": "Vector group",
+          "impedancePct": "Short-circuit impedance",
+          "transformerInsulation": "Insulation",
+          "switchgearInsulation": "Insulation",
+          "interruptingMedium": "Interrupting medium",
+          "ringSwitches": "Ring switches",
+          "transformerFeeders": "Transformer feeders",
+          "feederProtection": "Feeder protection",
+          "metering": "Metering unit",
+          "incomingFeeders": "Incoming feeders",
+          "outgoingFeeders": "Outgoing feeders",
+          "protectionFunctions": "Protection functions",
+          "auxiliarySupplyV": "Auxiliary supply voltage"
         },
         "units": {
           "V": "V",
@@ -34782,7 +35106,16 @@
           "kWh": "kWh",
           "kVA": "kVA",
           "mm": "mm",
-          "pctPerK": "%/K"
+          "pctPerK": "%/K",
+          "kV": "kV",
+          "kA": "kA",
+          "mA": "mA",
+          "m": "m",
+          "mm2": "mm²",
+          "deg": "°",
+          "ohm": "Ω",
+          "degC": "°C",
+          "pct": "%"
         },
         "options": {
           "inverterKind": {
@@ -34794,6 +35127,14 @@
             "AC1": "Single-phase",
             "AC3": "Three-phase"
           },
+          "route": {
+            "straight": "Straight",
+            "orthogonal": "Right angles"
+          },
+          "changeoverKind": {
+            "manual": "Manual",
+            "automatic": "Automatic"
+          },
           "requiredRcdType": {
             "none": "None"
           },
@@ -34801,15 +35142,445 @@
             "leadAcid": "Lead-acid",
             "other": "Other"
           },
+          "meterRole": {
+            "generation": "Generation",
+            "bidirectional": "Bidirectional (import and export)",
+            "operator": "Network operator's"
+          },
+          "electrodeKind": {
+            "rod": "Rod",
+            "tape": "Tape",
+            "foundation": "Foundation"
+          },
+          "lightningProtection": {
+            "yes": "Yes",
+            "no": "No"
+          },
+          "material": {
+            "Cu": "Copper",
+            "Al": "Aluminium"
+          },
+          "orientation": {
+            "portrait": "Portrait",
+            "landscape": "Landscape"
+          },
+          "transformerInsulation": {
+            "liquid": "Liquid-immersed",
+            "dry": "Dry-type"
+          },
+          "switchgearInsulation": {
+            "air": "Air-insulated",
+            "gas": "Gas-insulated",
+            "solid": "Solid-insulated"
+          },
+          "interruptingMedium": {
+            "vacuum": "Vacuum",
+            "gas": "Gas"
+          },
+          "feederProtection": {
+            "breaker": "Circuit breaker",
+            "fuse": "Fuse-switch"
+          },
+          "metering": {
+            "yes": "Yes",
+            "no": "No"
+          },
           "acSystem": {
             "AC1": "Single-phase",
             "AC3": "Three-phase"
+          },
+          "system": {
+            "DC": "DC",
+            "AC1": "AC single-phase",
+            "AC3": "AC three-phase",
+            "PE": "Protective earth",
+            "DATA": "Data",
+            "MV": "Medium voltage"
           }
+        },
+        "designBasis": {
+          "heading": "Design basis",
+          "hint": "The site's temperatures and the voltage drop you allow. The checks read them from here; a check that needs one left empty is \"Not checked\".",
+          "minDesignTempC": "Lowest design temperature",
+          "minDesignTempCHint": "The coldest the modules will be: the site's lowest air temperature.",
+          "maxCellTempC": "Highest cell temperature",
+          "maxCellTempCHint": "The hottest a module's cells will be in sun.",
+          "voltageDropLimitDcPct": "Voltage drop limit, DC",
+          "voltageDropLimitDcPctHint": "The most a DC conductor may drop, as a share of its circuit's voltage.",
+          "voltageDropLimitAcPct": "Voltage drop limit, AC",
+          "voltageDropLimitAcPctHint": "The most an AC conductor may drop, as a share of its circuit's voltage."
+        },
+        "checks": {
+          "heading": "Electrical checks",
+          "notice": "These checks are arithmetic on the values in this drawing, to help you spot common mistakes. They are not a design verification and do not show compliance with any standard or with your network operator's requirements. A qualified designer must check the design before it is built.",
+          "counts": "{warning, plural, one {# warning} other {# warnings}}, {notChecked} not checked, {withinLimits} within limits",
+          "empty": "Nothing to check yet: place symbols and join them with conductors.",
+          "status": {
+            "warning": "Warning",
+            "notChecked": "Not checked",
+            "withinLimits": "Within limits"
+          },
+          "groups": {
+            "warning": "Warnings",
+            "notChecked": "Not checked",
+            "withinLimits": "Within limits"
+          },
+          "show": "Show on the canvas",
+          "showLabel": "Show {title} on the canvas",
+          "inputs": "From",
+          "computed": "Computed",
+          "limits": "Limit",
+          "needs": "Needs: {list}",
+          "terminal": "Terminal {terminal}",
+          "about": "About: {names}",
+          "conductor": "Conductor",
+          "basis": {
+            "drawing": "From the drawing's connections",
+            "manufacturer": "Against the manufacturer's limit",
+            "standard": "Rule after {reference}"
+          },
+          "part": {
+            "breaker": "a breaker on the inverter's AC circuit",
+            "strings": "strings on its DC circuit"
+          },
+          "values": {
+            "vocMax": "Highest string voltage (Voc,max)",
+            "vmpHot": "Lowest working voltage (Vmp, hottest cell)",
+            "vmpCold": "Highest working voltage (Vmp, coldest cell)",
+            "designCurrent": "Design short-circuit current",
+            "operatingCurrent": "Operating current",
+            "reverseCurrent": "Reverse current into one string",
+            "strings": "Strings in parallel",
+            "ratio": "DC/AC ratio",
+            "arrayPower": "Array power (STC)",
+            "voltageDrop": "Voltage drop",
+            "current": "Current",
+            "voltage": "Circuit voltage",
+            "conductorSystem": "Conductor's system",
+            "terminalSystem": "Terminal's system",
+            "startCore": "Terminal at the first end",
+            "endCore": "Terminal at the second end"
+          },
+          "check": {
+            "unconnectedSymbol": {
+              "title": "Symbol not connected",
+              "explain": "No conductor reaches any of its terminals."
+            },
+            "unconnectedTerminal": {
+              "title": "Terminal not connected",
+              "explain": "A terminal this symbol needs joined has no conductor."
+            },
+            "looseConductorEnd": {
+              "title": "Conductor with a loose end",
+              "reason": {
+                "start": "Its first end is not on a terminal.",
+                "end": "Its second end is not on a terminal.",
+                "bothEnds": "Neither end is on a terminal."
+              }
+            },
+            "systemMismatch": {
+              "title": "Conductor on the wrong kind of terminal",
+              "reason": {
+                "dcAc": "A DC conductor meets an AC terminal, or an AC conductor a DC one.",
+                "earth": "A protective earth conductor meets a live terminal, or a live conductor an earth terminal.",
+                "data": "A data conductor meets a power terminal, or a power conductor a data one.",
+                "threePhase": "A three-phase conductor meets a single-phase terminal.",
+                "voltageLevel": "A medium-voltage conductor meets a low-voltage terminal, or a low-voltage conductor a medium-voltage one."
+              }
+            },
+            "outputsJoined": {
+              "title": "Outputs joined directly",
+              "explain": "Two outputs meet without a combiner box, a busbar or a board between them."
+            },
+            "stringOnTwoInputs": {
+              "title": "String on two inputs",
+              "explain": "One string reaches two MPPT inputs."
+            },
+            "polarityReversed": {
+              "title": "Polarity reversed",
+              "explain": "This conductor joins a + terminal to a − terminal."
+            },
+            "phaseToNeutral": {
+              "title": "Phase to neutral",
+              "explain": "This conductor joins a phase terminal to a neutral terminal."
+            },
+            "mixedStringsOnInput": {
+              "title": "Different strings on one input",
+              "reason": {
+                "model": "The strings on this MPPT input are of different modules.",
+                "length": "The strings on this MPPT input have different numbers of modules.",
+                "orientation": "The strings on this MPPT input face different ways. Some inverters allow it; check the datasheet."
+              }
+            },
+            "stringVoltageInverter": {
+              "title": "String voltage against the inverter's maximum",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)) ≤ the maximum DC input voltage",
+              "reason": {
+                "optimiser": "Optimisers set this input's string voltage, so it is not checked here."
+              }
+            },
+            "stringVoltageModule": {
+              "title": "String voltage against the module's maximum system voltage",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)) ≤ the maximum system voltage"
+            },
+            "mpptWindow": {
+              "title": "String voltage in the MPPT window",
+              "formula": "Ns × Vmp × (1 + βVoc × (Tcell,max − 25 °C)) ≥ the MPPT minimum (and the start voltage); Ns × Vmp × (1 + βVoc × (Tmin − 25 °C)) ≤ the MPPT maximum. The Voc coefficient stands in for Vmp's."
+            },
+            "mpptShortCircuitCurrent": {
+              "title": "Short-circuit current on an MPPT input",
+              "formula": "1.25 × Σ (Np × Isc) ≤ the input's maximum short-circuit current"
+            },
+            "mpptOperatingCurrent": {
+              "title": "Operating current on an MPPT input",
+              "formula": "Σ (Np × Imp) ≤ the input's maximum current"
+            },
+            "dcAcRatio": {
+              "title": "DC/AC ratio",
+              "formula": "Σ (Ns × Np × Pmax) ÷ the rated AC power ≤ the ratio the manufacturer allows"
+            },
+            "stringFuses": {
+              "title": "String fuses",
+              "formula": "Fuses are needed where 1.25 × (Σ (Np × Isc) − Isc) exceeds the module's maximum series fuse; a fuse's rating is at most that",
+              "reason": {
+                "notNeeded": "No string can be fed a reverse current above its module's rating.",
+                "fusesNeeded": "A string here can be fed a reverse current above its module's rating, and no fuse is drawn on its branch.",
+                "fuseRating": "A string fuse is rated above the module's maximum series fuse.",
+                "fused": "Each string that needs one has a fuse within the module's rating."
+              }
+            },
+            "voltageDrop": {
+              "title": "Voltage drop",
+              "formula": "DC and single-phase: ΔU = 2 × L × I × ρ ÷ S; three-phase: ΔU = √3 × L × I × ρ ÷ S (power factor 1); ρ 0.0225 Ω·mm²/m copper, 0.036 aluminium; as a share of the circuit's voltage",
+              "reason": {
+                "looseEnd": "The conductor has a loose end.",
+                "loop": "The circuit closes on itself, so the current cannot be told.",
+                "sourceNotDrawn": "What feeds this conductor cannot be told from the drawing (a load circuit, or no grid connection or input on the other side).",
+                "optimiser": "Optimisers set this circuit's current.",
+                "mediumVoltage": "A medium-voltage conductor: these checks do not judge voltage drop on the medium-voltage side."
+              }
+            },
+            "breakerInverter": {
+              "title": "Breaker against the inverter's current",
+              "formula": "The inverter's maximum AC current ≤ the breaker's rated current (Ib ≤ In)"
+            },
+            "rcdType": {
+              "title": "RCD type",
+              "formula": "The RCD on the inverter's AC circuit is of the type its manufacturer asks for (B covers A)",
+              "reason": {
+                "noneRequired": "The inverter's manufacturer asks for no RCD type.",
+                "rcdNotDrawn": "The inverter's manufacturer asks for an RCD type, and none is drawn on its AC circuit."
+              }
+            },
+            "spdVoltage": {
+              "title": "DC surge protective device voltage",
+              "formula": "The SPD's Ucpv ≥ the highest Voc,max of the strings on its circuit"
+            },
+            "combinerVoltage": {
+              "title": "Combiner box's rated voltage",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)), the highest on its DC circuit, ≤ the combiner box's rated DC voltage",
+              "reason": {
+                "optimiser": "Optimisers set the string voltage on this circuit, so it is not checked here."
+              }
+            },
+            "combinerCurrent": {
+              "title": "Combiner box's rated current",
+              "formula": "1.25 × Σ (Np × Isc) of the strings feeding it ≤ the combiner box's rated current",
+              "reason": {
+                "optimiser": "Optimisers set the current on this circuit, so it is not checked here."
+              }
+            }
+          }
+        },
+        "titleBlock": {
+          "hint": "The drawing's title block, shown on the canvas, its export and its print view.",
+          "project": "Project",
+          "site": "Site",
+          "designer": "Designer",
+          "revision": "Revision",
+          "date": "Date",
+          "heading": "Title block"
+        },
+        "tables": {
+          "loading": "Reading the drawing…",
+          "downloadCsv": "Download CSV",
+          "show": "Show",
+          "showLabel": "Show {name} on the canvas",
+          "none": "None",
+          "notComputed": "Not computed",
+          "strings": {
+            "heading": "String table",
+            "empty": "No PV strings, arrays or modules on the drawing yet.",
+            "modules": "{ns} in series × {np} in parallel",
+            "vmpRange": "Working voltage (hottest to coldest)",
+            "mppt": "MPPT {n}",
+            "pvInput": "PV input",
+            "columns": {
+              "designation": "String",
+              "inputs": "Input",
+              "module": "Module",
+              "modulesInSeries": "Modules in series",
+              "stringsInParallel": "Strings in parallel",
+              "azimuthDeg": "Azimuth (°)",
+              "tiltDeg": "Tilt (°)",
+              "layouts": "Array layouts",
+              "placedModules": "Modules placed",
+              "vocMaxV": "Voc,max (V)",
+              "vmpHotV": "Vmp, hottest cell (V)",
+              "vmpColdV": "Vmp, coldest cell (V)",
+              "iscA": "Isc (A)",
+              "fuses": "String fuses",
+              "cables": "Cables",
+              "measuredVocV": "Voc measured (V)",
+              "measuredIscA": "Isc measured (A)",
+              "insulationResistanceMohm": "Insulation resistance (MΩ)"
+            },
+            "layout": "{name}: {count, plural, one {# module} other {# modules}}",
+            "unnamedLayout": "Unnamed array layout",
+            "placed": "{placed} of {expected} modules placed on array layouts",
+            "placedNoExpected": "{placed, plural, one {# module placed on array layouts} other {# modules placed on array layouts}}"
+          },
+          "bill": {
+            "heading": "Bill of materials",
+            "empty": "Nothing on the drawing to count yet.",
+            "margin": "Conductor margin",
+            "marginHint": "Added to the drawn lengths, which are then rounded up to whole metres.",
+            "cable": "Cable, {system}",
+            "pieces": "pcs",
+            "unspecified": "Not specified",
+            "uncounted": "{count, plural, one {# symbol has no module count and is not counted} other {# symbols have no module count and are not counted}}",
+            "unmeasured": "{count, plural, one {# conductor has no length and is not counted} other {# conductors have no length and are not counted}}",
+            "columns": {
+              "item": "Item",
+              "description": "Description",
+              "quantity": "Quantity",
+              "unit": "Unit",
+              "drawnLengthM": "Drawn length (m)",
+              "note": "Note"
+            }
+          },
+          "choose": "Choose {name} for work items",
+          "create": "Create work items",
+          "createCount": "Create work items ({count, number})",
+          "titles": {
+            "symbol": "Install {name}{product}",
+            "string": "Mount and connect string {name}{modules}",
+            "line": "Supply {quantity} × {item}: {description}"
+          },
+          "roomLeft": "This canvas takes {room, plural, one {# more work item} other {# more work items}}."
+        },
+        "layout": {
+          "hint": "A grid of modules on the plan. Its size follows the module size and the drawing's scale; without both it is drawn not to scale.",
+          "designation": "Designation",
+          "rows": "Rows",
+          "columns": "Columns",
+          "orientation": "Modules",
+          "tooMany": "An array layout holds at most {max} modules.",
+          "modules": "{count, plural, one {# module} other {# modules}}",
+          "putIn": "Put in",
+          "putInHint": "Then press each module to put it in this string.",
+          "stringsFirst": "Place a PV string or array symbol first; its modules are put in it here.",
+          "noString": "No string",
+          "unnamedString": "Unnamed string",
+          "removedString": "Removed string",
+          "module": "Row {row}, module {column}: {string}",
+          "allModules": "Put all modules in {string}",
+          "inString": "{string}: {count, plural, one {# module} other {# modules}}",
+          "inNoString": "In no string: {count, plural, one {# module} other {# modules}}",
+          "applyFacing": "Apply tilt and azimuth to its strings",
+          "applyFacingHint": "The checks read a string's own tilt and azimuth; this copies the array layout's onto the strings its modules are in.",
+          "appliedNone": "No string changed.",
+          "applied": "{count, plural, one {# string changed.} other {# strings changed.}}",
+          "notToScale": "Not to scale",
+          "tilt": "tilt {value}°",
+          "azimuth": "azimuth {value}°"
+        },
+        "lineStyle": {
+          "heading": "Line style",
+          "singleLine": "Single-line",
+          "multiLine": "Multi-line",
+          "locked": "Remove the drawing's conductors to change its line style."
+        },
+        "plan": {
+          "heading": "Plan",
+          "arrayLayout": "Array layout",
+          "unscaled": "No scale set: array layouts are drawn not to scale.",
+          "scaleIs": "{value} canvas units are one metre.",
+          "setScale": "Set scale",
+          "setScaleHint": "Draw one line across something whose length you know, such as a roof edge, then type its length.",
+          "measured": "The line is {units} canvas units long.",
+          "length": "Its real length",
+          "lengthRefused": "That length gives a scale outside what a drawing takes.",
+          "applyScale": "Set scale",
+          "cancelMeasure": "Cancel",
+          "scale": "Scale (canvas units per metre)",
+          "scaleHint": "Set from a measured line, or typed."
+        },
+        "workItem": {
+          "heading": "Work item",
+          "loading": "Loading…",
+          "noAccess": "No access",
+          "none": "Not linked to a work item",
+          "link": "Link…",
+          "unlink": "Unlink",
+          "create": "Create work item",
+          "full": "This canvas already holds as many work items as it can.",
+          "linkTitle": "Link to a work item",
+          "linkDescription": "The symbol shows the work item's key, and the work item lists this canvas.",
+          "searchLabel": "Find a work item",
+          "linkSubmit": "Link"
+        },
+        "panel": {
+          "label": "Electrical design",
+          "paletteHeading": "Symbols",
+          "conductorTool": "Conductor",
+          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
+          "view": "Show the symbols, the checks or the tables",
+          "viewSymbols": "Symbols",
+          "viewChecks": "Checks",
+          "viewTables": "Tables",
+          "titleBlock": "Title block"
+        },
+        "inspector": {
+          "heading": "Inspector",
+          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
+          "selectOne": "Select one symbol, conductor or array layout to see its values.",
+          "conductor": "Conductor",
+          "designation": "Designation",
+          "designationHint": "How the drawing names it, such as INV1 or W3.",
+          "turn": "Turn a quarter",
+          "route": "Route",
+          "system": "System",
+          "neededForChecks": "Needed for checks",
+          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
+          "notSet": "Not set",
+          "outOfRange": "Between {min} and {max} {unit}.",
+          "wholeNumber": "A whole number.",
+          "notANumber": "A number, such as 12.5.",
+          "titleBlock": "Title block",
+          "arrayLayout": "Array layout"
+        },
+        "equipment": {
+          "heading": "Equipment library",
+          "copiedFrom": "Values copied from {name}.",
+          "gone": "The library entry these values came from has been removed. The values stay as they are.",
+          "loadFailed": "The library entry could not be read.",
+          "loading": "Reading the library entry…",
+          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
+          "update": "Update from library",
+          "pick": "From the library",
+          "pickOther": "Pick another from the library",
+          "pickHint": "Copies the entry's values onto this symbol.",
+          "empty": "The library holds none yet",
+          "choose": "Choose equipment",
+          "search": "Search manufacturers and models…",
+          "noMatch": "No equipment matches",
+          "failed": "The entry could not be read. Try again."
         }
       },
       "import": {
         "title": "Import",
-        "description": "Bring work items in from a CSV file. Nothing is written until you start the import, and an import can be undone for 30 days.",
+        "description": "Bring work items in from a CSV file or a Jira Cloud project. Nothing is written until you start the import, and an import can be undone for 30 days.",
         "readOnly": "Running an import, and seeing the ones run, is for the people who manage these settings.",
         "closed": "Imports are not switched on for this deployment.",
         "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's and Linear's CSV exports are recognised.",
@@ -34977,6 +35748,98 @@
           "REFUSED": "Refused",
           "FAILED": "Failed"
         },
+        "sources": {
+          "heading": "Connected Jira sites",
+          "hint": "Connect a Jira Cloud site with an API token to import one of its projects. The token is kept encrypted, used only to read, and removed after 30 days unused. Removing it here does not revoke it in Atlassian: revoke it in your Atlassian account.",
+          "closed": "Imports from Jira are not switched on for this deployment. A connected site can still be removed.",
+          "connectJira": "Connect Jira",
+          "connectTitle": "Connect a Jira Cloud site",
+          "connectAgainTitle": "Connect {site} again",
+          "connectHint": "The site and the token are checked with Jira before anything is kept. A scoped token works too.",
+          "site": "Site",
+          "siteHint": "Your site's address, such as your-team.atlassian.net.",
+          "sitePlaceholder": "your-team.atlassian.net",
+          "email": "Account email",
+          "token": "API token",
+          "tokenHint": "Create one in your Atlassian account's security settings. Only its last four characters are shown again.",
+          "label": "Name (optional)",
+          "connect": "Connect",
+          "connected": "Connected {site}.",
+          "connectFailed": "The site could not be connected.",
+          "loadFailed": "The connected sites could not be read.",
+          "empty": "There is no connected Jira site yet.",
+          "line": "{site} · token ending {hint} · connected by {by} · last used {used}",
+          "formerMember": "a former member",
+          "neverUsed": "never",
+          "refused": "Jira refused this site's token. Connect it again with a new one.",
+          "connectAgain": "Connect again",
+          "importFrom": "Import from Jira",
+          "importFromTitle": "Import from {site}",
+          "importFromHint": "Choose one project. Its statuses, types and versions are read now, and its issues when you check the import; nothing is written until you start it.",
+          "project": "Jira project",
+          "projectsLoading": "Reading the site's projects…",
+          "projectsFailed": "The site's projects could not be read.",
+          "jql": "JQL filter (optional)",
+          "jqlHint": "Sent to Jira as written, on one line. Issues it brings from another project are refused.",
+          "continue": "Continue",
+          "importFromFailed": "The import could not be started.",
+          "remove": "Remove",
+          "removeSite": "Remove {site}",
+          "removed": "Removed {site}. Its token is destroyed here; revoke it in your Atlassian account."
+        },
+        "jira": {
+          "title": "{key} from {site}",
+          "heading": "The Jira project",
+          "projectLine": "{site} · {key} · {name}",
+          "jqlLine": "Filtered by: {jql}",
+          "sourceRemoved": "The site was removed: this import can no longer read it.",
+          "statusChecking": "Reading and checking",
+          "staging": "Reading Jira: {count, plural, one {# issue} other {# issues}} so far…",
+          "readAgain": "Read Jira again",
+          "changesLine": "{count, plural, one {# change} other {# changes}} from the issues' history kept as imported changes",
+          "attachmentBytes": "{size} of attachments to fetch",
+          "notImported": "Not imported: {worklogs, plural, one {# worklog} other {# worklogs}}, {votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# link} other {# links}} of types not imported",
+          "suggest": "Fill in suggestions",
+          "statuses": "Jira statuses",
+          "statusLabel": "{name} ({category})",
+          "category": {
+            "new": "To do",
+            "indeterminate": "In progress",
+            "done": "Done",
+            "undefined": "No category"
+          },
+          "defaultType": "Type for other issues",
+          "types": "Jira issue types",
+          "unmappedType": "The type for other issues",
+          "priorities": "Jira priorities",
+          "links": "Jira link types",
+          "linksHint": "Jira's Duplicate is suggested as Relates: marking a duplicate here cancels the item.",
+          "linkLabel": "{name} ({outward})",
+          "link": {
+            "BLOCKS": "Blocks",
+            "RELATES": "Relates",
+            "ignore": "Do not import"
+          },
+          "mapOf": "What {name} becomes",
+          "say": {
+            "keyPrefixHint": "Use the Jira project's own key to keep its issues' keys.",
+            "mappingSaved": "Mapping saved. Check the import again to see what it will do.",
+            "peopleHint": "Each person the project names becomes a member, or nobody. An exact address match is suggested; you confirm it.",
+            "peopleSaved": "People saved. Check the import again before you start it.",
+            "checking": "Checking the import…",
+            "notChecked": "Check the import to see what it will do before anything is written.",
+            "dryRunLine": "{rows, plural, one {# issue} other {# issues}} read; {kept, plural, one {# key} other {# keys}} kept, {renumbered, plural, one {# item} other {# items}} numbered anew",
+            "willRefuse": "What it will refuse",
+            "notes": "What it will change",
+            "blocking": "{count, plural, one {# open item misses} other {# open items miss}} a required field. Give a default, then check the import again.",
+            "checkFile": "Check the import",
+            "progressLine": "{done} of {total} done ({percent}%)",
+            "refused": "Refused",
+            "downloadRefused": "Download what was refused",
+            "defaultTypeHint": "Issues whose type is not mapped take this type.",
+            "defaultsHint": "Used for open items that Jira leaves empty, when a type requires the field."
+          }
+        },
         "code": {
           "TITLE_MISSING": "Title missing",
           "TITLE_TOO_LONG": "Title over 500 characters",
@@ -35000,7 +35863,33 @@
           "IMPORT_SCOPE_TOO_LARGE": "More than an import reads",
           "WRITE_REFUSED": "A write the check did not foresee was refused",
           "PROJECT_NOT_FOUND": "The target project no longer exists",
-          "PROJECT_ARCHIVED": "The target project is archived"
+          "PROJECT_ARCHIVED": "The target project is archived",
+          "OUTSIDE_PROJECT": "An issue of another project",
+          "LINK_OUTSIDE_IMPORT": "A link to an issue outside the import",
+          "LINK_END_NOT_IMPORTED": "A link to an issue that is not imported",
+          "LINK_END_MISSING": "A linked item the import made is gone",
+          "WOULD_CYCLE": "A blocks link that would close a loop",
+          "RELATION_WOULD_CYCLE": "A link that would close a loop with a relation made here since the check",
+          "ITEM_NOT_IMPORTED": "An attachment of an issue that is not imported",
+          "ATTACHMENTS_OFF": "Attachments are off in this workspace",
+          "ATTACHMENTS_FULL": "The item already holds 200 attachments",
+          "TOO_MANY_ATTACHMENTS": "An item filled up with attachments since the check",
+          "FILE_EMPTY": "An empty file",
+          "FILE_TOO_LARGE": "A file over the workspace's limit",
+          "FILE_LIMIT_REACHED": "The workspace's file storage is full",
+          "FILE_STORAGE_OFF": "File storage is not set up for this deployment",
+          "FILE_CHECKS_UNAVAILABLE": "Files cannot be checked for malware right now",
+          "SOURCE_REFUSED": "Jira refused the API token",
+          "SOURCE_RATE_LIMITED": "Jira asked for a pause for too long",
+          "SOURCE_EGRESS_REFUSED": "Jira pointed to an address this product may not reach",
+          "SOURCE_UNREACHABLE": "Jira did not answer",
+          "SOURCE_NOT_FOUND": "Jira has no such project, or the account cannot see it",
+          "SOURCE_UNREADABLE": "Jira answered in a form this product cannot read",
+          "SOURCE_REMOVED": "The connected site was removed",
+          "CYCLE_MISSING": "A cycle the import made is gone",
+          "CYCLE_ENDED": "A sprint to be imported as a cycle has ended since the check",
+          "CYCLE_OVERLAP": "A cycle made here since the check overlaps a sprint",
+          "MILESTONE_MISSING": "A milestone the import made is gone"
         }
       }
     }

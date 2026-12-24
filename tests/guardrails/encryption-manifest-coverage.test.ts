@@ -331,6 +331,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'McpToolManifestPin.descriptionHash': 'A SHA-256 DIGEST of an MCP tool s description, never the description itself — the description is our own published tool documentation and carries no tenant data at all. The column exists so the boundary can detect that the text CHANGED, which is an equality comparison; encrypting it would defeat the comparison and protect a value that is already public in the tool catalogue.',
     'TenantCalendarConsent.revokedReason': 'A fixed operator-facing phrase written by our own code and capped at 200 chars ("withdrawn by administrator"), shown on the admin settings page — never a provider body and never user text. Encrypting it would hide the one field that page exists to display.',
     'KnowledgeChunk.contentHash': 'The hex SHA-256 of the chunk text, never the text (which is encrypted beside it). It exists so a re-chunk that yields the same text is a no-op and an embedding can say which text it was computed from: equality comparisons, which encryption would defeat (vector store Phase 1.4).',
+    'KnowledgeNote.contentDigest': 'A KEYED digest (HMAC) of a vault note\'s path and text, never either of them; both are encrypted beside it. It exists so an unchanged note is not indexed again, an equality comparison encryption would defeat, and the key means nobody can test a guessed text against it. A CHECK holds it to 64 hex characters.',
     'KnowledgeChunkEmbedding.contentHash': 'The same hex SHA-256 of the chunk text the vector was computed from, compared with the chunk\'s to tell a stale vector from a current one; a CHECK holds it to 64 hex characters, so it cannot carry prose (vector store Phase 1.4, D-L4-2).',
     'AccessReviewAgentPack.contentHash': 'A `sha256:` DIGEST of the reviewer pack\'s sections, never the sections themselves. It exists so the closing evidence can be checked against the stored pack, which is an equality comparison; encrypting it would defeat the comparison, and the digest reveals nothing of the grants it summarises (#3674).',
     'UserCalendarEventMapping.contentHash': 'A truncated SHA-256 DIGEST of the pushed event fields, never the fields themselves — it exists so a change can be detected without reading the remote back. Encrypting a hash defeats the equality comparison that is its only use, and the plaintext it summarises is a compliance deadline title the user can already see in their own calendar.',
@@ -381,6 +382,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'PageSearchVector.commentId':
         'FK — the page PmComment a search vector was built from, NULL for the page\'s body (Islestone module A11d), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'AttachmentSearchVector.commentId':
+        'FK — the PmComment whose file a name\'s search vector was built from, NULL for an item\'s or a page\'s own file (Islestone module A32g), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'SearchVector.commentId':
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
@@ -520,6 +523,11 @@ const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: st
         doc: 'docs/encryption-data-protection.md',
         decision: "Islestone's decision 347: the stemmed words of a PM page's body and of its comments, with positions, are readable in the database and its backups, so they can be searched.",
         sources: ['PageContent.plainText', 'PmComment.body'],
+    },
+    'AttachmentSearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 452: the stemmed words of the name of a file attached to a PM work item, a page or a comment are readable in the database and its backups, so they can be searched. Its decision 477 keeps evidence out.",
+        sources: ['StoredFile.fileName'],
     },
 };
 

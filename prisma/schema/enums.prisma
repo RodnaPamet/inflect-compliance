@@ -680,6 +680,9 @@ enum TaskLinkEntityType {
   STOCK_EXCEPTION
   /// An ERP reorder proposal (Inflect Business P25). Written only by ERP's purchasing usecases.
   REORDER_PROPOSAL
+  /// An ERP employment (Inflect Business P22). Written only by ERP's
+  /// employment usecases.
+  EMPLOYMENT
 
   @@schema("public")
 }
@@ -4198,6 +4201,9 @@ enum ErpFilingService {
   CIT_ANNUAL_RETURN
   SOCIAL_INSURANCE_DECLARATION
   SAF_T
+  /// The Employment Register (ЕТЗ, P22.2). Filed per event, never per period:
+  /// an authority may cover it, a period obligation never names it.
+  EMPLOYMENT_REGISTER
 
   @@schema("public")
 }

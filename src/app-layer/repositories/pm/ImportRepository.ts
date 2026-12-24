@@ -1,8 +1,8 @@
 /**
- * The importer framework's tables (Islestone module A39a; Islestone's
- * `ImportRepository.ts`, sub-phase 5.5a, same licensor). The only module with
- * queries against `WorkImport`, `ImportStagedEntity`, `ImportedEntity` and
- * `ImportPersonMatch`. Every query names the workspace; row-level security
+ * The importer framework's tables (Islestone modules A39a and A39d; Islestone's
+ * `ImportRepository.ts`, sub-phases 5.5a and 5.5b, same licensor). The only
+ * module with queries against `WorkImport`, `ImportStagedEntity`,
+ * `ImportedEntity`, `ImportPersonMatch`, `ImportSource` and `ImportedChange`. Every query names the workspace; row-level security
  * scopes it again. The encrypted columns go through the field-encryption
  * extension (manifest), the bookkeeping rows past the audit extension
  * (Islestone's decision 742).
@@ -22,6 +22,7 @@ export const workImportSelect = {
     scopeEncrypted: true,
     mappingEncrypted: true,
     csvFileId: true,
+    importSourceId: true,
     dryRunCountsJson: true,
     outcomeCountsJson: true,
     cursorJson: true,
@@ -52,6 +53,8 @@ export interface StagedInsert {
     sourceEntityId: string;
     payloadEncrypted: string;
     contentHash: string;
+    /** A code the row is staged with (an attachment over the size limit, known before its bytes are asked for). */
+    outcomeCode?: string | null;
 }
 
 export interface ImportedEntityRow {
@@ -95,6 +98,7 @@ export class WorkImportRepository {
             scopeEncrypted: string;
             mappingEncrypted: string | null;
             csvFileId: string | null;
+            importSourceId?: string | null;
             previousImportId: string | null;
         },
     ): Promise<WorkImportRow> {
@@ -291,6 +295,17 @@ export class ImportStagedRepository {
         const result = await db.importStagedEntity.deleteMany({ where: { tenantId: ctx.tenantId, workImportId } });
         return result.count;
     }
+
+    /** The staged rows of these kinds (a Jira check's relations and attachments, planned again by every dry run, A39d). */
+    static async deleteKinds(db: PrismaTx, ctx: Ctx, workImportId: string, kinds: readonly ImportEntityKind[]): Promise<number> {
+        const result = await db.importStagedEntity.deleteMany({ where: { tenantId: ctx.tenantId, workImportId, entityKind: { in: [...kinds] } } });
+        return result.count;
+    }
+
+    /** How many rows of the import are staged (a resumed Jira staging continues from it, A39d). */
+    static async count(db: PrismaTx, ctx: Ctx, workImportId: string): Promise<number> {
+        return db.importStagedEntity.count({ where: { tenantId: ctx.tenantId, workImportId } });
+    }
 }
 
 export class ImportedEntityRepository {
@@ -411,6 +426,20 @@ export class ImportedEntityRepository {
         });
         return row?.recordId ?? null;
     }
+
+    /** The source an item came from and its key there (its "Imported from Jira" line, A39d). */
+    /** Whether a row of this workspace was made by an import. */
+    static async isImported(db: PrismaTx, ctx: Ctx, entityKind: ImportEntityKind, recordId: string): Promise<boolean> {
+        return (await db.importedEntity.findFirst({ where: { tenantId: ctx.tenantId, recordId, entityKind }, select: { id: true } })) !== null;
+    }
+
+    static async sourceOfItem(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<{ sourceKind: ImportSourceKind; sourceKey: string | null } | null> {
+        return db.importedEntity.findFirst({
+            where: { tenantId: ctx.tenantId, recordId: workItemId, entityKind: 'WORK_ITEM' },
+            orderBy: { createdAt: 'asc' },
+            select: { sourceKind: true, sourceKey: true },
+        });
+    }
 }
 
 export class ImportPersonMatchRepository {
@@ -441,6 +470,141 @@ export class ImportPersonMatchRepository {
             data: { matchedUserId, basis, decidedByUserId: ctx.userId },
         });
         return result.count === 1;
+    }
+}
+
+export interface ImportedChangeInsert {
+    workItemId: string;
+    workImportId: string;
+    occurredAt: Date;
+    ordinal: number;
+    changeEncrypted: string;
+}
+
+/** The changes a source recorded on an item before its import: data on the item, never its transitions (decision 730; A39d). */
+export class ImportedChangeRepository {
+    static async createMany(db: PrismaTx, ctx: Ctx, rows: readonly ImportedChangeInsert[]): Promise<number> {
+        if (rows.length === 0) return 0;
+        const result = await db.importedChange.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })) });
+        return result.count;
+    }
+
+    /** An item's imported changes in the order they happened, after a cursor. */
+    static async forItem(db: PrismaTx, ctx: Ctx, workItemId: string, after: { occurredAt: Date; id: string } | null, take: number) {
+        return db.importedChange.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                workItemId,
+                ...(after ? { OR: [{ occurredAt: { gt: after.occurredAt } }, { occurredAt: after.occurredAt, id: { gt: after.id } }] } : {}),
+            },
+            orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, occurredAt: true, ordinal: true, changeEncrypted: true, workImportId: true },
+        });
+    }
+}
+
+const importSourceSelect = {
+    id: true,
+    kind: true,
+    sourceHost: true,
+    sourceWorkspaceId: true,
+    label: true,
+    credentialHint: true,
+    connectedByUserId: true,
+    lastUsedAt: true,
+    refusedAt: true,
+    removedAt: true,
+    createdAt: true,
+} as const satisfies Prisma.ImportSourceSelect;
+
+export type ImportSourceRow = Prisma.ImportSourceGetPayload<{ select: typeof importSourceSelect }>;
+
+/** A person's credential, as the connection writes it (the encrypted column goes through the manifest). */
+interface CredentialWrite {
+    sourceHost: string;
+    label: string;
+    credentialEncrypted: string;
+    credentialHint: string;
+    connectedByUserId: string;
+}
+
+/** The connected sources (decision 722; A39d). A removed one keeps its row, with no credential. */
+export class ImportSourceRepository {
+    /** The workspace's live sources, newest first. */
+    static async listLive(db: PrismaTx, ctx: Ctx, take: number): Promise<ImportSourceRow[]> {
+        return db.importSource.findMany({ where: { tenantId: ctx.tenantId, removedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take, select: importSourceSelect });
+    }
+
+    static async get(db: PrismaTx, ctx: Ctx, id: string): Promise<ImportSourceRow | null> {
+        return db.importSource.findFirst({ where: { tenantId: ctx.tenantId, id }, select: importSourceSelect });
+    }
+
+    /** The live source of this kind and workspace in the source, if one is connected. */
+    static async liveOf(db: PrismaTx, ctx: Ctx, kind: ImportSourceKind, sourceWorkspaceId: string): Promise<ImportSourceRow | null> {
+        return db.importSource.findFirst({ where: { tenantId: ctx.tenantId, kind, sourceWorkspaceId, removedAt: null }, select: importSourceSelect });
+    }
+
+    /** A source's row locked for a write (connect again, remove, the expiry). */
+    static async lock(db: PrismaTx, ctx: Ctx, id: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM pm."ImportSource" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR UPDATE`;
+    }
+
+    /** The credential itself: read only to make a request, never answered. */
+    static async credentialOf(db: PrismaTx, ctx: Ctx, id: string): Promise<{ credentialEncrypted: string | null; sourceHost: string; sourceWorkspaceId: string; removedAt: Date | null } | null> {
+        return db.importSource.findFirst({ where: { tenantId: ctx.tenantId, id }, select: { credentialEncrypted: true, sourceHost: true, sourceWorkspaceId: true, removedAt: true } });
+    }
+
+    static async create(db: PrismaTx, ctx: Ctx, data: CredentialWrite & { kind: ImportSourceKind; sourceWorkspaceId: string }): Promise<ImportSourceRow> {
+        return db.importSource.create({ data: { tenantId: ctx.tenantId, ...data }, select: importSourceSelect });
+    }
+
+    /** A new credential for a connected source (connecting the same site again): the refusal mark cleared. */
+    static async replaceCredential(db: PrismaTx, ctx: Ctx, id: string, data: CredentialWrite): Promise<boolean> {
+        const r = await db.importSource.updateMany({ where: { tenantId: ctx.tenantId, id, removedAt: null }, data: { ...data, refusedAt: null } });
+        return r.count === 1;
+    }
+
+    /** Remove a source: its credential destroyed at once, its row kept for the imports that name it (decision 722). */
+    static async remove(db: PrismaTx, ctx: Ctx, id: string, at: Date): Promise<boolean> {
+        const r = await db.importSource.updateMany({
+            where: { tenantId: ctx.tenantId, id, removedAt: null },
+            data: { credentialEncrypted: null, credentialHint: null, connectedByUserId: null, removedAt: at },
+        });
+        return r.count === 1;
+    }
+
+    static async touch(db: PrismaTx, ctx: Ctx, id: string, at: Date): Promise<void> {
+        await db.importSource.updateMany({ where: { tenantId: ctx.tenantId, id, removedAt: null }, data: { lastUsedAt: at } });
+    }
+
+    static async markRefused(db: PrismaTx, ctx: Ctx, id: string, at: Date): Promise<void> {
+        await db.importSource.updateMany({ where: { tenantId: ctx.tenantId, id, removedAt: null, refusedAt: null }, data: { refusedAt: at } });
+    }
+
+    /** The workspace's live sources unused since `before`: their last use, else their connection (decision 722). */
+    static async unused(db: PrismaTx, ctx: Ctx, before: Date, take: number): Promise<Array<{ id: string }>> {
+        return db.importSource.findMany({
+            where: { tenantId: ctx.tenantId, removedAt: null, OR: [{ lastUsedAt: { lt: before } }, { lastUsedAt: null, createdAt: { lt: before } }] },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true },
+        });
+    }
+
+    /** Whether an import of the source is checking, importing or undoing (the expiry leaves such a source). */
+    static async inUse(db: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
+        const hit = await db.workImport.findFirst({ where: { tenantId: ctx.tenantId, importSourceId: id, status: { in: ['CHECKING', 'IMPORTING', 'UNDOING'] } }, select: { id: true } });
+        return hit !== null;
+    }
+
+    /** Destroy the credentials of the sources a person connected, in their removal's transaction (decision 722). Returns how many. */
+    static async removeConnectedBy(db: PrismaTx, ctx: Ctx, userId: string, at: Date): Promise<number> {
+        const r = await db.importSource.updateMany({
+            where: { tenantId: ctx.tenantId, connectedByUserId: userId, removedAt: null },
+            data: { credentialEncrypted: null, credentialHint: null, connectedByUserId: null, removedAt: at },
+        });
+        return r.count;
     }
 }
 
