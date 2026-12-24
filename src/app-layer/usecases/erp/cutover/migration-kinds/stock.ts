@@ -11,7 +11,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { ERP_ADJUSTMENT_LINES_MAX } from '@/lib/erp/costing/contract';
-import { MIGRATION_ROWS_MAX, sourceMinor, type StockContent } from '@/lib/erp/cutover/migration';
+import { MIGRATION_ROWS_MAX, sourceMinor, type MigrationManifest, type StockContent } from '@/lib/erp/cutover/migration';
 import { ERP_MAX_MINOR, minorAsText } from '@/lib/erp/ledger';
 import { QUANTITY_SCALE, formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { startOfLocalDay } from '@/lib/tasks/deadline';
@@ -218,6 +218,21 @@ export function layersByAccount(pack: PackRow, rows: readonly StockRow[]): Map<s
     return out;
 }
 
+const signedCents = (pack: PackRow): Readonly<Record<string, string>> => (pack.manifestJson as Partial<MigrationManifest> | null)?.standingCents ?? {};
+
+/**
+ * What the pack brought, with the cents the signer saw beside an opening posted
+ * earlier. They go to the largest value of the account, so that the stock
+ * comes to the cent the ledger holds.
+ */
+export function withStandingCents(pack: PackRow, brought: Map<string, StockHeld>): Map<string, StockHeld> {
+    for (const [code, text] of Object.entries(signedCents(pack))) {
+        const largest = [...brought].filter(([, b]) => b.accountCode === code).sort(([a, x], [b, y]) => (x.euro === y.euro ? (a < b ? -1 : 1) : x.euro > y.euro ? -1 : 1))[0];
+        if (largest) largest[1].euro += sourceMinor(text) ?? ZERO;
+    }
+    return brought;
+}
+
 /**
  * State what the stock cost, for a second person to approve. The value enters
  * the books once: where the opening already holds it on the stock account, the
@@ -232,23 +247,24 @@ export async function stateStockCosts(ctx: RequestContext, packId: string): Prom
         if (part?.partStatus !== 'LOADED') {
             throw new ConflictError('The stock is not in ERP yet. Every warehouse is approved first.', { reason: 'ERP_MIGRATION_STOCK_WAITS', partStatus: part?.partStatus ?? null });
         }
-        const opening = await db.erpMigrationPart.findFirst({ where: { tenantId: ctx.tenantId, bookId: pack.bookId, rowKind: 'OPENING_BALANCES', partStatus: { not: 'WITHDRAWN' } }, select: { partStatus: true } });
-        if (opening && opening.partStatus !== 'APPROVED') {
+        const opening = await db.erpMigrationPart.findFirst({ where: { tenantId: ctx.tenantId, bookId: pack.bookId, rowKind: 'OPENING_BALANCES', partStatus: { not: 'WITHDRAWN' } }, select: { partStatus: true, targetId: true } });
+        const posted = await readPostedOpening(db, ctx, pack.bookId);
+        // Another pack learns that its opening was posted only when that pack is next read.
+        if (opening && opening.partStatus !== 'APPROVED' && (!posted || posted.id !== opening.targetId)) {
             throw new ConflictError('The opening balances are posted before the stock is given its cost.', { reason: 'ERP_MIGRATION_OPENING_NOT_POSTED' });
         }
         const rows = await readStagedRows(db, ctx, 'STOCK_LAYERS', { partId: part.id });
-        const posted = await readPostedOpening(db, ctx, pack.bookId);
         const opened = posted ? await journalByAccount(db, ctx, posted.id) : new Map<string, bigint>();
         const counter = settingsOf(pack).stockCounterAccountCode;
         const otherOf = new Map([...layersByAccount(pack, rows)].map(([code, euro]) => {
             const held = opened.get(code) ?? ZERO;
-            if (held === euro) return [code, code] as const;
+            if (held === euro + (sourceMinor(signedCents(pack)[code] ?? '0') ?? ZERO)) return [code, code] as const;
             if (held === ZERO && counter !== null) return [code, counter] as const;
             throw new ConflictError('The opening holds another stock value than these layers.', {
                 reason: 'ERP_MIGRATION_STOCK_VALUE_DIFFERS', accountCode: code, opening: minorAsText(held), layers: minorAsText(euro),
             });
         }));
-        return { pack, otherOf, brought: await stockBrought(db, ctx, pack, rows.filter((r) => r.rowStatus === 'LOADED')) };
+        return { pack, otherOf, brought: withStandingCents(pack, await stockBrought(db, ctx, pack, rows.filter((r) => r.rowStatus === 'LOADED'))) };
     }, PACK_TX);
     if (plan === null) return { prepared: 0 };
     const { pack, otherOf, brought } = plan;

@@ -19,12 +19,16 @@ describe('what a drill measured', () => {
 });
 
 describe('which drill counts', () => {
-    it('is the newest that passed and was confirmed', () => {
+    it('is the newest a person reviewed, when it passed and was confirmed', () => {
         const standing = drillStanding([
-            drill('old', { finishedAt: new Date('2026-02-01T00:00:00.000Z') }), drill('counts'), drill('failed', { drillOutcome: 'FAILED', finishedAt: now }),
-            drill('refused', { reviewOutcome: 'REFUSED', finishedAt: now }), drill('unread', { reviewOutcome: null, finishedAt: now }),
+            drill('old', { finishedAt: new Date('2026-02-01T00:00:00.000Z') }), drill('counts'), drill('unread', { reviewOutcome: null, finishedAt: now }), drill('later', { drillOutcome: 'FAILED', reviewOutcome: null, finishedAt: now }),
         ], now);
         expect(standing.RESTORE).toEqual({ drillId: 'counts', finishedAt: new Date('2026-03-01T12:00:00.000Z'), ageDays: 9, approvedAlone: false });
+    });
+
+    it.each([['failed', { drillOutcome: 'FAILED' }], ['was refused', { reviewOutcome: 'REFUSED' }]])('is none while the newest %s, whatever passed before it', (_, over) => {
+        expect(drillStanding([drill('passed'), drill('newest', { ...over, finishedAt: now })], now).RESTORE).toBeNull();
+        expect(drillStanding([drill('newest', over), drill('passed-since', { finishedAt: now })], now).RESTORE?.drillId).toBe('passed-since');
     });
 
     it('answers null for every kind nobody passed', () => {

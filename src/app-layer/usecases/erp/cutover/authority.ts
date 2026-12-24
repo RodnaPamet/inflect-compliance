@@ -39,6 +39,15 @@ export async function isErpRehearsalInTx(db: PrismaTx, tenantId: string): Promis
     return (await db.erpRehearsalWorkspace.findFirst({ where: { tenantId }, select: { id: true } })) !== null;
 }
 
+/**
+ * Held by whoever marks the workspace a rehearsal and by whoever opens a book, so
+ * a mark never misses a book that is being opened. Opening a book takes this one
+ * first and the lock on the book's code second; a mark takes only this one.
+ */
+export async function lockErpRehearsalMarkInTx(db: PrismaTx, tenantId: string): Promise<void> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-rehearsal:${tenantId}`);
+}
+
 /** The calendar day at `at` where the book is kept. */
 export function dayOfBook(timeZone: string, at: Date): string {
     return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);

@@ -14,7 +14,8 @@ import { minorAsText } from '@/lib/erp/ledger';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { recordOpeningLeave } from '../../hr/leave';
 import { assertPayrollView, openEmploymentWhere } from '../../hr/policy';
-import { heldFor, loadedAs, refusalCode, toEuroFrom, type KindLoader, type RowOutcome, type StagedRow } from '../migration-support';
+import { lockTaxBook } from '../../tax-support';
+import { assertPackSignedInTx, heldFor, loadedAs, refusalCode, toEuroFrom, type KindLoader, type RowOutcome, type StagedRow } from '../migration-support';
 
 /** The employments of this book the numbers name, as far as this person may see them. */
 async function employmentsOf(db: PrismaTx, ctx: RequestContext, bookId: string, numbers: readonly string[]) {
@@ -71,6 +72,8 @@ export const loadPayrollHistory: KindLoader<'PAYROLL_YTD'> = async (ctx, chunk) 
     await assertPayrollView(ctx, 'ErpMigrationPack', chunk.pack.id);
     const { pack } = chunk;
     return runInTenantContext(ctx, async (db) => {
+        await lockTaxBook(db, pack.bookId);
+        await assertPackSignedInTx(db, ctx, pack.id);
         const found = await employmentsOf(db, ctx, pack.bookId, chunk.rows.map((r) => r.content.employmentNumber));
         const until = periodOfDay(dateAsDay(pack.cutoverDay));
         const held: RowOutcome[] = [];

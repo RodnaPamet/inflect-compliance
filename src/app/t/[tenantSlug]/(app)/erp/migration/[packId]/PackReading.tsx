@@ -45,6 +45,23 @@ function DifferenceLine({ difference: d }: { difference: MigrationDifference }) 
     );
 }
 
+/** What the rows a person left out come to, and whether the opening still holds it. */
+export function SetAsideLines({ part }: { part: MigrationReadingPart }) {
+    const t = useErpT();
+    const locale = useLocale();
+    const value = part.setAsideValue;
+    if (!value) return null;
+    return (
+        <div className="text-content-muted">
+            {value.amounts === null && <p>{t('erp.migration.reading.asideHidden')}</p>}
+            {Object.entries(value.amounts ?? {}).map(([name, amount]) => (
+                <p key={name} className="tabular-nums">{t('erp.migration.reading.asideAmount', { name, amount: migrationMoney(amount, 'EUR', locale) })}</p>
+            ))}
+            {value.inOpening && <p className="text-content-warning">{t('erp.migration.reading.asideInOpening')}</p>}
+        </div>
+    );
+}
+
 function ReadingRow({ part }: { part: MigrationReadingPart }) {
     const t = useErpT();
     const counts = ([['signed', part.signed], ['loaded', part.loaded], ['waiting', part.waiting], ['held', part.held], ['setAside', part.setAside]] as const).filter(([key, n]) => key === 'signed' || key === 'loaded' || n > 0);
@@ -63,6 +80,7 @@ function ReadingRow({ part }: { part: MigrationReadingPart }) {
             {Object.entries(part.setAsideByCode ?? {}).map(([code, count]) => (
                 <p key={code} className="text-content-muted">{t('erp.migration.reading.setAsideFor', { count, name: t(`erp.migration.setAsideCode.${code}`) })}</p>
             ))}
+            <SetAsideLines part={part} />
             {part.differences.length > 0 && (
                 <ul className="space-y-compact">
                     {part.differences.map((d, i) => <DifferenceLine key={`${d.code}:${d.key ?? ''}:${i}`} difference={d} />)}

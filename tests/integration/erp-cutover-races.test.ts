@@ -11,9 +11,11 @@ import { reasonOf } from '../helpers/erp-ledger-fixture';
 import { rawRows } from '../helpers/erp-raw-rows';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import type { ErpArea } from '@/lib/erp/cutover/areas';
+import { createErpBook } from '@/app-layer/usecases/erp/books';
 import { activateErpArea, returnErpArea } from '@/app-layer/usecases/erp/cutover/activation';
 import { assertErpEffectsOpenInTx } from '@/app-layer/usecases/erp/cutover/authority';
 import { freezeErpCutover } from '@/app-layer/usecases/erp/cutover/freeze';
+import { markErpRehearsal } from '@/app-layer/usecases/erp/cutover/rehearsal';
 
 const prisma: PrismaClient = prismaTestClient();
 let p: CutoverPath;
@@ -153,4 +155,31 @@ it('taking an area back waits for what ERP is issuing, and then stays with ERP',
     await paying.done;
     expect(await back).toBe('ERP_CUTOVER_LIVE_EFFECTS');
     await expect(act(bookId, 'PAYMENTS')).resolves.toEqual({ rehearsal: false });
+}, 60_000);
+
+it('a workspace is not marked a rehearsal while its first book is being opened', async () => {
+    const tenantId = p.w.T2;
+    const stranger = await p.w.ctxOf(tenantId, 'owner2');
+    let release: () => void = () => undefined;
+    let held: () => void = () => undefined;
+    const holding = new Promise<void>((r) => { held = r; });
+    const gate = new Promise<void>((r) => { release = r; });
+    // Somebody holds the book's code, so the book that is being opened stops halfway.
+    const holder = prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book-code:${tenantId}:RACE`);
+        held();
+        await gate;
+    }, { timeout: 30_000 });
+    await holding;
+    const opening = reasonOf(createErpBook(stranger, { code: 'RACE', entityLabel: 'Company', taxpayerId: '123456789', openingPeriod: '2026-05' }));
+    await untilWaiting(1);
+    const marking = reasonOf(markErpRehearsal(stranger));
+    try {
+        await untilWaiting(2);
+    } finally {
+        release();
+    }
+    await holder;
+    expect([await opening, await marking]).toEqual(['resolved', 'ERP_REHEARSAL_HAS_BOOKS']);
+    expect(await prisma.erpRehearsalWorkspace.count({ where: { tenantId } })).toBe(0);
 }, 60_000);

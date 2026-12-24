@@ -48,7 +48,7 @@ async function thawInTx(db: PrismaTx, ctx: RequestContext, cutover: CutoverRow):
 /** Read the figures and every line again. The lines that no longer hold, or the content to keep. */
 async function readFreezeInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBook, cutover: CutoverRow, now: Date) {
     const items = await readCutoverItemsInTx(db, ctx.tenantId, cutover.id);
-    const met = await readSystemLinesInTx(db, ctx.tenantId, book, cutover, now);
+    const met = await readSystemLinesInTx(db, ctx, book, cutover, now);
     const failing = items
         .filter((i) => (isSystemCode(i.itemCode) && i.itemStatus !== 'NOT_NEEDED' ? !met.has(`${i.itemCode}:${i.itemSubject}`) : i.itemStatus === 'OPEN'))
         .map((i) => (i.itemSubject ? `${i.itemCode}:${i.itemSubject}` : i.itemCode));

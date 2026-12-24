@@ -13,7 +13,7 @@ import {
 } from '../helpers/erp-migration-fixture';
 import { MIGRATION_KINDS } from '@/lib/erp/cutover/migration';
 import type { RequestContext } from '@/app-layer/types';
-import { rejectErpAsset } from '@/app-layer/usecases/erp/assets/assets';
+import { draftErpAsset, rejectErpAsset } from '@/app-layer/usecases/erp/assets/assets';
 import { approveErpAsset } from '@/app-layer/usecases/erp/assets/capitalize';
 import { setErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { approveErpCostAdjustment } from '@/app-layer/usecases/erp/costing/adjustments';
@@ -27,6 +27,11 @@ import {
     createErpMigrationPack, getErpMigrationPack, listErpMigrationPacks, listErpMigrationRows, previewErpMigrationManifest, signErpMigrationPack, stageErpMigrationRows, withdrawErpMigrationPack,
 } from '@/app-layer/usecases/erp/cutover/migration-packs';
 import { refreshErpMigrationPack } from '@/app-layer/usecases/erp/cutover/migration-refresh';
+
+jest.mock('@/app-layer/usecases/erp/assets/assets', () => {
+    const real = jest.requireActual('@/app-layer/usecases/erp/assets/assets');
+    return { ...real, draftErpAsset: jest.fn(real.draftErpAsset) };
+});
 
 jest.setTimeout(300_000);
 
@@ -427,7 +432,31 @@ describe('loading', () => {
         expect((await listErpMigrationRows(owner, packId, { rowKind: 'ASSETS' })).rows[0].mayBeSetAside).toBe(true);
         expect(readingCodes((await readErpMigrationReading(controller, packId)).parts)).toContainEqual(expect.stringMatching(/^ASSETS: /));
         await setAsideErpMigrationRow(owner, packId, row.id, { code: 'ENTERED_BY_HAND' });
-        expect(readingCodes((await readErpMigrationReading(controller, packId)).parts)).toEqual([]);
+        const reading = await readErpMigrationReading(controller, packId);
+        expect(readingCodes(reading.parts)).toEqual([]);
+        // Nothing was brought, and the opening still holds the asset's money: no match, and a person says so.
+        expect(reading.parts.find((p) => p.rowKind === 'ASSETS')).toMatchObject({ state: 'ALL_SET_ASIDE', loaded: 0, setAsideValue: { amounts: { 204: '2400.00', 2414: '-600.00' }, inOpening: true } });
+        const accept = (confirmed?: Array<{ rowKind: 'ASSETS'; setAside: number }>) => acceptErpMigrationPack(controller, packId, { expectedVersion: reading.version, ...(confirmed ? { confirmed } : {}) });
+        expect(await reasonOf(accept())).toBe('ERP_MIGRATION_SET_ASIDE_UNCONFIRMED');
+        expect(await reasonOf(accept([{ rowKind: 'ASSETS', setAside: 2 }]))).toBe('ERP_MIGRATION_SET_ASIDE_UNCONFIRMED');
+        const done = await accept([{ rowKind: 'ASSETS', setAside: 1 }]);
+        expect(done).toMatchObject({ packStatus: 'ACCEPTED', readingJson: { confirmed: [{ rowKind: 'ASSETS', setAside: 1 }] } });
+    });
+
+    it('holds assets and a bank balance brought later to the opening that is posted already', async () => {
+        const bookId = await newBook();
+        const c = smallCompany();
+        const first = await stagePack(owner, bookId, { OPENING_BALANCES: sourceRows('B', { accountCode: '204', side: 'DEBIT', amount: '2400.00' }, { accountCode: '503', side: 'DEBIT', amount: '100.00' }, { accountCode: '101', side: 'CREDIT', amount: '2500.00' }) });
+        await signPack(owner, first);
+        await loadKind(owner, first, 'OPENING_BALANCES');
+        await postOpening(prisma, controller, bookId);
+        const bank = { ...c.BANK_CUTOFFS[0], content: { ...c.BANK_CUTOFFS[0].content, statementBalance: '100.00', statementDay: '2026-01-05' } };
+        const later = await stagePack(owner, bookId, { ASSETS: c.ASSETS, BANK_CUTOFFS: [bank] });
+        const { findings } = await previewErpMigrationManifest(owner, later, {});
+        expect(findings).toEqual([
+            { code: 'ERP_MIGRATION_BANK_DAY', rowKind: 'BANK_CUTOFFS', count: 1, lines: [1], day: '2025-12-31' },
+            { code: 'ERP_MIGRATION_ASSET_VALUE_DIFFERS', rowKind: 'ASSETS', accounts: ['2414'], amounts: { euroOpening: '0.00', euroAssets: '-600.00', euroDifference: '-600.00' } },
+        ]);
     });
 });
 
@@ -483,7 +512,47 @@ describe('acceptance reads what ERP holds, not what was loaded', () => {
         await loadKind(owner, next, 'OPENING_BALANCES');
         await postOpening(prisma, controller, bookId);
         expect(readingCodes((await readErpMigrationReading(controller, next)).parts)).toEqual([]);
-        expect((await listErpMigrationPacks(owner, bookId)).map((p) => p.packStatus).sort()).toEqual(['SIGNED', 'WITHDRAWN']);
+        expect(await listErpMigrationPacks(owner, bookId)).toMatchObject({ items: [{ packStatus: 'SIGNED' }, { packStatus: 'WITHDRAWN' }], truncated: false });
+    });
+
+    it('says when the list of packs was cut', async () => {
+        const bookId = await newBook();
+        await stagePack(owner, bookId, two());
+        const first = await prisma.erpMigrationPack.findFirstOrThrow({
+            where: { bookId }, select: { tenantId: true, bookId: true, contract: true, sourceLabel: true, sourceExportedAt: true, cutoverDay: true, sourceCurrency: true, createFingerprint: true, createdByUserId: true },
+        });
+        await prisma.erpMigrationPack.createMany({ data: Array.from({ length: 50 }, (_, i) => ({ ...first, packNo: i + 2, createKey: `${bookId}-${i}` })) });
+        const list = await listErpMigrationPacks(owner, bookId);
+        expect([list.items.length, list.items[0].packNo, list.items[49].packNo, list.truncated]).toEqual([50, 51, 2, true]);
+    });
+});
+
+describe('a pack given up while its assets load', () => {
+    const real = jest.requireActual<{ draftErpAsset: typeof draftErpAsset }>('@/app-layer/usecases/erp/assets/assets').draftErpAsset;
+    const twoAssets = () => { const [a] = smallCompany().ASSETS; return { ASSETS: [a, { ...a, sourceId: 'A2' }] }; };
+    const withdraw = async (packId: string) => reasonOf(withdrawErpMigrationPack(owner, packId, { expectedVersion: (await getErpMigrationPack(owner, packId)).version, withdrawnCode: 'ROWS_WRONG' }));
+
+    it('is refused once one is in ERP, though no row says so yet', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, twoAssets(), { sourceCurrency: 'BGN' });
+        await signPack(owner, packId);
+        let said = '';
+        jest.mocked(draftErpAsset).mockImplementationOnce(async (...args) => { const made = await real(...args); said = await withdraw(packId); return made; });
+        await loadKind(owner, packId, 'ASSETS');
+        expect(said).toBe('ERP_MIGRATION_ASSET_STANDS');
+        expect(await prisma.fixedAsset.count({ where: { bookId } })).toBe(2);
+        expect((await partOf(owner, packId, 'ASSETS')).partStatus).toBe('LOADED');
+    });
+
+    it('stops the load when it came first, and leaves no asset the next pack would bring again', async () => {
+        const bookId = await newBook();
+        const packId = await stagePack(owner, bookId, twoAssets(), { sourceCurrency: 'BGN' });
+        await signPack(owner, packId);
+        let said = '';
+        jest.mocked(draftErpAsset).mockImplementationOnce(async (...args) => { said = await withdraw(packId); return real(...args); });
+        expect(await reasonOf(loadErpMigrationPart(owner, packId, { rowKind: 'ASSETS' }))).toBe('ERP_MIGRATION_NOT_SIGNED');
+        expect(said).toBe('resolved');
+        expect(await prisma.fixedAsset.count({ where: { bookId } })).toBe(0);
     });
 });
 

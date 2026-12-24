@@ -28,6 +28,8 @@ export const ErpParallelCheckBody = z
         checkKind: z.enum(PARALLEL_CHECK_KINDS),
         former: z.array(z.object({ lineCode: z.string().min(1).max(64), figure: z.string().max(40) }).strict()).max(PARALLEL_LINES_MAX),
         evidenceReference: ref,
+        /** The former system had no sales, or no purchases, in the month. */
+        statedNone: z.boolean().optional(),
         payRunId: id.optional(),
     })
     .strict();

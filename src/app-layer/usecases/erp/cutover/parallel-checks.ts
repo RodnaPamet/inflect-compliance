@@ -18,7 +18,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { canonicalJson } from '@/lib/canonical-json';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import {
-    compareParallel, inOrder, isPayrollCheck, isRounding, isSecondPayrollCheck, PARALLEL_CAUSES, PARALLEL_CHECK_KINDS, PARALLEL_VAT_BOXES, parallelLineCodes,
+    compareParallel, hasNoDocuments, inOrder, isPayrollCheck, isRounding, isSecondPayrollCheck, PARALLEL_CAUSES, PARALLEL_CHECK_KINDS, PARALLEL_VAT_BOXES, parallelLineCodes,
     readFormerSide, type FormerRefusal, type ParallelCheckKind, type ParallelLine,
 } from '@/lib/erp/cutover/parallel';
 import { contentHashOf } from '@/lib/erp/vat/hash';
@@ -202,7 +202,7 @@ export function parallelSideDigest(kind: ParallelCheckKind, side: ParallelErpSid
 
 // ─── Recording ────────────────────────────────────────────────────────────
 
-const FORMER_REFUSAL: Record<FormerRefusal, { reason: string; sentence: string }> = {
+const FORMER_REFUSAL: Record<Exclude<FormerRefusal, 'NOT_NONE'>, { reason: string; sentence: string }> = {
     NONE: { reason: 'ERP_PARALLEL_NO_FORMER_FIGURES', sentence: 'Give the former system\'s figures. Without them nothing is compared.' },
     ALL_ZERO: { reason: 'ERP_PARALLEL_NO_FORMER_FIGURES', sentence: 'Every figure of the former system is zero, so nothing is compared.' },
     LINE_MISSING: { reason: 'ERP_PARALLEL_LINE_MISSING', sentence: 'State every line of this check, a zero too.' },
@@ -218,6 +218,8 @@ export interface RecordParallelCheckInput {
     readonly former: ReadonlyArray<{ readonly lineCode: string; readonly figure: string }>;
     /** Where the former system's figures are kept. */
     readonly evidenceReference: string;
+    /** Sales or purchases only: the former system had none in the month. ERP must have none either. */
+    readonly statedNone?: boolean;
     /** For a payroll check about another pay run than the month's own. */
     readonly payRunId?: string;
 }
@@ -241,8 +243,9 @@ export async function recordErpParallelCheck(ctx: RequestContext, runId: string,
     if (input.payRunId !== undefined && ((kind !== 'PAYROLL_SECOND' && kind !== 'PAYROLL_CORRECTION') || !isErpRecordId(input.payRunId))) {
         throw badRequest('Only the second payroll check and the correction name a pay run.', { reason: 'ERP_FIELD_INVALID', field: 'payRunId' });
     }
-    const former = readFormerSide(kind, input.former);
+    const former = readFormerSide(kind, input.former, input.statedNone === true);
     if ('refused' in former) {
+        if (former.refused === 'NOT_NONE') throw badRequest('Only sales or purchases can be stated as none, and then every figure is zero.', { reason: 'ERP_PARALLEL_NOT_NONE' });
         const { reason, sentence } = FORMER_REFUSAL[former.refused];
         throw badRequest(sentence, { reason, ...(former.lineCodes ? { lineCodes: former.lineCodes.slice(0, 50) } : {}) });
     }
@@ -256,6 +259,9 @@ export async function recordErpParallelCheck(ctx: RequestContext, runId: string,
         const erp = await readParallelErpSideInTx(db, ctx, await readCloseScopeInTx(db, ctx.tenantId, run.bookId, run.periodCode), kind, input.payRunId ?? null);
         if ('waits' in erp) {
             throw new ConflictError('ERP is not finished with this area of the month, so it cannot be compared yet.', { reason: 'ERP_PARALLEL_ERP_NOT_READY', checkKind: kind, waits: erp.waits, ...(erp.refs ? { refs: erp.refs.slice(0, 20) } : {}) });
+        }
+        if (input.statedNone && !hasNoDocuments(erp.lines)) {
+            throw new ConflictError('ERP has documents of this area in the month, so it was not empty. Enter the former system\'s figures.', { reason: 'ERP_PARALLEL_ERP_NOT_NONE', checkKind: kind });
         }
         const latest = await latestParallelChecksInTx(db, ctx.tenantId, run.id);
         if (kind === 'PAYROLL_SECOND') assertSecondCheck(ctx, latest, erp);
@@ -275,7 +281,7 @@ export async function recordErpParallelCheck(ctx: RequestContext, runId: string,
         const check = await db.erpParallelCheck.create({
             data: {
                 tenantId: ctx.tenantId, runId: run.id, bookId: run.bookId, checkKind: kind, revision, checkResult: found.result, contentHash, evidenceReference, recordedByUserId: ctx.userId as string,
-                formerFiguresJson: asJson(payroll ? { linesStated: former.lines.length } : { lines: former.lines }),
+                formerFiguresJson: asJson(payroll ? { linesStated: former.lines.length } : { lines: former.lines, ...(input.statedNone ? { statedNone: true } : {}) }),
                 erpFiguresJson: asJson(payroll ? { digest, payRunId: erp.payRunId, ...counts } : { digest, lines: inOrder(erp.lines), sources: erp.sources, ...counts }),
             },
             select: { id: true },
@@ -290,7 +296,7 @@ export async function recordErpParallelCheck(ctx: RequestContext, runId: string,
         }
         await logEvent(db, ctx, {
             action: 'ERP_PARALLEL_CHECK_RECORDED', entityType: 'ErpParallelRun', entityId: run.id,
-            detailsJson: parallelAudit('erp_parallel_check_recorded', run, { checkId: check.id, checkKind: kind, checkRevision: revision, checkResult: found.result, ...counts }),
+            detailsJson: parallelAudit('erp_parallel_check_recorded', run, { checkId: check.id, checkKind: kind, checkRevision: revision, checkResult: found.result, ...counts, ...(input.statedNone ? { statedNone: true } : {}) }),
         });
         const recorded = (await latestParallelChecksInTx(db, ctx.tenantId, run.id)).find((c) => c.id === check.id);
         if (!recorded) throw internal('The check was not read back.');

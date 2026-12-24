@@ -11,15 +11,20 @@ import { logEvent } from '@/app-layer/events/audit';
 import { changeModuleTaskInTx, createModuleTaskInTx, listModuleTasksInTx, moduleTaskFingerprint, moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
-import type { ErpArea } from '@/lib/erp/cutover/areas';
+import { ERP_AREAS, type ErpArea } from '@/lib/erp/cutover/areas';
+import { parallelScope } from '@/lib/erp/cutover/parallel';
 import {
     ERP_CUTOVER_DRILLS, ERP_CUTOVER_FILING_DRILLS, ERP_CUTOVER_ITEM_TITLES, certificateMonths, cutoverLines, cutoverServices, isLastNumber, isSystemCode,
     notNeededAllowed, type CutoverLine, type ErpCutoverItemCode,
 } from '@/lib/erp/cutover/plan';
 import { ATTEMPT_ANSWER_GRACE_MS } from '@/lib/erp/filing/attempt-rules';
+import { oneClosePersonAllowedInTx } from '../close/approver';
+import { registeredInMonth } from '../close/sources/vat';
 import { assertErpPerson, erpStaleVersion } from '../policy';
 import { cleanTaxRef, oneOf } from '../tax-support';
 import { dayOfBook } from './authority';
+import { readErpDrillStandingInTx } from './drills';
+import { readErpParallelStandingInTx } from './parallel-certificate';
 import {
     CUTOVER_TX, areasOf, cutoverItemSelect, dayOrNull, lockCutoverInTx, readCutoverItemsInTx, type CutoverBook, type CutoverItemRow, type CutoverRow,
 } from './support';
@@ -44,21 +49,46 @@ async function hasUnsettledEffectsInTx(db: PrismaTx, tenantId: string, book: Pic
 
 const lineKey = (line: { itemCode: string; itemSubject: string }): string => `${line.itemCode}:${line.itemSubject}`;
 
+/**
+ * The accepted records the cutover starts from. They are of its own first day:
+ * records of another day leave days in neither system. The one exception is a
+ * later cutover of a book ERP keeps already, which stands on the records it began with.
+ */
+async function acceptedPackInTx(db: PrismaTx, where: { tenantId: string; bookId: string }, cutoverDay: Date): Promise<{ id: string } | null> {
+    const kept = await db.erpCutoverDomain.findMany({ where: { ...where, domainState: 'NATIVE', nativeFrom: { lt: cutoverDay } }, select: { nativeFrom: true }, take: ERP_AREAS.length });
+    const days = [cutoverDay, ...kept.flatMap((d) => (d.nativeFrom ? [d.nativeFrom] : []))];
+    return db.erpMigrationPack.findFirst({ where: { ...where, packStatus: 'ACCEPTED', cutoverDay: { in: days } }, orderBy: [{ cutoverDay: 'desc' }, { packNo: 'desc' }], select: { id: true } });
+}
+
+/**
+ * The newest certificate that vouches for this cutover: one whose seal holds, of
+ * a month close enough, that compared every area ERP is given, and that two
+ * people made unless this book lets one person approve alone.
+ */
+async function fittingCertificateInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBook, cutover: ChecklistCutover): Promise<string | null> {
+    const months = certificateMonths(dateAsDay(cutover.cutoverDay));
+    const areas = areasOf(cutover);
+    const vat = book.vatNumber !== null || (await registeredInMonth(db, { tenantId: ctx.tenantId, bookId: book.id, startsOn: cutover.cutoverDay, endsOn: cutover.cutoverDay }));
+    const needed = parallelScope({ payroll: areas.includes('PAYROLL'), stock: areas.includes('STOCK'), vat });
+    const one = await oneClosePersonAllowedInTx(db, ctx, book.id);
+    const standing = await readErpParallelStandingInTx(db, ctx.tenantId, book.id);
+    return standing.find((c) => months.includes(c.periodCode) && (one || !c.approvedAlone) && needed.every((k) => c.scope.includes(k)))?.certificateId ?? null;
+}
+
 /** Each system line that is met, with the record it is met by. A line not named here is open. */
-export async function readSystemLinesInTx(db: PrismaTx, tenantId: string, book: CutoverBook, cutover: ChecklistCutover, now: Date): Promise<ReadonlyMap<string, string | null>> {
+export async function readSystemLinesInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBook, cutover: ChecklistCutover, now: Date): Promise<ReadonlyMap<string, string | null>> {
+    const { tenantId } = ctx;
     const where = { tenantId, bookId: book.id };
     const met = new Map<string, string | null>();
-    const pack = await db.erpMigrationPack.findFirst({ where: { ...where, packStatus: 'ACCEPTED' }, orderBy: { packNo: 'desc' }, select: { id: true } });
+    const pack = await acceptedPackInTx(db, where, cutover.cutoverDay);
     if (pack) met.set('MIGRATION_ACCEPTED:', pack.id);
-    const certificate = await db.erpParallelCertificate.findFirst({
-        where: { ...where, periodCode: { in: certificateMonths(dateAsDay(cutover.cutoverDay)) } }, orderBy: [{ periodCode: 'desc' }, { createdAt: 'desc' }], select: { id: true },
-    });
-    if (certificate) met.set('PARALLEL_CERTIFIED:', certificate.id);
-    const drills = await db.erpCutoverDrill.findMany({
-        where: { ...where, drillOutcome: 'PASSED', reviewOutcome: 'CONFIRMED', drillKind: { in: [...ERP_CUTOVER_DRILLS, ...ERP_CUTOVER_FILING_DRILLS] } },
-        distinct: ['drillKind'], orderBy: { finishedAt: 'desc' }, select: { id: true, drillKind: true }, take: 20,
-    });
-    for (const d of drills) met.set(`DRILL:${d.drillKind}`, d.id);
+    const certificateId = await fittingCertificateInTx(db, ctx, book, cutover);
+    if (certificateId) met.set('PARALLEL_CERTIFIED:', certificateId);
+    const drills = await readErpDrillStandingInTx(db, tenantId, book.id, now);
+    for (const kind of [...ERP_CUTOVER_DRILLS, ...ERP_CUTOVER_FILING_DRILLS]) {
+        const standing = drills[kind];
+        if (standing) met.set(`DRILL:${kind}`, standing.drillId);
+    }
     if (!(await hasUnsettledEffectsInTx(db, tenantId, book, now))) met.set('EFFECTS_SETTLED:', null);
     const waiting = await db.moduleOutboxEvent.findFirst({ where: { tenantId, module: 'ERP', heldBackAt: null, consumedAt: null }, select: { id: true } });
     if (!waiting) met.set('QUEUES_DRAINED:', null);
@@ -114,7 +144,7 @@ async function writeItemInTx(db: PrismaTx, ctx: RequestContext, cutover: Checkli
  */
 export async function refreshLinesInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBook, cutover: ChecklistCutover, now: Date): Promise<{ items: CutoverItemRow[]; changed: number }> {
     const wanted = await linesOfInTx(db, ctx.tenantId, book, cutover, areasOf(cutover));
-    const met = await readSystemLinesInTx(db, ctx.tenantId, book, cutover, now);
+    const met = await readSystemLinesInTx(db, ctx, book, cutover, now);
     const known = new Set((await readCutoverItemsInTx(db, ctx.tenantId, cutover.id)).map(lineKey));
     const missing = wanted.filter((l) => !known.has(lineKey(l)));
     if (missing.length > 0) {

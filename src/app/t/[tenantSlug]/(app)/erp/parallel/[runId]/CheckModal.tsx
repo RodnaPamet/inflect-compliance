@@ -9,12 +9,13 @@
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { isCloseRef } from '@/lib/erp/close/close-ui';
-import { isParallelLine, isPayrollCheck, parallelLineCodes, parallelTakesAccounts, pastedFigures, type ParallelCheckKind } from '@/lib/erp/cutover/parallel';
+import { isParallelLine, isPayrollCheck, mayStateNone, parallelLineCodes, parallelTakesAccounts, pastedFigures, type ParallelCheckKind } from '@/lib/erp/cutover/parallel';
 import { currenciesIn, formerFigure, formerLinesOf, hasCurrencyLines, linesToAsk, parallelLineName, typedFigure, type ParallelCheckWire } from '@/lib/erp/cutover/parallel-ui';
 import { CloseFormModal } from '../../close/CloseFormModal';
 import { ReferenceField } from '../ReferenceField';
@@ -39,6 +40,7 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
     const [accounts, setAccounts] = useState(() =>
         kept.filter((l) => takesAccounts && !parallelLineCodes(kind).includes(l.lineCode)).map((l) => `${l.lineCode}\t${typedFigure(l.lineCode, l.amount)}`).join('\n'));
     const [reference, setReference] = useState('');
+    const [none, setNone] = useState(false);
     const { saving, error, send } = useParallelSend(onStale);
 
     const asked = linesToAsk(kind, currencies);
@@ -46,13 +48,15 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
     const blank = asked.filter((code) => (typed[code] ?? '').trim() === '');
     const pasted = takesAccounts && accounts.trim() !== '' ? pastedFigures(accounts) : [];
     const unknown = (pasted ?? []).filter((p) => !isParallelLine(kind, p.lineCode)).map((p) => p.lineCode);
+    // A month with no sales or no purchases is compared too, once a person says so.
+    const asksNone = mayStateNone(kind) && stated.every((l) => l.figure !== null && /^0*(\.0*)?$/.test(l.figure));
     const accountsWrong = pasted === null ? t('erp.parallel.check.accountsWrong') : unknown.length > 0 ? t('erp.parallel.check.accountsUnknown', { names: unknown.slice(0, 5).join(', ') }) : undefined;
     const newCurrency = currency.trim().toUpperCase();
     const mayAdd = /^[A-Z]{3}$/.test(newCurrency) && newCurrency !== 'EUR' && !currencies.includes(newCurrency);
-    const ready = stated.every((l) => l.figure !== null) && !accountsWrong && (!takesAccounts || (pasted?.length ?? 0) > 0) && isCloseRef(reference);
+    const ready = stated.every((l) => l.figure !== null) && !accountsWrong && (!takesAccounts || (pasted?.length ?? 0) > 0) && (!asksNone || none) && isCloseRef(reference);
 
     async function submit() {
-        const receipt = await send<{ variances: unknown[] }>(`${path}/checks`, { checkKind: kind, former: [...stated, ...(pasted ?? [])], evidenceReference: reference.trim() });
+        const receipt = await send<{ variances: unknown[] }>(`${path}/checks`, { checkKind: kind, former: [...stated, ...(pasted ?? [])], evidenceReference: reference.trim(), ...(asksNone ? { statedNone: true } : {}) });
         if (receipt) onDone(receipt.variances.length === 0 ? t('erp.parallel.check.doneAgrees') : t('erp.parallel.check.doneDiffers', { count: receipt.variances.length }));
     }
 
@@ -90,6 +94,12 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
                         {t('erp.parallel.check.zeros')}
                     </Button>
                 </div>
+            )}
+            {asksNone && (
+                <label className="flex cursor-pointer items-start gap-tight text-sm text-content-emphasis" htmlFor="erp-parallel-check-none">
+                    <Checkbox id="erp-parallel-check-none" size="sm" checked={none} onCheckedChange={(on) => setNone(on === true)} />
+                    {t(`erp.parallel.check.none.${kind}`)}
+                </label>
             )}
             {hasCurrencyLines(kind) && (
                 <div className="flex flex-wrap items-end gap-compact">

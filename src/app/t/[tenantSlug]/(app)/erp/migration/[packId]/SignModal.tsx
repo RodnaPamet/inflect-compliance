@@ -6,8 +6,9 @@
  * fingerprint, so what is signed is what was on screen.
  */
 import { useEffect, useState } from 'react';
+import { useLocale } from 'next-intl';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { migrationManifestPath, migrationPackPath, type MigrationPackWire, type MigrationPreviewWire } from '@/lib/erp/cutover/migration-ui';
+import { migrationManifestPath, migrationMoney, migrationPackPath, type MigrationPackWire, type MigrationPreviewWire } from '@/lib/erp/cutover/migration-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ActModal } from '../../_shared/ActModal';
 import { SelectField } from '../../_shared/SelectField';
@@ -19,6 +20,7 @@ import { FindingList } from './PackOverview';
 
 export function SignModal({ pack, acts, onClose }: { pack: MigrationPackWire; acts: PackActs; onClose: () => void }) {
     const t = useErpT();
+    const locale = useLocale();
     const act = useMigrationSend(acts.stale);
     const [rounding, setRounding] = useState('');
     const [stockCounter, setStockCounter] = useState('');
@@ -30,6 +32,7 @@ export function SignModal({ pack, acts, onClose }: { pack: MigrationPackWire; ac
     const accounts = useCloseAccounts(pack.bookId, 'NONE');
     const options = accounts.accounts.map(accountOption);
     const proof = read.data;
+    const cents = Object.entries(proof?.manifest.standingCents ?? {});
     const has = (code: string) => proof?.findings.some((f) => f.code === code) ?? false;
     const needs = { rounding: has('ERP_MIGRATION_ROUNDING_ACCOUNT'), stock: has('ERP_MIGRATION_STOCK_COUNTER_ACCOUNT') };
     if ((needs.rounding && !asked.rounding) || (needs.stock && !asked.stock)) setAsked({ rounding: asked.rounding || needs.rounding, stock: asked.stock || needs.stock });
@@ -65,6 +68,12 @@ export function SignModal({ pack, acts, onClose }: { pack: MigrationPackWire; ac
                         <FindingList findings={proof.findings} currency={pack.sourceCurrency} />
                     ) : (
                         <InlineNotice variant="success" id="erp-migration-sign-ready">{t('erp.migration.findings.none')}</InlineNotice>
+                    )}
+                    {cents.length > 0 && (
+                        <InlineNotice variant="info" id="erp-migration-sign-cents">
+                            <p>{t('erp.migration.sign.cents')}</p>
+                            {cents.map(([name, amount]) => <p key={name} className="tabular-nums">{t('erp.migration.figure.account', { name, amount: migrationMoney(amount, 'EUR', locale) })}</p>)}
+                        </InlineNotice>
                     )}
                     <div className="text-sm">
                         <p className="text-xs text-content-muted">{t('erp.migration.overview.fingerprint')}</p>

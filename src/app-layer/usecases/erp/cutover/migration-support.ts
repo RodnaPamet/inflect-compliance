@@ -12,9 +12,9 @@ import { canonicalJson } from '@/lib/canonical-json';
 import { ConflictError, isAppError, notFound } from '@/lib/errors/types';
 import { bgnMinorToEurMinor, dateAsDay, dayAsDate, periodOfDay } from '@/lib/erp/books';
 import {
-    MIGRATION_CONTRACT, MIGRATION_KINDS, MIGRATION_ROWS_MAX, amountsAsText, controlsOf, detailsOf, openedByAccount, payrollTotals, planOpening, proveAssets, proveBanks, proveHistory,
-    proveReferences, proveStock, type AssetClassAccounts, type ManifestPart, type MigrationAccount, type MigrationContentOf, type MigrationCurrency, type MigrationFinding, type MigrationKind,
-    type MigrationManifest, type MigrationRowOf, type OpeningPlan,
+    MIGRATION_CONTRACT, MIGRATION_KINDS, MIGRATION_ROWS_MAX, amountsAsText, balanceDayOf, controlsOf, detailsOf, openedByAccount, payrollTotals, planOpening, proveAssets, proveBanks, proveHistory,
+    proveReferences, proveStock, sourceMinor, standingCents, type AssetClassAccounts, type ManifestPart, type MigrationAccount, type MigrationContentOf, type MigrationCurrency, type MigrationFinding,
+    type MigrationKind, type MigrationManifest, type MigrationRowOf, type OpeningPlan, type StandingBooks,
 } from '@/lib/erp/cutover/migration';
 import { ERP_MAX_MINOR, ERP_MAX_OPENING_LINES, minorAsText } from '@/lib/erp/ledger';
 import { keyedChangeDigest } from '@/lib/security/encryption';
@@ -52,6 +52,15 @@ export function packStatusRefusal(pack: Pick<PackRow, 'packStatus'>, wanted: 'ST
     return new ConflictError(wanted === 'STAGING' ? 'This pack is signed, so its rows no longer change.' : 'This pack is not signed, or it is finished.', {
         reason: wanted === 'STAGING' ? 'ERP_MIGRATION_NOT_STAGING' : 'ERP_MIGRATION_NOT_SIGNED', packStatus: pack.packStatus,
     });
+}
+
+/**
+ * For a command that writes a row's record, after it took the book's lock. A
+ * withdrawal takes the same lock, so it either sees the record or stops it.
+ */
+export async function assertPackSignedInTx(db: PrismaTx, ctx: RequestContext, packId: string): Promise<void> {
+    const pack = await readPack(db, ctx, packId);
+    if (pack.packStatus !== 'SIGNED') throw packStatusRefusal(pack, 'SIGNED');
 }
 
 // ─── Hashes ──────────────────────────────────────────────────────────────
@@ -145,12 +154,12 @@ export async function readAccounts(db: PrismaTx, ctx: RequestContext, bookId: st
     }]));
 }
 
-/** The asset classes the pack's assets name, by code. */
-export async function readClassAccounts(db: PrismaTx, ctx: RequestContext, bookId: string, rows: PackRows): Promise<Map<string, AssetClassAccounts>> {
+/** The asset classes the pack's assets name, by code: those in use, or any the book ever had. */
+export async function readClassAccounts(db: PrismaTx, ctx: RequestContext, bookId: string, rows: PackRows, which: 'inUse' | 'any' = 'inUse'): Promise<Map<string, AssetClassAccounts>> {
     const codes = [...new Set((rows.ASSETS ?? []).map((r) => r.content.classCode))];
     if (codes.length === 0) return new Map();
     const classes = await db.erpAssetClass.findMany({
-        where: { tenantId: ctx.tenantId, bookId, code: { in: codes }, classStatus: 'ACTIVE' }, select: { code: true, costAccount: true, accumulatedAccount: true }, take: 1_000,
+        where: { tenantId: ctx.tenantId, bookId, code: { in: codes }, ...(which === 'any' ? {} : { classStatus: 'ACTIVE' }) }, select: { code: true, costAccount: true, accumulatedAccount: true }, take: 1_000,
     });
     return new Map(classes.map((c) => [c.code, c]));
 }
@@ -179,6 +188,24 @@ export async function journalByAccount(db: PrismaTx, ctx: RequestContext, journa
 export async function standingOpening(db: PrismaTx, ctx: RequestContext, bookId: string): Promise<Map<string, bigint>> {
     const posted = await readPostedOpening(db, ctx, bookId);
     return posted ? journalByAccount(db, ctx, posted.id) : new Map();
+}
+
+/** The same for a pack that proves its rows against it, with the line of cents its own pack signed left out. */
+async function standingBooks(db: PrismaTx, ctx: RequestContext, pack: PackRow): Promise<StandingBooks | null> {
+    const posted = await readPostedOpening(db, ctx, pack.bookId);
+    if (!posted) return null;
+    const [held, counted, part] = await Promise.all([
+        journalByAccount(db, ctx, posted.id),
+        db.erpJournalLine.groupBy({ by: ['accountId'], where: { tenantId: ctx.tenantId, journalId: posted.id }, _count: { _all: true } }),
+        db.erpMigrationPart.findFirst({ where: { tenantId: ctx.tenantId, bookId: pack.bookId, targetId: posted.id }, select: { pack: { select: { manifestJson: true } } } }),
+    ]);
+    const accounts = await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, id: { in: counted.map((c) => c.accountId) } }, select: { id: true, code: true }, take: MIGRATION_ROWS_MAX });
+    const countOf = new Map(counted.map((c) => [c.accountId, c._count._all]));
+    const signed = part?.pack.manifestJson as Partial<MigrationManifest> | null | undefined;
+    if (signed?.roundingAccountCode && held.has(signed.roundingAccountCode)) {
+        held.set(signed.roundingAccountCode, (held.get(signed.roundingAccountCode) ?? BigInt(0)) - (sourceMinor(signed.rounding ?? '0') ?? BigInt(0)));
+    }
+    return { held, lines: new Map(accounts.map((a) => [a.code, countOf.get(a.id) ?? 0])), source: pack.sourceCurrency as MigrationCurrency, toEuro: toEuroFrom(pack.sourceCurrency) };
 }
 
 /** Every account the pack or its two settings name, as it stands on the cutover day. */
@@ -210,15 +237,15 @@ export async function buildManifestInTx(db: PrismaTx, ctx: RequestContext, pack:
     ]);
     const { plan, accounts, classes } = await planOpeningInTx(db, ctx, pack, rows, settings);
     const toEuro = toEuroFrom(pack.sourceCurrency);
-    const standing = (rows.STOCK_LAYERS?.length ?? 0) > 0 && !rows.OPENING_BALANCES ? await standingOpening(db, ctx, pack.bookId) : new Map<string, bigint>();
+    const standing = rows.OPENING_BALANCES ? null : await standingBooks(db, ctx, pack);
     const staged = MIGRATION_KINDS.reduce((n, k) => n + (rows[k]?.length ?? 0), 0);
     const findings: MigrationFinding[] = [
         ...(staged === 0 ? [{ code: 'ERP_MIGRATION_EMPTY' as const, rowKind: null }] : []),
         ...(plan.lines.length > 0 && period?.status !== 'OPEN' ? [{ code: 'ERP_MIGRATION_PERIOD_NOT_OPEN' as const, rowKind: 'OPENING_BALANCES' as const }] : []),
         ...plan.findings,
-        ...proveHistory(rows),
-        ...proveBanks(rows, pack.sourceCurrency as MigrationCurrency, toEuro),
-        ...proveAssets(rows, classes),
+        ...proveHistory(rows, standing),
+        ...proveBanks(rows, pack.sourceCurrency as MigrationCurrency, toEuro, balanceDayOf(dateAsDay(pack.cutoverDay)), standing),
+        ...proveAssets(rows, classes, standing),
         ...proveStock(rows, { accounts, standing, stockCounterAccountCode: settings.stockCounterAccountCode, toEuro }),
         ...proveReferences(rows, { customers: new Set(customers.keys()), suppliers: new Set(suppliers.keys()), items: new Set(items.keys()) }),
     ];
@@ -236,7 +263,7 @@ export async function buildManifestInTx(db: PrismaTx, ctx: RequestContext, pack:
         contract: MIGRATION_CONTRACT, bookId: pack.bookId, packNo: pack.packNo, sourceLabel: pack.sourceLabel, sourceExportedAt: pack.sourceExportedAt.toISOString(),
         cutoverDay: dateAsDay(pack.cutoverDay), sourceCurrency: pack.sourceCurrency as MigrationCurrency, roundingAccountCode: settings.roundingAccountCode,
         stockCounterAccountCode: settings.stockCounterAccountCode, rounding: minorAsText(plan.roundingMinor),
-        opening: amountsAsText(openedByAccount(plan)), parts: manifestParts,
+        opening: amountsAsText(openedByAccount(plan)), standingCents: amountsAsText(standingCents(rows, classes, standing)), parts: manifestParts,
     };
     return { manifest, manifestHash: erpFingerprint(manifest), findings, plan, rows, parts };
 }

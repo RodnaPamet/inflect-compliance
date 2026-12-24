@@ -70,7 +70,7 @@ describe('every code is a sentence in both languages', () => {
         ['csv', [...MIGRATION_CSV_REASONS, 'shownOf']],
         ['cell', [...MIGRATION_CELL_PROBLEMS, 'at', 'atLine']],
         ['create.currencyName', MIGRATION_CURRENCIES],
-        ['reading.state', ['NONE', 'MATCHES', 'DIFFERS']],
+        ['reading.state', ['NONE', 'MATCHES', 'DIFFERS', 'ALL_SET_ASIDE']],
     ])('%s', (path, codes) => {
         expect(Object.keys(group(EN, path)).sort()).toEqual([...codes].sort());
         expect(Object.keys(group(BG, path)).sort()).toEqual([...codes].sort());

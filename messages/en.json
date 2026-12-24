@@ -40985,7 +40985,8 @@
           "none": "Nothing stands in the way of signing.",
           "lines": "Lines: {names}",
           "accounts": "Accounts: {names}",
-          "count": "Records: {count}"
+          "count": "Records: {count}",
+          "day": "The day must be {day}"
         },
         "finding": {
           "ERP_MIGRATION_EMPTY": "The set has no records.",
@@ -41009,7 +41010,9 @@
           "ERP_MIGRATION_STOCK_ACCOUNT_TWICE": "The same item in one warehouse is on two stock accounts.",
           "ERP_MIGRATION_ASSET_CLASS_UNKNOWN": "These assets name a class the book does not have.",
           "ERP_MIGRATION_ASSET_VALUE_DIFFERS": "The fixed assets do not add up to the balance of their account.",
-          "generic": "Something in these records must be put right before signing."
+          "generic": "Something in these records must be put right before signing.",
+          "ERP_MIGRATION_BANK_DAY": "A bank statement is of another day than the opening balances.",
+          "ERP_MIGRATION_HISTORY_BESIDE_OPENING": "The past journals do not lead to the opening that is already posted."
         },
         "figure": {
           "debit": "Debit: {amount}",
@@ -41023,7 +41026,8 @@
           "euroDifference": "Difference: {amount}",
           "assets": "Assets: {amount}",
           "layers": "Stock: {amount}",
-          "account": "Account {name}: {amount}"
+          "account": "Account {name}: {amount}",
+          "euroAssets": "Assets in euro: {amount}"
         },
         "rows": {
           "kind": "Kind of record",
@@ -41171,7 +41175,8 @@
           "stockCounter": "Account for stock outside the opening balances",
           "stockCounterHint": "The value of stock the opening balances leave out is entered against this account.",
           "changed": "The records changed while this was open. The new totals are shown. Check them and sign again.",
-          "alone": "If your book asks for two people, another person will have to accept this set."
+          "alone": "If your book asks for two people, another person will have to accept this set.",
+          "cents": "The opening that is posted already differs by cents from these records. You sign that too:"
         },
         "load": {
           "title": "Bring over: {kind}",
@@ -41193,9 +41198,11 @@
           "title": "Accept this set",
           "description": "You confirm that ERP holds what was signed. After that the set is closed.",
           "confirm": "Accept set",
-          "matches": "Every kind matches what was signed.",
+          "matches": "ERP holds what was signed.",
           "differs": "Some kinds differ from what was signed: {names}. Open Reconciliation to see how.",
-          "reading": "Comparing…"
+          "reading": "Comparing…",
+          "confirmAside": "{kind}: I saw that {count, plural, one {# record was} other {# records were}} set aside",
+          "nothingBrought": "Nothing of this kind was brought into ERP."
         },
         "reading": {
           "notSigned": "ERP is compared with the set after it is signed.",
@@ -41208,13 +41215,17 @@
           "state": {
             "NONE": "Not brought",
             "MATCHES": "Matches",
-            "DIFFERS": "Differs"
+            "DIFFERS": "Differs",
+            "ALL_SET_ASIDE": "Everything set aside"
           },
           "heldFor": "Held, {count}: {name}",
           "setAsideFor": "Set aside, {count}: {name}",
           "expected": "Signed: {value}",
           "found": "In ERP: {value}",
-          "notBrought": "Not in this set: {names}"
+          "notBrought": "Not in this set: {names}",
+          "asideAmount": "Set aside on account {name}: {amount}",
+          "asideHidden": "What these records come to is shown in the list of records, to people who may see it.",
+          "asideInOpening": "The opening balances still hold this value, with no record under it. It is corrected in the books."
         },
         "difference": {
           "ROWS_WAITING": "Some records are still to be brought over.",
@@ -41271,8 +41282,10 @@
           "ERP_MIGRATION_SELF_APPROVAL": "You signed this set, so another person accepts it.",
           "ERP_MIGRATION_DIFFERS": "ERP does not hold what was signed yet. Open Reconciliation to see the differences.",
           "NO_ANSWER": "No answer came back. You can send it again safely: nothing is entered twice.",
-          "generic": "This could not be done. Reload the page and try again."
-        }
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_MIGRATION_SET_ASIDE_UNCONFIRMED": "Records were set aside. Confirm each kind before you accept."
+        },
+        "truncated": "Only the 50 newest sets of records are shown."
       },
       "parallel": {
         "title": "Trial months and exercises",
@@ -41633,7 +41646,11 @@
           "accountsHint": "One account per line: its number, a semicolon and the amount. Write a debit balance without a sign and a credit balance with a minus. You can paste two columns from a spreadsheet.",
           "accountsWrong": "Every line needs an account number and an amount, and each account only once.",
           "accountsUnknown": "ERP has no such accounts in this book: {names}. Use the numbers of ERP’s accounts.",
-          "documentHint": "The number or name of the former system’s report that you copy from."
+          "documentHint": "The number or name of the former system’s report that you copy from.",
+          "none": {
+            "SALES": "The former system had no sales in this month. The document named below shows it.",
+            "PURCHASES": "The former system had no purchases in this month. The document named below shows it."
+          }
         },
         "differences": {
           "colLine": "Figure",
@@ -41723,7 +41740,9 @@
           "ERP_DRILL_MEASURES_INVALID": "Enter every count as a whole number.",
           "ERP_DRILL_REVIEWED": "This exercise was already reviewed.",
           "ERP_DRILL_SELF_REVIEW": "You recorded this exercise, so somebody else reviews it.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_PARALLEL_NOT_NONE": "Only sales or purchases can be marked as none, and then every figure is zero.",
+          "ERP_PARALLEL_ERP_NOT_NONE": "ERP has documents in this area for the month, so it was not empty. Check them, or enter the former system’s figures."
         },
         "waits": {
           "PAY_RUN_NOT_APPROVED": "The month has no approved pay run in ERP yet.",
@@ -42299,9 +42318,9 @@
           "generic": "Another line"
         },
         "itemHint": {
-          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it and is accepted.",
-          "PARALLEL_CERTIFIED": "One month was kept in both systems, and every difference is explained.",
-          "DRILL": "It was tried in the rehearsal workspace, passed, and a second person confirmed it.",
+          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it, is accepted, and starts on this cutover's first day.",
+          "PARALLEL_CERTIFIED": "One of the last three months was kept in both systems for every area that moves, every difference is explained, and a second person signed.",
+          "DRILL": "It was tried in the rehearsal workspace, the last try passed, and a second person confirmed it.",
           "SERVICE_SIGN_OFF": "Somebody used the service with the company’s own signature and rights. The proof runs out on a day you name.",
           "DEADLINE_OWNER": "Two people: one who keeps the deadlines, and one who steps in.",
           "RECEIPTS_RESOLVED": "Nothing filed waits for its number or its result.",

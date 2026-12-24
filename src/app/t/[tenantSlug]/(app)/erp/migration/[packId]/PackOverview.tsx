@@ -48,6 +48,7 @@ export function FindingList({ findings, currency }: { findings: readonly Migrati
                         const amount = migrationMoney(a.value, a.currency, locale);
                         return a.label ? t(`erp.migration.figure.${a.label}`, { amount }) : t('erp.migration.figure.account', { name: a.account, amount });
                     }),
+                    ...(f.day ? [t('erp.migration.findings.day', { day: formatDate(f.day) })] : []),
                     ...(f.accounts?.length ? [t('erp.migration.findings.accounts', { names: f.accounts.join(', ') })] : []),
                     ...(f.lines?.length ? [t('erp.migration.findings.lines', { names: f.lines.join(', ') })] : []),
                     ...(f.count ? [t('erp.migration.findings.count', { count: f.count })] : []),

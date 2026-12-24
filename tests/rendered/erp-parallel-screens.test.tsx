@@ -388,6 +388,19 @@ describe('one trial month', () => {
         expect(byId('erp-parallel-run-download')).toBeNull();
     });
 
+    it('compares a month with no purchases only once a person says there were none', async () => {
+        renderRun();
+        await click(within(screen.getByTestId('erp-parallel-check-PURCHASES')).getByRole('button', { name: 'Enter figures: Purchases' }));
+        type('erp-parallel-check-document', 'EMPTY-JOURNAL');
+        expect(byId('erp-parallel-check-none')).toBeNull();
+        await press('erp-parallel-check-zeros');
+        expect(disabled('erp-parallel-check-form-confirm')).toBe(true);
+        await press('erp-parallel-check-none');
+        fetchMock.mockReturnValueOnce(respond(201, { variances: [] }));
+        await press('erp-parallel-check-form-confirm');
+        expect(sent().body).toMatchObject({ checkKind: 'PURCHASES', statedNone: true, evidenceReference: 'EMPTY-JOURNAL' });
+    });
+
     it('asks for every figure and reads a blank as a blank, never as a zero', async () => {
         renderRun();
         await click(within(screen.getByTestId('erp-parallel-check-PURCHASES')).getByRole('button', { name: 'Enter figures: Purchases' }));

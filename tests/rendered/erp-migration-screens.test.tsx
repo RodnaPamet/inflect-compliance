@@ -193,8 +193,8 @@ describe('the sets of a book', () => {
     const books = [{ id: 'book-1', code: 'B1', entityLabel: 'Beta', archived: false }];
     const row = (over: Partial<MigrationPackRow>) =>
         ({ id: 'pack-1', packNo: 1, sourceLabel: 'Old Ledger', cutoverDay: '2026-01-01', sourceCurrency: 'BGN', packStatus: 'SIGNED', signedAt: '2026-01-06T08:00:00.000Z', acceptedAt: null, version: 2, createdAt: '2026-01-05T08:00:00.000Z', ...over }) as MigrationPackRow;
-    const show = (mayStart: boolean, archived = false, packs: MigrationPackRow[] = [row({})]) =>
-        render(<MigrationClient books={books.map((b) => ({ ...b, archived }))} initialBookId="book-1" serverFilters={{}} packs={packs} mayStart={mayStart} />);
+    const show = (mayStart: boolean, archived = false, truncated = false) =>
+        render(<MigrationClient books={books.map((b) => ({ ...b, archived }))} initialBookId="book-1" serverFilters={{}} packs={{ items: [row({})], truncated }} mayStart={mayStart} />);
 
     it('names each set and where it stands, and offers a new one only to a person who prepares the books', () => {
         const { unmount } = show(true);
@@ -210,6 +210,14 @@ describe('the sets of a book', () => {
         show(true, true);
         expect(el('erp-migration-new')).toBeNull();
         expect(el('erp-migration-notice')).not.toBeNull();
+    });
+
+    it('says when older sets are not shown', () => {
+        const { unmount } = show(true);
+        expect(el('erp-migration-notice')).toBeNull();
+        unmount();
+        show(true, false, true);
+        expect(el('erp-migration-notice')?.textContent).toContain('50 newest');
     });
 });
 

@@ -190,21 +190,32 @@ describe('the month', () => {
         expect(await prisma.erpParallelCheck.count({ where: { runId } })).toBe(0);
     });
 
-    it('shows every line that differs, and the same figures again are the same revision', async () => {
+    it('takes a month with no sales where ERP has none either, and not once ERP has one', async () => {
+        const none = (checkKind: ParallelCheckKind, figures: Figures = {}) => recordErpParallelCheck(c.clerk, runId, { checkKind, former: stated(checkKind, figures), evidenceReference: 'EMPTY-JOURNAL', statedNone: true });
+        for (const kind of ['SALES', 'PURCHASES'] as const) expect(await none(kind)).toMatchObject({ checkResult: 'MATCHES', variances: [], replayed: false });
+        expect(await none('SALES')).toMatchObject({ replayed: true });
+        expect(await refusal(none('TRIAL_BALANCE', { '411': '0' }))).toMatchObject({ reason: 'ERP_PARALLEL_NOT_NONE' });
+        const kept = await prisma.erpParallelCheck.findFirstOrThrow({ where: { runId, checkKind: 'SALES' } });
+        expect([kept.formerFiguresJson, kept.evidenceReference]).toMatchObject([{ statedNone: true }, 'EMPTY-JOURNAL']);
         const sale = await t.invoice(book, customerId, '2026-02-10', 100_000);
         await t.classify(book, 'SALES_DOCUMENT', sale.id, 'OUT_DOM_20');
+        expect(await refusal(none('SALES'))).toMatchObject({ reason: 'ERP_PARALLEL_ERP_NOT_NONE' });
+    });
+
+    it('shows every line that differs, and the same figures again are the same revision', async () => {
+        const sale = await prisma.erpSalesDocument.findFirstOrThrow({ where: { bookId: book.bookId } });
         const before = await check('SALES');
         // The credit note is not in ERP yet: its four lines differ and nothing else.
-        expect(before).toMatchObject({ revision: 1, checkResult: 'DIFFERS', linesCompared: 13, replayed: false });
+        expect(before).toMatchObject({ revision: 2, checkResult: 'DIFFERS', linesCompared: 13, replayed: false });
         expect(before.variances.map((v) => [v.lineCode, v.formerAmount, v.erpAmount, v.differenceAmount, v.varianceStatus])).toEqual([
             ['CREDIT_NOTE.COUNT', '1', '0', '-1', 'OPEN'], ['CREDIT_NOTE.GROSS', '12000', '0', '-12000', 'OPEN'], ['CREDIT_NOTE.NET', '10000', '0', '-10000', 'OPEN'], ['CREDIT_NOTE.VAT', '2000', '0', '-2000', 'OPEN'],
         ]);
-        expect(await check('SALES')).toMatchObject({ id: before.id, revision: 1, replayed: true });
+        expect(await check('SALES')).toMatchObject({ id: before.id, revision: 2, replayed: true });
 
         const note = await t.creditNote(sale.id, '2026-02-20', 10_000);
         await t.classify(book, 'SALES_DOCUMENT', note.id, 'OUT_DOM_20');
         // The same former side against records that moved is a new revision.
-        expect(await check('SALES')).toMatchObject({ revision: 2, checkResult: 'MATCHES', linesCompared: 13, variances: [], replayed: false });
+        expect(await check('SALES')).toMatchObject({ revision: 3, checkResult: 'MATCHES', linesCompared: 13, variances: [], replayed: false });
         const open = before.variances[0];
         expect(await reasonOf(explainErpParallelVariance(c.clerk, open.id, { causeCode: 'TIMING', evidenceReference: 'X', expectedVersion: 1 }))).toBe('ERP_PARALLEL_CHECK_REPLACED');
     });

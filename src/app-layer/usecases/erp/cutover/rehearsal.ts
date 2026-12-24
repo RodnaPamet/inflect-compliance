@@ -11,6 +11,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, forbidden } from '@/lib/errors/types';
 import { assertErp, assertErpPerson, holdsErpKey, isErpPerson, recordErpDenial } from '../policy';
+import { lockErpRehearsalMarkInTx } from './authority';
 
 const isWorkspaceOwner = (ctx: RequestContext): boolean => ctx.role === 'OWNER' && ctx.appPermissions?.admin?.tenant_lifecycle === true;
 
@@ -33,8 +34,8 @@ export async function markErpRehearsal(ctx: RequestContext): Promise<{ rehearsal
         throw forbidden('Only the workspace owner makes a workspace a rehearsal.', { reason: 'ERP_REHEARSAL_OWNER_ONLY' });
     }
     return runInTenantContext(ctx, async (db) => {
-        // Two of the owner's clicks take turns, and the second reads the first.
-        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-rehearsal:${ctx.tenantId}`);
+        // Two of the owner's clicks take turns, and so do a mark and the first book.
+        await lockErpRehearsalMarkInTx(db, ctx.tenantId);
         const before = await db.erpRehearsalWorkspace.findFirst({ where: { tenantId: ctx.tenantId }, select: { createdAt: true } });
         if (before) return { rehearsal: true as const, markedAt: before.createdAt, replayed: true };
         if (await hasBooks(db, ctx.tenantId)) {

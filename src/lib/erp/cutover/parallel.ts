@@ -114,10 +114,15 @@ export function pastedFigures(pasted: string): ParallelFigure[] | null {
     return rows.map(([lineCode, figure]) => ({ lineCode, figure: figure.replace(',', '.') }));
 }
 
-export type FormerRefusal = 'NONE' | 'TOO_MANY' | 'LINE_UNKNOWN' | 'LINE_TWICE' | 'FIGURE_INVALID' | 'LINE_MISSING' | 'ALL_ZERO';
+/** The areas a real month can be without: a person may state that there was nothing, and where it shows. */
+export const mayStateNone = (kind: ParallelCheckKind): boolean => kind === 'SALES' || kind === 'PURCHASES';
+/** Whether a side has no document at all. A voided one was never a sale. */
+export const hasNoDocuments = (lines: readonly ParallelLine[]): boolean => lines.every((l) => l.amount === '0' || l.lineCode === 'VOIDED.COUNT');
 
-/** The former system's side, checked and in order, or why it is refused. */
-export function readFormerSide(kind: ParallelCheckKind, figures: unknown): { readonly lines: ParallelLine[] } | { readonly refused: FormerRefusal; readonly lineCodes?: string[] } {
+export type FormerRefusal = 'NONE' | 'TOO_MANY' | 'LINE_UNKNOWN' | 'LINE_TWICE' | 'FIGURE_INVALID' | 'LINE_MISSING' | 'ALL_ZERO' | 'NOT_NONE';
+
+/** The former system's side, checked and in order, or why it is refused. Zeros alone are taken only where a person states there was nothing. */
+export function readFormerSide(kind: ParallelCheckKind, figures: unknown, statedNone = false): { readonly lines: ParallelLine[] } | { readonly refused: FormerRefusal; readonly lineCodes?: string[] } {
     if (!Array.isArray(figures) || figures.length === 0) return { refused: 'NONE' };
     if (figures.length > PARALLEL_LINES_MAX) return { refused: 'TOO_MANY' };
     const byCode = new Map<string, string>();
@@ -131,7 +136,9 @@ export function readFormerSide(kind: ParallelCheckKind, figures: unknown): { rea
     }
     const missing = REQUIRED[kind].filter((c) => !byCode.has(c));
     if (missing.length > 0) return { refused: 'LINE_MISSING', lineCodes: missing };
-    if ([...byCode.values()].every((a) => a === '0')) return { refused: 'ALL_ZERO' };
+    const allZero = [...byCode.values()].every((a) => a === '0');
+    if (statedNone && !(allZero && mayStateNone(kind))) return { refused: 'NOT_NONE' };
+    if (allZero && !statedNone) return { refused: 'ALL_ZERO' };
     return { lines: inOrder([...byCode].map(([lineCode, amount]) => ({ lineCode, amount }))) };
 }
 

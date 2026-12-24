@@ -3,12 +3,14 @@
  * that what ERP holds is what was signed, and the pack is finished. ERP reads
  * its own records for it: a row that waits or is held, a kind nobody approved
  * or a single cent of difference refuses it, with the reading in the refusal.
+ * Rows left out are no difference, but where the books still hold their value,
+ * or a whole kind was left out, that person says that they saw it.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ConflictError, forbidden } from '@/lib/errors/types';
-import { readingAccepts, type MigrationReadingPart } from '@/lib/erp/cutover/migration';
+import { readingAccepts, setAsideNeedsConfirming, type MigrationKind, type MigrationReadingPart } from '@/lib/erp/cutover/migration';
 import { approvedAloneInTx } from '../close/approver';
 import { assertErpPerson, erpFingerprint, erpStaleVersion, holdsErpKey, recordErpDenial } from '../policy';
 import { asJson, lockTaxBook } from '../tax-support';
@@ -51,7 +53,10 @@ export async function readErpMigrationReading(ctx: RequestContext, packId: strin
     }, PACK_TX);
 }
 
-export async function acceptErpMigrationPack(ctx: RequestContext, packId: string, input: { expectedVersion: number }) {
+/** What the person saw left out of a kind, by its number of rows, so that a row left out since is asked again. */
+export interface SetAsideConfirmed { readonly rowKind: MigrationKind; readonly setAside: number }
+
+export async function acceptErpMigrationPack(ctx: RequestContext, packId: string, input: { expectedVersion: number; confirmed?: readonly SetAsideConfirmed[] }) {
     await assertErpPerson(ctx, 'accounting_approve', 'ErpMigrationPack', packId);
     const first = await runInTenantContext(ctx, (db) => readPack(db, ctx, packId));
     const done = await runInTenantContext(ctx, async (db) => {
@@ -69,7 +74,10 @@ export async function acceptErpMigrationPack(ctx: RequestContext, packId: string
             await logEvent(db, ctx, { action: 'ERP_MIGRATION_ACCEPT_REFUSED', entityType: 'ErpMigrationPack', entityId: pack.id, detailsJson: { ...base, event: 'erp_migration_accept_refused', differs } });
             return { refused: 'DIFFERS' as const, parts };
         }
-        const reading = { contract: MIGRATION_READING_CONTRACT, bookId: pack.bookId, packNo: pack.packNo, manifestHash: pack.manifestHash, parts };
+        const asked = parts.filter(setAsideNeedsConfirming).map((p) => ({ rowKind: p.rowKind, setAside: p.setAside }));
+        const unconfirmed = asked.filter((a) => !input.confirmed?.some((c) => c.rowKind === a.rowKind && c.setAside === a.setAside));
+        if (unconfirmed.length > 0) return { refused: 'UNCONFIRMED' as const, parts, unconfirmed };
+        const reading = { contract: MIGRATION_READING_CONTRACT, bookId: pack.bookId, packNo: pack.packNo, manifestHash: pack.manifestHash, parts, confirmed: asked };
         const readingHash = erpFingerprint(reading);
         const moved = await db.erpMigrationPack.updateMany({
             where: { id: pack.id, tenantId: ctx.tenantId, packStatus: 'SIGNED', version: pack.version },
@@ -78,7 +86,7 @@ export async function acceptErpMigrationPack(ctx: RequestContext, packId: string
         if (moved.count !== 1) throw erpStaleVersion('migration pack', { id: pack.id, version: pack.version });
         await logEvent(db, ctx, {
             action: 'ERP_MIGRATION_PACK_ACCEPTED', entityType: 'ErpMigrationPack', entityId: pack.id,
-            detailsJson: { ...base, event: 'erp_migration_pack_accepted', manifestHash: pack.manifestHash, readingHash, approvedAlone },
+            detailsJson: { ...base, event: 'erp_migration_pack_accepted', manifestHash: pack.manifestHash, readingHash, approvedAlone, confirmedKinds: asked.map((a) => a.rowKind) },
         });
         return { view: await packView(db, ctx, await readPack(db, ctx, packId)), replayed: false };
     }, PACK_TX);
@@ -87,6 +95,11 @@ export async function acceptErpMigrationPack(ctx: RequestContext, packId: string
     if (done.refused === 'SELF') {
         await recordErpDenial(ctx, 'ErpMigrationPack', packId, 'ERP_MIGRATION_SELF_APPROVAL');
         throw forbidden('Another person accepts the pack you signed.', { reason: 'ERP_MIGRATION_SELF_APPROVAL' });
+    }
+    if (done.refused === 'UNCONFIRMED') {
+        throw new ConflictError('Rows were left out of this pack. Confirm what was left out before you accept it.', {
+            reason: 'ERP_MIGRATION_SET_ASIDE_UNCONFIRMED', kinds: done.unconfirmed.map((u) => u.rowKind), reading: done.parts,
+        });
     }
     throw new ConflictError('What ERP holds is not yet what was signed.', { reason: 'ERP_MIGRATION_DIFFERS', reading: done.parts });
 }

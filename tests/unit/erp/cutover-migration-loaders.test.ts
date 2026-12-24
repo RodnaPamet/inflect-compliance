@@ -102,7 +102,7 @@ describe('what becomes of a row', () => {
 
 describe('a step out of order', () => {
     const pack = (over: Partial<PackRow>) => { mockDb.erpMigrationPack = { findFirst: jest.fn(async (_args: unknown) => ({ ...PACK, ...over })) }; };
-    const parts = (...found: unknown[]) => { mockDb.erpMigrationPart = { findFirst: jest.fn(async (_args: unknown) => found.shift() ?? null), findMany: jest.fn(async (_args: unknown) => []) }; };
+    const parts = (...found: unknown[]) => { mockDb.erpJournal = { findFirst: jest.fn(async (_args: unknown) => null) }; mockDb.erpMigrationPart = { findFirst: jest.fn(async (_args: unknown) => found.shift() ?? null), findMany: jest.fn(async (_args: unknown) => []) }; };
 
     it('names the status a pack is not in', () => {
         expect(reason(packStatusRefusal(PACK, 'STAGING'))).toBe('ERP_MIGRATION_NOT_STAGING');

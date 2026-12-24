@@ -362,11 +362,13 @@ export interface MigrationFinding {
     readonly lines?: readonly number[];
     readonly accounts?: readonly string[];
     readonly amounts?: Readonly<Record<string, string>>;
+    /** The day the rows must be of. */
+    readonly day?: string;
 }
 export type MigrationFindingCode =
     | 'ERP_MIGRATION_EMPTY' | 'ERP_MIGRATION_PERIOD_NOT_OPEN' | 'ERP_MIGRATION_UNBALANCED' | 'ERP_MIGRATION_CONTROL_DIFFERS' | 'ERP_MIGRATION_OPENING_MISSING'
     | 'ERP_MIGRATION_ACCOUNT_UNKNOWN' | 'ERP_MIGRATION_ACCOUNT_KIND' | 'ERP_MIGRATION_ROUNDING_ACCOUNT' | 'ERP_MIGRATION_OPENING_TOO_LARGE'
-    | 'ERP_MIGRATION_ENTRY_UNBALANCED' | 'ERP_MIGRATION_HISTORY_UNPROVEN' | 'ERP_MIGRATION_BANK_DIFFERS' | 'ERP_MIGRATION_BANK_TWICE'
+    | 'ERP_MIGRATION_ENTRY_UNBALANCED' | 'ERP_MIGRATION_HISTORY_UNPROVEN' | 'ERP_MIGRATION_HISTORY_BESIDE_OPENING' | 'ERP_MIGRATION_BANK_DIFFERS' | 'ERP_MIGRATION_BANK_TWICE' | 'ERP_MIGRATION_BANK_DAY'
     | 'ERP_MIGRATION_PARTY_UNKNOWN' | 'ERP_MIGRATION_ITEM_UNKNOWN' | 'ERP_MIGRATION_PAYROLL_TWICE'
     | 'ERP_MIGRATION_STOCK_VALUE_DIFFERS' | 'ERP_MIGRATION_STOCK_COUNTER_ACCOUNT' | 'ERP_MIGRATION_STOCK_ACCOUNT_TWICE'
     | 'ERP_MIGRATION_ASSET_CLASS_UNKNOWN' | 'ERP_MIGRATION_ASSET_VALUE_DIFFERS';
@@ -521,10 +523,43 @@ export function planOpening(input: {
 }
 
 /**
- * The former journal must balance entry by entry, and what the accounts stood
- * at before it plus its movements must come to the balances the pack brings.
+ * The posted opening an earlier pack brought, for a pack with no balances of
+ * its own. It is in euro, each of its lines converted by itself and the line of
+ * cents left out, so lev figures may come to a cent or so beside it.
  */
-export function proveHistory(rows: Rows): MigrationFinding[] {
+export interface StandingBooks {
+    readonly held: ReadonlyMap<string, bigint>;
+    /** How many journal lines each account's figure is made of. */
+    readonly lines: ReadonlyMap<string, number>;
+    readonly source: MigrationCurrency;
+    readonly toEuro: (minor: bigint) => bigint;
+}
+/** Half a cent for each figure that was converted by itself, on either side. None for a company that kept euro. */
+const centsBeside = (standing: StandingBooks, code: string, figures: number): bigint =>
+    standing.source === 'EUR' ? ZERO : BigInt(Math.floor((figures + (standing.lines.get(code) ?? 0)) / 2));
+const agrees = (standing: StandingBooks, code: string, euro: bigint, figures: number): boolean => {
+    const apart = (standing.held.get(code) ?? ZERO) - euro;
+    return (apart < ZERO ? -apart : apart) <= centsBeside(standing, code, figures);
+};
+
+/**
+ * The cents by which the standing opening is more than the pack's own stock,
+ * assets and bank balances come to, by account. The signer signs them.
+ */
+export function standingCents(rows: Rows, classes: ReadonlyMap<string, AssetClassAccounts>, standing: StandingBooks | null): Map<string, bigint> {
+    if (standing === null) return new Map();
+    return new Map([...detailsOf(rows, standing.source, classes, standing.toEuro)].flatMap(([code, d]) => {
+        const held = standing.held.get(code) ?? ZERO;
+        return held === ZERO || held === d.euro ? [] : [[code, held - d.euro] as const];
+    }));
+}
+
+/**
+ * The former journal must balance entry by entry, and what the accounts stood
+ * at before it plus its movements must come to the balances the pack brings,
+ * or, when it brings none, to the opening that is posted already.
+ */
+export function proveHistory(rows: Rows, standing: StandingBooks | null = null): MigrationFinding[] {
     const history = rows.JOURNAL_LINES ?? [];
     if (history.length === 0) return [];
     const findings: MigrationFinding[] = [];
@@ -542,22 +577,31 @@ export function proveHistory(rows: Rows): MigrationFinding[] {
     const broken = [...entries.values()].filter((e) => e.signed !== ZERO);
     if (broken.length > 0) findings.push({ code: 'ERP_MIGRATION_ENTRY_UNBALANCED', rowKind: 'JOURNAL_LINES', count: broken.length, lines: some(broken.map((e) => e.lineNo)) });
     if (before !== ZERO) findings.push({ code: 'ERP_MIGRATION_UNBALANCED', rowKind: 'JOURNAL_LINES', amounts: { difference: minorAsText(before) } });
-    const stated = balancesByAccount(rows.OPENING_BALANCES ?? []);
-    const differ = [...new Set([...closing.keys(), ...stated.keys()])].sort().filter((code) => (closing.get(code) ?? ZERO) !== (stated.get(code) ?? ZERO));
+    const stated = standing ? standing.held : balancesByAccount(rows.OPENING_BALANCES ?? []);
+    const closed = (code: string) => (standing ? standing.toEuro(closing.get(code) ?? ZERO) : closing.get(code) ?? ZERO);
+    const differ = [...new Set([...closing.keys(), ...stated.keys()])].sort()
+        .filter((code) => (standing ? !agrees(standing, code, closed(code), 1) : closed(code) !== (stated.get(code) ?? ZERO)));
     if (differ.length > 0) {
         findings.push({
-            code: 'ERP_MIGRATION_HISTORY_UNPROVEN', rowKind: 'JOURNAL_LINES', count: differ.length, accounts: differ.slice(0, 50),
-            amounts: Object.fromEntries(differ.slice(0, 50).map((code) => [code, minorAsText((closing.get(code) ?? ZERO) - (stated.get(code) ?? ZERO))])),
+            code: standing ? 'ERP_MIGRATION_HISTORY_BESIDE_OPENING' : 'ERP_MIGRATION_HISTORY_UNPROVEN', rowKind: 'JOURNAL_LINES', count: differ.length, accounts: differ.slice(0, 50),
+            amounts: Object.fromEntries(differ.slice(0, 50).map((code) => [code, minorAsText(closed(code) - (stated.get(code) ?? ZERO))])),
         });
     }
     return findings;
 }
 
-/** Each ledger account with a cutoff must hold in the opening what the statements say. */
-export function proveBanks(rows: Rows, source: MigrationCurrency, toEuro: (minor: bigint) => bigint): MigrationFinding[] {
+/** The day the balances of a pack are of: the end of the day before the cutover. */
+export const balanceDayOf = (cutoverDay: string): string => new Date(Date.parse(`${cutoverDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/** Each ledger account with a cutoff must hold in the opening what the statements say, at the end of the same day. */
+export function proveBanks(
+    rows: Rows, source: MigrationCurrency, toEuro: (minor: bigint) => bigint, balanceDay: string, standing: StandingBooks | null = null,
+): MigrationFinding[] {
     const cutoffs = rows.BANK_CUTOFFS ?? [];
     if (cutoffs.length === 0) return [];
     const findings: MigrationFinding[] = [];
+    const otherDay = cutoffs.filter((r) => r.content.statementDay !== balanceDay).map((r) => r.lineNo);
+    if (otherDay.length > 0) findings.push({ code: 'ERP_MIGRATION_BANK_DAY', rowKind: 'BANK_CUTOFFS', count: otherDay.length, lines: some(otherDay), day: balanceDay });
     const seen = new Set<string>();
     const twice: number[] = [];
     const unstated: number[] = [];
@@ -579,8 +623,8 @@ export function proveBanks(rows: Rows, source: MigrationCurrency, toEuro: (minor
     const opening = balancesByAccount(rows.OPENING_BALANCES ?? []);
     for (const code of [...new Set([...own.keys(), ...euro.keys()])].sort()) {
         const stated = toEuro(own.get(code) ?? ZERO) + (euro.get(code) ?? ZERO);
-        const held = toEuro(opening.get(code) ?? ZERO);
-        if (held !== stated) {
+        const held = standing ? standing.held.get(code) ?? ZERO : toEuro(opening.get(code) ?? ZERO);
+        if (standing ? !agrees(standing, code, stated, cutoffs.filter((r) => r.content.accountCode === code).length) : held !== stated) {
             findings.push({
                 code: 'ERP_MIGRATION_BANK_DIFFERS', rowKind: 'BANK_CUTOFFS', accounts: [code],
                 amounts: { euroOpening: minorAsText(held), euroStatement: minorAsText(stated), euroDifference: minorAsText(stated - held) },
@@ -590,12 +634,22 @@ export function proveBanks(rows: Rows, source: MigrationCurrency, toEuro: (minor
     return findings;
 }
 
-/** The register's assets must be what the opening holds on their accounts. */
-export function proveAssets(rows: Rows, classes: ReadonlyMap<string, AssetClassAccounts>): MigrationFinding[] {
+/** The register's assets must be what the opening holds on their accounts: this pack's own, or the one that is posted. */
+export function proveAssets(rows: Rows, classes: ReadonlyMap<string, AssetClassAccounts>, standing: StandingBooks | null = null): MigrationFinding[] {
     const assets = rows.ASSETS ?? [];
     if (assets.length === 0) return [];
     const unknown = assets.filter((r) => !classes.has(r.content.classCode));
     if (unknown.length > 0) return [{ code: 'ERP_MIGRATION_ASSET_CLASS_UNKNOWN', rowKind: 'ASSETS', count: unknown.length, lines: some(unknown.map((r) => r.lineNo)) }];
+    if (standing) {
+        const components = assets.reduce((n, a) => n + a.content.components.length, 0);
+        return [...detailsOf({ ASSETS: assets }, standing.source, classes, standing.toEuro)].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([code, d]) => !agrees(standing, code, d.euro, components)).map(([code, d]) => {
+            const held = standing.held.get(code) ?? ZERO;
+            return {
+                code: 'ERP_MIGRATION_ASSET_VALUE_DIFFERS' as const, rowKind: 'ASSETS' as const, accounts: [code],
+                amounts: { euroOpening: minorAsText(held), euroAssets: minorAsText(d.euro), euroDifference: minorAsText(d.euro - held) },
+            };
+        });
+    }
     if ((rows.OPENING_BALANCES ?? []).length === 0) return [];
     const stated = balancesByAccount(rows.OPENING_BALANCES ?? []);
     const kept = detailsOf({ ASSETS: assets }, 'EUR', classes, (m) => m);
@@ -610,11 +664,11 @@ export function proveAssets(rows: Rows, classes: ReadonlyMap<string, AssetClassA
  * exactly these layers on their account, or they carry none of it and the pack
  * names the account the value comes from. Anything between is a difference.
  *
- * `standing` is what an opening brought earlier holds, in euro: it is asked when
- * this pack brings no balances of its own.
+ * `standing` is what an opening brought earlier holds: it is asked when this
+ * pack brings no balances of its own.
  */
 export function proveStock(rows: Rows, input: {
-    accounts: ReadonlyMap<string, MigrationAccount>; standing: ReadonlyMap<string, bigint>; stockCounterAccountCode: string | null; toEuro: (minor: bigint) => bigint;
+    accounts: ReadonlyMap<string, MigrationAccount>; standing: StandingBooks | null; stockCounterAccountCode: string | null; toEuro: (minor: bigint) => bigint;
 }): MigrationFinding[] {
     const layers = rows.STOCK_LAYERS ?? [];
     if (layers.length === 0) return [];
@@ -631,8 +685,9 @@ export function proveStock(rows: Rows, input: {
     const stated = balancesByAccount(rows.OPENING_BALANCES ?? []);
     const outside: string[] = [];
     for (const [code, d] of [...detailsOf({ STOCK_LAYERS: layers }, 'EUR', new Map(), own ? (m) => m : input.toEuro).entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-        const opened = own ? stated.get(code) ?? ZERO : input.standing.get(code) ?? ZERO;
-        if (opened === d.euro) {
+        const opened = own ? stated.get(code) ?? ZERO : input.standing?.held.get(code) ?? ZERO;
+        const beside = !own && input.standing && opened !== ZERO && agrees(input.standing, code, d.euro, layers.filter((r) => r.content.accountCode === code).length);
+        if (opened === d.euro || beside) {
             const account = input.accounts.get(code);
             if (d.euro !== ZERO && account?.postable && account.controlKind !== 'INVENTORY') findings.push({ code: 'ERP_MIGRATION_ACCOUNT_KIND', rowKind: 'STOCK_LAYERS', accounts: [code] });
         } else if (opened === ZERO) outside.push(code);
@@ -696,6 +751,8 @@ export interface MigrationManifest {
     readonly rounding: string;
     /** What the opening journal is to write on each account, in euro, a debit positive. Empty when the pack brings none. */
     readonly opening: Readonly<Record<string, string>>;
+    /** In euro, by account: the cents the opening posted earlier holds beside this pack's own stock, assets and bank balances. */
+    readonly standingCents: Readonly<Record<string, string>>;
     /** One entry per kind, always all of them: a kind with no rows says so. */
     readonly parts: readonly ManifestPart[];
 }
@@ -713,15 +770,25 @@ export type MigrationDifferenceCode =
     | 'ROWS_CHANGED';
 export interface MigrationDifference { readonly code: MigrationDifferenceCode; readonly key?: string; readonly expected?: string; readonly found?: string }
 
+/** What the rows a person left out come to. */
+export interface SetAsideValue {
+    /** In euro, by account, a debit positive. Null for bank and pay: only the rows themselves say it, to whoever holds the key. */
+    readonly amounts: Readonly<Record<string, string>> | null;
+    /** The posted opening holds an amount on one of their accounts, with no record under it. */
+    readonly inOpening: boolean;
+}
+
 /** One kind as it reads now against what was signed. Payroll carries no figure at all. */
 export interface MigrationReadingPart {
     readonly rowKind: MigrationKind;
     readonly packNo: number;
-    readonly state: 'NONE' | 'MATCHES' | 'DIFFERS';
+    /** ALL_SET_ASIDE: rows were signed, and a person left out every one, so nothing of this kind was brought. */
+    readonly state: 'NONE' | 'MATCHES' | 'DIFFERS' | 'ALL_SET_ASIDE';
     readonly signed: number;
     readonly loaded: number;
     readonly setAside: number;
     readonly setAsideByCode?: Readonly<Record<string, number>>;
+    readonly setAsideValue?: SetAsideValue;
     readonly waiting: number;
     readonly held: number;
     readonly heldByCode?: Readonly<Record<string, number>>;
@@ -734,6 +801,9 @@ export function compareAmounts(expected: ReadonlyMap<string, bigint>, found: Rea
         .filter((k) => (expected.get(k) ?? ZERO) !== (found.get(k) ?? ZERO))
         .map((key) => ({ code: 'AMOUNT_DIFFERS' as const, key, expected: minorAsText(expected.get(key) ?? ZERO), found: minorAsText(found.get(key) ?? ZERO) }));
 }
+
+/** What was left out is no difference by itself, but whoever accepts says that they saw it. */
+export const setAsideNeedsConfirming = (p: Pick<MigrationReadingPart, 'state' | 'setAsideValue'>): boolean => p.state === 'ALL_SET_ASIDE' || p.setAsideValue?.inOpening === true;
 
 /** Whether the pack as a whole may be accepted: something was signed, and every kind reads as signed. */
 export function readingAccepts(parts: readonly MigrationReadingPart[]): boolean {

@@ -21,7 +21,7 @@ import { loadOpening } from './migration-kinds/opening';
 import { loadLeave, loadPayrollHistory } from './migration-kinds/people';
 import { loadStock, readPackActivations, readWarehouses, stateStockCosts } from './migration-kinds/stock';
 import { refreshPack } from './migration-refresh';
-import { PACK_TX, markRowsInTx, packStatusRefusal, partSelect, readPack, readStagedRows, settlePartInTx, type KindLoader, type PackRow, type PartRow } from './migration-support';
+import { PACK_TX, assertPackSignedInTx, markRowsInTx, movePart, packStatusRefusal, partSelect, readPack, readStagedRows, settlePartInTx, type KindLoader, type PackRow, type PartRow } from './migration-support';
 import { packView } from './migration-view';
 
 type ChunkKind = Exclude<MigrationKind, 'OPENING_BALANCES' | 'OPEN_RECEIVABLES' | 'OPEN_PAYABLES' | 'STOCK_LAYERS'>;
@@ -123,6 +123,7 @@ async function loadChunks<K extends ChunkKind>(ctx: RequestContext, pack: PackRo
             const rows = await readChunk(ctx, part.id, rowKind, rowStatus, after, take);
             if (rows.length === 0) break;
             after = rows[rows.length - 1].lineNo;
+            if (part.partStatus === 'STAGED') part = await beginPart(ctx, pack, part.id);
             const outcomes = await load(ctx, { pack, part, rows });
             part = await runInTenantContext(ctx, async (db) => {
                 await lockTaxBook(db, pack.bookId);
@@ -137,6 +138,14 @@ async function loadChunks<K extends ChunkKind>(ctx: RequestContext, pack: PackRo
     }
     return chunks;
 }
+
+/** The kind reads as loading before its first record is written, so a withdrawal in that moment looks for one. */
+const beginPart = (ctx: RequestContext, pack: PackRow, partId: string): Promise<PartRow> => runInTenantContext(ctx, async (db) => {
+    await lockTaxBook(db, pack.bookId);
+    await assertPackSignedInTx(db, ctx, pack.id);
+    const part = await db.erpMigrationPart.findFirstOrThrow({ where: { id: partId, tenantId: ctx.tenantId }, select: partSelect });
+    return part.partStatus === 'STAGED' ? movePart(db, ctx, part, { partStatus: 'LOADING' }) : part;
+}, PACK_TX);
 
 const readChunk = <K extends ChunkKind>(ctx: RequestContext, partId: string, rowKind: K, rowStatus: 'WAITING' | 'HELD', after: number, take: number) =>
     runInTenantContext(ctx, (db) => readStagedRows(db, ctx, rowKind, { partId, rowStatus, lineNo: { gt: after } }, take));
