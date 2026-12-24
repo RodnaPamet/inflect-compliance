@@ -328,11 +328,13 @@ describeFn('the PM notification preferences', () => {
         const quiet = () => prisma.notificationOutbox.deleteMany({ where: { tenantId: A, type: { not: 'PM_NOTIFICATION_DIGEST' } } });
         let ids: Record<string, { id: string; key: string }> = {};
         let shelved = '';
+        // A prefix is never given twice in a workspace, so each test's project counts on.
+        let shelf = 0;
 
         beforeEach(async () => {
             ids = {};
             const done = (await listWorkflowStates(owner(), teamId)).find((s) => s.category === 'DONE')!;
-            shelved = (await createProject(owner(), { teamId, name: `Shelved ${randomUUID().slice(0, 4)}`, keyPrefix: `SH${randomUUID().replace(/[^a-f]/g, '').slice(0, 3).toUpperCase()}` })).id;
+            shelved = (await createProject(owner(), { teamId, name: `Shelved ${++shelf}`, keyPrefix: `SH${shelf}` })).id;
             const make = async (title: string, extra: Record<string, unknown>) => {
                 const item = await newItem(title, extra);
                 ids[title] = { id: item.id, key: item.key };
