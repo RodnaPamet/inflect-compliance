@@ -107,30 +107,13 @@ export const BACK_LINK_ATTR = 'data-back-link';
 export const PHONE_TRAIL_CLASS = 'md:hidden [main:has([data-back-link])_&]:hidden';
 
 /**
- * Which linked crumbs a trail shows, supplied by the host. A page names its
- * ancestors without knowing whether this workspace is offered them; the host
- * does, and a crumb to a page it is not offered is no way back. No rule, no
- * filter.
- */
-const BreadcrumbRuleContext = createContext<((href: string) => boolean) | null>(null);
-export const BreadcrumbRuleProvider = BreadcrumbRuleContext.Provider;
-
-/** `items` without the linked crumbs the host's rule leaves out. */
-export function useShownBreadcrumbs(
-    items: ReadonlyArray<BreadcrumbItem>,
-): ReadonlyArray<BreadcrumbItem> {
-    const shows = useContext(BreadcrumbRuleContext);
-    return shows ? items.filter((item) => !item.href || shows(item.href)) : items;
-}
-
-/**
  * Read the current breadcrumb trail. The `<TopChrome>` is the only
  * canonical caller. Returns an empty array when the provider is
  * absent (e.g. on unauth surfaces).
  */
 export function useCurrentBreadcrumbs(): ReadonlyArray<BreadcrumbItem> {
     const ctx = useContext(BreadcrumbsContext);
-    return useShownBreadcrumbs(ctx?.items ?? []);
+    return ctx?.items ?? [];
 }
 
 /**

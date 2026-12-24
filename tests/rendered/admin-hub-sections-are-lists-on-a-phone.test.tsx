@@ -29,11 +29,6 @@ const mockEdition = { value: 'COMPLIANCE' };
 jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEdition: async () => mockEdition.value,
 }));
-// The workspace's module policy, read from the database beside the edition.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    __esModule: true,
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 jest.mock('@/components/theme/ThemeToggle', () => ({ ThemeToggle: () => null }));
 
 // The workspace-language toggle the hub's header shows an `admin.manage`

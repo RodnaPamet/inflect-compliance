@@ -23,6 +23,9 @@
  * text yields no chunk (an empty document) stays a candidate and is offered
  * again by a later run, which the job answers the same way.
  *
+ * The workspace's vault notes are counted, not listed: each note says itself
+ * whether the index covers it, and ONE `notes-index` job walks them all.
+ *
  * Files are enqueued for the nightly parser window, as a new upload is, since
  * the parsing service runs only then. Every other source runs at once, and is
  * offered first, so a deployment with no parser still gets them.
@@ -41,8 +44,10 @@ import {
     enqueueKnowledgeIndexForControls,
     enqueueKnowledgeIndexForFiles,
     enqueueKnowledgeIndexForLibraryAnswers,
+    enqueueNotesIndex,
     type KnowledgeIndexEnqueueResult,
 } from '../jobs/knowledge-index-enqueue';
+import { NotesVaultRepository } from '../repositories/NotesVaultRepository';
 import { indexContext } from './knowledge-index';
 import type { KnowledgeSourceModel } from './knowledge-sources';
 
@@ -57,6 +62,7 @@ export interface KnowledgeBackfillCounts {
     readonly policyVersions: number;
     readonly controls: number;
     readonly questionnaireAnswers: number;
+    readonly notes: number;
     readonly files: number;
 }
 
@@ -67,6 +73,8 @@ export interface KnowledgeBackfillPlan {
     readonly controlIds: readonly string[];
     /** The newest saved answer to each questionnaire question, with no chunk. */
     readonly answerIds: readonly string[];
+    /** Vault notes the index does not cover as they are now. */
+    readonly unindexedNotes: number;
     /** Files a live evidence record holds, with no chunk. */
     readonly fileRecordIds: readonly string[];
     /** Rows of each source that already have a chunk and are left alone. */
@@ -121,7 +129,7 @@ async function sortOut(tenantId: string, sourceModel: KnowledgeSourceModel, read
 export async function planKnowledgeBackfill(tenantId: string): Promise<KnowledgeBackfillPlan> {
     const ctx = indexContext(tenantId);
     const take = BACKFILL_MAX_READ + 1;
-    const [approvals, controls, answers, evidence] = await runInTenantContext(ctx, async (db) => {
+    const [approvals, controls, answers, evidence, indexedNotes, unindexedNotes] = await runInTenantContext(ctx, async (db) => {
         const a = await db.policyApproval.findMany({
             where: { tenantId, status: 'APPROVED', policy: { deletedAt: null } },
             select: { policyVersionId: true },
@@ -150,7 +158,7 @@ export async function planKnowledgeBackfill(tenantId: string): Promise<Knowledge
             orderBy: { fileRecordId: 'asc' },
             take,
         });
-        return [a, c, q, e] as const;
+        return [a, c, q, e, await NotesVaultRepository.countIndexed(db, ctx), await NotesVaultRepository.countUnindexed(db, ctx)] as const;
     });
     const [versions, liveControls, savedAnswers, files] = await Promise.all([
         sortOut(tenantId, 'PolicyVersion', approvals.map((r) => r.policyVersionId)),
@@ -162,14 +170,23 @@ export async function planKnowledgeBackfill(tenantId: string): Promise<Knowledge
         policyVersionIds: versions.offered,
         controlIds: liveControls.offered,
         answerIds: savedAnswers.offered,
+        unindexedNotes,
         fileRecordIds: files.offered,
         alreadyIndexed: {
             policyVersions: versions.indexed,
             controls: liveControls.indexed,
             questionnaireAnswers: savedAnswers.indexed,
+            notes: indexedNotes,
             files: files.indexed,
         },
-        truncated: { policyVersions: versions.cut, controls: liveControls.cut, questionnaireAnswers: savedAnswers.cut, files: files.cut },
+        truncated: {
+            policyVersions: versions.cut,
+            controls: liveControls.cut,
+            questionnaireAnswers: savedAnswers.cut,
+            // The notes' own job walks all of them.
+            notes: false,
+            files: files.cut,
+        },
     };
 }
 
@@ -187,7 +204,7 @@ export async function backfillTenantKnowledge(input: {
     if (!input.confirm) return { outcome: 'PLANNED', plan };
 
     let policyVersions = 0;
-    const done = (rest: Partial<KnowledgeBackfillCounts> = {}): KnowledgeBackfillCounts => ({ policyVersions, controls: 0, questionnaireAnswers: 0, files: 0, ...rest });
+    const done = (rest: Partial<KnowledgeBackfillCounts> = {}): KnowledgeBackfillCounts => ({ policyVersions, controls: 0, questionnaireAnswers: 0, notes: 0, files: 0, ...rest });
     for (const sourceId of plan.policyVersionIds) {
         const r = await enqueueKnowledgeIndex({ tenantId: input.tenantId, sourceModel: 'PolicyVersion', sourceId });
         if (r.enqueued) policyVersions += 1;
@@ -197,13 +214,15 @@ export async function backfillTenantKnowledge(input: {
     const ctx = { tenantId: input.tenantId };
     const { enqueued: controls, skipped: controlsSkipped } = await enqueueKnowledgeIndexForControls(ctx, plan.controlIds);
     const { enqueued: questionnaireAnswers, skipped: answersSkipped } = await enqueueKnowledgeIndexForLibraryAnswers(ctx, plan.answerIds);
-    const refused = [controlsSkipped, answersSkipped].find((s) => s && !s.enqueued && s.reason !== 'QUEUE_ERROR');
+    const notesQueued = plan.unindexedNotes > 0 ? await enqueueNotesIndex(ctx) : undefined;
+    const notes = notesQueued?.enqueued ? plan.unindexedNotes : 0;
+    const refused = [controlsSkipped, answersSkipped, notesQueued].find((s) => s && !s.enqueued && s.reason !== 'QUEUE_ERROR');
     if (refused && !refused.enqueued) {
-        return { outcome: 'REFUSED', reason: refused.reason, plan, enqueued: done({ controls, questionnaireAnswers }) };
+        return { outcome: 'REFUSED', reason: refused.reason, plan, enqueued: done({ controls, questionnaireAnswers, notes }) };
     }
     const files = await enqueueKnowledgeIndexForFiles(ctx, plan.fileRecordIds, 'parser-window', input.now);
     if (files.skipped && !files.skipped.enqueued) {
-        return { outcome: 'REFUSED', reason: files.skipped.reason, plan, enqueued: done({ controls, questionnaireAnswers }) };
+        return { outcome: 'REFUSED', reason: files.skipped.reason, plan, enqueued: done({ controls, questionnaireAnswers, notes }) };
     }
-    return { outcome: 'ENQUEUED', plan, enqueued: done({ controls, questionnaireAnswers, files: files.enqueued }) };
+    return { outcome: 'ENQUEUED', plan, enqueued: done({ controls, questionnaireAnswers, notes, files: files.enqueued }) };
 }

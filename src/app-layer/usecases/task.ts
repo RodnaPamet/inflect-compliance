@@ -45,8 +45,6 @@ import {
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { refuseModuleTaskWrite } from './task-module';
-import { LEGACY_TASK_TYPE_PAGE, pageOfRecordKind } from '@/lib/modules/legacy-surfaces';
-import { assertHoldsRecordKind, assertReachesPages } from '@/lib/server/module-policy-surface.server';
 
 // Every tasks route reaches the domain through this module (see
 // tests/unit/tasks-routes-authz.test.ts); the checklist verb lives in its own
@@ -143,8 +141,9 @@ async function validateTypeRelevance(
  * `ACCOUNT` and `DEAL` are deliberately absent (Inflect Business P05.1a):
  * they are CRM's records, which this legacy usecase may not read, and only
  * CRM's own task writer attaches them. `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
- * `REORDER_PROPOSAL` are ERP's in the same way (P25.1). A generic link request
- * naming one is refused here (`INVALID_LINK_TYPE`) and by the route's schema.
+ * `REORDER_PROPOSAL` (P25.1) and `EMPLOYMENT` (P22) are ERP's in the same way.
+ * A generic link request naming one is refused here (`INVALID_LINK_TYPE`) and
+ * by the route's schema.
  */
 const LINK_TARGET_MODEL = {
     CONTROL: 'control',
@@ -402,22 +401,6 @@ export async function getTask(ctx: RequestContext, taskId: string) {
     });
 }
 
-/**
- * A task is every workspace's, but a control, a finding and the GRC task types
- * are not: refused by name in a workspace that reaches no GRC page
- * (`assertReachesPages`).
- */
-async function assertTaskNamesNothingRefused(
-    ctx: RequestContext,
-    input: { type?: string; controlId?: string | null; findingId?: string | null },
-): Promise<void> {
-    await assertReachesPages(ctx, [
-        input.type ? LEGACY_TASK_TYPE_PAGE[input.type] : null,
-        input.controlId ? pageOfRecordKind('CONTROL') : null,
-        input.findingId ? pageOfRecordKind('FINDING') : null,
-    ]);
-}
-
 // ─── Create ───
 
 interface CreateTaskInput {
@@ -462,7 +445,6 @@ export async function createTask(
     if (producer === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
     else assertCanCreateTask(ctx);
     if (producer === undefined) assertMaySetCompletionTargets(ctx, input);
-    await assertTaskNamesNothingRefused(ctx, input);
     const result = await runInTenantContext(ctx, async (db) => {
         // Validate metadataJson on write
         if (input.metadataJson !== undefined) {
@@ -638,7 +620,6 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
     metadataJson?: unknown;
 }) {
     assertCanWriteTasks(ctx);
-    await assertTaskNamesNothingRefused(ctx, patch);
     // The before-values ride out of the transaction on its RETURN value (rather
     // than via closure mutation) so TypeScript can actually see them as
     // populated — a `let` assigned inside the callback stays narrowed to its
@@ -1777,7 +1758,6 @@ export async function listTaskLinks(ctx: RequestContext, taskId: string) {
 
 export async function addTaskLink(ctx: RequestContext, taskId: string, entityType: string, entityId: string, relation?: string) {
     assertCanWriteTasks(ctx);
-    await assertHoldsRecordKind(ctx, entityType);
     const result = await runInTenantContext(ctx, async (db) => {
         const task = await assertTaskInTenant(db, ctx, taskId);
         await assertLinkTargetInTenant(db, ctx, entityType, entityId);
@@ -1872,7 +1852,6 @@ export async function linkTaskEvidence(
     data: { url: string; note?: string | null },
 ) {
     assertCanWriteTasks(ctx);
-    await assertHoldsRecordKind(ctx, 'EVIDENCE');
     // The URL becomes the row's `content` and, with no note, its title. It is
     // percent-encoded rather than run through `sanitizePlainText`, which would
     // decode `&region=` into `®ion=` (see `sanitizeUrlText`). A note that is

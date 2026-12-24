@@ -128,6 +128,8 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
     // Islestone module A9b — a PM public form's requester, as they gave
     // themselves: the name, the address and the address's keyed hash.
+    // A39a: a person a source of an import names, encrypted.
+    ImportPersonMatch: ['displayNameEncrypted'],
     IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
     // A9c: a blocked sender and an inbound email's sender, each only the
     // address's keyed hash.
@@ -269,10 +271,17 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Milestone.name': "A PM module project milestone's name.",
     'PageVersion.name': "The name a person gave a saved version of a PM module page.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
+    'PmAutomationRule.name': "A PM module automation rule's name (Islestone module A35a).",
     'WorkItemReviewStep.name': "A PM module work item's review step's name (A13a).",
+    'Checklist.name': "A PM module checklist's name (A33a).",
+    'ChecklistVersion.name': "The name a PM module checklist's version was saved under (A33a).",
+    'ChecklistRecord.name': "A PM module checklist record's optional name, such as the day it was run (A33b).",
     'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
+    'Webhook.name': "A PM module webhook's name (A37c).",
+    'Webhook.eventNames': 'The names of the events a PM module webhook listens to (A37c).',
+    'WebhookDelivery.eventName': 'The name of the event a PM module webhook delivery carries (A37c).',
     'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
     'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
     'Initiative.name': "A PM module initiative's name.",
@@ -281,6 +290,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
     'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
     'PageSearchVector.configName': "The name of the text-search configuration a PM module page's vector was computed with (A11d).",
+    'AttachmentSearchVector.configName': "The name of the text-search configuration a PM module attachment name's vector was computed with (A32g).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',

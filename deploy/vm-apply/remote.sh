@@ -108,8 +108,10 @@
 #                                printed, the same command with `--confirm`:
 #                                it queues one `knowledge-index` job per
 #                                missing source, files for the nightly parser
-#                                window. It deletes nothing, and a source the
-#                                index already holds is not touched
+#                                window, and one `notes-index` job per
+#                                workspace with notes missing. It deletes
+#                                nothing the index should hold, and a source
+#                                it already holds is not touched
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.

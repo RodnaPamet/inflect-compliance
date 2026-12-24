@@ -44,7 +44,6 @@ jest.mock('@/lib/observability/job-runner', () => ({
     runJob: jest.fn(async (_name: string, fn: () => Promise<unknown>) => fn()),
 }));
 
-import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { toSnapshotDate, runSnapshotJob } from '@/app-layer/jobs/snapshot';
 import { getComplianceTrends } from '@/app-layer/usecases/compliance-trends';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -195,10 +194,9 @@ describe('Snapshot Job', () => {
 
         await runSnapshotJob();
 
-        // A removed (soft-deleted) workspace gets no further daily snapshot,
-        // and an EXPLICIT module workspace none at all.
+        // A removed (soft-deleted) workspace gets no further daily snapshot.
         expect(prisma.tenant.findMany).toHaveBeenCalledTimes(1);
-        expect(prisma.tenant.findMany.mock.calls[0][0].where).toEqual({ deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE });
+        expect(prisma.tenant.findMany.mock.calls[0][0].where).toEqual({ deletedAt: null });
     });
 
     it('calls upsert for each tenant', async () => {

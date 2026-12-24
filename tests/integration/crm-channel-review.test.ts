@@ -38,7 +38,6 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
-import { nextSofiaClockChange } from '../helpers/sofia-clock-change';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
@@ -606,14 +605,13 @@ describe('the gate', () => {
     });
 
     it('gives four holds racing across the Sofia spring change at most one booking per time, and one confirmation per link', async () => {
-        const day = nextSofiaClockChange('spring');
-        await at(new Date(`${day(-2)}T10:00:00Z`), async () => {
+        await at(new Date('2027-03-26T10:00:00Z'), async () => {
             const cal = await connect(ALONE, 'CALENDAR', { members: [user.host] });
             expect((await syncByJob(cal)).outcome).toBe('SYNCED');
             const s = await schedule(cal, user.host);
             const people = await Promise.all([1, 2, 3, 4].map(() => person(ALONE)));
             // 02:00, 02:30 (twice) and 04:00 local: 02:30 runs to 04:30 on the wall clock, so it overlaps both neighbours.
-            const starts = [`${day(0)}T00:00:00Z`, `${day(0)}T00:30:00Z`, `${day(0)}T00:30:00Z`, `${day(0)}T01:00:00Z`];
+            const starts = ['2027-03-28T00:00:00Z', '2027-03-28T00:30:00Z', '2027-03-28T00:30:00Z', '2027-03-28T01:00:00Z'];
             const race = await Promise.allSettled(
                 starts.map((iso, i) => hold(ALONE, s.id, people[i].id, new Date(iso), i % 2 === 0 ? 'seller' : 'seller2')),
             );
@@ -621,7 +619,7 @@ describe('the gate', () => {
             for (const r of race) {
                 if (r.status === 'rejected') expect(r.reason).toMatchObject({ status: 409, details: { reason: 'CRM_BOOKING_SLOT_TAKEN' } });
             }
-            expect([[`${day(0)}T00:30:00Z`], [`${day(0)}T00:00:00Z`, `${day(0)}T01:00:00Z`]]).toContainEqual(won.sort());
+            expect([['2027-03-28T00:30:00Z'], ['2027-03-28T00:00:00Z', '2027-03-28T01:00:00Z']]).toContainEqual(won.sort());
             expect(await activeOverlaps(ALONE, user.host)).toBe(0);
         });
 
@@ -682,13 +680,12 @@ describe('the gate', () => {
     });
 
     it('frees one cancelled week of a series that crosses the clock change, keeps the others, and lets no older revision undo it', async () => {
-        const day = nextSofiaClockChange('spring');
-        await at(new Date(`${day(-8)}T10:00:00Z`), async () => {
+        await at(new Date('2027-03-20T10:00:00Z'), async () => {
             const cal = await connect(ALONE, 'CALENDAR', { members: [user.host] });
             const s = await schedule(cal, user.host);
             const ana = await person(ALONE);
-            // Every Monday at 10:00 Sofia for four weeks: 08:00Z in winter, 07:00Z from the Monday after the change.
-            const weeks = [`${day(-6)}T08:00:00Z`, `${day(1)}T07:00:00Z`, `${day(8)}T07:00:00Z`, `${day(15)}T07:00:00Z`].map((iso) => new Date(iso));
+            // Every Monday at 10:00 Sofia for four weeks: 08:00Z in winter, 07:00Z from 29 March.
+            const weeks = ['2027-03-22T08:00:00Z', '2027-03-29T07:00:00Z', '2027-04-05T07:00:00Z', '2027-04-12T07:00:00Z'].map((iso) => new Date(iso));
             const hourAfter = (d: Date) => new Date(d.getTime() + HOUR);
             await change(cal, [
                 {

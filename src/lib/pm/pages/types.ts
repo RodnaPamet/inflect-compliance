@@ -6,6 +6,8 @@
  * reads the body from the collaboration server, never from a page read.
  */
 
+import type { CanvasPageKind } from '../canvas/kind';
+
 /** A page title's length (Islestone's decision 343; CHECK `Page_title_length`). */
 export const PAGE_TITLE_MAX = 200;
 /** The title a create gets when it names none. */
@@ -32,6 +34,8 @@ export interface PageData {
     parentId: string | null;
     title: string;
     kind: PageKindValue;
+    /** What a canvas holds, a whiteboard's shapes or an electrical design's (A34d); null on a text page. */
+    canvasKind: CanvasPageKind | null;
     /** The row's title and placement; a rename names it (`If-Match`). */
     version: number;
     createdByUserId: string;
@@ -81,6 +85,8 @@ export interface PageDetail {
     subpageFits: boolean;
     children: PageChildren;
     affordances: PageAffordances;
+    /** The deployment opened attachments (A32c); absent: no view asks for a file. */
+    files?: true;
 }
 
 /** A page a title search found (the move dialog's parents). */

@@ -69,9 +69,6 @@ import {
 import { effectiveDueAt } from '../due-planning';
 import { urgencyFromDaysUntil, DAY_MS } from '@/lib/urgency';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
-import { pageOfPermissionDomain } from '@/lib/modules/legacy-surfaces';
-import type { ModulePolicyMode } from '@/lib/modules/policy';
-import { policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 import { env } from '@/env';
 import type { TaskStatus } from '@prisma/client';
 import type { Locale } from '@/lib/locale-constants';
@@ -178,7 +175,7 @@ const CALENDAR_SOURCES: readonly CalendarSourceDef[] = [
     // #3687 — the register's key, because the event links to the harness tab,
     // which asks the same question — a different key would send its holder
     // to a ForbiddenPage. Only OWNER/ADMIN hold it, and no API-key scope maps to it.
-    { name: 'agent-harness-acceptance', permission: 'admin.agent_registry', category: 'control', types: ['agent-harness-acceptance-expiry'], page: '/agents', load: loadAgentHarnessAcceptanceEvents },
+    { name: 'agent-harness-acceptance', permission: 'admin.agent_registry', category: 'control', types: ['agent-harness-acceptance-expiry'], load: loadAgentHarnessAcceptanceEvents },
     { name: 'asset-vulnerability', permission: 'assets.view', category: 'control', types: ['vulnerability-remediation-due'], load: loadAssetVulnerabilityEvents },
     { name: 'audit', permission: 'audits.view', category: 'audit', types: ['audit-scheduled'], load: loadAuditEvents },
     { name: 'access-review', permission: 'access_reviews.view', category: 'audit', types: ['access-review-due'], load: loadAccessReviewEvents },
@@ -212,25 +209,6 @@ export const CALENDAR_BASELINE_PERMISSIONS: readonly PermissionKey[] = Array.fro
  */
 export function calendarSourceTypes(name: CalendarSourceName): readonly CalendarEventType[] {
     return CALENDAR_SOURCES.find((s) => s.name === name)?.types ?? [];
-}
-
-/**
- * Whether a workspace in `mode` has the source at all. An EXPLICIT module
- * workspace reaches no GRC page, so a GRC source is not one of its sources: it
- * is neither read nor reported as omitted, because nobody's permission hides it.
- */
-function policyHasSource(mode: ModulePolicyMode, src: CalendarSourceDef): boolean {
-    const page = src.page ?? pageOfPermissionDomain(src.permission.split('.')[0]);
-    return page === null || policyReachesPage(mode, page);
-}
-
-/** The categories the calendar page filters by: `undefined`, every one, in LEGACY mode. */
-export async function offeredCalendarCategories(
-    ctx: RequestContext,
-): Promise<CalendarEventCategory[] | undefined> {
-    const mode = await readPolicyOf(ctx);
-    if (mode === 'LEGACY') return undefined;
-    return [...new Set(CALENDAR_SOURCES.filter((src) => policyHasSource(mode, src)).map((src) => src.category))];
 }
 
 /** Bounded-concurrency map — preserves input order, at most `concurrency` in flight. */
@@ -277,9 +255,7 @@ export async function getComplianceCalendarEvents(
     // closes both amplifiers) AND it can contribute to the requested filter.
     const omittedSources: CalendarSourceName[] = [];
     const eligible: CalendarSourceDef[] = [];
-    const mode = await readPolicyOf(ctx);
     for (const src of CALENDAR_SOURCES) {
-        if (!policyHasSource(mode, src)) continue;
         if (!hasPermission(ctx.appPermissions, src.permission)) {
             omittedSources.push(src.name);
             continue;

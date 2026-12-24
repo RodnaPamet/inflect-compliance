@@ -256,9 +256,23 @@ would split a page's editors.
 - **Rolling it back**: revert the Compose file and the Caddyfile in the
   repository and apply both the same way. Pages turn read only; their content
   stays in Postgres.
-- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
-  nothing to do first. The pages the later release saved open read only in the
-  older one, saying so, and open for editing again with the later release.
+- **Rolling back a release that raised the format of a page or a canvas**
+  (`PAGE_SCHEMA_REVISION`, `CANVAS_SCHEMA_REVISION`): the pages and canvases that
+  the later release saved open read only in the older one, saying so, and open for
+  editing again with the later release. Two releases need more than that:
+  - **From a release with canvases to one without them.** The older release does
+    not know a canvas: it opens one as an empty text page that can be written in,
+    and what is written there replaces the canvas's stored words (its drawing
+    stays). So close live editing first: take the `/collab` route out of
+    `deploy/caddy/Caddyfile` in the repository and apply it (`CADDY_ONLY=1
+    CONFIRM=1 deploy/apply.sh`, or the `VM apply` workflow's `caddy-apply`). Every
+    page is read only while the older release runs. Put the route back once the
+    later release runs again.
+  - **From a release with pictures inside pages and canvases to one without them.**
+    The older release lists those pictures among the page's files, where they can be
+    removed, and a picture removed there is gone from the page as well. So tell the
+    people who write pages not to remove files from a page until the later release
+    runs again.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
@@ -511,6 +525,36 @@ read from its bytes and the malware scanner has passed it.
    file to an item and see that it can be opened after its check.
 
 Closed again, every file is "not found" and none is deleted.
+
+### Imports (`PM_IMPORTS`)
+
+Open, an administrator can bring work items in from a CSV file: match the columns,
+try it without writing, run it, and undo it for 30 days.
+
+1. `PM_FILE_UPLOAD_STAGING_PATH` must be set, as for the files above. The files'
+   own switch may stay closed.
+2. Set `PM_IMPORTS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Import. Try a small file first.
+
+Closed again, an import that is running waits where it is until the switch is
+opened.
+
+### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
+site and import one of its projects. The module only reads there.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: an issue's attachments go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_JIRA=1` and no files.
+2. The server must reach `*.atlassian.net`, `api.atlassian.com` and
+   `api.media.atlassian.com` over HTTPS.
+3. Set `PM_IMPORT_JIRA=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Jira", with the account's email and
+   an API token made in Atlassian's account settings.
+
+Closed again, a connected site can still be removed, which destroys its token here.
+Revoke the token in Atlassian as well.
 
 ---
 
@@ -1642,8 +1686,8 @@ owner's to make.
 | `postgres-refresh` | `deploy/vm-apply/remote.sh`: the same report, then, only if the digests differ, `docker compose pull postgres` and `docker compose up -d --no-deps postgres` on the same volume (never `down`, never `-v`); fails unless `postgres` is healthy within 90 s on the digest it pulled. See "Reaching the VM" under the Postgres image |
 | `audit-entity-index-preflight` | `deploy/vm-apply/remote.sh` (decision 846): whether `AuditLog_tenantId_entityId_createdAt_idx` exists and is valid, and `AuditLog`'s estimated row count; changes nothing |
 | `audit-entity-index` | the same report, then, only if the index is missing or invalid, `CREATE INDEX CONCURRENTLY` on `AuditLog("tenantId", "entityId", "createdAt")` (an invalid leftover dropped CONCURRENTLY first), so no audited write waits on it; fails unless the index ends valid. Run it before the release whose migration adds the index with `IF NOT EXISTS` (the Islestone module's item Activity, A2c): on a database where it has not run, that migration builds the index with a plain CREATE INDEX, which blocks audited writes while it builds |
-| `knowledge-backfill-preflight` | `deploy/vm-apply/remote.sh`: `docker compose exec -T worker node dist/knowledge-backfill.mjs --all --totals`: how many approved policy versions and evidence files the knowledge index does not hold, and for the files the outcome code and day of their last run (`QUEUED` when one is waiting, `NONE_ON_RECORD` when the queue remembers none). One line for the whole deployment, no workspace in it; writes nothing |
-| `knowledge-backfill` | the same report, then, only if it was printed, the same command with `--confirm`: one `knowledge-index` job per missing source, files queued for the nightly parser window (00:30 UTC). It removes nothing. See `docs/knowledge-store.md` |
+| `knowledge-backfill-preflight` | `deploy/vm-apply/remote.sh`: `docker compose exec -T worker node dist/knowledge-backfill.mjs --all --totals`: how many rows of each source (policy versions, controls, saved answers, vault notes, evidence files) the knowledge index does not hold, and for the files the outcome code and day of their last run (`QUEUED` when one is waiting, `NONE_ON_RECORD` when the queue remembers none). One line for the whole deployment, no workspace in it; writes nothing |
+| `knowledge-backfill` | the same report, then, only if it was printed, the same command with `--confirm`: one `knowledge-index` job per missing source and one `notes-index` job per workspace with notes missing, files queued for the nightly parser window (00:30 UTC). It removes nothing. See `docs/knowledge-store.md` |
 | `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
 | `continuous-backup-preflight` | `deploy/continuous-backup/continuous-backup.sh preflight`, through `deploy/vm-apply/remote.sh`: read-only. Whether continuous backup is on, and whether everything it needs holds: Postgres's settings, disk, memory, the bucket key, the bucket's expiry rule and the alert path |
 | `continuous-backup-on` | the same preflight, then the switch: two Postgres settings by a reload, a replication slot, and the systemd units. It succeeds only once the first changes, a whole copy of the database and every uploaded file are in the bucket and the alert metric was accepted; otherwise it turns everything off again. Run while on, it repairs. Restarts no service. **Off is the default, and it stays off until this runs** (`docs/disaster-recovery.md`, "Continuous backup") |

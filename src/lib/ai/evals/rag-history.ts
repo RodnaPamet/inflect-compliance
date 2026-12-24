@@ -9,8 +9,9 @@
  * same two. Every figure is recomputed by `checkRagEvaluationRecord` and held
  * against the same floors the gate asks (`rag-answer-floors.ts`,
  * `rag-retrieval-floors.ts`), so the page and the gate cannot disagree. A
- * record names a retriever revision and a new one for the same revision
- * replaces it, so there is one run per revision here, not one per week.
+ * record names a retriever revision and a set, and a new one for the same two
+ * replaces it (`ragRecordFileName`), so there is one run per revision and set
+ * here, not one per week.
  *
  * It does NOT hold a record to today's price table or budget share, as the
  * gate does: those say whether a record may vouch now, not what it measured.

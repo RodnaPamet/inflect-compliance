@@ -68,9 +68,8 @@ export function InvoiceAttempts({
                                 )}
                             </div>
                             <p className="text-xs text-content-muted">
-                                {/* A recovered attempt was sent in the timeline a restore lost: its own time is when CRM read the book. */}
-                                {t(a.recoveredFromBookAt ? 'crm.finance.attempt.recoveredBy' : 'crm.finance.attempt.sentBy', {
-                                    when: formatDateTime(a.recoveredFromBookAt ?? a.dispatchedAt),
+                                {t('crm.finance.attempt.sentBy', {
+                                    when: formatDateTime(a.dispatchedAt),
                                     who: memberName(a.startedByUserId) ?? t('crm.common.unknownMember'),
                                 })}
                                 {' · '}

@@ -156,6 +156,9 @@ const FK_INDEX_EXEMPT: Record<string, string> = {
     // The PM module's page references (Islestone module A26a).
     'PageWatcher.pageId': R_PRIMARY_KEY,
     'PageItemMention.pageId': R_PRIMARY_KEY,
+    // The imports of one connected source (Islestone module A39d): asked only whether one is in progress, of the workspace's few imports.
+    'WorkImport.importSourceId':
+        "repositories/pm/ImportRepository.ts asks only whether an import of a source is checking, importing or undoing, and at most one import of a workspace is (WorkImport_one_in_progress); a source's row is never deleted but with its workspace.",
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -369,6 +372,42 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'PageSearchVector',
         fields: ['tenantId', 'commentId'],
         justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
+    },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The removal of the vectors of a deleted item comment's files (A32g). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The removal of the vectors of a deleted page comment's files (A32g).",
+    },
+    // ── The PM module's automation (Islestone module A35) ──────────
+    {
+        model: 'PmAutomationRule',
+        fields: ['tenantId', 'triggerEvent', 'status'],
+        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event; scheduled and countRecurringOn: those on a date or a schedule (A36a).",
+    },
+    {
+        model: 'AutomationEvent',
+        fields: ['tenantId', 'gaveUpAt', 'createdAt'],
+        justification: 'AutomationEventRepository.waiting: the events nobody is handling, the oldest first, and the purge of those given up.',
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'status', 'startedAt'],
+        justification: 'AutomationExecutionRepository.runningSince and pendingSince: the executions that never ended, read every quarter of an hour.',
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'createdAt'],
+        justification: "AutomationExecutionRepository.purgePage: a workspace's executions past the window, the oldest first.",
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'rootExecutionId', 'ruleId', 'entityId'],
+        justification: 'AutomationExecutionRepository.ranUnderRoot: whether a rule already ran for an entity in a cascade.',
     },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
@@ -1170,15 +1209,43 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
-    StoredFile:
-        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
-        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
+    ApiKeyProjectLimit:
+        "repositories/pm/ApiKeyLimitRepository.ts reads the limits of a workspace's listed keys (equality on tenantId, an IN on apiKeyId, "
+        + 'ORDER BY apiKeyId), served by [tenantId, apiKeyId]; one row a limited key (A37a).',
+    ApiIdempotentRequest:
+        "repositories/pm/ApiIdempotencyRepository.ts reads one row by its unique [tenantId, apiKeyId, idempotencyKeyHash], and the nightly purge reads a "
+        + "workspace's rows past their expiry (equality on tenantId, a range and ORDER BY on expiresAt, take 5,000), served by [tenantId, expiresAt] (A37b).",
+    Webhook:
+        "repositories/pm/WebhookRepository.ts lists a workspace's webhooks (equality on tenantId, deletedAt null, ORDER BY name in memory of at most 25 live "
+        + 'ones), those that listen to an event and those due a hold, all served by [tenantId, deletedAt, status] (A37c).',
+    WebhookDelivery:
+        "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
+        + '[tenantId, webhookId, createdAt DESC, id], and by status by [tenantId, webhookId, status, createdAt]; the upkeep reads the waiting '
+        + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
+    WorkImport:
+        "repositories/pm/ImportRepository.ts lists a workspace's imports (equality on tenantId, ORDER BY createdAt DESC, id, take 50), served by "
+        + '[tenantId, createdAt]; the watchdog and the nightly purge read the same few rows by tenantId, and the one in progress is a partial unique index (A39a).',
+    ImportStagedEntity:
+        "repositories/pm/ImportRepository.ts walks one import's rows in write order (equality on tenantId and workImportId, a range and ORDER BY on ordinal, "
+        + 'take at most 500), served by the unique [tenantId, workImportId, ordinal]; the rows of one outcome are a filter on that walk (A39a).',
+    ImportedEntity:
+        "repositories/pm/ImportRepository.ts reads a chunk's records by the unique key, or on text alone by [tenantId, sourceWorkspaceId, sourceEntityId], one "
+        + "import's in id order by [tenantId, firstImportId, id], and a source's key by [tenantId, sourceKey] (A39a); what a row came from by [tenantId, recordId] (A39d).",
+    ImportSource:
+        "repositories/pm/ImportRepository.ts lists a workspace's connected sites (equality on tenantId, ORDER BY createdAt DESC, take 50), served by "
+        + '[tenantId, createdAt]; the live one of a site is the partial unique ImportSource_one_live_per_source, and the expiry and a removal read the same few rows (A39d).',
+    ImportedChange:
+        "repositories/pm/ImportRepository.ts pages one item's imported history (equality on tenantId and workItemId, a range and ORDER BY on occurredAt, id, "
+        + 'take 101), served by [tenantId, workItemId, occurredAt, id] (A39d).',
+    ImportPersonMatch:
+        "repositories/pm/ImportRepository.ts lists one import's people (equality on tenantId and workImportId, ORDER BY sourceUserId, take 5,000), served by the "
+        + 'unique [tenantId, workImportId, sourceUserId] (A39a).',
     Attachment:
         "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
         + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
     FileUpload:
         "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
-        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+        + 'by [tenantId, workItemId] and [tenantId, pageId], and the sweep reads by [tenantId, expiresAt] (A31a, A32a).',
     StoredFileRemoval:
         "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
         + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
@@ -1188,6 +1255,31 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     MemberCapacity:
         "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
         + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    ElectricalEquipment:
+        "repositories/pm/ElectricalEquipmentRepository.ts lists the workspace's library, or the kinds asked for (equality on tenantId, an IN on "
+        + 'kind, ORDER BY kind, manufacturer, model, id, take 2000: the library is capped at that), and one kind\'s names, served by [tenantId, kind] (A34b).',
+    Checklist:
+        "repositories/pm/ChecklistRepository.ts lists the workspace's checklists and those of the visible projects, or one scope's "
+        + '(equality on tenantId, projectId null, equal or IN, archivedAt null, ORDER BY projectId, name, id, take 500), served by '
+        + '[tenantId, projectId, name] (A33a).',
+    ChecklistVersion:
+        "repositories/pm/ChecklistRepository.ts lists one checklist's versions (equality on tenantId and checklistId, ORDER BY number "
+        + 'desc, take 200), served by [tenantId, checklistId, number] (A33a).',
+    ChecklistSection:
+        "repositories/pm/ChecklistRepository.ts reads one version's sections (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 30), served by [tenantId, versionId, position] (A33a).',
+    ChecklistCheck:
+        "repositories/pm/ChecklistRepository.ts reads one version's checks (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 300), served by [tenantId, versionId, position] (A33a).',
+    ChecklistRecord:
+        'repositories/pm/ChecklistRecordRepository.ts reads the records a few bells are about by primary key (id IN, bounded by the ids; '
+        + 'A32d); its lists are raw statements on [tenantId, projectId, status, startedAt] and [tenantId, checklistId, startedAt] (A33b).',
+    CheckResult:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's results (equality on tenantId and recordId, take 2,400), counts a "
+        + "page's (recordId IN) and finds the one that opened an item (workItemId), served by [tenantId, recordId] and [tenantId, workItemId] (A33b).",
+    ChecklistSignOff:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's sign-offs (equality on tenantId and recordId, take 480) and clears a "
+        + 'leaving member (signerUserId), served by [tenantId, recordId] and [tenantId, signerUserId] (A33b).',
     Dashboard:
         "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
         + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
@@ -1926,6 +2018,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
         + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
+    // The notes vault — at most 1,000 notes a workspace.
+    KnowledgeNote:
+        'findByPathDigests reads by (tenantId, vaultId, pathDigest IN …), exactly the '
+        + '@@unique([tenantId, vaultId, pathDigest]), take = the digests asked about; '
+        + 'pageUnindexed reads by tenantId ordered by id, take ≤ 100. A workspace holds one '
+        + 'vault of at most 1,000 notes (NOTES_VAULT_MAX_NOTES), so the sort and the '
+        + 'indexedDigest filter run over very few rows.',
     // RQ-6 — KRIs listed by tenantId (+ optional riskId/isActive) ordered by createdAt.
     KeyRiskIndicator:
         'RQ-6 listKris filters by tenantId (+ optional riskId/isActive) — covered by @@index([tenantId]) + @@index([tenantId, riskId]) + @@index([tenantId, isActive]); bounded take:500.',

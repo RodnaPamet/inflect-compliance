@@ -756,24 +756,19 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
-// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
-// primary is earned: "Record invoice" in the recovery dialog, its one commit
-// and last action. The notice's trigger that opens it is secondary, and the
-// dialog's cancel is ghost.
-//
-// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 245 -> 248.
+// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 244 -> 247.
 // Three surfaces, one primary each: "Sales order" on the list's header,
 // "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
 // one frame all eight of an order's dialogs and the outlet form share.
 //
-// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 248 ->
-// 252. Four primaries are earned: the confirm of the one dialog shell every
+// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 247 ->
+// 251. Four primaries are earned: the confirm of the one dialog shell every
 // stock act uses, "Correction" and "Warehouse" (the header create of two
 // views, never on screen together), and the clerk's one submit on the
 // warehouse page. Every trigger in a sheet, and that page's start over, are
 // secondary or ghost.
 //
-// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 252 -> 268.
+// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 251 -> 267.
 // Sixteen primaries are earned, one per surface. Five are a list's one create
 // or ask: "Order", "Bill", "Rule", "Terms" and "Check stock". Eleven are a
 // dialog's one commit: save an order, submit it, approve it, move goods (one
@@ -783,15 +778,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // save the tolerances. Every act in a sheet's row is secondary; each opens its
 // dialog.
 //
-// 2026-12-22 — Inflect Business P25.3e: 268 -> 267. The sales order dialogs
+// 2026-12-22 — Inflect Business P25.3e: 267 -> 266. The sales order dialogs
 // use the ERP stock screens' dialog shell, so their own shell and its primary
 // are gone; closing an order and the confirmation rule add none.
 //
 // 2026-12-22 — Inflect Business P25.3f, a bill and its supplier's open order:
-// 267 -> 269. Two primaries are earned, each a dialog's one commit: say that a
+// 266 -> 268. Two primaries are earned, each a dialog's one commit: say that a
 // bill is not for goods on an order, and confirm somebody else's statement.
 // The waiting list's own acts are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 269;
+const MAX_PRIMARY_COUNT = 268;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

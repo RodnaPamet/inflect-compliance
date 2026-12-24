@@ -128,6 +128,11 @@ const SEAMS = [
         reason: "Islestone module A25: Platform tells each module's declared hook that a member's access or a person's sessions changed, after the commit, so a connection the module holds open is re-checked at once and not at its next minute. Ids only; the dependency points from Platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/api-key-limits',
+        target: 'src/lib/modules/{m}/api-key-limits',
+        reason: "Islestone module A37: an API key is Platform's; a module may narrow one further on records only it knows (PM's projects). Platform's key create, verification and list ask each module's declared hook. The dependency points from Platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/event-contracts',
         target: 'src/lib/modules/{m}/events',
         reason: "Microservice enabler E1 (D16): the one event contract registry imports each module's published event contracts, read by the outbox writer, its dispatcher and the AsyncAPI document. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
@@ -190,6 +195,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/notifications/', reason: 'Notifications and the outbox, owned by Platform.' },
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
+    { path: 'src/app-layer/services/written-file', reason: 'The transaction that records an upload, dropping the stored bytes when it refuses them.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
     // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's
     // work items are Tasks, attached through TaskLink. A module calls these;

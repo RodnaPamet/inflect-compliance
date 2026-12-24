@@ -158,6 +158,16 @@ export async function register() {
                 process.exit(1);
             }
 
+            // Imports opened without the staging directory (Islestone module
+            // A39a), or Jira without the module's files (A39d).
+            const { checkProductionPmImports } = await import('@/lib/security/startup-pm-imports-check');
+            const pmImports = checkProductionPmImports(process.env);
+            if (!pmImports.ok) {
+
+                console.error('[startup] FATAL: ' + pmImports.reason);
+                process.exit(1);
+            }
+
             // The PM module's text-search configuration, only while a
             // workspace holds the module (Islestone module A11a).
             const { checkProductionPmSearch } = await import('@/lib/security/startup-pm-search-check');

@@ -11,9 +11,15 @@
  * (`bindCanvas`): the person's own changes go to the document, everyone else's
  * come back, and it is read-only while the binding says so.
  *
- *   - One page and the whiteboard's tools (decision 388). No media, embed,
+ *   - One page and the whiteboard's tools (decision 388). No video, embed,
  *     bookmark or group, and no action that would make one.
- *   - Nothing asks another host. The handlers for files, embeds, SVG and
+ *   - Images (A32h, Islestone's 4.4c, decision 457), where the server says the
+ *     person may attach to the canvas: chosen, dropped, pasted, or put in
+ *     another's place. Each is uploaded as a file of the canvas and its shape is
+ *     placed once the malware check let it through and its preview copy is made.
+ *     The document holds the file's id; every reader's browser draws the preview
+ *     copy from the page's own route. tldraw reads no image file here.
+ *   - Nothing asks another host. The handlers for embeds, SVG and
  *     Excalidraw content are removed; shapes copied from another tldraw canvas
  *     lose what this one does not hold before they are drawn (`paste.ts`); a
  *     pasted address becomes a text shape, linked when the canvas's link rule
@@ -33,6 +39,13 @@
  *   - "Tidy up" and "Export" (A30c, decisions 381 and 384) stand beside it. A
  *     drawing leaves the app only through that export, which is recorded, so
  *     tldraw's own exports, its copies as an image and its print are removed.
+ *   - A canvas has a kind (A34d, Islestone's 4.6, decision 401): a whiteboard has
+ *     the tools above; an electrical design has select, hand, text, frame and the
+ *     eraser. Every shape and binding is registered whatever the kind, so a stored
+ *     canvas is always drawn: an electrical design's are
+ *     `electrical/electrical-tldraw.tsx`, built here on tldraw's runtime. Where
+ *     the workspace offers them, its symbols, values, checks and tables stand
+ *     beside the canvas (A34e, `electrical/ElectricalDesign.tsx`).
  *   - `preview` (decision 391): no interface, read-only, the camera fitted. A
  *     version (A30b, Islestone's 4.2d, decision 395) is one over its records with
  *     no provider, and a compare draws an outline round each shape the newer
@@ -54,9 +67,13 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import {
     ArrangeMenuSubmenu,
     ArrowToolbarItem,
+    AssetRecordType,
+    AssetToolbarItem,
     atom,
     BaseBoxShapeUtil,
+    BindingUtil,
     ClipboardMenuGroup,
+    createBindingId,
     createShapeId,
     DEFAULT_EMBED_DEFINITIONS,
     defaultAddFontsFromNode,
@@ -81,14 +98,21 @@ import {
     LineToolbarItem,
     MiscMenuGroup,
     NoteToolbarItem,
+    Polyline2d,
     react,
+    Rectangle2d,
     RectangleToolbarItem,
     ReorderMenuSubmenu,
     SelectAllMenuItem,
     SelectToolbarItem,
+    ShapeUtil,
+    StateNode,
+    SVGContainer,
     type SvgExportContext,
     TextToolbarItem,
     tipTapDefaultExtensions,
+    type TLAssetId,
+    type TLAssetStore,
     type TLBaseShape,
     type TLBindingUpdate,
     type TLComponents,
@@ -96,6 +120,7 @@ import {
     Tldraw,
     TldrawUiMenuGroup,
     TldrawUiMenuSubmenu,
+    type TLImageShape,
     type TLShape,
     type TLShapeId,
     type TLShapePartial,
@@ -121,6 +146,7 @@ import {
     useEditor,
     useTldrawUser,
     useValue,
+    Vec,
     type VecLike,
     ViewSubmenu,
 } from 'tldraw';
@@ -128,17 +154,24 @@ import type * as Y from 'yjs';
 
 import { TLDRAW_ASSET_URLS, TLDRAW_VENDORED_VERSION } from '@/components/processes/tldraw/asset-urls';
 import { TLDRAW_TRANSLATIONS, tldrawLocaleFor } from '@/components/processes/tldraw/reader-language';
+import { waitForPageImage } from '@/components/pm/pages/attachments/use-page-attachments';
 import { useTimelineWrites } from '@/components/pm/work-items/data/use-timeline-writes';
+import { refusalOf, uploadPageImage } from '@/components/pm/work-items/data/use-uploads';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { useToast } from '@/components/ui/hooks';
 import type { DiffClass } from '@/lib/pm/canvas/diff';
 import type { ExportEditorLike } from '@/lib/pm/canvas/export';
-import type { CanvasExport } from '@/lib/pm/canvas/export-record';
+import type { CanvasDrawingExport } from '@/lib/pm/canvas/export-record';
+import type { CanvasKind } from '@/lib/pm/canvas/kind';
+import { isPlaced } from '@/lib/pm/canvas/lines';
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 import { CANVAS_PRESENCE_SELECTED_MAX, canvasPeers } from '@/lib/pm/canvas/presence';
 import {
     CANVAS_LIMITS,
     CANVAS_LIST_DEPTH,
+    CANVAS_STORE_SRC_PREFIX,
+    canvasAttachmentIdOf,
+    canvasRecordForDoc,
     isAllowedCanvasUrl,
     richTextPlainText,
     WORK_ITEM_SHAPE_PROPS,
@@ -157,6 +190,7 @@ import {
     planConversion,
     proposedTitle,
     type CanvasCreatedItem,
+    type CanvasItemRow,
     type CanvasPageItems,
     type ConvertibleBinding,
     type ConvertibleShape,
@@ -164,47 +198,83 @@ import {
 } from '@/lib/pm/canvas/work-items';
 import { bindCanvas, type CanvasBinding, type CanvasBindingStatus, type CanvasStoreLike } from '@/lib/pm/canvas/yjs-binding';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import { ELECTRICAL_SHAPE_TYPE, type ElectricalShapeProps } from '@/lib/pm/electrical/spec';
+import { fileReadPath, IMAGE_CONTENT_TYPES, pageFilesPath } from '@/lib/pm/files/attachments';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
-import { useTenantContext } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
 
 import { AddWorkItemDialog } from './AddWorkItemDialog';
 import { CanvasItemsBar, CanvasItemsProvider, NO_CANVAS_SELECTION, useCanvasItemRefs, WorkItemCard, type CanvasItemsSelection } from './CanvasItems';
 import { CanvasTools } from './CanvasTools';
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog';
+import { createElectricalOverlay, ElectricalMarksContext, MEASURE_LISTENERS, type ElectricalMarks } from './electrical/electrical-overlay';
+import { createElectricalTldraw, type ElectricalWords } from './electrical/electrical-tldraw';
+import { useElectricalWords } from './electrical/use-electrical-words';
 import { TLDRAW_ICONS } from './tldraw-icons';
 import { useCanvasItems } from './use-canvas-items';
 
 /** The timeline's own question, loaded when it is asked. */
 const AddDependencyDialog = dynamic(() => import('@/components/pm/work-items/timeline/AddDependencyDialog').then((m) => m.AddDependencyDialog), { ssr: false });
 
+/** An electrical design's panel, loaded only beside one. */
+const ElectricalDesign = dynamic(() => import('./electrical/ElectricalDesign'), { ssr: false });
+const ELECTRICAL_RUNTIME = { react, createShapeId, createBindingId };
+
 /** Module scope: a new object each render would be a new editor option on every pass. */
 const TLDRAW_OPTIONS = { maxPages: 1 } as const;
 const NO_FILE_TYPES: readonly string[] = [];
-/** The whiteboard's tools (decision 388), the two shapes on the toolbar by their own ids; the rest are deleted, shortcuts included. */
-const KEPT_TOOLS = new Set(['select', 'hand', 'text', 'note', 'rectangle', 'ellipse', 'frame', 'arrow', 'draw', 'line', 'eraser']);
+const IMAGE_FILE_TYPES: readonly string[] = IMAGE_CONTENT_TYPES;
+/** A placed image is at most this long on its long side, in canvas units; it keeps its proportions. */
+const IMAGE_PLACED_MAX = 800;
+/** Whether the canvas takes images from this person now, for the toolbar tldraw draws (its components are fixed at the mount). */
+const TakesImages = createContext(false);
+/** Each kind's tools (decisions 388 and 401), a whiteboard's two shapes on the toolbar by their own ids, and images ('asset', offered only where they are taken); the rest are deleted, shortcuts included. */
+const KEPT_TOOLS: Record<CanvasKind, ReadonlySet<string>> = {
+    whiteboard: new Set(['select', 'hand', 'text', 'note', 'rectangle', 'ellipse', 'frame', 'arrow', 'draw', 'line', 'eraser', 'asset']),
+    electricalDesign: new Set(['select', 'hand', 'text', 'frame', 'eraser']),
+};
 const REMOVED_ACTIONS = [
     // Would make a shape the canvas does not hold.
-    'insert-media', 'insert-embed', 'convert-to-embed', 'convert-to-bookmark', 'flatten-to-image', 'image-replace', 'video-replace', 'group', 'ungroup',
+    'insert-media', 'insert-embed', 'convert-to-embed', 'convert-to-bookmark', 'flatten-to-image', 'video-replace', 'group', 'ungroup',
     // One page; the theme is the product's; presence carries no chat.
     'move-to-new-page', 'toggle-dark-mode', 'toggle-debug-mode', 'open-cursor-chat',
     // Would take the drawing out of the app unrecorded: "Export" is the way (A30c).
     'export-as-svg', 'export-as-png', 'export-all-as-svg', 'export-all-as-png', 'copy-as-svg', 'copy-as-png', 'print',
 ];
-const TLDRAW_OVERRIDES: TLUiOverrides = {
+const overridesFor = (kind: CanvasKind): TLUiOverrides => ({
     translations: TLDRAW_TRANSLATIONS,
     tools(_editor, tools) {
         for (const id of Object.keys(tools)) {
-            if (!KEPT_TOOLS.has(id)) delete tools[id];
+            if (!KEPT_TOOLS[kind].has(id)) delete tools[id];
         }
+        // Its shortcut belongs to the action taken away below, so its tooltip names none.
+        if (tools.asset) tools.asset = { ...tools.asset, kbd: undefined };
         return tools;
     },
     actions(_editor, actions) {
         for (const id of REMOVED_ACTIONS) delete actions[id];
         return actions;
     },
-};
+});
+/** Module scope, for the reason `TLDRAW_OPTIONS` is. */
+const TLDRAW_OVERRIDES: Record<CanvasKind, TLUiOverrides> = { whiteboard: overridesFor('whiteboard'), electricalDesign: overridesFor('electricalDesign') };
+
+/** The canvas's kind, for the toolbar (tldraw's components are fixed at the mount). */
+const KindOfCanvas = createContext<CanvasKind>('whiteboard');
 
 function CanvasToolbar() {
+    const takesImages = useContext(TakesImages);
+    if (useContext(KindOfCanvas) === 'electricalDesign') {
+        return (
+            <DefaultToolbar>
+                <SelectToolbarItem />
+                <HandToolbarItem />
+                <TextToolbarItem />
+                <FrameToolbarItem />
+                <EraserToolbarItem />
+            </DefaultToolbar>
+        );
+    }
     return (
         <DefaultToolbar>
             <SelectToolbarItem />
@@ -217,6 +287,7 @@ function CanvasToolbar() {
             <ArrowToolbarItem />
             <DrawToolbarItem />
             <LineToolbarItem />
+            {takesImages && <AssetToolbarItem />}
             <EraserToolbarItem />
         </DefaultToolbar>
     );
@@ -318,7 +389,16 @@ function DiffOutlines() {
         </svg>
     );
 }
-const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, ContextMenu: CanvasContextMenu, OnTheCanvas: DiffOutlines };
+const ElectricalOverlay = createElectricalOverlay({ useEditor, useValue });
+function CanvasOverlays() {
+    return (
+        <>
+            <DiffOutlines />
+            <ElectricalOverlay />
+        </>
+    );
+}
+const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, ContextMenu: CanvasContextMenu, OnTheCanvas: CanvasOverlays };
 
 const VENDOR = `/vendor/tldraw/${TLDRAW_VENDORED_VERSION}`;
 /**
@@ -438,12 +518,28 @@ class WorkItemShapeUtil extends BaseBoxShapeUtil<WorkItemShape> {
         );
     }
 }
-const SHAPE_UTILS = [WorkItemShapeUtil];
 
-const itemShapesOf = (editor: Editor): WorkItemShape[] => editor.getCurrentPageShapes().filter((s): s is WorkItemShape => (s.type as string) === WORK_ITEM_SHAPE_TYPE);
+/** The words an electrical design's shapes draw and say, by editor. */
+const ELECTRICAL_WORDS = new WeakMap<Editor, { current: ElectricalWords }>();
+/** An electrical design's shapes, its terminal binding and its two tools (A34d), on tldraw's runtime. */
+const ELECTRICAL = createElectricalTldraw(
+    { ShapeUtil, BindingUtil, StateNode, Rectangle2d, Polyline2d, SVGContainer, Vec, createShapeId, createBindingId },
+    { words: (editor) => ELECTRICAL_WORDS.get(editor)?.current, onMeasure: (editor, line, done) => MEASURE_LISTENERS.get(editor)?.(line, done) },
+);
+const SHAPE_UTILS = [WorkItemShapeUtil, ...ELECTRICAL.shapeUtils];
+const BINDING_UTILS = ELECTRICAL.bindingUtils;
+const TOOLS = ELECTRICAL.tools;
 
-/** The words "Create work items" reads from a sticky, a text or a drawn shape. */
-function shapeWords(shape: TLShape): string {
+const isSymbol = (shape: TLShape) => (shape.type as string) === ELECTRICAL_SHAPE_TYPE;
+const linkOf = (shape: TLShape) => (shape.props as { workItemId?: string }).workItemId;
+/** The work items the canvas holds, each its shape or a symbol linked to one (decision 409): one cap for both. */
+const heldItemsOf = (editor: Editor): string[] => editor.getCurrentPageShapes().flatMap((s) => ((s.type as string) === WORK_ITEM_SHAPE_TYPE || isSymbol(s) ? (linkOf(s) ?? []) : []));
+/** What "Create work items" makes an item from: a shape with words of its own, or a symbol linked to none (A34f). */
+const makesItem = (s: TLShape) => isConvertibleShapeType(s.type) || (isSymbol(s) && !linkOf(s));
+
+/** The words "Create work items" reads from a sticky, a text or a drawn shape, or proposes for a symbol. */
+function shapeWords(editor: Editor, shape: TLShape): string {
+    if (isSymbol(shape)) return ELECTRICAL_WORDS.get(editor)?.current.itemTitle(shape.props as unknown as ElectricalShapeProps) ?? '';
     const { richText } = shape.props as { richText?: CanvasRichText };
     return richText ? richTextPlainText(richText) : '';
 }
@@ -463,29 +559,32 @@ function readSelection(editor: Editor): CanvasItemsSelection {
     }
     return {
         convertible: selected
-            .filter((s) => isConvertibleShapeType(s.type))
-            .map((s) => ({ shapeId: s.id as string, title: proposedTitle(shapeWords(s)) }))
+            .filter(makesItem)
+            .map((s) => ({ shapeId: s.id as string, title: proposedTitle(shapeWords(editor, s)) }))
             .filter((s) => s.title !== ''),
         connector,
         itemId: only && (only.type as string) === WORK_ITEM_SHAPE_TYPE ? (only as unknown as WorkItemShape).props.workItemId : null,
-        count: { all: selected.length, movable: selected.filter((s) => s.type !== 'arrow').length },
+        count: { all: selected.length, movable: selected.filter(isPlaced).length },
     };
 }
 
 /** Takes a pasted or dropped text that names a work item; answers false when it names none. */
 type TakeItem = (text: string, point: VecLike | undefined) => boolean;
 
+/** Takes image files, around a point or in the place of an image that is there. */
+type TakeImages = (files: readonly File[], at: { point?: VecLike; replace?: TLShapeId }) => void;
+
 /** Take away every way pasted or dropped content could reach another host (`null` unregisters a handler: the content is ignored). */
-function closeExternalContent(editor: Editor, onDropped: (count: number) => void, takeItem: TakeItem): void {
+function closeExternalContent(editor: Editor, kind: CanvasKind, onDropped: (count: number) => void, takeItem: TakeItem, takeImages: TakeImages): void {
     editor.registerExternalAssetHandler('url', null);
     editor.registerExternalAssetHandler('file', null);
-    editor.registerExternalContentHandler('files', null);
-    editor.registerExternalContentHandler('file-replace', null);
+    editor.registerExternalContentHandler('files', async ({ files, point }) => takeImages(files, { point }));
+    editor.registerExternalContentHandler('file-replace', async ({ file, shapeId }) => takeImages([file], { replace: shapeId }));
     editor.registerExternalContentHandler('embed', null);
     editor.registerExternalContentHandler('svg-text', null);
     editor.registerExternalContentHandler('excalidraw', null);
     editor.registerExternalContentHandler('tldraw', async (info) => {
-        const { content, dropped } = keepCanvasShapes(info.content);
+        const { content, dropped } = keepCanvasShapes(info.content, kind, (id) => editor.getAsset(id as TLAssetId) !== undefined);
         if (content.shapes.length > 0) await defaultHandleExternalTldrawContent(editor, { point: info.point, content });
         onDropped(dropped);
     });
@@ -587,6 +686,8 @@ function showPeers(editor: Editor, provider: HocuspocusProvider): () => void {
 
 export interface CanvasEditorProps {
     pageId: string;
+    /** What the canvas holds (decision 401); it never changes. */
+    kind: CanvasKind;
     /** The product's theme; tldraw's colour scheme follows it. */
     theme: 'light' | 'dark';
     /** The canvas's collaboration document, already synced (`usePageCollaboration`). */
@@ -599,6 +700,8 @@ export interface CanvasEditorProps {
     editable: boolean;
     /** `editor`: the full editor; `preview`: no interface, read-only, fitted to the content (decision 391). */
     variant: 'editor' | 'preview';
+    /** The server says this person may attach to the canvas (A32h): it takes images while it is editable. */
+    takesImages?: boolean;
     /** What the canvas offers above it; without it the cards are drawn and nothing is offered. */
     items?: CanvasPageItems;
     /** A compare: what the newer version did to each shape, outlined on it. */
@@ -606,15 +709,17 @@ export interface CanvasEditorProps {
     onStatus: (status: CanvasBindingStatus) => void;
 }
 
-type ItemsDialog = { kind: 'add' } | { kind: 'create'; shapes: CanvasItemsSelection['convertible'] } | { kind: 'dependency'; fromItemId: string; toItemId: string };
+type ItemsDialog = { kind: 'add' } | { kind: 'create'; shapes: readonly CanvasItemRow[] } | { kind: 'dependency'; fromItemId: string; toItemId: string };
 
 export default function CanvasEditor(props: CanvasEditorProps) {
     const [itemIds, setItemIds] = useState<string[]>([]);
     const editor = (
         <CanvasItemsProvider ids={itemIds}>
-            <DiffOverlay.Provider value={props.overlay ?? null}>
-                <CanvasSurface {...props} onItemIds={setItemIds} />
-            </DiffOverlay.Provider>
+            <KindOfCanvas.Provider value={props.kind}>
+                <DiffOverlay.Provider value={props.overlay ?? null}>
+                    <CanvasSurface {...props} onItemIds={setItemIds} />
+                </DiffOverlay.Provider>
+            </KindOfCanvas.Provider>
         </CanvasItemsProvider>
     );
     const create = props.items?.create;
@@ -627,10 +732,11 @@ export default function CanvasEditor(props: CanvasEditorProps) {
     );
 }
 
-function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant, items, onStatus, onItemIds }: CanvasEditorProps & { onItemIds: (ids: string[]) => void }) {
+function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, variant, takesImages = false, items, onStatus, onItemIds }: CanvasEditorProps & { onItemIds: (ids: string[]) => void }) {
     const t = useTranslations('modules.pm.pages');
     const toast = useToast();
     const { tenantSlug } = useTenantContext();
+    const apiUrl = useTenantApiUrl();
     const locale = tldrawLocaleFor(useLocale());
     // One atom and one setter for the editor's life: `useTldrawUser` memoises on
     // them, and a new user would mount the editor again and lose its undo history.
@@ -650,12 +756,16 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
     const { resolve, recordExport } = useCanvasItems(pageId);
     const { addDependency } = useTimelineWrites();
     const names = useRef<ItemNames>({ of: () => null, noAccess: '' });
+    const electricalWords = useElectricalWords();
+    /** The editor an electrical design's panel stands beside, and what the panel draws over it. */
+    const [designed, setDesigned] = useState<Editor | null>(null);
+    const [marks, setMarks] = useState<ElectricalMarks | null>(null);
 
     /** Item shapes for `ids` around a point (the middle of the view), selected; false when the canvas takes none now. */
     const placeItems = (ids: readonly string[], point?: VecLike): boolean => {
         const editor = editorRef.current;
         if (!editor || bindingRef.current?.status().mode !== 'editing') return false;
-        if (itemShapeRoom(itemShapesOf(editor).length) < ids.length) {
+        if (itemShapeRoom(heldItemsOf(editor).length) < ids.length) {
             toast.error(t('canvas.items.full', { limit: CANVAS_LIMITS.workItemShapes }));
             return false;
         }
@@ -679,35 +789,119 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
         placeItems([id], point ?? (pointer ? { x: pointer.x, y: pointer.y } : undefined));
     };
 
-    /** The shapes items were made from become those items' shapes, their connectors kept, in one step of the undo history; answers the items left without one. */
+    // An image's asset names a file of this canvas; its picture is the preview copy, from the page's own route.
+    const pictureOf = (attachmentId: string) => apiUrl(fileReadPath(attachmentId, 'preview', pageFilesPath(pageId)));
+    const pictures = useRef(pictureOf);
+    // One store for the editor's life: a new one would mount the editor again, as a new user would.
+    const [assetStore] = useState<TLAssetStore>(() => ({
+        // Files reach the canvas through `placeImages`, never through tldraw's own upload.
+        upload: () => Promise.reject(new Error('Images are uploaded through the page')),
+        resolve(asset) {
+            const id = canvasAttachmentIdOf(canvasRecordForDoc(asset).props.src);
+            return id === null ? null : pictures.current(id);
+        },
+    }));
+    const placing = variant === 'editor' && takesImages && mode === 'editing';
+
+    /** Upload each image as a file of the canvas, wait until it can be drawn, then place its shape, or put it in the place of another. */
+    const placeImages = async (files: readonly File[], { point, replace }: Parameters<TakeImages>[1]): Promise<void> => {
+        const editor = editorRef.current;
+        const images = files.filter((f) => IMAGE_FILE_TYPES.includes(f.type));
+        if (images.length < files.length) toast.error(t('canvas.images.typeRefused'));
+        if (!editor || images.length === 0) return;
+        toast.info(t('canvas.images.uploading', { count: images.length }));
+        let offset = 0;
+        for (const file of images) {
+            try {
+                const attachmentId = await uploadPageImage(apiUrl, pageId, file);
+                const waited = await waitForPageImage(apiUrl, pageId, attachmentId);
+                if (waited.state !== 'ready') {
+                    toast.error(t(waited.state === 'held' ? 'canvas.images.held' : waited.state === 'missing' ? 'canvas.images.typeRefused' : 'canvas.images.notReady'));
+                    continue;
+                }
+                // The canvas may have been closed, or become read-only, while the file was checked.
+                if (editorRef.current !== editor || bindingRef.current?.status().mode !== 'editing') continue;
+                const width = waited.image.imageWidth ?? IMAGE_PLACED_MAX;
+                const height = waited.image.imageHeight ?? IMAGE_PLACED_MAX;
+                const fit = Math.min(1, IMAGE_PLACED_MAX / Math.max(width, height));
+                const assetId = AssetRecordType.createId();
+                const size = { w: Math.max(1, Math.round(width * fit)), h: Math.max(1, Math.round(height * fit)) };
+                const before = replace ? editor.getShape<TLImageShape>(replace) : undefined;
+                editor.markHistoryStoppingPoint('place image');
+                editor.run(() => {
+                    editor.createAssets([
+                        {
+                            id: assetId,
+                            typeName: 'asset',
+                            type: 'image',
+                            // No name and no address: the file's row holds the one, and the binding writes the id in the document's own form.
+                            props: { w: width, h: height, name: '', isAnimated: false, mimeType: null, src: `${CANVAS_STORE_SRC_PREFIX}${attachmentId}` },
+                            meta: {},
+                        },
+                    ]);
+                    if (before?.type === 'image') {
+                        // As wide as the one it stands for, in its own proportions, uncropped.
+                        const h = Math.max(1, Math.round((before.props.w * size.h) / size.w));
+                        editor.updateShape<TLImageShape>({ id: before.id, type: 'image', props: { assetId, h, crop: null } });
+                        return;
+                    }
+                    const at = point ?? editor.getViewportPageBounds().center;
+                    const id = createShapeId();
+                    editor.createShape<TLImageShape>({ id, type: 'image', x: at.x - size.w / 2 + offset, y: at.y - size.h / 2 + offset, props: { ...size, assetId } });
+                    editor.select(id);
+                    offset += 24;
+                });
+            } catch (err) {
+                const refused = refusalOf(err);
+                toast.error(refused?.message ?? (refused?.status === 413 ? t('canvas.images.tooLarge') : t('canvas.images.uploadFailed')));
+            }
+        }
+    };
+    const takeImages: TakeImages = (files, at) => {
+        if (placing) void placeImages(files, at);
+    };
+
+    /**
+     * The shapes items were made from become those items' shapes, their connectors
+     * kept, and a symbol is linked to its item, in one step of the undo history;
+     * answers the items left without a place (a bill of materials line's has none).
+     */
     const convertShapes = (created: readonly CanvasCreatedItem[]): CanvasCreatedItem[] => {
         const editor = editorRef.current;
         if (!editor || bindingRef.current?.status().mode !== 'editing') return [...created];
-        const shapes = created.map((c) => editor.getShape(c.shapeId as TLShapeId)).filter((s): s is TLShape => s !== undefined && isConvertibleShapeType(s.type));
+        const made = created.flatMap((c) => ('shapeId' in c ? [c] : []));
+        const found = made.map((c) => ({ workItemId: c.workItemId, shape: editor.getShape(c.shapeId as TLShapeId) }));
+        const links = found.flatMap(({ workItemId, shape }) => (shape && isSymbol(shape) ? [{ ...shape, props: { ...shape.props, workItemId } } as TLShape] : []));
+        const linked = new Set(links.map(linkOf));
+        const shapes = found.flatMap(({ shape }) => (shape && isConvertibleShapeType(shape.type) ? [shape] : []));
         const plan = planConversion(
-            created,
+            made.filter((c) => !linked.has(c.workItemId)),
             new Map(shapes.map((s) => [s.id as string, s as unknown as ConvertibleShape])),
             shapes.flatMap((s) => editor.getBindingsToShape(s, 'arrow') as unknown as ConvertibleBinding[]),
             () => createShapeId(),
         );
-        if (plan.create.length > 0) {
+        if (plan.create.length > 0 || links.length > 0) {
             editor.markHistoryStoppingPoint('create work items');
             editor.run(
                 () => {
+                    editor.store.put(links);
                     editor.createShapes(plan.create as unknown as TLShapePartial[]);
                     editor.updateBindings(plan.rebind.map(({ id, type, toId }) => ({ id, type, toId })) as unknown as TLBindingUpdate[]);
                     editor.deleteShapes(plan.remove as TLShapeId[]);
-                    editor.select(...plan.create.map((s) => s.id as TLShapeId));
+                    editor.select(...plan.create.map((s) => s.id as TLShapeId), ...links.map((s) => s.id));
                 },
                 { ignoreShapeLock: true },
             );
         }
         const skipped = new Set(plan.skipped);
-        return created.filter((c) => skipped.has(c.workItemId));
+        return created.filter((c) => 'line' in c || skipped.has(c.workItemId));
     };
 
     const onCreated = (created: CanvasCreatedItem[]) => {
-        const unplaced = convertShapes(created);
+        let unplaced = convertShapes(created);
+        // A line's item has no shape to take the place of: it gets one of its own.
+        const lines = unplaced.filter((c) => 'line' in c);
+        if (lines.length > 0 && placeItems(lines.map((c) => c.workItemId))) unplaced = unplaced.filter((c) => !('line' in c));
         const keys = (list: readonly CanvasCreatedItem[]) => list.map((c) => c.key).join(', ');
         if (unplaced.length === 0) toast.success(t('canvas.items.created', { count: created.length, keys: keys(created) }));
         else {
@@ -729,7 +923,7 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
         }
     };
 
-    const exportDrawing = async (format: CanvasExport['format'], picked: 'light' | 'dark') => {
+    const exportDrawing = async (format: CanvasDrawingExport['format'], picked: 'light' | 'dark') => {
         try {
             const { exportCanvas, EmptyCanvasExportError } = await import('@/lib/pm/canvas/export');
             const editor = editorRef.current;
@@ -751,9 +945,10 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
     };
 
     // Read by what the editor keeps from its mount.
-    const latest = useRef({ editable, onStatus, takeItem });
+    const latest = useRef({ editable, onStatus, takeItem, takeImages });
     useLayoutEffect(() => {
-        latest.current = { editable, onStatus, takeItem };
+        latest.current = { editable, onStatus, takeItem, takeImages };
+        pictures.current = pictureOf;
         names.current = {
             of(id) {
                 const ref = refs.get(id);
@@ -772,14 +967,18 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
     const onMount = (editor: Editor) => {
         editorRef.current = editor;
         ITEM_NAMES.set(editor, names);
+        ELECTRICAL_WORDS.set(editor, electricalWords);
         closeExternalContent(
             editor,
+            kind,
             (count) => bindingRef.current?.noteRefused(count),
             (text, point) => latest.current.takeItem(text, point),
+            (files, at) => latest.current.takeImages(files, at),
         );
         const binding = bindCanvas({
             doc,
             store: editor.store as unknown as CanvasStoreLike,
+            kind,
             editable: latest.current.editable,
             onStatus: (status) => {
                 editor.updateInstanceState({ isReadonly: status.mode !== 'editing' });
@@ -789,14 +988,15 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
         });
         bindingRef.current = binding;
         setMode(binding.status().mode);
+        if (variant === 'editor' && kind === 'electricalDesign') setDesigned(editor);
         const stopOwn = variant === 'editor' && provider ? shareOwnPresence(editor, provider) : undefined;
         const stopPeers = provider ? showPeers(editor, provider) : undefined;
-        // The items the canvas names (one read of them all) and how many shapes hold one (the cap's room).
+        // The items the canvas names (one read of them all) and how many shapes hold or link one (the cap's room).
         let held = '';
         const stopItems = react('canvas work items', () => {
-            const shapes = itemShapesOf(editor);
-            setItemShapes(shapes.length);
-            const ids = [...new Set(shapes.map((s) => s.props.workItemId))].sort();
+            const items = heldItemsOf(editor);
+            setItemShapes(items.length);
+            const ids = [...new Set(items)].sort();
             if (ids.join() !== held) {
                 held = ids.join();
                 onItemIds(ids);
@@ -827,6 +1027,7 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
             binding.destroy();
             bindingRef.current = null;
             editorRef.current = null;
+            setDesigned(null);
         };
     };
 
@@ -855,24 +1056,44 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
                     />
                 </div>
             )}
-            <div className="min-h-0 w-full flex-1">
-                <Tldraw
-                    user={user}
-                    options={TLDRAW_OPTIONS}
-                    overrides={TLDRAW_OVERRIDES}
-                    components={TLDRAW_COMPONENTS}
-                    shapeUtils={SHAPE_UTILS}
-                    assetUrls={ASSET_URLS}
-                    textOptions={TEXT_OPTIONS}
-                    acceptedImageMimeTypes={NO_FILE_TYPES}
-                    acceptedVideoMimeTypes={NO_FILE_TYPES}
-                    hideUi={variant === 'preview'}
-                    onMount={onMount}
-                />
+            <div className="flex min-h-0 w-full flex-1">
+                <div className="min-w-0 flex-1">
+                    <ElectricalMarksContext.Provider value={marks}>
+                        <TakesImages.Provider value={placing}>
+                            <Tldraw
+                                user={user}
+                                options={TLDRAW_OPTIONS}
+                                overrides={TLDRAW_OVERRIDES[kind]}
+                                components={TLDRAW_COMPONENTS}
+                                shapeUtils={SHAPE_UTILS}
+                                bindingUtils={BINDING_UTILS}
+                                tools={TOOLS}
+                                assetUrls={ASSET_URLS}
+                                textOptions={TEXT_OPTIONS}
+                                assets={assetStore}
+                                acceptedImageMimeTypes={placing ? IMAGE_FILE_TYPES : NO_FILE_TYPES}
+                                acceptedVideoMimeTypes={NO_FILE_TYPES}
+                                hideUi={variant === 'preview'}
+                                onMount={onMount}
+                            />
+                        </TakesImages.Provider>
+                    </ElectricalMarksContext.Provider>
+                </div>
+                {designed && items?.electrical && (
+                    <ElectricalDesign editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
+                )}
             </div>
             {dialog?.kind === 'add' && <AddWorkItemDialog room={room} onPlace={(ids) => void placeItems(ids)} onClose={closeDialog} />}
             {dialog?.kind === 'create' && items && (
-                <CreateWorkItemsDialog pageId={pageId} projectId={items.projectId} shapes={dialog.shapes} room={room} onCreated={onCreated} onClose={closeDialog} />
+                <CreateWorkItemsDialog
+                    pageId={pageId}
+                    projectId={items.projectId}
+                    shapes={dialog.shapes}
+                    description={kind === 'electricalDesign' ? t('canvas.items.createDescriptionElectrical') : undefined}
+                    room={room}
+                    onCreated={onCreated}
+                    onClose={closeDialog}
+                />
             )}
             {from?.access === 'read' && to?.access === 'read' && (
                 <AddDependencyDialog

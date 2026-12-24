@@ -26,8 +26,7 @@ import type { ModuleId, ModuleNavItem } from './manifest-types';
 
 /** One switcher entry: the module and the workspace-relative page it opens. */
 export interface SwitcherEntry {
-    /** A module, or `WORKSPACE`: the Platform pages, where the workspace has no product of its own. */
-    readonly id: ModuleId | 'WORKSPACE';
+    readonly id: ModuleId;
     /** A path after `/t/<slug>`, starting with `/`, query included. */
     readonly href: string;
 }
@@ -37,21 +36,14 @@ export interface SwitcherEntry {
  * the shell of every existing workspace is unchanged: nothing to switch to,
  * nothing drawn. Otherwise the workspace's own product first, at its
  * dashboard, then each held module at its remembered location or its home.
- *
- * An EXPLICIT module workspace reaches neither product (`offersOwn` false): its
- * first entry is the Platform's own pages, at the mode's home
- * (`explicitPolicyHome`), so a person on a module's rail still has a way back.
  */
 export function switcherEntries(
     edition: ProductEdition,
     held: readonly GrantedModuleId[],
     remembered: (module: GrantedModuleId) => string | null = () => null,
-    offersOwn = true,
 ): SwitcherEntry[] {
     if (held.length === 0) return [];
-    const own: SwitcherEntry = offersOwn
-        ? { id: edition === 'AUDIT' ? 'AUDIT' : 'GRC', href: '/dashboard' }
-        : { id: 'WORKSPACE', href: '/tasks' };
+    const own: SwitcherEntry = { id: edition === 'AUDIT' ? 'AUDIT' : 'GRC', href: '/dashboard' };
     return [
         own,
         ...GRANTED_MODULES.filter((m) => held.includes(m)).map((m) => ({

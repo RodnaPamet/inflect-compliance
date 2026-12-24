@@ -563,8 +563,8 @@ describe('nobody without the key changes stock or an order', () => {
             .filter((f) => /^(?:src\/app-layer\/(?:jobs|automation|ai)|src\/lib\/(?:mcp|agentic|modules)|scripts)\/.*\.tsx?$/.test(f))
             .filter((f) => /from '[^']*usecases\/erp\/(?:stock|warehouse|purchase|sales-order|reorder|bill-match|delivery|outlets|supplier-terms)[^']*'/.test(codeOf(fs.readFileSync(path.join(process.cwd(), f), 'utf8'))));
         expect(reaching).toEqual([]);
-        // ERP's one job answers CRM's invoice requests; none is about stock.
-        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
+        // The one job ERP may have answers CRM's invoice requests; none is about stock.
+        expect(ERP_MANIFEST.jobs.filter((name) => name !== 'erp-crm-request-answer')).toEqual([]);
 
         const job = await buildTenantSystemJobContext({ tenantId: T1, tenantSlug: T1, job: 'stock-review' });
         const { itemId, w } = await ten();

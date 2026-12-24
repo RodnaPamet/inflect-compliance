@@ -166,6 +166,13 @@ model Project {
   timeEntries         TimeEntry[]
   /// A20b: the project's billable rates.
   billableRates       BillableRate[]
+  /// A33: the project's checklists.
+  checklists          Checklist[]
+  checklistRecords    ChecklistRecord[]
+  /// A35: the project's automation rules.
+  automationRules     PmAutomationRule[]
+  /// A37c: the project's webhooks.
+  webhooks            Webhook[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
@@ -364,6 +371,8 @@ model WorkItem {
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
   labels            WorkItemLabel[]
   comments          PmComment[]        @relation("PmWorkItemComments")
+  /// A39d: what an imported item's source recorded of it.
+  importedChanges   ImportedChange[]   @relation("PmWorkItemImportedChanges")
   /// A31: its own files and its comments'.
   attachments       Attachment[]
   watchers          WorkItemWatcher[]
@@ -381,6 +390,8 @@ model WorkItem {
   reviewers         WorkItemReviewer[]
   /// A11a: the vectors of its description and its comments.
   searchVectors     SearchVector[]
+  /// A35b: the automation rule that made it, when one did.
+  automationCreated AutomationCreatedWorkItem[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -552,8 +563,9 @@ model PmComment {
   /// A12d and A26b: who it mentions, as an item's comment or as a page's.
   mentions     Mention[]   @relation("PmMentionItemComment")
   pageMentions Mention[]   @relation("PmMentionPageComment")
-  /// A31: its files.
+  /// A31: its files, on an item; A32a: on a page.
   attachments  Attachment[]
+  pageAttachments Attachment[] @relation("PmAttachmentPageComment")
   /// A11a: its body's search vector (an item's comment).
   searchVectors SearchVector[]
   /// A page comment's (A11d).

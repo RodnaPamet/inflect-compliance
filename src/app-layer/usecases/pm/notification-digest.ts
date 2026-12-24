@@ -13,10 +13,12 @@
  * Everything is asked again when the digest is built, never trusted from the
  * bell: the person is an ACTIVE member with a role in the module; each item is
  * live, in a live, unarchived project their role sees; a bell about a page goes
- * only to somebody who still reads it (A26a); a bell about a request
+ * only to somebody who still reads it (A26a), and one about a checklist record
+ * likewise (A32d); a bell about a request
  * goes only to somebody who still reads intake, one about a submitted
  * timesheet to whoever still approves weeks, one about the reader's own week
- * while they still record time (A20a), and a bell whose record is gone is
+ * while they still record time (A20a), an automation rule's notice as the item or
+ * the page it is about, if any (A35c), and a bell whose record is gone is
  * dropped. The email carries keys, titles, dates and the bells' own
  * sentences, never a description or a comment.
  *
@@ -33,6 +35,7 @@ import { readPreferenceCeiling } from '@/app-layer/notifications/pm/deliveries';
 import { pmHomeLink, pmPreferencesLink } from '@/app-layer/notifications/pm/mail';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmInboxRepository } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -59,7 +62,7 @@ interface Reader {
     due: boolean;
     bellTypes: ReadonlySet<PreferenceType>;
     visibility: ProjectVisibility;
-    /** Whether they may still read what a bell not about an item is about (a page: any, before its project is asked). */
+    /** Whether they may still read what a bell not about an item is about (a page, a checklist record: any, before its project is asked). */
     reads: Readonly<Record<Exclude<BellAbout, 'workItem'>, boolean>>;
 }
 
@@ -94,7 +97,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
                         visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
-                        reads: { page: p.permissions.pm_pages.view, intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view, ownCalendar: p.permissions.pm_work_items.view },
+                        reads: { page: p.permissions.pm_pages.view, checklistRecord: p.permissions.pm_checklists.view, intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view, ownCalendar: p.permissions.pm_work_items.view, automationRules: p.permissions.pm_automations.manage, ruleWords: true, webhook: p.permissions.pm_integrations.manage, import: p.permissions.pm_admin.manage },
                     },
                 ];
             });
@@ -127,6 +130,7 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
     const projectOf = await WorkItemRepository.projectsOfLiveItems(db, ctx, idsAbout('workItem'));
     // Live pages of the workspace's tree and of live projects; whether each reader sees the project is asked below.
     const pageOf = new Map((await PageRepository.refsByIds(db, ctx, { kind: 'ALL' }, idsAbout('page'))).map((p) => [p.id, p]));
+    const recordOf = new Map((await ChecklistRecordRepository.refsByIds(db, ctx, { kind: 'ALL' }, idsAbout('checklistRecord'))).map((r) => [r.id, r.projectId]));
     const dueReaders = readers.filter((r) => r.due).map((r) => r.userId);
     const items = await WorkItemRepository.digestDueItems(db, ctx, dueReaders, new Date(today.getTime() + DUE_SOON_DAYS * DAY_MS), take(dueReaders.length));
 
@@ -139,8 +143,9 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
                 const page = pageOf.get(subject.id);
                 return page !== undefined && reader.reads.page && (page.projectId === null || sees(reader, page.projectId));
             }
-            if (subject.about !== 'workItem') return reader.reads[subject.about];
-            const projectId = projectOf.get(subject.id);
+            if (subject.about === 'checklistRecord' && !reader.reads.checklistRecord) return false;
+            if (subject.about !== 'workItem' && subject.about !== 'checklistRecord') return reader.reads[subject.about];
+            const projectId = (subject.about === 'workItem' ? projectOf : recordOf).get(subject.id);
             return projectId !== undefined && sees(reader, projectId);
         });
         const due = reader.due ? items.filter((i) => (i.assigneeId === reader.userId || i.waitingOnUserId === reader.userId) && sees(reader, i.projectId)) : [];

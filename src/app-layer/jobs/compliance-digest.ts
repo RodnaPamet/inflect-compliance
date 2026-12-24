@@ -29,7 +29,6 @@
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
-import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { sendEmail } from '@/lib/mailer';
 import { resolveTenantEmailEnvelope } from '@/app-layer/notifications/settings';
 import type { JobRunResult } from './types';
@@ -95,15 +94,13 @@ export async function runComplianceDigest(options: DigestOptions = {}): Promise<
             The explicit-id branch is narrowed too, so a manual re-run cannot do
             by hand what the schedule no longer does.
         */
-        // An EXPLICIT module workspace reaches no GRC page, so its people are
-        // sent no GRC digest either, by hand or by schedule.
         const tenants = options.tenantId
             ? await prisma.tenant.findMany({
-                where: { id: options.tenantId, deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE },
+                where: { id: options.tenantId, deletedAt: null },
                 select: { id: true, name: true, slug: true },
             })
             : await prisma.tenant.findMany({
-                where: { deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE },
+                where: { deletedAt: null },
                 select: { id: true, name: true, slug: true },
             });
 

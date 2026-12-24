@@ -1163,6 +1163,42 @@ export class WorkItemRepository {
         });
     }
 
+    /** The item a rule's action acts on (A35b): how it is named, and what the action compares. Archived projects' included, so the refusal is named. */
+    static async automationSnapshot(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                version: true,
+                projectId: true,
+                assigneeId: true,
+                waitingOnUserId: true,
+                createdByUserId: true,
+                state: { select: { name: true } },
+                project: { select: { keyPrefix: true, archivedAt: true } },
+            },
+        });
+    }
+
+    /** Open items of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). Ids and dates only. */
+    static async dueForAutomation(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { gte: window.from, lte: window.to },
+                ...(projectId ? { projectId } : {}),
+                project: { deletedAt: null, archivedAt: null },
+            },
+            orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, teamId: true, version: true, dueDate: true },
+        });
+    }
+
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
     static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
         return db.workItem.findMany({
@@ -1673,7 +1709,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1915,7 +1951,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, milestoneId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1940,7 +1976,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId, deletedAt: null, stateCategory: OPEN_CATEGORY_FILTER, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, version: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, version: true, projectId: true, teamId: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -2146,6 +2182,8 @@ export class WorkItemRepository {
             /** A7d: the repeat this item is an occurrence of, and its date. */
             recurrenceId?: string | null;
             occurrenceOn?: Date | null;
+            /** A39a: when an imported item was made in its source; else now. */
+            createdAt?: Date;
         },
     ) {
         const row = await db.workItem.create({
@@ -2320,6 +2358,42 @@ export class WorkItemRepository {
         });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('delete', ids));
         return result.count;
+    }
+
+    // ── Imports (A39a) ───────────────────────────────────────────────
+
+    /**
+     * The items an import recorded, live or deleted: each one's version, deletion
+     * and place, at most a chunk's (an import again keeps what people edited and
+     * restores what an undo deleted; Islestone's decision 732). Deleted rows are
+     * read on purpose.
+     */
+    static async importStates(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: unique }, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
+            take: unique.length,
+            select: { id: true, version: true, deletedAt: true, deletionId: true, projectId: true, parentId: true, number: true, sortKey: true },
+        });
+    }
+
+    /** The live children of `parentIds`: an import's undo keeps a parent someone added a sub-item to. */
+    static async liveChildrenOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, parentIds: readonly string[]) {
+        const unique = [...new Set(parentIds)];
+        if (unique.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, parentId: { in: unique }, deletedAt: null, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
+            orderBy: { id: 'asc' },
+            // A parent holds at most a few hundred sub-items; a page of 100 parents far fewer than this.
+            take: 20_000,
+            select: { id: true, parentId: true },
+        });
+    }
+
+    /** Whether the project holds a live item (an import's undo deletes the project it made only when none is left). */
+    static async hasLiveInProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<boolean> {
+        return (await db.workItem.findFirst({ where: { tenantId: ctx.tenantId, projectId, deletedAt: null }, select: { id: true } })) !== null;
     }
 
     /** The rows of one deletion group. */
