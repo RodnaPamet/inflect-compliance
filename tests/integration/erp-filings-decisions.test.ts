@@ -70,7 +70,7 @@ async function audited(entityId: string): Promise<string[]> {
 
 function authorityInput(over: Partial<NapAuthorityRequestInput> = {}): NapAuthorityRequestInput {
     return {
-        taxpayerId: TAXPAYER, representativeRef: 'MANDATE-2026/17', services: ['VAT_RETURN'], secretRef: 'vault://hsm-1/nap/signer',
+        taxpayerId: TAXPAYER, representativeRef: 'MANDATE-2026/17', services: ['VAT_RETURN', 'SAF_T'], secretRef: 'vault://hsm-1/nap/signer',
         delegationEvidenceRef: 'DOC-2026-0042', validFrom: dayOffset(-1), validTo: dayOffset(300), ...over,
     };
 }
@@ -93,9 +93,10 @@ async function newBook(): Promise<string> {
     return book.id;
 }
 
+/** Of a service filed by hand: VAT and VIES are handed off with an approved package (`erp-tax-packages.test.ts`). */
 async function newFiling(over: Partial<ErpFilingInput> = {}) {
     return createErpFiling(owner, {
-        bookId: over.bookId ?? (await newBook()), service: 'VAT_RETURN', periodLabel: '2026-02', deadline: '2026-03-14', ...over,
+        bookId: over.bookId ?? (await newBook()), service: 'SAF_T', periodLabel: '2026-02', deadline: '2026-03-14', ...over,
     });
 }
 
