@@ -139,10 +139,10 @@ async function readDrillInTx(db: PrismaTx, ctx: RequestContext, drillId: string)
     return drill;
 }
 
-/** The newest drill of each kind that counts, and its age. Null: none of that kind passed and was confirmed. */
+/** The newest reviewed drill of each kind, where it passed and was confirmed, and its age. Null: that kind has none, or the newest one did not count. */
 export async function readErpDrillStandingInTx(db: PrismaTx, tenantId: string, bookId: string, now: Date = new Date()): Promise<Record<ErpDrillKind, ErpDrillStanding | null>> {
     const drills = await db.erpCutoverDrill.findMany({
-        where: { tenantId, bookId, drillOutcome: 'PASSED', reviewOutcome: 'CONFIRMED' }, orderBy: [{ drillKind: 'asc' }, { finishedAt: 'desc' }, { id: 'desc' }], distinct: ['drillKind'],
+        where: { tenantId, bookId, reviewOutcome: { not: null } }, orderBy: [{ drillKind: 'asc' }, { finishedAt: 'desc' }, { id: 'desc' }], distinct: ['drillKind'],
         select: { id: true, drillKind: true, drillOutcome: true, reviewOutcome: true, finishedAt: true, approvedAlone: true }, take: ERP_DRILL_KINDS.length,
     });
     return drillStanding(drills, now);

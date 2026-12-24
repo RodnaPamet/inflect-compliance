@@ -42294,9 +42294,9 @@
           "generic": "Another line"
         },
         "itemHint": {
-          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it and is accepted.",
-          "PARALLEL_CERTIFIED": "One month was kept in both systems, and every difference is explained.",
-          "DRILL": "It was tried in the rehearsal workspace, passed, and a second person confirmed it.",
+          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it, is accepted, and starts on this cutover's first day.",
+          "PARALLEL_CERTIFIED": "One of the last three months was kept in both systems for every area that moves, every difference is explained, and a second person signed.",
+          "DRILL": "It was tried in the rehearsal workspace, the last try passed, and a second person confirmed it.",
           "SERVICE_SIGN_OFF": "Somebody used the service with the company’s own signature and rights. The proof runs out on a day you name.",
           "DEADLINE_OWNER": "Two people: one who keeps the deadlines, and one who steps in.",
           "RECEIPTS_RESOLVED": "Nothing filed waits for its number or its result.",

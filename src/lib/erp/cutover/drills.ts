@@ -49,11 +49,11 @@ export interface ErpDrillStanding {
 
 export const drillCounts = (d: Pick<ErpDrillFact, 'drillOutcome' | 'reviewOutcome'>): boolean => d.drillOutcome === 'PASSED' && d.reviewOutcome === 'CONFIRMED';
 
-/** The newest drill of each kind that counts, or null for the kind. */
+/** The newest REVIEWED drill of each kind when it counts, or null for the kind. One that failed later, or was refused, takes the place of an older pass. */
 export function drillStanding(drills: readonly ErpDrillFact[], now: Date): Record<ErpDrillKind, ErpDrillStanding | null> {
     const of = (kind: ErpDrillKind): ErpDrillStanding | null => {
-        const newest = drills.filter((d) => d.drillKind === kind && drillCounts(d)).sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime())[0];
-        if (!newest) return null;
+        const newest = drills.filter((d) => d.drillKind === kind && d.reviewOutcome !== null).sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime())[0];
+        if (!newest || !drillCounts(newest)) return null;
         return { drillId: newest.id, finishedAt: newest.finishedAt, ageDays: Math.floor((now.getTime() - newest.finishedAt.getTime()) / 86_400_000), approvedAlone: newest.approvedAlone };
     };
     return Object.fromEntries(ERP_DRILL_KINDS.map((k) => [k, of(k)])) as Record<ErpDrillKind, ErpDrillStanding | null>;

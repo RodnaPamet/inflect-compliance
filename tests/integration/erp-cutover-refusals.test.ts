@@ -5,7 +5,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
-import { CUTOVER_NOW, cutoverCommand, cutoverPath, type CutoverPath } from '../helpers/erp-cutover-path';
+import { CUTOVER_NOW, certificateRow, cutoverCommand, cutoverPath, type CutoverPath } from '../helpers/erp-cutover-path';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
 import { duringRawRow, rawRows } from '../helpers/erp-raw-rows';
 import { stockWorld } from '../helpers/erp-stock-fixture';
@@ -113,6 +113,40 @@ it('takes an answer only with what proves it, and only while the cutover is plan
     await p.freeze(id);
     expect(await say('BACKUP_RUNNING', { answer: 'OPEN' })).toBe('ERP_CUTOVER_NOT_PLANNED');
     expect(await reasonOf(refreshErpCutoverChecklist(p.clerk, id, CUTOVER_NOW))).toBe('ERP_CUTOVER_NOT_PLANNED');
+}, 60_000);
+
+it('counts only records of its own day and a month that compared every area two people vouch for', async () => {
+    const { bookId, id } = await p.ready({ areas: ['PAYMENTS', 'STOCK'] }, await p.book());
+    const T2 = { ...T, bookId };
+    const said = async (code: string) => {
+        await refreshErpCutoverChecklist(p.clerk, id, CUTOVER_NOW);
+        const line = await p.item(id, code);
+        return [line.itemStatus, line.evidenceReference];
+    };
+    const open = ['OPEN', null];
+    const pack = (over: Record<string, unknown>) => ['ErpMigrationPack', {
+        ...T2, contract: 'inflect-erp-migration/1', sourceCurrency: 'EUR', packStatus: 'ACCEPTED', manifestHash: hash, signedByUserId: p.w.user.clerk, signedAt: CUTOVER_NOW,
+        readingHash: hash, acceptedByUserId: p.w.user.controller, acceptedAt: CUTOVER_NOW, ...over,
+    }] as const;
+    const month = (over: Parameters<typeof certificateRow>[1]) => ['ErpParallelCertificate', { ...T2, ...certificateRow('123456789', over) }] as const;
+
+    // Records of another first day leave days that are in neither system.
+    await rawRows(prisma, [pack({ packNo: 1, cutoverDay: new Date('2026-05-01T00:00:00.000Z') }), pack({ packNo: 2, cutoverDay: new Date('2026-07-01T00:00:00.000Z') })]);
+    expect(await said('MIGRATION_ACCEPTED')).toEqual(open);
+    const [fits] = await rawRows(prisma, [pack({ packNo: 3 })]);
+    expect(await said('MIGRATION_ACCEPTED')).toEqual(['DONE', fits]);
+
+    // A month without stock, one a single person signed, one too old and one nobody here sealed.
+    const [, alone] = await rawRows(prisma, [month({ without: ['stock'] }), month({ approvedAlone: true, periodCode: '2026-04' }), month({ periodCode: '2026-02' }), ['ErpParallelCertificate', { ...T2, ...certificateRow('123456789'), certificateSeal: hash }]]);
+    expect(await said('PARALLEL_CERTIFIED')).toEqual(open);
+    // The one a single person signed counts where this book lets one person approve.
+    await during('ErpCloseApproverSetting', { bookId, revision: 1, secondApprover: false }, async () => expect(await said('PARALLEL_CERTIFIED')).toEqual(['DONE', alone]));
+    expect(await said('PARALLEL_CERTIFIED')).toEqual(open);
+    // A company in the VAT register needs the VAT return compared too, and one that moves no pay needs no payroll.
+    const [plain] = await rawRows(prisma, [month({ without: ['payroll', 'vat'], periodCode: '2026-03' })]);
+    expect(await said('PARALLEL_CERTIFIED')).toEqual(['DONE', plain]);
+    await prisma.erpBook.update({ where: { id: bookId }, data: { vatNumber: 'BG123456789' } });
+    expect(await said('PARALLEL_CERTIFIED')).toEqual(open);
 }, 60_000);
 
 it('lets a new company say that nothing was compared, and read the records again', async () => {

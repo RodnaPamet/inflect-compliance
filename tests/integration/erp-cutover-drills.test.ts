@@ -128,7 +128,7 @@ describe('the record of a drill', () => {
 });
 
 describe('which drills count', () => {
-    it('counts only one that passed and that somebody else confirmed, and the newest of those', async () => {
+    it('counts the newest that somebody reviewed, when it passed and was confirmed', async () => {
         const { bookId } = await company();
         expect(Object.keys(await standing(bookId)).sort()).toEqual([...ERP_DRILL_KINDS].sort());
         expect(Object.values(await standing(bookId)).every((x) => x === null)).toBe(true);
@@ -152,13 +152,15 @@ describe('which drills count', () => {
         expect((await standing(bookId)).RESTORE).toMatchObject({ drillId: mine.id, ageDays: 0, approvedAlone: false });
         expect((await standing(bookId, new Date(Date.now() + 100 * 86_400_000))).RESTORE).toMatchObject({ ageDays: 100 });
 
-        // Newer ones: failed and confirmed, passed and refused, passed and not reviewed.
-        const failed = await recordErpDrill(clerk, input(bookId, { outcome: 'FAILED', finishedAt: ago(1) }));
-        await reviewErpDrill(owner, failed.id, { decision: 'CONFIRMED', expectedVersion: 1 });
-        const wrong = await recordErpDrill(clerk, input(bookId, { finishedAt: ago(1) }));
-        await reviewErpDrill(owner, wrong.id, { decision: 'REFUSED', expectedVersion: 1 });
-        await recordErpDrill(clerk, input(bookId, { finishedAt: ago(1) }));
+        // Newer ones. One that failed says nothing until it is reviewed, and then the older pass no longer counts.
+        const failed = await recordErpDrill(clerk, input(bookId, { outcome: 'FAILED', finishedAt: ago(1.8) }));
         expect((await standing(bookId)).RESTORE).toMatchObject({ drillId: mine.id });
+        await reviewErpDrill(owner, failed.id, { decision: 'CONFIRMED', expectedVersion: 1 });
+        expect((await standing(bookId)).RESTORE).toBeNull();
+        const wrong = await recordErpDrill(clerk, input(bookId, { finishedAt: ago(1.5) }));
+        await reviewErpDrill(owner, wrong.id, { decision: 'REFUSED', expectedVersion: 1 });
+        await recordErpDrill(clerk, input(bookId, { finishedAt: ago(1.2) }));
+        expect((await standing(bookId)).RESTORE).toBeNull();
         const newer = await recordErpDrill(clerk, input(bookId, { finishedAt: ago(1) }));
         await reviewErpDrill(owner, newer.id, { decision: 'CONFIRMED', expectedVersion: 1 });
         const after = await standing(bookId);

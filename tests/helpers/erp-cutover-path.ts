@@ -31,10 +31,14 @@ import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { addErpTaxRegistration, createErpCustomer } from '@/app-layer/usecases/erp/master-records';
 import { mapErpCrmRecord } from '@/app-layer/usecases/erp/record-mappings';
 import { bindErpSource } from '@/app-layer/usecases/erp/routing';
+import { canonicalJson } from '@/lib/canonical-json';
 import { fixtureCompany } from '@/lib/crm/accounting/fixture';
 import type { ErpArea } from '@/lib/erp/cutover/areas';
 import { ERP_CUTOVER_DRILLS, ERP_CUTOVER_FILING_DRILLS } from '@/lib/erp/cutover/plan';
+import { PARALLEL_CERTIFICATE_CONTRACT, PARALLEL_CHECK_KINDS, parallelScope } from '@/lib/erp/cutover/parallel';
 import { contractFor } from '@/lib/erp/routing';
+import { contentHashOf } from '@/lib/erp/vat/hash';
+import { keyedChangeDigest } from '@/lib/security/encryption';
 
 export const CUTOVER_DAY = '2026-06-01';
 /** Two weeks after the cutover day, in the morning. */
@@ -42,6 +46,22 @@ export const CUTOVER_NOW = new Date('2026-06-15T09:00:00.000Z');
 export const cutoverCommand = () => `cutover-${randomUUID()}`;
 const hash = 'a'.repeat(64);
 const before = new Date('2026-05-20T08:00:00.000Z');
+
+/** The columns of a certificate this deployment sealed, about a month that compared everything unless told otherwise. */
+export function certificateRow(taxpayerId: string, over: { periodCode?: string; approvedAlone?: boolean; without?: ReadonlyArray<'payroll' | 'stock' | 'vat'> } = {}) {
+    const has = (area: 'payroll' | 'stock' | 'vat') => !over.without?.includes(area);
+    const scope = parallelScope({ payroll: has('payroll'), stock: has('stock'), vat: has('vat') });
+    const certificate = {
+        contract: PARALLEL_CERTIFICATE_CONTRACT, runId: 'rehearsal00000001', periodCode: over.periodCode ?? '2026-05', taxpayerDigest: keyedChangeDigest('erp-parallel-taxpayer/1', taxpayerId), scope,
+        notInScope: PARALLEL_CHECK_KINDS.filter((k) => !scope.includes(k)),
+        checks: scope.map((checkKind) => ({ checkKind, revision: 1, checkResult: 'MATCHES', linesCompared: 1, contentHash: hash, causes: {} })),
+        closeRevision: 1, closeFrozenHash: hash, approvedAlone: over.approvedAlone ?? false, signedAt: before.toISOString(),
+    };
+    return {
+        periodCode: certificate.periodCode, certificateJson: JSON.stringify(certificate), certificateHash: contentHashOf(certificate),
+        certificateSeal: keyedChangeDigest('erp-parallel-certificate/1', canonicalJson(certificate)),
+    };
+}
 
 /** What a suite about cutovers leaves behind. Triggers are off for the delete, so the order does not matter. */
 const TABLES = [
@@ -72,14 +92,15 @@ export async function cutoverPath(prisma: PrismaClient, prefix: string) {
         (await createErpBook(owner, { code: `C${++bookNo}`, entityLabel: 'Company', taxpayerId: '123456789', openingPeriod })).id;
 
     /** What the system lines read: an accepted migration, one compared month and every drill. */
-    async function prove(bookId: string, over: { periodCode?: string } = {}): Promise<void> {
+    async function prove(bookId: string, cutoverDay = CUTOVER_DAY): Promise<void> {
         const T = { tenantId: w.T1, bookId };
+        const { taxpayerId } = await prisma.erpBook.findUniqueOrThrow({ where: { id: bookId }, select: { taxpayerId: true } });
         await rawRows(prisma, [
             ['ErpMigrationPack', {
-                ...T, contract: 'inflect-erp-migration/1', sourceCurrency: 'EUR', packStatus: 'ACCEPTED', manifestHash: hash, signedByUserId: w.user.clerk, signedAt: before,
+                ...T, cutoverDay: new Date(`${cutoverDay}T00:00:00.000Z`), contract: 'inflect-erp-migration/1', sourceCurrency: 'EUR', packStatus: 'ACCEPTED', manifestHash: hash, signedByUserId: w.user.clerk, signedAt: before,
                 readingHash: hash, acceptedByUserId: w.user.controller, acceptedAt: before,
             }],
-            ['ErpParallelCertificate', { ...T, periodCode: over.periodCode ?? '2026-05', certificateHash: hash, certificateSeal: hash }],
+            ['ErpParallelCertificate', { ...T, ...certificateRow(taxpayerId) }],
             ...[...ERP_CUTOVER_DRILLS, ...ERP_CUTOVER_FILING_DRILLS].map((drillKind) => ['ErpCutoverDrill', {
                 ...T, drillKind, drillOutcome: 'PASSED', startedAt: before, finishedAt: before, recordedByUserId: w.user.clerk, reviewedByUserId: w.user.controller, reviewedAt: before,
                 reviewOutcome: 'CONFIRMED', evidenceReference: `DRILL-${drillKind}`,
@@ -124,7 +145,7 @@ export async function cutoverPath(prisma: PrismaClient, prefix: string) {
     /** A book whose cutover is planned with every line met. */
     async function ready(over: PlanOver = {}, bookId?: string): Promise<{ id: string; bookId: string }> {
         const mine = bookId ?? await book();
-        if (!bookId) await prove(mine);
+        if (!bookId) await prove(mine, over.cutoverDay);
         const { cutover } = await plan(mine, over);
         await answerAll(cutover.id);
         await drain();
