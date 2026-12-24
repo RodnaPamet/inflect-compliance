@@ -254,7 +254,7 @@ permissions:
 env:
   NODE_VERSION: "24"
   SKIP_ENV_VALIDATION: "1"
-  # The Jest test job runs ~1/7 of ~1650 test files per shard with
+  # The Jest test job runs ~1/8 of ~4200 test files per shard with
   # `jest --runInBand`, which holds every file's module graph in ONE
   # process for the whole shard (no worker recycling —
   # `workerIdleMemoryLimit` is inert in-band), and the coverage job runs
@@ -791,8 +791,16 @@ jobs:
         # GC costs 79% wall clock for 19% peak. A smaller share per shard is
         # therefore the only lever that works, which makes this leg the right
         # answer rather than the third guess.
-        shard: [1, 2, 3, 4, 5, 6, 7]
-        total: [7]
+        #
+        # EIGHT since 2026-12-24, for time and not for heap. The suite is ~4,200
+        # files now. On that day's 18 full runs a shard took 16 to 33 minutes:
+        # the same shard is about 1.4 times slower on some hosted runners, and
+        # those runs ended two minutes under this job's 35. Shard 3/7 passed it
+        # twice (#6751 and #6752, each in the merge queue with no red test).
+        # From the measured time of each file, the longest of eight shards does
+        # 23 minutes of tests where the longest of seven does 28.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        total: [8]
 
     env:
       DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
@@ -1336,7 +1344,7 @@ jobs:
       # make the gate stricter-looking while measuring less.
       # Semantics are pinned by tests/unit/scripts/check-merged-coverage.test.ts.
       - name: "Gate: test coverage thresholds"
-        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 9
+        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 10
 
       # Only kept for post-mortem on a RED run.
       - name: Upload merged coverage inputs
