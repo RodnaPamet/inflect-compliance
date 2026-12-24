@@ -401,7 +401,10 @@ describe('who reaches a payment or a cash box at all', () => {
         const erp = Object.entries((await sessionOf(w.T3, 'owner3')).appPermissions as unknown as Record<string, Record<string, boolean>>).filter(([d]) => /^erp/.test(d));
         expect(erp.length).toBeGreaterThan(0);
         expect(erp.flatMap(([d, keys]) => Object.keys(keys).filter((k) => keys[k]).map((k) => `${d}.${k}`))).toEqual([]);
-        expect([ERP_MANIFEST.jobs, ERP_MANIFEST.search, MODULE_EXPORTERS.ERP]).toEqual([[], [], null]);
+        expect(ERP_MANIFEST.search).toEqual([]);
+        const named = [...ERP_MANIFEST.jobs, ...(MODULE_EXPORTERS.ERP?.kinds ?? [])];
+        expect(named).not.toEqual([]);
+        expect(named.filter((n) => /pay|cash|treasury|forecast|salary|voucher/.test(n))).toEqual([]);
         const tools = [...MCP_MODULE_READ_TOOL_NAMES.ERP, ...MCP_MODULE_PROPOSE_TOOL_NAMES.ERP];
         expect(tools.filter((t) => /pay|cash|treasury|forecast|salary|voucher/.test(t))).toEqual([]);
         const jobs = repoRelativeFiles().filter((f) => /^src\/(app-layer\/jobs|lib\/modules\/erp)\//.test(f) && /payment|cash|treasury/.test(path.basename(f)));

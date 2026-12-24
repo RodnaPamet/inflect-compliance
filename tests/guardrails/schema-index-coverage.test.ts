@@ -1145,6 +1145,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeclarationAttempt:
         'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
         'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpCutoverDomain:
+        'usecases/erp/cutover/authority-check.ts and effect-watch.ts read the areas of one company or of the workspace (equality on ' +
+        'tenantId, optional bookId and state), which [tenantId, bookId, domain, domainState] leads; a company has five areas per cutover, and every read is capped.',
+    ErpPaymentDispatch:
+        'usecases/erp/cutover/unsettled-effects.ts reads the unanswered dispatches (equality on tenantId and state), which ' +
+        '[tenantId, dispatchState] serves; few are ever open at once, and the read is capped.',
+    ErpLostEffect:
+        'usecases/erp/cutover/unsettled-effects.ts reads the open lost effects (equality on tenantId and state, optional bookId), which ' +
+        '[tenantId, bookId, effectState] leads; rows exist only after a restore, and the read is capped.',
     ErpInsuredPersonDetail:
         'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
         'the unique [employmentId, detailKind] and [tenantId, employmentId].',

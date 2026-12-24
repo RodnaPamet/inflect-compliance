@@ -37,6 +37,7 @@ import { searchCrm } from '@/app-layer/usecases/crm/search';
 import { getDashboardData, getDashboardRecentActivity, getExecutiveDashboard } from '@/app-layer/usecases/dashboard';
 import { readStatutory, saveStatutory } from '@/app-layer/usecases/erp/hr/statutory';
 import { exportModuleRecordsPage } from '@/app-layer/usecases/module-owner-export';
+import { ERP_EXPORT_KINDS } from '@/lib/modules/erp/exports';
 import { listMyNotifications } from '@/app-layer/usecases/notification';
 import { getUnifiedSearch } from '@/app-layer/usecases/search';
 import { getTaskMetrics, listTasks } from '@/app-layer/usecases/task';
@@ -326,7 +327,12 @@ describe('one person\'s pay', () => {
         // A surface that refused everybody would prove nothing.
         expect(['calendar', 'calendarPush', 'tasks', 'bell', 'dashboard', 'trail', 'search payroll'].filter((s) => !answered.has(s))).toEqual([]);
 
-        expect(await reasonOf(exportModuleRecordsPage(await reader(team.preparer), 'ERP', 'payslips', null))).toBe('MODULE_EXPORT_NOTHING_TO_EXPORT');
+        // The owner's export has no kind for a payslip, and no kind that tells a wage.
+        expect(await reasonOf(exportModuleRecordsPage(await reader(team.preparer), 'ERP', 'payslips', null))).toBe('MODULE_EXPORT_UNKNOWN_KIND');
+        for (const kind of ERP_EXPORT_KINDS) {
+            const page = asText(await exportModuleRecordsPage(await reader(owner), 'ERP', kind, null));
+            expect([kind, amountsIn(page, theirs), wordsIn(page), page.includes('PAY_RUN')]).toEqual([kind, [], [], false]);
+        }
         const bundle = asText(await exportTenantData({ tenantId: team.slug }));
         expect([bundle.length > 2, amountsIn(bundle, theirs), wordsIn(bundle)]).toEqual([true, [], []]);
         expect([...ERP_AGENT_TOOLS, ...READ_TOOLS].map((t) => t.name).filter((n) => /pay|wage|salar|employ/i.test(n))).toEqual([]);

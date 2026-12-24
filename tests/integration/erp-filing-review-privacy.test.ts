@@ -223,7 +223,7 @@ describe('what the filings know', () => {
         }
         expect(['calendar', 'calendarPush', 'tasks', 'bell', 'dashboard', 'trail', 'search declaration'].filter((x) => !answered.has(x))).toEqual([]);
         for (const kind of ['declarations', 'certificates', 'attempts']) {
-            await expect(exportModuleRecordsPage(await ws.ctxOf(one.boss), 'ERP', kind, null)).rejects.toMatchObject({ details: { reason: 'MODULE_EXPORT_NOTHING_TO_EXPORT' } });
+            await expect(exportModuleRecordsPage(await ws.ctxOf(one.boss), 'ERP', kind, null)).rejects.toMatchObject({ details: { reason: 'MODULE_EXPORT_UNKNOWN_KIND' } });
         }
         const bundle = asText(await exportTenantData({ tenantId: slug }));
         expect([bundle.length > 2, wordsIn(one.w, bundle), amountsIn(bundle, theirs)]).toEqual([true, [], []]);
