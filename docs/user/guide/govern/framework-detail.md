@@ -17,6 +17,7 @@ Open the [{{ui:frameworks.list.heading}}](frameworks.md) page, which explains wh
 | View the requirements, packs and coverage | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
 | Browse the framework's control templates | Every role |
 | Install a pack, remove a pack, reorder requirements | Owner, Admin |
+| See the evidence gaps, when your workspace has turned them on | Owner, Admin |
 
 ## What it is for
 
@@ -37,6 +38,13 @@ See how far your workspace is towards meeting a framework: which of its requirem
 
 **The coverage.** Three cards: **{{ui:frameworks.detail.totalRequirements}}**, **{{ui:frameworks.detail.mapped}}** and **{{ui:frameworks.detail.unmapped}}**, and a fourth, **{{ui:frameworks.detail.outOfScope}}**, when some requirements belong to packs you did not choose. Then **{{ui:frameworks.detail.overallCoverage}}** as a percentage, **{{ui:frameworks.detail.coverageBySection}}**, and the list of requirements with no control. Below them, **{{ui:frameworks.detail.inherited.heading}}**: {{ui:frameworks.detail.inherited.description}} Then **{{ui:frameworks.detail.compare.heading}}**: {{ui:frameworks.detail.compare.description}}
 
+**Evidence gaps in the next 30 days.** On the Coverage tab, for Owners and Admins, once the workspace turns on **{{ui:admin.security.evidenceGapPanel.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page. It is off by default. It looks 30 days ahead and shows two lists:
+
+- The controls that hold current, approved evidence today and will hold none in 30 days, because the evidence expires or passes its retention date and is archived. For each you see the evidence and its date, and the requirements of this framework the control reaches, by a direct link or through a mapping from another framework.
+- Under **Needs re-review**, the controls that will still hold current evidence only if it is reviewed again, or a new scan refreshes it, before its review date. Evidence that a scan keeps up to date always has a review date within the month, so its controls stay on this list while everything is working. Look there for scans that have stopped.
+
+A control marked not applicable to this framework is left out of both. The panel is a warning, not coverage: nothing it says changes the figures on this page.
+
 **{{ui:frameworks.detail.isoEstimate.heading}}.** On ISO 27001's Coverage tab only, below the inherited coverage. For SOC 2 and NIS2, whichever your workspace does not use yet, it estimates how far your ISO 27001 controls already go, by the standard guidance that relates Annex A controls to SOC 2 criteria and NIS2 areas. Each framework shows how many of its criteria relate to one of your controls and the estimated implementation across those criteria. Open the list of criteria under each framework to see each criterion's estimate, how many related controls are implemented and how many carry evidence. A criterion that relates to none of your controls says so, and is left out of the estimate. These are estimates, not coverage: once you install SOC 2 or NIS2 and map controls to it, its own page shows its real coverage and it leaves this panel. When your workspace uses both, the panel does not appear.
 
 ## What you can do
@@ -56,6 +64,10 @@ The mappings are followed at most three steps from the requirement. When at leas
 On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.compare.heading}}**, choose a framework. You see each of its requirements and whether this framework's mappings reach it: **{{ui:frameworks.detail.compare.status.COVERED}}**, **{{ui:frameworks.detail.compare.status.PARTIALLY_COVERED}}**, **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}** or **{{ui:frameworks.detail.compare.status.NOT_COVERED}}**. The ones not reached are what that framework adds. Each row names the requirement here that reaches it, how many mappings that took, and the controls you already hold on it. A route through two or more overlaps reads **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}**: two requirements that each overlap a third need not overlap each other. Nothing here changes this framework's coverage.
 
 As on the traceability panel, mappings are followed at most three steps, and the panel says so when one continues past that: a requirement shown as not reached may still be reached further on. When either framework has no requirements to compare, it says **{{ui:frameworks.detail.compare.emptyTitle}}**.
+
+### Act on an evidence gap
+
+Open the control from the panel and add new evidence before the date shown, or, on the **Needs re-review** list, have the evidence reviewed again or check that its scan still runs. The control leaves the list once it holds evidence that lasts past the 30 days.
 
 ### Install a pack
 
@@ -93,6 +105,9 @@ On **{{ui:frameworks.detail.builderTab}}**, drag sections and requirements into 
 | **{{ui:frameworks.detail.compare.errorList}}** | The list of frameworks to choose from could not load | Click **{{ui:frameworks.detail.mappingDepth.retry}}** |
 | **{{ui:frameworks.detail.compare.sameFramework}}** | The chosen framework is this one under another name | Choose another framework |
 | **{{ui:frameworks.detail.mappingDepth.errorLoad}}** | The traceability or the comparison could not load | Click **{{ui:frameworks.detail.mappingDepth.retry}}** |
+| **{{ui:frameworks.detail.evidenceGap.notAssessedTitle}}**, under Evidence gaps, saying that nothing holds current, approved evidence | No applicable control on this framework, or nobody in the workspace, has evidence that could run out. It does not mean there is no gap | Add evidence to your controls and have it approved |
+| **{{ui:frameworks.detail.evidenceGap.notAssessedTitle}}**, under Evidence gaps, naming a limit | There is more to read than the panel reads at once, so it gives no answer rather than part of one | Ask whoever runs Inflect for you |
+| No Evidence gaps panel | It is turned off, you are not an Owner or Admin, or it could not load | Check **{{ui:admin.security.evidenceGapPanel.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page, then reload |
 | **{{ui:frameworks.detail.isoEstimate.errorTitle}}** | The SOC 2 and NIS2 estimate could not load | Click **{{ui:frameworks.detail.isoEstimate.retry}}** |
 
 ## Related

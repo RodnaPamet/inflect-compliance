@@ -15,7 +15,13 @@
  *   - Zero is never complete: a tenant with no current evidence, and a tenant
  *     whose only current evidence is on another framework, are NOT_ASSESSED; a
  *     tenant whose evidence never lapses is NO_GAPS.
- *   - A cut read is INCOMPLETE, names the read and its limit, and claims nothing.
+ *   - Evidence due for review is its own list, and NO_GAPS needs it empty.
+ *   - A framework held in two rows lists each obligation once, under the
+ *     requested row's own code, and drops what only the other row declares.
+ *   - A control marked not applicable is left out, per framework, and a
+ *     framework whose only evidenced control is, is NOT_ASSESSED.
+ *   - A cut read is INCOMPLETE, names the read and its limit, claims nothing
+ *     and leaves a warning in the log.
  *   - No coverage figure moves.
  *
  * Every date is relative to the real clock, so the route (which reads
@@ -37,6 +43,8 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { GET } from '@/app/api/t/[tenantSlug]/frameworks/[frameworkKey]/evidence-gaps/route';
 import { computeCoverage, getFrameworkEvidenceGaps, type FrameworkEvidenceGaps } from '@/app-layer/usecases/framework';
+import { ISO27001_FAMILY_URN } from '@/app-layer/domain/framework-representation';
+import { logger } from '@/lib/observability/logger';
 import { updateTenantSecurityConfig } from '@/app-layer/usecases/tenant-security-settings';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -51,9 +59,14 @@ const B = `egpanel-b-${SUITE}`; // another tenant, same requirement
 const C = `egpanel-c-${SUITE}`; // controls, no evidence
 const D = `egpanel-d-${SUITE}`; // evidence that never lapses
 const E = `egpanel-e-${SUITE}`; // current evidence only on another framework
-const TENANTS = [A, B, C, D, E];
+const F = `egpanel-f-${SUITE}`; // evidence due for review
+const G = `egpanel-g-${SUITE}`; // links on both rows of one framework
+const H = `egpanel-h-${SUITE}`; // controls marked not applicable
+const TENANTS = [A, B, C, D, E, F, G, H];
 const FW = `EGPANEL-FW-${SUITE}`;
 const SRC = `EGPANEL-SRC-${SUITE}`;
+const SEED = `EGPANEL-ISO-${SUITE}`; // the installable row: 5.15
+const LIB = `EGPANEL-ISO-LIB-${SUITE}`; // the library row: A.5.15
 const ROLES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR'] as const;
 type Who = (typeof ROLES)[number];
 
@@ -71,20 +84,35 @@ const get = (tenantId: string, key = FW) =>
         params: Promise.resolve({ tenantSlug: tenantId, frameworkKey: key }),
     });
 
-async function control(tenantId: string, code: string, requirementIds: string[]) {
+type Applicable = 'APPLICABLE' | 'NOT_APPLICABLE';
+async function control(
+    tenantId: string,
+    code: string,
+    requirements: Array<string | [requirementId: string, override: Applicable]>,
+    applicability: Applicable = 'APPLICABLE',
+) {
     const c = await prisma.control.create({
-        data: { tenantId, code, name: `Control ${code}`, status: 'IMPLEMENTED', applicability: 'APPLICABLE' },
+        data: { tenantId, code, name: `Control ${code}`, status: 'IMPLEMENTED', applicability },
     });
-    for (const requirementId of requirementIds) {
-        await prisma.controlRequirementLink.create({ data: { tenantId, controlId: c.id, requirementId } });
+    for (const link of requirements) {
+        const [requirementId, override] = typeof link === 'string' ? [link, null] : link;
+        await prisma.controlRequirementLink.create({
+            data: { tenantId, controlId: c.id, requirementId, applicability: override },
+        });
     }
     ctrl[`${tenantId}:${code}`] = c.id;
     return c.id;
 }
 
-async function evidence(tenantId: string, title: string, controlIds: string[], retentionUntil: Date | null) {
+async function evidence(
+    tenantId: string,
+    title: string,
+    controlIds: string[],
+    retentionUntil: Date | null,
+    nextReviewDate: Date | null = null,
+) {
     const e = await prisma.evidence.create({
-        data: { tenantId, type: 'TEXT', title, status: 'APPROVED', retentionUntil },
+        data: { tenantId, type: 'TEXT', title, status: 'APPROVED', retentionUntil, nextReviewDate },
     });
     for (const controlId of controlIds) {
         await prisma.evidenceControlLink.create({ data: { tenantId, evidenceId: e.id, controlId } });
@@ -98,9 +126,9 @@ function enabled(r: FrameworkEvidenceGaps) {
 }
 
 beforeAll(async () => {
-    const mk = async (key: string, codes: string[]) => {
+    const mk = async (key: string, codes: string[], sourceUrn = `urn:egpanel:${key}`) => {
         const fw = await prisma.framework.create({
-            data: { key, name: key, version: '1', kind: 'INDUSTRY_STANDARD', sourceUrn: `urn:egpanel:${key}` },
+            data: { key, name: key, version: '1', kind: 'INDUSTRY_STANDARD', sourceUrn },
         });
         fwIds.push(fw.id);
         for (const [i, code] of codes.entries()) {
@@ -124,6 +152,22 @@ beforeAll(async () => {
             strength: 'INTERSECT',
         },
     });
+    // One framework in two rows; the mappings land on the library one.
+    await mk(SEED, ['5.15', '5.16', '5.17'], ISO27001_FAMILY_URN);
+    const lib = await mk(LIB, ['A.5.15', 'A.5.16', 'A.5.17', 'A.9.99'], ISO27001_FAMILY_URN);
+    const toLib = await prisma.requirementMappingSet.create({
+        data: { sourceFrameworkId: src.id, targetFrameworkId: lib.id, name: `EGPANEL LIB ${SUITE}` },
+    });
+    for (const code of ['A.5.15', 'A.5.16', 'A.9.99']) {
+        await prisma.requirementMapping.create({
+            data: {
+                mappingSetId: toLib.id,
+                sourceRequirementId: req[`${SRC}:S.2`],
+                targetRequirementId: req[`${LIB}:${code}`],
+                strength: 'EQUAL',
+            },
+        });
+    }
 
     for (const tenantId of TENANTS) {
         await prisma.tenant.create({ data: { id: tenantId, name: tenantId, slug: tenantId } });
@@ -139,7 +183,7 @@ beforeAll(async () => {
     }
     // The switch is ON for C, D and E from the start; A's is set through the
     // writer in its own test, and B's is never set.
-    for (const tenantId of [C, D, E]) {
+    for (const tenantId of [C, D, E, F, G, H]) {
         await prisma.tenantSecuritySettings.create({ data: { tenantId, evidenceGapPanelEnabled: true } });
     }
 
@@ -162,6 +206,22 @@ beforeAll(async () => {
     // ── E: current evidence only on the other framework ──
     const e1 = await control(E, 'E1', [req[`${SRC}:S.2`]]);
     await evidence(E, 'e1 kept', [e1], null);
+    // ── F: nothing lapses, but one control rests on evidence due for review ──
+    const f1 = await control(F, 'F1', [req[`${FW}:R.1`]]);
+    const f2 = await control(F, 'F2', [req[`${FW}:R.3`]]);
+    await evidence(F, 'f1 scan result', [f1], null, lapses);
+    await evidence(F, 'f2 kept', [f2], null);
+    // ── G: one obligation reached on both rows ──
+    const g1 = await control(G, 'G1', [req[`${SEED}:5.15`]]); // linked on the seed row
+    const g2 = await control(G, 'G2', [req[`${SRC}:S.2`]]); // mapped onto the library row
+    const g3 = await control(G, 'G3', [req[`${LIB}:A.5.17`]]); // linked on the library row
+    // Out of scope on the requested row; its other link does not say so.
+    const g4 = await control(G, 'G4', [[req[`${SEED}:5.17`], 'NOT_APPLICABLE'], req[`${LIB}:A.5.17`]]);
+    await evidence(G, 'g lapses', [g1, g2, g3, g4], lapses);
+    // ── H: not applicable, for one framework and altogether ──
+    const h1 = await control(H, 'H1', [[req[`${FW}:R.1`], 'NOT_APPLICABLE'], req[`${SRC}:S.1`]]);
+    const h2 = await control(H, 'H2', [req[`${SEED}:5.15`]], 'NOT_APPLICABLE');
+    await evidence(H, 'h lapses', [h1, h2], lapses);
 });
 
 afterAll(async () => {
@@ -303,16 +363,79 @@ describe('the answer for one framework', () => {
         });
     });
 
-    it('a cut read is INCOMPLETE, names the read and its limit, and claims nothing', async () => {
+    it('evidence due for review is listed apart, and the framework never reads "no evidence gap"', async () => {
+        const r = enabled(await getFrameworkEvidenceGaps(ctxAs(F, 'OWNER'), FW, { now: NOW }));
+        if (r.status !== 'REVIEW_DUE') throw new Error(`expected REVIEW_DUE, got ${r.status}`);
+        expect([r.controls, r.requirements]).toEqual([[], []]);
+        expect(r.reviewDue.controls.map((c) => c.code)).toEqual(['F1']);
+        expect(r.reviewDue.controls[0].evidence).toEqual([
+            expect.objectContaining({ title: 'f1 scan result', cause: 'REVIEW_DUE' }),
+        ]);
+        expect(r.reviewDue.requirements.map((x) => [x.code, x.via, x.controlIds])).toEqual([
+            ['R.1', 'DIRECT', [ctrl[`${F}:F1`]]],
+        ]);
+    });
+
+    it('a framework held in two rows lists each obligation once, under the requested row', async () => {
+        const id = (code: string) => ctrl[`${G}:${code}`];
+        const r = enabled(await getFrameworkEvidenceGaps(ctxAs(G, 'OWNER'), SEED, { now: NOW }));
+        if (r.status !== 'GAPS') throw new Error(`expected GAPS, got ${r.status}`);
+        // 5.15 is linked on the seed row (G1) and mapped on the library row
+        // (G2); 5.16 only mapped; 5.17 linked on the library row only (G3).
+        // A.9.99 exists only in the library row, so it is not listed at all.
+        expect(r.requirements.map((x) => [x.frameworkKey, x.code, x.requirementId, x.via, x.controlIds])).toEqual([
+            [SEED, '5.15', req[`${SEED}:5.15`], 'DIRECT', [id('G1'), id('G2')].sort()],
+            [SEED, '5.16', req[`${SEED}:5.16`], 'INHERITED', [id('G2')]],
+            [SEED, '5.17', req[`${SEED}:5.17`], 'DIRECT', [id('G3')]],
+        ]);
+        expect(r.requirements[0].witness.controlId).toBe(id('G1'));
+        expect(r.requirements[1]).toMatchObject({
+            title: `${SEED} 5.16 title`,
+            witness: { linkedRequirement: { frameworkKey: SRC, code: 'S.2' }, mapping: { strength: 'EQUAL' } },
+        });
+        expect(r.controls.map((c) => c.code).sort()).toEqual(['G1', 'G2', 'G3']);
+    });
+
+    it('a control is left out of the framework it is not applicable to, and kept on another', async () => {
+        const src = enabled(await getFrameworkEvidenceGaps(ctxAs(H, 'OWNER'), SRC, { now: NOW }));
+        if (src.status !== 'GAPS') throw new Error(`expected GAPS, got ${src.status}`);
+        expect(src.requirements.map((x) => [x.code, x.controlIds])).toEqual([['S.1', [ctrl[`${H}:H1`]]]]);
+
+        // H1's only link here says not applicable, and S.1 maps onto R.2: the
+        // mapping does not bring it back. Nothing else is evidenced here.
+        expect(enabled(await getFrameworkEvidenceGaps(ctxAs(H, 'OWNER'), FW, { now: NOW }))).toMatchObject({
+            status: 'NOT_ASSESSED',
+            reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK',
+        });
+        // H2 is not applicable anywhere.
+        expect(enabled(await getFrameworkEvidenceGaps(ctxAs(H, 'OWNER'), SEED, { now: NOW }))).toMatchObject({
+            status: 'NOT_ASSESSED',
+            reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK',
+        });
+    });
+
+    it('a cut read is INCOMPLETE, names the read and its limit, claims nothing, and is logged', async () => {
+        const warn = jest.spyOn(logger, 'warn');
         const r = enabled(await getFrameworkEvidenceGaps(ctxAs(A, 'OWNER'), FW, { now: NOW, caps: { evidence: 2 } }));
         expect(r).toEqual(
             expect.objectContaining({ status: 'INCOMPLETE', truncated: true, truncatedReads: ['evidence'], cap: 2 }),
         );
         expect(r).not.toHaveProperty('controls');
         expect(r).not.toHaveProperty('requirements');
+        expect(warn).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ tenantId: A, frameworkKey: FW, truncatedReads: ['evidence'], cap: 2 }),
+        );
+        warn.mockClear();
         // At the fixture size the same read is whole.
         const whole = enabled(await getFrameworkEvidenceGaps(ctxAs(A, 'OWNER'), FW, { now: NOW, caps: { evidence: 3 } }));
         expect(whole.status).toBe('GAPS');
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
+        // The framework's own requirement list is a read like any other.
+        expect(
+            enabled(await getFrameworkEvidenceGaps(ctxAs(A, 'OWNER'), FW, { now: NOW, caps: { familyRequirements: 2 } })),
+        ).toMatchObject({ status: 'INCOMPLETE', truncatedReads: ['familyRequirements'], cap: 2 });
     });
 
     it('moves no coverage figure', async () => {

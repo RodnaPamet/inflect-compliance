@@ -225,10 +225,10 @@ export function ControlLinks({ tenantSlug, controls }: { tenantSlug: string; con
     return (
         <ul className="flex flex-wrap gap-compact">
             {controls.map((control) => (
-                <li key={control.id}>
+                <li key={control.id} className="min-w-0 max-w-full">
                     <Link
                         href={`/t/${tenantSlug}/controls/${control.id}`}
-                        className={cn(textLinkVariants({ tone: 'link' }), 'truncate')}
+                        className={cn(textLinkVariants({ tone: 'link' }), 'inline break-words')}
                     >
                         {control.code ? `${control.code} · ${tc(control.name)}` : tc(control.name)}
                     </Link>
