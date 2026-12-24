@@ -459,6 +459,73 @@ describe('audit-stream — delivery metrics', () => {
     });
 });
 
+describe('audit-stream — a batch that cannot be sent is never lost in silence', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    const sentIds = () =>
+        capturedPosts.flatMap((p) => (JSON.parse(p.body) as AuditStreamPayload).events.map((e) => e.id));
+
+    it('keeps the batch in order while the settings cannot be read, and asks less and less often', async () => {
+        jest.useFakeTimers();
+        const resolve = jest.fn().mockRejectedValue(new Error('no answer'));
+        __setTenantStreamConfigResolver(resolve);
+
+        streamAuditEvent(makeEvent({ id: 'first' }));
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(resolve).toHaveBeenCalledTimes(1);
+        expect(mockRecordDelivery).toHaveBeenCalledWith({
+            outcome: 'failure',
+            status: 0,
+            attempts: 0,
+            durationMs: expect.any(Number),
+        });
+
+        // A full batch does not ask again on every event.
+        for (let i = 0; i < 150; i++) streamAuditEvent(makeEvent({ id: `e${i}` }));
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(resolve).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(resolve).toHaveBeenCalledTimes(2);
+
+        resolve.mockResolvedValue({ url: 'https://siem.example/ingest', secret: 'shhh-1' });
+        await jest.advanceTimersByTimeAsync(20_000);
+        expect(sentIds()).toEqual(['first', ...Array.from({ length: 150 }, (_, i) => `e${i}`)]);
+
+        // Readable again: back to the usual interval.
+        streamAuditEvent(makeEvent({ id: 'after' }));
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(sentIds().at(-1)).toBe('after');
+    });
+
+    it('counts what the cap sheds from a batch that was put back', async () => {
+        jest.useFakeTimers();
+        const resolve = jest.fn().mockRejectedValue(new Error('no answer'));
+        __setTenantStreamConfigResolver(resolve);
+        streamAuditEvent(makeEvent({ id: 'oldest' }));
+        await jest.advanceTimersByTimeAsync(5_000);
+        for (let i = 0; i < 1_000; i++) streamAuditEvent(makeEvent({ id: `e${i}` }));
+        expect(mockRecordOverflow).toHaveBeenCalledTimes(1);
+
+        resolve.mockResolvedValue({ url: 'https://siem.example/ingest', secret: 'shhh-1' });
+        await flushAllAuditStreams();
+        expect(sentIds()).toHaveLength(1_000);
+        expect(sentIds()).not.toContain('oldest');
+    });
+
+    it('counts a batch no request can be made of, and goes on with the next', async () => {
+        streamAuditEvent(makeEvent({ id: 'odd', detailsJson: { n: BigInt(1) } }));
+        await flushAllAuditStreams();
+        expect(mockRecordDelivery).toHaveBeenCalledWith(
+            expect.objectContaining({ outcome: 'failure', status: 0, attempts: 0 }),
+        );
+        streamAuditEvent(makeEvent({ id: 'next' }));
+        await flushAllAuditStreams();
+        expect(sentIds()).toEqual(['next']);
+    });
+});
+
 describe('audit-stream — the timer survives a slow flush (#5247)', () => {
     afterEach(() => {
         jest.useRealTimers();

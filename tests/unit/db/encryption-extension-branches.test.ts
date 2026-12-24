@@ -339,12 +339,11 @@ describe('walkWriteArgument — payloads that are not walkable', () => {
 // Read traversal — the relation-descent guard
 // ══════════════════════════════════════════════════════════════════════
 
-describe('walkReadResult — the manifest-key descent guard', () => {
-    it('does NOT descend into a relation whose key is also a manifest field of this model', () => {
-        // `Risk.threat` is a manifest field. A row that carries an OBJECT
-        // under `threat` (an included relation named the same as a scalar in
-        // another shape) must not be re-walked as `*`, or the fan-out would
-        // encrypt/decrypt the relation's own columns under the parent's rules.
+describe('walkReadResult — what is descended into', () => {
+    it('does NOT descend into an object held by a column', () => {
+        // `Risk.threat` is a column. An OBJECT under it is not a relation of
+        // Risk, so nothing inside it was sealed by a write and nothing inside
+        // it is opened.
         const inner = { treatmentNotes: encryptField('inner value') };
         const row: Record<string, unknown> = { id: 'r1', threat: inner };
 
@@ -359,15 +358,15 @@ describe('walkReadResult — the manifest-key descent guard', () => {
         );
     });
 
-    it('DOES descend into a relation whose key is not a manifest field', () => {
-        const row: Record<string, unknown> = {
+    it('DOES descend into a relation', () => {
+        const row = {
             id: 'r1',
-            comments: [{ body: encryptField('a comment') }],
+            treatmentPlans: [{ closingRemark: encryptField('closed after review') }],
         };
 
         walkReadResult(row, 'Risk', NO_DEKS);
 
-        expect((row.comments as Array<{ body: string }>)[0].body).toBe('a comment');
+        expect(row.treatmentPlans[0].closingRemark).toBe('closed after review');
     });
 
     it('treats a null deks argument as the by-design no-DEK pair', () => {

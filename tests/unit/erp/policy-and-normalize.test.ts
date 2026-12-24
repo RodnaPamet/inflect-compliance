@@ -89,6 +89,16 @@ describe('assertErp', () => {
     });
 });
 
+describe('the Auditor role', () => {
+    it('reads the accounting books and changes nothing', () => {
+        const ctx = makeRequestContext('AUDITOR');
+        expect(holdsErpKey(ctx, 'view')).toBe(true);
+        for (const key of ['records_manage', 'accounting_manage', 'accounting_approve', 'filings_manage'] as const) {
+            expect(holdsErpKey(ctx, key)).toBe(false);
+        }
+    });
+});
+
 describe('a person', () => {
     it('is a signed-in user, never a key, an agent or a job', () => {
         expect(isErpPerson(ctxWith({}))).toBe(true);

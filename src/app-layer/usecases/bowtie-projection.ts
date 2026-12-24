@@ -14,7 +14,7 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { resolveALE } from './fair-calculator';
 
 export interface BowTieBarrier { controlId: string; title: string; status: string; effectiveness: number | null }
@@ -116,7 +116,7 @@ export function toXyFlowGraph(p: BowTieProjection): { nodes: XyFlowNode[]; edges
 
 /** DB-backed projection for a single risk. */
 export async function projectBowTie(ctx: RequestContext, riskId: string): Promise<BowTieProjection> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risk = await db.risk.findFirst({
             where: { id: riskId, tenantId: ctx.tenantId, deletedAt: null },

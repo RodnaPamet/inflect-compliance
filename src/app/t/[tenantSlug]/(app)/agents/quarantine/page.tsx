@@ -4,6 +4,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { oversightReadsFor } from '@/app-layer/usecases/agent-oversight-settings';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { QuarantineClient } from './QuarantineClient';
 
 export const dynamic = 'force-dynamic';
@@ -76,6 +77,7 @@ export default async function AgentQuarantinePage({
             canInvestigate={ctx.appPermissions.admin.agent_registry}
             oversightReads={reads}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            canReadMemories={(await viewerAgentMemoryAffordances(ctx, tenantSlug)).canRead}
         />
     );
 }

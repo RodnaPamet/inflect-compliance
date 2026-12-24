@@ -8,7 +8,7 @@ npm run test:ci        # All Jest tests (sequential, for CI)
 npm run test:coverage  # Jest + coverage report
 npm run test:e2e       # Playwright E2E tests
 npm run test:all       # Jest + Playwright
-npm run typecheck      # TypeScript type check (tsc --noEmit)
+npm run typecheck      # TypeScript type check (what tsc --noEmit reports)
 ```
 
 ## Test Structure

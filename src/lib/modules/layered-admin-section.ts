@@ -13,6 +13,8 @@
  *
  * Pure and edge-safe: the middleware and a client layout both read it.
  */
+import type { Role } from '@prisma/client';
+
 import { classifyModulePath, type GrantedModuleId } from './gate';
 import { MODULE_ROLE_LAYERS } from './role-layers';
 
@@ -22,3 +24,13 @@ export function layeredModuleAdminSectionOf(pathname: string): GrantedModuleId |
     if (path.kind !== 'module' || !path.adminSection) return null;
     return MODULE_ROLE_LAYERS[path.module] ? path.module : null;
 }
+
+/** The roles a layered module's admin section never admits: the two confined roles. */
+export const LAYERED_ADMIN_SECTION_REFUSED_ROLES: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT']);
+
+/**
+ * The membership roles a layered module's admin section admits: every product
+ * role (decision 822), the edge's rule read by the admin page table. The
+ * module's own key on the page decides among them.
+ */
+export const LAYERED_ADMIN_SECTION_ROLES: readonly Role[] = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'];

@@ -116,7 +116,13 @@ function mount(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
             <TenantProvider value={tenant as typeof TENANT}>
                 <TooltipProvider>
-                    <TrustCenterAdminClient tenantSlug="acme" initial={initial} canPublish publicOrigin={publicOrigin} />
+                    <TrustCenterAdminClient
+                        tenantSlug="acme"
+                        initial={initial}
+                        agentVisits={{ days: 30, totalVisits: 0, operators: [], moreOperators: 0, otherVisits: 0 }}
+                        canPublish
+                        publicOrigin={publicOrigin}
+                    />
                 </TooltipProvider>
             </TenantProvider>
         </SWRConfig>,

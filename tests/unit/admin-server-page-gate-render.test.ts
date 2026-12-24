@@ -94,6 +94,7 @@ const reads = {
         template: { scopeMode: 'WORKSPACE', expiryDays: 90, areas: [] as unknown[], saved: false },
     })),
     getTrustCenter: jest.fn(async () => null),
+    getAgentVisitSummary: jest.fn(async () => ({ days: 30, totalVisits: 0, operators: [], moreOperators: 0, otherVisits: 0 })),
     listAgentCredentials: jest.fn(async () => ({ credentials: [], truncated: false })),
     getPrivacyPosture: jest.fn(async () => {
         throw new Error('not rendered in this file');
@@ -127,6 +128,7 @@ const reads = {
         updatedAt: new Date('2026-12-01T00:00:00Z'),
     })),
     getCrmOrderSettings: jest.fn(async () => ({ orderPolicy: 'DIRECT', version: 1, updatedAt: new Date('2026-12-01T00:00:00Z'), openOrders: 2 })),
+    getErpCorrectionApproval: jest.fn(async () => ({ required: false, turnedOnByUserId: null, turnedOnAt: null, approvers: 2, approversWanted: 3 })),
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
@@ -136,8 +138,10 @@ const reads = {
     listCrmRuleTemplatesForWorkspace: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
     agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
     getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
+    getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
 };
 
+jest.mock('@/app-layer/usecases/erp/correction-approval', () => ({ __esModule: true, getErpCorrectionApproval: () => reads.getErpCorrectionApproval() }));
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
 jest.mock('@/app-layer/usecases/device', () => ({ __esModule: true, listDevices: () => reads.listDevices() }));
 jest.mock('@/app-layer/usecases/training', () => ({
@@ -156,7 +160,11 @@ jest.mock('@/app-layer/usecases/external-auditors', () => ({
     __esModule: true,
     listExternalAuditors: () => reads.listExternalAuditors(),
 }));
-jest.mock('@/app-layer/usecases/trust-center', () => ({ __esModule: true, getTrustCenter: () => reads.getTrustCenter() }));
+jest.mock('@/app-layer/usecases/trust-center', () => ({
+    __esModule: true,
+    getTrustCenter: () => reads.getTrustCenter(),
+    getAgentVisitSummary: () => reads.getAgentVisitSummary(),
+}));
 jest.mock('@/app-layer/usecases/api-keys', () => ({
     __esModule: true,
     listAgentCredentials: () => reads.listAgentCredentials(),
@@ -240,6 +248,10 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient', (
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
     getCrmOrderSettings: () => reads.getCrmOrderSettings(),
+}));
+jest.mock('@/app-layer/usecases/pm/workload', () => ({
+    __esModule: true,
+    getWorkloadToday: (ctx: unknown) => reads.getWorkloadToday(ctx),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -325,6 +337,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClie
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient', () => ({
+    __esModule: true,
+    CorrectionApprovalClient: function CorrectionApprovalClient() {
+        return null;
+    },
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient', () => ({
     __esModule: true,
     OrderSettingsClient: function OrderSettingsClient() {
@@ -356,10 +374,30 @@ import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channel
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
 import CrmAutomationRulesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/page';
 import { AutomationRulesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient';
+import ErpCorrectionApprovalPage from '@/app/t/[tenantSlug]/(app)/admin/erp/page';
+import { CorrectionApprovalClient } from '@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient';
 import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/page';
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
 import AgentBuilderPage from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/page';
 import { AgentBuilderClient } from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient';
+import PmSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/page';
+import PmTeamsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/page';
+import PmTeamWorkflowSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page';
+import PmTypesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/page';
+import PmTypeFieldsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page';
+import PmTypeReviewStepsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/review-steps/page';
+import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/page';
+import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
+import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
+import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
+import PmCalendarSyncSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/calendar-sync/page';
+import PmTimeTrackingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/time-tracking/page';
+import PmFileSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/files/page';
+import PmWorkloadSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/workload/page';
+import PmRecipientListsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/recipient-lists/page';
+import PmWorkingCalendarsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/page';
+import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -407,12 +445,30 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/automation-rules': CrmAutomationRulesPage,
     '/admin/agent-builder': AgentBuilderPage,
     '/admin/crm/rule-templates': CrmRuleTemplatesPage,
+    '/admin/erp': ErpCorrectionApprovalPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
     '/admin/external-auditors': ExternalAuditorsPage,
     '/admin/mcp': McpPage,
     '/admin/personnel': PersonnelPage,
+    '/admin/pm': PmSettingsPage,
+    '/admin/pm/teams': PmTeamsSettingsPage,
+    '/admin/pm/teams/[teamId]': PmTeamWorkflowSettingsPage,
+    '/admin/pm/work-item-types': PmTypesSettingsPage,
+    '/admin/pm/work-item-types/[typeId]': PmTypeFieldsSettingsPage,
+    '/admin/pm/work-item-types/[typeId]/review-steps': PmTypeReviewStepsSettingsPage,
+    '/admin/pm/labels': PmLabelsSettingsPage,
+    '/admin/pm/projects': PmProjectsSettingsPage,
+    '/admin/pm/project-templates': PmProjectTemplatesSettingsPage,
+    '/admin/pm/intake': PmIntakeSettingsPage,
+    '/admin/pm/recipient-lists': PmRecipientListsSettingsPage,
+    '/admin/pm/calendar-sync': PmCalendarSyncSettingsPage,
+    '/admin/pm/time-tracking': PmTimeTrackingSettingsPage,
+    '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
+    '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
+    '/admin/pm/workload': PmWorkloadSettingsPage,
+    '/admin/pm/files': PmFileSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -432,7 +488,7 @@ async function render(
 ): Promise<Element> {
     // A built-in membership: its own role is the role the edge reads (#4581 B).
     currentCtx = makeRequestContext(role, { tenantSlug: 'acme', membershipRole: role as RequestContext['role'] });
-    const params = Promise.resolve({ tenantSlug: 'acme', assessmentId: 'a-1', templateId: 't-1', connectionId: 'c-1' });
+    const params = Promise.resolve({ tenantSlug: 'acme', assessmentId: 'a-1', templateId: 't-1', connectionId: 'c-1', teamId: 'team-1' });
     // Next hands every page `searchParams`; the personnel page reads it, and
     // the audit log reads its cursor from it.
     return (PAGES[route] as PageFn)({ params, searchParams: Promise.resolve(searchParams ?? {}) });
@@ -629,6 +685,81 @@ describe('audit log — paged, so an entry older than one page can be reached', 
     });
 });
 
+describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files'] as const;
+    /** A built-in membership holding `moduleRole` in the PM module. */
+    const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
+        makeRequestContext(role, {
+            tenantSlug: 'acme',
+            membershipRole: role as RequestContext['role'],
+            appPermissions: { ...getPermissionsForRole(role as never), ...pmPermissionsForRole(moduleRole) },
+        });
+    const renderAs = (route: (typeof PM_PAGES)[number], ctx: RequestContext) => {
+        currentCtx = ctx;
+        return (PAGES[route] as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme', teamId: 'team-1', typeId: 'type-1' }),
+            searchParams: Promise.resolve({}),
+        });
+    };
+
+    test.each(PM_PAGES.flatMap((route) => ['READER', 'EDITOR', 'AUDITOR'].map((role) => [route, role] as const)))(
+        '%s: a %s membership holding the module\'s ADMIN role gets the page, with the writes it may make',
+        async (route, role) => {
+            const el = await renderAs(route, withPmRole(role, 'ADMIN'));
+            expect(el.type).not.toBe(ForbiddenPage);
+            if (route === '/admin/pm/intake') {
+                expect(el.props.affordances).toEqual({ view: true, triage: true, createItems: true, manage: true });
+            } else if (route === '/admin/pm/recipient-lists') {
+                // The workspace's lists, changed under `pm_admin.manage` (A12g2).
+                expect(el.props).toMatchObject({ project: null, canManage: true });
+            } else if (route === '/admin/pm/calendar-sync') {
+                // `pm_integrations.manage` is the module's; Admin, Integrations is Platform's administrators' (A18c). Closed until the deployment opens it.
+                expect(el.props).toMatchObject({ canManage: true, open: false, integrations: false });
+            } else if (route === '/admin/pm/files') {
+                // The limits and the switch are `pm_admin.manage` (A31c). Closed until the deployment opens attachments.
+                expect(el.props).toMatchObject({ canManage: true, open: false });
+            } else if (route === '/admin/pm/time-tracking') {
+                // The rates' section is `pm_time.rates`, which the module's Admins hold (A20c).
+                expect(el.props.rates).toBe(true);
+            } else if (route === '/admin/pm/workload') {
+                // The default, anyone's capacity and time off: `pm_workload.manage`, which the module's Admins hold (A21c).
+                expect(el.props).toMatchObject({ affordances: { view: true, recordOwnTimeOff: true, manage: true }, today: '2026-12-22' });
+            } else if (route === '/admin/pm/project-templates') {
+                expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
+            } else {
+                expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true });
+            }
+            if (route === '/admin/pm/projects') expect(el.props.rates).toBe(true);
+            if (route === '/admin/pm/projects') expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
+            // Workload's calendar opens on today in the workspace's zone, the one thing read on the server.
+            expect(readsStarted()).toEqual(route === '/admin/pm/workload' ? ['getWorkloadToday'] : []);
+        },
+    );
+
+    test.each(PM_PAGES.flatMap((route) => ['OWNER', 'ADMIN'].map((role) => [route, role] as const)))(
+        "%s: an inflect %s whose module role is MEMBER is refused: the module's role decides, never inflect's",
+        async (route, role) => {
+            expectAdminForbidden(await renderAs(route, withPmRole(role, 'MEMBER')));
+            expect(readsStarted()).toEqual([]);
+        },
+    );
+
+    test.each(PM_PAGES)('%s: a confined membership is refused even holding the key', async (route) => {
+        expectAdminForbidden(await renderAs(route, withPmRole('CLIENT', 'ADMIN')));
+        expectAdminForbidden(await renderAs(route, withPmRole('EXTERNAL_AUDITOR', 'ADMIN')));
+    });
+
+    test.each(['/admin/pm/teams/[teamId]', '/admin/pm/working-calendars/[teamId]'] as const)('%s: a team\'s page names the team in the URL', async (route) => {
+        const el = await renderAs(route, withPmRole('READER', 'ADMIN'));
+        expect(el.props.teamId).toBe('team-1');
+    });
+
+    test.each(['/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps'] as const)("%s: a type's page names the type in the URL", async (route) => {
+        const el = await renderAs(route, withPmRole('READER', 'ADMIN'));
+        expect(el.props.typeId).toBe('type-1');
+    });
+});
+
 describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
     test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and no pipeline is read', async (role) => {
         expectAdminForbidden(await render('/admin/crm', role));
@@ -696,6 +827,35 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
         const el = await render('/admin/crm/stock', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmStockConnections).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('ERP correction approval — the approver key (P16.H)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/erp', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds erp_accounting.accounting_approve gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, erp_accounting: { ...base.erp_accounting, accounting_approve: false } },
+        });
+        const el = await (ErpCorrectionApprovalPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.getErpCorrectionApproval).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the setting once and gets the page', async (role) => {
+        const el = await render('/admin/erp', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.getErpCorrectionApproval).toHaveBeenCalledTimes(1);
+        expect(find(el, CorrectionApprovalClient)?.props.initial).toEqual({ required: false, turnedOnAt: null, approvers: 2, approversWanted: 3 });
     });
 });
 

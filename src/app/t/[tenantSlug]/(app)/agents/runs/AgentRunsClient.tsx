@@ -137,6 +137,7 @@ export function AgentRunsClient({
     canReadReports = false,
     oversightReads,
     canSetOrphanPass = false,
+    canReadMemories,
     startAbilities = NO_START_ABILITIES,
 }: {
     tenantSlug: string;
@@ -174,6 +175,8 @@ export function AgentRunsClient({
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
     /**
      * What this caller may read for the start forms' pickers, and whether the
      * Ask page admits them — resolved by `page.tsx` from the same gates those
@@ -322,6 +325,7 @@ export function AgentRunsClient({
                         canReadReports={canReadReports}
                         oversightReads={oversightReads}
                         canSetOrphanPass={canSetOrphanPass}
+                        canReadMemories={canReadMemories}
                     />
                 }
             />

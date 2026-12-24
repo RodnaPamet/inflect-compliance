@@ -90,7 +90,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, ValidationError } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
+import { knownToolsNamedIn, scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
 import { mountableTenantSkillLines, repositorySkillCatalogue } from '@/lib/agentic/flue/skills/resolve';
 import { readApprovedTenantSkillsByNameIn, readMountableTenantSkillLines } from '@/lib/agentic/flue/skills/tenant-mount';
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
@@ -98,7 +98,7 @@ import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agen
 import { codeExecutionOffMessage } from '@/lib/agentic/code-execution/switch';
 import type { CodeExecutionDecision } from '@/lib/agentic/agent-switches';
 import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
-import { RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
+import { isGrantableAgentTool, RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import {
     PROFILE_COMPACTION_THRESHOLD_MIN,
     PROFILE_INSTRUCTIONS_MAX_CHARS,
@@ -134,6 +134,7 @@ import {
 } from '@/lib/agentic/memory/profile-memory';
 import { readAgentOversightSettings } from './agent-oversight-settings';
 import { personaByKey, personaProfileInput } from '@/lib/agentic/personas';
+import { AGENT_PERSONAS_ACTIVE } from '@/lib/agentic/personas/brake';
 import {
     personaComparableHash,
     storedPersonaMark,
@@ -520,6 +521,25 @@ export function personaEditedFrom(
 }
 
 /**
+ * Which tools made `skill.undeclared_tool` fire, by the scan's own matcher, and
+ * the sentence that tells the person what to do about them; empty when none did.
+ */
+function undeclaredToolsOf(
+    text: string,
+    declared: readonly string[],
+    tickWhere = 'under Tools',
+): { undeclaredTools: string[]; remedy: string } {
+    const undeclaredTools = knownToolsNamedIn(text).filter((name) => !declared.includes(name));
+    if (undeclaredTools.length === 0) return { undeclaredTools, remedy: '' };
+    const [is, tools, it] = undeclaredTools.length === 1 ? ['is', 'tool', 'it'] : ['are', 'tools', 'them'];
+    // A runtime tool (`task`) is known by name and granted to nobody: only the text can change.
+    const act = undeclaredTools.every(isGrantableAgentTool)
+        ? `Grant the agent the ${tools} and tick ${it} there, or take out the text that names ${it}.`
+        : `Take out the text that names ${it}.`;
+    return { undeclaredTools, remedy: ` The text names ${undeclaredTools.join(', ')}, which ${is} not ticked ${tickWhere}. ${act}` };
+}
+
+/**
  * Sanitise, cap and scan the instructions; dedupe and sort the lists. Text the
  * scan refuses is refused here, by rule id, and never stored. The tools named
  * in the text must be the profile's own tools (`skill.undeclared_tool`), so the
@@ -543,11 +563,12 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
     const scannedText = flow ? [instructions, ...flowLabels(flow)].join('\n') : instructions;
     const scan = scanSkillText({ description: '', instructions: scannedText, declaredTools: toolNames });
     if (scan.rules.length > 0) {
+        const { undeclaredTools, remedy } = undeclaredToolsOf(scannedText, toolNames);
         throw refuse(
             'INSTRUCTIONS_REFUSED',
-            `The text scan refused these instructions (${[...scan.rules, ...scan.guardRules].join(', ')}). ` +
+            `The text scan refused these instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy} ` +
                 'See the agent skill standard for what each rule refuses.',
-            { rules: [...scan.rules], guardRules: [...scan.guardRules] },
+            { rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
         );
     }
     const seen = new Set<string>();
@@ -607,10 +628,11 @@ function assertSubagentTextScans(subagents: readonly ProfileSubagent[]): void {
     for (const s of subagents) {
         const scan = scanSkillText({ description: '', instructions: s.instructions, declaredTools: s.toolNames });
         if (scan.rules.length > 0) {
+            const { undeclaredTools, remedy } = undeclaredToolsOf(s.instructions, s.toolNames, "among this sub-agent's tools");
             throw refuse(
                 'SUBAGENT_INSTRUCTIONS_REFUSED',
-                `The text scan refused sub-agent ${s.name}'s instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).`,
-                { subagent: s.name, rules: [...scan.rules], guardRules: [...scan.guardRules] },
+                `The text scan refused sub-agent ${s.name}'s instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy}`,
+                { subagent: s.name, rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
             );
         }
     }
@@ -961,23 +983,38 @@ export interface CreatedAgentProfileVersion {
     supersededVersion: number | null;
 }
 
+/** What an adoption tells `createAgentProfile` beside the version itself. */
+export interface PersonaAdoptionSource {
+    /** The persona the version started from; its version and hash are the catalogue's. */
+    readonly personaKey: string;
+    /**
+     * A write that belongs to the adoption, run in the profile's own
+     * transaction once the version is inserted: both land, or neither does.
+     * Told whether the saved version differs from the persona, by the hash the
+     * mark is compared with, so "edited" has one meaning.
+     */
+    readonly alongside?: (db: PrismaTx, saved: { edited: boolean }) => Promise<void>;
+}
+
 /**
  * A new profile for an agent, with version 1 at DRAFT authored by the caller.
  *
  * `source.personaKey` marks the version as adopted from that persona (agent
  * personas, Step 2): the mark's version and hash are read from the catalogue
  * by `personaSourceMarkFor`, never taken from the caller, and the input itself
- * is checked like any other. Only the adoption usecase passes it (Step 3).
+ * is checked like any other. Only the adoption usecase passes a source
+ * (`usecases/agent-persona-adoption.ts`, Step 3).
  */
 export async function createAgentProfile(
     ctx: RequestContext,
     agentId: string,
     input: AgentProfileVersionInput,
-    source: { personaKey: string } | null = null,
+    source: PersonaAdoptionSource | null = null,
 ): Promise<CreatedAgentProfileVersion> {
     await assertMayManageProfiles(ctx);
     const mark = source ? personaSourceMarkFor(source.personaKey) : null;
     const prepared = prepareVersion(input);
+    const adoption = mark ? { ...mark, edited: personaComparableHash(comparableFieldsOf(prepared)) !== mark.personaContentHash } : null;
     const codeDecision = await codeDecisionFor(ctx, prepared.toolNames);
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -996,6 +1033,7 @@ export async function createAgentProfile(
                 select: { id: true },
             });
             const created = await insertVersion(db, ctx, profile.id, 1, prepared, mark);
+            if (adoption) await source?.alongside?.(db, { edited: adoption.edited });
             await logEvent(db, ctx, {
                 action: 'AGENT_PROFILE_CREATED',
                 entityType: 'AgentProfile',
@@ -1031,7 +1069,7 @@ export async function createAgentProfile(
                         },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
-                        persona: mark ? { key: mark.personaKey, version: mark.personaVersion } : null,
+                        persona: adoption ? { key: adoption.personaKey, version: adoption.personaVersion, edited: adoption.edited } : null,
                     },
                 },
             });
@@ -1288,10 +1326,11 @@ export async function approveAgentProfileVersion(
         const scannedText = flow ? [v.instructions, ...flowLabels(flow)].join('\n') : v.instructions;
         const scan = scanSkillText({ description: '', instructions: scannedText, declaredTools: v.toolNames });
         if (scan.rules.length > 0) {
+            const { undeclaredTools, remedy } = undeclaredToolsOf(scannedText, v.toolNames);
             throw refuse(
                 'INSTRUCTIONS_REFUSED',
-                `The text scan refuses this version (${[...scan.rules, ...scan.guardRules].join(', ')}).`,
-                { rules: [...scan.rules], guardRules: [...scan.guardRules] },
+                `The text scan refuses this version (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy}`,
+                { rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
             );
         }
         assertSubagentTextScans(subagents);
@@ -1610,6 +1649,13 @@ export interface AgentProfileView {
      * settings take effect only while it is on (`effectiveProfileMemory`).
      */
     workspaceMemoryEnabled: boolean;
+    /**
+     * Whether this caller may start the profile from a persona now (agent
+     * personas, Step 4): personas are on, a person asks, the agent is not
+     * retired and has no profile. What `listPersonasForAgent` answers as
+     * `blocked: null`, so the tab offers no picker the server would refuse.
+     */
+    personasOffered: boolean;
     limits: {
         instructionsMaxChars: number;
         maxTurns: number;
@@ -1809,7 +1855,10 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             where: { tenantId: ctx.tenantId, agentId },
             select: { id: true, currentApprovedVersion: true },
         });
-        if (!profile) return { profile: null, versions: [], options, testRun, workspaceMemoryEnabled, limits };
+        if (!profile) {
+            const personasOffered = AGENT_PERSONAS_ACTIVE && isPersonContext(ctx) && agent.status !== 'RETIRED';
+            return { profile: null, versions: [], options, testRun, workspaceMemoryEnabled, personasOffered, limits };
+        }
 
         const versionSelect = {
             id: true,
@@ -1924,6 +1973,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             options,
             testRun,
             workspaceMemoryEnabled,
+            personasOffered: false,
             limits,
         };
     });

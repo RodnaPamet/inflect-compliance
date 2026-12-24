@@ -10,7 +10,7 @@
  * The shape is the `<NewVendorFields>` field set:
  *   - `name`        — required, trimmed, min 1.
  *   - `legalName`   — optional free text.
- *   - `websiteUrl`  — optional, must be a valid URL when present.
+ *   - `websiteUrl`  — optional, an http(s) address when present.
  *   - `domain`      — optional free text.
  *   - `country`     — optional free text.
  *   - `description` — optional free text.
@@ -27,6 +27,7 @@
  * server used to accept it.
  */
 import { z } from 'zod';
+import { httpUrl } from '@/lib/schemas/http-url';
 
 /**
  * The server's length limits (`CreateVendorSchema` in `src/lib/schemas`),
@@ -45,24 +46,13 @@ export const VENDOR_FIELD_MAX = {
     description: 5000,
 } as const;
 
-// Empty-string-tolerant URL — pre-B6 the hand-rolled validator only
+// Empty-string-tolerant web address — pre-B6 the hand-rolled validator only
 // inserted the field when non-empty; that semantic is preserved.
 const optionalUrl = z
     .string()
     .trim()
     .max(VENDOR_FIELD_MAX.websiteUrl)
-    .refine(
-        (v) => {
-            if (!v) return true;
-            try {
-                new URL(v);
-                return true;
-            } catch {
-                return false;
-            }
-        },
-        { message: 'Must be a valid URL or empty' },
-    );
+    .refine((v) => !v || httpUrl().safeParse(v).success, { message: 'Must be a web address or empty' });
 
 const optionalYmd = z
     .string()

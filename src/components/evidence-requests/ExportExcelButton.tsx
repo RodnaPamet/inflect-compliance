@@ -6,12 +6,14 @@
  * the list's state with `listExportQuery`, so the file holds exactly the
  * requests on screen. The file is fetched, not opened as a link: a refusal (a
  * list too long for one export, nothing left after the filters) is worded in
- * the reader's language rather than saved as a file of JSON.
+ * the reader's language rather than saved as a file of JSON. In a page header
+ * a phone lists it in the "⋯" menu (`OverflowAction`), running the same export.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { FileSpreadsheet, Loader2 } from 'lucide-react';
 
+import { OverflowAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 
@@ -85,16 +87,25 @@ export function ExportExcelButton({
         }
     };
 
+    const off = disabled || busy;
     return (
-        <Button
-            variant="secondary"
-            size="sm"
-            id={id}
-            onClick={run}
-            disabled={disabled || busy}
-            icon={busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSpreadsheet className="size-4" aria-hidden />}
+        <OverflowAction
+            label={busy ? t('preparing') : t('label')}
+            icon={FileSpreadsheet}
+            disabled={off}
+            onSelect={() => void run()}
+            data-testid={`${id}-menu-item`}
         >
-            {busy ? t('preparing') : t('label')}
-        </Button>
+            <Button
+                variant="secondary"
+                size="sm"
+                id={id}
+                onClick={run}
+                disabled={off}
+                icon={busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSpreadsheet className="size-4" aria-hidden />}
+            >
+                {busy ? t('preparing') : t('label')}
+            </Button>
+        </OverflowAction>
     );
 }

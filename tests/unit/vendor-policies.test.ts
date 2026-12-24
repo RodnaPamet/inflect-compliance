@@ -113,6 +113,10 @@ describe('Vendor Policies', () => {
             expect(() => assertCanRunAssessment(customCtx('EDITOR', { edit: false }))).toThrow();
         });
 
+        it('denies deciding an assessment when vendors.edit is revoked on an ADMIN base', () => {
+            expect(() => assertCanApproveAssessment(customCtx('ADMIN', { edit: false }))).toThrow();
+        });
+
         it('denies template authoring when vendors.edit is revoked', () => {
             expect(() => assertCanManageVendorAssessmentTemplates(customCtx('EDITOR', { edit: false }))).toThrow();
         });

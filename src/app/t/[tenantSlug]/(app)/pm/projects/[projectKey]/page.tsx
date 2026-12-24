@@ -1,0 +1,67 @@
+import { notFound } from 'next/navigation';
+
+import { ForecastSection } from '@/components/pm/analytics/forecast';
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
+import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
+import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
+import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
+import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
+import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
+import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
+import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
+import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
+import { mayReadPages } from '@/app-layer/policies/pm/page';
+import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
+import { mayManageRates } from '@/app-layer/policies/pm/time';
+import { mayEditProject } from '@/app-layer/policies/pm/work-config';
+import { ItemTemplatesButton } from '@/components/pm/work-items/templates/ItemTemplatesButton';
+import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * One PM project's work items, by its key prefix (Islestone module A3;
+ * Islestone's `/projects/<key>`). A project the reader does not see is a 404.
+ */
+export default async function PmProjectPage({
+    params,
+    searchParams,
+}: {
+    params: Promise<{ tenantSlug: string; projectKey: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const { tenantSlug, projectKey } = await params;
+    const { ctx, config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
+    const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
+    if (!project) notFound();
+    // The forecast of the project's open items, and the toolbar's action for its filters (A23c).
+    const forecast = mayViewAnalytics(ctx);
+    return (
+        <WorkConfigProvider config={config} affordances={affordances} live>
+            <WorkItemsView
+                scope={{ projectId: project.id, teamId: project.teamId }}
+                title={project.name}
+                description={project.keyPrefix}
+                viewKey={`project:${project.id}`}
+                back={{ smart: true }}
+                savedViews={savedViews}
+                forecast={forecast}
+                summary={forecast && !project.archived ? <ForecastSection filters={{ projectId: project.id }} compact /> : undefined}
+                links={
+                    <>
+                        {/* Its deadline (A14c): an archived project's is read-only. */}
+                        <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
+                        {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
+                        {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
+                        <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />
+                        {/* Its billable default and rates (A20c): only for a person who may see rates. */}
+                        {mayManageRates(ctx) && <ProjectTimeButton projectId={project.id} projectName={project.name} />}
+                        {/* An archived project's templates are read-only (A7c1): no manager there. */}
+                        {mayManageItemTemplates(ctx) && !project.archived && <ItemTemplatesButton projectId={project.id} teamId={project.teamId} projectName={project.name} />}
+                    </>
+                }
+                serverFilters={serverFiltersOf(await searchParams)}
+            />
+        </WorkConfigProvider>
+    );
+}

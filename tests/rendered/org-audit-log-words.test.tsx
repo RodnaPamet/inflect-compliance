@@ -115,6 +115,25 @@ describe('the org audit log — an invite row written since #5950', () => {
         expect(screen.getByText('resolved@example.com as Org admin')).toBeInTheDocument();
         expect(screen.getByText('— as Org reader')).toBeInTheDocument();
     });
+
+    // A person the read could not decrypt is named by id. One whose name only
+    // begins "v2:" is not one of those.
+    it('hides an undecrypted name and shows one that only begins like it', () => {
+        const people = [
+            { id: 'u-typed', name: 'v2: Vera', email: 'vera@example.com' },
+            { id: 'u-sealed', name: `v2:${'A'.repeat(48)}`, email: `v1:${'B'.repeat(48)}` },
+        ];
+        render(
+            <AuditLogTable
+                orgSlug="acme"
+                initialRows={people.map((p) => ({ ...row('ORG_THREAT_LEVEL_SET', { level: 'ELEVATED' }), actor: p })) as never}
+                initialNextCursor={null}
+            />,
+        );
+        expect(screen.getByText('v2: Vera (vera@example.com)')).toBeInTheDocument();
+        expect(document.body.textContent).toContain('u-sealed');
+        expect(document.body.textContent).not.toMatch(/A{48}|B{48}/);
+    });
 });
 
 describe('the org audit log', () => {

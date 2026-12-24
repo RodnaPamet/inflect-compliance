@@ -53,6 +53,12 @@ describe('moduleAdminSections', () => {
         expect(moduleAdminSections([], all)).toEqual([]);
         expect(moduleAdminSections(undefined, all)).toEqual([]);
         expect(moduleAdminSections(null, all)).toEqual([]);
-        expect(moduleAdminSections(['ERP'], all)).toEqual([]);
+    });
+
+    it('offers ERP\'s correction approval to a holder of the approver\'s key alone (P16.H)', () => {
+        expect(moduleAdminSections(['ERP'], (key) => key === 'erp_accounting.accounting_approve')).toEqual([
+            { module: 'ERP', items: [{ href: 'admin/erp', labelKey: 'erp.settings.navLabel', permission: 'erp_accounting.accounting_approve' }] },
+        ]);
+        expect(moduleAdminSections(['ERP'], none)).toEqual([]);
     });
 });

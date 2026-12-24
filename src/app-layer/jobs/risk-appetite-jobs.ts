@@ -22,14 +22,14 @@ import type { RiskAppetiteMonitorPayload } from './types';
 
 /**
  * Whether a borrowed actor's RESOLVED authority lets this job do its work:
- * `checkPortfolioAppetite` asserts `assertCanRead`, which reads
- * `permissions.canRead`.
+ * `checkPortfolioAppetite` asserts `assertCanReadRisk`, the member's own
+ * `risks.view`, over the coarse read tier.
  *
  * One definition, read by the pick below, so the job can never choose a member
  * its own usecase would then refuse (#4388).
  */
 export function mayRunAppetiteMonitor(authority: { permissions: Permissions; appPermissions: PermissionSet }): boolean {
-    return authority.permissions.canRead === true;
+    return authority.permissions.canRead === true && authority.appPermissions.risks.view === true;
 }
 
 /** Build a read-capable tenant context (first active admin/owner). */

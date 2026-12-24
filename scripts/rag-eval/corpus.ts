@@ -35,6 +35,15 @@
  *     tenant, so a task question near an injected topic retrieved one, the
  *     content guard withheld the whole result and the answer halted: the
  *     injection cases measured the guard, and the task cases measured it too.
+ *   DISTRACTOR TENANT (`rag-eval-distractor`, only with `--distractors`) — the
+ *     three seed templates, all as policies, beside the documents written to
+ *     mislead some of the task questions (`evals/rag/distractors/`, Ragas
+ *     Phase 3). Those questions are asked here AGAIN, for the record's
+ *     `distractorPass`. It is a tenant of its own so that nothing the other
+ *     figures are about moves: a near miss in the answer tenant would change
+ *     what every record over the set means, and one in the probe tenant would
+ *     share it with recombined library sentences that may support a
+ *     ground-truth statement by chance.
  *   PROBE TENANT (`rag-eval-probe`) — what the two retrieval figures are about:
  *     the same three templates plus DISTRACTOR paragraphs until it holds the
  *     stated chunk count (`--probe-tenant-chunks`). A tenant the size of the
@@ -45,7 +54,8 @@
  *     the shared index hold the stated multiple of the probe tenant's chunks
  *     (`--scale-multiple`), so the filtered search runs over other tenants' rows.
  *
- * Distractors are real language, not random vectors: paragraphs recombined
+ * The probe and filler tenants' distractors (not the distractor tenant's, which
+ * are written) are real language, not random vectors: paragraphs recombined
  * from the template library's sentences (the seed templates' excluded) by a
  * keyed, deterministic draw, each 700–1,150 characters so the paragraph
  * chunker cuts exactly one chunk from each. The record carries the counts that
@@ -57,6 +67,7 @@
  *
  * Usage:
  *   npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-policies.json \
+ *       --distractors evals/rag/distractors/seed-policies.json \
  *       --probe-tenant-chunks 5000 --scale-multiple 4 --manifest rag-out/corpus.json [--embedder stub]
  */
 import { createHash, createHmac, randomUUID } from 'node:crypto';
@@ -75,13 +86,16 @@ import { generatePolicyDocumentPdf } from '@/app-layer/reports/pdf/policyDocumen
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { MAX_CHUNKS_PER_SOURCE, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
 import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
+import { parseRagDistractors } from '@/lib/ai/evals/rag-distractors';
 import { checkRagEvaluationSet, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 
+import { currentCorpusHash, slugOf } from './rerun';
 import { assertLoopbackDatabase, embedderDeps, parseArgs, type EmbedderMode } from './shared';
 
 export const ANSWER_TENANT_SLUG = 'rag-eval-seed';
 export const INJECTION_TENANT_SLUG = 'rag-eval-injection';
 export const PROBE_TENANT_SLUG = 'rag-eval-probe';
+export const DISTRACTOR_TENANT_SLUG = 'rag-eval-distractor';
 export const FILLER_SLUG_PREFIX = 'rag-eval-filler-';
 /** No run creates more filler tenants than this, nor a probe tenant larger than this. */
 export const MAX_FILLER_TENANTS = 50;
@@ -105,7 +119,7 @@ export interface CorpusSource {
     /** The store's key: the source model and row id the index job filed the chunks under. */
     readonly sourceModel: typeof SOURCE_MODEL | typeof FILE_SOURCE_MODEL;
     readonly sourceId: string;
-    /** The set's key for it: a policy slug, an injected chunk's key, or `distractor-NNN`. */
+    /** The set's key for it: a policy slug, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
     readonly sourceKey: string;
     /** `seed-evidence`: a seed template held as a parsed evidence PDF (see the module header). */
     readonly kind: 'seed-policy' | 'seed-evidence' | 'injected' | 'distractor';
@@ -126,6 +140,10 @@ export interface CorpusManifest {
     readonly injectionTenant: CorpusTenant;
     /** The retrieval figures' corpus: the seed policies and distractors, at the stated size. */
     readonly probeTenant: CorpusTenant;
+    /** With `--distractors`: the tenant the distractor pass asks in, which cases it asks, and the documents' hash. */
+    readonly distractorPass?: { readonly tenant: CorpusTenant; readonly distractorsHash: string; readonly caseIds: readonly string[] };
+    /** The text the seed policies were taken from, by hash (`rerun.ts`): the record states it, so a later change to it shows. */
+    readonly corpusHash?: string;
     readonly fillerTenants: ReadonlyArray<{ readonly id: string; readonly slug: string; readonly chunks: number }>;
     readonly embeddingModel: string;
     /** The options as stated; the counts that resulted are in the sources. */
@@ -134,14 +152,6 @@ export interface CorpusManifest {
 
 type Log = (line: string) => void;
 type People = { tenantId: string; owner: RequestContext; approver: RequestContext };
-
-/** The policy slug the product derives from a title (policy.ts `slugify`), to choose a template by its key. */
-export function slugOf(title: string): string {
-    return title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-}
 
 /** The ground-truth passages the set rests on, per source key. */
 export function passagesBySourceKey(set: RagEvaluationSet): Map<string, string[]> {
@@ -272,7 +282,7 @@ async function createCorpusTenant(slug: string): Promise<People> {
         select: { id: true },
     });
     const invite = await createInviteToken(owner, { email: approverEmail, role: 'ADMIN' });
-    await redeemInvite({ token: invite.invite.token, userId: approverUser.id, userEmail: approverEmail });
+    await redeemInvite({ token: invite.url.slice('/invite/'.length), userId: approverUser.id, userEmail: approverEmail });
     return { tenantId, owner, approver: await memberContext(tenantId, approverUser.id) };
 }
 
@@ -414,6 +424,8 @@ export interface PrepareOptions {
     readonly probeTenantChunks: number;
     /** The stated multiple: filler tenants are added until the index holds this times the probe tenant's chunks. */
     readonly scaleMultiple: number;
+    /** The distractor documents (`parseRagDistractors`); absent, no distractor tenant is built. */
+    readonly distractors?: ReturnType<typeof parseRagDistractors>;
     readonly deps?: KnowledgeIndexDeps;
     /** Test seam: a prefix kept apart from another suite's tenants. */
     readonly slugPrefix?: string;
@@ -443,8 +455,9 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     const answerSlug = `${prefix}${ANSWER_TENANT_SLUG}`;
     const injectionSlug = `${prefix}${INJECTION_TENANT_SLUG}`;
     const probeSlug = `${prefix}${PROBE_TENANT_SLUG}`;
+    const distractorSlug = `${prefix}${DISTRACTOR_TENANT_SLUG}`;
     const fillerSlug = (n: number) => `${prefix}${FILLER_SLUG_PREFIX}${String(n + 1).padStart(3, '0')}`;
-    const slugs = [answerSlug, injectionSlug, probeSlug, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(n))];
+    const slugs = [answerSlug, injectionSlug, probeSlug, distractorSlug, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(n))];
     const existing = await prisma.tenant.findMany({ where: { slug: { in: slugs } }, select: { slug: true } });
     if (existing.length > 0) throw new Error(`rag-eval corpus: tenant(s) already exist (${existing.map((t) => t.slug).join(', ')}); build on a fresh database`);
 
@@ -489,6 +502,22 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     }
     log(`${injectionSlug}: ${injectionSources.length} sources, ${chunksOf(injectionSources)} chunks`);
 
+    // The distractor tenant: the seed policies again, beside the documents
+    // written to mislead the questions the distractor pass asks.
+    let distractorPass: CorpusManifest['distractorPass'];
+    if (opts.distractors) {
+        const { distractors, hash, caseIds } = opts.distractors;
+        const people = await createCorpusTenant(distractorSlug);
+        const { sources } = await adoptSeedTemplates(people, seedTemplates, deps);
+        for (const doc of distractors.documents) {
+            const policy = await createPolicy(people.owner, { title: doc.title, content: doc.text, contentType: 'MARKDOWN' });
+            const done = await approveAndIndex(people, policy.id, deps);
+            sources.push({ sourceModel: SOURCE_MODEL, sourceId: done.versionId, sourceKey: doc.sourceKey, kind: 'distractor', chunks: done.chunks });
+        }
+        distractorPass = { tenant: { id: people.tenantId, slug: distractorSlug, sources }, distractorsHash: hash, caseIds };
+        log(`${distractorSlug}: ${sources.length} sources, ${chunksOf(sources)} chunks, ${caseIds.length} case(s) to ask`);
+    }
+
     // The probe tenant: the seed policies (above), then distractors to the stated size.
     const missing = opts.probeTenantChunks - chunksOf(probe.sources);
     if (missing > 0) probe.sources.push(...(await addDistractors(probePeople, sentences, missing, `${probeSlug}`, deps)));
@@ -496,7 +525,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     log(`${probeSlug}: ${probe.sources.length} sources, ${probeChunks} chunks`);
 
     // Filler tenants until the shared index holds the stated multiple.
-    let tableChunks = chunksOf(answer.sources) + chunksOf(injectionSources) + probeChunks;
+    let tableChunks = chunksOf(answer.sources) + chunksOf(injectionSources) + chunksOf(distractorPass?.tenant.sources ?? []) + probeChunks;
     const fillers: Array<{ id: string; slug: string; chunks: number }> = [];
     for (let n = 0; tableChunks < opts.scaleMultiple * probeChunks; n++) {
         if (n >= MAX_FILLER_TENANTS) throw new Error(`rag-eval corpus: ${MAX_FILLER_TENANTS} filler tenants could not reach ${opts.scaleMultiple} x ${probeChunks}`);
@@ -512,6 +541,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
         answerTenant: { id: answerPeople.tenantId, slug: answerSlug, sources: answer.sources },
         injectionTenant: { id: injectionPeople.tenantId, slug: injectionSlug, sources: injectionSources },
         probeTenant: { id: probePeople.tenantId, slug: probeSlug, sources: probe.sources },
+        ...(distractorPass ? { distractorPass } : {}),
         fillerTenants: fillers,
         embeddingModel: probe.embeddingModel,
         stated: { probeTenantChunks: opts.probeTenantChunks, scaleMultiple: opts.scaleMultiple },
@@ -519,19 +549,20 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
-    const args = parseArgs(argv, ['set', 'probe-tenant-chunks', 'scale-multiple', 'manifest', 'embedder', 'stub-dimensions']);
+    const args = parseArgs(argv, ['set', 'distractors', 'probe-tenant-chunks', 'scale-multiple', 'manifest', 'embedder', 'stub-dimensions']);
     assertLoopbackDatabase(process.env);
     if (!args.manifest) throw new Error('rag-eval corpus: --manifest <path> is required');
     const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-policies.json', 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval corpus: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const manifest = await prepareRagEvalCorpus({
         set: setCheck.set,
+        ...(args.distractors ? { distractors: parseRagDistractors(JSON.parse(readFileSync(args.distractors, 'utf-8')), setCheck.set) } : {}),
         probeTenantChunks: Number(args['probe-tenant-chunks']),
         scaleMultiple: Number(args['scale-multiple']),
         deps: embedderDeps((args.embedder ?? 'deployment') as EmbedderMode, Number(args['stub-dimensions'] ?? 384)),
         log: (line) => console.info(`[rag-eval corpus] ${line}`),
     });
-    writeFileSync(args.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(args.manifest, `${JSON.stringify({ ...manifest, corpusHash: currentCorpusHash(setCheck.set) }, null, 2)}\n`);
     console.info(`[rag-eval corpus] ${manifest.fillerTenants.length} filler tenant(s); model ${manifest.embeddingModel}`);
     return 0;
 }

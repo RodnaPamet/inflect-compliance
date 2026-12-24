@@ -36,6 +36,20 @@ export function assertCanViewFrameworks(ctx: RequestContext) {
 }
 
 /**
+ * Changing the workspace's own record of a framework: clause progress, the
+ * review of a version update. The coarse write tier AND `frameworks.view`.
+ *
+ * Not `frameworks.install`: the built-in Editor does this work and does not
+ * hold that key. `view` is the key a custom role switches off to close the
+ * domain.
+ */
+export function assertCanWriteFrameworkProgress(ctx: RequestContext) {
+    if (!ctx.permissions.canWrite || !ctx.appPermissions.frameworks.view) {
+        throw forbidden('You do not have permission to change framework progress.');
+    }
+}
+
+/**
  * The tenant-scoped framework writes: installing a pack, installing one or
  * many templates, bulk-mapping controls to requirements, and the builder's
  * per-tenant requirement order.

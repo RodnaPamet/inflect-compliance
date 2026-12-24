@@ -21,6 +21,7 @@ import type { AgentCredentialHygienePayload, JobRunResult } from './types';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
+import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { recordAgentCredentialHygiene } from '@/lib/observability/integration-metrics';
 import { HYGIENE_FINDING_SOURCE_KIND, isAgentCredential } from '@/lib/agentic/credential-hygiene';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
@@ -30,12 +31,16 @@ import {
     type HygienePassResult,
 } from '../usecases/agent-credential-hygiene';
 
-/** The tenants the sweep checks. Drained, never capped. */
+/**
+ * The tenants the sweep checks. Drained, never capped. An EXPLICIT module
+ * workspace is not visited: the pass writes GRC findings, and nobody there can
+ * reach one.
+ */
 async function discoverTenants(): Promise<string[]> {
     const [keys, connections, findings] = await Promise.all([
         drainPages((cursor) =>
             prisma.tenantApiKey.findMany({
-                where: { revokedAt: null },
+                where: { revokedAt: null, tenant: COMPLIANCE_WORKSPACE_WHERE },
                 select: { id: true, tenantId: true, agentId: true, scopes: true },
                 orderBy: { id: 'asc' },
                 take: DRAIN_PAGE_SIZE,
@@ -44,7 +49,7 @@ async function discoverTenants(): Promise<string[]> {
         ),
         drainPages((cursor) =>
             prisma.integrationConnection.findMany({
-                where: { provider: MCP_SERVER_PROVIDER_ID, tenant: { deletedAt: null } },
+                where: { provider: MCP_SERVER_PROVIDER_ID, tenant: { deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE } },
                 select: { id: true, tenantId: true },
                 orderBy: { id: 'asc' },
                 take: DRAIN_PAGE_SIZE,

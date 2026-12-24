@@ -18,6 +18,7 @@ import {
     ARTEFACT_KIND_HARNESS_SCANS,
     ARTEFACT_KIND_PASSPORTS,
     ARTEFACT_KIND_RECEIPTS,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
     ASI_LIBRARY_URN,
     EVIDENCE_TARGETS,
     HARNESS_SCANNER_CAP,
@@ -206,10 +207,44 @@ describe('the kind → obligation map', () => {
         ]);
     });
 
+    it('evidences spending authority on the obligations Agent Pay step 0.4 chose, in five families', () => {
+        expect(
+            targetsForKind(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT)
+                .map((t) => `${t.familyUrn}#${t.requirementCode}`)
+                .sort(),
+        ).toEqual([
+            'urn:inflect:library:aiuc-1#B006',
+            'urn:inflect:library:dora-2022#DORA.Art.9',
+            'urn:inflect:library:eu-ai-act#Art.14',
+            'urn:inflect:library:owasp-agentic-top10#ASI02',
+            'urn:inflect:library:owasp-agentic-top10#ASI03',
+            'urn:inflect:library:soc2-2017#CC6.1',
+            'urn:inflect:library:soc2-2017#CC6.2',
+            'urn:inflect:library:soc2-2017#CC6.3',
+        ]);
+    });
+
+    it('names only requirements the shipped library carries, for every spending-authority target', () => {
+        // A code the library does not hold resolves to no requirement, so the
+        // artefact would silently reach no control in any tenant.
+        const libraries = new Map(
+            repoFiles({ under: 'src/data/libraries', extensions: ['.yaml'] }).map((f) => {
+                const text = fs.readFileSync(f, 'utf8');
+                return [/^urn: *(\S+)/m.exec(text)?.[1] ?? f, text] as const;
+            }),
+        );
+        for (const t of targetsForKind(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT)) {
+            const text = libraries.get(t.familyUrn);
+            expect(text).toBeDefined();
+            const codes = [...(text ?? '').matchAll(/^\s+ref_id: *"?([^"\s]+)"?/gm)].map((m) => m[1]);
+            expect(codes).toContain(t.requirementCode);
+        }
+    });
+
     it("names, for ISO 27001 and SOC 2, the seeded key the representation module maps to that family", () => {
         // A legacy key the representation module does not know reaches no row
         // a pre-urn database holds, silently.
-        for (const t of targetsForKind(ARTEFACT_KIND_PASSPORTS)) {
+        for (const t of [...targetsForKind(ARTEFACT_KIND_PASSPORTS), ...targetsForKind(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT)]) {
             const known = Object.entries(LEGACY_KEY_FAMILY_URNS)
                 .filter(([, urn]) => urn === t.familyUrn)
                 .map(([key]) => key);
@@ -264,6 +299,15 @@ describe('the artefact body', () => {
         // An absent provenance is reported as unrecorded rather than dropped —
         // "we do not know which definition was in front of it" is the fact.
         expect(body.content).toContain('unrecorded: 1');
+    });
+
+    it('says what a verified receipt signature shows, and what it does not', () => {
+        // An assessor reads the counts without the page beside them.
+        const body = buildReceiptArtefact(period, [], 'd'.repeat(64));
+        expect(body.content.split('\n')).toContain(
+            'A verified signature shows that the mediator signed the record. It does not by itself show ' +
+                'that the action was taken in this workspace.',
+        );
     });
 
     it('declares what it deliberately omits', () => {

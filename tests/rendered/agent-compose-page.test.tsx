@@ -150,7 +150,7 @@ it('a quarantined request names no verdict code, and links quarantine only for a
         <ComposeClient
             templates={TEMPLATES}
             canWrite
-            menu={{ tenantSlug: 'acme', canReviewProposals: true, canInvestigate: false }}
+            menu={{ tenantSlug: 'acme', canReviewProposals: true, canInvestigate: false, canReadMemories: false }}
         />,
     );
     await choose(C.templatePlaceholder, 'Grant a role');

@@ -1,10 +1,11 @@
 /**
  * Start the OAuth2 consent flow for a Workday connection (#3595).
  *
- * POST returns the authorize URL and sets a short-lived HttpOnly
- * `wd_oauth_state` cookie carrying `<state>.<tenantSlug>.<connectionId>`. The
- * browser navigates there; Workday redirects back to the tenant-agnostic
- * callback, which verifies the state and attaches the token pair.
+ * POST returns the authorize URL and sets a sealed, short-lived HttpOnly cookie
+ * naming the workspace, this connection and the administrator
+ * (`connection-consent-flows.ts`). The browser navigates there; Workday
+ * redirects back to the tenant-agnostic callback, which reads the cookie, asks
+ * for this route's permission again and attaches the token pair.
  *
  * ═══ WHY THIS ROUTE DID NOT EXIST ═══
  *
@@ -20,11 +21,10 @@
  * exchanged, after the admin had already consented.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { randomUUID } from 'crypto';
 
-import { env } from '@/env';
 import { buildWorkdayAuthorizeUrl } from '@/app-layer/integrations/providers/workday/token';
 import { workdayConsentTarget } from '@/app-layer/usecases/workday-connection-consent';
+import { workdayConsentFlow } from '@/app-layer/integrations/connection-consent-flows';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { requirePermission } from '@/lib/security/permission-middleware';
@@ -37,7 +37,11 @@ export const POST = withApiErrorHandling(
         async (req: NextRequest, { params }, ctx) => {
             const { host, tenant, clientId } = await workdayConsentTarget(ctx, params.connectionId);
 
-            const state = randomUUID();
+            const flow = workdayConsentFlow.prepare({
+                tenantSlug: params.tenantSlug,
+                userId: ctx.userId,
+                connectionId: params.connectionId,
+            });
             const origin = resolvePublicOrigin(req);
             const redirectUri = `${origin}/api/integrations/workday/callback`;
 
@@ -48,22 +52,11 @@ export const POST = withApiErrorHandling(
             const authorizeUrl = buildWorkdayAuthorizeUrl({
                 client: { host, tenant, clientId, clientSecret: '' },
                 redirectUri,
-                state,
+                state: flow.state,
             });
 
             const res = NextResponse.json({ authorizeUrl });
-            // `<state>.<tenantSlug>.<connectionId>` — the state is a UUID and
-            // the other two are slugs/cuids, none of which contain a dot, so
-            // three parts split unambiguously. HttpOnly + SameSite=Lax survives
-            // the top-level OAuth redirect; ten minutes is long enough to
-            // consent and short enough not to linger.
-            res.cookies.set('wd_oauth_state', `${state}.${params.tenantSlug}.${params.connectionId}`, {
-                httpOnly: true,
-                sameSite: 'lax',
-                secure: env.NODE_ENV === 'production',
-                path: '/',
-                maxAge: 600,
-            });
+            flow.bind(res);
             return res;
         },
     ),

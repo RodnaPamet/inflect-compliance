@@ -10,14 +10,18 @@
  *      and sweeps ONLY models whose retentionUntil something in src/ writes
  *   6. Audit events are emitted (DATA_PURGED, DATA_EXPIRED)
  *   7. dryRun does not mutate anything
+ *   8. a row the database refuses to delete is logged, counted and left for the
+ *      next run, and holds back no other row
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { withSoftDeleteExtension } from '@/lib/soft-delete';
 import {
+    purgeExpiredEvidenceOlderThan,
     purgeSoftDeletedOlderThan,
     runRetentionSweep,
 } from '@/app-layer/jobs/data-lifecycle';
+import { logger } from '@/lib/observability/logger';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { withPiiEncryptionExtension } from '@/lib/security/pii-middleware';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -56,6 +60,7 @@ if (DB_AVAILABLE) {
         await prisma.$executeRawUnsafe('DELETE FROM "Control" WHERE "tenantId" = $1', testTenantId).catch(() => {});
         await prisma.$executeRawUnsafe('DELETE FROM "Vendor" WHERE "tenantId" = $1', testTenantId).catch(() => {});
         await prisma.$executeRawUnsafe('DELETE FROM "Asset" WHERE "tenantId" = $1', testTenantId).catch(() => {});
+        await prisma.$executeRawUnsafe('DELETE FROM "Evidence" WHERE "tenantId" = $1', testTenantId).catch(() => {});
         await prisma.$executeRawUnsafe('DELETE FROM "User" WHERE "id" = $1', testUserId).catch(() => {});
         await prisma.$executeRawUnsafe('DELETE FROM "Tenant" WHERE "id" = $1', testTenantId).catch(() => {});
         await prisma.$disconnect();
@@ -192,6 +197,107 @@ describeFn('Data Lifecycle', () => {
             );
             expect(rows).toHaveLength(1);
         });
+    });
+
+    // ─── one row that cannot be purged ───
+
+    describe('a row the database refuses to delete', () => {
+        const SECRET_TEXT = 'person@dl.test';
+        const LONG_AGO = new Date(Date.now() - 500 * 86_400_000);
+
+        /** Refuses the delete of one row, for a reason that is not a foreign key. */
+        const refuseDelete = async (table: string, id: string) => {
+            await prisma.$executeRawUnsafe(
+                `CREATE FUNCTION dl_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused for ${SECRET_TEXT}'; END $$`,
+            );
+            await prisma.$executeRawUnsafe(
+                `CREATE TRIGGER dl_refuse BEFORE DELETE ON "${table}" FOR EACH ROW WHEN (OLD."id" = '${id}') EXECUTE FUNCTION dl_refuse()`,
+            );
+        };
+        const release = () => prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS dl_refuse() CASCADE');
+        const stillThere = async (table: string, ids: string[]) =>
+            (await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+                `SELECT "id" FROM "${table}" WHERE "id" = ANY($1::text[]) ORDER BY "id"`, ids,
+            )).map((r) => r.id);
+        const auditedPurges = async (ids: string[]) =>
+            (await prisma.auditLog.findMany({
+                where: { tenantId: testTenantId, action: 'DATA_PURGED', entityId: { in: ids } },
+                select: { entityId: true },
+            })).map((r) => r.entityId).sort();
+
+        beforeEach(async () => {
+            await release();
+            // Counted below: what the tests above left is not part of it.
+            await prisma.$executeRawUnsafe('DELETE FROM "Risk" WHERE "tenantId" = $1', testTenantId);
+        });
+        afterEach(async () => {
+            jest.restoreAllMocks();
+            await release();
+        });
+
+        const passes = [
+            {
+                name: 'the purge of soft-deleted records',
+                table: 'Risk',
+                create: (id: string) => prisma.risk.create({
+                    data: { id, tenantId: testTenantId, title: id, deletedAt: LONG_AGO },
+                }),
+                run: async () => (await purgeSoftDeletedOlderThan({ tenantId: testTenantId, db: prisma }))
+                    .find((r) => r.model === 'Risk')!,
+            },
+            {
+                name: 'the purge of expired evidence',
+                table: 'Evidence',
+                create: (id: string) => prisma.evidence.create({
+                    data: { id, tenantId: testTenantId, type: 'FILE', title: id, isArchived: true, expiredAt: LONG_AGO },
+                }),
+                run: () => purgeExpiredEvidenceOlderThan({ tenantId: testTenantId, db: prisma }),
+            },
+        ];
+
+        it.each(passes)('$name goes on to the other rows and says one failed', async ({ table, create, run }) => {
+            const ids = ['1', '2', '3'].map((n) => `dl-refused-${table}-${n}-${testTenantId}`);
+            for (const id of ids) await create(id);
+            await refuseDelete(table, ids[0]);
+            const logged = jest.spyOn(logger, 'error');
+
+            expect(await run()).toMatchObject({ scanned: 3, purged: 2, failed: 1, blocked: 0 });
+            expect(await stillThere(table, ids)).toEqual([ids[0]]);
+            expect(await auditedPurges(ids)).toEqual([ids[1], ids[2]]);
+            const lines = logged.mock.calls.filter(([, fields]) => (fields as { recordId?: string })?.recordId === ids[0]);
+            expect(lines).toHaveLength(1);
+            expect(lines[0][1]).toMatchObject({ model: table, tenantId: testTenantId, code: 'P0001' });
+            expect(JSON.stringify(logged.mock.calls)).not.toContain(SECRET_TEXT);
+
+            // The next run takes it once nothing refuses it.
+            await release();
+            expect(await run()).toMatchObject({ scanned: 1, purged: 1, failed: 0 });
+            expect(await stillThere(table, ids)).toEqual([]);
+        });
+    });
+
+    // ─── one row a child still holds ───
+
+    it('a control its test plan still holds is counted as held, and the control beside it goes', async () => {
+        const deletedAt = new Date(Date.now() - 100 * 86_400_000);
+        const held = await prisma.control.create({ data: { tenantId: testTenantId, name: 'held', deletedAt } });
+        const free = await prisma.control.create({ data: { tenantId: testTenantId, name: 'free', deletedAt } });
+        await prisma.controlTestPlan.create({
+            data: { tenantId: testTenantId, controlId: held.id, name: 'plan', createdByUserId: testUserId },
+        });
+        const sweep = async () => (await purgeSoftDeletedOlderThan({ tenantId: testTenantId, db: prisma }))
+            .find((r) => r.model === 'Control');
+        const left = async () => (await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT "id" FROM "Control" WHERE "id" = ANY($1::text[])', [held.id, free.id],
+        )).map((r) => r.id);
+
+        try {
+            expect(await sweep()).toMatchObject({ scanned: 2, purged: 1, blocked: 1, failed: 0 });
+            expect(await left()).toEqual([held.id]);
+        } finally {
+            await prisma.$executeRawUnsafe('DELETE FROM "ControlTestPlan" WHERE "tenantId" = $1', testTenantId);
+        }
+        expect(await sweep()).toMatchObject({ scanned: 1, purged: 1, blocked: 0, failed: 0 });
     });
 
     // ─── runRetentionSweep ───

@@ -5,8 +5,9 @@
  *
  * The switcher is drawn only for a workspace that holds a granted module, so the
  * sidebar of every other workspace is exactly what it was. It lists the
- * workspace's own product (Compliance or Audit) and each module it holds, and
- * nothing else; each module link opens where the person last left that module
+ * workspace's own product (Compliance or Audit; the Platform pages where the
+ * organization's module mode is EXPLICIT) and each module it holds, and nothing
+ * else; each module link opens where the person last left that module
  * in this tab, filters and open record included.
  *
  * Inside a module, the sidebar shows that module's rail, read from its
@@ -30,7 +31,10 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarRefresh,
     CircleUser,
+    FileContent,
+    Folder,
     GridIcon,
     InvoiceDollar,
     Magnifier,
@@ -44,6 +48,8 @@ import {
     Shop,
     SquareCheck,
     SquareLayoutGrid5,
+    Timer2,
+    Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
@@ -51,14 +57,17 @@ import { brandNameFor } from '@/lib/edition/brand';
 import { GRANTED_MODULES, moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import type { ModuleId } from '@/lib/modules/manifest-types';
-import { holdsDottedKey, moduleRail, railGroups, switcherEntries } from '@/lib/modules/navigation';
+import { holdsDottedKey, moduleRail, railGroups, switcherEntries, type SwitcherEntry } from '@/lib/modules/navigation';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 import { NavItem } from '@/components/layout/nav-item';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
 import { forgetModule, readModuleLocation } from './module-storage';
 import { useHeldModules } from './use-held-modules';
+import { useRailCount } from './use-rail-count';
 
-const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
+const MODULE_GLYPH: Record<SwitcherEntry['id'], NavGlyph> = {
+    WORKSPACE: GridIcon,
     GRC: ShieldCheck,
     AUDIT: BadgeCheck,
     CRM: CircleUser,
@@ -86,6 +95,15 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/warehouse': SquareCheck,
     'erp/purchasing': Shop,
     pm: SquareLayoutGrid5,
+    'pm/time': Timer2,
+    'pm/work-items': BulletList,
+    'pm/projects': Folder,
+    'pm/cycles': CalendarRefresh,
+    'pm/views': Versions2,
+    'pm/intake': Msgs,
+    'pm/forms': FileContent,
+    'pm/inbox': Msgs,
+    'pm/search': Magnifier,
 };
 
 interface ModuleSwitcherProps {
@@ -98,6 +116,7 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
     const edition = useEdition();
     const { tenantSlug, userId } = useTenantContext();
     const held = useHeldModules();
+    const offersOwn = useOffersCompliance();
     const here = moduleOfPathname(pathname);
 
     // Remembered locations are read after mount (storage is the browser's)
@@ -119,17 +138,17 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
         setRemembered(next);
     }, [pathname, held, tenantSlug, userId]);
 
-    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null);
+    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null, offersOwn);
     if (entries.length === 0) return null;
 
     const label = t as unknown as (key: string) => string;
-    const nameOf = (id: ModuleId) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
+    const nameOf = (id: SwitcherEntry['id']) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
 
     return (
         <NavSection title={t('switcherTitle')} isFirst>
             <div role="list" aria-label={t('switcherLabel')} data-testid="module-switcher">
                 {entries.map((entry) => {
-                    const granted = (GRANTED_MODULES as readonly ModuleId[]).includes(entry.id);
+                    const granted = (GRANTED_MODULES as readonly SwitcherEntry['id'][]).includes(entry.id);
                     const active = granted ? here === entry.id : here === null;
                     return (
                         <div role="listitem" key={entry.id}>
@@ -156,6 +175,8 @@ export interface ModuleRailItem {
     icon: NavGlyph;
     /** The module's home is active only on itself, not on every page under it. */
     exact: boolean;
+    /** The count beside it: the route that answers it, and what it counts. */
+    count?: { url: string; label: string };
 }
 
 /** One group of the rail: its heading, and its entries. */
@@ -187,12 +208,30 @@ export function useModuleRail(pathname: string): ModuleRailSection[] | null {
             label: label(item.labelKey),
             icon: RAIL_GLYPH[item.href] ?? GridIcon,
             exact: item.href === manifest.home,
+            ...(item.count ? { count: { url: `/api/t/${tenantSlug}/${item.count.api}`, label: label(item.count.labelKey) } } : {}),
         })),
     }));
 }
 
 interface ModuleSidebarProps {
     onNavClick?: () => void;
+}
+
+/** One entry of the rail. Its own component, so an entry with a count reads it and the others read nothing. */
+function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathname: string; onNavClick?: () => void }) {
+    const count = useRailCount(item.count?.url ?? null);
+    return (
+        <NavItem
+            href={item.href}
+            icon={item.icon}
+            label={item.label}
+            badge={count}
+            badgeLabel={item.count?.label}
+            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+            onClick={onNavClick}
+            prefetch={false}
+        />
+    );
 }
 
 /**
@@ -209,15 +248,7 @@ export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
             {rail?.map((section) => (
                 <NavSection key={section.title} title={section.title}>
                     {section.items.map((item) => (
-                        <NavItem
-                            key={item.href}
-                            href={item.href}
-                            icon={item.icon}
-                            label={item.label}
-                            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
-                            onClick={onNavClick}
-                            prefetch={false}
-                        />
+                        <RailEntry key={item.href} item={item} pathname={pathname} onNavClick={onNavClick} />
                     ))}
                 </NavSection>
             ))}

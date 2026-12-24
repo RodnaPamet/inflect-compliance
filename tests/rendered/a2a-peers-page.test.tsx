@@ -133,7 +133,7 @@ const keyView = (over: Partial<SigningKeyView> = {}): SigningKeyView => ({
 });
 
 const renderList = (signingKey: SigningKeyView = keyView()) =>
-    render(<PeersClient tenantSlug="acme" initialRows={ROWS} signingKey={signingKey} canReviewProposals canCompose />);
+    render(<PeersClient canReadMemories={false} tenantSlug="acme" initialRows={ROWS} signingKey={signingKey} canReviewProposals canCompose />);
 
 let fetchMock: jest.Mock;
 beforeEach(() => {
@@ -164,6 +164,7 @@ describe('the peers list', () => {
     it('names each peer\'s owner and supplier', () => {
         render(
             <PeersClient
+                canReadMemories={false}
                 tenantSlug="acme"
                 initialRows={[{ ...ROWS[0], ownerName: 'Ana Petrova', vendorName: 'Partner Ltd' }]}
                 signingKey={keyView()}
@@ -185,6 +186,7 @@ describe('the peers list', () => {
     it('the register form says when the member list could not be loaded', () => {
         render(
             <PeersClient
+                canReadMemories={false}
                 tenantSlug="acme"
                 initialRows={ROWS}
                 signingKey={keyView()}
@@ -208,6 +210,7 @@ describe('the peers list', () => {
 
         render(
             <PeersClient
+                canReadMemories={false}
                 tenantSlug="acme"
                 initialRows={ROWS}
                 signingKey={keyView()}

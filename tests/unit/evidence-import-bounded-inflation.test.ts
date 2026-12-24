@@ -1,5 +1,5 @@
 /**
- * The evidence import inflates each entry through `inflateEntryBounded`,
+ * A ZIP intake inflates each entry through `inflateEntryBounded`,
  * which counts bytes as they arrive and stops past a limit. The limit is the
  * entry's declared size, so an archive that understates an entry's size is
  * caught while inflating, not after the whole entry is in memory. JSZip reads
@@ -12,7 +12,7 @@ import {
     ArchiveSizeClaimError,
     inflateEntryBounded,
     type JSZipEntryStream,
-} from '@/app-layer/jobs/evidence-import';
+} from '@/lib/archive/inflate-entry';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';
 
 // Large enough that its compressed bytes span several of JSZip's 16 KiB read
@@ -30,8 +30,9 @@ async function archive(): Promise<Buffer> {
 describe('inflateEntryBounded', () => {
     it('returns an honest entry whole', async () => {
         const zip = await JSZip.loadAsync(await archive());
-        const buf = await inflateEntryBounded(zip.file('small.pdf')!, 1000, 'small.pdf');
-        expect(buf.toString()).toBe('%PDF-1.5\nsmall');
+        const { chunks, size } = await inflateEntryBounded(zip.file('small.pdf')!, 1000, 'small.pdf');
+        expect(Buffer.concat(chunks).toString()).toBe('%PDF-1.5\nsmall');
+        expect(size).toBe('%PDF-1.5\nsmall'.length);
     });
 
     it('stops an entry that inflates past the limit, long before its real size', async () => {

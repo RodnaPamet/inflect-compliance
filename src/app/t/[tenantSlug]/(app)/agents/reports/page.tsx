@@ -13,8 +13,10 @@ import { getProberKeysView } from '@/app-layer/usecases/agent-prober-keys';
 import { getProbeApproverKeysView } from '@/app-layer/usecases/probe-approver-keys';
 import { NotFoundError } from '@/lib/errors/types';
 import { listAgentBehaviourAnomalies } from '@/app-layer/usecases/agent-behaviour-fingerprint-read';
+import { getRagEvaluationHistory, mayReadRagEvaluationHistory } from '@/app-layer/usecases/rag-evaluation-history';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { ReportsClient } from './ReportsClient';
 
@@ -30,7 +32,7 @@ import { ReportsClient } from './ReportsClient';
  * deliberate, and this page is a decision to supersede it — so it answers the
  * objection rather than ignoring it:
  *
- *   · IT HAS NO FILTERS. The pack is fixed: six reports, one window. There is
+ *   · IT HAS NO FILTERS. The pack is fixed: seven reports, one window. There is
  *     nothing here to keep in step with the register's own filters, because
  *     there is nothing to steer.
  *   · IT RENDERS NOTHING THE SUBSYSTEM PAGES RENDER. Those show rows; this shows
@@ -60,6 +62,14 @@ import { ReportsClient } from './ReportsClient';
  * report (`getThirdPartyAppInventory`). Behind the same inventory gate as the
  * harness tab, read only when asked for, read-only, and with no scan stated as
  * a condition rather than an empty state, for the harness tab's reasons below.
+ *
+ * ── THE EVALUATIONS TAB (Ragas 3.3) ─────────────────────────────────
+ *
+ * `?tab=evaluations`: what the committed Ragas records measured of this
+ * deployment's search and answers. It is about the platform, not about this
+ * workspace, so it is offered only to a workspace of an operator organization
+ * (`mayReadRagEvaluationHistory`), on top of this page's gate; anybody else
+ * naming it is shown the pack.
  *
  * ── THE HARNESS TAB (#3687) ─────────────────────────────────────────
  *
@@ -114,6 +124,7 @@ export default async function AgentReportsPage({
     const canReviewProposals = mayReadAgentActivity(ctx.appPermissions?.admin);
     const canCompose = Boolean(ctx.appPermissions?.admin?.view);
     const canInvestigate = Boolean(ctx.appPermissions?.admin?.agent_registry);
+    const canReadMemories = (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead;
     // The SAME question the export usecase asks. Filing the pack writes into the
     // evidence library, which is the library's grant to give and not the
     // register's — so holding this page is not holding this button, and the two
@@ -124,6 +135,7 @@ export default async function AgentReportsPage({
     // keeps on that key, so a reader who holds this page through the view key
     // alone is not offered a button its route would refuse.
     const canExport = Boolean(ctx.appPermissions?.evidence?.edit) && canInvestigate;
+    const canReadEvaluations = await mayReadRagEvaluationHistory(ctx);
 
     // AFTER the gate, and only for the tab asked for.
     const query = (await searchParams) ?? {};
@@ -143,7 +155,26 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
+            />
+        );
+    }
+    if (requestedTab === 'evaluations' && canReadEvaluations) {
+        const evaluations = await getRagEvaluationHistory(ctx);
+        return (
+            <ReportsClient
+                tab="evaluations"
+                tenantSlug={resolved.tenantSlug}
+                evaluations={evaluations}
+                canReviewProposals={canReviewProposals}
+                canCompose={canCompose}
+                canInvestigate={canInvestigate}
+                canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
+                canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -185,7 +216,9 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -206,7 +239,9 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -224,7 +259,9 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -259,7 +296,9 @@ export default async function AgentReportsPage({
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -285,7 +324,9 @@ export default async function AgentReportsPage({
             canCompose={canCompose}
             canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canReadMemories={canReadMemories}
             canExport={canExport}
+            canReadEvaluations={canReadEvaluations}
         />
     );
 }

@@ -47,6 +47,7 @@ interface DecisionMessages {
     reviewRun: string;
     openRun: string;
     capped: string;
+    summaryWithheld: string;
     emptyNarrowedTitle: string;
     emptyTitle: string;
 }
@@ -88,6 +89,7 @@ const ROWS: DecisionRow[] = [
 const renderPage = (over: Partial<React.ComponentProps<typeof DecisionsClient>> = {}) =>
     render(
         <DecisionsClient
+            canReadMemories={false}
             tenantSlug="acme"
             decisions={ROWS}
             digest={null}
@@ -116,6 +118,20 @@ it('words each row’s kind, server, guard verdict and tool result', () => {
     expect(screen.getByTestId('decision-prop')).not.toHaveTextContent('provenance=');
     expect(screen.getByTestId('decision-legacy')).toHaveTextContent(D.guard.MALICIOUS);
     expect(screen.getByTestId('decision-legacy')).toHaveTextContent(D.feature.matching);
+});
+
+it('says a summary kept back from this reader is withheld, and says nothing of a row that has none', () => {
+    renderPage({
+        decisions: [
+            row({ id: 'kept', outputWithheld: true }),
+            row({ id: 'none', outputWithheld: false }),
+            row({ id: 'shown', outputSummary: 'There are no open risks.', outputWithheld: false }),
+        ],
+    });
+    expect(screen.getByTestId('decision-withheld-kept')).toHaveTextContent(D.summaryWithheld);
+    expect(screen.queryByTestId('decision-withheld-none')).toBeNull();
+    expect(screen.queryByTestId('decision-withheld-shown')).toBeNull();
+    expect(screen.getByTestId('decision-shown')).toHaveTextContent('There are no open risks.');
 });
 
 it('links a row to where it is reviewed, and to its agent', () => {

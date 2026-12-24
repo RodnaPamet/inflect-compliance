@@ -95,15 +95,20 @@ withdraws 0. Restoring the fix makes it pass.
    reminder move only from QUEUED, to SENT or WITHDRAWN, touching only those
    columns; a sent or withdrawn reminder never changes.
 
+   A reminder withdrawn as `AMOUNT_CHANGED` is replaced at the same stage by
+   one stating what is owed now (owner decision, 2026-12-22); a settled or
+   disputed one is not. The replacement is committed QUEUED before a second
+   pass hands it on, so its id stays the channel's idempotency key, and that
+   pass reads the amount again. The run reports `replaced`. Migration
+   `20261222171000_erp_reminder_resend` narrows the one-per-item-and-stage
+   rule to every reminder but those (a partial unique index).
+
 Areas examined with no defect found: the credit-note cap (issued notes
 count against the invoice), the void rules, the supplier-bill duplicate key
 and bank-detail flags, and the allocation and dispute triggers.
 
 ## Residual risks
 
-- A reminder withdrawn as `AMOUNT_CHANGED` does not re-queue at its stage.
-  The item's next stage states the new amount. Whether the same stage
-  should be sent again with the new amount is put to the owner.
 - The aging buckets and reminder stages have not been reviewed by an
   accountant.
 - Delivery reads at most 200 queued reminders per run, under one book lock.

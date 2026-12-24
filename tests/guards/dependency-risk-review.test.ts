@@ -177,6 +177,46 @@ const REVIEWED: Record<string, { major: number }> = {
     // `algorithms` allowlist to `jwtVerify`, and an older major's defaults are
     // not what this review read.
     jose: { major: 6 },
+    // Reviewed 2026-12-22 on adoption, for passkeys as a second factor
+    // (src/app-layer/usecases/passkeys.ts and src/lib/auth/passkey-client.ts).
+    // The server half PARSES UNTRUSTED INPUT and its verdict lets somebody
+    // through the sign-in challenge, so a major of it is read before it is
+    // taken: a changed default for user verification, origin or counter checks
+    // would weaken sign-in with no call site changing. The browser half stays
+    // on the same major, because the two exchange one JSON shape.
+    '@simplewebauthn/server': { major: 14 },
+    '@simplewebauthn/browser': { major: 14 },
+    // Reviewed 2026-12-22 on adoption, for the PM timeline's chart. The reason
+    // is a LICENCE, as with tldraw: the MIT core is what was read, at 2.8.3
+    // exactly, beside a PRO edition and a GPL-3.0 predecessor. The exact
+    // versions and the one importing file are held by
+    // tests/guards/pm-svar-core-only.test.ts; this entry keeps it in
+    // `dependencies` and makes a move of major a reviewed change.
+    '@svar-ui/react-gantt': { major: 2 },
+    // Reviewed 2026-12-22 for the PM page editor (Islestone module A25): every
+    // byte an editor sends is a Yjs update, so these two parse untrusted input
+    // on the server. pm-tiptap-through-react.test.ts holds the exact pins.
+    yjs: { major: 13 },
+    'y-protocols': { major: 1 },
+    '@tiptap/y-tiptap': { major: 3 },
+    '@hocuspocus/server': { major: 4 },
+    '@hocuspocus/provider': { major: 4 },
+    // Reviewed 2026-12-22 for the PM module's time export (Islestone module
+    // A20g): it writes a file from users' own text, and reads none.
+    'write-excel-file': { major: 4 },
+    // Reviewed 2026-12-22 on adoption (Islestone module A31a, the PM module's
+    // files): each reads a person's upload. Exact pins, Islestone's versions.
+    'file-type': { major: 22 },
+    '@tus/server': { major: 2 },
+    '@tus/file-store': { major: 2 },
+    // Reviewed 2026-12-22 (Islestone module A31b): it decodes a person's image,
+    // in the worker alone. Before, only `next`'s optional dependency.
+    sharp: { major: 0 },
+    // Reviewed 2026-12-22 (Islestone module A31c): the browser's upload client,
+    // and the PDF preview's library, which parses a person's file there alone.
+    '@uppy/core': { major: 6 },
+    '@uppy/tus': { major: 6 },
+    'pdfjs-dist': { major: 6 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */

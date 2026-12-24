@@ -29,7 +29,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
 import { ERP_BILL_MATCH_HOLDS } from '@/lib/erp/bill-match';
@@ -75,7 +75,7 @@ export interface ErpBillPostingInput {
     rate?: string;
 }
 
-function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

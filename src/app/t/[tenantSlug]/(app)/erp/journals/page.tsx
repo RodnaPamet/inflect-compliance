@@ -51,7 +51,9 @@ export default async function ErpJournalsPage({
         });
     }
     const serverFilters: Record<string, string> = {};
-    if (book) serverFilters.book = book.id;
+    // Only what the URL says: the browser reads its filters from the URL, so a
+    // book the server chose by itself would be a filter only the server has.
+    if (book && asked === book.id) serverFilters.book = book.id;
     if (status) serverFilters.status = status;
     if (kind) serverFilters.kind = kind;
     if (period) serverFilters.period = period;

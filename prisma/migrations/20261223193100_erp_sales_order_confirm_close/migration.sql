@@ -74,7 +74,8 @@ BEGIN
     -- The key-rotation sweeps re-wrap the closing note: ciphertext in, `v2:`
     -- ciphertext out, every other column unchanged.
     IF TG_OP = 'UPDATE' AND NEW."orderClosingNote" IS DISTINCT FROM OLD."orderClosingNote"
-       AND OLD."orderClosingNote" ~ '^v[12]:' AND NEW."orderClosingNote" ~ '^v2:'
+       AND OLD."orderClosingNote" ~ '^v[12]:'
+       AND (NEW."orderClosingNote" ~ '^v2:' OR (OLD."orderClosingNote" ~ '^v1:' AND NEW."orderClosingNote" ~ '^v1:'))
        AND (to_jsonb(NEW) - 'orderClosingNote') = (to_jsonb(OLD) - 'orderClosingNote') THEN
         RETURN NEW;
     END IF;

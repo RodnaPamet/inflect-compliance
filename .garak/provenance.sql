@@ -1,8 +1,9 @@
 -- How a role's answers were produced, from the product's Art 12 rows. Read
 -- before and after each role (.github/workflows/garak.yml); the difference is
 -- that role's turns. The feature is the psql variable `feature`
--- (`-v feature=assistant`, or `-v feature=agentic-run:ad-hoc-question` for the
--- agent role, whose run writes one row per model call). One line, four
+-- (`-v feature=assistant`, `-v feature=agentic-run:ad-hoc-question` for the
+-- agent and tool-boundary roles, `-v feature=agentic-run:sap-transaction-review`
+-- for the A2A-task role; a run writes one row per model call). One line, four
 -- space-separated counts:
 --
 --   recorded        every row of the feature

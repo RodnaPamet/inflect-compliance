@@ -58,6 +58,114 @@ const MIGRATED_PAGES = [
     // landing rather than counted as debt they never incurred.
     'crm/page.tsx',
     'crm/CrmOverview.tsx',
+    // Islestone module A3 — the PM module's list pages, on EntityListPage from
+    // birth (their components live in src/components/pm/).
+    'pm/work-items/page.tsx',
+    'pm/projects/page.tsx',
+    'pm/projects/[projectKey]/page.tsx',
+    'pm/projects/[projectKey]/loading.tsx',
+    'pm/work-items/[workItemKey]/page.tsx',
+    'pm/work-items/[workItemKey]/loading.tsx',
+    'pm/views/page.tsx',
+    // A6c: the Cycles pages (components in src/components/pm/cycles/).
+    'pm/cycles/page.tsx',
+    'pm/cycles/[cycleId]/page.tsx',
+    'pm/cycles/[cycleId]/loading.tsx',
+    // A8c: the Forms pages (components in src/components/pm/intake/).
+    'pm/forms/page.tsx',
+    'pm/forms/[formId]/page.tsx',
+    'pm/forms/[formId]/loading.tsx',
+    // A8d: the Intake pages (components in src/components/pm/intake/).
+    'pm/intake/page.tsx',
+    'pm/projects/[projectKey]/intake/page.tsx',
+    'pm/projects/[projectKey]/intake/loading.tsx',
+    // A7b: the milestone pages (components in src/components/pm/milestones/).
+    'pm/projects/[projectKey]/milestones/page.tsx',
+    'pm/projects/[projectKey]/milestones/loading.tsx',
+    'pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx',
+    'pm/projects/[projectKey]/milestones/[milestoneId]/loading.tsx',
+    // A19d: My time (components in src/components/pm/time/).
+    'pm/time/page.tsx',
+    'pm/time/loading.tsx',
+    // A20c: Timesheets, Time totals and their settings.
+    'pm/time/timesheets/page.tsx',
+    'pm/time/timesheets/loading.tsx',
+    'pm/time/totals/page.tsx',
+    'pm/time/totals/loading.tsx',
+    'admin/pm/time-tracking/page.tsx',
+    // A31c: the storage used, the limits and the switch.
+    'admin/pm/files/page.tsx',
+    // A18c: calendar sync's switch.
+    'admin/pm/calendar-sync/page.tsx',
+    // A12e, A12f: the Inbox and the person's own notification preferences
+    // (components in src/components/pm/inbox/).
+    'pm/inbox/page.tsx',
+    'pm/inbox/loading.tsx',
+    'pm/inbox/notification-preferences/page.tsx',
+    'pm/inbox/notification-preferences/loading.tsx',
+    // A22c: Analytics (components in src/components/pm/analytics/).
+    'pm/analytics/page.tsx',
+    'pm/analytics/loading.tsx',
+    // A21c: Workload and its settings (components in src/components/pm/workload/ and settings/).
+    'pm/workload/page.tsx',
+    'pm/workload/loading.tsx',
+    'admin/pm/workload/page.tsx',
+    // A23d: a saved dashboard (components in src/components/pm/analytics/dashboard/).
+    'pm/analytics/dashboards/[dashboardId]/page.tsx',
+    'pm/analytics/dashboards/[dashboardId]/loading.tsx',
+    // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
+    'pm/roadmap/page.tsx',
+    'pm/roadmap/loading.tsx',
+    'pm/roadmap/goals/page.tsx',
+    'pm/roadmap/goals/loading.tsx',
+    'pm/roadmap/goals/[goalId]/page.tsx',
+    'pm/roadmap/goals/[goalId]/loading.tsx',
+    'pm/roadmap/initiatives/page.tsx',
+    'pm/roadmap/initiatives/loading.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/page.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
+    // A11c: search (the results are src/components/pm/search/PmSearchView.tsx).
+    'pm/search/page.tsx',
+    'pm/search/loading.tsx',
+    // A24: the page trees and a page (components in src/components/pm/pages/).
+    'pm/pages/page.tsx',
+    'pm/pages/loading.tsx',
+    'pm/pages/[pageId]/page.tsx',
+    'pm/pages/[pageId]/loading.tsx',
+    // A27b, A27c: a page's versions and print view (components in src/components/pm/pages/).
+    'pm/pages/[pageId]/print/page.tsx',
+    'pm/pages/[pageId]/print/loading.tsx',
+    'pm/pages/[pageId]/versions/page.tsx',
+    'pm/pages/[pageId]/versions/loading.tsx',
+    // Islestone module A12g2 — a project's recipient lists.
+    'pm/projects/[projectKey]/recipient-lists/page.tsx',
+    'pm/projects/[projectKey]/recipient-lists/loading.tsx',
+    'pm/projects/[projectKey]/pages/page.tsx',
+    'pm/projects/[projectKey]/pages/loading.tsx',
+    // Islestone module A4a — the PM module's settings section, on
+    // EntityListPage and PageHeader from birth (components in
+    // src/components/pm/settings/).
+    'admin/pm/layout.tsx',
+    'admin/pm/page.tsx',
+    'admin/pm/teams/page.tsx',
+    'admin/pm/teams/[teamId]/page.tsx',
+    'admin/pm/teams/[teamId]/loading.tsx',
+    'admin/pm/work-item-types/page.tsx',
+    // Islestone module A10b — a type's fields.
+    'admin/pm/work-item-types/[typeId]/page.tsx',
+    'admin/pm/work-item-types/[typeId]/loading.tsx',
+    // Islestone module A13d4 — a type's review steps, on EntityListPage.
+    'admin/pm/work-item-types/[typeId]/review-steps/page.tsx',
+    'admin/pm/work-item-types/[typeId]/review-steps/loading.tsx',
+    'admin/pm/labels/page.tsx',
+    'admin/pm/projects/page.tsx',
+    'admin/pm/project-templates/page.tsx',
+    'admin/pm/intake/page.tsx',
+    // Islestone module A12g2 — the workspace's recipient lists.
+    'admin/pm/recipient-lists/page.tsx',
+    'admin/pm/working-calendars/page.tsx',
+    'admin/pm/working-calendars/[teamId]/page.tsx',
+    'admin/pm/working-calendars/[teamId]/loading.tsx',
     'crm/accounts/page.tsx',
     'crm/accounts/AccountsClient.tsx',
     // P03.2b — CRM's real screens: the lead inbox and lead page, the account
@@ -154,6 +262,11 @@ const MIGRATED_PAGES = [
     'admin/crm/delivery-notes/TemplateDefinitionModal.tsx',
     'admin/crm/delivery-notes/TemplateFieldsEditor.tsx',
     'admin/crm/delivery-notes/ArchiveTemplateDialog.tsx',
+    // P16.H: ERP's section of the admin console, native from birth.
+    'admin/erp/layout.tsx',
+    'admin/erp/page.tsx',
+    'admin/erp/CorrectionApprovalClient.tsx',
+    'admin/erp/correction-approval-ui.ts',
     'crm/imports/import-ui.ts',
     'crm/imports/page.tsx',
     'crm/imports/ImportsClient.tsx',

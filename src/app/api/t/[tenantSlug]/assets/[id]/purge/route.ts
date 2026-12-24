@@ -9,8 +9,8 @@ type AssetDetailParams = { tenantSlug: string; id: string };
 // route gate must match at the admin level (not the `assets.edit` a mere
 // EDITOR holds) or an EDITOR is denied by the usecase AFTER passing the route
 // gate, and the denial never audits at the permission layer. `admin.manage`
-// mirrors assertCanAdmin (OWNER/ADMIN).
-export const POST = withApiErrorHandling(requirePermission<AssetDetailParams>('admin.manage', async (_req, { params }, ctx) => {
+// mirrors assertCanAdmin (OWNER/ADMIN), and `assets.edit` the usecase's own.
+export const POST = withApiErrorHandling(requirePermission<AssetDetailParams>(['admin.manage', 'assets.edit'], async (_req, { params }, ctx) => {
     const { id } = await params;
     const result = await purgeAsset(ctx, id);
     return jsonResponse(result);

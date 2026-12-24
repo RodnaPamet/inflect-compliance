@@ -12,9 +12,13 @@
  *     is always told.
  *   - Any status, any audit: muting a closed request's bell is harmless, and
  *     a draft rings nobody anyway. Never copied forward.
+ *   - Audit edition only (168): refused `NOT_IN_EDITION` elsewhere, where a
+ *     choice already stored is ignored by every bell.
  */
 import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
@@ -39,6 +43,13 @@ function assertMayHoldABell(ctx: RequestContext): void {
     }
 }
 
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
 function stateOf(row: { bellOn: boolean } | null): RequestBellState {
     if (!row) return 'DEFAULT';
     return row.bellOn ? 'ON' : 'OFF';
@@ -47,6 +58,7 @@ function stateOf(row: { bellOn: boolean } | null): RequestBellState {
 /** The caller's own bell for a request they may see. */
 export async function getEvidenceRequestBell(ctx: RequestContext, requestId: string): Promise<RequestBellView> {
     assertMayHoldABell(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const request = await readVisibleEvidenceRequestPeople(db, ctx, requestId);
         const row = await db.auditEvidenceRequestBell.findUnique({
@@ -67,6 +79,7 @@ export async function setEvidenceRequestBell(
     state: RequestBellState,
 ): Promise<RequestBellView> {
     assertMayHoldABell(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const request = await readVisibleEvidenceRequestPeople(db, ctx, requestId);
         const key = { tenantId: ctx.tenantId, requestId: request.id, userId: ctx.userId };

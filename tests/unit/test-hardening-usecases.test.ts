@@ -20,7 +20,7 @@ jest.mock('@/lib/db-context', () => ({
 
 const mockVerifyFileIntegrity = jest.fn();
 jest.mock('@/app-layer/usecases/audit-hardening', () => ({
-    verifyFileIntegrity: (...args: unknown[]) => mockVerifyFileIntegrity(...args),
+    readStoredFileIntegrity: (...args: unknown[]) => mockVerifyFileIntegrity(...args),
 }));
 
 const mockLogEvent = jest.fn();

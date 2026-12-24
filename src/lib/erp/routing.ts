@@ -110,20 +110,54 @@ export function routeInForce<R extends RouteFacts>(routes: readonly R[], day: st
     return best;
 }
 
+/** An earlier revision of a source, as routing reads it. */
+export interface EarlierRevision {
+    readonly issuer: ErpIssuerCode;
+    readonly status: 'ROUTED' | 'EXTERNAL_CONFIRMED' | 'HELD_FOR_REVIEW' | 'REVIEWED';
+    readonly reviewCode: string | null;
+}
+
+/** The revision a later one corrects: the newest earlier one that was not voided. `earlier` is newest first. */
+export function correctedRevision<R extends EarlierRevision>(earlier: readonly R[]): R | null {
+    return earlier.find((r) => r.reviewCode !== 'VOIDED') ?? null;
+}
+
+/**
+ * Whether confirming a source would have ERP correct something the external
+ * issuer already issued: what the workspace's second-approver rule covers.
+ */
+export function correctsExternalDocument(input: { readonly issuer: ErpIssuerCode; readonly earlier: readonly EarlierRevision[] }): boolean {
+    if (input.issuer !== 'NATIVE_ERP') return false;
+    const corrected = correctedRevision(input.earlier);
+    return corrected?.issuer === 'EXTERNAL_HANDOFF' && (corrected.status === 'EXTERNAL_CONFIRMED' || corrected.status === 'REVIEWED');
+}
+
+/**
+ * Whether a settled source may still take its document's reference: the
+ * external issuer's, held and then confirmed by a reviewer, with none yet.
+ * It is externally confirmed already for every rule that asks
+ * (`correctsExternalDocument`), with or without the reference.
+ */
+export function takesReferenceAfterReview(b: EarlierRevision & { readonly externalDocumentRef: string | null }): boolean {
+    return b.issuer === 'EXTERNAL_HANDOFF' && b.status === 'REVIEWED' && b.reviewCode === 'CONFIRMED' && b.externalDocumentRef === null;
+}
+
 export type HoldCode = 'LATE_PRIOR_PERIOD' | 'CROSSES_CUTOVER' | 'EXTERNAL_RESULT_UNRESOLVED';
 
 /**
  * Whether a new binding waits for review: its day falls in a closed period
- * (a late prior-period entry), or it is a later revision of a source whose
- * earlier revision went to another issuer (a correction across the cutover).
+ * (a late prior-period entry), or it is a later revision of a source that an
+ * earlier revision, the one before it or the one it corrects, sent to
+ * another issuer (a correction across the cutover).
  */
 export function holdFor(input: {
     readonly periodStatus: 'OPEN' | 'CLOSED';
-    readonly earlierIssuer: ErpIssuerCode | null;
+    readonly earlier: readonly EarlierRevision[];
     readonly issuer: ErpIssuerCode;
 }): HoldCode | null {
     if (input.periodStatus === 'CLOSED') return 'LATE_PRIOR_PERIOD';
-    if (input.earlierIssuer && input.earlierIssuer !== input.issuer) return 'CROSSES_CUTOVER';
+    const before = [input.earlier[0], correctedRevision(input.earlier)];
+    if (before.some((r) => r && r.issuer !== input.issuer)) return 'CROSSES_CUTOVER';
     return null;
 }
 

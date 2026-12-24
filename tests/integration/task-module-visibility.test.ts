@@ -28,7 +28,8 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { readHeldModules } from '@/lib/server/module-grants.server';
 import { runInTenantContext, runInTenantReadContext, withTenantDb } from '@/lib/db-context';
 import { generateApiKey, verifyApiKey } from '@/lib/auth/api-key-auth';
-import { getTask, listTasks } from '@/app-layer/usecases/task';
+import { getTask, getTaskActivity, listTasks } from '@/app-layer/usecases/task';
+import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
@@ -399,5 +400,43 @@ describe('a private module task is its person\'s alone (P05.1a)', () => {
                 prisma.task.create({ data: { tenantId: HOLD, title: 'Private legacy', createdByUserId: userId, visibleToUserId: userId } }),
             ),
         ).toMatch(/Task_visible_to_only_on_module_task/);
+    });
+});
+
+describe('the activity of a task follows the task', () => {
+    beforeAll(async () => {
+        for (const id of [task.legacy, task.crm, task.privateCrm]) {
+            await runInTenantContext(ctxFor(HOLD, ['CRM']), (db) =>
+                logEvent(db, ctxFor(HOLD, ['CRM']), {
+                    action: 'TASK_UPDATED',
+                    entityType: 'Task',
+                    entityId: id,
+                    detailsJson: { category: 'entity_lifecycle', entityName: 'Task', operation: 'updated', summary: 'Updated' },
+                }),
+            );
+        }
+    });
+
+    it('whoever opens the task reads its activity', async () => {
+        const holding = ctxFor(HOLD, ['CRM']);
+        for (const id of [task.legacy, task.crm, task.privateCrm]) {
+            expect((await getTask(holding, id)).id).toBe(id);
+            expect((await getTaskActivity(holding, id)).map((row) => row.entityId)).toContain(id);
+        }
+    });
+
+    it('a task on a private record is not found for anybody else, the OWNER included', async () => {
+        const owner = makeRequestContext(Role.OWNER, { tenantId: HOLD, tenantSlug: HOLD, userId: otherId, heldModules: ['CRM'] });
+        expect(await refusal(getTask(owner, task.privateCrm))).toBe('Task not found');
+        expect(await refusal(getTaskActivity(owner, task.privateCrm))).toBe('Task not found');
+    });
+
+    it('a module task is not found without its module', async () => {
+        expect(await refusal(getTaskActivity(ctxFor(HOLD, []), task.crm))).toBe('Task not found');
+        expect((await getTaskActivity(ctxFor(HOLD, []), task.legacy)).length).toBeGreaterThan(0);
+    });
+
+    it('a task that does not exist is not found', async () => {
+        expect(await refusal(getTaskActivity(ctxFor(HOLD, ['CRM']), 'no-such-task'))).toBe('Task not found');
     });
 });

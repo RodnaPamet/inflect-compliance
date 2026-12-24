@@ -107,6 +107,9 @@ model ErpSupplierBill {
   supplierId         String
   /// Plain id of the stored file (a platform FileRecord).
   fileRecordId       String
+  /// Where the original is stored. Kept on the bill because the tenant purge
+  /// removes the FileRecord and leaves the original with the books.
+  fileStorageKey     String
   /// SHA-256 of the file's bytes; one bill per book and hash.
   fileSha256         String
   mimeType           String
@@ -263,7 +266,9 @@ model ErpDueReminder {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, openItemId, reminderStage])
+  // One per item and stage, reminders replaced for a changed amount apart: the
+  // partial unique index "ErpDueReminder_one_per_item_and_stage" (migration).
+  @@index([tenantId, openItemId, reminderStage])
   @@index([tenantId, bookId, createdAt])
   @@schema("public")
 }

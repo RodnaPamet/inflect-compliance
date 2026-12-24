@@ -284,11 +284,11 @@ function TestsRollupContent() {
     const { tenantSlug, appPermissions } = useTenantContext();
     // The keys the server checks, not the coarse tier: creating, bulk status
     // and bulk owner take `tests.create`, starting a run takes
-    // `tests.execute`, and bulk delete takes `admin.manage`. Equal for the
+    // `tests.execute`, and bulk delete takes `admin.manage` too. Equal for the
     // built-in roles; a custom role can hold one without the others.
     const canManagePlans = appPermissions.tests.create;
     const canRunTests = appPermissions.tests.execute;
-    const canBulkDelete = appPermissions.admin.manage;
+    const canBulkDelete = appPermissions.admin.manage && canManagePlans;
     const router = useRouter();
     const guardedPush = useGuardedPush();
     const { state, search, hasActive, clearAll } = useFilters();

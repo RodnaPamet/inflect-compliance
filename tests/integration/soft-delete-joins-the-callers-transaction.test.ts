@@ -115,13 +115,11 @@ describeFn('a soft delete belongs to the caller transaction (#5287)', () => {
     });
 
     it('still soft-deletes with NO tenant transaction in scope', async () => {
-        // The case the call-site measurement demanded. 14 of the 16 soft-delete
-        // call sites are transactional, but `jobs/evidence-import.ts` and
-        // `services/evidence-blob-purge.ts` call in on the GLOBAL client with
-        // no transaction at all. There the extension's own client IS the
+        // A job or a seed may call in on the GLOBAL client with no
+        // transaction at all. There the extension's own client IS the
         // caller's client, so dispatching to it is correct — and a fix that
-        // refused when the tx-bound writer is absent would break those two
-        // jobs while looking right on every test above.
+        // refused when the tx-bound writer is absent would break those
+        // callers while looking right on every test above.
         const riskId = await makeRisk();
 
         // THE APP's client, which carries the soft-delete extension —

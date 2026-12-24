@@ -4,11 +4,16 @@
  */
 import {
     contractFor,
+    correctedRevision,
+    correctsExternalDocument,
     holdFor,
+    type EarlierRevision,
+    type ErpIssuerCode,
     previewSaleJournal,
     priceSale,
     routeInForce,
     sourceContentHash,
+    takesReferenceAfterReview,
     vatOf,
 } from '@/lib/erp/routing';
 
@@ -74,12 +79,44 @@ describe('erp routing rules', () => {
         expect(routeInForce([...routes].reverse(), '2026-05-01')?.id).toBe('r2');
     });
 
+    const rev = (issuer: ErpIssuerCode, status: EarlierRevision['status'] = 'ROUTED', reviewCode: string | null = null): EarlierRevision => ({ issuer, status, reviewCode });
+
     test('holds: a closed period first, then a revision crossing the cutover', () => {
-        expect(holdFor({ periodStatus: 'CLOSED', earlierIssuer: null, issuer: 'NATIVE_ERP' })).toBe('LATE_PRIOR_PERIOD');
-        expect(holdFor({ periodStatus: 'CLOSED', earlierIssuer: 'EXTERNAL_HANDOFF', issuer: 'NATIVE_ERP' })).toBe('LATE_PRIOR_PERIOD');
-        expect(holdFor({ periodStatus: 'OPEN', earlierIssuer: 'EXTERNAL_HANDOFF', issuer: 'NATIVE_ERP' })).toBe('CROSSES_CUTOVER');
-        expect(holdFor({ periodStatus: 'OPEN', earlierIssuer: 'NATIVE_ERP', issuer: 'NATIVE_ERP' })).toBeNull();
-        expect(holdFor({ periodStatus: 'OPEN', earlierIssuer: null, issuer: 'EXTERNAL_HANDOFF' })).toBeNull();
+        expect(holdFor({ periodStatus: 'CLOSED', earlier: [], issuer: 'NATIVE_ERP' })).toBe('LATE_PRIOR_PERIOD');
+        expect(holdFor({ periodStatus: 'CLOSED', earlier: [rev('EXTERNAL_HANDOFF')], issuer: 'NATIVE_ERP' })).toBe('LATE_PRIOR_PERIOD');
+        expect(holdFor({ periodStatus: 'OPEN', earlier: [rev('EXTERNAL_HANDOFF')], issuer: 'NATIVE_ERP' })).toBe('CROSSES_CUTOVER');
+        expect(holdFor({ periodStatus: 'OPEN', earlier: [rev('NATIVE_ERP')], issuer: 'NATIVE_ERP' })).toBeNull();
+        expect(holdFor({ periodStatus: 'OPEN', earlier: [], issuer: 'EXTERNAL_HANDOFF' })).toBeNull();
+    });
+
+    test('a voided revision in between does not hide what the next one corrects', () => {
+        const earlier = [rev('NATIVE_ERP', 'REVIEWED', 'VOIDED'), rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED')];
+        expect(holdFor({ periodStatus: 'OPEN', earlier, issuer: 'NATIVE_ERP' })).toBe('CROSSES_CUTOVER');
+        expect(correctedRevision(earlier)?.issuer).toBe('EXTERNAL_HANDOFF');
+        // A voided revision with the other issuer still holds what follows it.
+        expect(holdFor({ periodStatus: 'OPEN', earlier: [rev('EXTERNAL_HANDOFF', 'REVIEWED', 'VOIDED')], issuer: 'NATIVE_ERP' })).toBe('CROSSES_CUTOVER');
+    });
+
+    test('ERP corrects an external document only when one was issued', () => {
+        const corrects = (issuer: ErpIssuerCode, ...earlier: EarlierRevision[]) => correctsExternalDocument({ issuer, earlier });
+        expect(corrects('NATIVE_ERP', rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(true);
+        expect(corrects('NATIVE_ERP', rev('EXTERNAL_HANDOFF', 'REVIEWED', 'CONFIRMED'))).toBe(true);
+        expect(corrects('NATIVE_ERP', rev('EXTERNAL_HANDOFF', 'REVIEWED', 'VOIDED'))).toBe(false);
+        expect(corrects('NATIVE_ERP', rev('EXTERNAL_HANDOFF', 'ROUTED'))).toBe(false);
+        // Already corrected by ERP once: the next one corrects ERP's own document.
+        expect(corrects('NATIVE_ERP', rev('NATIVE_ERP', 'REVIEWED', 'CONFIRMED'), rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
+        expect(corrects('EXTERNAL_HANDOFF', rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
+        expect(corrects('NATIVE_ERP')).toBe(false);
+    });
+
+    test('only a confirmed external hold with no reference yet takes one after its review', () => {
+        const takes = (r: EarlierRevision, externalDocumentRef: string | null = null) => takesReferenceAfterReview({ ...r, externalDocumentRef });
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'CONFIRMED'))).toBe(true);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'CONFIRMED'), 'INV-1')).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'REVIEWED', 'VOIDED'))).toBe(false);
+        expect(takes(rev('NATIVE_ERP', 'REVIEWED', 'CONFIRMED'))).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'HELD_FOR_REVIEW'))).toBe(false);
+        expect(takes(rev('EXTERNAL_HANDOFF', 'EXTERNAL_CONFIRMED'))).toBe(false);
     });
 
     test('the preview journal balances, and an unregistered book charges no VAT', () => {

@@ -4,9 +4,9 @@
  * Mocks Prisma + audit-writer + runJob so the test exercises the
  * job's control flow without hitting the DB:
  *
- *   - DEK re-wrap: unwrap + re-wrap + update Tenant.encryptedDek,
- *     clear the tenant key-manager cache, handle missing/invalid
- *     state cleanly.
+ *   - DEK re-wrap: unwrap + re-wrap + update both of the tenant's wrapped
+ *     keys, on the condition that neither moved since it was read; clear
+ *     the tenant key-manager caches; handle missing/invalid state cleanly.
  *   - v1 re-encrypt: iterate batches per (model, field), decrypt
  *     via dual-KEK, encrypt under primary, update row.
  *   - Idempotency gate: SELECT uses `LIKE 'v1:%'` so a second run
@@ -52,13 +52,18 @@ jest.mock('@/lib/audit/audit-writer', () => ({
 
 // Tenant-key-manager cache — verify it's invalidated on re-wrap.
 const clearTenantDekCacheMock = jest.fn();
+const clearTenantPreviousDekCacheMock = jest.fn();
+const getTenantDekMock = jest.fn();
 jest.mock('@/lib/security/tenant-key-manager', () => ({
     clearTenantDekCache: (id?: string) => clearTenantDekCacheMock(id),
+    clearTenantPreviousDekCache: (id?: string) => clearTenantPreviousDekCacheMock(id),
+    getTenantDek: (id: string) => getTenantDekMock(id),
+    getTenantPreviousDek: async () => null,
 }));
 
 // Prisma mock — scripted per-call responses.
 const tenantFindUnique = jest.fn();
-const tenantUpdate = jest.fn();
+const tenantUpdateMany = jest.fn();
 const queryRawUnsafe = jest.fn();
 const executeRawUnsafe = jest.fn();
 const apiKeyFindUnique = jest.fn();
@@ -67,7 +72,7 @@ jest.mock('@/lib/prisma', () => ({
     default: {
         tenant: {
             findUnique: (...args: unknown[]) => tenantFindUnique(...args),
-            update: (...args: unknown[]) => tenantUpdate(...args),
+            updateMany: (...args: unknown[]) => tenantUpdateMany(...args),
         },
         // The job re-reads the key it was requested with (#4386).
         tenantApiKey: {
@@ -80,7 +85,7 @@ jest.mock('@/lib/prisma', () => ({
     prisma: {
         tenant: {
             findUnique: (...args: unknown[]) => tenantFindUnique(...args),
-            update: (...args: unknown[]) => tenantUpdate(...args),
+            updateMany: (...args: unknown[]) => tenantUpdateMany(...args),
         },
         tenantApiKey: {
             findUnique: (...args: unknown[]) => apiKeyFindUnique(...args),
@@ -94,10 +99,13 @@ jest.mock('@/lib/prisma', () => ({
 import {
     runKeyRotation,
     _resetKeyRotationForTests,
-    rotateGlobalPiiColumns,
+    rotateGlobalColumns,
 } from '@/app-layer/jobs/key-rotation';
 import { keyRotationOutcome } from '@/app-layer/jobs/executor-registry';
+import { logger } from '@/lib/observability/logger';
 import {
+    decryptField,
+    decryptWithKey,
     encryptField,
     isEncryptedValue,
 } from '@/lib/security/encryption';
@@ -118,14 +126,15 @@ beforeEach(() => {
         return [];
     });
     executeRawUnsafe.mockResolvedValue(1);
-    tenantUpdate.mockResolvedValue({ id: 'tenant-A' });
+    tenantUpdateMany.mockResolvedValue({ count: 1 });
+    getTenantDekMock.mockResolvedValue(generateDek());
 });
 
 describe('runKeyRotation — DEK re-wrap', () => {
     test('unwraps + re-wraps + writes; clears cache; audit entries present', async () => {
         const originalDek = generateDek();
         const originalWrapped = wrapDek(originalDek);
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: originalWrapped });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: originalWrapped, previousEncryptedDek: null });
 
         // No v1 ciphertexts anywhere.
         queryRawUnsafe.mockImplementation(async (sql: string) => {
@@ -142,11 +151,15 @@ describe('runKeyRotation — DEK re-wrap', () => {
         expect(result.dekRewrapped).toBe(true);
         expect(result.dekRewrapError).toBeUndefined();
         expect(result.totalErrors).toBe(0);
-        // Exactly one tenant.update call.
-        expect(tenantUpdate).toHaveBeenCalledTimes(1);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const updateArgs: any = tenantUpdate.mock.calls[0][0];
-        expect(updateArgs.where).toEqual({ id: 'tenant-A' });
+        // Exactly one write of the key columns, on the values it read.
+        expect(tenantUpdateMany).toHaveBeenCalledTimes(1);
+        const updateArgs = tenantUpdateMany.mock.calls[0][0];
+        expect(updateArgs.where).toEqual({
+            id: 'tenant-A',
+            encryptedDek: originalWrapped,
+            previousEncryptedDek: null,
+        });
+        expect(Object.keys(updateArgs.data)).toEqual(['encryptedDek']);
         const newWrapped = updateArgs.data.encryptedDek;
         // New wrapping is still a valid wrapped DEK.
         expect(isEncryptedValue(newWrapped)).toBe(true);
@@ -155,8 +168,9 @@ describe('runKeyRotation — DEK re-wrap', () => {
         expect(newWrapped).not.toBe(originalWrapped);
         expect(unwrapDek(newWrapped).equals(originalDek)).toBe(true);
 
-        // Tenant-key cache was invalidated.
+        // Both tenant-key caches were invalidated.
         expect(clearTenantDekCacheMock).toHaveBeenCalledWith('tenant-A');
+        expect(clearTenantPreviousDekCacheMock).toHaveBeenCalledWith('tenant-A');
 
         // Audit entries at start + complete.
         expect(appendAuditEntryMock).toHaveBeenCalledTimes(2);
@@ -169,14 +183,58 @@ describe('runKeyRotation — DEK re-wrap', () => {
         ]);
     });
 
+    test('while a workspace rotation is open, both wrapped keys move together', async () => {
+        const currentDek = generateDek();
+        const previousDek = generateDek();
+        const row = { encryptedDek: wrapDek(currentDek), previousEncryptedDek: wrapDek(previousDek) };
+        tenantFindUnique.mockResolvedValueOnce(row);
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'user-admin' });
+
+        expect(result.dekRewrapped).toBe(true);
+        expect(tenantUpdateMany).toHaveBeenCalledTimes(1);
+        const { where, data } = tenantUpdateMany.mock.calls[0][0];
+        expect(where).toEqual({ id: 'tenant-A', ...row });
+        expect(unwrapDek(data.encryptedDek).equals(currentDek)).toBe(true);
+        expect(unwrapDek(data.previousEncryptedDek).equals(previousDek)).toBe(true);
+        expect(data.previousEncryptedDek).not.toBe(row.previousEncryptedDek);
+    });
+
+    test('key columns that moved since the read are read again, never overwritten', async () => {
+        const before = { encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null };
+        const rotatedDek = generateDek();
+        const after = { encryptedDek: wrapDek(rotatedDek), previousEncryptedDek: before.encryptedDek };
+        tenantFindUnique.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+        tenantUpdateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'user-admin' });
+
+        expect(result.dekRewrapped).toBe(true);
+        expect(tenantUpdateMany).toHaveBeenCalledTimes(2);
+        const second = tenantUpdateMany.mock.calls[1][0];
+        expect(second.where).toEqual({ id: 'tenant-A', ...after });
+        expect(unwrapDek(second.data.encryptedDek).equals(rotatedDek)).toBe(true);
+    });
+
+    test('key columns that move on every attempt are reported, not forced', async () => {
+        tenantFindUnique.mockResolvedValue({ encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null });
+        tenantUpdateMany.mockResolvedValue({ count: 0 });
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'user-admin' });
+
+        expect(result.dekRewrapped).toBe(false);
+        expect(result.dekRewrapError).toMatch(/changed during every attempt/);
+        expect(result.totalErrors).toBe(1);
+    });
+
     test('NULL encryptedDek → no-op re-wrap (lazy init handles it elsewhere)', async () => {
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: null });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: null, previousEncryptedDek: null });
         const r = await runKeyRotation({
             tenantId: 'tenant-B',
             initiatedByUserId: 'admin',
         });
         expect(r.dekRewrapped).toBe(true);
-        expect(tenantUpdate).not.toHaveBeenCalled();
+        expect(tenantUpdateMany).not.toHaveBeenCalled();
     });
 
     test('missing tenant → error counted, no crash', async () => {
@@ -193,6 +251,7 @@ describe('runKeyRotation — DEK re-wrap', () => {
     test('encryptedDek not in v1/v2 envelope → flagged as error', async () => {
         tenantFindUnique.mockResolvedValueOnce({
             encryptedDek: 'garbage-not-encrypted',
+            previousEncryptedDek: null,
         });
         const r = await runKeyRotation({
             tenantId: 'tenant-bad',
@@ -206,7 +265,7 @@ describe('runKeyRotation — DEK re-wrap', () => {
 describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
     test('re-encrypts each v1 row: decrypt via primary KEK, encrypt under primary KEK', async () => {
         const dek = generateDek();
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek), previousEncryptedDek: null });
 
         // Only Risk has tenantId column (probe succeeds for Risk, fails
         // for the first ownership-chained model we hit).
@@ -251,9 +310,35 @@ describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
         }
     });
 
+    test('typed "v1:" text is encrypted in a field people type in, and an error in a sealed column', async () => {
+        const dek = generateDek();
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek), previousEncryptedDek: null });
+        queryRawUnsafe.mockImplementation(async (sql: string, ...args) => {
+            if (sql.includes('LIMIT 0') || !sql.includes("LIKE 'v1:%'") || args[2] !== null) return [];
+            if (sql.includes('"Risk"') && sql.includes('"threat"')) return [{ id: 'typed', value: 'v1: first draft' }];
+            if (sql.includes('"IntegrationConnection"') && sql.includes('"secretEncrypted"')) {
+                return [{ id: 'sealed', value: 'v1: first draft' }];
+            }
+            return [];
+        });
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'admin' });
+
+        expect(result).toMatchObject({ totalScanned: 2, totalRewritten: 1, totalErrors: 1 });
+        const updates = executeRawUnsafe.mock.calls.filter((c) => String(c[0]).includes('UPDATE'));
+        expect(updates).toHaveLength(1);
+        expect(updates[0]).toContain('typed');
+        expect(decryptField(updates[0][1] as string)).toBe('v1: first draft');
+        expect(logger.warn).toHaveBeenCalledWith('key-rotation.sealed_as_text', {
+            component: 'key-rotation', tenantId: 'tenant-A', model: 'Risk', field: 'threat', id: 'typed',
+            mayBeDamagedCiphertext: false,
+        });
+    });
+
     test('idempotent — no v1 rows found means no writes', async () => {
         tenantFindUnique.mockResolvedValueOnce({
             encryptedDek: wrapDek(generateDek()),
+            previousEncryptedDek: null,
         });
 
         queryRawUnsafe.mockImplementation(async (sql: string) => {
@@ -277,6 +362,7 @@ describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
     test('per-row UPDATE failure isolated — batch continues', async () => {
         tenantFindUnique.mockResolvedValueOnce({
             encryptedDek: wrapDek(generateDek()),
+            previousEncryptedDek: null,
         });
 
         let v1Served = false;
@@ -312,6 +398,7 @@ describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
     test('skips manifest models without a tenantId column (ownership-chained)', async () => {
         tenantFindUnique.mockResolvedValueOnce({
             encryptedDek: wrapDek(generateDek()),
+            previousEncryptedDek: null,
         });
 
         // Probe for EvidenceReview (no tenantId) throws; probe for
@@ -339,12 +426,34 @@ describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
         // present in the per-field breakdown).
         expect(models.has('Risk')).toBe(true);
     });
+
+    test("a row that refuses the rewrite is sealed under the workspace's own key instead", async () => {
+        const dek = generateDek();
+        getTenantDekMock.mockResolvedValue(dek);
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek), previousEncryptedDek: null });
+        let served = false;
+        queryRawUnsafe.mockImplementation(async (sql: string) => {
+            if (served || !sql.includes("LIKE 'v1:%'")) return [];
+            served = true;
+            return [{ id: 'write-once', value: encryptField('kept') }];
+        });
+        executeRawUnsafe.mockImplementation(async (_sql: string, value: unknown) => {
+            if (!String(value).startsWith('v2:')) throw new Error('write-once: refused');
+            return 1;
+        });
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'admin' });
+
+        expect({ rewritten: result.totalRewritten, errors: result.totalErrors }).toEqual({ rewritten: 1, errors: 0 });
+        expect(decryptWithKey(dek, executeRawUnsafe.mock.calls.at(-1)![1] as string)).toBe('kept');
+    });
 });
 
 describe('runKeyRotation — audit + observability', () => {
     test('records STARTED before processing, COMPLETED after', async () => {
         tenantFindUnique.mockResolvedValueOnce({
             encryptedDek: wrapDek(generateDek()),
+            previousEncryptedDek: null,
         });
 
         await runKeyRotation({
@@ -396,7 +505,7 @@ describe('runKeyRotation — the key that requested it is re-checked', () => {
     const KEY_OPTS = { tenantId: 'tenant-A', initiatedByUserId: 'user-admin', apiKeyId: 'key-1' };
 
     beforeEach(() => {
-        tenantFindUnique.mockResolvedValue({ encryptedDek: wrapDek(generateDek()) });
+        tenantFindUnique.mockResolvedValue({ encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null });
         queryRawUnsafe.mockImplementation(async () => []);
     });
 
@@ -447,14 +556,14 @@ describe('runKeyRotation — the key that requested it is re-checked', () => {
 
         // The point of the check: a rotation that half-ran on a dead grant is
         // worse than one that did not start.
-        expect(tenantUpdate).not.toHaveBeenCalled();
+        expect(tenantUpdateMany).not.toHaveBeenCalled();
         expect(appendAuditEntryMock).not.toHaveBeenCalled();
     });
 });
 
 describe('runKeyRotation — audit 2026-11 fixes', () => {
     test('pages by id, so a field with more v1 rows than one batch finishes (#5099)', async () => {
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null });
         // A table whose rewritten rows stay `v1:` — exactly what the sweep
         // writes. The select honours the cursor; ignoring it returns the
         // first page for ever, which the call cap turns into a failure
@@ -478,7 +587,7 @@ describe('runKeyRotation — audit 2026-11 fixes', () => {
     });
 
     test('a probe that fails for any reason but a missing column fails the run (#5108)', async () => {
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null });
         queryRawUnsafe.mockImplementation(async (sql: string) => {
             if (sql.includes('LIMIT 0')) throw new Error('Connection terminated unexpectedly');
             return [];
@@ -490,7 +599,7 @@ describe('runKeyRotation — audit 2026-11 fixes', () => {
     });
 
     test('the rewrite is conditional on the value read, and a row that moved on is not counted (#5109)', async () => {
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(generateDek()), previousEncryptedDek: null });
         const old = encryptField('stale');
         let served = false;
         queryRawUnsafe.mockImplementation(async (sql: string) => {
@@ -510,7 +619,7 @@ describe('runKeyRotation — audit 2026-11 fixes', () => {
         const update = executeRawUnsafe.mock.calls.find(
             (c) => typeof c[0] === 'string' && c[0].includes('UPDATE'),
         )!;
-        expect(update[0]).toMatch(/WHERE id = \$2 AND "\w+" = \$3$/);
+        expect(update[0]).toMatch(/WHERE "id" = \$2 AND "\w+" = \$3$/);
         expect(update[3]).toBe(old);
         expect(result.totalRewritten).toBe(0);
         expect(result.totalErrors).toBe(0);
@@ -542,7 +651,7 @@ describe('keyRotationOutcome (#5299)', () => {
 describe('runKeyRotation — the PII columns (#5070)', () => {
     test('sweeps a TENANT-SCOPED PII column, by its physical column name', async () => {
         const dek = generateDek();
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek), previousEncryptedDek: null });
         const selected: string[] = [];
         queryRawUnsafe.mockImplementation(async (sql: string) => {
             if (sql.includes('LIMIT 0')) return [];
@@ -572,7 +681,7 @@ describe('runKeyRotation — the PII columns (#5070)', () => {
         // throw or, with a tenantId column added later, scope wrongly. The
         // job's own probe skips it, and that is why the global sweep exists.
         const dek = generateDek();
-        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek) });
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek), previousEncryptedDek: null });
         const selected: string[] = [];
         queryRawUnsafe.mockImplementation(async (sql: string) => {
             if (sql.includes('LIMIT 0')) return [];
@@ -587,7 +696,7 @@ describe('runKeyRotation — the PII columns (#5070)', () => {
     });
 });
 
-describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)', () => {
+describe('rotateGlobalColumns — the half a per-tenant job cannot do (#5070)', () => {
     test('sweeps User and Account with NO tenant predicate', async () => {
         const selected: string[] = [];
         queryRawUnsafe.mockImplementation(async (sql: string) => {
@@ -595,7 +704,7 @@ describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)
             return [];
         });
 
-        await rotateGlobalPiiColumns();
+        await rotateGlobalColumns();
 
         expect(selected.filter((sql) => sql.includes('FROM "public"."User"')).length)
             .toBeGreaterThan(0);
@@ -618,7 +727,7 @@ describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)
             return [];
         });
 
-        const out = await rotateGlobalPiiColumns();
+        const out = await rotateGlobalColumns();
 
         expect({ scanned: out.scanned, rewritten: out.rewritten, errors: out.errors })
             .toEqual({ scanned: 1, rewritten: 1, errors: 0 });

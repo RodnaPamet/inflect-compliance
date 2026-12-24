@@ -5,9 +5,8 @@
 > module switcher and rails (D4), the organization console's module switcher,
 > and one synthetic CRM and ERP slice behind the gate; no grant model exists in
 > the code yet. See "Current state (true today)" for what does, and "Roadmap (future
-> direction)" for the phases that build the rest. Owner sign-off is pending
-> on U16 (which combinations launch together); its fallback is adopted here
-> until then.
+> direction)" for the phases that build the rest. The owner decided U16 (which
+> modules one organization may combine) on 2026-12-22.
 
 The contract between the four modules, Platform, and the editions that exist
 today. It answers P00.3: how a workspace is granted a module, how navigation
@@ -101,7 +100,8 @@ stays isolated, and what each module may assume about the others.
   tasks and holds its keys exactly where a request would. A job that reads the
   task engine through the owning client names the module in the read, or
   keeps a module's rows only where it is held (`keepRowsOfHeldModules`): the
-  due-date reminders and the deadline monitor do the second, and
+  due-date reminders and the deadline monitor read the legacy product's tasks
+  alone (`sourceModule: null`), since a module reminds its own, and
   `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` holds
   every such read.
 - **A module's events go through a transactional outbox (P02.3b).**
@@ -122,7 +122,10 @@ stays isolated, and what each module may assume about the others.
   `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`,
   `deals_manage`) follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
   gate first; a private record is its owner's alone, in lists, profiles and
-  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  match suggestions; only a team record's owner or a sales manager changes
+  who sees it or who owns it, and an account stays the team's while a
+  colleague has an open deal there; a lead is its owner's or a sales
+  manager's. Converting a
   lead claims it once, so a repeated or concurrent conversion yields one
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
@@ -140,9 +143,9 @@ stays isolated, and what each module may assume about the others.
   submission returns the first result and creates nothing more; enquiries
   from the same person reach one open lead; a lead nobody listed can work
   goes to the review queue. Consent is recorded per address or number and
-  purpose, only from a form and with the exact words agreed to; a later
-  withdrawal always wins, and nothing but a new consent from the prospect
-  can reverse it. A workspace that does not hold CRM answers not found.
+  purpose, only from a form and with the exact words agreed to; a
+  withdrawal outranks every grant, earlier or later, so a form sent in after
+  one is recorded and does not by itself reverse it. A workspace that does not hold CRM answers not found.
 - **Sellers work through CRM's API, and search sees what they may see
   (P03.2a).** Every CRM route asks the module first and one CRM key second;
   what a request may not set (the workspace, its author, a lead's source) is
@@ -282,8 +285,8 @@ stays isolated, and what each module may assume about the others.
   is out (P09.1a).** A marketer (`crm.campaigns_manage`, a person) keeps
   lists of people for one purpose, segments of them and draft campaigns. Who
   a campaign would reach is decided again each time it is read, from each
-  address's latest consent fact for that purpose and its latest
-  suppression: no recorded grant, a withdrawal, a suppression, a shared or
+  address's consent for that purpose and its latest suppression: no recorded
+  grant, a withdrawal at any time, a suppression, a shared or
   missing address and a private person are each excluded and counted, and
   only the eligible are named, with a masked address. A suppression is a
   fact written once, and only a sales manager lifts the latest one. Nothing
@@ -431,7 +434,12 @@ intent or snapshot with tenant, source, event id, revision, content digest and
 the fields the receiver needs. The receiver deduplicates on tenant, source and
 event, refuses changed content under an old key, and answers with a status
 and a reference only. No module imports another's repositories, use cases or
-private tables. Platform services (identity, storage, notifications, jobs,
+private tables. The first pair is CRM's invoice request to ERP
+(`crm-invoice-request/1`, bound by `src/app-layer/usecases/erp/routing.ts`) and ERP's
+answer (`crm-invoice-issued/1`, `src/lib/modules/crm/contract/invoice-issued.ts`):
+the request's `sourceRef` is CRM's invoice intent id, and the answer names it
+back with the document's number, day, currency and gross, and whether it was
+voided since. Platform services (identity, storage, notifications, jobs,
 search, automation, tasks, the audit log) are shared, and each must check the
 source module's grant before returning a row.
 
@@ -588,12 +596,14 @@ workspace.
   organization whose every workspace opted out shows no module page
   (`src/lib/server/org-modules.server.ts`).
 - An audit-edition organization is refused a grant
-  (`MODULE_NOT_OFFERED_TO_EDITION`), following the proposed answer to U16
-  below until the owner decides it.
+  (`MODULE_NOT_OFFERED_TO_EDITION`), as the owner decided in U16 below.
+- Audit log entries about a module's records stay readable after the module is
+  switched off (owner decision, 2026-12-22): the trail is evidence, and the
+  entries stay complete.
 - PM, Islestone's module, is not granted beside CRM or ERP, either way round
   (`MODULE_COMBINATION_NOT_OFFERED`; owner decision 836 in
-  [islestone-module.md](islestone-module.md), until U16 is decided for CRM and
-  ERP).
+  [islestone-module.md](islestone-module.md)). U16 covers GRC, CRM and ERP and
+  says nothing about PM.
 
 ### D15. Restricted keys: payroll, bank, treasury
 
@@ -618,7 +628,11 @@ explicitly, with an audit row.
   not an External auditor or a Client, in a workspace that holds ERP; taking
   away is always allowed. Every change writes `MEMBER_RESTRICTED_ACCESS_CHANGED`
   naming the member by id. Two database CHECKs hold the list to the known keys
-  and keep it off the two confined roles.
+  and keep it off the two confined roles. The list ends with the membership:
+  whatever ends or brings back a membership empties it in the same transaction
+  and names what it held in the act's audit row
+  (`usecases/membership-standing.ts`), so a person who returns holds a key only
+  once an owner grants it again.
 - **New keys use the same list.** The phases that build the data (P20 bank,
   P22 to P24 payroll) add their keys (for example preparing or releasing a
   payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,
@@ -729,6 +743,14 @@ was queued.
     revision. A change to what an event carries raises its version; a new
     event is a new contract. Rows written before contracts were recorded name
     none and are published as before.
+  - *Across modules, by value.* An event names a consumer of its own module
+    only, so one module tells another in two steps: its own job consumes its
+    own event, copies what the other module's published contract asks for, and
+    enqueues that module's job with the copy. The registry runs the second
+    job only while the workspace holds the receiving module, and never replays
+    one it left unrun. ERP answers a CRM invoice request this way
+    (`erp-crm-request-answer`, then `crm-invoice-issued`): neither side reads
+    the other's rows, and ERP's issue commits whatever CRM does.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older
@@ -802,18 +824,18 @@ shared table it reaches, in the same pull request.
 
 ## Module combinations (U16)
 
-U16 asks which combinations may launch together. P00 proposes the pack's
-fallback below; it needs the owner's approval before any combination is
-enabled (the first is at P10). Until then nothing here is switched on:
+The owner decided U16 on 2026-12-22: an organization may hold any mix of GRC,
+CRM and ERP, and an audit firm's organization is refused CRM and ERP. The
+conditions below still decide when each combination is switched on:
 
-| Combination | P00 position | Condition |
+| Combination | Position | Condition |
 |---|---|---|
 | GRC alone (legacy Compliance) | Unchanged | Its baseline rows do not move |
 | Audit alone (legacy audit firm) | Unchanged | Its baseline rows do not move |
 | CRM alone | Allowed once P13 passes | Explicit mode, external books |
 | ERP alone | Allowed once P27 passes | Explicit mode, CRM off |
 | CRM + ERP (Business) | Allowed only after the D8 contract tests pass (P10, P13) | Explicit mode |
-| Business + GRC in one workspace | Not offered | Separate workspaces until U16 is decided |
+| CRM, ERP or both, with GRC | Allowed by U16 | The conditions of the CRM and ERP rows above |
 | Anything + Audit in one workspace | Not offered | Audit independence: an audit firm's workspace never holds the client's books |
 
 ## Rollback

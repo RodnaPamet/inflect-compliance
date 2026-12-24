@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { AutomationActionType, AutomationRuleStatus } from '@prisma/client';
 import { moduleOfAutomationEvent } from '@/app-layer/automation/events';
+import { inAppOrWebHref } from '@/lib/security/safe-url';
 
 const Name = z.string().min(1, 'Name is required').max(200).transform((s) => s.trim());
 
@@ -32,7 +33,14 @@ const OptionalDescription = z
 const NotifyUserConfig = z.object({
     userIds: z.array(z.string().min(1)).min(1, 'Select at least one recipient'),
     message: z.string().min(1).max(2000),
-    linkUrl: z.string().url().optional(),
+    // Rendered as a link in the recipient's bell.
+    linkUrl: z
+        .string()
+        .max(2000)
+        .refine((link) => inAppOrWebHref(link) !== null, {
+            message: 'The link must be a path in this app (/…) or an http(s) address',
+        })
+        .optional(),
 });
 
 const CreateTaskConfig = z.object({
@@ -55,7 +63,7 @@ const UpdateStatusConfig = z.object({
 });
 
 const WebhookConfig = z.object({
-    url: z.string().url(),
+    url: z.string().regex(/^https?:\/\//i, 'The webhook address must be an http(s) address').url(),
     method: z.enum(['POST', 'PUT', 'PATCH']).optional(),
     headers: z.record(z.string(), z.string()).optional(),
     /**

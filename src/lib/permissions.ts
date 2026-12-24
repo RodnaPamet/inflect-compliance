@@ -243,9 +243,11 @@ type InflectPermissionSet = {
      *     ADMIN and AI_ADMIN only: a memory can name a person, and whether an
      *     AUDITOR may read them is open with counsel, so AUDITOR does not, though
      *     it reads the rest of the agent inventory.
-     *   - `manage`: delete one memory or wipe an agent's. OWNER, ADMIN and
+     *   - `manage`: give an agent starting facts (owner decision D-MEM-12,
+     *     2026-12-24), delete one memory or wipe an agent's. OWNER, ADMIN and
      *     AI_ADMIN, and only in person (the usecase refuses a key, an agent and
-     *     a job whatever they hold).
+     *     a job whatever they hold). One person adds facts: there is no second
+     *     approver, so whoever holds this shapes that agent's later runs.
      *
      * A stored custom role saved before the domain existed takes `view` and
      * `manage` from its own `admin.agent_registry` (`DERIVED_FROM_KEY`), never
@@ -1118,7 +1120,8 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // memory; reading memories is the register's (owner decision).
                 agent_memory: { recall: true, view: false, manage: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                erp_accounting: { view: false, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
+                // Reads the accounting books, read only (owner decision, 2026-12-22).
+                erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
                 erp_inventory: { view: true, warehouse: false, purchasing: false, sales: false, manage: false, approve: false },
                 crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },

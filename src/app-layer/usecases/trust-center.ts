@@ -18,6 +18,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { OTHER_OPERATORS } from '@/lib/trust-center/agent-visits';
 import { TRUST_CENTER_COMPOSE_NEEDS_ADMIN_MANAGE } from '@/lib/trust-center/compose-refusals';
 
 export interface TrustCenterInput {
@@ -117,6 +118,52 @@ export async function getTrustCenter(ctx: RequestContext) {
     return runInTenantContext(ctx, (db) =>
         db.trustCenter.findUnique({ where: { tenantId: ctx.tenantId } }),
     );
+}
+
+/** The page's window, today included, and how many operators it names. */
+const AGENT_VISIT_DAYS = 30;
+const AGENT_VISIT_OPERATORS_SHOWN = 20;
+
+export interface AgentVisitSummary {
+    days: number;
+    totalVisits: number;
+    /** Most visits first. */
+    operators: Array<{ origin: string; visits: number }>;
+    /** Operators with a count of their own that are not in `operators`. */
+    moreOperators: number;
+    /** Visits past the day's bound on operators, counted without a name. */
+    otherVisits: number;
+}
+
+/**
+ * Signed-agent visits to this trust center by operator (web-bot-auth 3.5).
+ * Counts only, because counts are all that is stored; read under the key of
+ * the compose page, as `getTrustCenter` is.
+ */
+export async function getAgentVisitSummary(ctx: RequestContext, now: Date = new Date()): Promise<AgentVisitSummary> {
+    assertCanRead(ctx);
+    if (!ctx.appPermissions?.admin?.manage) {
+        throw forbidden('You do not have permission to compose the trust center.');
+    }
+    const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (AGENT_VISIT_DAYS - 1)));
+    // Bounded by the recorder: at most 51 operators a day over the window.
+    const groups = await runInTenantContext(ctx, (db) =>
+        db.trustCenterAgentVisitDay.groupBy({
+            by: ['operatorOrigin'],
+            where: { tenantId: ctx.tenantId, day: { gte: since } },
+            _sum: { visits: true },
+            orderBy: [{ _sum: { visits: 'desc' } }, { operatorOrigin: 'asc' }],
+        }),
+    );
+    const counted = groups.map((g) => ({ origin: g.operatorOrigin, visits: g._sum.visits ?? 0 }));
+    const named = counted.filter((g) => g.origin !== OTHER_OPERATORS);
+    return {
+        days: AGENT_VISIT_DAYS,
+        totalVisits: counted.reduce((sum, g) => sum + g.visits, 0),
+        operators: named.slice(0, AGENT_VISIT_OPERATORS_SHOWN),
+        moreOperators: Math.max(0, named.length - AGENT_VISIT_OPERATORS_SHOWN),
+        otherVisits: counted.find((g) => g.origin === OTHER_OPERATORS)?.visits ?? 0,
+    };
 }
 
 /**

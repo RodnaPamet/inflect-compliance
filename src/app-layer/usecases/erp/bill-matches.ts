@@ -27,7 +27,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { createModuleTaskInTx, moduleTaskFingerprint, moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-text';
@@ -90,7 +90,7 @@ const matchSelect = {
 } satisfies Prisma.ErpBillMatchSelect;
 type MatchRow = Prisma.ErpBillMatchGetPayload<{ select: typeof matchSelect }>;
 
-function audit(event: string, match: Pick<MatchRow, 'billId' | 'purchaseOrderId' | 'revision'>, details: Record<string, unknown>) {
+function audit(event: string, match: Pick<MatchRow, 'billId' | 'purchaseOrderId' | 'revision'>, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, billId: match.billId, purchaseOrderId: match.purchaseOrderId, revision: match.revision, ...details };
 }
 

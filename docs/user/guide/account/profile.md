@@ -56,6 +56,7 @@ Your name and photo change everywhere straight away: in the top bar, on this pag
 | The reason the photo was refused, such as an image that is too large | The photo was not uploaded | Follow the reason given, for example by choosing a smaller image |
 | **{{ui:account.profile.uploadFailed}}** | The photo was not uploaded, and the server gave no reason | Try again |
 | **{{ui:account.profile.couldNotRemovePhoto}}**, or the reason it was refused | The photo was not removed | Try again |
+| A message that MFA verification is required | You have not finished signing in: your workspace still waits for your code | Open the workspace, enter the code, and make the change again |
 | A message that the change applies to your account in every workspace | You signed in through one workspace's single sign-on, and you belong to other workspaces or an organization | Sign in with your password, or with Google or Microsoft, and make the change again |
 
 ## Related

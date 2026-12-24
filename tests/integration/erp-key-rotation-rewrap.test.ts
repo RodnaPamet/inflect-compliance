@@ -1,0 +1,153 @@
+/**
+ * The master-key rotation re-wraps every ERP ciphertext, frozen rows included
+ * (Inflect Business P25).
+ *
+ * The rotation writes `v1:` over `v1:` (the previous master key to the current
+ * one) and the tenant's own rotation writes `v2:`. ERP freezes a row once it
+ * says something for good, so its triggers admit exactly those two re-wraps:
+ * otherwise a closed order would refuse the rotation, and its note would be
+ * unreadable once the old key is retired. As
+ * `crm-key-rotation-rewrap.test.ts`, this runs the REAL rotation across a real
+ * key swap over every `Erp` model in the manifest: a model added there needs a
+ * seed here.
+ *
+ * Rows are inserted with the triggers off (the CHECKs still hold): the property
+ * under test is the UPDATE triggers.
+ */
+import type { PrismaClient } from '@prisma/client';
+import { DB_AVAILABLE } from './db-helper';
+import { prismaTestClient } from '../helpers/db';
+import { createTenantWithDek, _resetTenantDekCache } from '@/lib/security/tenant-key-manager';
+import { decryptField, encryptField, hashForLookup, _resetKeyCache } from '@/lib/security/encryption';
+import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
+import { runKeyRotation } from '@/app-layer/jobs/key-rotation';
+
+const d = DB_AVAILABLE ? describe : describe.skip;
+jest.setTimeout(180_000);
+
+// Throwaway key material for a test database; never a real key.
+const KEY_A = 'erp-rewrap-rotation-test-key-a-0000000000000000000'; // pragma: allowlist secret
+const KEY_B = 'erp-rewrap-rotation-test-key-b-1111111111111111111'; // pragma: allowlist secret
+
+const HEX = 'ab'.repeat(32);
+const NOW = '2026-12-22T10:00:00.000Z';
+
+/** Each table in the state it is frozen in; every value is text, cast by the column. */
+const SEED: Record<string, Record<string, string>> = {
+    ErpSalesOrder: {
+        orderNumber: '1', customerId: 'erp-rewrap-customer', warehouseId: 'erp-rewrap-warehouse', orderedDay: '2026-12-01', currency: 'EUR',
+        status: 'CLOSED', lineCount: '1', netMinor: '100', confirmedByUserId: 'erp-rewrap-user', confirmedAt: NOW, confirmRule: 'AUTHOR_ALLOWED',
+        createdByUserId: 'erp-rewrap-user', commandId: 'erp-rewrap-order', commandHash: HEX,
+        closeCode: 'OTHER', closedByUserId: 'erp-rewrap-user', closedAt: NOW, closeCommandId: 'erp-rewrap-close', closeCommandHash: HEX,
+    },
+    ErpBillOrderStatement: {
+        billId: 'erp-rewrap-bill', reasonCode: 'OTHER', statedByUserId: 'erp-rewrap-user', commandId: 'erp-rewrap-statement', commandHash: HEX,
+    },
+};
+
+const COLUMNS = Object.entries(ENCRYPTED_FIELDS)
+    .filter(([model]) => model.startsWith('Erp'))
+    .flatMap(([model, fields]) => fields.map((field) => [model, field] as const));
+
+const plaintextOf = (model: string, field: string) => `erp-rewrap ${model}.${field}`;
+
+d('ERP ciphertexts survive a master-key rotation', () => {
+    const prisma: PrismaClient = prismaTestClient();
+    const KEYS = ['DATA_ENCRYPTION_KEY', 'DATA_ENCRYPTION_KEY_PREVIOUS', 'LOOKUP_HASH_KEY'] as const;
+    const saved = KEYS.map((name) => [name, process.env[name]] as const);
+    const before = new Map<string, string>();
+    let tenantId = '';
+    let userId = '';
+
+    function useKeys(primary: string, previous?: string) {
+        process.env.DATA_ENCRYPTION_KEY = primary;
+        if (previous) process.env.DATA_ENCRYPTION_KEY_PREVIOUS = previous;
+        else delete process.env.DATA_ENCRYPTION_KEY_PREVIOUS;
+        _resetKeyCache();
+        _resetTenantDekCache();
+    }
+
+    const idOf = (model: string) => `erp-rewrap-${model}-${tenantId}`;
+
+    async function stored(model: string, field: string): Promise<string> {
+        const rows = await prisma.$queryRawUnsafe<Array<{ v: string }>>(`SELECT "${field}" AS v FROM "${model}" WHERE "id" = $1`, idOf(model));
+        return rows[0].v;
+    }
+
+    const write = (model: string, field: string, value: string) =>
+        prisma.$executeRawUnsafe(`UPDATE "${model}" SET "${field}" = $1 WHERE "id" = $2`, value, idOf(model));
+
+    /** Outside every trigger: seeding a frozen state, and removing it again. */
+    async function withoutTriggers(sql: string, ...params: string[]) {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe(sql, ...params);
+        });
+    }
+
+    beforeAll(async () => {
+        // The lookup hashes have their own key, as the runbook's first step gives them.
+        process.env.LOOKUP_HASH_KEY = KEY_A;
+        useKeys(KEY_A);
+        const slug = `erp-rewrap-${Date.now()}`;
+        tenantId = (await createTenantWithDek({ name: slug, slug })).id;
+        const email = `${slug}@example.test`;
+        userId = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: 'erp rewrap' } })).id;
+        for (const [model, fields] of Object.entries(ENCRYPTED_FIELDS).filter(([m]) => m.startsWith('Erp'))) {
+            const row: Record<string, string> = { ...SEED[model], id: idOf(model), tenantId };
+            for (const field of fields) {
+                row[field] = encryptField(plaintextOf(model, field));
+                before.set(`${model}.${field}`, row[field]);
+            }
+            const names = Object.keys(row);
+            await withoutTriggers(
+                `INSERT INTO "${model}" (${names.map((n) => `"${n}"`).join(',')})
+                 SELECT ${names.map((n) => `r."${n}"`).join(',')} FROM jsonb_populate_record(NULL::"${model}", $1::jsonb) r`,
+                JSON.stringify(row),
+            );
+        }
+    });
+
+    afterAll(async () => {
+        for (const model of new Set(COLUMNS.map(([m]) => m))) await withoutTriggers(`DELETE FROM "${model}" WHERE "tenantId" = $1`, tenantId);
+        for (const [name, value] of saved) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+        _resetKeyCache();
+        _resetTenantDekCache();
+        await prisma.$disconnect();
+    });
+
+    it('has a frozen row of every ERP model that keeps a ciphertext', () => {
+        expect(COLUMNS.length).toBeGreaterThan(0);
+        expect([...new Set(COLUMNS.map(([model]) => model))].sort()).toEqual(Object.keys(SEED).sort());
+    });
+
+    it.each(COLUMNS)('%s.%s refuses words that are not a re-wrap', async (model, field) => {
+        await expect(write(model, field, 'other words')).rejects.toThrow(/ERP_[A-Z_]+/);
+        expect(await stored(model, field)).toBe(before.get(`${model}.${field}`));
+    });
+
+    it('re-wraps every column, which still reads once the old key is retired', async () => {
+        useKeys(KEY_B, KEY_A);
+        const result = await runKeyRotation({ tenantId, initiatedByUserId: userId });
+        const swept = COLUMNS.map(([model, field]) => result.perField.find((f) => f.model === model && f.field === field));
+        expect(swept).toEqual(COLUMNS.map(() => expect.objectContaining({ scanned: 1, rewritten: 1, errors: 0 })));
+
+        useKeys(KEY_B);
+        for (const [model, field] of COLUMNS) {
+            const after = await stored(model, field);
+            expect(after).toMatch(/^v1:/);
+            expect(decryptField(after)).toBe(plaintextOf(model, field));
+            expect(() => decryptField(before.get(`${model}.${field}`) as string)).toThrow();
+        }
+    });
+
+    it.each(COLUMNS)('%s.%s takes the tenant key, and never goes back to the master key', async (model, field) => {
+        const master = await stored(model, field);
+        await write(model, field, 'v2:tenant-key-ciphertext');
+        await expect(write(model, field, master)).rejects.toThrow(/ERP_[A-Z_]+/);
+        expect(await stored(model, field)).toBe('v2:tenant-key-ciphertext');
+    });
+});

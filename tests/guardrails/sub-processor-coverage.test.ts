@@ -152,6 +152,12 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     A2A_GRPC_INTERFACE:
         'Deployment switch listing our own gRPC interface on our A2A card ' +
         '(#6124). Inbound only; no data leaves, so there is no processor.',
+    // Islestone module A25 — the PM collaboration server, our own process in
+    // our own compose network. No third party is named or reached.
+    COLLAB_PORT: 'The WebSocket port our own PM collaboration server binds inside the compose network (Islestone module A25). Inbound only; it names no external service.',
+    COLLAB_INTERNAL_PORT: 'The private port of that same server: our own signed writes and its healthcheck. Inbound only; it names no external service.',
+    NEXT_PUBLIC_COLLAB_URL: 'Where a browser reaches that same server when no Caddy stands in front (local development). Unset in every deployed image; our own process, so there is no processor.',
+    COLLAB_INTERNAL_URL: 'Where our app reaches that private port, a service name on our own compose network. Nothing leaves the deployment, so there is no processor.',
     // #1309 NVD CVE feed — NIST's PUBLIC vulnerability database. We PULL
     // CVE data from it; no customer/personal data is ever sent to NVD, so
     // it is not a sub-processor. NVD_API_KEY is an optional rate-limit key;
@@ -210,6 +216,15 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     MODULE_PREVIEW_CRM_TENANTS: 'operator allowlist of tenant slugs that hold the CRM module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_ERP_TENANTS: 'operator allowlist of tenant slugs that hold the ERP module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_PM_TENANTS: 'operator allowlist of tenant slugs that hold the PM (Islestone) module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
+    PM_INTAKE_PUBLIC_FORMS: 'operator switch opening the PM module\'s public intake forms on this deployment (unset: closed in production) — it admits requests INTO this deployment, names no endpoint, and is not a sub-processor; the requester emails it leads to go through the email transport the inventory already lists',
+    PM_INTAKE_EMAIL: 'operator switch opening the PM module\'s inbound email on this deployment (unset: closed in production) — a switch, not an endpoint; the provider it opens is Resend, listed in the inventory as not in use until this is set',
+    PM_INTAKE_EMAIL_DOMAIN: 'the deployment\'s own domain for intake addresses — a name printed in an address, not an endpoint this deployment calls, and not a sub-processor',
+    PM_INTAKE_EMAIL_AUTHSERV_ID: 'the name of the receiving mail server whose Authentication-Results header is believed — a string compared against a header, not an endpoint, and not a sub-processor',
+    PM_CALENDAR_SYNC: 'operator switch opening the PM module\'s calendar sync on this deployment (unset: closed everywhere) — a switch, not an endpoint; the providers it opens are Google Calendar and Outlook Calendar, listed in the inventory as `pm-calendar`, not in use until this is set',
+    PM_FILES: 'operator switch opening the PM module\'s files on this deployment (unset: closed everywhere) — a switch, not an endpoint; the bytes go to the object store the deployment already uses (`STORAGE_PROVIDER`), listed in the inventory, and are scanned by its own ClamAV',
+    PM_FILE_UPLOAD_STAGING_PATH: 'a directory on this deployment\'s own disk where an upload\'s chunks wait for their check — a path, not an endpoint, and not a sub-processor',
+    PM_FILE_MAX_BYTES: 'the largest file the PM module takes on this deployment, in bytes — a number read by its own upload route, not an endpoint, and not a sub-processor',
+    PM_FILE_WORKSPACE_MAX_BYTES: 'the most bytes one workspace\'s files may take in the PM module on this deployment — a number, not an endpoint, and not a sub-processor',
     EVALS_CARD_HIDDEN_ORG_SLUGS: 'operator opt-out list of organization slugs whose org admins do not see the static Evaluations card on the org settings page — this deployment\'s own organizations, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     EVALS_SWITCH_ORG_SLUGS: 'operator list of organization slugs whose org owners may switch the LLM evaluation nightlies on the org settings page — this deployment\'s own organizations, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     EVALS_SWITCH_READ_TOKEN: 'inbound bearer token the GitHub Actions nightlies present to this deployment\'s read-only switch endpoint — compared on arrival, never sent anywhere; GitHub is the CALLER here, and the nightlies\' own model spend is a CI concern outside this deployment, so it names no endpoint and no sub-processor',
@@ -297,6 +312,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',
     AUTH_TEST_MODE: 'test-only flag',
+    MFA_REQUIRED_FOR_EVERYONE: 'feature flag',
     PM_E2E_TODAY: 'test-only fixed date (the PM module\'s E2E clock)',
     RATE_LIMIT_ENABLED: 'feature flag',
     RATE_LIMIT_MODE: 'feature flag',

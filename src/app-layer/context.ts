@@ -21,7 +21,11 @@ import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
 import { assertSsoEnforcementAdmits } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { assertAgentKeyMayActAtRest } from '@/lib/agentic/agent-key-rest-gate';
-import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import {
+    WORKSPACE_MFA_REQUIRED,
+    assertOrganizationMfaSatisfied,
+    workspaceStillAsksThisSession,
+} from '@/lib/auth/workspace-mfa';
 import { clientHome, externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
@@ -46,10 +50,11 @@ function getRequestId(req?: NextRequest): string {
  * with baseRole fallback). Otherwise, standard enum-based permissions.
  */
 /**
- * Refuse a workspace that still wants this session's MFA code
+ * Refuse a workspace that still wants this session's MFA code, and every
+ * workspace while the session's primary one does
  * (`workspaceStillAsksThisSession`). An API request gets the edge's own 403; a
- * page is sent to the workspace's challenge. A payload with no membership
- * claim at all (only a test double builds one) is not asked.
+ * page is sent to the challenge that is owed. A payload with no membership
+ * claim at all (only a test double builds one) is asked about its primary only.
  */
 async function assertWorkspaceMfaSatisfied(
     session: Awaited<ReturnType<typeof getSessionOrThrow>>,
@@ -57,12 +62,14 @@ async function assertWorkspaceMfaSatisfied(
     tenantSlug: string,
     req: NextRequest | undefined,
 ): Promise<void> {
-    if (!session.membershipTenantIds) return;
+    const primaryPending = session.mfaPending === true;
+    if (!session.membershipTenantIds && !primaryPending) return;
     if (req && isMfaAllowedPath(new URL(req.url).pathname)) return;
     const asks = await workspaceStillAsksThisSession({
         userId: session.userId,
         tenantId,
-        claimedTenantIds: session.membershipTenantIds,
+        primaryPending,
+        claimedTenantIds: session.membershipTenantIds ?? [],
         pendingTenantIds: session.mfaPendingTenantIds ?? [],
         sessionId: async () => {
             const { currentSessionIdOf, currentSessionIdFromCookies } = await import('@/lib/security/session-tracker');
@@ -72,7 +79,9 @@ async function assertWorkspaceMfaSatisfied(
     if (!asks) return;
     if (req) throw forbidden(WORKSPACE_MFA_REQUIRED);
     const { redirect } = await import('next/navigation');
-    redirect(`/t/${tenantSlug}/auth/mfa`);
+    // The challenge verifies a code for the workspace in its URL, so a pending
+    // primary is sent to the primary's own.
+    redirect(`/t/${(primaryPending && session.mfaChallengeSlug) || tenantSlug}/auth/mfa`);
 }
 
 /** The refusal an External auditor gets from the product's own contexts (#6041). */
@@ -195,9 +204,10 @@ export async function getTenantCtx(
     // "Enforce SSO": a workspace that requires its own SSO refuses any other
     // way in but a break-glass password sign-in.
     await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
-    // A workspace that still wants this session's MFA code. The edge holds the
-    // ones in the session's capped membership claim; one past the cap is asked
-    // here. The MFA challenge and enrolment APIs stay reachable.
+    // A workspace that still wants this session's MFA code, or any workspace
+    // while the primary does. The edge holds the ones in the session's capped
+    // membership claim; one past the cap is asked here. The MFA challenge and
+    // enrolment APIs stay reachable.
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // An External auditor reaches only its own namespace (#6041).
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
@@ -417,6 +427,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
     await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // Flat legacy routes are never an External auditor's (#6041), MFA included:
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
@@ -494,6 +505,8 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
  *                            means the route never matched)
  *   - `notFound`     (404) — org slug doesn't exist OR user has no
  *                            membership; collapsed for anti-enumeration
+ *   - `forbidden`    (403) — a workspace still wants this session's MFA
+ *                            code; asked before the slug is looked up
  */
 export async function getOrgCtx(
     params: { orgSlug: string },
@@ -525,6 +538,12 @@ export async function getOrgCtx(
         });
         throw externalNotFound();
     }
+    // An organization reads across its workspaces, so it waits for every code
+    // the session still owes, as the edge has it wait (`pendingMfaWorkspaceSlug`),
+    // the workspaces past a cut-short claim included. Asked before the
+    // organization is looked up, so the answer says nothing about whether it
+    // exists. The organization layout sends a page to the challenge.
+    await assertOrganizationMfaSatisfied(session.userId, session, req);
 
     const org = await prisma.organization.findUnique({
         where: { slug: orgSlug },

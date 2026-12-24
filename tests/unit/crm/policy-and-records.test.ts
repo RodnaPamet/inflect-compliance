@@ -21,8 +21,11 @@ import { hashForLookup } from '@/lib/security/encryption';
 import {
     assertCrm,
     assertMayEditRecord,
+    assertMayPlaceRecord,
     assertMayWorkLead,
     holdsCrmKey,
+    mayPlaceRecord,
+    maySwitchRecordVisibility,
     mayWorkLead,
     resolveRecordOwner,
     visibleLeadWhere,
@@ -186,5 +189,35 @@ describe('CRM record helpers', () => {
         expect(isUniqueViolation({ code: 'P2002' })).toBe(true);
         expect(isUniqueViolation(new Error('x'))).toBe(false);
         expect(isUniqueViolation(null)).toBe(false);
+    });
+});
+
+describe('who decides who sees a record, and who owns it', () => {
+    const seller = ctxWith({ view: true, accounts_manage: true });
+    const manager = ctxWith({ view: true, accounts_manage: true, team_manage: true }, 'u-manager');
+    const cases: Array<[string, { visibility: string; ownerUserId: string | null }, [boolean, boolean], [boolean, boolean]]> = [
+        // record, [may the seller place it, may the seller switch it on screen], the same for the manager
+        ['the seller’s team record', { visibility: 'TEAM', ownerUserId: 'u-seller' }, [true, true], [true, false]],
+        ['a colleague’s team record', { visibility: 'TEAM', ownerUserId: 'u-other' }, [false, false], [true, false]],
+        ['a team record nobody owns', { visibility: 'TEAM', ownerUserId: null }, [false, false], [true, true]],
+        ['the seller’s private record', { visibility: 'PRIVATE', ownerUserId: 'u-seller' }, [true, true], [false, false]],
+    ];
+
+    it.each(cases)('%s', (_name, record, forSeller, forManager) => {
+        expect([mayPlaceRecord(seller, record), maySwitchRecordVisibility(seller, record)]).toEqual(forSeller);
+        expect([mayPlaceRecord(manager, record), maySwitchRecordVisibility(manager, record)]).toEqual(forManager);
+    });
+
+    it('an owner without the key to change accounts is offered nothing', () => {
+        expect(maySwitchRecordVisibility(ctxWith({ view: true }), { visibility: 'TEAM', ownerUserId: 'u-seller' })).toBe(false);
+    });
+
+    it('records a refusal', async () => {
+        await expect(
+            assertMayPlaceRecord(seller, 'CrmAccount', { id: 'a-1', visibility: 'TEAM', ownerUserId: 'u-other' }),
+        ).rejects.toMatchObject({ status: 403, details: { reason: 'CRM_RECORD_NOT_YOURS' } });
+        expect(appendAuditEntry).toHaveBeenCalledWith(expect.objectContaining({ action: 'AUTHZ_DENIED', entity: 'CrmAccount', entityId: 'a-1' }));
+        await assertMayPlaceRecord(manager, 'CrmAccount', { id: 'a-1', visibility: 'TEAM', ownerUserId: 'u-other' });
+        expect(appendAuditEntry).toHaveBeenCalledTimes(1);
     });
 });

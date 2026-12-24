@@ -103,6 +103,9 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect(manifest.pages).toContain(manifest.home);
         const outside = manifest.navigation.filter((n) => !manifest.pages.includes(n.href)).map((n) => n.href);
         expect(outside).toEqual([]);
+        // A count beside an entry (Islestone module A12f) is read from one of the module's own routes.
+        const apis: readonly string[] = manifest.apis;
+        expect(manifest.navigation.flatMap((n) => (n.count && !apis.includes(n.count.api) ? [n.count.api] : []))).toEqual([]);
     });
 
     it('links a task reminder only to one of its own static pages (P05.3)', () => {
@@ -176,9 +179,14 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
                 path: { kind: 'module', module: id, tenantSlug: 'acme', api: true, adminSection: true },
             });
         }
+        // Every literal key a route asks for is one of the module's own (`crm.…`,
+        // or a domain of its root such as `erp_accounting.…`), and it asks for one.
         const ungated = inAdminSection('api')
             .map((r) => r.rel)
-            .filter((rel) => !/\brequirePermission\b/.test(read(rel)) || !new RegExp(`'${manifest.root}\\.`).test(read(rel)));
+            .filter((rel) => {
+                const keys = [...read(rel).matchAll(/\brequirePermission(?:<[^(]*>)?\(\s*'([^']+)'/g)].map((m) => m[1]);
+                return keys.length === 0 || !keys.every((key) => (manifest.permissions as readonly string[]).includes(key));
+            });
         expect(ungated).toEqual([]);
     });
 
