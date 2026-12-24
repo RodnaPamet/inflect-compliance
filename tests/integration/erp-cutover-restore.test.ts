@@ -435,7 +435,8 @@ test('a void the restore undid is made again, and a number nobody explains keeps
 test('another workspace, a workspace without ERP and a caller who is no person reach none of it', async () => {
     const restoredFromAt = new Date();
     const highest = (await prisma.erpSalesDocument.aggregate({ where: { tenantId: w.T1 }, _max: { number: true } }))._max.number as number;
-    await placeErpRestoreHold({ tenantSlug: w.T1, restoredFromAt, manifest: manifestOf(highest) });
+    const { books, ...manifest } = manifestOf(highest);
+    await placeErpRestoreHold({ tenantSlug: w.T1, restoredFromAt, manifest: { ...manifest, books: [...books, { bookId: 'book-made-after', highestNumber: 0 }] } });
     const other = await w.ctxOf(w.T2, 'owner2');
     expect(await readErpRestoreStanding(other)).toMatchObject({ held: false, hold: null });
     expect((await listErpLostEffects(other)).items).toEqual([]);
@@ -443,6 +444,14 @@ test('another workspace, a workspace without ERP and a caller who is no person r
     expect(await reasonOf(settleErpLostEffect(other, settled.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'X-1' }))).toBe('status-404');
     expect(await reasonOf(readErpRestoreStanding(await w.ctxOf(w.T3, 'owner3')))).not.toBe('resolved');
     const o = await owner();
+    // A line somebody adds is about a book of this workspace, or one the restore lost and its list still names.
+    const filed = (book: string) => recordErpLostEffect(o, { kind: 'FILING', bookId: book, reference: `attempt-${book}`, sourceReference: 'obligation-1', day: '2026-03-02' });
+    const strangers = await createErpBook(other, { code: 'S1', entityLabel: 'Another company', taxpayerId: '987654321', openingPeriod: '2026-03' });
+    const lines = () => prisma.erpLostEffect.count({ where: { tenantId: w.T1 } });
+    const listed = await lines();
+    expect([await reasonOf(filed(strangers.id)), await reasonOf(filed('no-such-book')), await lines()]).toEqual(['status-404', 'status-404', listed]);
+    const added = await filed('book-made-after');
+    await settleErpLostEffect(o, added.id, { expectedVersion: 1, settlement: 'CONFIRMED_ABSENT', evidenceReference: 'X-2' });
     expect(await reasonOf(released({ ...o, apiKeyId: 'key-1' }))).not.toBe('resolved');
     expect(await reasonOf(releaseErpRestoreHold(o, { expectedVersion: 99 }, { republish }))).toBe('ERP_STALE_VERSION');
     expect((await released(o)).held).toBe(false);

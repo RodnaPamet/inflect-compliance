@@ -33,7 +33,7 @@ import {
 } from '@/lib/erp/restore-hold';
 import { obligationRemainingInTx } from '../payment-obligations';
 import { assertErp, assertErpPerson, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
-import { findLostEffectsInTx, lostEffectData, openErpHoldInTx } from '../restore-hold';
+import { erpManifestOf, findLostEffectsInTx, lostEffectData, openErpHoldInTx } from '../restore-hold';
 import { cleanTaxRef } from '../tax-support';
 import { appendErpEffectUnconfirmedInTx } from './events';
 
@@ -286,6 +286,9 @@ export async function recordErpLostEffect(ctx: RequestContext, effect: unknown):
         // The release takes this lock too, so a line is never added to a released hold.
         await lockLostEffectsInTx(db, ctx.tenantId);
         const hold = await openErpHoldInTx(db, ctx.tenantId);
+        // A book made after the restore point is gone too, and only the manifest still names it.
+        const known = await db.erpBook.findFirst({ where: { id: line.bookId, tenantId: ctx.tenantId }, select: { id: true } });
+        if (!known && !erpManifestOf(hold).books.some((b) => b.bookId === line.bookId)) throw notFound('Book not found.');
         const listed = await db.erpLostEffect.findFirst({
             where: {
                 tenantId: ctx.tenantId, holdId: hold.id,
