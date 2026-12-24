@@ -15,7 +15,7 @@
 import { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
 import { contentHashOf, sha256Hex } from '@/lib/erp/vat/hash';
 import { ERP_TAX_PACKAGES_ACTIVE } from '@/lib/erp/tax-brake';
@@ -73,7 +73,7 @@ export async function readFilingPacketInTx(db: PrismaTx, ctx: RequestContext, pa
     return row;
 }
 
-function auditDetails(event: string, p: FilingPacketRow, more: Record<string, unknown> = {}) {
+function auditDetails(event: string, p: FilingPacketRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: p.bookId, service: p.filingService, periodLabel: p.periodLabel, revision: p.revision, packetStatus: p.packetStatus,
         contentHash: p.contentHash, ...more,

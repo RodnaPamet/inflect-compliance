@@ -1,4 +1,5 @@
 /** What the usecases of a close share (Inflect Business P18.2): the run they work on, its columns and its audit rows. */
+import type { AuditEventDetails } from '@/app-layer/events/audit';
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -64,6 +65,6 @@ export function commandReused(): never {
     throw new ConflictError('That command id was used for something else.', { reason: 'ERP_COMMAND_REUSED' });
 }
 
-export function closeAudit(event: string, run: Pick<CloseRunRow, 'bookId' | 'periodCode' | 'revision'>, more: Record<string, unknown> = {}): Record<string, unknown> {
+export function closeAudit(event: string, run: Pick<CloseRunRow, 'bookId' | 'periodCode' | 'revision'>, more: Record<string, unknown> = {}): AuditEventDetails {
     return { category: 'custom', event, bookId: run.bookId, periodCode: run.periodCode, revision: run.revision, ...more };
 }

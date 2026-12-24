@@ -9,6 +9,7 @@
  *
  * @module usecases/erp/costing/support
  */
+import type { AuditEventDetails } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
@@ -28,7 +29,7 @@ export const COSTING_CURRENCY = 'EUR';
 export const COSTING_CLOSED_CODES = ['ENTERED_IN_ERROR', 'WRONG_AMOUNT', 'WRONG_ACCOUNT', 'WRONG_METHOD', 'WRONG_DATE', 'MISSING_EVIDENCE', 'OUT_OF_DATE', 'NO_LONGER_NEEDED'] as const;
 export type CostingClosedCode = (typeof COSTING_CLOSED_CODES)[number];
 
-export function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+export function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

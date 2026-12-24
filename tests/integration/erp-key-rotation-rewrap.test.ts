@@ -43,6 +43,19 @@ const SEED: Record<string, Record<string, string>> = {
     ErpBillOrderStatement: {
         billId: 'erp-rewrap-bill', reasonCode: 'OTHER', statedByUserId: 'erp-rewrap-user', commandId: 'erp-rewrap-statement', commandHash: HEX,
     },
+    ErpTaxFilerProfile: { bookId: 'erp-rewrap-book', revision: '1', createdByUserId: 'erp-rewrap-user' },
+    ErpTaxPackageFile: { packageId: 'erp-rewrap-package', fileKind: 'DEKLAR', fileSha256: HEX, byteLength: '10', recordCount: '1' },
+    ErpTaxBridgeSignoff: {
+        packageId: 'erp-rewrap-package', groupCode: 'UNEXPLAINED', differenceMinor: '100', signoffCode: 'OTHER', signedByUserId: 'erp-rewrap-user',
+    },
+    ErpCitEntry: {
+        bookId: 'erp-rewrap-book', taxYear: '2026', entryKind: 'ADJUSTMENT', entryCode: '1500', amountMinor: '100', proofRef: 'erp-rewrap-proof',
+        entryStatus: 'REMOVED', statedByUserId: 'erp-rewrap-user', removedByUserId: 'erp-rewrap-user', removedAt: NOW,
+        commandId: 'erp-rewrap-entry', commandHash: HEX,
+    },
+    ErpSaftProfile: { bookId: 'erp-rewrap-book', revision: '1', changedByUserId: 'erp-rewrap-user' },
+    ErpSaftParty: { bookId: 'erp-rewrap-book', partyKind: 'CUSTOMER', partyId: 'erp-rewrap-customer', revision: '1', changedByUserId: 'erp-rewrap-user' },
+    ErpFilingPacketPart: { packetId: 'erp-rewrap-packet', partKind: 'SAFT_XML', partNo: '1', partSha256: HEX, byteLength: '10', recordCount: '1' },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)

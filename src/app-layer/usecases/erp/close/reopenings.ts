@@ -7,7 +7,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { isPeriodCode } from '@/lib/erp/books';
@@ -42,7 +42,7 @@ function reopeningView(row: ReopeningRow) {
     return { ...rest, effects: effectsJson as unknown as ReopeningEffects | null };
 }
 
-function reopeningAudit(event: string, row: ReopeningRow, more: Record<string, unknown> = {}): Record<string, unknown> {
+function reopeningAudit(event: string, row: ReopeningRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: row.bookId, periodCode: row.periodCode, periodVersion: row.periodVersion, closeRunId: row.closeRunId, requestCode: row.requestCode, ...more,
     };

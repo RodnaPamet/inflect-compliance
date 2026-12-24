@@ -424,7 +424,7 @@ DECLARE
     was text := to_jsonb(OLD) ->> col;
     now_is text := to_jsonb(NEW) ->> col;
 BEGIN
-    IF to_jsonb(NEW) - col = to_jsonb(OLD) - col AND (was IS NOT DISTINCT FROM now_is OR (was ~ '^v[12]:' AND now_is ~ '^v[12]:')) THEN
+    IF to_jsonb(NEW) - col = to_jsonb(OLD) - col AND (was IS NOT DISTINCT FROM now_is OR (was ~ '^v[12]:' AND (now_is ~ '^v2:' OR (was ~ '^v1:' AND now_is ~ '^v1:')))) THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'ERP_FILING_WRITTEN_ONCE: % rows are written once', TG_TABLE_NAME;
@@ -507,7 +507,7 @@ BEGIN
         RETURN NEW;
     END IF;
     IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving
-       OR NOT (NEW."citExplanation" IS NOT DISTINCT FROM OLD."citExplanation" OR (OLD."citExplanation" ~ '^v[12]:' AND NEW."citExplanation" ~ '^v[12]:'))
+       OR NOT (NEW."citExplanation" IS NOT DISTINCT FROM OLD."citExplanation" OR (OLD."citExplanation" ~ '^v[12]:' AND (NEW."citExplanation" ~ '^v2:' OR (OLD."citExplanation" ~ '^v1:' AND NEW."citExplanation" ~ '^v1:'))))
        OR (NEW."citExplanation" IS DISTINCT FROM OLD."citExplanation" AND NEW."version" <> OLD."version")
        OR (NEW."citExplanation" IS NOT DISTINCT FROM OLD."citExplanation"
            AND NOT (OLD."entryStatus" = 'ACTIVE' AND NEW."entryStatus" = 'REMOVED' AND NEW."version" = OLD."version" + 1)) THEN

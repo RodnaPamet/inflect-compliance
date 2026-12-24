@@ -5,6 +5,7 @@
  *
  * @module usecases/erp/assets/support
  */
+import type { AuditEventDetails } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden } from '@/lib/errors/types';
@@ -32,7 +33,7 @@ export const ASSET_CLOSED_CODES = [
 ] as const;
 export type AssetClosedCode = (typeof ASSET_CLOSED_CODES)[number];
 
-export function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+export function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 
