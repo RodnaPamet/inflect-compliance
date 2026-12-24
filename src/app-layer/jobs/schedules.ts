@@ -342,6 +342,26 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'agent-signing-directory-check',
+        pattern: '19 6 * * *',    // daily at 06:19 UTC
+        // NO tenantId: absent means every live workspace with a directory
+        // recorded. See `AgentSigningDirectoryCheckPayload`.
+        //
+        // The minute:
+        //   - NOT on the hour. Every deployment runs this at the same moment, and
+        //     what it reads is OTHER operators' servers, one of which may publish
+        //     the keys of agents in many of them.
+        //   - AFTER the orphan pass (05:15), so an agent retired or stopped that
+        //     morning is read as it stands, and outside the 03:00-05:15 identity
+        //     chain, so a finding here is not triaged as part of an incident there.
+        //   - BEFORE notification-dispatch (07:00) and the 08:00 reminders.
+        //   - 06:19 is a minute no other entry fires in, frequent ticks included.
+        // Declaration order in this array is NOT execution order; only the cron
+        // pattern is.
+        description: 'Per tenant, read the signing key directory recorded for every agent that is not retired, at most once a day each and a few at a time, and record whether it is valid and which key ids it holds. An unusable directory on an agent holding spending authority is one finding per agent: at once when the directory answered and is wrong, after two failed days when nothing answered. It closes only on a valid read, or when a person withdraws the authority.',
+        defaultPayload: {},
+    },
+    {
         name: 'agent-kill-switch-drill',
         pattern: '0 6 * * *',     // daily at 06:00 UTC
         // NO tenantId in the payload: absent means "discover the tenants that

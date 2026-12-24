@@ -1231,6 +1231,7 @@ export interface JobPayloadMap {
     'agent-owner-orphan-pass': AgentOwnerOrphanPassPayload;
     'agent-credential-hygiene': AgentCredentialHygienePayload;
     'agent-harness-estate-staleness': AgentHarnessEstateStalenessPayload;
+    'agent-signing-directory-check': AgentSigningDirectoryCheckPayload;
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
@@ -1364,6 +1365,15 @@ export interface AgentCredentialHygienePayload {
  * Findings only: no shape of this payload writes an estate or a scan.
  */
 export interface AgentHarnessEstateStalenessPayload {
+    tenantId?: string;
+}
+
+/**
+ * agent-signing-directory-check — read every recorded signing key directory
+ * once (Agent Pay 2.4). `tenantId` absent is the scheduled sweep over every
+ * live workspace with one recorded; present narrows it to that workspace.
+ */
+export interface AgentSigningDirectoryCheckPayload {
     tenantId?: string;
 }
 
@@ -1803,6 +1813,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // ONE attempt. The reconcile is idempotent on (rule, credential), so a
         // retry would rewrite nothing — and also prove nothing. Tomorrow's tick
         // is the retry.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'agent-signing-directory-check': {
+        // ONE attempt. A directory checked today is not read again today, so a
+        // retry could only repeat the recordings that failed, and each attempt
+        // writes an execution row per workspace. Tomorrow's tick is the retry.
         attempts: 1,
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,

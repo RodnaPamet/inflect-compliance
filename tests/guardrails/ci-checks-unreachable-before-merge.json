@@ -268,5 +268,15 @@
         "kind": "never",
         "reason": "Manual dispatch only, in the `production` environment whose reviewer approves each run. It reaches the production VM over IAP as root to run one check from a fixed read-only list (owner decision 2026-11-10), which a pull request must never reach.",
         "coveredBy": "tests/guards/vm-check-workflow.test.ts holds the workflow's shape (dispatch only, a choice input and no free-text one, the production environment, OIDC and contents:read alone, Workload Identity Federation and no key, no secret read, the input passed as a value) and its scripts' (the same check list in all three places, no command tracing, no environment or compose file printed, docker calls limited and field-named, every log read piped into a filter, the query read-only, nothing written on the VM outside its own stage). RESIDUAL: the ssh to the VM and the checks themselves run only when somebody dispatches it."
+    },
+    "web-bot-auth-directory.yml:notify-on-failure": {
+        "kind": "never",
+        "reason": "The notifier of the weekly Web Bot Auth directory check: it runs only when that scheduled job failed or was cancelled, so no pull request can reach it.",
+        "coveredBy": "ACCEPTED: it opens or comments on one issue and changes nothing else. A mistake in it loses the notification, not the check: the scheduled run is still red."
+    },
+    "web-bot-auth-directory.yml:validate": {
+        "kind": "never",
+        "reason": "Weekly run of Cloudflare's http-signature-directory validator (schedule + dispatch only) over the directory the code serves and the one production serves, and a look for a newer validator. Two of the three are claims about production and about a third party's releases, not about the diff.",
+        "coveredBy": "tests/unit/web-bot-auth/directory-validator-record.test.ts recomputes, on every PR, the exact bytes the validator accepted, and holds this workflow's pinned version equal to the record's, so a change to what is served fails before merge until the validator has been run again. RESIDUAL: whether production's proxy alters the response, and whether Cloudflare's rules moved, are known only when the job runs."
     }
 }

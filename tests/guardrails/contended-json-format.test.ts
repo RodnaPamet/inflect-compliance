@@ -231,11 +231,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `parse-fidelity.yml:issue`, `rag-eval.yml:issue`,
         // `rag-eval-on-revision.yml:issue` and `override-freshness.yml:propose`.
         // Five mid-file inserts, no existing key moved.
+        // Updated 2026-12-22 for the weekly Web Bot Auth directory check:
+        // `web-bot-auth-directory.yml:notify-on-failure` and `:validate`, after
+        // `vm-check.yml` ('v' < 'w'), so the last two keys of the file. +10/-0.
         // Updated 2026-12-22 for the PM module's latency run (A41b):
         // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
         // mid-file insert, +5/-0.
         // Both are in the digest, recomputed over the merged file.
-        keyOrderSha: 'cda4a0efff7e6767c7d9f9b4a1e8929abbce75e42c694c0018116e7779f25820',
+        keyOrderSha: '280fd7850d9ce9dfdc0a61f517d92b405fa5044a1e4aa3de5947a8b1d1f7bf86',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

@@ -3943,6 +3943,16 @@ from being undone:
   clients (`/4` on, `AgentHarnessScan.contract`; NULL is not known to have
   looked). Otherwise it is NOT_ASSESSED, and an open finding is still counted.
 
+**An agent's signing key directory** (Agent Pay 2.4,
+`usecases/agent-signing-directory.ts`, the only writer of
+`AgentSigningDirectory`) is read outside every transaction and recorded only
+while the row still names the address that was read. Two rules there are easy to
+undo. Its finding, `AGENT_SIGNING_DIRECTORY_INVALID`, closes only on a valid read
+or a person's withdrawal of the agent's last live envelope: clearing or changing
+the address, or an envelope that expires, HOLDS it. And VALID means the site
+listed a usable key, never that the keys are this agent's, so nothing may read it
+as proof of identity or as authority.
+
 **The integration passport** (#3672, `docs/integration-passport.md` is the
 specification) is one record per `mcp-server` connection, built by the pure
 `src/lib/agentic/integration-passport.ts`, compared by the pure planner

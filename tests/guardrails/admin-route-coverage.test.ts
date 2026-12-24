@@ -267,6 +267,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/[agentId]/spending-authority/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/route.ts',
     'admin/agents/[agentId]/spending-authority/[rail]/review/route.ts',
+    // Where an agent publishes its signing keys (Agent Pay 2.4): the inventory
+    // read reads it; recording, checking and clearing take the register's key.
+    'admin/agents/[agentId]/signing-directory/route.ts',
     // Which agent answers on Ask (#4629) — the register's key,
     // `admin.agent_registry` (owner decision, 2026-10-30): designating the
     // agent that reads the workspace for every person who asks is register

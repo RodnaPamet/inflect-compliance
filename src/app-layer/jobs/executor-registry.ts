@@ -2884,6 +2884,13 @@ executorRegistry.register('agent-harness-estate-staleness', async (payload) => {
     return runHarnessEstateStalenessJob({ tenantId: payload.tenantId });
 });
 
+// agent-signing-directory-check (Agent Pay 2.4): reads every recorded signing
+// key directory once and records what it found. `tenantId` named, as above.
+executorRegistry.register('agent-signing-directory-check', async (payload) => {
+    const { runSigningDirectoryCheckJob } = await import('./agent-signing-directory-check');
+    return runSigningDirectoryCheckJob({ tenantId: payload.tenantId });
+});
+
 // audit-pack-snapshot-encryption (#5455): encrypts the audit-pack snapshots
 // written in plaintext before #5150, under each tenant's own DEK. Writes only
 // plaintext rows, each in a batch that holds the tenant row against a DEK

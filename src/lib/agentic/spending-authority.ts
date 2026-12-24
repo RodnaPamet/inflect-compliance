@@ -48,6 +48,15 @@ export type SpendingAuthorityRefusal =
     | 'REVIEWER_IS_OWNER'
     | 'ALREADY_WITHDRAWN';
 
+/**
+ * The envelopes that are SPENDING AUTHORITY at `now`: neither withdrawn nor
+ * expired. A `where` clause, so "holds spending authority" has one spelling. A
+ * SUSPENDED_REQUESTED envelope still counts: a suspension was asked for, and
+ * nothing here knows that the token's requestor carried it out.
+ */
+export const liveSpendingAuthorityWhere = (now: Date) =>
+    ({ status: { not: 'WITHDRAWN' }, expiresAt: { gt: now } }) as const;
+
 /** The activation refusal `assertActivatable` raises, and the trigger's message prefix. */
 export const SPENDING_AUTHORITY_UNREVIEWED = 'SPENDING_AUTHORITY_UNREVIEWED' as const;
 

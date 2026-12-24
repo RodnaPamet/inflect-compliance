@@ -373,6 +373,10 @@ api	admin/agents/[agentId]/risk-assessment	PUT	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/risk-assessment/complete	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/service-principal-link	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/service-principal-link	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/signing-directory	GET	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/signing-directory	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/signing-directory	PUT	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/signing-directory	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/spending-authority	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/spending-authority	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/spending-authority/[rail]	PATCH	ADMIT	ADMIT	REFUSE

@@ -63,6 +63,8 @@ const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
     'src/lib/web-bot-auth/message-signature.ts': 'PK-10',
     'src/lib/web-bot-auth/sign.ts': 'PK-10',
     'src/lib/web-bot-auth/directory.ts': 'PK-10',
+    // The weekly check of that directory against Cloudflare's validator: test keys.
+    'scripts/web-bot-auth/validate-directory.ts': 'PK-10',
     // The other direction: a visiting agent's signature, a label only.
     'src/lib/web-bot-auth/verify.ts': 'PK-19',
     'src/lib/web-bot-auth/directory-reader.ts': 'PK-19',

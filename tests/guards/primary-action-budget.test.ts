@@ -326,8 +326,6 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // old regex scored 0 here and the file was skipped.
     "src/components/policies/PolicyAcknowledgementsPanel.tsx": 2,
     // Same: two unvariant Buttons, previously invisible.
-    "src/app/t/[tenantSlug]/(app)/risks/[riskId]/BowTiePanel.tsx": 2,
-    // Two ternary variant sites, no literal primary — previously invisible.
     "src/app/t/[tenantSlug]/(app)/admin/billing/BillingActions.tsx": 2,
     // One literal primary + one ternary branch.
     "src/app/t/[tenantSlug]/(app)/risks/hierarchy/page.tsx": 2,
