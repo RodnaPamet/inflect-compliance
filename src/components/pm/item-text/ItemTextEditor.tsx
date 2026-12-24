@@ -60,7 +60,6 @@ function DraftPerson({ node }: NodeViewProps) {
 }
 
 export function ItemTextEditor({ id, initial, onChange, onSubmit, people, label, placeholder = '', autoFocus = false }: ItemTextEditorProps) {
-    const tEditor = useTranslations('modules.pm.itemText');
     const listId = useId();
     const [pick, setPick] = useState<PersonPickState | null>(null);
     // The extensions are built once per editor; what they call changes, so they read the latest.
