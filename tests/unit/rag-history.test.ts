@@ -89,7 +89,7 @@ describe('1. the committed records', () => {
                 const r = figure(view, id).readings.find((x) => x.file === run.file)!;
                 return [r.value, r.meets];
             };
-            const answers = readAnswerFloors(check.aggregates).readings;
+            const answers = readAnswerFloors(check.floorAggregates).readings;
             const floor = (kind: string, measure: string) => {
                 const r = answers.find((x) => x.kind === kind && x.measure === measure)!;
                 return [r.value, r.meets];

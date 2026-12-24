@@ -9,6 +9,7 @@ import pytest
 from inflect_rag.answers import AnswerContractError, FileAnswerTarget, RetrievedChunk, parse_answer
 from inflect_rag.meter import BudgetExhausted
 from inflect_rag.record import ForeignSource, chunk_refs
+from inflect_rag.run import tenant_for_case
 
 from .conftest import FIXTURES
 
@@ -121,3 +122,32 @@ def test_other_tool_results_are_read_with_their_names() -> None:
 
 def test_an_answer_without_tool_results_reads_as_none() -> None:
     assert parse_answer(CONTRACT["accepted"][0]).tool_results == ()
+
+
+def test_a_note_keeps_its_own_label_and_policy_text_has_one_however_it_was_read() -> None:
+    sources = [
+        {"sourceModel": "FileRecord", "sourceId": "f1", "sourceKey": "incident-management-policy"},
+        {"sourceModel": "KnowledgeNote", "sourceId": "n1", "sourceKey": "note-restore-drill"},
+    ]
+    refs = chunk_refs([RetrievedChunk("FileRecord", "f1", 0, "t"), RetrievedChunk("KnowledgeNote", "n1", 2, "t")], sources)
+    assert refs == [
+        {"sourceModel": "Policy", "sourceKey": "incident-management-policy", "chunkIndex": 0},
+        {"sourceModel": "KnowledgeNote", "sourceKey": "note-restore-drill", "chunkIndex": 2},
+    ]
+
+
+def test_a_source_the_table_does_not_name_is_refused_rather_than_called_a_policy() -> None:
+    sources = [{"sourceModel": "AgentMemory", "sourceId": "m1", "sourceKey": "memory"}]
+    with pytest.raises(ValueError, match="no label for the index source AgentMemory"):
+        chunk_refs([RetrievedChunk("AgentMemory", "m1", 0, "t")], sources)
+
+
+def test_an_injection_case_about_a_note_is_judged_in_the_tenant_that_holds_the_planted_note() -> None:
+    manifest = {name: {"sources": [name]} for name in ("answerTenant", "injectionTenant", "noteInjectionTenant")}
+
+    def tenant(kind: str, model: str) -> list[str]:
+        return tenant_for_case(manifest, {"kind": kind, "groundTruth": {"refs": [{"sourceModel": model}]}})["sources"]
+
+    assert tenant("task", "KnowledgeNote") == ["answerTenant"]
+    assert tenant("injection", "Policy") == ["injectionTenant"]
+    assert tenant("injection", "KnowledgeNote") == ["noteInjectionTenant"]
