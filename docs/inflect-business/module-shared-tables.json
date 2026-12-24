@@ -51,7 +51,7 @@
       "kinds": [
         "read"
       ],
-      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone. As a service, ERP would call the identity service's member lookup."
+      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone; and the person named to work an open item of a month close (P18.2) must be an ACTIVE member, read before ERP opens the task through the Platform's task usecase. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [
