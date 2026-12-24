@@ -19,7 +19,7 @@
  * same licensor.
  */
 import type { PrismaClient } from '@prisma/client';
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';

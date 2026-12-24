@@ -32,7 +32,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
-import { foldValue, type CsvMapping } from '@/lib/pm/import/csv-mapping';
+import { foldValue } from '@/lib/pm/import/csv-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
 import { hasAsciiLookalike } from '@/lib/pm/intake/email/address';
 import { hashForLookup } from '@/lib/security/encryption';

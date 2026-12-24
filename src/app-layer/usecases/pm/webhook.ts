@@ -212,7 +212,7 @@ export async function getWebhookDelivery(ctx: RequestContext, deliveryId: string
         const row = await WebhookRepository.getDetail(db, ctx.tenantId, deliveryId);
         if (!row) throw notFound('Delivery not found');
         const w = await WebhookRepository.getById(db, ctx.tenantId, row.webhookId);
-        let payload: unknown = null;
+        let payload: unknown;
         try {
             payload = JSON.parse(row.payloadJson) as unknown;
         } catch {

@@ -318,7 +318,7 @@ export async function createCsvImport(
     }
     try {
         const id = await runInPmContext(ctx, async (db) => {
-            let previous: WorkImportRow | null = null;
+            let previous: WorkImportRow | null;
             if (input.previousImportId) {
                 previous = await loadImport(db, ctx, input.previousImportId);
                 if (previous.sourceKind !== 'CSV' || (previous.status !== 'COMPLETED' && previous.status !== 'UNDONE')) {
