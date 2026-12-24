@@ -932,6 +932,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'spending authority: the envelope a cardholder consented to, which a ' +
             'second person reviews before the agent may go into service.',
     },
+    // Agent Pay 2.4 (#5333). Where the agent publishes its signing keys.
+    // Recording it is a statement about the agent on the register, so it takes
+    // the register key; reading it is reading the inventory, and is stated with
+    // the inventory reads below.
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/signing-directory$`),
+        methods: ['PUT', 'POST', 'DELETE'],
+        permission: 'admin.agent_registry',
+        note:
+            "Record, check now or clear an agent's signing key directory: the " +
+            'site whose published keys a merchant checks its signed requests against.',
+    },
 
     // Agent profiles (Step 1a of docs/claude-agent-sdk-design.md, #4143). The
     // same key as the catch-all below, stated on its own because which key it
@@ -978,6 +990,16 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             "Read one agent's register row. The view key or the register key; " +
             'amending and retiring the agent stay on the register key below.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/signing-directory$`),
+        methods: ['GET'],
+        permission: ['admin.agent_registry_view', 'admin.agent_registry'],
+        mode: 'any',
+        note:
+            "Read where an agent publishes its signing keys and what Inflect's last " +
+            'read of it found. The view key or the register key; recording, checking ' +
+            'and clearing it are the register key, above.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents\\/harness-scans$`),
@@ -1073,6 +1095,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Delete one memory, or every memory of an agent (Step 9). A person ' +
             'only: the usecase refuses a key, an agent and a job.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/starting-facts(\\/preview)?$`),
+        methods: ['POST'],
+        permission: 'agent_memory.manage',
+        note:
+            'Give one agent starting facts, and preview them first (D-MEM-12). ' +
+            'The key that deletes a memory, not the register\'s. A person only: ' +
+            'the usecase refuses a key, an agent and a job.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents(\\/.*)?$`),
@@ -1836,7 +1867,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'reports.export',
         note:
             'Generates a risk report run (PDF/CSV/PPTX) — an export action. The ' +
-            'GET on the same path (list templates + recent runs) stays open.',
+            'GET on the same path (list templates + recent runs) asks ' +
+            'risks.view in the usecase.',
     },
 
     // ── Asset bulk mutations + purge (Epic C.1 audit consistency) ────
@@ -1856,11 +1888,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         // described the delete as one tier weaker than it is.
         path: new RegExp(`^${T}\\/assets\\/bulk\\/delete$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'assets.edit'],
+        mode: 'all',
         note:
             'Bulk soft-delete of the asset register — bulkDeleteAsset asserts ' +
-            'canAdmin, so the route gate matches at admin.manage rather than ' +
-            'the assets.edit its recoverable bulk siblings use.',
+            'canAdmin and assets.edit, so the route gate asks both rather than ' +
+            'the assets.edit alone its recoverable bulk siblings use.',
     },
     {
         path: new RegExp(`^${T}\\/assets\\/bulk\\/import$`),
@@ -1871,12 +1904,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assets\\/[^/]+\\/(purge|restore)$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'assets.edit'],
+        mode: 'all',
         note:
             'IRREVERSIBLE hard delete of a soft-deleted asset, and its restore ' +
-            'counterpart — both usecases assert canAdmin (via purgeEntity / ' +
-            'restoreEntity), so the route gate matches at admin.manage ' +
-            '(OWNER/ADMIN), not the assets.edit an EDITOR holds.',
+            'counterpart — both usecases assert assets.edit and canAdmin (via ' +
+            'purgeEntity / restoreEntity), so the route gate asks both, not ' +
+            'the assets.edit alone an EDITOR holds.',
     },
 
     // ── Asset vulnerabilities (#4465) ───────────────────────────────
@@ -2048,20 +2082,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/evidence\\/bulk\\/delete$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'evidence.edit'],
+        mode: 'all',
         note:
-            'Bulk soft-delete of the evidence register — `bulkDeleteEvidence` ' +
-            'asserts canAdmin, so the route gate matches at admin.manage ' +
-            'rather than the evidence.edit an EDITOR holds.',
+            'Bulk soft-delete of the evidence register. TWO keys because ' +
+            '`bulkDeleteEvidence` asserts the ADMIN tier and evidence.edit.',
     },
     {
         path: new RegExp(`^${T}\\/evidence\\/[^/]+\\/(purge|restore)$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'evidence.edit'],
+        mode: 'all',
         note:
             'IRREVERSIBLE hard delete of a soft-deleted evidence record, and ' +
-            'its restore counterpart. Both reach assertCanAdmin through ' +
-            'purgeEntity / restoreEntity in soft-delete-operations.',
+            'its restore counterpart. Both assert evidence.edit, and the ' +
+            'ADMIN tier through purgeEntity / restoreEntity.',
     },
     {
         path: new RegExp(`^${T}\\/policies\\/bulk\\/(delete|archive)$`),
@@ -2077,13 +2112,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/policies\\/[^/]+\\/(purge|restore)$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'policies.edit'],
+        mode: 'all',
         note:
-            'Hard delete / restore of one policy. admin.manage ALONE, unlike ' +
-            'the bulk siblings: purgePolicy and restorePolicy delegate to ' +
-            'purgeEntity / restoreEntity, which assert only the coarse ' +
-            'canAdmin and never reach assertCanAdminPolicies. Adding ' +
-            'policies.edit here would out-strict the usecase.',
+            'Hard delete / restore of one policy. The two keys of the bulk ' +
+            'siblings: purgePolicy and restorePolicy assert ' +
+            'assertCanAdminPolicies, so the route mirrors both halves.',
     },
     {
         path: new RegExp(`^${T}\\/vendors\\/bulk\\/(status|assign)$`),
@@ -2097,40 +2131,45 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/vendors\\/bulk\\/delete$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'vendors.edit'],
+        mode: 'all',
         note:
             'Bulk delete of the vendor register — raised to assertCanAdmin so ' +
             'it matches every peer register, unlike its bulk/status and ' +
-            'bulk/assign siblings which stay at the vendors.edit tier.',
+            'bulk/assign siblings which stay at the vendors.edit tier. The ' +
+            'usecase asserts vendors.edit beside it.',
     },
     {
         path: new RegExp(`^${T}\\/tests\\/plans\\/bulk\\/(delete|restore)$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'tests.create'],
+        mode: 'all',
         note:
             'Bulk delete / restore of the control test programme. ' +
-            'assertCanBulkManageTestPlans reads appPermissions.admin.manage ' +
-            'directly, so route gate and usecase gate are the same predicate.',
+            'assertCanBulkManageTestPlans reads both keys off appPermissions, ' +
+            'so route gate and usecase gate are the same predicate.',
     },
     {
         path: new RegExp(`^${T}\\/tasks\\/bulk\\/delete$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'tasks.edit'],
+        mode: 'all',
         note:
             'Bulk delete of the task register. Previously declared tasks.edit ' +
             'while bulkDeleteTask asserted canAdmin — a gate weaker than its ' +
             'assert, so an EDITOR passed the middleware and was refused deeper ' +
-            'where nothing writes an audit row. Not an access change.',
+            'where nothing writes an audit row. Both keys are the usecase\'s.',
     },
     {
         path: new RegExp(`^${T}\\/tasks\\/[^/]+\\/restore$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'tasks.edit'],
+        mode: 'all',
         note:
             'Restoring a soft-deleted task. Previously gated tasks.edit while ' +
             'restoreTask reaches restoreEntity\'s assertCanAdmin, so an EDITOR ' +
             'passed the route and was refused deeper with no audit row ' +
-            '(#5303). admin.manage is the key the task DELETE takes and the ' +
+            '(#5303). Both keys are the ones the task DELETE takes and the ' +
             'asset / risk / policy restores take. Not an access change for a ' +
             'built-in role.',
     },
@@ -2191,17 +2230,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Archiving ONE policy. Two keys, matching its bulk/archive twin: ' +
             'archivePolicy asserts assertCanAdminPolicies, a conjunction, so a ' +
-            'one-key gate would admit a role the usecase then refuses silently. ' +
-            'Unlike the purge/restore rule above, which takes admin.manage alone.',
+            'one-key gate would admit a role the usecase then refuses silently.',
     },
     {
         path: new RegExp(`^${T}\\/loss-events\\/[^/]+$`),
         methods: ['DELETE'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'risks.edit'],
+        mode: 'all',
         note:
             'Soft-delete of a recorded loss actual. deleteLossEvent asserts ' +
-            'canAdmin because actuals are evidence, so the gate matches at ' +
-            'admin.manage; DELETE-only, the GET/PATCH siblings are ordinary.',
+            'canAdmin, because actuals are evidence, and risks.edit, so the gate ' +
+            'asks both; DELETE-only, the GET/PATCH siblings are ordinary.',
     },
 
     // ── Destructive register verbs, third tranche (#2117) ───────────

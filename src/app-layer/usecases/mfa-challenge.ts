@@ -65,20 +65,9 @@ export async function verifyMfaChallenge(
         throw internal('Server configuration error');
     }
 
-    // The session this pass will belong to: this user's, and still live.
-    const session = userSessionId
-        ? await prisma.userSession.findUnique({
-              where: { sessionId: userSessionId },
-              select: { userId: true, revokedAt: true, expiresAt: true },
-          })
-        : null;
-    if (!session || session.userId !== userId || session.revokedAt || session.expiresAt <= new Date()) {
+    if (!userSessionId || !(await isLiveSessionOf(userId, userSessionId))) {
         logger.warn('mfa challenge refused: no live session to bind the pass to', { component: 'mfa', userId });
-        return {
-            success: false,
-            message: 'Your sign-in could not be confirmed. Sign out, sign in again and enter a new code.',
-            remaining,
-        };
+        return { success: false, message: NO_LIVE_SESSION_MESSAGE, remaining };
     }
 
     const secret = decryptTotpSecret(enrollment.secretEncrypted, authSecret);
@@ -100,7 +89,63 @@ export async function verifyMfaChallenge(
               ).count;
     const isValid = claimed === 1;
 
-    // Build a minimal audit context (challenge route doesn't have full RequestContext)
+    if (!isValid) {
+        await recordChallengeFailed(userId, tenantId, `MFA challenge failed. ${remaining} attempts remaining.`);
+        return {
+            success: false,
+            message: 'Invalid or already-used code. Check your authenticator app, or wait for its next code.',
+            remaining,
+        };
+    }
+
+    await recordChallengePassed(userId, tenantId, userSessionId, 'MFA challenge passed successfully.');
+    return {
+        success: true,
+        message: 'MFA verification successful',
+    };
+}
+
+// ─── Shared by every second factor (the code here, `passkeys.ts`) ───
+
+export const NO_LIVE_SESSION_MESSAGE =
+    'Your sign-in could not be confirmed. Sign out, sign in again and enter a new code.';
+
+/** Whether `sessionId` names a live session of this person: the one a pass can belong to. */
+export async function isLiveSessionOf(userId: string, sessionId: string): Promise<boolean> {
+    const session = await prisma.userSession.findUnique({
+        where: { sessionId },
+        select: { userId: true, revokedAt: true, expiresAt: true },
+    });
+    return !!session && session.userId === userId && !session.revokedAt && session.expiresAt > new Date();
+}
+
+/** Bind the pass to the session that gave the factor, and audit it. */
+export async function recordChallengePassed(
+    userId: string,
+    tenantId: string,
+    sessionId: string,
+    detail: string,
+): Promise<void> {
+    await prisma.userSession.update({
+        where: { sessionId },
+        data: { mfaPassedTenantIds: { push: tenantId } },
+    });
+    await auditChallenge(userId, tenantId, 'MFA_CHALLENGE_PASSED', detail);
+    logger.info('mfa challenge passed', { component: 'mfa', userId });
+}
+
+export async function recordChallengeFailed(userId: string, tenantId: string, detail: string): Promise<void> {
+    await auditChallenge(userId, tenantId, 'MFA_CHALLENGE_FAILED', detail);
+    logger.warn('mfa challenge failed', { component: 'mfa', userId });
+}
+
+async function auditChallenge(
+    userId: string,
+    tenantId: string,
+    action: 'MFA_CHALLENGE_PASSED' | 'MFA_CHALLENGE_FAILED',
+    detail: string,
+): Promise<void> {
+    // A minimal context: the challenge routes hold no full RequestContext.
     const auditCtx: RequestContext = {
         tenantId,
         userId,
@@ -109,55 +154,13 @@ export async function verifyMfaChallenge(
         appPermissions: getPermissionsForRole('READER'),
         requestId: crypto.randomUUID(),
     };
-
-    if (!isValid) {
-        // Audit: failed challenge
-        try {
-            await logEvent(prisma, auditCtx, {
-                action: 'MFA_CHALLENGE_FAILED',
-                entityType: 'User',
-                entityId: userId,
-                details: `MFA challenge failed. ${remaining} attempts remaining.`,
-                detailsJson: {
-                    category: 'access',
-                    operation: 'login',
-                    detail: `MFA challenge failed. ${remaining} attempts remaining.`,
-                },
-            });
-        } catch { /* audit is best-effort */ }
-
-        logger.warn('mfa challenge failed', { component: 'mfa', userId, remaining });
-        return {
-            success: false,
-            message: 'Invalid or already-used code. Check your authenticator app, or wait for its next code.',
-            remaining,
-        };
-    }
-
-    // Success — bind the pass to this session.
-    await prisma.userSession.update({
-        where: { sessionId: userSessionId! },
-        data: { mfaPassedTenantIds: { push: tenantId } },
-    });
-
-    // Audit: passed challenge
     try {
         await logEvent(prisma, auditCtx, {
-            action: 'MFA_CHALLENGE_PASSED',
+            action,
             entityType: 'User',
             entityId: userId,
-            details: 'MFA challenge passed successfully.',
-            detailsJson: {
-                category: 'access',
-                operation: 'login',
-                detail: 'MFA challenge passed successfully.',
-            },
+            details: detail,
+            detailsJson: { category: 'access', operation: 'login', detail },
         });
     } catch { /* audit is best-effort */ }
-
-    logger.info('mfa challenge passed', { component: 'mfa', userId });
-    return {
-        success: true,
-        message: 'MFA verification successful',
-    };
 }

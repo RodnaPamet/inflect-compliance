@@ -13,9 +13,11 @@
 import * as React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+/** Asks the router to forget the pages it keeps, so the figures and My Day are read again. */
+const refresh = jest.fn();
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/client',
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -127,6 +129,17 @@ describe('the request page offers what the server takes', () => {
         await waitFor(() => expect(document.getElementById('client-request-recall')).toHaveTextContent(t.recall));
         expect(screen.queryByRole('button', { name: t.upload })).toBeNull();
         expect(screen.queryByRole('button', { name: t.submit })).toBeNull();
+        // Going back after a step shows the figures and My Day as they are now (4UH).
+        refresh.mockClear();
+        fireEvent.click(document.getElementById('client-request-recall')!);
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    });
+
+    it('an accepted request offers no step, and keeps no empty row for one (4UH)', async () => {
+        serve(detail({ status: 'ACCEPTED', actions: actions({}) }));
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByText('Leavers Q4')).toBeInTheDocument();
+        expect(screen.queryByTestId('page-header-actions')).toBeNull();
     });
 
     it('Submit is the header\'s step, and asks for a note in a dialog; with nothing provided it waits for one', async () => {

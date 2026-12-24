@@ -4,7 +4,7 @@
  * product token, falling back to `*` only when no group names the token;
  * longest match wins; allow wins a tie; wildcards and `$`.
  */
-import { robotsAllows } from '@/lib/web-bot-auth/robots';
+import { robotsAllows, robotsCrawlDelayMs } from '@/lib/web-bot-auth/robots';
 
 const TOKEN = 'ExampleBot';
 
@@ -57,5 +57,21 @@ describe('rule matching', () => {
     it('ignores comments, unknown fields and a rule before any group', () => {
         const txt = 'Disallow: /\n# User-agent: *\nCrawl-delay: 10\nSitemap: https://x/s.xml\nUser-agent: * # all\nAllow: /\n';
         expect(robotsAllows(txt, TOKEN, '/')).toBe(true);
+    });
+});
+
+describe('crawl-delay', () => {
+    it('is read from the groups that bind the token, the longest of two', () => {
+        const txt = 'User-agent: *\nCrawl-delay: 30\n\nUser-agent: ExampleBot\nCrawl-delay: 2.5\n\nUser-agent: examplebot\ncrawl-delay: 10 # slowly\n';
+        expect(robotsCrawlDelayMs(txt, TOKEN)).toBe(10_000);
+        expect(robotsCrawlDelayMs(txt, 'OtherBot')).toBe(30_000);
+    });
+
+    it('is none when there is none, or when it is not a plain number', () => {
+        expect(robotsCrawlDelayMs(null, TOKEN)).toBe(0);
+        expect(robotsCrawlDelayMs('User-agent: *\nDisallow: /x\n', TOKEN)).toBe(0);
+        for (const value of ['', '-5', 'ten', '10s', '1e9', 'Infinity']) {
+            expect(robotsCrawlDelayMs(`User-agent: *\nCrawl-delay: ${value}\n`, TOKEN)).toBe(0);
+        }
     });
 });

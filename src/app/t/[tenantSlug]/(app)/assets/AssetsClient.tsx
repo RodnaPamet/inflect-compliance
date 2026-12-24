@@ -161,11 +161,12 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
     //   create  — POST /assets, /assets/bulk/import: assets.create + assertCanWrite
     //   edit    — /assets/bulk/{status,assign}: assets.edit + assertCanWrite
     //   view deleted — GET ?includeDeleted: assets.view + assertCanAdmin
-    //   manage lifecycle — bulk delete, restore, purge: admin.manage + assertCanAdmin
+    //   manage lifecycle — bulk delete, restore, purge: admin.manage + assets.edit + assertCanAdmin
     const canCreate = permissions.canWrite && appPermissions.assets.create;
     const canEdit = permissions.canWrite && appPermissions.assets.edit;
     const canViewDeleted = !!permissions.canAdmin && appPermissions.assets.view;
-    const canManageLifecycle = !!permissions.canAdmin && appPermissions.admin.manage;
+    const canManageLifecycle =
+        !!permissions.canAdmin && appPermissions.admin.manage && appPermissions.assets.edit;
     const toast = useToast();
     const triggerUndoToast = useToastWithUndo();
     // Modal-form follow-up — create-asset modal mounted off the list,
@@ -418,8 +419,8 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
         }
     };
     // Each verb is offered only to a role its route admits: status + assign
-    // are `assets.edit`, delete is `admin.manage` (bulkDeleteAsset asserts
-    // admin). Delete used to be offered to every writer, so an EDITOR saw the
+    // are `assets.edit`, delete is `admin.manage` beside it (bulkDeleteAsset
+    // asserts both). Delete used to be offered to every writer, so an EDITOR saw the
     // rows vanish under an Undo toast and come back five seconds later with
     // "Bulk action failed".
     const assetBulkActions: BulkActionDef[] = useMemo(
@@ -1122,7 +1123,8 @@ function AssetsPageInner({ initialAssets, initialFilters, tenantSlug, permission
                                             // Deleted-assets view — admin only
                                             // (the list usecase asserts admin;
                                             // Restore / Purge additionally need
-                                            // admin.manage, gated per row).
+                                            // admin.manage + assets.edit, gated
+                                            // per row).
                                             canViewDeleted && {
                                                 id: 'assets-show-deleted-toggle',
                                                 label: tx('deleted.toggle'),

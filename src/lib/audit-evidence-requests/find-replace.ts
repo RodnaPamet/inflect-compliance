@@ -83,28 +83,37 @@ export interface ReplacePlan {
 
 /**
  * What a find and replace makes of one request, in the fields chosen. The
- * results are judged as a save would judge them, after trimming: a title must
- * stay and fit, a description must fit.
+ * results are judged as a save would store them (`asSaved`, the save's own
+ * cleaning): a title must stay and fit, a description must fit. A field the
+ * replacement leaves reading exactly as it did has no match, so tidying the
+ * spelling of a word counts only the requests it was misspelt in.
  */
 export function planReplace(
     request: { title: string; description: string | null },
     options: ReplaceOptions,
     fields: readonly ReplaceField[],
+    asSaved: (text: string) => string = (text) => text.trim(),
 ): ReplacePlan {
-    const inTitle = fields.includes('title');
-    const inDescription = fields.includes('description');
-    const titleMatches = inTitle ? countMatches(request.title, options.find, options.matchCase) : 0;
-    const descriptionMatches = inDescription ? countMatches(request.description, options.find, options.matchCase) : 0;
-    const titleAfter = titleMatches > 0 ? replaceAllMatches(request.title, options) : null;
-    const descriptionAfter = descriptionMatches > 0 ? replaceAllMatches(request.description ?? '', options) : null;
+    const plan = (field: ReplaceField, text: string | null): { matches: number; after: string | null } => {
+        const matches = fields.includes(field) ? countMatches(text, options.find, options.matchCase) : 0;
+        if (matches === 0 || text === null) return { matches: 0, after: null };
+        const after = asSaved(replaceAllMatches(text, options));
+        return after === text ? { matches: 0, after: null } : { matches, after };
+    };
+    const title = plan('title', request.title);
+    const description = plan('description', request.description);
     let refusal: ReplacePlan['refusal'] = null;
-    if (titleMatches + descriptionMatches === 0) refusal = 'NO_MATCH';
-    else if (titleAfter !== null && titleAfter.trim().length === 0) refusal = 'TITLE_EMPTY';
-    else if (titleAfter !== null && titleAfter.trim().length > TITLE_MAX_LENGTH) refusal = 'TITLE_TOO_LONG';
-    else if (descriptionAfter !== null && descriptionAfter.trim().length > DESCRIPTION_MAX_LENGTH) {
-        refusal = 'DESCRIPTION_TOO_LONG';
-    }
-    return { titleMatches, descriptionMatches, titleAfter, descriptionAfter, refusal };
+    if (title.matches + description.matches === 0) refusal = 'NO_MATCH';
+    else if (title.after !== null && title.after.length === 0) refusal = 'TITLE_EMPTY';
+    else if (title.after !== null && title.after.length > TITLE_MAX_LENGTH) refusal = 'TITLE_TOO_LONG';
+    else if (description.after !== null && description.after.length > DESCRIPTION_MAX_LENGTH) refusal = 'DESCRIPTION_TOO_LONG';
+    return {
+        titleMatches: title.matches,
+        descriptionMatches: description.matches,
+        titleAfter: title.after,
+        descriptionAfter: description.after,
+        refusal,
+    };
 }
 
 /** How much of the description around its first match a preview shows, each side. */

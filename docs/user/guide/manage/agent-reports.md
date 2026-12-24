@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/agents/reports
 
 # {{ui:agents.reports.title}}
 
-The {{ui:agents.reports.title}} page answers "show me your agent governance". It has four tabs: an assessor pack of six reports built from the agent register, its assessments, its approvals and its stop control; a harness matrix built from the scans that look for agents outside the register; the third-party applications your directories have granted access to; and the days an agent behaved unlike itself. Every figure is worked out when the page opens; nothing on it is stored or cached.
+The {{ui:agents.reports.title}} page answers "show me your agent governance". It has four tabs: an assessor pack of seven reports built from the agent register, its assessments, its approvals and its stop control; a harness matrix built from the scans that look for agents outside the register; the third-party applications your directories have granted access to; and the days an agent behaved unlike itself. Every figure in these four is worked out when the page opens; nothing on them is stored or cached. In the workspaces of the organization that runs your Inflect installation there is one more tab, about the quality of the assistant's search and answers, whose figures come from test runs.
 
 ## Where to find it
 
@@ -16,6 +16,7 @@ Open **{{ui:nav.agents}}** under **{{ui:nav.manage}}** in the sidebar, then choo
 | --- | --- |
 | Open the pack, the harness matrix and the integrations tab | Owner, Admin, AI admin, Auditor |
 | Open the behaviour anomalies tab | Owner, Admin, AI admin |
+| Open the evaluations tab | Owner, Admin, AI admin, Auditor, only in a workspace of the organization that runs the installation |
 | File the pack in the evidence library | Owner, Admin |
 | Declare, edit or remove an estate | Owner, Admin, AI admin |
 | See, register and revoke trusted scanner keys | Owner, Admin, AI admin |
@@ -47,6 +48,7 @@ Use the pack when an auditor or assessor asks how your agents are governed: what
 - **{{ui:agents.reports.incidentsHeading}}.** Kill-switch drills and engagements, then each kill switch engaged in the window: the agent, or **{{ui:agents.reports.killScopeTenant}}**, when it was engaged, the reason given, and **{{ui:agents.reports.killStillInForce}}** where it applies.
 - **{{ui:agents.reports.thirdPartyHeading}}.** Each third-party agent with its supplier, linked to the vendor, and the date of the supplier's last completed assessment, or **{{ui:agents.reports.thirdPartyUnassessed}}**. An agent with no supplier is flagged in red.
 - **{{ui:agents.reports.workpaperReviewHeading}}.** How often internal audit agreed with the auditor agent's workpapers it re-performed. Only concluded reviews count.
+- **{{ui:agents.reports.spendingHeading}}.** How many agents may pay, in total and by each means of payment, then each declared limit: the agent, linked to its page, whether a second person has reviewed the limit and when, and how many findings about its spending are open. Those findings are listed under the limits. The amounts are not shown here; they are on each agent's page. A notice says what a count of none rests on. The register holds only what somebody declared, so the number of agents that can pay without a reviewed limit is given only when a scan has read your agents' code in full and looked for payment software. Until then it shows the reason instead: that nobody looked, or that a scan fell short.
 
 ### {{ui:agents.reports.tabHarness}}
 
@@ -85,6 +87,14 @@ Where a directory does not report a column, it reads **{{ui:agents.reports.integ
 ### {{ui:agents.reports.tabBehaviour}}
 
 Every day in the last 30 days on which the nightly behaviour fingerprint judged an agent unlike its own usual pattern, newest first. Each entry names the agent, linked to its page, the day and the score, whether the score reached the finding or the latch threshold, and the counts that drove it. Only counts are compared, never content. When the detector is not switched on for the deployment or the workspace, a note says so: an empty list then means nobody looked.
+
+### {{ui:agents.reports.tabEvaluations}}
+
+Offered only in the workspaces of the organization that runs your Inflect installation, because its figures describe the installation and not a workspace. It shows how well the assistant found the right passages and answered from them, as measured in test runs on sample policies. The figures come with the version of Inflect that is running; opening the tab measures nothing.
+
+- **The runs**, newest first: when each ran, which search and models it tested, how many questions it asked and what it cost. A run marked **{{ui:agents.reports.evaluations.stoppedByBudget}}** gives no figures.
+- **One card per figure**, saying what it measures, whether higher or lower is better, and the floor it is held to, if any. Each run's value is listed with **{{ui:agents.reports.evaluations.met}}** or **{{ui:agents.reports.evaluations.missed}}**. A figure a run did not take reads **{{ui:agents.reports.evaluations.notMeasured}}**, never zero.
+- **A trend line**, only for a figure that at least three runs measured in the same way. Until then, compare the listed values.
 
 ## What you can do
 
@@ -144,6 +154,7 @@ When you own an agent that is below its bar, its row offers **{{ui:agents.harnes
 | **{{ui:agents.harness.emptyScanTitle}}** | A scan found nothing, which proves nothing | Check what the scanner reads |
 | **{{ui:agents.harness.estates.none}}** | No estate is declared | Declare one per scanner |
 | **{{ui:agents.reports.integrations.noScansTitle}}** | No scanner has sent a third-party application report | Have a trusted scanner send one |
+| **{{ui:agents.reports.evaluations.noneTitle}}** | This version of Inflect carries no record of a test run, so nothing vouches for the quality of the search | Run the evaluation and include its record in the next version |
 | **{{ui:agents.reports.exportFailed}}** | The pack was not filed | Try again |
 | **{{ui:agents.harness.acceptModal.failed}}**, **{{ui:agents.harness.registerModal.failed}}**, **{{ui:agents.harness.keysModal.failed}}** or **{{ui:agents.harness.estates.form.failed}}** | The change did not go through. A reason from the server is shown when there is one | Correct it and try again |
 

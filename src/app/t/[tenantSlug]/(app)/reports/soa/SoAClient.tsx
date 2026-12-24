@@ -803,10 +803,10 @@ function MappedControlsDetail({
                     </div>
                 </div>
             ))}
-            {entry.evidenceCount > 0 && (
+            {entry.evidenceCount !== null && entry.evidenceCount > 0 && (
                 <div className="text-xs text-content-subtle">{t('soaView.evidenceItems', { count: entry.evidenceCount })}</div>
             )}
-            {entry.openTaskCount > 0 && (
+            {entry.openTaskCount !== null && entry.openTaskCount > 0 && (
                 <div className="text-xs text-content-warning">{t('soaView.openTasks', { count: entry.openTaskCount })}</div>
             )}
             {entry.lastTestResult && (

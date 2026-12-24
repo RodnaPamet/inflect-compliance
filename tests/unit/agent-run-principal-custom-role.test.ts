@@ -232,7 +232,7 @@ describe('a run started with a key holds the key AND the membership', () => {
 
 /**
  * A run executed by the worker holds the modules its starting request held
- * (P20.2b). Without them every module key is off, so the same agent that read
+ *. Without them every module key is off, so the same agent that read
  * CRM or ERP in a request could not on an engine that runs in the worker.
  */
 describe('the run holds the modules its starter held', () => {
@@ -244,30 +244,30 @@ describe('the run holds the modules its starter held', () => {
     };
     beforeEach(() => {
         db.tenantMembership.findFirst.mockResolvedValue(MEMBERSHIP);
-        mockHeld.mockResolvedValue(['ERP']);
+        mockHeld.mockResolvedValue(['CRM', 'ERP']);
     });
     afterEach(() => mockHeld.mockResolvedValue([]));
 
     it('a person’s run reads the module as that person, with the restricted key an OWNER gave them', async () => {
         const ctx = await rebuildRunContext(RUN);
         expect(mockHeld).toHaveBeenCalledWith({ id: 'tenant-A', slug: 'acme', organizationId: 'org-1' }, { userId: 'user-1' });
-        expect(ctx?.heldModules).toEqual(['ERP']);
-        expect(ctx?.appPermissions.erp_accounting.view).toBe(true);
+        expect(ctx?.heldModules).toEqual(['CRM', 'ERP']);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
         expect(ctx?.appPermissions.erp.bank_view).toBe(true);
     });
 
     it('a member without the grant holds the module and not the restricted key', async () => {
         db.tenantMembership.findFirst.mockResolvedValue({ ...MEMBERSHIP, role: 'OWNER', restrictedAccess: [] });
         const ctx = await rebuildRunContext(RUN);
-        expect(ctx?.appPermissions.erp_accounting.view).toBe(true);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
         expect(ctx?.appPermissions.erp.bank_view).toBe(false);
     });
 
-    it.each([[['mcp:read', 'erp_accounting:read']], [['*']]])('a key scoped %j never carries its creator’s restricted key', async (scopes) => {
+    it.each([[['mcp:read', 'crm:read']], [['*']]])('a key scoped %j never carries its creator’s restricted key', async (scopes) => {
         db.tenantApiKey.findFirst.mockResolvedValue({ scopes });
         const ctx = await rebuildRunContext({ ...RUN, triggeredViaKeyId: 'key-1' });
-        expect(ctx?.heldModules).toEqual(['ERP']);
-        expect(ctx?.appPermissions.erp_accounting.view).toBe(true);
+        expect(ctx?.heldModules).toEqual(['CRM', 'ERP']);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
         expect(ctx?.appPermissions.erp.bank_view).toBe(false);
     });
 
@@ -280,7 +280,7 @@ describe('the run holds the modules its starter held', () => {
         const ctx = await rebuildRunContext({ ...RUN, ...over });
         expect(mockHeld).not.toHaveBeenCalled();
         expect(ctx?.heldModules).toBeUndefined();
-        expect(ctx?.appPermissions.erp_accounting.view).toBe(false);
+        expect(ctx?.appPermissions.crm.view).toBe(false);
         expect(ctx?.appPermissions.erp.bank_view).toBe(false);
     });
 });

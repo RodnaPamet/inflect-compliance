@@ -10,8 +10,8 @@
  *   3. DUPLICATE_ADDRESS: an earlier subscription (by when it was made, then
  *      its id) holds the same address, so one address is sent to once.
  *   4. SUPPRESSED: the latest suppression fact for the address is a stop.
- *   5. The latest consent fact for the list's purpose: none is
- *      NO_CONSENT_RECORDED, a withdrawal WITHDRAWN_FOR_PURPOSE or
+ *   5. The deciding consent fact for the list's purpose (`consentEligibility`):
+ *      none is NO_CONSENT_RECORDED, a withdrawal WITHDRAWN_FOR_PURPOSE or
  *      WITHDRAWN_FROM_EVERY_PURPOSE.
  *
  * Only what passes all five is ELIGIBLE. Anything not known is excluded:

@@ -20,6 +20,41 @@ describe('CreateAutomationRuleSchema', () => {
         expect(res.success).toBe(true);
     });
 
+    const notifyWithLink = (linkUrl: string) =>
+        CreateAutomationRuleSchema.safeParse({
+            name: 'Notify owner',
+            triggerEvent: 'RISK_CREATED',
+            actionType: 'NOTIFY_USER',
+            actionConfig: { userIds: ['u1'], message: 'Heads up', linkUrl },
+        }).success;
+
+    it.each(['https://example.com/a?b=c', 'http://example.com', '/t/acme/risks/r1'])(
+        'accepts the notification link %s',
+        (link) => expect(notifyWithLink(link)).toBe(true),
+    );
+
+    it.each(['javascript:void(0)', 'data:text/html,x', 'ftp://example.com/x', '//example.com/x', '/\\example.com', 'risks/r1'])(
+        'refuses the notification link %s: only an in-app path or http(s)',
+        (link) => expect(notifyWithLink(link)).toBe(false),
+    );
+
+    it('holds the breach notification to the same link rule', () => {
+        const res = UpdateAutomationRuleSchema.safeParse({
+            slaBreachConfig: { userIds: ['u1'], message: 'm', linkUrl: 'javascript:void(0)' },
+        });
+        expect(res.success).toBe(false);
+    });
+
+    it('refuses a webhook address that is not http(s)', () => {
+        const res = CreateAutomationRuleSchema.safeParse({
+            name: 'Hook',
+            triggerEvent: 'RISK_CREATED',
+            actionType: 'WEBHOOK',
+            actionConfig: { url: 'ftp://example.com/x' },
+        });
+        expect(res.success).toBe(false);
+    });
+
     it('rejects a NOTIFY_USER rule carrying a webhook config', () => {
         const res = CreateAutomationRuleSchema.safeParse({
             name: 'Mismatch',

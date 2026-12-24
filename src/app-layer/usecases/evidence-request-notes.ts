@@ -12,9 +12,13 @@
  *     added, changed or deleted there, as for the request itself.
  *   - The text is sanitised and encrypted (Epic B manifest); no audit row,
  *     bell or email carries it.
+ *   - Audit edition only (decision 168): refused `NOT_IN_EDITION` elsewhere,
+ *     where a note already stored stays, hidden.
  */
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
@@ -59,6 +63,13 @@ function cleanText(text: string): string {
         throw badRequest(`A note is at most ${REQUEST_NOTE_MAX_CHARS} characters.`, { reason: 'NOTE_TOO_LONG' });
     }
     return clean;
+}
+
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
 }
 
 /** The request, in this tenant and in an audit that still exists. */
@@ -112,6 +123,7 @@ async function viewsOf(
 /** A request's notes, oldest first. */
 export async function listRequestNotes(ctx: RequestContext, requestId: string): Promise<RequestNotesView> {
     await assertCanUseRequestNotes(ctx, requestId);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
         const rows = await db.auditEvidenceRequestNote.findMany({
@@ -127,6 +139,7 @@ export async function listRequestNotes(ctx: RequestContext, requestId: string): 
 /** Add a note, as the caller. */
 export async function addRequestNote(ctx: RequestContext, requestId: string, text: string): Promise<RequestNoteView> {
     await assertCanUseRequestNotes(ctx, requestId);
+    await assertInEdition(ctx);
     const clean = cleanText(text);
     return runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
@@ -158,6 +171,7 @@ export async function editRequestNote(
     text: string,
 ): Promise<RequestNoteView> {
     await assertCanUseRequestNotes(ctx, requestId);
+    await assertInEdition(ctx);
     const clean = cleanText(text);
     return runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
@@ -184,6 +198,7 @@ export async function editRequestNote(
 /** Delete one's own note. */
 export async function deleteRequestNote(ctx: RequestContext, requestId: string, noteId: string): Promise<{ deleted: true }> {
     await assertCanUseRequestNotes(ctx, requestId);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         const request = await readRequest(db, ctx, requestId);
         const note = await readNote(db, ctx, requestId, noteId);

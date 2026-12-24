@@ -1,7 +1,6 @@
 /**
  * The PM module's work item types (Islestone module A2; Islestone's
- * `WorkItemTypeRepository.ts`, same licensor; the review requirement arrives
- * with A13).
+ * `WorkItemTypeRepository.ts`, same licensor).
  */
 import type { Prisma } from '@prisma/client';
 
@@ -17,6 +16,7 @@ const typeSelect = {
     color: true,
     sortKey: true,
     archivedAt: true,
+    reviewRequiredForDone: true,
 } satisfies Prisma.WorkItemTypeSelect;
 
 export class WorkItemTypeRepository {

@@ -32,7 +32,7 @@ import { DataTable, createColumns } from '@/components/ui/table';
 import { useToast } from '@/components/ui/hooks';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { ACCOUNT_STATUS_VARIANT, crmSend, type CrmAccountRow, type CrmTimelineRow } from '../../_shared/crm-ui';
+import { ACCOUNT_STATUS_VARIANT, crmSend, type CrmAccountRow, type CrmTimelineRow, type CrmVisibilityLockValue } from '../../_shared/crm-ui';
 import { useCrmHref, useCrmT, useMemberName } from '../../_shared/use-crm-ui';
 import { TimelinePanel } from '../../_shared/TimelinePanel';
 import { PersonFormModal } from '../../people/PersonFormModal';
@@ -61,6 +61,8 @@ export interface AccountProfileProps {
     timeline: CrmTimelineRow[];
     timelineCapped: boolean;
     mayEdit: boolean;
+    /** Why the reader may not change who sees the account, or null when they may. */
+    visibilityLock: CrmVisibilityLockValue | null;
     deals: CrmDealRow[];
     dealsTruncated: boolean;
     /** Holds `crm.deals_manage`: may add a deal for this account. */
@@ -83,6 +85,7 @@ export function AccountProfileClient({
     timeline,
     timelineCapped,
     mayEdit,
+    visibilityLock,
     deals,
     dealsTruncated,
     mayCreateDeal,
@@ -314,6 +317,7 @@ export function AccountProfileClient({
             )}
             <AccountFormModal
                 account={account}
+                visibilityLock={visibilityLock}
                 open={editing}
                 onClose={() => setEditing(false)}
                 onDone={() => {

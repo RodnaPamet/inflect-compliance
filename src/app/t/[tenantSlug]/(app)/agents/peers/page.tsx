@@ -12,6 +12,7 @@ import { listWorkflowDefinitions } from '@/lib/agentic/workflow-registry';
 import { localizedWorkflowName } from '@/lib/agentic/workflow-labels';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { PeersClient, type PeerRow } from './PeersClient';
 import type { SigningKeyView } from './SigningKeyPanel';
@@ -98,6 +99,7 @@ export default async function PeersPage({ params }: { params: Promise<{ tenantSl
             canReviewProposals={mayReadAgentActivity(ctx.appPermissions?.admin)}
             canCompose={Boolean(ctx.appPermissions?.admin?.view)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            canReadMemories={(await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead}
             canInvitePeers={peerInvitationRefusal(ctx) === null}
             oversightReads={oversightReads}
             ownersUnavailable={owners === null}

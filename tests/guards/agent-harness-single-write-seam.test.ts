@@ -82,6 +82,13 @@ const SEAMS = {
         table: 'AgentSpendingAuthority',
         seam: 'src/app-layer/usecases/agent-spending-authority.ts',
     },
+    // An agent's signing key directory (Agent Pay 2.4). What a read found is
+    // evidence, written conditionally on the URL that was read, so exactly one
+    // file may write it: the daily check records through it.
+    agentSigningDirectory: {
+        table: 'AgentSigningDirectory',
+        seam: 'src/app-layer/usecases/agent-signing-directory.ts',
+    },
     // A2A messaging (#3679). A receipt is evidence of what crossed the
     // boundary, a kill is evidence of a stop, and a credential decides which
     // agent a peer reaches: one writer each, so none can be written by a path
@@ -181,6 +188,7 @@ describe('the harness tables have one write seam each', () => {
             'src/app-layer/usecases/agent-prober-keys.ts',
             'src/app-layer/usecases/agent-profiles.ts',
             'src/app-layer/usecases/agent-rule-scans.ts',
+            'src/app-layer/usecases/agent-signing-directory.ts',
             'src/app-layer/usecases/agent-spending-authority.ts',
             'src/app-layer/usecases/peer-agents.ts',
             'src/app-layer/usecases/peer-invitations.ts',

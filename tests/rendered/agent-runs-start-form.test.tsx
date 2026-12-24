@@ -155,6 +155,7 @@ function renderRuns({
 } = {}) {
     return render(
         <AgentRunsClient
+            canReadMemories={false}
             tenantSlug="acme"
             runs={runs}
             truncated={truncated}
@@ -424,7 +425,7 @@ describe('the discovered-agent review picks its agent from the inventory', () =>
 
     it('a page that passes no abilities offers neither the picker nor the link', () => {
         render(
-            <AgentRunsClient tenantSlug="acme" runs={[]} workflows={[ASK, PICKER_FORM]} canOperate />,
+            <AgentRunsClient canReadMemories={false} tenantSlug="acme" runs={[]} workflows={[ASK, PICKER_FORM]} canOperate />,
         );
         expect(screen.getByTestId('workflow-start-discovered-agent-review')).toBeDisabled();
         expect(screen.getByTestId('workflow-start-ad-hoc-question').tagName).toBe('BUTTON');

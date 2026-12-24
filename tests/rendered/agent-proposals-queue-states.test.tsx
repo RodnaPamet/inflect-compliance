@@ -133,6 +133,7 @@ function row(overrides: Partial<ProposalRow> = {}): ProposalRow {
 function renderQueue(rows: ProposalRow[], props: { canOperate?: boolean; truncated?: boolean } = {}) {
     return render(
         <AgentProposalsClient
+            canReadMemories={false}
             tenantSlug="acme"
             initialProposals={rows}
             canOperate={props.canOperate ?? true}
@@ -583,12 +584,12 @@ describe('a Work IQ write is approved through the approver\'s Microsoft sign-in'
 
     it('says how the sign-in ended, as a notice or an error', () => {
         render(
-            <AgentProposalsClient tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="sent" />,
+            <AgentProposalsClient canReadMemories={false} tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="sent" />,
         );
         expect(screen.getByTestId('proposal-awaiting-second')).toHaveTextContent(en('proposals.workIqWrite.sent'));
         cleanup();
         render(
-            <AgentProposalsClient tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="record_changed" />,
+            <AgentProposalsClient canReadMemories={false} tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="record_changed" />,
         );
         expect(screen.getByTestId('proposal-action-error')).toHaveTextContent(en('proposals.workIqWrite.record_changed'));
     });

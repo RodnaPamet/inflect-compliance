@@ -2,6 +2,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { listTenantFrameworkUpdateViews } from '@/app-layer/usecases/framework-delta';
 
 import { FrameworkUpdatesClient } from './FrameworkUpdatesClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 /**
  * Framework updates (Epic Regwatch 2A). When a framework version lands in the
@@ -16,6 +17,9 @@ export default async function FrameworkUpdatesPage({
 }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.frameworks.view) {
+        return <ForbiddenPage />;
+    }
     // #4736 — names, titles, the changelog and the flagged controls, read
     // in bounded batches by the usecase.
     const rows = await listTenantFrameworkUpdateViews(ctx);

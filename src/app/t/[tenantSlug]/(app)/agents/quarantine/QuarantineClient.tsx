@@ -114,6 +114,7 @@ const RULE_FAMILY_KEY: Readonly<Record<string, string>> = {
     'inj.answer_steering': 'answerSteering',
     'inj.ignore_previous': 'ignorePrevious',
     'inj.system_role': 'systemRole',
+    'inj.hidden_text': 'hiddenText',
     'inj.instruction_override': 'instructionOverride',
     'inj.tool_poisoning': 'toolPoisoning',
     'inj.exfil': 'exfil',
@@ -215,6 +216,8 @@ export interface QuarantineClientProps {
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
 }
 
 export function QuarantineClient(props: QuarantineClientProps) {
@@ -237,6 +240,7 @@ function QuarantineInner({
     canInvestigate = true,
     oversightReads,
     canSetOrphanPass = false,
+    canReadMemories,
 }: QuarantineClientProps) {
     const t = useTranslations('agents');
     const { search } = useFilters();
@@ -432,6 +436,7 @@ function QuarantineInner({
                             canInvestigate={canInvestigate}
                             oversightReads={oversightReads}
                             canSetOrphanPass={canSetOrphanPass}
+                            canReadMemories={canReadMemories}
                         />
                     ),
                 }}

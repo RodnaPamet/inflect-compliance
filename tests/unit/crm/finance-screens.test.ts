@@ -237,6 +237,7 @@ describe('the review decision', () => {
     it('offers the confirmation that fits the review, another reason, and every dismissal reason', () => {
         expect(reviewReasonOptions('CONFIRM', 'REFERENCE_DIFFERS')).toEqual(['PRIOR_REFERENCE_WRONG', 'OTHER']);
         expect(reviewReasonOptions('CONFIRM', 'REFERENCE_ON_ANOTHER_INTENT')).toEqual(['DISTINCT_INVOICES', 'OTHER']);
+        expect(reviewReasonOptions('CONFIRM', 'ISSUED_BY_ERP')).toEqual(['ERP_INVOICE_STANDS', 'OTHER']);
         expect(reviewReasonOptions('CONFIRM', null)).toEqual(['OTHER']);
         expect(reviewReasonOptions('DISMISS', 'REFERENCE_DIFFERS')).toEqual([...CRM_INVOICE_DISMISS_REASONS]);
         expect(reviewReasonOptions(null, 'REFERENCE_DIFFERS')).toEqual([]);

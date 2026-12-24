@@ -1,0 +1,20 @@
+#
+# Asks the bucket how old its newest change is and reports a fault to Cloud
+# Monitoring, whose deployed container-health policy e-mails a person.
+# Started by inflect-continuous-backup-watch.timer. Installed and removed only by
+# `VM apply`'s continuous-backup-on and -off.
+#
+# Not sandboxed further than this: it calls docker and gcloud, and a snap-packaged
+# gcloud does not start under NoNewPrivileges.
+#
+[Unit]
+Description=Continuous backup: check the backup and report a fault
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/inflect-continuous-backup/continuous-backup.sh watch
+Nice=10
+MemoryMax=512M
+TimeoutStartSec=120

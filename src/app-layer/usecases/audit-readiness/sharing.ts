@@ -7,7 +7,7 @@ import {
 } from '../../policies/audit-readiness.policies';
 import { logEvent } from '../../events/audit';
 import { createFinding } from '../finding';
-import { createTask } from '../task';
+import { createSourceRemediationTask } from '../task';
 import { runInTenantContext, runInGlobalContext, withTenantDb, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import type { AuditPackRefusal } from '@/lib/audit-pack-refusals';
@@ -711,7 +711,7 @@ export async function materializeShareCommentFinding(ctx: RequestContext, packId
         throw err;
     }
 
-    await createTask(ctx, {
+    await createSourceRemediationTask(ctx, {
         title: `Remediate auditor ${loaded.comment.kind === 'FINDING' ? 'finding' : 'request'}: ${short}`,
         type: 'AUDIT_FINDING',
         description: body || undefined,

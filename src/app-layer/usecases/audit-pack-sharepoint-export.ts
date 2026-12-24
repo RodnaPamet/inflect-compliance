@@ -18,11 +18,14 @@ import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanViewPack } from '../policies/audit-readiness.policies';
+import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { getStorageProvider, assertTenantKey, sanitizeFileName } from '@/lib/storage';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import { getAuditPack, exportAuditPack } from './audit-readiness/packs';
+import { agentCampaignFilesWithheldFrom } from '../services/agent-campaign-evidence-access';
 import { recordFileDistributions } from '../services/file-distribution';
 import {
     getSharePointClient,
@@ -79,15 +82,17 @@ export interface SkippedBreakdown {
      * made a single `skipped` count useless.
      */
     foreignKey: number;
+    /** An agent recertification's evidence, which this caller may not read. */
+    restricted: number;
 }
 
 /** Total across every reason. */
 export function totalSkipped(s: SkippedBreakdown): number {
-    return s.infected + s.unscanned + s.deleted + s.sizeCapped + s.unreadable + s.foreignKey;
+    return s.infected + s.unscanned + s.deleted + s.sizeCapped + s.unreadable + s.foreignKey + s.restricted;
 }
 
 const NO_SKIPS: SkippedBreakdown = {
-    infected: 0, unscanned: 0, deleted: 0, sizeCapped: 0, unreadable: 0, foreignKey: 0,
+    infected: 0, unscanned: 0, deleted: 0, sizeCapped: 0, unreadable: 0, foreignKey: 0, restricted: 0,
 };
 
 /**
@@ -164,7 +169,7 @@ async function bundleEvidenceBinaries(
     const generatedExports = packItems.filter((i) => i.entityType === 'FILE').map(generatedExportFile);
     if (evidenceIds.length === 0 && generatedExports.length === 0) return { bundled: 0, skipped: { ...NO_SKIPS }, bytes: 0, identities: [] };
 
-    const files: BundleFile[] = await runInTenantContext(ctx, async (db) => {
+    const { files, withheld } = await runInTenantContext(ctx, async (db) => {
         const out: BundleFile[] = [];
         if (evidenceIds.length) {
             const ev = await db.evidence.findMany({
@@ -178,7 +183,8 @@ async function bundleEvidenceBinaries(
                 }
             }
         }
-        return out;
+        const ids = out.flatMap((f) => (f.id === null ? [] : [f.id]));
+        return { files: out, withheld: await agentCampaignFilesWithheldFrom(db, ctx, ids) };
     });
     files.push(...generatedExports);
 
@@ -195,6 +201,7 @@ async function bundleEvidenceBinaries(
         // is counted under its OWN reason — the caller has to be able to tell
         // the auditor which it was.
         if (f.status !== 'STORED' || f.deletedAt) { skipped.deleted++; continue; }
+        if (f.id !== null && withheld.has(f.id)) { skipped.restricted++; continue; }
         if (!isDownloadAllowed(f.scanStatus)) {
             if (f.scanStatus === 'INFECTED') skipped.infected++;
             else skipped.unscanned++;
@@ -277,6 +284,9 @@ export async function exportAuditPackToSharePoint(
     bytes: number;
 }> {
     assertCanAdmin(ctx);
+    assertCanViewPack(ctx);
+    // The ZIP carries evidence files, so whoever sends it must be able to take them.
+    assertCanDownloadEvidence(ctx);
     if (!dest.driveId) throw badRequest('driveId is required');
 
     const pack = await getAuditPack(ctx, packId);

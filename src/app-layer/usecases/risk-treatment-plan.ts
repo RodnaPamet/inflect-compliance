@@ -32,16 +32,14 @@
  */
 import { RequestContext } from '../types';
 import { RiskTreatmentPlanRepository } from '../repositories/RiskTreatmentPlanRepository';
-import {
-    assertCanAdmin,
-    assertCanRead,
-    assertCanWrite,
-} from '../policies/common';
+import { assertCanReadRisk, assertCanUpdateRisk } from '../policies/risk.policies';
+import { assertCanAdmin } from '../policies/common';
 import { logEvent } from '../events/audit';
 import { recordScoreEvent } from './risk-score-events';
 import { loadResidualSuggestion } from './risk-residual-suggestion';
 import { describeCombination } from '@/lib/risk-residual';
 import { runInTenantContext } from '@/lib/db-context';
+import { assertActiveTenantMember } from '@/app-layer/domain/tenant-member-reference';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { badRequest, notFound } from '@/lib/errors/types';
 import {
@@ -148,14 +146,14 @@ export async function listTreatmentPlans(
         riskId?: string;
     } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         RiskTreatmentPlanRepository.list(db, ctx, options),
     );
 }
 
 export async function getTreatmentPlan(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const plan = await RiskTreatmentPlanRepository.getById(db, ctx, id);
         if (!plan) throw notFound('Treatment plan not found');
@@ -165,6 +163,12 @@ export async function getTreatmentPlan(ctx: RequestContext, id: string) {
 
 // ─── createTreatmentPlan ────────────────────────────────────────────
 
+/** A plan's owner must be an active member of the tenant; see tenant-member-reference. */
+const PLAN_OWNER_REFUSAL = {
+    code: 'INVALID_OWNER',
+    message: 'Owner must be an active member of this tenant',
+};
+
 export interface CreateTreatmentPlanResult {
     treatmentPlanId: string;
 }
@@ -173,7 +177,7 @@ export async function createTreatmentPlan(
     ctx: RequestContext,
     input: unknown,
 ): Promise<CreateTreatmentPlanResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: CreateTreatmentPlanInput =
         CreateTreatmentPlanSchema.parse(input);
 
@@ -192,6 +196,7 @@ export async function createTreatmentPlan(
             select: { id: true, title: true },
         });
         if (!risk) throw notFound('Risk not found');
+        await assertActiveTenantMember(db, ctx.tenantId, parsed.ownerUserId, PLAN_OWNER_REFUSAL);
 
         const plan = await RiskTreatmentPlanRepository.create(db, ctx, {
             riskId: parsed.riskId,
@@ -234,7 +239,7 @@ export async function addMilestone(
     treatmentPlanId: string,
     input: unknown,
 ): Promise<AddMilestoneResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: AddMilestoneInput = AddMilestoneSchema.parse(input);
 
     return runInTenantContext(ctx, async (db) => {
@@ -344,7 +349,7 @@ export async function changeStrategy(
     treatmentPlanId: string,
     input: unknown,
 ): Promise<ChangeStrategyResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: ChangeStrategyInput = ChangeStrategySchema.parse(input);
 
     return runInTenantContext(ctx, async (db) => {
@@ -418,7 +423,7 @@ export async function completeMilestone(
     milestoneId: string,
     input: unknown,
 ): Promise<CompleteMilestoneResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: CompleteMilestoneInput =
         CompleteMilestoneSchema.parse(input);
 
@@ -505,6 +510,7 @@ export async function completePlan(
     input: unknown,
 ): Promise<CompletePlanResult> {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: CompletePlanInput = CompletePlanSchema.parse(input);
 
     return runInTenantContext(ctx, async (db) => {
@@ -668,7 +674,7 @@ export interface TransferOwnershipResult {
  * because they're a governance-sensitive action — a sabbatical /
  * departure / restructure that nobody documented surfaces as a gap.
  *
- * Authorization: `assertCanWrite` (same as `changeStrategy`). The
+ * Authorization: `assertCanUpdateRisk` (same as `changeStrategy`). The
  * action is not admin-only — plan owners legitimately hand off to
  * peers during reorganisations — but it must still be writable
  * authority, not read-only.
@@ -682,7 +688,7 @@ export async function transferTreatmentPlanOwnership(
     treatmentPlanId: string,
     input: unknown,
 ): Promise<TransferOwnershipResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const parsed: TransferOwnershipInput =
         TransferOwnershipSchema.parse(input);
 
@@ -711,6 +717,7 @@ export async function transferTreatmentPlanOwnership(
                 'newOwnerUserId is already the current owner — nothing to transfer.',
             );
         }
+        await assertActiveTenantMember(db, ctx.tenantId, parsed.newOwnerUserId, PLAN_OWNER_REFUSAL);
 
         await db.riskTreatmentPlan.update({
             where: { id: treatmentPlanId },
@@ -766,7 +773,7 @@ export interface OverduePlan {
 export async function getOverduePlans(
     ctx: RequestContext,
 ): Promise<OverduePlan[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const rows = await RiskTreatmentPlanRepository.findOverdue(db, {
             now: new Date(),

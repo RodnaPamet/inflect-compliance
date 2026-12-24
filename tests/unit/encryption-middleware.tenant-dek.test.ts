@@ -239,21 +239,14 @@ describe('write path — v2 when DEK present, v1 fallback otherwise', () => {
         }
     });
 
-    it('is idempotent — a value that is already v2 is not double-encrypted', () => {
+    it('seals a supplied v1 or v2 envelope under the tenant DEK, as text', () => {
         const dek = generateDek();
-        const already = encryptWithKey(dek, 'already encrypted');
-        const data = { treatmentNotes: already };
-        walkWriteArgument(data, 'Risk', dek);
-        expect(data.treatmentNotes).toBe(already);
-    });
-
-    it('is idempotent — a value that is already v1 is not double-encrypted with v2', () => {
-        const dek = generateDek();
-        const alreadyV1 = encryptField('v1 legacy value');
-        const data = { treatmentNotes: alreadyV1 };
-        walkWriteArgument(data, 'Risk', dek);
-        // Still v1 — mixed-state tolerance.
-        expect(data.treatmentNotes).toBe(alreadyV1);
+        for (const supplied of [encryptWithKey(dek, 'one'), encryptField('two')]) {
+            const data = { treatmentNotes: supplied };
+            walkWriteArgument(data, 'Risk', dek);
+            expect(getCiphertextVersion(data.treatmentNotes)).toBe('v2');
+            expect(decryptWithKey(dek, data.treatmentNotes)).toBe(supplied);
+        }
     });
 });
 

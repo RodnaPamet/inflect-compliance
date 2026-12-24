@@ -25,6 +25,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { EVIDENCE_REQUESTS_ENDPOINT, refusalMessage, type RequestNoteRow, type RequestNotesPayload } from './request-types';
+import { usePendingRemovals } from './use-pending-removals';
 
 const NOTE_MAX = 4_000;
 
@@ -41,7 +42,9 @@ export function RequestNotesPanel({ requestId }: { requestId: string }) {
     const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
 
-    const notes = data?.notes ?? [];
+    const { hidden, ...removals } = usePendingRemovals(base);
+
+    const notes = (data?.notes ?? []).filter((n) => !hidden.has(n.id));
     const writable = data?.writable ?? false;
 
     const send = async (url: string, method: 'POST' | 'PATCH', text: string): Promise<boolean> => {
@@ -77,21 +80,19 @@ export function RequestNotesPanel({ requestId }: { requestId: string }) {
     };
 
     const deleteNote = (note: RequestNoteRow) => {
-        const snapshot = data;
-        if (snapshot) void mutate({ ...snapshot, notes: snapshot.notes.filter((n) => n.id !== note.id) }, { revalidate: false });
+        removals.begin(note.id);
         triggerUndoToast({
             message: t('deleted'),
             undoMessage: t('undo'),
             action: async () => {
                 const res = await fetch(apiUrl(`${base}/${encodeURIComponent(note.id)}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalMessage(res, t('failed')));
+                // It stays hidden: a deleted note's id never comes back.
                 await mutate();
             },
-            undoAction: () => {
-                if (snapshot) void mutate(snapshot, { revalidate: false });
-            },
+            undoAction: () => removals.show(note.id),
             onError: () => {
-                if (snapshot) void mutate(snapshot, { revalidate: false });
+                removals.show(note.id);
                 toast.error(t('failed'));
             },
         });
@@ -105,7 +106,7 @@ export function RequestNotesPanel({ requestId }: { requestId: string }) {
                     aria-expanded={open}
                     aria-controls="evidence-request-notes-body"
                     onClick={() => setOpen((v) => !v)}
-                    className="flex items-center gap-compact rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-6 items-center gap-compact rounded-sm text-left pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-content-muted transition-transform', !open && '-rotate-90')} />
                     {t('heading')}

@@ -12,11 +12,12 @@ import * as React from 'react';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { toDataURL } from 'qrcode';
 
+let mockSearch = new URLSearchParams();
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), prefetch: jest.fn(), back: jest.fn() }),
     usePathname: () => '/t/acme/security/mfa',
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => mockSearch,
 }));
 
 import UserMfaPage from '@/app/t/[tenantSlug]/(app)/security/mfa/page';
@@ -39,6 +40,10 @@ function mount() {
                 json: async () => ({ otpauthUrl: OTPAUTH_URL, secret: SETUP_KEY, enrollmentId: 'enr-1' }),
             } as unknown as Response;
         }
+        if (u.endsWith('/security/mfa/enroll/verify')) {
+            return { ok: true, status: 200, json: async () => ({ success: true }) } as unknown as Response;
+        }
+        if (u.endsWith('/api/auth/session')) return { ok: true, json: async () => ({}) } as unknown as Response;
         if (u.endsWith('/security/mfa/enroll')) {
             return {
                 ok: true,
@@ -115,5 +120,46 @@ describe('personal MFA page — enrolment QR code', () => {
         // The setup key stays as the fallback for a camera-less device.
         expect(screen.getByText(SETUP_KEY)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    });
+});
+
+describe('personal MFA page — reached from the sign-in challenge', () => {
+    afterEach(() => {
+        mockSearch = new URLSearchParams();
+        window.history.replaceState({}, '', '/');
+    });
+
+    async function enrol() {
+        const fetchMock = mount();
+        const start = await waitFor(() => {
+            const el = document.getElementById('mfa-enroll-btn');
+            if (!el) throw new Error('set-up button not rendered yet');
+            return el;
+        });
+        fireEvent.click(start);
+        const input = await waitFor(() => {
+            const el = document.getElementById('mfa-code-input');
+            if (!el) throw new Error('code field not rendered yet');
+            return el;
+        });
+        fireEvent.change(input, { target: { value: '123456' } });
+        fireEvent.click(document.getElementById('mfa-verify-btn') as HTMLElement);
+        return () => fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*?\/api/, '/api'));
+    }
+
+    it('rewrites the session cookie, then carries on to where the sign-in was going', async () => {
+        window.history.replaceState({}, '', '/t/acme/security/mfa');
+        mockSearch = new URLSearchParams({ next: '/t/acme/security/mfa#carried-on' });
+        const calls = await enrol();
+        await waitFor(() => expect(window.location.hash).toBe('#carried-on'));
+        const verify = calls().findIndex((u) => u.endsWith('/security/mfa/enroll/verify'));
+        expect(calls().indexOf('/api/auth/session')).toBeGreaterThan(verify);
+    });
+
+    it('stays on the page when nobody sent the person here', async () => {
+        const calls = await enrol();
+        expect(await screen.findByText(/MFA enrolled successfully/)).toBeInTheDocument();
+        expect(calls()).toContain('/api/auth/session');
+        expect(window.location.hash).toBe('');
     });
 });

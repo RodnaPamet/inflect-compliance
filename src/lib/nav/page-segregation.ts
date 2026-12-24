@@ -167,8 +167,22 @@ export const MAIN_PAGES: readonly string[] = [
     '/framework-updates',
     '/issues',
     '/notifications',
-    // The Islestone module's home (module map, F1), a rail destination as above.
+    // The Islestone module's home (module map, F1) and its rail's work items
+    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f), the goals (A16d) and the workload (A21c), rail destinations as above.
     '/pm',
+    '/pm/analytics',
+    '/pm/cycles',
+    '/pm/forms',
+    '/pm/inbox',
+    '/pm/intake',
+    '/pm/pages',
+    '/pm/projects',
+    '/pm/roadmap',
+    '/pm/search',
+    '/pm/time',
+    '/pm/views',
+    '/pm/work-items',
+    '/pm/workload',
     '/policies',
     '/processes',
     '/reports',
@@ -250,6 +264,25 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // Islestone module A4a: the PM module's section (decision 822).
+    '/admin/pm',
+    '/admin/pm/teams',
+    '/admin/pm/teams/[teamId]',
+    '/admin/pm/work-item-types',
+    '/admin/pm/work-item-types/[typeId]',
+    // Islestone module A13d4: a type's default review steps.
+    '/admin/pm/work-item-types/[typeId]/review-steps',
+    '/admin/pm/labels',
+    '/admin/pm/projects',
+    '/admin/pm/project-templates',
+    '/admin/pm/intake',
+    '/admin/pm/recipient-lists',
+    '/admin/pm/calendar-sync',
+    '/admin/pm/time-tracking',
+    '/admin/pm/working-calendars',
+    '/admin/pm/working-calendars/[teamId]',
+    '/admin/pm/workload',
+    '/admin/pm/files',
     // P16.H: ERP's section of the admin console (behind the module gate).
     '/admin/erp',
     '/admin/members',
@@ -367,6 +400,44 @@ export const SUBPAGES: readonly string[] = [
     '/erp/bank/matches',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
+    // Islestone module A3: a PM project's work items open from the module's
+    // Projects page, never from the rail.
+    '/pm/projects/[projectKey]',
+    // Islestone module A23d: a saved PM dashboard opens from Analytics.
+    '/pm/analytics/dashboards/[dashboardId]',
+    // Islestone module A6c: a PM cycle's page opens from the Cycles page.
+    '/pm/cycles/[cycleId]',
+    // Islestone module A8c: a PM form's page opens from the Forms page.
+    '/pm/forms/[formId]',
+    // Islestone module A12e: a person's own notification preferences, from the
+    // digest's email and the Inbox (A12f).
+    '/pm/inbox/notification-preferences',
+    // Islestone module A20c: tabs of the Time entry.
+    '/pm/time/timesheets',
+    '/pm/time/totals',
+    // Islestone module A8d: a PM project's Intake opens from settings → Intake.
+    '/pm/projects/[projectKey]/intake',
+    // Islestone module A7b: a PM project's milestones open from its page, a
+    // milestone's page from them.
+    '/pm/projects/[projectKey]/milestones',
+    '/pm/projects/[projectKey]/milestones/[milestoneId]',
+    // Islestone module A12g2: a PM project's recipient lists open from its page.
+    '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module A24: a PM project's pages open from its page, a page from
+    // either tree, and a page's versions (A27b) and print view
+    // (A27c) from the page.
+    '/pm/projects/[projectKey]/pages',
+    '/pm/pages/[pageId]',
+    '/pm/pages/[pageId]/print',
+    '/pm/pages/[pageId]/versions',
+    // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
+    // and an initiative's page, from the lists or an item's breadcrumb.
+    '/pm/roadmap/goals',
+    '/pm/roadmap/goals/[goalId]',
+    '/pm/roadmap/initiatives',
+    '/pm/roadmap/initiatives/[initiativeId]',
+    // A PM work item's page, from a list's sheet or another item.
+    '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

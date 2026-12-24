@@ -27,7 +27,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
@@ -71,7 +71,7 @@ const checkpointSelect = {
 } satisfies Prisma.ErpBankFeedCheckpointSelect;
 type CheckpointRow = Prisma.ErpBankFeedCheckpointGetPayload<{ select: typeof checkpointSelect }>;
 
-function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

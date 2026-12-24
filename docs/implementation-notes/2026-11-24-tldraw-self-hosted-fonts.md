@@ -62,7 +62,9 @@ reads the same map, so an export now fetches the fonts from our origin too.
   modified version; the files are unmodified and the licences sit beside them.
   The `@tldraw/assets` package's own `LICENSE.md` points at the tldraw licence;
   it covers tldraw's code and icons, not these third-party fonts, which carry
-  their own OFL. Nothing else from that package is vendored.
+  their own OFL. Nothing else from that package is vendored (since 2026-12-22 the
+  icon sprite and the English message file are too, for the Islestone module's
+  canvas, under tldraw's licence, which stands beside them).
 - **The path carries the version.** A tldraw upgrade must not quietly serve the
   old version's fonts. The test fails when the installed `tldraw`, the version
   in tldraw's own default font URLs, `TLDRAW_VENDORED_VERSION` and the single
@@ -84,6 +86,10 @@ Run from the repository root after the new tldraw is installed:
 2. In a scratch directory: `npm pack @tldraw/assets@$V && tar -xzf tldraw-assets-$V.tgz`.
 3. `git mv public/vendor/tldraw/<old> public/vendor/tldraw/$V`, then replace
    the `.woff2` files with `package/fonts/*.woff2` from the tarball.
+   Replace `icons/0_merged.svg`, `translations/en.json` and `LICENSE.md` with
+   `package/icons/icon/0_merged.svg`, `package/translations/en.json` and
+   `package/LICENSE.md`, and `src/components/pm/canvas/tldraw-icons.ts` with the
+   new list (`tests/rendered/pm-canvas-editor.test.tsx` holds it).
 4. Compare the file names with the keys of `defaultEditorAssetUrls.fonts` in
    `node_modules/tldraw/dist-cjs/lib/utils/static-assets/assetUrls.js`. If tldraw
    added, renamed or dropped a font, update `TLDRAW_ASSET_URLS` to match.

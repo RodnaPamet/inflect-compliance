@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';
+import { assertCanViewReports } from '@/app-layer/policies/report.policies';
 import { generateReadinessReport } from '@/app-layer/usecases/framework/coverage';
 import { resolveInstalledFrameworkKey } from '@/app-layer/usecases/soa';
 import { withApiErrorHandling } from '@/lib/errors/api';
@@ -24,6 +25,7 @@ export const GET = withApiErrorHandling(
     ) => {
         const params = await paramsPromise;
         const ctx = await getTenantCtx(params, req);
+        assertCanViewReports(ctx);
         const requested = new URL(req.url).searchParams.get('framework');
         const frameworkKey =
             requested && requested.length > 0

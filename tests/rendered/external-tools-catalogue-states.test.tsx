@@ -150,6 +150,7 @@ function mockFetch(opts: CatalogueOpts = {}) {
 const renderPage = async (props: { canSetPriorState?: boolean; lastTestStatus?: string | null } = {}) => {
     render(
         <ExternalToolsClient
+            canReadMemories={false}
             tenantSlug="acme"
             connections={[{ id: CONN, name: 'HRM', lastTestStatus: props.lastTestStatus ?? null }]}
             canReviewProposals

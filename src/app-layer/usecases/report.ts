@@ -1,6 +1,6 @@
 import { RequestContext } from '../types';
 import { ReportRepository } from '../repositories/ReportRepository';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
 import { traceUsecase } from '@/lib/observability/tracing';
@@ -27,7 +27,7 @@ function controlLabel(control: { annexId: string | null; code: string | null; na
  * export), so that computation is gone.
  */
 export async function getReports(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     logger.info('report generation started', { component: 'report' });
 
     return traceUsecase('report.generate', ctx, () => runInTenantContext(ctx, async (db) => {

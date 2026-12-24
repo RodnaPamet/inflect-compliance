@@ -2,8 +2,11 @@
 
 The knowledge store holds a tenant's indexable text as embedded paragraph
 chunks, in Postgres with pgvector, and serves similarity search to agents and
-the assistant through one read tool, `search_knowledge`. Today it indexes one
-source: the text of **approved policy versions**. The phased design, and what
+the assistant through one read tool, `search_knowledge`. It indexes four
+sources (`KNOWLEDGE_SOURCE_MODELS`, `src/app-layer/services/knowledge-sources.ts`):
+the text of **approved policy versions**, **evidence files**, **controls** and
+**saved questionnaire answers**. A source is searched only once an evaluation
+has measured it, which today is policies and evidence files. The phased design, and what
 comes after it, is in `docs/ai-architecture/weaviate.md` and
 `docs/ai-architecture/nemotron-retriever.md`; this page describes what is
 built.
@@ -74,21 +77,48 @@ files a live evidence record holds, where the row has no chunk
 (`backfillTenantKnowledge`). It enqueues the same `knowledge-index` job the
 write paths enqueue (versions at once, files in the nightly parser window) and
 the job decides, per row, whether it belongs in the index. Without `--confirm`
-it only plans. It prints tenant slugs and counts, and it stops at 500 rows of
-each source per tenant per run, saying so (`truncated`). The production image
-carries it bundled: `node dist/knowledge-backfill.mjs --all [--confirm]` in the
-`worker` container.
+it only plans. It prints tenant slugs, counts and codes, and it stops at 500 rows
+of each source per tenant per run, saying so (`truncated`). The production image
+carries it bundled: `node dist/knowledge-backfill.mjs --all [--totals]
+[--confirm]` in the `worker` container.
+
+For the files it finds missing it also says how each one's last run ended
+(`unindexedFiles`, grouped, PDFs apart from other files), read from the queue:
+
+| `lastRun` | Meaning |
+|---|---|
+| `QUEUED` | a run is waiting, for the parser window or for a retry, or is running |
+| an outcome and its codes, with the UTC `day` it ended | the last run failed: `PARSE_FAILED (TIMEOUT)`, or `PARSE_WITHHELD (<rule ids>)` when the AI guard refused the document's text, naming the guard's rules and never the text |
+| `STALLED`, `UNNAMED` | the worker died during the run; or the run threw, and its message is not repeated |
+| `NONE_ON_RECORD` | the queue holds no failed run of it. It keeps a limited number of failed jobs, so this is not "never tried" |
+
+A file whose run failed is not offered again by itself: the nightly window
+parses what was queued, and only this command (or storing the file again)
+queues it again. On production that is two named `VM apply` actions, each
+approved by the owner: `knowledge-backfill-preflight` prints the report above,
+and `knowledge-backfill` prints it and then queues what is missing
+([deployment.md](./deployment.md), "Named changes without a key"). Both run it
+with `--totals`, which prints one line for the whole deployment, names no
+workspace and withholds an error's message, because their log is public.
 
 ## Search: `search_knowledge`
 
 `search_knowledge` is an MCP read tool (`src/lib/mcp/tools/knowledge-tools.ts`)
 behind the usecase `searchKnowledge`. It embeds the question on the same route,
 searches this tenant's vectors by cosine similarity, and returns up to `limit`
-passages (default 5, at most 20), each with its score and the policy it cites.
+passages (default 5, at most 20), each with its score and the record it cites.
 It searches only the source models the caller may read under that source's own
 read policy, so a source the caller cannot read never crowds out the hits it
 can. A hit is dropped when its chunk no longer reads, when its text no longer
 hashes to what its vector was computed from, or when its source has no citation.
+
+**The tool's description is pinned per workspace.** The first call in a
+workspace records the description the model was given, and a build that changes
+it is refused there (`tool_manifest_unapproved`) until an administrator reads
+the new text and approves it: an agent's **Tools** tab, under **Tool definition
+pins**, which covers every agent of the workspace. The description therefore names no source beyond policies and
+evidence files, and says "other text" for the rest, so a new source changes
+nothing here. `tests/unit/knowledge-search-tool.test.ts` pins its hash.
 
 The text it returns is tenant-authored and untrusted. Every engine reaches the
 tool through `runGuardedTool`, which scans the result with the input and egress
@@ -108,5 +138,9 @@ A record lives in `evals/rag/records/` and answers an authored set in
 probe and held to the floors in `src/lib/ai/evals/rag-retrieval-floors.ts` —
 recall@10 at least 0.95 of an exact scan, p95 latency at most 300 ms at k = 10
 (owner decisions D-L4-9, 2026-11-12, and 2026-11-16) — the same floors the Ragas
-nightly reads. The newest record decides, passing or not. The repository holds no record
-today, so on a deployment with both switches on the tool is `UNMOUNTED`.
+nightly reads. The newest record decides, passing or not. The committed records
+vouch for the production revision, so on a deployment with both switches on and
+that revision the tool is `MOUNTED`. A record also says which sources its corpus
+held, and the gate opens a source only when the record measured it
+(`measuredSources`): controls and saved questionnaire answers are indexed, and
+no search returns them while no record measured them.

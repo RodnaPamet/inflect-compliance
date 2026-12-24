@@ -221,33 +221,30 @@ export async function acknowledgeSinkInTx(db: PrismaTx, tenantId: string, upTo: 
 }
 
 /**
- * Whether an entry is the one in force for its address at the sink: no
- * later entry of the same origin says otherwise (a later lift for a stop, a
- * later grant of the same purpose for a withdrawal). A withdrawal from every
- * purpose is in force whatever was granted after it, because no grant names
- * every purpose.
+ * Whether an entry is still in force for its address at the sink. A stop is,
+ * until a later lift; a consent withdrawal always is, because no grant
+ * outranks one (`consentEligibility`).
  */
 export async function isSinkStopInForceInTx(db: PrismaTx, tenantId: string, entry: CrmSinkEntryInput & { sequence: number }): Promise<boolean> {
-    const later = { tenantId, contactHash: entry.contactHash, originKind: entry.originKind, sequence: { not: entry.sequence } };
-    const after = { OR: [{ originOccurredAt: { gt: entry.originOccurredAt } }, { originOccurredAt: entry.originOccurredAt, sequence: { gt: entry.sequence } }] };
-    if (entry.originKind === 'CrmSuppression') {
-        const lift = await db.crmMarketingSinkEntry.findFirst({ where: { ...later, ...after, kind: 'UNSUPPRESSED' }, select: { id: true } });
-        return lift === null;
-    }
-    if (entry.purposeKey === CRM_EVERY_PURPOSE) return true;
-    const grant = await db.crmMarketingSinkEntry.findFirst({
-        where: { ...later, ...after, kind: 'GRANTED', purposeKey: entry.purposeKey },
+    if (entry.originKind !== 'CrmSuppression') return true;
+    const lift = await db.crmMarketingSinkEntry.findFirst({
+        where: {
+            tenantId,
+            contactHash: entry.contactHash,
+            originKind: entry.originKind,
+            kind: 'UNSUPPRESSED',
+            OR: [{ originOccurredAt: { gt: entry.originOccurredAt } }, { originOccurredAt: entry.originOccurredAt, sequence: { gt: entry.sequence } }],
+        },
         select: { id: true },
     });
-    return grant === null;
+    return lift === null;
 }
 
 /**
  * Why the sink's own record stops a message to an address for a purpose, or
  * null. The latest suppression entry decides first (a stop outranks a lift
- * at the same instant), then the latest consent entry for the purpose or
- * every purpose (a withdrawal outranks a grant at the same instant), as CRM
- * orders its own facts.
+ * at the same instant), then consent for the purpose or every purpose, where
+ * a withdrawal outranks every grant, as CRM orders its own facts.
  */
 async function sinkStopForInTx(db: PrismaTx, tenantId: string, contactHash: string, purposeKey: string): Promise<CrmCampaignDeliveryRefusalCode | null> {
     const suppression = await db.crmMarketingSinkEntry.findFirst({
@@ -263,7 +260,7 @@ async function sinkStopForInTx(db: PrismaTx, tenantId: string, contactHash: stri
             originKind: 'CrmConsentEvent',
             OR: [{ purposeKey }, { kind: 'WITHDRAWN', purposeKey: CRM_EVERY_PURPOSE }],
         },
-        orderBy: [{ originOccurredAt: 'desc' }, { kind: 'asc' }, { sequence: 'desc' }],
+        orderBy: [{ kind: 'asc' }, { originOccurredAt: 'desc' }, { sequence: 'desc' }],
         select: { kind: true },
     });
     if (consent?.kind === 'WITHDRAWN') return 'WITHDRAWN_AT_PROVIDER';

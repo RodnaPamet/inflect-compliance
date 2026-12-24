@@ -116,6 +116,8 @@ function fakeDb(overrides: Record<string, any> = {}) {
         },
         // Audit S1 — `transferTreatmentPlanOwnership` calls `update`.
         riskTreatmentPlan: { findFirst: jest.fn(), update: jest.fn() },
+        // The owner is read as an ACTIVE member before a plan names them.
+        tenantMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'm1' }) },
         ...overrides,
     };
 }

@@ -18,6 +18,7 @@
  */
 import { z } from 'zod';
 import type { RequestContext } from '../types';
+import { canViewDomain } from '../policies/discovery.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -29,6 +30,7 @@ import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewReq
 import { getQuestionnaireProvider, type GroundingSnippet } from '@/app-layer/ai/questionnaire';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { relevance } from '@/app-layer/ai/questionnaire/types';
+import { enqueueKnowledgeIndexForLibraryAnswers } from '../jobs/knowledge-index-enqueue';
 
 const CONFIDENCE_FLOOR = 0.4;
 const LIBRARY_MATCH_FLOOR = 0.6;
@@ -80,15 +82,20 @@ function minimizePii(text: string): string {
     return text.replace(EMAIL_RE, '[email]').replace(LONG_DIGITS_RE, '[redacted]');
 }
 
-/** Gather approved compliance content as grounding snippets. Bounded + minimized. */
-async function gatherGrounding(db: Parameters<Parameters<typeof runInTenantContext>[1]>[0], tenantId: string): Promise<GroundingSnippet[]> {
+/**
+ * Gather approved compliance content as grounding snippets. Bounded + minimized.
+ * Only from the registers the asker may view: a draft quotes and cites its
+ * grounding, and the asker reads the draft.
+ */
+async function gatherGrounding(db: Parameters<Parameters<typeof runInTenantContext>[1]>[0], ctx: RequestContext): Promise<GroundingSnippet[]> {
+    const tenantId = ctx.tenantId;
     const [controls, policies, evidence] = await Promise.all([
-        db.control.findMany({ where: { tenantId, deletedAt: null, applicability: 'APPLICABLE' }, select: { id: true, name: true, objective: true, successCriteria: true }, take: 200 }),
-        db.policy.findMany({ where: { tenantId }, select: { id: true, title: true, description: true }, take: 100 }),
+        !canViewDomain(ctx, 'controls') ? [] : db.control.findMany({ where: { tenantId, deletedAt: null, applicability: 'APPLICABLE' }, select: { id: true, name: true, objective: true, successCriteria: true }, take: 200 }),
+        !canViewDomain(ctx, 'policies') ? [] : db.policy.findMany({ where: { tenantId }, select: { id: true, title: true, description: true }, take: 100 }),
         // H4 — evidence `content` is often a raw artefact dump (screenshots
         // transcribed, log excerpts, exports) laden with PII; ship only the
         // TITLE, never the body, to the third-party model.
-        db.evidence.findMany({ where: { tenantId, status: 'APPROVED', deletedAt: null }, select: { id: true, title: true }, take: 100 }),
+        !canViewDomain(ctx, 'evidence') ? [] : db.evidence.findMany({ where: { tenantId, status: 'APPROVED', deletedAt: null }, select: { id: true, title: true }, take: 100 }),
     ]);
     const out: GroundingSnippet[] = [];
     for (const c of controls) out.push({ kind: 'CONTROL', id: c.id, label: c.name, text: minimizePii([c.objective, c.successCriteria].filter(Boolean).join(' ').slice(0, 1000)) });
@@ -134,7 +141,7 @@ export async function autofillQuestionnaire(ctx: RequestContext, questionnaireId
         const q = await db.inboundQuestionnaire.findFirst({ where: { id: questionnaireId, tenantId: ctx.tenantId }, select: { id: true } });
         if (!q) throw notFound('Questionnaire not found.');
         const items = await db.inboundQuestionnaireItem.findMany({ where: { tenantId: ctx.tenantId, questionnaireId, status: 'PENDING' }, select: { id: true, questionText: true }, take: MAX_QUESTIONS });
-        const grounding = await gatherGrounding(db, ctx.tenantId);
+        const grounding = await gatherGrounding(db, ctx);
         const library = await db.questionnaireAnswerLibrary.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true, questionText: true, answerText: true, sourceRefsJson: true }, take: 1000 });
 
         // AISVS L2 — the questionnaire text is untrusted external input, and the
@@ -233,7 +240,7 @@ export const AcceptItemSchema = z.object({ answer: z.string().max(5000).optional
 /** Accept an item's answer (edited or as-drafted); feed it to the answer library. */
 export async function acceptQuestionnaireItem(ctx: RequestContext, itemId: string, input: z.infer<typeof AcceptItemSchema>) {
     if (!ctx.permissions?.canWrite) throw forbidden('You do not have permission to accept answers.');
-    return runInTenantContext(ctx, async (db) => {
+    const libraryIds = await runInTenantContext(ctx, async (db) => {
         const item = await db.inboundQuestionnaireItem.findFirst({ where: { id: itemId, tenantId: ctx.tenantId }, select: { id: true, questionText: true, draftAnswer: true, sourceCitation: true } });
         if (!item) throw notFound('Item not found.');
         const finalAnswer = sanitizePlainText(input.answer ?? item.draftAnswer ?? '');
@@ -241,6 +248,16 @@ export async function acceptQuestionnaireItem(ctx: RequestContext, itemId: strin
         await db.inboundQuestionnaireItem.updateMany({ where: { id: itemId, tenantId: ctx.tenantId }, data: { acceptedAnswer: finalAnswer, status: 'ACCEPTED' } });
         // Feed the answer library (feedback loop).
         await db.questionnaireAnswerLibrary.create({ data: { tenantId: ctx.tenantId, questionText: item.questionText, answerText: finalAnswer, sourceRefsJson: [], confidence: 0.9 } });
-        return { itemId, accepted: true };
+        // The new row, and the answer it replaces if this question had one: the
+        // knowledge index keeps only the newest (`readLibraryAnswer`).
+        const same = await db.questionnaireAnswerLibrary.findMany({
+            where: { tenantId: ctx.tenantId, questionText: item.questionText },
+            select: { id: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 2,
+        });
+        return same.map((r) => r.id);
     });
+    await enqueueKnowledgeIndexForLibraryAnswers(ctx, libraryIds);
+    return { itemId, accepted: true };
 }

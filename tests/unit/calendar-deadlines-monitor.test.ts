@@ -289,7 +289,7 @@ describe('evidence request deadlines (#6040)', () => {
                 title: 'Leaver list',
                 dueDate: new Date('2026-05-30T00:00:00Z'),
                 requesters: [{ userId: 'auditor' }],
-                requestees: [{ userId: 'client' }, { userId: 'client2' }],
+                requestees: [{ userId: 'colleague' }, { userId: 'owner' }],
             },
         ]);
         const { runCalendarDeadlineMonitor } = await import('@/app-layer/jobs/calendar-deadlines');
@@ -297,11 +297,12 @@ describe('evidence request deadlines (#6040)', () => {
 
         const where = mockEvidenceRequestFindMany.mock.calls[0][0].where;
         expect(where.status).toEqual({ in: ['OPEN', 'RETURNED'] });
-        expect(where.audit).toEqual({ deletedAt: null });
+        // A completed or cancelled audit is read-only: nothing in it can be answered (4UH).
+        expect(where.audit).toEqual({ deletedAt: null, status: { in: ['PLANNED', 'IN_PROGRESS'] } });
         expect(r.items.map((i) => [i.entityType, i.ownerUserId, i.urgency, i.name])).toEqual([
             ['AUDIT_EVIDENCE_REQUEST', 'auditor', 'OVERDUE', 'Evidence request R-3: Leaver list'],
-            ['AUDIT_EVIDENCE_REQUEST', 'client', 'OVERDUE', 'Evidence request R-3: Leaver list'],
-            ['AUDIT_EVIDENCE_REQUEST', 'client2', 'OVERDUE', 'Evidence request R-3: Leaver list'],
+            ['AUDIT_EVIDENCE_REQUEST', 'colleague', 'OVERDUE', 'Evidence request R-3: Leaver list'],
+            ['AUDIT_EVIDENCE_REQUEST', 'owner', 'OVERDUE', 'Evidence request R-3: Leaver list'],
         ]);
         expect(r.byEntity.AUDIT_EVIDENCE_REQUEST).toBe(3);
         // One row read, one row emitted: three items are not three rows.

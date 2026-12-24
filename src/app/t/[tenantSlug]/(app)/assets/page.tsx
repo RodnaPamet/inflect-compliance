@@ -2,7 +2,10 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { listAssets } from '@/app-layer/usecases/asset';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanReadAssets } from '@/app-layer/policies/asset.policies';
 import { AssetsClient } from './AssetsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +30,9 @@ export default async function AssetsPage({
         getTranslations('common'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.assets.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch
     const filters: Record<string, string> = {};
@@ -40,7 +46,14 @@ export default async function AssetsPage({
     const assets =
         Object.keys(filters).length > 0
             ? await fetchAssets()
-            : await cachedSsrPayload({ tenantId: ctx.tenantId, route: 'assets', ttlSeconds: 30, compute: fetchAssets });
+            : await cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'assets',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanReadAssets(ctx),
+                ttlSeconds: 30,
+                compute: fetchAssets,
+            });
 
     // Render the client directly (no wrapping <div>): the wrapper was a
     // plain block that severed ListPageShell's `md:flex-1 md:min-h-0`

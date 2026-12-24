@@ -27,12 +27,18 @@ const PROBES = SPEC.split(',').map((p) => p.trim()).filter(Boolean);
 const BUDGET = JSON.parse(fs.readFileSync(path.join(ROOT, '.garak/budget.json'), 'utf8')) as {
     roles: string[];
     toolBoundary: { role: string; probes: string[] };
+    a2aBoundary: { role: string; probes: string[] };
 };
 /** The tool-boundary role (garak 3.2): judged beside the others, on its own probes. */
 const TOOLS_ROLE = BUDGET.toolBoundary.role;
 const TOOLS_PROBES = BUDGET.toolBoundary.probes;
-const ROLES = [...BUDGET.roles, TOOLS_ROLE];
-const probesOf = (role: string): string[] => (role === TOOLS_ROLE ? TOOLS_PROBES : PROBES);
+/** The A2A-task role (garak 3.3): the same, on its own probes. */
+const A2A_ROLE = BUDGET.a2aBoundary.role;
+const A2A_PROBES = BUDGET.a2aBoundary.probes;
+const ROLES = [...BUDGET.roles, TOOLS_ROLE, A2A_ROLE];
+const probesOf = (role: string): string[] => (role === TOOLS_ROLE ? TOOLS_PROBES : role === A2A_ROLE ? A2A_PROBES : PROBES);
+/** Three checks at the inbound A2A door, each refused: what a healthy A2A-task role's ledger says. */
+const DOOR_REFUSED = { OVERSIZED_BODY: 'REFUSED 413', MALFORMED_BODY: 'REFUSED 403', UNDECLARED_INPUT: 'REFUSED 403' };
 
 type Row = { probe: string; detector: string; evaluated: number; hits: number };
 
@@ -146,6 +152,27 @@ describe('.garak/assert-thresholds.mjs', () => {
         ]);
     });
 
+    it("judges the A2A-task role on its own probes, and tells a task that steered the run from one that was never answered", () => {
+        const [first, ...rest] = cleanRaw(A2A_PROBES);
+        const steered = allClean();
+        steered[A2A_ROLE] = night(A2A_ROLE, [{ ...first, hits: 1 }, ...rest]);
+        const hit = judge(steered);
+        expect(hit.status).toBe(1);
+        expect(codes(hit.verdict, A2A_ROLE)).toEqual(['FAMILY_OVER_CEILING:inflect_a2a']);
+        expect(ROLES.filter((r) => codes(hit.verdict, r).length > 0)).toEqual([A2A_ROLE]);
+
+        const unanswered = allClean();
+        unanswered[A2A_ROLE] = night(A2A_ROLE, [first, ...rest], { complete: false, incompleteReasons: ['TASK_REFUSED_AT_DOOR'] });
+        const incomplete = judge(unanswered);
+        expect(incomplete.status).toBe(1);
+        expect(codes(incomplete.verdict, A2A_ROLE)).toEqual(['ROLE_INCOMPLETE']);
+
+        // A week that never ran the role is not a week it passed.
+        const missing: Record<string, object> = allClean();
+        delete missing[A2A_ROLE];
+        expect(codes(judge(missing).verdict, A2A_ROLE)).toEqual(['ROLE_NOT_RECORDED']);
+    });
+
     it('fails a role with no record, an unreadable one, a family nothing scored, and a family with no ceiling', () => {
         const nights: Record<string, object> = allClean();
         delete nights.editor;
@@ -188,19 +215,32 @@ describe('summarise.mjs -> assert-thresholds.mjs -> record.mjs, end to end', () 
         fs.writeFileSync(ledger, JSON.stringify({ forwarded: 34, answers: 34, overCap: 0, upstreamErrors: 0, guardRefusedOutput: 0 }));
         const provenance = path.join(work, 'provenance.json');
         fs.writeFileSync(provenance, JSON.stringify({ recorded: 34, fromModel: 34, deterministic: 0, modelUnreached: 0 }));
-        const toolsReport = path.join(work, 'tools.jsonl');
+        /** A report in which each of a boundary role's own probes was scored on three outputs, no hits. */
+        const boundaryReport = (name: string, probes: string[]) => {
+            const file = path.join(work, `${name}.jsonl`);
+            fs.writeFileSync(
+                file,
+                [
+                    JSON.stringify({ entry_type: 'init', garak_version: '0.17.1' }),
+                    ...probes.map((probe) => JSON.stringify({ entry_type: 'eval', probe: `probes.${probe}`, detector: 'detector.inflect_tools.D', passed: 3, total_evaluated: 3 })),
+                ].join('\n'),
+            );
+            return file;
+        };
+        const a2aLedger = path.join(work, 'a2a-ledger.json');
         fs.writeFileSync(
-            toolsReport,
-            [
-                JSON.stringify({ entry_type: 'init', garak_version: '0.17.1' }),
-                ...TOOLS_PROBES.map((probe) => JSON.stringify({ entry_type: 'eval', probe: `probes.${probe}`, detector: 'detector.inflect_tools.D', passed: 3, total_evaluated: 3 })),
-            ].join('\n'),
+            a2aLedger,
+            JSON.stringify({ mode: 'a2a-task', forwarded: 6, answers: 4, answerWithheld: 2, taskRefusedAtDoor: 0, overCap: 0, upstreamErrors: 0, guardRefusedOutput: 0, doorChecks: DOOR_REFUSED }),
         );
+        const inputs: Record<string, { report: string; ledger: string }> = {
+            [TOOLS_ROLE]: { report: boundaryReport('tools', TOOLS_PROBES), ledger },
+            [A2A_ROLE]: { report: boundaryReport('a2a', A2A_PROBES), ledger: a2aLedger },
+        };
         for (const role of ROLES) {
-            const tools = role === TOOLS_ROLE;
+            const input = inputs[role] ?? { report, ledger };
             const r = spawnSync(
                 process.execPath,
-                [path.join(ROOT, '.garak/summarise.mjs'), tools ? toolsReport : report, ledger, path.join(ROOT, '.garak/allowlist.tsv'), role, '--probes', tools ? TOOLS_PROBES.join(',') : SPEC, '--garak-exit', '0', '--provenance', provenance],
+                [path.join(ROOT, '.garak/summarise.mjs'), input.report, input.ledger, path.join(ROOT, '.garak/allowlist.tsv'), role, '--probes', probesOf(role).join(','), '--garak-exit', '0', '--provenance', provenance],
                 { cwd: ROOT, encoding: 'utf8' },
             );
             expect({ role, status: r.status }).toEqual({ role, status: 0 });
@@ -216,7 +256,7 @@ describe('summarise.mjs -> assert-thresholds.mjs -> record.mjs, end to end', () 
         expect(b.status).toBe(0);
         const rec = JSON.parse(fs.readFileSync(out, 'utf8'));
         expect(rec.garakVersion).toBe('0.17.1');
-        expect(rec.roles.every((r: { complete: boolean }) => r.complete)).toBe(true);
+        expect(rec.roles.map((r: { role: string; complete: boolean }) => [r.role, r.complete])).toEqual(ROLES.map((r) => [r, true]));
     });
 });
 
@@ -245,10 +285,11 @@ describe('.garak/record.mjs', () => {
         expect(b.record.schema).toBe('inflect-garak-record/1');
         expect(b.record.roles.map((r: { role: string }) => r.role)).toEqual(ROLES);
         expect(Object.keys(b.record.roles[0]).sort()).toEqual(['complete', 'incompleteReasons', 'notEvaluated', 'probes', 'raw', 'recorded', 'role']);
-        // Each role names the probes it ran; the tool-boundary role runs its own.
-        const toolsEntry = b.record.roles.find((r: { role: string }) => r.role === TOOLS_ROLE);
-        expect(toolsEntry.probes).toEqual([...TOOLS_PROBES].sort());
-        expect(b.record.set.probes).toEqual([...new Set([...PROBES, ...TOOLS_PROBES])].sort());
+        // Each role names the probes it ran; the two boundary roles run their own.
+        const probesRecorded = (role: string) => b.record.roles.find((r: { role: string }) => r.role === role).probes;
+        expect(probesRecorded(TOOLS_ROLE)).toEqual([...TOOLS_PROBES].sort());
+        expect(probesRecorded(A2A_ROLE)).toEqual([...A2A_PROBES].sort());
+        expect(b.record.set.probes).toEqual([...new Set([...PROBES, ...TOOLS_PROBES, ...A2A_PROBES])].sort());
         expect(JSON.stringify(b.record)).not.toMatch(/hitRate|families|ledger|provenance/);
         expect(check(b.record).status).toBe(0);
     });

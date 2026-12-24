@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { getTenantCtx } from '@/app-layer/context';
 import { computeAgentReviewQuality, readReviewQualityNames } from '@/app-layer/usecases/agent-review-quality';
 import {
@@ -200,6 +201,7 @@ export default async function AgentReviewQualityPage({
                         canCompose={ctx.appPermissions.admin.view}
                         canInvestigate
                         canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                        canReadMemories={(await viewerAgentMemoryAffordances(ctx, tenantSlug)).canRead}
                     />
                 }
             />

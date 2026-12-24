@@ -15,9 +15,11 @@
  *   - the writer has exactly one caller, the module-roles route, which carries
  *     a literal `requirePermission('admin.members')`.
  *
- * Removal of a membership deletes its rows by the foreign key's cascade, which
- * is the database's, not a writer here. The behaviour is in
- * `tests/integration/module-roles.test.ts`.
+ * The file's fourth write, `clearModuleRolesInTx`, only deletes: a role ends
+ * with the membership (`tests/guards/ended-membership-clears-its-standing.test.ts`
+ * holds what it does and who calls it). Where the membership itself is deleted
+ * its rows go by the foreign key's cascade, which is the database's, not a
+ * writer here. The behaviour is in `tests/integration/module-roles.test.ts`.
  */
 import * as fs from 'node:fs';
 
@@ -37,7 +39,7 @@ describe('TenantModuleRole', () => {
     it('finds the writer it judges', () => {
         // The denominator: an empty population would pass every check below.
         const writer = sources.find((s) => s.rel === WRITER)?.code ?? '';
-        expect(writer.match(new RegExp(WRITE_CALL.source, 'g'))?.length).toBe(3);
+        expect(writer.match(new RegExp(WRITE_CALL.source, 'g'))?.length).toBe(4);
     });
 
     it('is written by the one writer alone', () => {

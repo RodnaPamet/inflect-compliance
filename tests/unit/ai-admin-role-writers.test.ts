@@ -119,6 +119,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/roles.ts':
         'TENANT_ROLES (readers), MEMBER_ROLE_CHANGE_ROLES (the role change), OWNER_MANAGED_ROLES, BUILT_IN_SCOPE_ROLES',
     'src/lib/permissions.ts': 'getPermissionsForRole: READER’s set plus the agent keys',
+    'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_ROLES: the membership roles admitted to a layered module\'s admin section, where the module role decides (decision 822); writes no membership',
     'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole: the PM module role an AI_ADMIN takes with no row (none, owner decision 817); writes no membership',
     'src/lib/tenant-context.ts': 'ROLE_ORDER: READER’s rung of the coarse ladder',
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: READER’s rung, a label only',
@@ -127,6 +128,8 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/guard.ts': 'checkAdminAccess: admits it to the agent admin paths only',
     'src/lib/agentic/ownership-transfer.ts': 'TRANSFER_RECIPIENT_MEMBERSHIP_ROLES: it can receive an agent',
     'src/lib/scim/roles.ts': 'SCIM_GROUP_ASSIGNABLE_ROLES: a Groups push may write it; the Users ceiling may not',
+    'src/app-layer/usecases/custom-roles.ts':
+        'assertMayFallBackToBuiltInRole: clearing a custom role from one asks nothing more; reads the role, writes none',
     'src/app-layer/usecases/scim-users.ts':
         'noticeAiAdminDeprovision: a SCIM deprovision of one tells the Owners; reads the role, writes none',
     'src/app-layer/schemas/entra-group-mapping.schemas.ts': 'ENTRA_MAPPABLE_ROLES: a group may map to it',

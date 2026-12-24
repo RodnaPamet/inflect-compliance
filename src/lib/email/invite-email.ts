@@ -18,6 +18,8 @@
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sendEmail } from '@/lib/mailer';
+import { auditEditionSenderAddress } from '@/lib/email/sender-identity';
+import { rebaseAppLinks } from '@/lib/edition/workspace-email-links';
 import { logger } from '@/lib/observability/logger';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
 import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
@@ -129,7 +131,6 @@ export async function sendInviteEmail(
 ): Promise<{ sent: boolean }> {
     const {
         to,
-        acceptUrl,
         kind,
         spaceName,
         roleLabel,
@@ -146,6 +147,9 @@ export async function sendInviteEmail(
     // Audit 1c). A workspace invite's edition is its workspace's; an
     // organization invite says its own.
     const audit = (params.edition ?? (tenantId ? await inviteEdition(tenantId) : 'COMPLIANCE')) === 'AUDIT';
+    // An audit firm's invitation links to the audit domain and leaves from
+    // its sender (Infleqt Audit 5a, owner decisions 182 and 183).
+    const acceptUrl = rebaseAppLinks(params.acceptUrl, audit ? 'AUDIT' : 'COMPLIANCE');
     const roleText =
         role && audit && AUDIT_WORDED_ROLES.has(role)
             ? t(`invite.roleAudit.${role}`)
@@ -184,7 +188,13 @@ export async function sendInviteEmail(
         // `delivered` is false on the console sink (no SMTP configured):
         // the message was only logged, so the invitee received nothing and
         // the admin must not be told otherwise.
-        const { delivered } = await sendEmail({ to, subject, text, html });
+        const { delivered } = await sendEmail({
+            to,
+            subject,
+            text,
+            html,
+            ...(audit ? { from: auditEditionSenderAddress() } : {}),
+        });
         return { sent: delivered };
     } catch (err) {
         logger.warn('invite.email_send_failed', {

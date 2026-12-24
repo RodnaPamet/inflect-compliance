@@ -27,7 +27,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
@@ -46,7 +46,7 @@ import { holdOnePersonBankRule, onePersonMayDecideBankMatches } from './bank-app
 import { matchView, readBankMatch, type ErpBankMatchRow } from './bank-matches';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
-function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 

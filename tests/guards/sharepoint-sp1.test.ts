@@ -56,14 +56,9 @@ describe('SP-1 SharePoint provider', () => {
             expect(exists(`${base}/${f}`)).toBe(true);
         }
         expect(read(`${base}/connect/route.ts`)).toMatch(/requirePermission(<[^>]*>)?\(\s*'admin\.manage'/);
-        expect(read(`${base}/connect/route.ts`)).toMatch(/sp_oauth_state/);
+        expect(read(`${base}/connect/route.ts`)).toMatch(/flow\.bind\(res\)/);
     });
 
-    it('the callback verifies CSRF state + re-authorises before creating the connection', () => {
-        const cb = read('src/app/api/integrations/sharepoint/callback/route.ts');
-        expect(cb).toMatch(/sp_oauth_state/);
-        expect(cb).toMatch(/state !== cookieState/);
-        expect(cb).toMatch(/getTenantCtx/);
-        expect(cb).toMatch(/assertCanAdmin/);
-    });
+    // What the callback refuses is behaviour, in
+    // tests/unit/connection-consent-callback-authority.test.ts.
 });

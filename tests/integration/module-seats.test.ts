@@ -24,6 +24,7 @@ import { NextRequest } from 'next/server';
 import { PrismaClient, Role, type OrgRole } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
+import { inviteTokenOf } from '../helpers/invite-link';
 import { makeRequestContext } from '../helpers/make-context';
 import {
     deleteAuditRowsForTenants,
@@ -370,7 +371,7 @@ describe('an invitation reserves, redemption claims, revoking releases', () => {
         const owner = await ctxOf('owner');
         // eve holds one seat (still a member of B): the invitation takes the other.
         await assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: users.eve });
-        const { invite } = await createInviteToken(owner, { email: addr('fay'), role: Role.EDITOR, seatModules: ['CRM'] });
+        const { invite, url } = await createInviteToken(owner, { email: addr('fay'), role: Role.EDITOR, seatModules: ['CRM'] });
         expect(await liveSeats()).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ state: 'RESERVED', inviteId: invite.id, userId: null, reservedUntil: invite.expiresAt }),
@@ -399,7 +400,7 @@ describe('an invitation reserves, redemption claims, revoking releases', () => {
 
         // Redeemed: the seat is fay's, and the acceptance says so.
         const fay = await makeUser('fay');
-        await redeemInvite({ token: invite.token, userId: fay, userEmail: addr('fay') });
+        await redeemInvite({ token: inviteTokenOf(url), userId: fay, userEmail: addr('fay') });
         expect(await seatOf('fay')).toMatchObject({ state: 'CLAIMED', inviteId: invite.id });
         expect(await accessOf('fay')).toMatchObject({ full: ['CRM'] });
         const accepted = await prisma.auditLog.findFirstOrThrow({
@@ -441,8 +442,8 @@ describe('an invitation reserves, redemption claims, revoking releases', () => {
         await assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: users.dan });
         // dan, a member of A with a seat, is invited to B with a seat.
         const ownerB = await ctxOf('owner', B);
-        const { invite } = await createInviteToken(ownerB, { email: addr('dan'), role: Role.EDITOR, seatModules: ['CRM'] });
-        await redeemInvite({ token: invite.token, userId: users.dan, userEmail: addr('dan') });
+        const { invite, url } = await createInviteToken(ownerB, { email: addr('dan'), role: Role.EDITOR, seatModules: ['CRM'] });
+        await redeemInvite({ token: inviteTokenOf(url), userId: users.dan, userEmail: addr('dan') });
         expect(await prisma.organizationModuleSeat.findMany({ where: { inviteId: invite.id } })).toEqual([
             expect.objectContaining({ state: 'RELEASED', releaseCode: 'ALREADY_SEATED' }),
         ]);

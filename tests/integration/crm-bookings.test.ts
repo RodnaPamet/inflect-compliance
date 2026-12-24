@@ -21,6 +21,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { nextSofiaClockChange } from '../helpers/sofia-clock-change';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -615,26 +616,27 @@ describe('the host’s calendar', () => {
 
 describe('a Sofia clock change', () => {
     it('never offers the spring gap, and gives one of two overlapping holds across it', async () => {
-        await at(new Date('2027-03-26T10:00:00Z'), async () => {
+        const day = nextSofiaClockChange('spring');
+        await at(new Date(`${day(-2)}T10:00:00Z`), async () => {
             const s = await setup();
             const ana = await person();
             const boris = await person('seller2');
-            const listing = await listCrmBookingSlots(await ctxOf(T1, user.seller), s.scheduleId, { fromDate: '2027-03-28', days: 1 });
-            const night = listing.slots.filter((x) => x.startsAt < '2027-03-28T02:00:00.000Z').map((x) => [x.localTime, x.startsAt]);
+            const listing = await listCrmBookingSlots(await ctxOf(T1, user.seller), s.scheduleId, { fromDate: day(0), days: 1 });
+            const night = listing.slots.filter((x) => x.startsAt < `${day(0)}T02:00:00.000Z`).map((x) => [x.localTime, x.startsAt]);
             expect(night).toEqual([
-                ['00:00', '2027-03-27T22:00:00.000Z'],
-                ['00:30', '2027-03-27T22:30:00.000Z'],
-                ['01:00', '2027-03-27T23:00:00.000Z'],
-                ['01:30', '2027-03-27T23:30:00.000Z'],
-                ['02:00', '2027-03-28T00:00:00.000Z'],
-                ['02:30', '2027-03-28T00:30:00.000Z'],
-                ['04:00', '2027-03-28T01:00:00.000Z'],
-                ['04:30', '2027-03-28T01:30:00.000Z'],
+                ['00:00', `${day(-1)}T22:00:00.000Z`],
+                ['00:30', `${day(-1)}T22:30:00.000Z`],
+                ['01:00', `${day(-1)}T23:00:00.000Z`],
+                ['01:30', `${day(-1)}T23:30:00.000Z`],
+                ['02:00', `${day(0)}T00:00:00.000Z`],
+                ['02:30', `${day(0)}T00:30:00.000Z`],
+                ['04:00', `${day(0)}T01:00:00.000Z`],
+                ['04:30', `${day(0)}T01:30:00.000Z`],
             ]);
             // 02:30 runs to 04:30 on the wall clock (01:30 UTC), so it overlaps 04:00 (01:00 UTC).
             const race = await Promise.allSettled([
-                hold(s, ana.id, new Date('2027-03-28T00:30:00Z'), 'seller'),
-                hold(s, boris.id, new Date('2027-03-28T01:00:00Z'), 'seller2'),
+                hold(s, ana.id, new Date(`${day(0)}T00:30:00Z`), 'seller'),
+                hold(s, boris.id, new Date(`${day(0)}T01:00:00Z`), 'seller2'),
             ]);
             expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
             expect(race.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason).toMatchObject({
@@ -645,26 +647,27 @@ describe('a Sofia clock change', () => {
     });
 
     it('offers a repeated autumn time once, and gives one of two overlapping holds across it', async () => {
-        await at(new Date('2027-10-29T10:00:00Z'), async () => {
+        const day = nextSofiaClockChange('autumn');
+        await at(new Date(`${day(-2)}T10:00:00Z`), async () => {
             const s = await setup();
             const ana = await person();
             const boris = await person('seller2');
-            const listing = await listCrmBookingSlots(await ctxOf(T1, user.seller), s.scheduleId, { fromDate: '2027-10-31', days: 1 });
+            const listing = await listCrmBookingSlots(await ctxOf(T1, user.seller), s.scheduleId, { fromDate: day(0), days: 1 });
             const night = listing.slots
-                .filter((x) => x.startsAt >= '2027-10-30T23:00:00.000Z' && x.startsAt < '2027-10-31T02:30:00.000Z')
+                .filter((x) => x.startsAt >= `${day(-1)}T23:00:00.000Z` && x.startsAt < `${day(0)}T02:30:00.000Z`)
                 .map((x) => [x.localTime, x.startsAt]);
             expect(night).toEqual([
-                ['02:00', '2027-10-30T23:00:00.000Z'],
-                ['02:30', '2027-10-30T23:30:00.000Z'],
-                ['03:00', '2027-10-31T00:00:00.000Z'],
-                ['03:30', '2027-10-31T00:30:00.000Z'],
-                ['04:00', '2027-10-31T02:00:00.000Z'],
+                ['02:00', `${day(-1)}T23:00:00.000Z`],
+                ['02:30', `${day(-1)}T23:30:00.000Z`],
+                ['03:00', `${day(0)}T00:00:00.000Z`],
+                ['03:30', `${day(0)}T00:30:00.000Z`],
+                ['04:00', `${day(0)}T02:00:00.000Z`],
             ]);
             // The second 03:00 (01:00 UTC) is never a start.
-            expect(await reasonOf(hold(s, ana.id, new Date('2027-10-31T01:00:00Z')))).toEqual({ status: 409, reason: 'CRM_BOOKING_SLOT_NOT_OFFERED' });
+            expect(await reasonOf(hold(s, ana.id, new Date(`${day(0)}T01:00:00Z`)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SLOT_NOT_OFFERED' });
             const race = await Promise.allSettled([
-                hold(s, ana.id, new Date('2027-10-31T00:00:00Z'), 'seller'),
-                hold(s, boris.id, new Date('2027-10-31T00:30:00Z'), 'seller2'),
+                hold(s, ana.id, new Date(`${day(0)}T00:00:00Z`), 'seller'),
+                hold(s, boris.id, new Date(`${day(0)}T00:30:00Z`), 'seller2'),
             ]);
             expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
             expect(await prisma.crmBooking.count({ where: { tenantId: T1, scheduleId: s.scheduleId } })).toBe(1);

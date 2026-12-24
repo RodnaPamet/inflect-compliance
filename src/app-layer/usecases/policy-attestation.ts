@@ -24,9 +24,11 @@ import { Role } from '@prisma/client';
 import { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { bumpTenantCacheVersion } from '@/lib/cache/list-cache';
-import { assertCanRead, assertCanAdmin, assertCanAudit } from '../policies/common';
+import { assertCanAdmin, assertCanAudit } from '../policies/common';
+import { assertCanAdminPolicies, assertCanReadPolicies } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest } from '@/lib/errors/types';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { PolicyRepository } from '../repositories/PolicyRepository';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { assertActingAsPerson } from '../policies/person-only.policies';
@@ -45,7 +47,7 @@ export interface AttestPolicyResult {
  * currently-published version.
  *
  * Authorization — any tenant member can attest a policy they have
- * read access to (`assertCanRead`). Attestation is a "I have read
+ * read access to (`assertCanReadPolicies`). Attestation is a "I have read
  * this" gesture — not a privileged write.
  *
  * Idempotency: the schema's `@@unique([policyVersionId, userId])`
@@ -79,7 +81,7 @@ export async function attestPolicy(
     ctx: RequestContext,
     policyId: string,
 ): Promise<AttestPolicyResult> {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
     // An acknowledgement is a statement by a person that they read the
     // policy; a key or an agent acting in their name cannot make it.
     assertActingAsPerson(ctx, 'Acknowledging a policy');
@@ -164,7 +166,7 @@ export async function getPolicyAttestation(
     policyId: string,
     userId?: string,
 ) {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
     const targetUserId = userId ?? ctx.userId;
     if (targetUserId !== ctx.userId) {
         assertCanAdmin(ctx);
@@ -223,7 +225,7 @@ export async function requirePolicyAcknowledgement(
     policyId: string,
     input: RequireAcknowledgementInput,
 ): Promise<RequireAcknowledgementResult> {
-    assertCanAdmin(ctx);
+    assertCanAdminPolicies(ctx);
     const { audience } = RequireAcknowledgementSchema.parse(input);
 
     const committed = await runInTenantContext(ctx, async (db) => {
@@ -239,11 +241,15 @@ export async function requirePolicyAcknowledgement(
 
         // Resolve the audience to a set of ACTIVE member userIds (a named list
         // is intersected with membership so a stale/foreign id is dropped).
+        // A role that cannot open a policy is never asked to acknowledge one.
         const members = await db.tenantMembership.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status: 'ACTIVE',
-                ...(audience.type === 'role' ? { role: audience.role } : {}),
+                role: {
+                    ...(audience.type === 'role' ? { equals: audience.role } : {}),
+                    notIn: [...CONFINED_ROLES],
+                },
                 ...(audience.type === 'users' ? { userId: { in: audience.userIds } } : {}),
             },
             select: { userId: true },
@@ -375,6 +381,7 @@ export async function getPolicyAcknowledgementRoster(
     policyId: string,
 ): Promise<AcknowledgementRoster> {
     assertCanAudit(ctx);
+    assertCanReadPolicies(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const policy = await PolicyRepository.getById(db, ctx, policyId);

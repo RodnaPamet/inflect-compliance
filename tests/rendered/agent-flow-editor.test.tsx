@@ -4,7 +4,7 @@
  *
  * The drawing is tldraw's and is replaced by a probe that reports what it was
  * given and can play a person's move of a box. What this file owns is the
- * editor around it: the palette offers the flow kinds and no checkpoint, the
+ * editor around it: the palette offers the flow kinds and no other, the
  * inspector's pickers list the agent's grants and the version's own sub-agents, the
  * server's rules show inline before save, the ONE governed write goes to the
  * existing version route carrying the flow and no position, a move writes no
@@ -67,8 +67,9 @@ type ProbeProps = {
     edges: Array<{ from: string; to: string; change: string }>;
     readOnly?: boolean;
     layout?: Record<string, { x: number; y: number }>;
-    onMove?: (key: string, at: { x: number; y: number }) => void;
+    onMove?: (moved: Record<string, { x: number; y: number }>) => void;
     onSelect?: (key: string | null) => void;
+    selected?: string | null;
 };
 const probe: { last: ProbeProps | null } = { last: null };
 jest.mock('next/dynamic', () => () => {
@@ -88,6 +89,7 @@ jest.mock('next/dynamic', () => () => {
 });
 
 import { AgentFlowEditor, type AgentFlowEditorProps } from '@/components/processes/agent-flow/AgentFlowEditor';
+import type { AgentFlowHistoryEntry } from '@/components/processes/agent-flow/AgentFlowHistory';
 import type { AgentFlow } from '@/lib/agentic/agent-flow';
 
 const FLOW: AgentFlow = {
@@ -113,6 +115,9 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             maxTurns: 8,
             outputKind: 'ANSWER_AND_PROPOSALS',
             allowedTriggers: ['ASK'],
+            compactionThresholdTokens: null,
+            deferredToolNames: [],
+            memory: { mode: 'OFF', retentionDays: null, categories: [] },
             subagents: [],
         },
         inForce: null,
@@ -131,6 +136,22 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             { name: 'list_risks', offered: false, reason: 'PROFILE_TOOL_NOT_GRANTED' },
         ],
         savedLayout: {},
+        history: [version(2, 'DRAFT')],
+        askedVersionMissing: false,
+        ...over,
+    };
+}
+
+/** One row of `getAgentProfile`'s versions, as the page passes it to the history. */
+function version(n: number, status: string, over: Partial<AgentFlowHistoryEntry> = {}): AgentFlowHistoryEntry {
+    return {
+        id: `id-v${n}`,
+        version: n,
+        status,
+        author: { label: 'Ana Petrova', isViewer: true },
+        createdAt: `2026-12-0${n}T09:00:00.000Z`,
+        decidedBy: null,
+        decidedAt: null,
         ...over,
     };
 }
@@ -163,6 +184,8 @@ describe('the palette', () => {
         render(<AgentFlowEditor {...props()} />);
         fireEvent.click(screen.getByTestId('agent-flow-add-read'));
         expect(probe.last?.nodes.map((n) => n.key)).toEqual(['read-1', 'synthesis-1', 'read-2']);
+        // The canvas is told, so its box is the selected one too.
+        expect(probe.last?.selected).toBe('read-2');
         const inspector = screen.getByTestId('agent-flow-inspector-read-2');
         expect(within(inspector).getByTestId('agent-flow-diagnostic-FLOW_STEP_NEEDS_TOOL')).toBeTruthy();
         // The draft would not save, so Save is off.
@@ -232,7 +255,7 @@ describe('the one write', () => {
 
     it('moving a step writes no version and leaves the flow unchanged', () => {
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
         // Nothing is sent at the move itself: the layout waits for the moves to stop.
         expect(fetchMock).not.toHaveBeenCalled();
@@ -240,7 +263,7 @@ describe('the one write', () => {
 
     it('a logic change saves through the existing version route, carrying the flow and no position', async () => {
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         fireEvent.click(screen.getByTestId('probe-select-read-1'));
         fireEvent.change(document.getElementById('agent-flow-step-label') as HTMLElement, {
             target: { value: 'Read the posture' },
@@ -267,6 +290,44 @@ describe('the one write', () => {
         expect(refresh).toHaveBeenCalled();
     });
 
+    it('a save carries the settings written on the Behaviour tab: memory stays on and compaction as set', async () => {
+        const memory = { mode: 'RECALL' as const, retentionDays: null, categories: ['FACT' as const] };
+        const flow: AgentFlow = {
+            nodes: [{ key: 'read-1', kind: 'read', label: 'Recall', tool: 'recall_memory' }, FLOW.nodes[1]],
+            edges: FLOW.edges,
+        };
+        render(
+            <AgentFlowEditor
+                {...props({
+                    opened: { ...props().opened, flow, memory, compactionThresholdTokens: 0 },
+                    grants: ['recall_memory'],
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByTestId('probe-select-read-1'));
+        fireEvent.change(document.getElementById('agent-flow-step-label') as HTMLElement, { target: { value: 'Recall more' } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('agent-flow-save'));
+        });
+        const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+        expect(body.memory).toEqual(memory);
+        expect(body.compactionThresholdTokens).toBe(0);
+    });
+
+    it('a version whose calls wait for a person takes no flow: said before the save, and Save stays off', async () => {
+        const user = userEvent.setup();
+        render(
+            <AgentFlowEditor
+                {...props({ opened: { ...props().opened, flow: null, deferredToolNames: ['propose_finding'] } })}
+            />,
+        );
+        fireEvent.click(screen.getByTestId('agent-flow-add-read'));
+        await user.click(document.getElementById('agent-flow-step-tool') as HTMLElement);
+        await user.click(await screen.findByRole('option', { name: 'list_risks' }));
+        expect(screen.getByTestId('agent-flow-diagnostic-DEFERRED_TOOLS_WITH_FLOW').textContent).toContain('Checkpoint');
+        expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
+    });
+
     it('after a save the draft is the version the server wrote, so a normalised label offers no second save', () => {
         // The server sanitises each label before it stores it. The draft held
         // the text as typed; once the refresh opens the version written, the
@@ -281,10 +342,19 @@ describe('the one write', () => {
             ...FLOW,
             nodes: [{ ...FLOW.nodes[0], label: 'Read & the posture' }, FLOW.nodes[1]],
         };
-        rerender(<AgentFlowEditor {...props({ opened: { ...props().opened, version: 3, flow: written } })} />);
+        rerender(
+            <AgentFlowEditor
+                {...props({
+                    opened: { ...props().opened, version: 3, flow: written },
+                    history: [version(3, 'DRAFT'), version(2, 'RETIRED')],
+                })}
+            />,
+        );
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
         expect(screen.getByTestId('agent-flow-submit')).toBeTruthy();
         expect(screen.queryByTestId('agent-flow-compiled-stale')).toBeNull();
+        // The inspector closed, and the canvas lets go of the box with it.
+        expect(probe.last?.selected).toBeNull();
     });
 
     it('an unedited draft version is submitted through the existing submit route', async () => {
@@ -355,7 +425,117 @@ describe('the approver’s diff (Phase 4.3)', () => {
         const edges = Object.fromEntries((probe.last?.edges ?? []).map((e) => [`${e.from}->${e.to}`, e.change]));
         expect(edges).toEqual({ 'read-9->read-1': 'removed', 'read-1->synthesis-1': 'added' });
         expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
+        const list = screen.getByTestId('agent-flow-diff');
+        expect(within(list).getByRole('heading').textContent).toBe('Changes from version 1 to version 2');
         expect(screen.getByTestId('agent-flow-diff-read-9').textContent).toMatch(/Step removed/);
+    });
+});
+
+describe('the version history (Phase 3.1)', () => {
+    const NEWEST: AgentFlow = {
+        ...FLOW,
+        nodes: [{ ...FLOW.nodes[0], label: 'Read the newest way' }, FLOW.nodes[1]],
+    };
+    const OLD: AgentFlow = {
+        nodes: [
+            { key: 'read-1', kind: 'read', label: 'Read posture', tool: 'get_compliance_posture' },
+            { key: 'read-9', kind: 'read', label: 'Read risks', tool: 'list_risks' },
+        ],
+        edges: [{ from: 'read-9', to: 'read-1' }],
+    };
+    const HISTORY = [
+        version(3, 'DRAFT'),
+        version(2, 'APPROVED', {
+            decidedBy: { label: 'Boris Ivanov', isViewer: false },
+            decidedAt: '2026-12-05T10:00:00.000Z',
+        }),
+        version(1, 'RETIRED', { author: { label: null, isViewer: false } }),
+    ];
+    const newest = (over: Partial<AgentFlowEditorProps> = {}) =>
+        props({
+            opened: { ...props().opened, version: 3, flow: NEWEST },
+            inForce: { version: 2, flow: FLOW },
+            history: HISTORY,
+            ...over,
+        });
+    const reading = (over: Partial<AgentFlowEditorProps> = {}) =>
+        newest({ opened: { ...props().opened, version: 1, status: 'RETIRED', flow: OLD }, ...over });
+
+    it('lists every version with its status, who wrote and decided it, and which one is in force', () => {
+        render(<AgentFlowEditor {...newest()} />);
+        const panel = screen.getByRole('navigation', { name: 'Version history' });
+        const rows = within(panel).getAllByRole('listitem');
+        expect(rows).toHaveLength(3);
+        expect(rows[0].textContent).toMatch(/Version 3.*Draft.*Written by you/);
+        expect(rows[1].textContent).toMatch(/Version 2.*In force.*Decided by Boris Ivanov/);
+        expect(rows[2].textContent).toMatch(/Version 1.*Retired.*Written by a former member/);
+        // The one on screen is marked, to the eye and to a screen reader.
+        expect(within(rows[0]).getByRole('link').getAttribute('aria-current')).toBe('page');
+        expect(within(rows[1]).getByRole('link').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('a row opens its version on this page by id; the newest is the page itself, which edits', () => {
+        render(<AgentFlowEditor {...newest()} />);
+        const href = (n: number) =>
+            within(screen.getByTestId(`agent-flow-history-${n}`)).getByRole('link').getAttribute('href');
+        expect(href(3)).toBe('/t/acme/processes/agents/agent-1/flow');
+        expect(href(2)).toBe('/t/acme/processes/agents/agent-1/flow?version=id-v2');
+        expect(href(1)).toBe('/t/acme/processes/agents/agent-1/flow?version=id-v1');
+    });
+
+    it('an older version opens read-only on its changes from the one in force, with nothing to write with', () => {
+        render(<AgentFlowEditor {...reading()} />);
+        expect(probe.last?.readOnly).toBe(true);
+        const change = Object.fromEntries((probe.last?.nodes ?? []).map((n) => [n.key, n.change]));
+        expect(change).toEqual({ 'read-1': '', 'read-9': 'added', 'synthesis-1': 'removed' });
+        expect(within(screen.getByTestId('agent-flow-diff')).getByRole('heading').textContent).toBe(
+            'Changes from version 2 to version 1',
+        );
+        for (const id of ['agent-flow-save', 'agent-flow-submit', 'agent-flow-palette', 'agent-flow-inspector'])
+            expect(screen.queryByTestId(id)).toBeNull();
+        expect(document.getElementById('agent-flow-open-newest')?.getAttribute('href')).toBe(
+            '/t/acme/processes/agents/agent-1/flow',
+        );
+
+        // Its own flow, without the marks, is still read-only.
+        fireEvent.click(screen.getByTestId('agent-flow-toggle-diff'));
+        expect(probe.last?.nodes.map((n) => [n.key, n.change])).toEqual([
+            ['read-1', ''],
+            ['read-9', ''],
+        ]);
+        expect(probe.last?.readOnly).toBe(true);
+        expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
+    });
+
+    it('an older version written on the Behaviour tab says it draws no flow', () => {
+        const base = reading();
+        render(<AgentFlowEditor {...base} opened={{ ...base.opened, flow: null }} />);
+        expect(screen.getByTestId('agent-flow-viewing').textContent).toContain('It has no drawn flow.');
+    });
+
+    it('a retired or rejected version says no run receives its message, never that it waits for one', () => {
+        const { rerender } = render(<AgentFlowEditor {...reading()} />);
+        expect(screen.getByTestId('agent-flow-compiled-run-as').textContent).toMatch(/is retired, so no new run/);
+        rerender(<AgentFlowEditor {...reading({ opened: { ...props().opened, version: 1, status: 'REJECTED', flow: OLD } })} />);
+        expect(screen.getByTestId('agent-flow-compiled-run-as').textContent).toMatch(/was rejected, so no run/);
+    });
+
+    it('reading an older version keeps the unsaved changes to the newest', () => {
+        const { rerender } = render(<AgentFlowEditor {...newest()} />);
+        fireEvent.click(screen.getByTestId('agent-flow-add-synthesis'));
+        rerender(<AgentFlowEditor {...reading()} />);
+        expect(screen.getByTestId('agent-flow-viewing').textContent).toMatch(/unsaved changes to version 3 are kept/);
+        // The message shown is the version's own, not a stale preview of the draft.
+        expect(screen.queryByTestId('agent-flow-compiled-stale')).toBeNull();
+        rerender(<AgentFlowEditor {...newest()} />);
+        expect(probe.last?.nodes.map((n) => n.key)).toEqual(['read-1', 'synthesis-1', 'synthesis-2']);
+        expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', false);
+    });
+
+    it('a version this agent does not have is said, and the newest is opened', () => {
+        render(<AgentFlowEditor {...newest({ askedVersionMissing: true })} />);
+        expect(screen.getByTestId('agent-flow-version-missing').textContent).toMatch(/version 3, the newest, is open/);
+        expect(screen.getByTestId('agent-flow-save')).toBeTruthy();
     });
 });
 
@@ -373,8 +553,9 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
     it('a moment after the moves stop, ONE request saves the whole layout to its own route, with no logic in it', async () => {
         jest.useFakeTimers();
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
-        act(() => probe.last?.onMove?.('read-1', { x: 950, y: 60 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
+        // Two boxes moved together, as a person moves a selection.
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 950, y: 60 }, 'synthesis-1': { x: 1250, y: 60 } }));
         expect(fetchMock).not.toHaveBeenCalled();
         await act(async () => {
             jest.advanceTimersByTime(800);
@@ -385,8 +566,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
         expect(init.method).toBe('PUT');
         const body = JSON.parse(String(init.body));
         expect(Object.keys(body)).toEqual(['layout']);
-        expect(body.layout['read-1']).toEqual({ x: 950, y: 60 });
-        expect(Object.keys(body.layout).sort()).toEqual(['read-1', 'synthesis-1']);
+        expect(body.layout).toEqual({ 'read-1': { x: 950, y: 60 }, 'synthesis-1': { x: 1250, y: 60 } });
         // No step, connection, label or tool rides in a layout.
         expect(String(init.body)).not.toMatch(/"(nodes|edges|label|tool|kind|flow)":/);
         expect(refresh).not.toHaveBeenCalled();
@@ -396,7 +576,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
         jest.useFakeTimers();
         fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({}) }));
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         await act(async () => {
             jest.advanceTimersByTime(800);
         });
@@ -407,7 +587,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
     it('a move still pending when the editor closes is sent, not lost', () => {
         jest.useFakeTimers();
         const { unmount } = render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         unmount();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { keepalive?: boolean }];

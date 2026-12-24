@@ -386,7 +386,14 @@ No new advisory is introduced and no package is removed from the image.
 
 ## Review — 2026-09-29 — the canvas SDK
 
-### `tldraw` — `^3.15.6`
+### `tldraw` — `3.15.6`, exact
+
+**Update, 2026-12-22.** The range `^3.15.6` this review adopted is now exactly
+`3.15.6` (Islestone module, owner decision 828). The module's canvas schema
+(`src/lib/pm/canvas/schema.ts`) mirrors the records that version writes, and
+Islestone re-reads the licence and the trademark policy at every version, a patch
+included. `tests/guards/tldraw-pinned.test.ts` holds it; the rest of this review
+stands as written.
 
 Reviewed on adoption (#2960), under ground **(d)**: the licence binds the
 version range. Also the first entry here to carry an audit exemption.
@@ -644,6 +651,261 @@ mapped to a CommonJS shim there.
 `npm audit --omit=dev` reports the same findings before and after: the tracked
 tiptap/tldraw exemption (28 moderate) and nothing else. `@earendil-works/pi-schema`
 enters the image and `typebox` leaves it.
+
+## Review — 2026-12-22 — WebAuthn for passkeys
+
+### `@simplewebauthn/server` — `^14.2.1`, `@simplewebauthn/browser` — `^14.2.0`
+
+Reviewed on adoption under ground **(a)**. A passkey is a second factor at
+sign-in, beside the authenticator app, and checking one means parsing CBOR,
+COSE keys and authenticator data that a browser sends, then verifying a
+signature over them. As with `jose`, that is not something to write by hand:
+each skipped check (origin, RP ID, challenge, user verification, counter) is a
+known way to accept an answer that should be refused.
+
+| | |
+|---|---|
+| **Direct?** | Yes, both new. The server half brings `@peculiar/x509` and the `@peculiar/asn1-*` family, `@hexagon/base64`, `@levischuck/tiny-cbor`, `asn1js`, `pvutils`, `pvtsutils`, `tsyringe` and `reflect-metadata`: 22 packages. The browser half has no dependencies. |
+| **Runtime use** | `src/app-layer/usecases/passkeys.ts`: the two option generators and the two verifiers. `src/lib/auth/passkey-client.ts`: `startRegistration` and `startAuthentication`, on the MFA page and the sign-in challenge, loaded when the button is pressed. |
+| **Input** | The browser's registration and authentication responses, already held to a strict schema with length caps (`mfa.schemas.ts`), from a session that is signed in and still owes its second factor. |
+| **Exposure** | It makes no network call here: attestation is `none`, so no certificate is asked for, and the one thing the library fetches, a certificate's revocation list, it fetches only for a chain that already ends at a root it ships (Apple's, Google's). Origin, RP ID and a single-use challenge are passed explicitly, `requireUserVerification` is true on both verifiers, and the counter is stored. A throw from the library is a refusal, never a pass. |
+| **Blast radius** | A defect that accepted a bad answer would pass the second factor for somebody who already has the password or provider sign-in. One that refused good answers leaves the authenticator app working. |
+| **Classification** | `dependencies`: the routes and the client bundle need them at runtime. |
+| **Version** | `14.2.1` and `14.2.0`, each `latest` (published 2026-12-15 and 2026-12-08). MIT. `engines.node >=22`; production runs Node 24. |
+| **Audit** | `npm audit --omit=dev` reports 0 vulnerabilities after the addition. |
+| **Decision** | **Adopt.** Both in `dependencies`; the `REVIEWED` floor is major 14 for each. |
+
+## Review — 2026-12-22 — the PM timeline's chart
+
+### `@svar-ui/react-gantt` — `2.8.3` (exact)
+
+SVAR's chart widget, MIT core, for the PM module's timeline (Islestone module
+A15; Islestone's decision 182, where the same version ships). Reviewed on
+ground (d): **the licence was read for this version and binds the range.**
+
+**Where it is used.** One file imports it,
+`src/components/pm/work-items/timeline/svar-adapter.tsx`, loaded through
+`import()` when a person opens a timeline's chart. It is browser code: nothing
+on the server reads it.
+
+**Classification.** `dependencies`, as every package the client bundle holds.
+It brings 30 installed `@svar-ui` packages and three nested copies of
+`date-fns` 3.6.0, all MIT, and no peer mismatch. They are 117 MB on disk
+(source maps and a second full build), which the worker image's pruned tree
+carries and the app image's standalone trace does not.
+
+**Why the pin is exact.** Both upstream repositories were GPL-3.0 before 2.4.3,
+the old package name `wx-react-gantt` still is, and the vendor sells a PRO
+edition whose options the core's types still declare. So a bump is a licence
+reading first. `tests/guards/pm-svar-core-only.test.ts` holds each `@svar-ui`
+package at a version whose MIT declaration was read, refuses a PRO, trial or
+`wx-` name, and gives the widget only the props on a closed list.
+
+**It is patched.** `patches/@svar-ui+react-grid+2.7.7.patch` changes five lines
+of the browser file of its grid (`dist/index.es.js`): rows are counted from 1
+over the whole list, and a list whose rows open and close is a `treegrid` with
+levels, as ARIA asks. An update stops at `npm ci` when the patch no longer fits:
+read the new file first, then delete or renew the patch.
+
+**Exposure.** Work-item titles reach it and are drawn as React text. The parts
+of its tree that could load something are never rendered: its themes load an
+icon font from the vendor's CDN unless told not to (`fonts={false}`, asserted),
+and its rich-text editor would load scripts from two CDNs. No editor is
+rendered and `show-editor` is refused, which is what holds: `strict-dynamic` in
+our CSP would let a script that trusted code adds run. It writes nothing: the
+adapter refuses every action that changes a task or a link.
+
+**Its notice.** The MIT notice is in the installed packages' `license.txt`; the
+minified browser bundle carries none. Islestone's owner chose that (its
+decision 199) and recorded it as a known risk; the question is open here.
+
+### Summary — 2026-12-22
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.3` exact | Adopt; the exact version is a licence pin, not a floor |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
+## Review — 2026-12-22 — collaboration on a PM page
+
+Reviewed on ground (b), it parses untrusted input, for `yjs`, `y-protocols` and
+`@hocuspocus/server`: every byte a person's editor sends is a Yjs update.
+
+### `yjs` — `13.6.33` (exact), `y-protocols` — `1.0.7` (exact)
+
+The CRDT a page's body is held in and the sync and awareness messages around
+it, for the PM module's page editor (Islestone module A25; Islestone's
+decisions 339 and 345, where the same versions ship). MIT, as is their one
+runtime dependency, `lib0` 0.2.121 (which brings `isomorphic.js` 0.2.5, MIT).
+
+**Where they are used.** `src/lib/pm/pages/projection.ts` (server), the
+collaboration server and the page editor. No other code reads them.
+
+**Exposure.** A state is never trusted: `projectState` walks it against the
+page schema, checks every attribute and link, caps the depth, and stores no
+projection of a document the schema refuses. The server caps a message at 1 MB
+and a stored state at 4 MB.
+
+**Why the pin is exact.** The browser and the server must read one encoding,
+and two copies of Yjs in one process break its type checks.
+`tests/guards/pm-tiptap-through-react.test.ts` holds both: exact pins, one copy
+of each in the lockfile.
+
+### `@tiptap/y-tiptap` — `3.3.1`, `@tiptap/extension-table`, `-details`, `-table-of-contents` — `3.35.1` (all exact)
+
+Tiptap's binding between Yjs and ProseMirror, and the three node extensions the
+page schema adds (tables, toggles, heading anchors). MIT. The extensions are at
+the version the lockfile already resolves for the rest of Tiptap; they bring
+one more package, `@tiptap/extension-text-style` 3.35.1 (MIT), a peer of the
+table's.
+
+### `@hocuspocus/server` and `@hocuspocus/provider` — `4.9.0` (exact)
+
+The WebSocket server the `collab` container runs, and the client the page
+editor opens to it (Islestone's decision 357, the same versions). MIT, as is
+everything they bring: `@hocuspocus/common` 4.9.0, `crossws` 0.4.17 (which
+carries its own copy of `ws`), `async-mutex` 0.5.0, `@lifeomic/attempt` 3.1.0,
+`kleur` 4.1.5. None has an install script. `@types/ws` 8.18.2 (MIT,
+development only) types the socket the tests open.
+
+**Where they are used.** The server in `src/lib/pm/collab/server.ts`, in the
+`collab` process alone: neither `app` nor `worker` imports it. The provider in
+the page editor's own chunk.
+
+**Exposure.** It listens to the public internet through Caddy. What stands in
+front of its parser is ours, in `server.ts`: the `Origin` and a limit of
+upgrades per address before a socket opens, 1 MB a frame, a signed 60-second
+token checked against the database before a document is loaded, and rates per
+document. It runs with no `ports:`, and holds the same secrets as `app`,
+because it stores encrypted pages.
+
+**Why the pin is exact.** The two ends speak one protocol, and the server's
+behaviour on a refused token, a rate and a close is what
+`tests/integration/pm-collab-server.test.ts` holds.
+
+### `@tiptap/extension-collaboration` and `-collaboration-caret` — `3.35.1` (exact)
+
+Tiptap's own extensions over `@tiptap/y-tiptap`: the document bound to the
+editor, and other people's carets. MIT, no dependency of their own, at the
+version the rest of Tiptap resolves to. Only the page editor's chunk loads
+them. A caret's name and colour are the server's, never the other browser's.
+
+### Summary — 2026-12-22, collaboration
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `yjs` | `dependencies` ✓ | `13.6.33` exact | Adopt; parses untrusted input |
+| `y-protocols` | `dependencies` ✓ | `1.0.7` exact | Adopt; parses untrusted input |
+| `@tiptap/y-tiptap` | `dependencies` ✓ | `3.3.1` exact | Adopt |
+| `@tiptap/extension-table` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-details` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-table-of-contents` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@hocuspocus/server` | `dependencies` ✓ | `4.9.0` exact | Adopt; parses untrusted input |
+| `@hocuspocus/provider` | `dependencies` ✓ | `4.9.0` exact | Adopt |
+| `@tiptap/extension-collaboration` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-collaboration-caret` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@types/ws` | `devDependencies` | `8.18.2` exact | Adopt; tests only |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
+## Review — 2026-12-22 — the PM time export as Excel
+
+### `write-excel-file` — `4.1.1` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | Writes the PM module's time export as an `.xlsx` workbook (Islestone module A20g; its owner decision 275), at the version Islestone pins. |
+| **Usage** | One file, `src/lib/pm/time/export-xlsx.ts`, through the package's Node entry: server only, never in a browser chunk. |
+| **Classification** | `dependencies` ✓: the export route runs it. |
+| **Licence** | MIT. Its one dependency, `fflate`, is MIT and was in the tree already (`0.8.3`). ExcelJS was turned down in Islestone because packages under it declare no licence. |
+| **Input** | It reads nothing: it writes cells from the caller's own time entries. A text cell is a string, never a formula, and carries the CSV writer's prefix; the package drops the characters XML forbids and escapes the rest. |
+| **Load** | 50,000 rows, the most an export holds, take about 4 seconds and 250 MB. |
+| **Decision** | **Adopt**, exact (decision 828). |
+
+The platform has a writer of its own, `src/lib/xlsx/write-xlsx.ts` (jszip, no
+dependency), for the exports of evidence requests and the NIS2 assessment. It
+holds text and plain numbers, no dates and no number formats.
+
+`npm audit --omit=dev --audit-level=moderate` and `npm run license:check` are
+as they were before it.
+
+## Review — 2026-12-22 — files in the PM module
+
+Reviewed on ground (b), they parse untrusted input: every byte is a person's
+upload, and every header the browser's (Islestone module A31a; the packages and
+exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
+826 and 828).
+
+### `file-type` — `22.3.0` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | Reads a file's type from its first 4,100 bytes. The type the browser names is never read. |
+| **Usage** | One file, `src/lib/pm/files/detect.ts`, in the file check, which the worker runs. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the worker runs it. |
+| **Licence** | MIT, as are the ones it brings: `strtok3` 10.10.1, `token-types` 6.2.1, `uint8array-extras` 1.6.0, `@tokenizer/inflate` 0.6.1, `@tokenizer/token` 1.0.0, `@borewit/text-codec` 0.2.3. `ieee754` is BSD-3-Clause. None has an install script. |
+| **Input** | At most 4,100 bytes, never the whole file, so an archive built to expand has nothing to expand. A wrong answer changes only the type a download carries: nothing is served as a page, whatever its type. |
+| **Decision** | **Adopt**, exact. |
+
+### `@tus/server` — `2.4.7`, `@tus/file-store` — `2.1.2` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The tus protocol (uploads in chunks that resume) and its store on the staging volume. |
+| **Usage** | One file, `src/lib/pm/files/tus.ts`, behind the two upload routes. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the routes run them. |
+| **Licence** | MIT, as are `@tus/utils` 0.7.3, `srvx` 0.11.22 and `lodash.throttle`. `@redis/client` 5.12.5 and `ioredis` (both MIT, over `cluster-key-slot`, Apache-2.0) come with the server's and the store's optional Redis lockers and configstore, which nothing here loads. |
+| **Input** | A request reaches it only after the route has found the person, their permission and the upload's row, reserved the size and refused a deferred length. The upload's id is the row's, never the request's, so no path is built from what a person sent. |
+| **Decision** | **Adopt**, exact. |
+
+### `sharp` — `0.35.5` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | An uploaded image's thumbnail and its preview copy with no metadata (Islestone module A31b; its decisions 458 and 459). |
+| **Usage** | One file, `src/app-layer/usecases/pm/file-thumbnail.ts`, in the thumbnail job, which the worker runs. Loaded by a dynamic import, so no route holds it. |
+| **Classification** | `dependencies` ✓: the worker runs it. It was in the image before, as an optional dependency of `next`, at the version the `overrides` block pins; declaring it adds no package. |
+| **Licence** | Apache-2.0, as is its binding. The prebuilt `@img/sharp-libvips-*` library is LGPL-3.0-or-later, loaded as a shared library and not changed. |
+| **Input** | A person's image, only after the malware check called it clean and its bytes say PNG, JPEG, GIF or WebP: an SVG never reaches it. An image above 100 million pixels is refused before it is decoded; an animation's first frame is read. A failure to read leaves the file without a preview. |
+| **Decision** | **Adopt**, exact. The advisories against its libraries (libvips, librsvg) are answered by moving the pin and the override together. |
+
+### `@uppy/core` — `6.3.2`, `@uppy/tus` — `6.0.1` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The browser's half of an upload: a queue of files and the tus client that sends them in chunks and resumes (Islestone module A31c; its decision 453). |
+| **Usage** | One file, `src/components/pm/work-items/data/use-uploads.ts`, by a dynamic import the first time a person chooses a file (`tests/guards/pm-attachments-client-seam.test.ts`). Neither draws anything: no dashboard, drop zone or remote source is installed. |
+| **Classification** | `dependencies` ✓: the page runs them. |
+| **Licence** | MIT, as are `tus-js-client` 4.3.1, `@transloadit/prettier-bytes`, `p-queue`, `p-retry` and most of the rest of the 24 packages they bring; `js-base64` is BSD-3-Clause, `mime-match` and `custom-error-instance` ISC, `type-fest` MIT or CC0-1.0. `combine-errors` names no licence in its `package.json`; its tarball carries the MIT text. |
+| **Input** | The file the person chose and this app's own answers. The endpoint is this app's; the client follows the `Location` it answers with. |
+| **Decision** | **Adopt**, exact. |
+
+### `pdfjs-dist` — `6.5.438` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | A PDF's preview: its first five pages drawn in the browser (Islestone module A31c; its decisions 459 and 461). |
+| **Usage** | One file, `src/components/pm/work-items/attachments/PdfPages.tsx`, by a dynamic import when a person opens a PDF. Its worker is a committed copy of the package's own (`public/vendor/pdfjs/<version>/`, `npm run pdfjs:vendor`), held to it byte for byte by `tests/guards/pm-pdfjs-worker-vendored.test.ts`. |
+| **Classification** | `dependencies` ✓: the page runs it. |
+| **Licence** | Apache-2.0. Its optional `@napi-rs/canvas` (MIT) is for Node, which nothing here uses it in. |
+| **Input** | A person's PDF, only after the malware check called it clean, parsed in the reader's browser and never on the server. This version has no `eval` path; no annotation layer is drawn, so no script, form or link of the document works. The page's policy admits nothing new for it. |
+| **Size** | About 38 MB in `node_modules`, and 66 MB for the optional canvas's two Linux builds. The production image carries `node_modules`, so it grows by that. The browser loads about 475 KB of library and 1.3 MB of worker, once, and only for a preview. |
+| **Decision** | **Adopt**, exact. |
+
+### Summary — 2026-12-22, files
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `file-type` | `dependencies` ✓ | `22.3.0` exact | Adopt; parses untrusted input |
+| `@tus/server` | `dependencies` ✓ | `2.4.7` exact | Adopt; parses untrusted input |
+| `@tus/file-store` | `dependencies` ✓ | `2.1.2` exact | Adopt |
+| `sharp` | `dependencies` ✓ | `0.35.5` exact | Adopt; parses untrusted input |
+| `@uppy/core` | `dependencies` ✓ | `6.3.2` exact | Adopt |
+| `@uppy/tus` | `dependencies` ✓ | `6.0.1` exact | Adopt |
+| `pdfjs-dist` | `dependencies` ✓ | `6.5.438` exact | Adopt; parses untrusted input, in the browser alone |
 
 ## Re-running this review
 

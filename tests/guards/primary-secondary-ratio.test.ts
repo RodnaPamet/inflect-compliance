@@ -729,27 +729,50 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Open workspace" on the review shown after a workspace
 // is created by module, its one way on. The form it replaces on screen keeps
 // its own "Create workspace"; the two are never shown together.
-// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 237 -> 241. Four
+// 2026-12-22 — passkeys, the sign-in challenge: 237 -> 238. "Use a passkey" is
+// primary only for somebody with no authenticator app, for whom the code form
+// and its "Continue" are not drawn; beside the code form it is secondary. The
+// census counts both branches, and one primary is ever on screen. The MFA
+// page's passkey buttons are secondary and ghost.
+// 2026-12-22 — Agent Pay 2.4, the agent's signing key directory: 238 -> 237.
+// One primary is added: "Save directory" in the record/change dialog, its one
+// commit (the dialog's last action, as modal-action-order requires). The
+// section's "Record directory", "Change" and "Check now" are secondary, "Remove"
+// is destructive behind the undo toast, and the dialog's cancel is ghost. Two
+// are paid back: the bow-tie panel's Diagram / List switch was a pair of buttons
+// whose selected side was primary, and is now the shared <ToggleGroup>.
+// 2026-12-24 — agent memory, starting facts (D-MEM-12): 237 -> 239. Two
+// primaries are earned: "Starting facts", the Memory page's one header action,
+// and the dialog's one action, which reads Preview, then Add (one button, so one
+// count). The agent sheet's "Starting facts" is secondary, and the dialog's
+// "Back" and "Cancel" are ghost.
+// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 239 -> 243. Four
 // primaries are earned, one per commit: "Journal" on the journal list (the
 // list's one create), "Save draft" in the journal entry, "Post" in the post
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
+//
+// 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
+// page's one act; the confirmation it opens is the shared dialog's own button.
+//
+// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
+// primary is earned: "Record invoice" in the recovery dialog, its one commit
+// and last action. The notice's trigger that opens it is secondary, and the
+// dialog's cancel is ghost.
+//
 // 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
-// 241 -> 248. Seven primaries are earned: "Bank account" on the overview, the
+// 245 -> 252. Seven primaries are earned: "Bank account" on the overview, the
 // page's one create; "Statement" and "Bank feed", each the one create of its
 // own tab; and the commit of each of the four dialogs (connect an account,
 // check then import a file, save a reading profile, connect a feed).
 // 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
-// 248 -> 251. Three primaries are earned: "Propose match" on the first
+// 252 -> 255. Three primaries are earned: "Propose match" on the first
 // suggestion a person can act on (every later one is secondary), "Propose
 // match" in the match-by-hand dialog, and the step dialog's confirm, its one
 // commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
 // unmatch decisions are secondary; each opens its dialog.
-//
-// 2026-12-22 (251 → 252): ERP's correction approval (P16.H). "Turn on" is the
-// page's one act; the confirmation it opens is the shared dialog's own button.
-const MAX_PRIMARY_COUNT = 252;
+const MAX_PRIMARY_COUNT = 255;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

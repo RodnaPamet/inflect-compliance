@@ -5,9 +5,9 @@ inflect · ai architecture · morpheus · roadmap v1 · 2026-10-29
 > **Status: living design** — the integration roadmap for NVIDIA Morpheus,
 > named by the target architecture for Layer 1 as "real-time pipeline
 > protection & anomaly detection". **D-L1-3 was decided by the owner on
-> 2026-11-11: a CPU anomaly detector in the worker before Morpheus** (not yet
-> recorded in the master's decision table; § Updating the master). Phase 0's
-> signal definition is recorded below; its seeded measurement is still open.
+> 2026-11-11: a CPU anomaly detector in the worker before Morpheus.** Phases 0
+> and 1 are done (2026-12-22): the detector is measured, built and off by
+> default. Phase 2 is optional Layer 5 work.
 > The **Current state** section is true today (re-verified 2026-11-11 at main
 > 3.365.0, `8733323f`; it corrects an earlier statement that the circuit
 > breaker latches only on guard blocks). The **Roadmap** section is the plan. This
@@ -34,8 +34,8 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 
 ```mermaid
 flowchart LR
-  P0{{"Phase 0 · the signal<br/>D-L1-3 decided 2026-11-11<br/>features defined, no content<br/>seeded check still open"}}:::gate
-  P1["Phase 1 · CPU detector<br/>daily signals the hourly<br/>breaker does not judge<br/>Finding at A, latch at B"]:::todo
+  P0{{"Phase 0 · the signal<br/>D-L1-3 decided 2026-11-11<br/>features defined, no content<br/>measured 2026-12-22"}}:::gate
+  P1["Phase 1 · CPU detector<br/>daily signals the hourly<br/>breaker does not judge<br/>Finding at A, latch at B"]:::done
   P2["Phase 2 · Morpheus DFP<br/>on the Layer 5 VM<br/>only above the measured threshold"]:::optional
   BRK["AgentCircuitBreaker<br/>existing, not a second one"]:::done
   MOD["Layer 5<br/>optional, after completion"]:::optional
@@ -169,7 +169,9 @@ verdict, and persistence before a latch. Reuse its pure helpers (`median`,
 
 *When Morpheus would be reconsidered (Phase 2).* Only if Layer 5 is taken up,
 and then only on one of two measured facts: the nightly CPU job no longer
-finishes inside its scheduled slot for the largest tenant, or a signal is
+finishes inside its scheduled slot for the largest tenant (measured
+2026-12-22: 2,000 agents in 22 seconds; the line is one tenant's pass over 60
+seconds, half its transaction limit), or a signal is
 wanted that daily counts cannot carry (a learned model over raw per-call event
 sequences, which is what DFP is for). Neither holds today: the per-day row
 count is bounded by agents × 24 window rows plus their runs.
@@ -178,11 +180,17 @@ count is bounded by agents × 24 window rows plus their runs.
 - [x] 0.1 D-L1-3: define the fingerprint features from existing rows (per
       agent per day: calls by tool scope, proposals, reads, tokens, guard
       flags, hours active). *The table above, 2026-11-11.*
-- [ ] 0.2 A scratch analysis over the seed tenant's ledger: feature volumes,
-      and whether a simple baseline (rolling mean/σ per feature) separates
-      an injected anomaly (a scripted agent that triples its reads).
-      *Open. Run it with the breaker's median/MAD, not mean/σ, so it measures
-      the method Phase 1 will ship.*
+- [x] 0.2 A scratch analysis over the seed tenant's ledger: feature volumes,
+      and whether a simple baseline separates an injected anomaly (a scripted
+      agent that triples its reads). *2026-12-22. The seed tenant has no
+      recorded activity, so it was run over synthetic agents and through the
+      real nightly pass. The mean and σ that had shipped lost the tripled day
+      whenever one earlier spike sat in the baseline (97 found in 100, then 3),
+      so the scorer moved to the breaker's median and MAD, with a new-peak
+      condition. A steady agent now gets about two false findings a year.
+      Agents that are busy one day a week or at month end are not served: they
+      are flagged nearly every time. Figures and the Morpheus threshold:
+      `docs/implementation-notes/2026-12-22-agent-fingerprint-decision.md`.*
 - [x] 0.3 Decide: CPU detector first (Phase 1), Morpheus later only if volumes
       or feature complexity exceed it (Phase 2). *Decided 2026-11-11 (D-L1-3).*
 
@@ -232,9 +240,11 @@ real tables, ahead of Phase 0's written decision: eight per-agent, per-UTC-day
 counts — read, propose and orchestrate calls and active hours from
 `AgentBehaviourWindow`, proposals and guard flags (`FLAGGED`/`QUARANTINED`)
 from `AgentProposal`, model calls and tokens from `AiDecisionLog`. The scorer
-(`src/lib/agentic/behaviour-fingerprint.ts`, pure) is a rolling mean and σ over
-the agent's last 28 in-baseline active days, upward only, with a σ floor and a
-per-feature absolute delta; fewer than 14 days is `LEARNING` (recorded, never
+(`src/lib/agentic/behaviour-fingerprint.ts`, pure) is a rolling median and MAD
+over the agent's last 28 in-baseline active days (a mean and σ until
+2026-12-22), upward only, with a spread floor, a per-feature absolute delta and
+a new-peak condition: at least 1.5 times the second-highest of the last 62
+baseline days; fewer than 14 days is `LEARNING` (recorded, never
 raised), z ≥ 4 is threshold A (a finding, one per agent, reopened rather than
 duplicated), z ≥ 8 is threshold B (the breaker, through
 `latchOnBehaviourAnomaly`). An anomalous day never enters a later baseline.
@@ -244,16 +254,17 @@ datamodel and against the one ledger read by
 default with two operator keys (`AGENT_BEHAVIOUR_DETECTOR` and the tenant named
 in `AGENT_BEHAVIOUR_DETECTOR_TENANTS`), and the latch is a third
 (`AGENT_BEHAVIOUR_DETECTOR_LATCH`). Scheduled at 01:53 UTC, scoring the day
-that closed. No container: it runs in the existing worker. The thresholds are
-written down with their reasons and stand until Phase 0's measurement replaces
-them.
+that closed. No container: it runs in the existing worker. The thresholds were
+measured on 2026-12-22 (0.2) and kept. One day at z ≥ 8 latches: the persistence
+the design above asks for is not built, and the latch key should stay off for
+bursty, weekly and month-end agents until they are served.
 
 **What 1.3 built (2026-11-12).** A "Behaviour fingerprint" card on the agent's
 Overview tab and a "Behaviour anomalies" view on `/agents/reports`
 (`?tab=behaviour`), both over `usecases/agent-behaviour-fingerprint-read.ts`
 and read under `admin.agent_registry`, the circuit-breaker read's key. Each
 anomaly shows its "why": every driving feature with its count, the agent's own
-mean and σ, and the z. An empty card or view says which of three facts it is
+usual day and its spread, and the z. An empty card or view says which of three facts it is
 — detector off, on but never scored, or scored with nothing found — because
 "no anomalies" from a detector nobody turned on is a claim about an agent
 nobody watched. The re-baseline question the 1.x pass left is resolved by the
@@ -326,9 +337,5 @@ external), G12 (optional), G11 (the parity window is the record that promotes it
 ## Updating the master
 
 Flip the row on the master [Status board](../ai-architecture-roadmap.md#status-board)
-per phase. Outstanding, and the coordinator's (this change does not edit the
-master, whose D-L1-3 row shows only the default-if-undecided): write D-L1-3 as
-"**decided 2026-11-11** (owner): CPU detector first" in the decision table,
-and the status-board row as "Phase 0 — signal defined; seeded check open". If Phase 0 concludes the CPU detector
-suffices indefinitely, the row reads "CPU detector shipped; Morpheus dormant
-until <threshold>".
+per phase. The CPU detector suffices until the threshold in Phase 0's record is
+met, so after Phase 1 the row reads "CPU detector shipped; Morpheus dormant".

@@ -22,16 +22,26 @@
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
 import { AI_ADMIN_ADMIN_PATH_PREFIXES, EDGE_ADMIN_ROLES } from '@/lib/auth/guard';
-import type { Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
+import { LAYERED_ADMIN_SECTION_REFUSED_ROLES, LAYERED_ADMIN_SECTION_ROLES, layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import {
     ADMIN_PAGE_REQUIREMENTS,
     adminPageRouteForPath,
     admitsAdminPage,
+    type AdminPageRequirement,
     type AdminPageRoute,
 } from '@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-requirements';
 
-const ROUTES = Object.keys(ADMIN_PAGE_REQUIREMENTS) as AdminPageRoute[];
+const ALL_ROUTES = Object.keys(ADMIN_PAGE_REQUIREMENTS) as AdminPageRoute[];
+/**
+ * A role-layered module's section (decision 822): its pages are its own
+ * Admins', whatever their inflect role, so the inflect matrix below does not
+ * judge them; their own block does.
+ */
+const LAYERED_ROUTES = ALL_ROUTES.filter((r) => layeredModuleAdminSectionOf(`/t/acme${r.replace(/\[[^\]]+\]/g, 'x-1')}`) !== null);
+const ROUTES = ALL_ROUTES.filter((r) => !LAYERED_ROUTES.includes(r));
 /** The one page the reconciliation view key opens without `admin.view` (#5695). */
 const RECON: AdminPageRoute = '/admin/integrations/[connectionId]/reconciliation';
 /** The page the DSAR view key opens without `admin.view` (#6033). */
@@ -206,6 +216,46 @@ describe('the membership\'s own role, as the edge reads it (#4581 B)', () => {
     });
 });
 
+describe("a role-layered module's section (decision 822)", () => {
+    test('the PM section is exactly the layered rows', () => {
+        expect(LAYERED_ROUTES.sort()).toEqual(['/admin/pm', '/admin/pm/calendar-sync', '/admin/pm/files', '/admin/pm/intake', '/admin/pm/labels', '/admin/pm/project-templates', '/admin/pm/projects', '/admin/pm/recipient-lists', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/time-tracking', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload']);
+    });
+
+    test('every row asks the module\'s own key and admits every product role, as the edge does', () => {
+        for (const route of LAYERED_ROUTES) {
+            const row: AdminPageRequirement = ADMIN_PAGE_REQUIREMENTS[route];
+            expect({ route, keys: row.keys }).toEqual({ route, keys: ['pm_admin.view'] });
+            expect({ route, roles: row.roles }).toEqual({ route, roles: LAYERED_ADMIN_SECTION_ROLES });
+        }
+    });
+
+    test('the admitted and the refused roles are every role, once', () => {
+        const all = Object.values(Role).sort();
+        expect([...LAYERED_ADMIN_SECTION_ROLES, ...LAYERED_ADMIN_SECTION_REFUSED_ROLES].sort()).toEqual(all);
+    });
+
+    test.each(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as Role[])(
+        "a %s membership holding the module's ADMIN role opens every page; holding MEMBER, none",
+        (membershipRole) => {
+            const as = (moduleRole: 'ADMIN' | 'MEMBER') =>
+                makeRequestContext(membershipRole, {
+                    membershipRole,
+                    appPermissions: { ...getPermissionsForRole(membershipRole), ...pmPermissionsForRole(moduleRole) },
+                });
+            expect(LAYERED_ROUTES.filter((r) => !admitsAdminPage(as('ADMIN'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
+            expect(LAYERED_ROUTES.filter((r) => admitsAdminPage(as('MEMBER'), ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
+        },
+    );
+
+    test.each(['CLIENT', 'EXTERNAL_AUDITOR'] as Role[])('a %s membership opens none, whatever it holds', (membershipRole) => {
+        const ctx = makeRequestContext(membershipRole, {
+            membershipRole,
+            appPermissions: { ...getPermissionsForRole(membershipRole), ...pmPermissionsForRole('OWNER') },
+        });
+        expect(LAYERED_ROUTES.filter((r) => admitsAdminPage(ctx, ADMIN_PAGE_REQUIREMENTS[r]))).toEqual([]);
+    });
+});
+
 describe('the requirement check fails closed', () => {
     test('a requirement naming nothing admits nobody, not even an OWNER', () => {
         expect(admitsAdminPage(builtIn('OWNER'), { keys: [] })).toBe(false);
@@ -240,7 +290,7 @@ describe('the AI_ADMIN edge carve-out', () => {
 
 describe('the client layout reads the same rows (adminPageRouteForPath)', () => {
     test('every row is found from its own browser path', () => {
-        for (const route of ROUTES) {
+        for (const route of ALL_ROUTES) {
             const path = `/t/acme${route.replace(/\[[^\]]+\]/g, 'x-1')}`;
             expect(adminPageRouteForPath(path)).toBe(route);
         }

@@ -16,7 +16,7 @@ import { jsonResponse } from '@/lib/api-response';
  * programme an admin retired. See #2117.
  */
 export const POST = withApiErrorHandling(
-    requirePermission('admin.manage', async (req: NextRequest, _routeArgs, ctx) => {
+    requirePermission(['admin.manage', 'tests.create'], async (req: NextRequest, _routeArgs, ctx) => {
         const body = await parseJsonBody(req, BulkTestPlanRestoreSchema);
         const result = await bulkRestoreTestPlan(ctx, body.planIds);
         return jsonResponse(result);

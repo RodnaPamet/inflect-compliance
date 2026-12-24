@@ -74,7 +74,7 @@ const tenantDb: any = {
 const createFindingMock = jest.fn(async (..._args: any[]) => ({ id: 'find-new' }));
 const createTaskMock = jest.fn(async (..._args: any[]) => ({ id: 'task-new' }));
 jest.mock('@/app-layer/usecases/finding', () => ({ createFinding: (...a: any[]) => createFindingMock(...a) }));
-jest.mock('@/app-layer/usecases/task', () => ({ createTask: (...a: any[]) => createTaskMock(...a) }));
+jest.mock('@/app-layer/usecases/task', () => ({ createSourceRemediationTask: (...a: any[]) => createTaskMock(...a) }));
 const globalDb: any = {
     // getPackByShareToken resolves the share in the global context (the token
     // is the authority), then reads the pack + items AS THE SHARE'S TENANT

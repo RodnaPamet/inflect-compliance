@@ -18,7 +18,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { codeOf } from '../helpers/source-blocks';
+import { braceBlockAfter, codeOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -69,8 +69,9 @@ describe('R-6: production startup requires REDIS_URL', () => {
     });
 
     it('exits the process (no silent degrade)', () => {
-        // The whole point: visible failure, not "degraded service".
-        expect(instrumentation).toMatch(/process\.exit\(1\)/);
+        // The whole point: visible failure, not "degraded service". Read from
+        // this check's own block: every startup check in the file exits.
+        expect(braceBlockAfter(instrumentation, 'if \\([^{}]*!process\\.env\\.REDIS_URL\\)')).toMatch(/process\.exit\(1\)/);
     });
 
     it('emits a FATAL message that names the missing env var', () => {

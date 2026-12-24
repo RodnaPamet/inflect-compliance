@@ -23,6 +23,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         getById: repoGetById,
         // #5317 — a review's status move is the conditional transition.
         transitionStatus: repoUpdate,
+        lockForReview: jest.fn(async () => undefined),
         addReview: repoAddReview,
         getLatestSubmitters: repoGetLatestSubmitters,
     },

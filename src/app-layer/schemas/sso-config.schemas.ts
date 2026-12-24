@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpUrl } from '@/lib/schemas/http-url';
 
 // ─── Stored secrets ──────────────────────────────────────────────────
 
@@ -119,6 +120,18 @@ const EmailDomainSchema = z.string()
 
 // ─── Upsert Input ────────────────────────────────────────────────────
 
+/**
+ * The addresses sign-in goes to. Held to `httpUrl()` when they are saved, not
+ * in the two schemas above: sign-in reads the stored configuration through
+ * those, and a provider saved earlier must keep working. `sloUrl` and
+ * `metadataUrl` are left out: nothing reads them, and the admin form does not
+ * show them, so a refusal there would name a field nobody can see.
+ */
+const CONFIG_ADDRESSES = {
+    SAML: ['ssoUrl'],
+    OIDC: ['issuer', 'discoveryUrl'],
+} as const;
+
 export const UpsertSsoConfigInput = z.object({
     /** Optional ID for updates — omit for create */
     id: z.string().cuid().optional(),
@@ -165,6 +178,15 @@ export const UpsertSsoConfigInput = z.object({
                     message: issue.message,
                 });
             }
+        }
+    }
+
+    for (const key of CONFIG_ADDRESSES[data.type]) {
+        const value = data.config[key];
+        // A value that is no address at all is already refused above.
+        if (typeof value !== 'string' || !URL.canParse(value)) continue;
+        for (const issue of httpUrl().safeParse(value).error?.issues ?? []) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['config', key], message: issue.message });
         }
     }
 });

@@ -60,6 +60,13 @@ network_policies:
   # The key is NOT load-bearing. The prover compares endpoint SETS and ignores
   # the name, measured by renaming it and getting the same verdict.
   operator-boundary:
+    # WHICH EXECUTABLE MAY DIAL (#5331 item 1.3). The one process measured
+    # opening the cloud connections: the postgres backend the FDW runs in. A
+    # second path in `COLLECTOR_EGRESS_BINARIES` answers `exceeds_boundary`
+    # until somebody adds it here too, and so does a `*` in this one. The rule
+    # also admits what that process starts; it does not admit what runs beside it.
+    binaries:
+    - path: /usr/lib/postgresql/15/bin/postgres
     endpoints:
     # ── aws ──
     # EXPLICIT per service (#4569). The wildcard is gone: it was not merely

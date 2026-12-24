@@ -9,6 +9,8 @@
  *     "unreachable" one (5xx, network failure) requests nothing (RFC 9309
  *     §2.3.1.4) and is UNREACHABLE; a challenge on it is REFUSED;
  *   - a redirect to another origin has that origin's robots.txt read too;
+ *   - a `crawl-delay` spaces every request to its origin, the next grade's
+ *     included, and one longer than the monitor waits is REFUSED with ROBOTS;
  *   - with a key configured, every request — robots.txt and homepage — is
  *     signed and carries the bot's User-Agent; without one, none is signed.
  *
@@ -175,6 +177,80 @@ describe('every hop is judged by its own path, a same-origin redirect included',
             'https://acme.example.com/',
             'https://acme.example.com/en/',
         ]);
+    });
+});
+
+describe('a crawl-delay is honoured', () => {
+    // The pace outlives a grade: each test starts an hour after the last, all of them long ago.
+    let clock = Date.UTC(2020, 0, 1);
+    let sentAt: number[];
+    beforeEach(() => {
+        jest.useFakeTimers({ now: (clock += 3_600_000), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+        sentAt = [];
+        const transport = mockTransport.getMockImplementation()!;
+        mockTransport.mockImplementation((url, init) => {
+            sentAt.push((Date.now() - clock) / 1000);
+            return transport(url, init);
+        });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    /** Run to the end, moving the clock a quarter second at a time. */
+    async function settle<T>(work: Promise<T>): Promise<T> {
+        let done = false;
+        void work.finally(() => (done = true)).catch(() => undefined);
+        for (let i = 0; i < 1_000 && !done; i++) {
+            await new Promise((resolve) => setImmediate(resolve));
+            await new Promise((resolve) => setImmediate(resolve));
+            if (!done) await jest.advanceTimersByTimeAsync(250);
+        }
+        return work;
+    }
+    const spaced = (seconds: number) => sentAt.slice(1).every((at, i) => at - sentAt[i] >= seconds);
+
+    it('waits between robots.txt, the homepage, and a same-origin redirect', async () => {
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: *\nCrawl-delay: 10\n');
+        routes['https://acme.example.com/'] = () => new Response(null, { status: 301, headers: { location: '/en/' } });
+        routes['https://acme.example.com/en/'] = () => new Response('home', { status: 200, headers: ALL_HEADERS });
+        expect((await settle(grade())).outcome).toBe('GRADED');
+        expect(sentAt).toHaveLength(3);
+        expect(spaced(10)).toBe(true);
+    });
+
+    it('waits before a retry too', async () => {
+        let tries = 0;
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: *\nCrawl-delay: 5\n');
+        routes['https://acme.example.com/'] = () => new Response(null, { status: ++tries === 1 ? 503 : 200, headers: ALL_HEADERS });
+        expect((await settle(grade())).outcome).toBe('GRADED');
+        expect(sentAt).toHaveLength(3);
+        expect(spaced(5)).toBe(true);
+    });
+
+    it('makes the next grade of the same site wait its turn', async () => {
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: *\nCrawl-delay: 10\n');
+        await settle(grade());
+        await settle(grade());
+        expect(sentAt).toHaveLength(4);
+        expect(spaced(10)).toBe(true);
+    });
+
+    it('refuses, as ROBOTS, a site that asks for longer than the monitor waits', async () => {
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: *\nCrawl-delay: 31\n');
+        expect(await settle(grade())).toMatchObject({ outcome: 'REFUSED', refusalReason: 'ROBOTS', grade: null });
+        expect(requested()).toEqual(['https://acme.example.com/robots.txt']);
+    });
+
+    it('stops, as ROBOTS, when the waiting adds up to more than one grade may do', async () => {
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: *\nCrawl-delay: 20\n');
+        routes['https://acme.example.com/'] = () => new Response(null, { status: 301, headers: { location: '/en/' } });
+        expect(await settle(grade())).toMatchObject({ outcome: 'REFUSED', refusalReason: 'ROBOTS' });
+        expect(requested()).toEqual(['https://acme.example.com/robots.txt', 'https://acme.example.com/']);
+    });
+
+    it('does not wait for a site that asks for no delay', async () => {
+        routes['https://acme.example.com/robots.txt'] = robots('User-agent: OtherBot\nCrawl-delay: 20\n');
+        expect((await settle(grade())).outcome).toBe('GRADED');
+        expect(sentAt[1] - sentAt[0]).toBeLessThan(1);
     });
 });
 

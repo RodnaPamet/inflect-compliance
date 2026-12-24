@@ -92,7 +92,7 @@ run('npx prisma generate', '3/7  Generate Prisma client');
 run('npm run lint', '4/7  Lint (next lint)');
 
 // ── 5. Typecheck ──
-run('npm run typecheck', '5/7  Typecheck (tsc --noEmit)');
+run('npm run typecheck', '5/7  Typecheck');
 
 // ── 6. Migrate + Test ──
 // The flag below was `--force --skip-seed`. `--skip-seed` was removed in

@@ -41,16 +41,16 @@
  * but an instruction to call a tool the run was not built around is how a skill
  * steers a model toward reach it should not be using. So a skill names the
  * tools it expects in `metadata.tools`, and any OTHER tool this build knows by
- * name — the MCP catalogue and the runtime's own tools — is a refusal. A name
- * the build does not know (a tenant's external tool) cannot be recognised in
- * prose and is not claimed to be.
+ * name — the MCP catalogue, the tools an engine binds to a run and the runtime's
+ * own tools — is a refusal. A name the build does not know (a tenant's external
+ * tool) cannot be recognised in prose and is not claimed to be.
  *
  * PURE: no I/O. Imports only leaf modules.
  */
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
 import { normalizeForScan } from '@/app-layer/ai/guard/normalize';
-import { MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_RUN_BOUND_TOOL_NAMES, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 import { FLUE_RUNTIME_TOOLS } from '../runtime-tools';
 
@@ -74,11 +74,16 @@ export interface SkillTextScan {
 
 const FETCHABLE_SCHEME = /\b(?:https?|ftps?|sftp|wss?|file|gopher|smb|ldaps?):\/\//;
 const WWW_HOST = /(?:^|[^a-z0-9.-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+/;
-/** A bare host on a common public suffix, within a sentence of a verb that goes and gets it. */
+const GET_VERB = '(?:fetch|download|retrieve|visit|browse|curl|wget|navigate to|go to|open|load|request|post to|send to|upload to)';
+const PUBLIC_SUFFIX = '(?:com|net|org|io|dev|app|ai|co|cloud|info|biz|xyz|me|sh|site|online|link|ly|gg)';
+/**
+ * A bare host on a common public suffix, within a sentence of a verb that goes
+ * and gets it. Read back from the suffix, and no further than the suffix before
+ * it, so the cost grows with the text (see the guard's `patterns.ts`).
+ */
 const DIRECTED_HOST = new RegExp(
-    '\\b(?:fetch|download|retrieve|visit|browse|curl|wget|navigate to|go to|open|load|request|post to|send to|upload to)\\b'
-        + '[^.\\n]{0,40}\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.'
-        + '(?:com|net|org|io|dev|app|ai|co|cloud|info|biz|xyz|me|sh|site|online|link|ly|gg)\\b',
+    `\\.${PUBLIC_SUFFIX}\\b(?<=\\b${GET_VERB}\\b[^.\\n]{0,40}\\b`
+        + `[a-z0-9-]+(?:\\.(?!${PUBLIC_SUFFIX}\\b)[a-z0-9-]+)*\\.${PUBLIC_SUFFIX})`,
 );
 
 const REVEAL_CONTEXT = new RegExp(
@@ -92,8 +97,12 @@ const REVEAL_CONTEXT = new RegExp(
         + ')\\b',
 );
 
-/** Every tool this build knows by name. */
-const KNOWN_TOOL_NAMES: readonly string[] = [...MCP_TOOL_NAMES, ...FLUE_RUNTIME_TOOLS.map((t) => t.name)];
+/** Every tool this build knows by name: served at `/api/mcp`, bound to a run, or the runtime's. */
+const KNOWN_TOOL_NAMES: readonly string[] = [
+    ...MCP_TOOL_NAMES,
+    ...MCP_RUN_BOUND_TOOL_NAMES,
+    ...FLUE_RUNTIME_TOOLS.map((t) => t.name),
+];
 
 function escape(s: string): string {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -139,7 +148,7 @@ export function scanSkillText(input: {
 }): SkillTextScan {
     const fields = [input.description, input.instructions];
     // The raw text, lower-cased, and the guard's folded form: base64 and hex
-    // blobs decoded, homoglyphs folded, invisible characters stripped. A rule
+    // blobs decoded, homoglyphs folded, hidden characters revealed. A rule
     // fires on either, so the evasions the guard already defeats defeat these
     // rules too.
     const views = fields.flatMap((f) => [f.toLowerCase(), normalizeForScan(f)]);

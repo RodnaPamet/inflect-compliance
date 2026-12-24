@@ -7,7 +7,14 @@
  *
  *   - a fixed sentence (`forbidden('Policy not found')`) as itself;
  *   - a sentence with values (`` notFound(`Control ${code} not found`) ``) as
- *     a pattern, each `${…}` written `{0}`, `{1}`, … in order.
+ *     a pattern, each `${…}` written `{0}`, `{1}`, … in order;
+ *   - a choice of two sentences (`forbidden(own ? 'a' : 'b')`) as both;
+ *   - the sentence a class of its own hands to `super(…)`, or has as the
+ *     default of the parameter it hands on.
+ *
+ * Two files word a refusal another way, and are read by name (`NAMED_REFUSALS`):
+ * the agent memory refusals, which reach a person on the Memory page and in the
+ * behaviour editor.
  *
  * A message held in a variable is not collected: there is no sentence here to
  * translate, and the runtime leaves it as it is.
@@ -27,27 +34,30 @@ import { translatablePart } from '../../src/lib/error-i18n/message-parts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-/** The factories in `src/lib/errors/types.ts` whose first argument is the message. */
-export const ERROR_FACTORIES: ReadonlySet<string> = new Set([
-    'badRequest',
-    'unauthorized',
-    'forbidden',
-    'notFound',
-    'conflict',
-    'rateLimited',
-    'gone',
-]);
-
 /**
- * Local helpers that wrap a factory and take the field first:
- * `invalid(field, message, …)`, as the ERP usecases write a refused field.
- * The message is their second argument; without this the sentence reaches a
- * person in English whatever language they read.
+ * The functions that raise an error, and which argument is its message: the
+ * factories of `src/lib/errors/types.ts`, and the PM module's audited refusal
+ * (`refusePm(ctx, entity, entityId, reason, message)`,
+ * `src/app-layer/usecases/pm/policy.ts`), which hands its message to
+ * `forbidden` in a variable, and the ERP usecases' refused field
+ * (`invalid(field, message, …)`), which hands its own to `badRequest` the same
+ * way.
  */
-export const FIELD_ERROR_HELPERS: ReadonlySet<string> = new Set(['invalid']);
+export const ERROR_FACTORIES: ReadonlyMap<string, number> = new Map([
+    ['badRequest', 0],
+    ['unauthorized', 0],
+    ['forbidden', 0],
+    ['notFound', 0],
+    ['conflict', 0],
+    ['rateLimited', 0],
+    ['gone', 0],
+    ['refusePm', 4],
+    ['invalid', 1],
+]);
 
 /** The error classes whose first constructor argument is the message. */
 export const ERROR_CLASSES: ReadonlySet<string> = new Set([
+    'AppError',
     'ValidationError',
     'NotFoundError',
     'ForbiddenError',
@@ -77,6 +87,16 @@ export const MACHINE_ONLY_PREFIXES: readonly string[] = [
     'src/lib/mcp/',
     'scripts/',
 ];
+
+/**
+ * Files whose refusals go through neither a factory nor an error class, with
+ * how each is written: a local `refuse(reason, message)`, or a result object
+ * carrying a `message`.
+ */
+export const NAMED_REFUSALS: Readonly<Record<string, 'refuse-call' | 'message-property'>> = {
+    'src/app-layer/usecases/agent-memory.ts': 'refuse-call',
+    'src/lib/agentic/memory/profile-memory.ts': 'message-property',
+};
 
 /** The messages `toApiErrorResponse` writes itself, which no factory call carries. */
 export const ENVELOPE_MESSAGES: readonly string[] = [
@@ -112,6 +132,9 @@ function sourceFiles(): string[] {
         .filter((f) => fs.existsSync(path.join(REPO_ROOT, f)));
 }
 
+/** A file worth parsing: it calls a factory, an error class or `jsonResponse`, or extends an error class. */
+const CANDIDATE = new RegExp(`(\\b(${[...ERROR_FACTORIES.keys(), 'jsonResponse'].join('|')})|Error)\\(|extends \\w+Error\\b`);
+
 function calleeName(node: ts.CallExpression | ts.NewExpression): string | null {
     const e = node.expression;
     if (ts.isIdentifier(e)) return e.text;
@@ -139,47 +162,102 @@ export function sentenceOf(arg: ts.Expression): string | null {
     return null;
 }
 
+/** The message a `NAMED_REFUSALS` file writes at this node, if any. */
+function namedRefusalMessage(file: string, node: ts.Node): ts.Expression | null {
+    const form = Object.hasOwn(NAMED_REFUSALS, file) ? NAMED_REFUSALS[file] : null;
+    if (form === 'refuse-call' && ts.isCallExpression(node) && calleeName(node) === 'refuse') {
+        return node.arguments[1] ?? null;
+    }
+    if (form === 'message-property' && ts.isPropertyAssignment(node) && node.name.getText() === 'message') {
+        return node.initializer;
+    }
+    return null;
+}
+
+/**
+ * The sentences a message argument can be: one, both of a choice's, or none.
+ * A choice whose other side is a variable is none, as a variable is: its
+ * sentence side is the fallback for a message nobody here can read
+ * (`err instanceof Error ? err.message : …`).
+ */
+export function sentencesOf(arg: ts.Expression): string[] {
+    if (ts.isParenthesizedExpression(arg)) return sentencesOf(arg.expression);
+    if (ts.isConditionalExpression(arg)) {
+        const [yes, no] = [sentencesOf(arg.whenTrue), sentencesOf(arg.whenFalse)];
+        return yes.length > 0 && no.length > 0 ? [...yes, ...no] : [];
+    }
+    const sentence = sentenceOf(arg);
+    return sentence === null ? [] : [sentence];
+}
+
+/**
+ * The sentences an error class of its own raises with: `super('…')` in a class
+ * that extends one of `ERROR_CLASSES`, or the default of the constructor's
+ * parameter it passes on.
+ */
+function sentencesOfClass(node: ts.ClassLikeDeclaration): string[] {
+    const base = node.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+    if (!base || !ts.isIdentifier(base) || !ERROR_CLASSES.has(base.text)) return [];
+    const constructor = node.members.find(ts.isConstructorDeclaration);
+    for (const statement of constructor?.body?.statements ?? []) {
+        if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) continue;
+        if (statement.expression.expression.kind !== ts.SyntaxKind.SuperKeyword) continue;
+        const message = statement.expression.arguments[0];
+        if (!message) return [];
+        if (!ts.isIdentifier(message)) return sentencesOf(message);
+        const fallback = constructor?.parameters.find((p) => p.name.getText() === message.text)?.initializer;
+        return fallback ? sentencesOf(fallback) : [];
+    }
+    return [];
+}
+
+/** The translatable sentences `text`, the source of `file`, raises, each with its line. */
+export function sentencesRaisedIn(file: string, text: string): Array<{ sentence: string; line: number }> {
+    if (!Object.hasOwn(NAMED_REFUSALS, file) && !CANDIDATE.test(text)) return [];
+    const found: Array<{ sentence: string; line: number }> = [];
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const add = (node: ts.Node, sentences: readonly (string | null)[]) => {
+        const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+        for (const raised of sentences) {
+            const sentence = translatablePart(raised);
+            if (sentence !== null) found.push({ sentence, line });
+        }
+    };
+    const visit = (node: ts.Node): void => {
+        if (ts.isClassLike(node)) add(node, sentencesOfClass(node));
+        const refusal = namedRefusalMessage(file, node);
+        if (refusal) add(node, sentencesOf(refusal));
+        if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+            const name = calleeName(node) ?? '';
+            const first = node.arguments?.[0];
+            // A route that answers a refusal itself: `jsonResponse({ error: '…' }, …)`. A choice there is a code a
+            // machine reads (the device agent's `forbidden` or `unauthorized`), so only one fixed sentence counts.
+            if (name === 'jsonResponse' && first && ts.isObjectLiteralExpression(first)) {
+                for (const property of first.properties) {
+                    if (ts.isPropertyAssignment(property) && property.name.getText() === 'error') add(node, [sentenceOf(property.initializer)]);
+                }
+            }
+            const at = ts.isNewExpression(node) ? (ERROR_CLASSES.has(name) ? 0 : undefined) : ERROR_FACTORIES.get(name);
+            const message = at === undefined ? undefined : node.arguments?.[at];
+            if (message) add(node, sentencesOf(message));
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+}
+
 /** Every error sentence in `files`, with where each is raised. */
 export function collectErrorSources(files: readonly string[] = sourceFiles()): ErrorSource[] {
     const sites = new Map<string, string[]>();
     for (const file of files) {
         if (MACHINE_ONLY_PREFIXES.some((p) => file.startsWith(p))) continue;
         if (file === 'src/lib/errors/types.ts') continue;
-        const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-        if (!/(\b(badRequest|unauthorized|forbidden|notFound|conflict|rateLimited|gone|jsonResponse)|Error)\(/.test(text)) continue;
-        const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-        const visit = (node: ts.Node): void => {
-            if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-                const name = calleeName(node);
-                const fieldFirst = ts.isCallExpression(node) && ts.isIdentifier(node.expression) && FIELD_ERROR_HELPERS.has(name ?? '');
-                const wanted = fieldFirst || (ts.isNewExpression(node) ? ERROR_CLASSES.has(name ?? '') : ERROR_FACTORIES.has(name ?? ''));
-                const first = node.arguments?.[fieldFirst ? 1 : 0];
-                // A route that answers a refusal itself: `jsonResponse({ error: '…' }, …)`.
-                if (name === 'jsonResponse' && first && ts.isObjectLiteralExpression(first)) {
-                    for (const property of first.properties) {
-                        if (!ts.isPropertyAssignment(property) || property.name.getText() !== 'error') continue;
-                        const sentence = translatablePart(sentenceOf(property.initializer));
-                        if (sentence !== null) {
-                            const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-                            const list = sites.get(sentence) ?? [];
-                            list.push(`${file}:${line}`);
-                            sites.set(sentence, list);
-                        }
-                    }
-                }
-                if (wanted && first) {
-                    const sentence = translatablePart(sentenceOf(first));
-                    if (sentence !== null) {
-                        const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-                        const list = sites.get(sentence) ?? [];
-                        list.push(`${file}:${line}`);
-                        sites.set(sentence, list);
-                    }
-                }
-            }
-            ts.forEachChild(node, visit);
-        };
-        visit(sf);
+        for (const { sentence, line } of sentencesRaisedIn(file, fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'))) {
+            const list = sites.get(sentence) ?? [];
+            list.push(`${file}:${line}`);
+            sites.set(sentence, list);
+        }
     }
     for (const message of ENVELOPE_MESSAGES) {
         if (!sites.has(message)) sites.set(message, ['src/lib/errors/types.ts']);

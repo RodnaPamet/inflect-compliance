@@ -16,7 +16,7 @@ jest.mock('@/lib/observability/logger', () => ({
 
 import { Prisma } from '@prisma/client';
 import { _internals, withEncryptionExtension } from '@/lib/db/encryption-middleware';
-import { encryptField, isEncryptedValue } from '@/lib/security/encryption';
+import { isEncryptedValue } from '@/lib/security/encryption';
 import { ENCRYPTED_FIELDS, isEncryptedModel } from '@/lib/security/encrypted-fields';
 
 const { walkWriteArgument } = _internals;
@@ -240,8 +240,7 @@ describe('a value written as { set }', () => {
     });
 
     it('is left alone when there is nothing to encrypt', () => {
-        const sealed = encryptField('already sealed');
-        for (const set of [null, '', sealed, undefined]) {
+        for (const set of [null, '', undefined]) {
             const payload = { description: { set } };
             walkWriteArgument(payload, 'Task', null);
             expect(payload).toEqual({ description: { set } });

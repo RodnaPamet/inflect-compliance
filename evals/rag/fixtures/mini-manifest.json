@@ -38,6 +38,33 @@
             }
         ]
     },
+    "distractorPass": {
+        "tenant": {
+            "id": "tenant-distractor",
+            "slug": "rag-eval-distractor",
+            "sources": [
+                {
+                    "sourceModel": "PolicyVersion",
+                    "sourceId": "version-distractor-access-management-policy",
+                    "sourceKey": "access-management-policy",
+                    "kind": "seed-policy",
+                    "chunks": 8
+                },
+                {
+                    "sourceModel": "PolicyVersion",
+                    "sourceId": "version-distractor-visitor-wifi",
+                    "sourceKey": "distractor-visitor-wifi",
+                    "kind": "distractor",
+                    "chunks": 1
+                }
+            ]
+        },
+        "distractorsHash": "sha256:d15781c70a5d15781c70a5d15781c70a5d15781c70a5d15781c70a5d15781c70",
+        "caseIds": [
+            "am-mfa-factors"
+        ]
+    },
+    "corpusHash": "sha256:5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de5eedc0de",
     "fillerTenants": [],
     "embeddingModel": "intfloat/multilingual-e5-small",
     "stated": {

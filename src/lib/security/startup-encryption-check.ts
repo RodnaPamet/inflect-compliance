@@ -8,7 +8,7 @@
  *
  *   1. `checkProductionEncryptionKey(env)` — synchronous config
  *      validation. Asserts presence + length + not-equal-to the
- *      documented dev fallback. Catches the case where the schema
+ *      documented dev fallback + not a template's placeholder. Catches the case where the schema
  *      check is bypassed via `SKIP_ENV_VALIDATION=1` leaking into
  *      the runtime container.
  *
@@ -25,7 +25,7 @@
  * literally exit.
  */
 
-import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from './encryption-constants';
+import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from './encryption-constants';
 
 export type StartupCheckOutcome =
     | { ok: true }
@@ -59,6 +59,17 @@ export function checkProductionEncryptionKey(
                 'DATA_ENCRYPTION_KEY equals the documented dev fallback. ' +
                 'Refusing to boot — generate a real key with: ' +
                 'openssl rand -base64 48',
+        };
+    }
+    if (isPlaceholderEncryptionKey(key)) {
+        return {
+            ok: false,
+            reason:
+                'DATA_ENCRYPTION_KEY is still the placeholder from an environment ' +
+                'template. Refusing to boot — generate a real key with: openssl ' +
+                'rand -base64 48. If data was already encrypted under it, rotate ' +
+                'as docs/epic-b-encryption.md describes, naming it as ' +
+                'DATA_ENCRYPTION_KEY_PREVIOUS.',
         };
     }
 

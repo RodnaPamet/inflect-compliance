@@ -6,21 +6,23 @@
  */
 jest.mock('@/app-layer/services/knowledge-index', () => ({ readResidency: jest.fn(async () => ({ residency: 'EXTERNAL' })) }));
 
-import { createVectorRepository } from '@/app-layer/repositories/VectorRepository';
+import { createVectorRepository, type VectorRepository, type VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { createInProcessVectorStore } from '@/app-layer/repositories/vector/in-process-store';
 import type { KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
 import { knowledgeRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
+import { KNOWLEDGE_SOURCE_MODELS } from '@/app-layer/services/knowledge-sources';
 import { searchKnowledge } from '@/app-layer/usecases/knowledge-search';
 import { StubEmbeddingProvider, STUB_EMBEDDING_MODEL, type EmbedOptions, type EmbeddingResult } from '@/lib/ai/embeddings';
 import { makeRequestContext } from '../helpers/make-context';
 
 const DIMS = 64;
-const MOUNTED: KnowledgeSearchMount = {
+const MOUNTED = {
     state: 'MOUNTED',
     revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null, null),
     record: { file: 'r.json', ranAt: '2026-11-16T00:00:00.000Z' },
     figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 1, latencySamples: 1 },
-};
+    sources: ['PolicyVersion', 'FileRecord'],
+} as const satisfies KnowledgeSearchMount;
 
 class RecordingStub extends StubEmbeddingProvider {
     inputs: EmbedOptions[] = [];
@@ -32,6 +34,44 @@ class RecordingStub extends StubEmbeddingProvider {
 
 const ctx = makeRequestContext('READER');
 const vectors = () => createVectorRepository(createInProcessVectorStore());
+
+/** What the store was asked, per search, by a caller under a mount. */
+async function askedFor(caller: typeof ctx, mount: KnowledgeSearchMount): Promise<readonly string[] | undefined> {
+    const seen: VectorSearchQuery[] = [];
+    const store = { backend: 'pgvector', search: async (_c: unknown, q: VectorSearchQuery) => (seen.push(q), []) } as unknown as VectorRepository;
+    const r = await searchKnowledge(caller, { query: 'q' }, { mount, vectors: store, embedder: () => ({ ok: true as const, provider: new RecordingStub(DIMS) }) });
+    expect(r.available).toBe(true);
+    expect(seen).toHaveLength(1);
+    return seen[0].sourceModels;
+}
+
+describe('which sources a search reads (vector store Phase 2.5)', () => {
+    const everything: KnowledgeSearchMount = { ...MOUNTED, sources: KNOWLEDGE_SOURCE_MODELS };
+
+    it('a source the record did not measure is not searched, whatever the caller may read', async () => {
+        expect(await askedFor(makeRequestContext('OWNER'), MOUNTED)).toEqual(['PolicyVersion', 'FileRecord']);
+    });
+
+    it('a measured source is searched for a caller its own policy admits, and for nobody else', async () => {
+        expect(await askedFor(makeRequestContext('EDITOR'), everything)).toEqual([...KNOWLEDGE_SOURCE_MODELS]);
+        const editor = makeRequestContext('EDITOR');
+        const noControls = { ...editor, appPermissions: { ...editor.appPermissions, controls: { ...editor.appPermissions.controls, view: false } } };
+        // Controls and the saved questionnaire answers share the key their pages take.
+        expect(await askedFor(noControls, everything)).toEqual(['PolicyVersion', 'FileRecord']);
+    });
+
+    it('the evaluation’s own mount reads every source, measured or not: measuring is what it is for', async () => {
+        const evaluation = { state: 'MOUNTED', revision: MOUNTED.revision, evaluation: { tenantId: ctx.tenantId, setHash: `sha256:${'a'.repeat(64)}` } } as unknown as KnowledgeSearchMount;
+        expect(await askedFor(makeRequestContext('EDITOR'), evaluation)).toEqual([...KNOWLEDGE_SOURCE_MODELS]);
+    });
+
+    it('a record that measured no source answers NOT_EVALUATED, before anything is embedded', async () => {
+        const stub = new RecordingStub(DIMS);
+        const r = await searchKnowledge(ctx, { query: 'q' }, { mount: { ...MOUNTED, sources: [] }, vectors: vectors(), embedder: () => ({ ok: true as const, provider: stub }) });
+        expect(r).toEqual({ available: false, reason: 'NOT_EVALUATED', detail: 'NO_SOURCE_MEASURED' });
+        expect(stub.inputs).toEqual([]);
+    });
+});
 
 describe('searchKnowledge refuses by name, before reading anything', () => {
     it('a caller who may not read any indexed source is refused by that source’s own policy', async () => {

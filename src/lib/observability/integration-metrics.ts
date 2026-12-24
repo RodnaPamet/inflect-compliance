@@ -16,6 +16,7 @@ import { bindObservable } from './observable-registry';
 
 import type { ServicePrincipalDisableStatus } from '@/lib/agentic/service-principal-disable';
 import type { EstateStaleReason } from '@/lib/agentic/harness-estate-staleness';
+import type { SigningDirectoryOutcome } from '@/lib/agentic/signing-directory';
 import type { KnowledgeIndexOutcome } from '@/lib/knowledge/index-outcome';
 
 const METER_NAME = 'inflect-compliance-integrations';
@@ -1804,6 +1805,52 @@ export function recordHarnessEstateStaleness(attrs: {
     }
 }
 
+let _signingDirectoryPass: Counter | null = null;
+let _signingDirectoryRead: Counter | null = null;
+
+/**
+ * One daily check of a workspace's recorded signing key directories (Agent Pay
+ * 2.4), and what the reads found.
+ *
+ *   agentic.signing_directory.pass{outcome}   every terminal path: `checked`,
+ *                                             `nothing_due`, `error`, and
+ *                                             `swept_nobody` for a sweep that
+ *                                             found no directory recorded
+ *   agentic.signing_directory.read{outcome}   directories read and recorded, by
+ *                                             what was found: `valid`, `timeout`,
+ *                                             `http_error`, ... Their sum is the
+ *                                             DENOMINATOR of any failure rate.
+ *
+ * ALERT ON: any `pass{outcome="error"}`, the ABSENCE of any pass outcome for two
+ * days, and every read of one day failing as `unreachable` or `timeout`, which
+ * is this deployment's own egress rather than every operator's outage.
+ *
+ * No tenant label, no agent and no address: which directory failed is the
+ * finding's to say.
+ */
+export function recordSigningDirectoryCheck(attrs: {
+    outcome: 'checked' | 'nothing_due' | 'error' | 'swept_nobody';
+    byOutcome: Partial<Record<SigningDirectoryOutcome, number>>;
+}): void {
+    if (!_signingDirectoryPass) {
+        _signingDirectoryPass = getMeter().createCounter('agentic.signing_directory.pass', {
+            description: 'Daily signing key directory checks, by terminal outcome',
+            unit: '1',
+        });
+    }
+    _signingDirectoryPass.add(1, { outcome: attrs.outcome });
+    for (const [outcome, count] of Object.entries(attrs.byOutcome)) {
+        if (!count || count <= 0) continue;
+        if (!_signingDirectoryRead) {
+            _signingDirectoryRead = getMeter().createCounter('agentic.signing_directory.read', {
+                description: 'Signing key directories read by a daily check, by what was found',
+                unit: '1',
+            });
+        }
+        _signingDirectoryRead.add(count, { outcome: outcome.toLowerCase() });
+    }
+}
+
 // ── The agent behaviour fingerprint (Morpheus roadmap Phase 1) ─────────────
 
 let _fingerprintPass: Counter | null = null;
@@ -2119,7 +2166,8 @@ export function recordVendorTlsFetch(attrs: {
     outcome: 'GRADED' | 'REFUSED' | 'UNREACHABLE' | 'BLOCKED';
     /**
      * Web Bot Auth Phase 2. `ROBOTS` when the site's robots.txt disallowed the
-     * monitor (its stated policy, not its door), else `NONE`; and whether the
+     * monitor or asked for a longer crawl-delay than it waits (its stated
+     * policy, not its door), else `NONE`; and whether the
      * requests were signed. Phase 2.5 measures the REFUSED share with
      * `reason=NONE`, signed against the unsigned baseline. Still two small
      * closed sets: no vendor or tenant label.
@@ -2626,4 +2674,41 @@ export function recordAgentMemoryPurge(attrs: { basis: 'expired' | 'replaced' | 
         unit: '1',
     });
     _agentMemoryPurge.add(attrs.count, { basis: attrs.basis });
+}
+
+let _tenantPurgeFailure: Counter | null = null;
+
+/**
+ * A deleted workspace the daily job could not purge: it keeps its data and is
+ * tried again the next day. No label; the job's log names the workspace.
+ */
+export function recordTenantPurgeFailure(): void {
+    _tenantPurgeFailure ??= getMeter().createCounter('tenant_purge.failures', {
+        description: 'Deleted workspaces whose purge failed and was rolled back',
+        unit: '1',
+    });
+    _tenantPurgeFailure.add(1);
+}
+
+let _inboundSignature: Counter | null = null;
+
+/** A public surface that reads Web Bot Auth signatures. */
+export type SignedSurface = 'trust_center_page' | 'trust_center_access_request' | 'trust_center_download';
+
+/**
+ * One request to a public surface that CLAIMED a Web Bot Auth signature, by
+ * what became of the claim. An unsigned request, which is nearly every one, is
+ * not counted. Never the operator, the key or a tenant: those are a stranger's
+ * words, and a label per stranger is a series per stranger.
+ */
+export function recordInboundSignature(attrs: {
+    surface: SignedSurface;
+    outcome: 'verified' | 'invalid' | 'unverified';
+    reason: string;
+}): void {
+    _inboundSignature ??= getMeter().createCounter('web_bot_auth.inbound', {
+        description: 'Signed requests to a public surface, by surface, outcome and reason',
+        unit: '1',
+    });
+    _inboundSignature.add(1, { surface: attrs.surface, outcome: attrs.outcome, reason: attrs.reason });
 }

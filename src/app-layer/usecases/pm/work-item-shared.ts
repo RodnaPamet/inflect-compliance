@@ -1,15 +1,20 @@
 /**
  * What every PM work-item usecase shares (Islestone module A2; Islestone's
- * `work-item-shared.ts`, same licensor; the notification emitters arrive
- * with A12): the response shape, the write gate (the live, visible item in a
+ * `work-item-shared.ts`, same licensor; the notification emitters are
+ * `./bells.ts`): the response shape, the write gate (the live, visible item in a
  * writable project), and the 404-versus-409 re-read after a versioned write.
  */
 import type { RequestContext } from '@/app-layer/types';
+import { reviewSummaryOf } from '@/app-layer/domain/pm/review-steps';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { WorkItemRepository, type WorkItemGateRow, type WorkItemListRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
+import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 
 /** `YYYY-MM-DD` of a date-only column, or null. */
 export function dateOnly(d: Date | null | undefined): string | null {
@@ -21,9 +26,47 @@ export function parseDateOnly(s: string | null | undefined): Date | null {
     return s ? new Date(`${s}T00:00:00.000Z`) : null;
 }
 
+/**
+ * An item's custom-field values as the API returns them (A5a): field id → a string (text, URL),
+ * a number, a `YYYY-MM-DD` date, `true`, an option id (select), option ids
+ * (multi-select) or a user id (person).
+ */
+export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefined): Record<string, CustomFieldValueData> {
+    const out: Record<string, CustomFieldValueData> = {};
+    for (const v of values ?? []) {
+        switch (v.fieldType) {
+            case 'TEXT':
+            case 'URL':
+                if (v.textValue !== null) out[v.fieldId] = v.textValue;
+                break;
+            case 'NUMBER':
+                if (v.numberValue !== null) out[v.fieldId] = Number(v.numberValue);
+                break;
+            case 'DATE':
+                if (v.dateValue) out[v.fieldId] = dateOnly(v.dateValue)!;
+                break;
+            case 'CHECKBOX':
+                out[v.fieldId] = true;
+                break;
+            case 'SELECT':
+                if (v.optionId) out[v.fieldId] = v.optionId;
+                break;
+            case 'MULTI_SELECT': {
+                const held = out[v.fieldId];
+                if (v.optionId) out[v.fieldId] = Array.isArray(held) ? [...held, v.optionId] : [v.optionId];
+                break;
+            }
+            case 'PERSON':
+                if (v.userId) out[v.fieldId] = v.userId;
+                break;
+        }
+    }
+    return out;
+}
+
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document.
     const { description: _text, descriptionJson: _json, ...rest } = all as typeof all & { description?: unknown; descriptionJson?: unknown };
@@ -33,12 +76,41 @@ export function toWorkItemDto(row: WorkItemListRow) {
         ...rest,
         key: formatKey(project.keyPrefix, row.number),
         labelIds: labels.map((l) => l.labelId),
+        /** The row's custom-field values by field id, when the list read them (a one-project list, A5b). */
+        ...(customFieldValues ? { customFields: customFieldsOf(customFieldValues) } : {}),
         startDate: dateOnly(startDate),
         dueDate: dateOnly(dueDate),
+        /** The date of the occurrence this item is, when it is one (A7d). */
+        occurrenceOn: dateOnly(occurrenceOn),
+        /** The item has a repeat set on it (A7d). */
+        repeats: repeat !== null,
+        /** Where the item's review stands (A13d): the list's column and the board card's mark. */
+        review: reviewSummaryOf(
+            reviewRounds.map((r) => ({
+                number: r.number,
+                status: r.status,
+                stepCount: r._count.steps,
+                steps: r.steps.map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s._count.reviewers })),
+            })),
+        ),
     };
 }
 
 export type WorkItemDto = ReturnType<typeof toWorkItemDto>;
+
+/** A list's row: `attachmentCount` is the live files of its own, absent while `PM_FILES` is closed (A31b). */
+export type WorkItemListDto = WorkItemDto & { attachmentCount?: number };
+
+/**
+ * The files of one page's items, counted in one grouped read after the page
+ * (A31b; Islestone's decision 517), for the lists' paperclip. Nothing is read
+ * while `PM_FILES` is closed.
+ */
+export async function withAttachmentCounts<T extends { id: string }>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<Array<T & { attachmentCount?: number }>> {
+    if (!isPmFilesOpen()) return [...rows];
+    const counts = await FileRepository.countListedByItems(db, ctx, rows.map((r) => r.id));
+    return rows.map((r) => ({ ...r, attachmentCount: counts.get(r.id) ?? 0 }));
+}
 
 /**
  * The write gate: the live item, visible to the caller, in a project that is
@@ -65,12 +137,19 @@ export function assertProjectWritable(project: { archivedAt: Date | null }) {
     }
 }
 
-/** Start after due is refused on write: 400 `START_AFTER_DUE`. Date-only values compare as their `YYYY-MM-DD` keys. */
-export function assertStartNotAfterDue(startDate: Date | string | null | undefined, dueDate: Date | string | null | undefined) {
+/**
+ * Start after due is refused on write: 400 `START_AFTER_DUE`, naming the items
+ * a bulk change would reverse (`workItemIds`). Date-only values compare as
+ * their `YYYY-MM-DD` keys.
+ */
+export function assertStartNotAfterDue(startDate: Date | string | null | undefined, dueDate: Date | string | null | undefined, workItemIds?: readonly string[]) {
     const start = typeof startDate === 'string' ? startDate : dateOnly(startDate);
     const due = typeof dueDate === 'string' ? dueDate : dateOnly(dueDate);
     if (start && due && start > due) {
-        throw badRequest(`The start date (${start}) is after the due date (${due}).`, { reason: 'START_AFTER_DUE' });
+        throw badRequest(`The start date (${start}) is after the due date (${due}).`, {
+            reason: 'START_AFTER_DUE',
+            ...(workItemIds ? { workItemIds: [...workItemIds] } : {}),
+        });
     }
 }
 

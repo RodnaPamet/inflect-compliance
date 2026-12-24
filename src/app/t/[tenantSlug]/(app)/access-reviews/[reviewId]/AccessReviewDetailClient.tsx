@@ -147,6 +147,8 @@ interface ConnectedDecisionRow {
      * believes; `readSnapshot` narrows instead.
      */
     snapshotJson: unknown;
+    /** The account is the viewer's own, so somebody else decides it. */
+    isViewersOwn?: boolean;
 }
 
 /**
@@ -979,6 +981,16 @@ export function AccessReviewDetailClient({
                             <StatusBadge variant={DECISION_VARIANT[d.decision]}>
                                 {t(`verdictLabels.${d.decision}`)}
                             </StatusBadge>
+                        );
+                    }
+                    if (canDecide && d.isViewersOwn) {
+                        return (
+                            <span
+                                className="text-xs text-content-muted"
+                                data-testid={`own-row-cannot-decide-${d.id}`}
+                            >
+                                {t('ownRowCannotDecide')}
+                            </span>
                         );
                     }
                     if (canDecide) {

@@ -6,9 +6,10 @@
  * has no such fact.
  *
  * A tag is put on by picking one the workspace already uses or by typing a
- * new one; it is taken off through the undo window. Adding and removing are
- * offered only on the request's own `tagsEditable`, the server's answer to
- * whether this viewer may tag it now (fieldwork, audit not closed).
+ * new one; it is taken off through the undo window, and putting it on again
+ * inside that window calls the removal off. Adding and removing are offered
+ * only on the request's own `tagsEditable`, the server's answer to whether this
+ * viewer may tag it now (fieldwork, audit not closed).
  */
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -25,12 +26,14 @@ import {
     REQUEST_TAG_CAP,
     REQUEST_TAG_MAX_CHARS,
     hasTag,
+    tagKeyOf,
     tagLabelOf,
     type RequestTagView,
     type WorkspaceTag,
 } from '@/lib/audit-evidence-requests/tags';
 
 import { EVIDENCE_REQUESTS_ENDPOINT, refusalMessage } from './request-types';
+import { usePendingRemovals } from './use-pending-removals';
 
 export const REQUEST_TAGS_ENDPOINT = `${EVIDENCE_REQUESTS_ENDPOINT}/tags`;
 
@@ -59,7 +62,7 @@ export function RequestTagsField({
     const { data: workspace, mutate: reloadWorkspace } = useTenantSWR<{ tags: WorkspaceTag[] }>(
         editable ? REQUEST_TAGS_ENDPOINT : null,
     );
-    const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+    const { hidden, ...removals } = usePendingRemovals(base);
     const [busy, setBusy] = useState(false);
 
     const shown = useMemo(() => tags.filter((x) => !hidden.has(x.id)), [tags, hidden]);
@@ -74,6 +77,9 @@ export function RequestTagsField({
             return false;
         }
         if (hasTag(shown, label)) return true;
+        // Still on the request while its Undo window runs: nothing to send, only the removal to call off.
+        const leaving = tags.find((x) => hidden.has(x.id) && x.key === tagKeyOf(label));
+        if (leaving && removals.putBack(leaving.id)) return true;
         setBusy(true);
         try {
             const res = await fetch(apiUrl(base), {
@@ -96,28 +102,24 @@ export function RequestTagsField({
     };
 
     const removeTag = (tag: RequestTagView) => {
-        setHidden((prev) => new Set(prev).add(tag.id));
-        const restore = () =>
-            setHidden((prev) => {
-                const next = new Set(prev);
-                next.delete(tag.id);
-                return next;
-            });
-        triggerUndoToast({
+        const removal = removals.begin(tag.id);
+        const toastId = triggerUndoToast({
             message: t('removed', { tag: tag.label }),
             undoMessage: t('undo'),
             action: async () => {
+                if (!removal.commit()) return;
                 const res = await fetch(apiUrl(`${base}/${encodeURIComponent(tag.id)}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalMessage(res, t('removeFailed')));
                 await onReload();
-                restore();
+                removals.show(tag.id);
             },
-            undoAction: restore,
+            undoAction: () => removals.show(tag.id),
             onError: () => {
-                restore();
+                removals.show(tag.id);
                 toast.error(t('removeFailed'));
             },
         });
+        removal.behind(toastId);
     };
 
     return (
@@ -128,7 +130,7 @@ export function RequestTagsField({
                 <ul className="flex flex-wrap gap-tight" aria-label={t('label')}>
                     {shown.map((tag) => (
                         <li key={tag.id} className="inline-flex items-center gap-tight">
-                            <StatusBadge variant="info" tone="subtle" id={`evidence-request-tag-${tag.id}`}>
+                            <StatusBadge variant="info" tone="subtle" icon={null} id={`evidence-request-tag-${tag.id}`}>
                                 {tag.label}
                             </StatusBadge>
                             {editable && (

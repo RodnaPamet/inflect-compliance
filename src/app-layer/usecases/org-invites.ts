@@ -26,13 +26,13 @@
  * @module usecases/org-invites
  */
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
-import { randomBytes } from 'crypto';
-import type { OrgInvite, OrgRole } from '@prisma/client';
+import type { OrgRole, Prisma } from '@prisma/client';
 import { OrgAuditAction } from '@prisma/client';
 import type { OrgContext } from '@/app-layer/types';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
+import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { provisionOrgAdminToTenants, type ProvisionResult } from './org-provisioning';
 import type { InviteRefusal } from '@/lib/invite-refusals';
@@ -55,8 +55,33 @@ const ORG_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ─── Types ──────────────────────────────────────────────────────────
 
+/**
+ * Every field of an organization's invitation but its token's hash: what a
+ * write and the listing select, so nothing the link could be made from or
+ * matched against leaves the usecase in a row.
+ */
+const ORG_INVITE_SELECT = {
+    id: true,
+    organizationId: true,
+    email: true,
+    role: true,
+    invitedById: true,
+    expiresAt: true,
+    acceptedAt: true,
+    revokedAt: true,
+    createdAt: true,
+    updatedAt: true,
+} as const satisfies Prisma.OrgInviteSelect;
+
+export type OrgInviteRecord = Prisma.OrgInviteGetPayload<{ select: typeof ORG_INVITE_SELECT }>;
+
 export interface CreateOrgInviteResult {
-    invite: OrgInvite;
+    invite: OrgInviteRecord;
+    /**
+     * The invitation's link, relative. It is given here once: the database
+     * keeps only the token's hash, so showing or sending the link again means
+     * inviting the address again, which makes a new one.
+     */
     url: string;
 }
 
@@ -106,7 +131,7 @@ export async function createOrgInviteToken(
         );
     }
 
-    const token = randomBytes(32).toString('base64url');
+    const { token, tokenHash } = mintInviteToken();
     const expiresAt = new Date(Date.now() + ORG_INVITE_TTL_MS);
 
     // Guard: reject if the user already has an OrgMembership.
@@ -142,18 +167,19 @@ export async function createOrgInviteToken(
             organizationId: ctx.organizationId,
             email: normalizedEmail,
             role: input.role,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
         },
         update: {
             role: input.role,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
             acceptedAt: null,
             revokedAt: null,
         },
+        select: ORG_INVITE_SELECT,
     });
 
     // Best-effort audit. Mirrors emitOrgAudit in org-members.ts —
@@ -186,7 +212,7 @@ export async function createOrgInviteToken(
         });
     }
 
-    return { invite, url: `/invite/org/${invite.token}` };
+    return { invite, url: `/invite/org/${token}` };
 }
 
 // ─── revokeOrgInvite ────────────────────────────────────────────────
@@ -266,7 +292,8 @@ export async function revokeOrgInvite(
 
 /**
  * Pending (non-expired, non-revoked, non-accepted) invites for the
- * org. Used by the members-page Pending Invites section.
+ * org. Used by the members-page Pending Invites section, which sends the rows
+ * to the browser: no link, and nothing one could be made from.
  */
 export async function listPendingOrgInvites(ctx: OrgContext) {
     return prisma.orgInvite.findMany({
@@ -276,7 +303,8 @@ export async function listPendingOrgInvites(ctx: OrgContext) {
             revokedAt: null,
             expiresAt: { gt: new Date() },
         },
-        include: {
+        select: {
+            ...ORG_INVITE_SELECT,
             invitedBy: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -299,7 +327,7 @@ export async function previewOrgInviteByToken(
     sessionEmail: string | null,
 ): Promise<OrgInvitePreview | null> {
     const invite = await prisma.orgInvite.findUnique({
-        where: { token },
+        where: { tokenHash: hashInviteToken(token) },
         include: {
             organization: { select: { name: true, slug: true, productEdition: true } },
         },
@@ -357,10 +385,12 @@ export async function redeemOrgInvite(input: {
     userEmail: string;
     requestId?: string;
 }): Promise<RedeemOrgInviteResult> {
+    const tokenHash = hashInviteToken(input.token);
+
     // Step 1 — atomic claim, standalone commit.
     const claim = await prisma.orgInvite.updateMany({
         where: {
-            token: input.token,
+            tokenHash,
             acceptedAt: null,
             revokedAt: null,
             expiresAt: { gt: new Date() },
@@ -373,7 +403,7 @@ export async function redeemOrgInvite(input: {
         // we still surface a 410 (or 404) — same response shape across
         // all "not redeemable" states; callers don't get to distinguish.
         const inv = await prisma.orgInvite.findUnique({
-            where: { token: input.token },
+            where: { tokenHash },
             select: { acceptedAt: true, revokedAt: true, expiresAt: true },
         });
         // Each refusal names its reason (#4853), so the invite page answers in
@@ -390,7 +420,7 @@ export async function redeemOrgInvite(input: {
 
     // Step 2 — re-fetch for the fields we need downstream.
     const invite = await prisma.orgInvite.findUnique({
-        where: { token: input.token },
+        where: { tokenHash },
         select: {
             id: true,
             organizationId: true,
@@ -422,6 +452,10 @@ export async function redeemOrgInvite(input: {
     // the owner rule, the last-administrator guard and the audited role
     // change. An existing member keeps their role; changing it is
     // `changeOrgMemberRole`'s job, which asks all three.
+    //
+    // It does record that they joined. Somebody an administrator added
+    // directly has not said so until now, neither for the organization nor
+    // for the workspaces that came with it.
     const txResult = await prisma.$transaction(async (tx) => {
         const key = {
             organizationId_userId: {
@@ -431,8 +465,9 @@ export async function redeemOrgInvite(input: {
         };
         const existing = await tx.orgMembership.findUnique({
             where: key,
-            select: { id: true, role: true },
+            select: { id: true, role: true, acceptedAt: true },
         });
+        const acceptedAt = new Date();
         const membership =
             existing ??
             (await tx.orgMembership.create({
@@ -440,9 +475,21 @@ export async function redeemOrgInvite(input: {
                     organizationId: invite.organizationId,
                     userId: input.userId,
                     role: invite.role,
+                    acceptedAt,
                 },
                 select: { id: true, role: true },
             }));
+        if (existing && !existing.acceptedAt) {
+            await tx.orgMembership.update({ where: { id: existing.id }, data: { acceptedAt } });
+            await tx.tenantMembership.updateMany({
+                where: {
+                    userId: input.userId,
+                    provisionedByOrgId: invite.organizationId,
+                    acceptedAt: null,
+                },
+                data: { acceptedAt },
+            });
+        }
 
         const org = await tx.organization.findUnique({
             where: { id: invite.organizationId },

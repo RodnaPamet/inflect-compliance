@@ -27,7 +27,7 @@
  *
  * @module usecases/external-auditors
  */
-import type { ExternalAuditArea, ExternalAuditScopeMode, TenantInvite } from '@prisma/client';
+import type { ExternalAuditArea, ExternalAuditScopeMode } from '@prisma/client';
 import type { RequestContext } from '../types';
 import { assertCanManageMembers } from '../policies/admin.policies';
 import { logEvent } from '../events/audit';
@@ -40,7 +40,7 @@ import type {
     ExternalAuditorGrantInput,
     ExternalAuditorGrantTemplateInput,
 } from '../schemas/external-auditor.schemas';
-import { revokePendingInviteInTx, writeExternalAuditorInviteInTx } from './tenant-invites';
+import { revokePendingInviteInTx, writeExternalAuditorInviteInTx, type CreateInviteResult } from './tenant-invites';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest a grant may run from the moment it is written. */
@@ -255,9 +255,7 @@ async function writeGrantChildren(
     }
 }
 
-export interface InviteExternalAuditorResult {
-    invite: TenantInvite;
-    url: string;
+export interface InviteExternalAuditorResult extends CreateInviteResult {
     grantId: string;
 }
 
@@ -277,7 +275,7 @@ export async function inviteExternalAuditor(
 
     return runInTenantContext(ctx, async (db) => {
         await assertCyclesLive(db, ctx.tenantId, input.grant.cycleIds);
-        const invite = await writeExternalAuditorInviteInTx(db, ctx, input.email, now);
+        const { invite, url } = await writeExternalAuditorInviteInTx(db, ctx, input.email, now);
         const grant = await db.externalAuditorGrant.create({
             data: {
                 tenantId: ctx.tenantId,
@@ -307,7 +305,7 @@ export async function inviteExternalAuditor(
             },
         });
 
-        return { invite, url: `/invite/${invite.token}`, grantId: grant.id };
+        return { invite, url, grantId: grant.id };
     });
 }
 

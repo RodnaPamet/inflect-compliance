@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, apiRefusalMessage } from '@/lib/api-error';
 import { Card, cardVariants } from '@/components/ui/card';
 import { useTenantApiUrl, useTenantHref, usePermissions } from '@/lib/tenant-context-provider';
 import { Shield, ExternalLink, Trash2, Save, Eye, EyeOff } from 'lucide-react';
@@ -253,7 +253,7 @@ export default function SsoAdminPage() {
 
             if (!res.ok) {
                 const err = await res.json().catch(() => ({ error: t('sso.unknownError') }));
-                setError(apiErrorMessage(err, t('sso.saveFailed')));
+                setError(apiRefusalMessage(err, t('sso.saveFailed')));
                 return;
             }
 

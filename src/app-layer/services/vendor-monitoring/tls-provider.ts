@@ -49,6 +49,13 @@
  * complete disallow (RFC 9309 §2.3.1.4), so nothing is requested and the
  * grade is UNREACHABLE.
  *
+ * A `crawl-delay` is honoured too (D-L1-13): every request to an origin that
+ * asks for one waits its turn, a retry and a same-origin redirect included,
+ * and so does the next grade of the same site in this process. Waiting is not
+ * network time, so it moves the grade's deadline, and is bounded on its own. A
+ * site that asks for more than the bound is REFUSED with reason ROBOTS, as a
+ * disallow is: its stated policy is one the monitor cannot keep.
+ *
  * ── A fetch that does not grade says why ──
  *
  * Every signal carries an outcome (`TlsFetchOutcome`): GRADED, REFUSED,
@@ -59,7 +66,8 @@
 import { RedirectNotAllowedError, SsrfBlockedError } from '@/app-layer/automation/webhook-safety';
 import { logger } from '@/lib/observability';
 import { botFetch, botFetchSigns, VENDOR_MONITOR_BOT_TOKEN } from '@/lib/web-bot-auth/bot-fetch';
-import { ROBOTS_MAX_BYTES, robotsAllows } from '@/lib/web-bot-auth/robots';
+import { CrawlPace, MAX_CRAWL_DELAY_MS } from '@/lib/web-bot-auth/crawl-pace';
+import { ROBOTS_MAX_BYTES, robotsAllows, robotsCrawlDelayMs } from '@/lib/web-bot-auth/robots';
 import { gradeSecurityHeaders } from './evaluate';
 import type { TlsFetchOutcome, TlsProvider, TlsRefusalReason, TlsSignal } from './types';
 
@@ -93,8 +101,10 @@ export class TestModeTlsProvider implements TlsProvider {
 export const HOMEPAGE_FETCH_LIMITS = {
     /** One request, DNS check included. */
     requestTimeoutMs: 8_000,
-    /** The whole grade: every hop and every retry. */
+    /** The whole grade: every hop and every retry, waiting for a crawl-delay apart. */
     deadlineMs: 20_000,
+    /** All the waiting one grade does for sites that ask for a crawl-delay. */
+    crawlWaitMs: MAX_CRAWL_DELAY_MS,
     /** Redirects followed before giving up. */
     maxRedirects: 5,
     /** Attempts per URL; only a network failure, 429 or 5xx is retried. */
@@ -151,12 +161,41 @@ type HomepageRead = { headers: Record<string, string> } | Ungraded;
 type AttemptResult = { res: Response } | Ungraded;
 /** An origin's robots.txt text (`null`: unavailable, restricts nothing), or what stops the origin. */
 type RobotsRules = { text: string | null } | Ungraded;
+/** One grade's time: its network deadline, and the waiting it may still do. */
+interface GradeClock {
+    deadline: number;
+    crawlWaitLeftMs: number;
+}
+
+const CRAWL_DELAY_TOO_LONG: Ungraded = {
+    outcome: 'REFUSED',
+    detail: 'robots.txt asks for a longer crawl-delay than the monitor waits',
+    reason: 'ROBOTS',
+};
+
+/** Shared by every grade in the process: the pace is the site's, not one grade's. */
+const crawlPace = new CrawlPace();
 
 /** Real provider — GET the homepage through the SSRF guard, grade its headers. */
 export class HeaderGradeTlsProvider implements TlsProvider {
     readonly name = 'header-grade';
 
     constructor(private readonly opts: { retryDelayMs?: number } = {}) {}
+
+    /**
+     * Wait for the origin's next turn. False when that is longer than this
+     * grade may still wait; the request must then not be sent.
+     */
+    private async takeTurn(url: string, delayMs: number, clock: GradeClock): Promise<boolean> {
+        const wait = crawlPace.take(new URL(url).origin, delayMs, clock.crawlWaitLeftMs);
+        if (wait === null) return false;
+        if (wait > 0) {
+            await sleep(wait);
+            clock.crawlWaitLeftMs -= wait;
+            clock.deadline += wait;
+        }
+        return true;
+    }
 
     async grade(domain: string): Promise<TlsSignal> {
         const now = new Date().toISOString();
@@ -225,7 +264,10 @@ export class HeaderGradeTlsProvider implements TlsProvider {
      * start URL or any hop is refused.
      */
     private async fetchHomepageHeaders(startUrl: string): Promise<HomepageRead> {
-        const deadline = Date.now() + HOMEPAGE_FETCH_LIMITS.deadlineMs;
+        const clock: GradeClock = {
+            deadline: Date.now() + HOMEPAGE_FETCH_LIMITS.deadlineMs,
+            crawlWaitLeftMs: HOMEPAGE_FETCH_LIMITS.crawlWaitMs,
+        };
         // The robots.txt read per origin, kept for the whole grade: every hop
         // is judged against its origin's rules by ITS OWN path, so a redirect
         // that stays on the origin but moves to a disallowed path is refused
@@ -236,16 +278,17 @@ export class HeaderGradeTlsProvider implements TlsProvider {
             const target = new URL(url);
             let rules = robotsByOrigin.get(target.origin);
             if (!rules) {
-                rules = await this.readRobots(target.origin, deadline);
+                rules = await this.readRobots(target.origin, clock);
                 robotsByOrigin.set(target.origin, rules);
             }
             if (!('text' in rules)) return rules;
             if (rules.text !== null && !robotsAllows(rules.text, VENDOR_MONITOR_BOT_TOKEN, `${target.pathname}${target.search}`)) {
                 return { outcome: 'REFUSED', detail: 'robots.txt disallows the monitor', reason: 'ROBOTS' };
             }
+            const crawlDelayMs = robotsCrawlDelayMs(rules.text, VENDOR_MONITOR_BOT_TOKEN);
             let attempt: AttemptResult;
             try {
-                attempt = await this.getWithRetry(url, deadline);
+                attempt = await this.getWithRetry(url, crawlDelayMs, clock);
             } catch (err) {
                 if (!(err instanceof RedirectNotAllowedError)) throw err;
                 if (!err.location) return { outcome: 'UNREACHABLE', detail: `${err.status} redirect without a location` };
@@ -271,11 +314,13 @@ export class HeaderGradeTlsProvider implements TlsProvider {
      * that cannot be read now is read again on the next check. Throws
      * `SsrfBlockedError` when the robots URL or a hop is refused.
      */
-    private async readRobots(origin: string, deadline: number): Promise<RobotsRules> {
+    private async readRobots(origin: string, clock: GradeClock): Promise<RobotsRules> {
         const unavailable = { text: null };
         let robotsUrl = `${origin}/robots.txt`;
         for (let hop = 0; hop <= HOMEPAGE_FETCH_LIMITS.maxRedirects; hop++) {
-            const remaining = deadline - Date.now();
+            // An earlier grade may have left this origin a turn to wait for.
+            if (!(await this.takeTurn(robotsUrl, 0, clock))) return CRAWL_DELAY_TOO_LONG;
+            const remaining = clock.deadline - Date.now();
             if (remaining <= 0) return { outcome: 'UNREACHABLE', detail: 'deadline reached before robots.txt' };
             let res: Response;
             try {
@@ -300,7 +345,10 @@ export class HeaderGradeTlsProvider implements TlsProvider {
                 return { outcome: 'REFUSED', detail: `robots.txt ${res.status} ${challenge} challenge` };
             }
             if (res.ok) {
-                return { text: await readTextCapped(res, ROBOTS_MAX_BYTES) };
+                const text = await readTextCapped(res, ROBOTS_MAX_BYTES);
+                // Reading robots.txt was itself a request to the origin.
+                crawlPace.hold(origin, Math.min(robotsCrawlDelayMs(text, VENDOR_MONITOR_BOT_TOKEN), MAX_CRAWL_DELAY_MS));
+                return { text };
             }
             await discardBody(res);
             if (res.status === 429) return { outcome: 'REFUSED', detail: 'robots.txt 429' };
@@ -316,13 +364,16 @@ export class HeaderGradeTlsProvider implements TlsProvider {
      * One URL, up to `maxAttempts` tries inside the deadline. Returns the 2xx
      * response, or what the last try came to. A redirect and a refused address
      * propagate as `safeFetch` throws them; neither is retried. Only a network
-     * failure, a 429 and a 5xx are retried; a challenge never is.
+     * failure, a 429 and a 5xx are retried; a challenge never is, and neither
+     * is a URL whose origin's crawl-delay leaves no time for another try.
      */
-    private async getWithRetry(url: string, deadline: number): Promise<AttemptResult> {
+    private async getWithRetry(url: string, crawlDelayMs: number, clock: GradeClock): Promise<AttemptResult> {
+        if (crawlDelayMs > MAX_CRAWL_DELAY_MS) return CRAWL_DELAY_TOO_LONG;
         const retryDelayMs = this.opts.retryDelayMs ?? 1_000;
         let last: Ungraded = { outcome: 'UNREACHABLE', detail: 'deadline reached' };
         for (let attempt = 1; attempt <= HOMEPAGE_FETCH_LIMITS.maxAttempts; attempt++) {
-            const remaining = deadline - Date.now();
+            if (!(await this.takeTurn(url, crawlDelayMs, clock))) return attempt === 1 ? CRAWL_DELAY_TOO_LONG : last;
+            const remaining = clock.deadline - Date.now();
             if (remaining <= 0) return last;
             let res: Response;
             try {

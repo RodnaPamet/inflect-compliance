@@ -19,7 +19,7 @@
  * the real settings (#4117). It now shows the server's sentence and Save is off.
  */
 import * as React from 'react';
-import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
@@ -94,6 +94,20 @@ async function loaded() {
 describe('admin Security & MFA page', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    it('says every sign-in needs a code when the server says so, and only then', async () => {
+        mount();
+        await loaded();
+        expect(document.getElementById('security-mfa-every-sign-in')).toBeNull();
+
+        cleanup();
+        mount({
+            'GET /security/mfa/policy': () =>
+                ok({ mfaPolicy: 'DISABLED', sessionMaxAgeMinutes: null, everySignInOwesACode: true }),
+        });
+        await loaded();
+        expect(document.getElementById('security-mfa-every-sign-in')).toHaveTextContent(SECURITY.mfaEverySignInRequired);
+    });
+
     it('shows the server sentence when switching to Required is refused', async () => {
         mount({ 'PUT /security/mfa/policy': () => refusal(400, 'BAD_REQUEST', REQUIRED_REFUSAL) });
         const save = await loaded();
@@ -160,8 +174,8 @@ describe('admin Security & MFA page', () => {
 
         const disabled = screen.getByRole('radio', { name: /Disabled/ }).closest('label') as HTMLElement;
         expect(disabled).toHaveTextContent(
-            'MFA is not checked at sign-in, even for users who have enrolled. ' +
-                'Users can still set up an authenticator app, and existing enrollments are kept.',
+            'This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. ' +
+                'Users can still set up an authenticator app or a passkey, and existing enrollments are kept.',
         );
         expect(disabled).not.toHaveTextContent(/cannot enroll/i);
     });

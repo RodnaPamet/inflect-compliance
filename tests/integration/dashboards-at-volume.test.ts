@@ -154,7 +154,7 @@ async function measure<T>(read: () => Promise<T>): Promise<{ result: T; statemen
 }
 
 async function orgCtx(): Promise<OrgContext> {
-    const server = await getOrgServerContext({ orgSlug: FIRM, userId: U.partner, ssoTenantId: null });
+    const server = await getOrgServerContext({ orgSlug: FIRM, userId: U.partner, ssoTenantId: null, mfa: {} });
     return {
         requestId: `req-${SUITE}`,
         userId: U.partner,
