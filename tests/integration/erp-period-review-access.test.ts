@@ -392,7 +392,9 @@ describe('a permission that is gone', () => {
     });
 
     test('nothing of a close is found by search, run as a job or offered to an agent', async () => {
-        expect([ERP_MANIFEST.search, ERP_MANIFEST.jobs]).toEqual([[], []]);
+        expect(ERP_MANIFEST.search).toEqual([]);
+        // ERP's one job answers CRM's invoice requests (P14.3); a close adds none.
+        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
         expect(ERP_AGENT_TOOLS).toEqual([]);
         const search = (await import('@/app/api/t/[tenantSlug]/search/route')) as unknown as Record<string, Handler>;
         for (const [tenant, person] of [[w.T1, 'owner'], [w.T3, 'owner3']] as const) {

@@ -3,6 +3,7 @@ import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { notFound } from '@/lib/errors/types';
 
 import { assertCanRead } from '../policies/common';
+import { assistantTurnWithheldFrom, runsWithheldFrom } from '../services/personal-run-text';
 import { assertMayReadOversightSurface } from './agent-oversight-settings';
 
 /**
@@ -45,6 +46,12 @@ export interface AiDecisionRow {
      */
     inputDigest: string;
     outputSummary: string | null;
+    /**
+     * The summary was written after reading a person's own data, and the reader
+     * is not the person the run or turn acted for. `outputSummary` is then null
+     * and this says why, so a withheld summary never reads as an empty one.
+     */
+    outputWithheld: boolean;
     guardVerdict: string | null;
     humanOutcome: string;
     tokensIn: number | null;
@@ -110,9 +117,12 @@ function whereFor(opts: AiDecisionQuery) {
     return Object.keys(where).length > 0 ? where : undefined;
 }
 
+/** A run's own model calls: `agentic-run:<workflow key>`. */
+const RUN_FEATURE = 'agentic-run:';
+
 /** Is this row written by a run, so that its `sessionRef` is the run's id? */
 function isRunRow(feature: string): boolean {
-    return feature.startsWith('agentic-run:') || feature === 'agentic-tool:external';
+    return feature.startsWith(RUN_FEATURE) || feature === 'agentic-tool:external';
 }
 
 /** The same rows as `isRunRow`, as a `where` (D-EV-8). */
@@ -191,8 +201,8 @@ async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take:
     // read the log (`agent-oversight-settings.ts`, #4896).
     assertCanRead(ctx);
     await assertMayReadOversightSurface(ctx, 'decisions');
-    const rows = await runInTenantContext(ctx, (db) =>
-        db.aiDecisionLog.findMany({
+    const { rows, withheldRuns } = await runInTenantContext(ctx, async (db) => {
+        const rows = await db.aiDecisionLog.findMany({
             // A digest narrows to "every decision taken over THIS content",
             // which is what a link from a guarded step or proposal needs to
             // land on. The outcome, feature and agent narrow the same way
@@ -215,18 +225,41 @@ async function readAiDecisions(ctx: RequestContext, opts: AiDecisionQuery, take:
                 createdAt: true,
                 sessionRef: true,
                 agentId: true,
+                userId: true,
+                readPersonalData: true,
             },
-        }),
-    );
+        });
+        const runIds = rows.flatMap((r) => (r.feature.startsWith(RUN_FEATURE) && r.sessionRef ? [r.sessionRef] : []));
+        return { rows, withheldRuns: await runsWithheldFrom(db, ctx, runIds) };
+    });
 
-    return rows.map(({ sessionRef, ...r }) => ({
-        ...r,
-        runId: isRunRow(r.feature) ? sessionRef : null,
-        // Serialised at the seam rather than at the component boundary: a
-        // `Date` does not survive the server->client hop, and every other
-        // agentic payload in this tree converts here for the same reason.
-        createdAt: r.createdAt.toISOString(),
-    }));
+    /**
+     * Who may read a row's summary. A run's row follows its run and an
+     * assistant's follows whoever asked. Every other feature's summary is
+     * composed from codes and counts, or from workspace records alone.
+     */
+    const withheld = (r: (typeof rows)[number]): boolean => {
+        if (r.outputSummary === null) return false;
+        if (r.feature === 'assistant') return assistantTurnWithheldFrom(ctx, r);
+        if (!r.feature.startsWith(RUN_FEATURE)) return false;
+        return r.sessionRef === null || withheldRuns.has(r.sessionRef);
+    };
+
+    return rows.map((row) => {
+        // `userId` and `readPersonalData` decide the line below and go no further.
+        const { sessionRef, userId: _asker, readPersonalData: _read, ...r } = row;
+        const outputWithheld = withheld(row);
+        return {
+            ...r,
+            outputSummary: outputWithheld ? null : r.outputSummary,
+            outputWithheld,
+            runId: isRunRow(r.feature) ? sessionRef : null,
+            // Serialised at the seam rather than at the component boundary: a
+            // `Date` does not survive the server->client hop, and every other
+            // agentic payload in this tree converts here for the same reason.
+            createdAt: r.createdAt.toISOString(),
+        };
+    });
 }
 
 

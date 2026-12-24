@@ -89,10 +89,13 @@ const readAnswer = (accountEnabled: unknown, id = SP) => ({
 
 const row = (over: Record<string, unknown> = {}) => ({
     id: 'jrn_sp',
+    // The orphan pass opens it, and it names no agent.
+    agentId: null,
     tenantId: T,
     connectionId: CONN,
     toolName: WRITE,
     advertisedToolName: SERVICE_PRINCIPAL_DISABLE_TOOL,
+    endpointUrl: 'https://app.example.test/api/mcp/entra-service-principal',
     mode: 'PROPOSE_ONLY',
     parameterSetLabel: null,
     argumentsJson: JSON.stringify({ servicePrincipalId: SP }),

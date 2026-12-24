@@ -16,8 +16,10 @@
 import { PrismaClient, Role } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
+import { inviteTokenOf } from '../helpers/invite-link';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { hashInviteToken } from '@/lib/auth/invite-token';
 import { hashForLookup } from '@/lib/security/encryption';
 import {
     CLIENT_INVITE_NOT_IN_EDITION,
@@ -121,7 +123,7 @@ describe('the invitation carries the level, and only a Client invitation does', 
     it('refuses a level on another role, and a Client invitation with none', async () => {
         const base = {
             tenantId: A,
-            token: 'tok-check',
+            tokenHash: hashInviteToken('tok-check'),
             invitedById: owner[A].userId,
             expiresAt: new Date(Date.now() + 60_000),
         };
@@ -129,18 +131,18 @@ describe('the invitation carries the level, and only a Client invitation does', 
             prisma.tenantInvite.create({ data: { ...base, email: addr('check-1'), role: Role.READER, clientLevel: 'MANAGER' } }),
         ).rejects.toEqual(expect.objectContaining({ message: expect.stringContaining(CHECK) }));
         await expect(
-            prisma.tenantInvite.create({ data: { ...base, token: 'tok-check-2', email: addr('check-2'), role: Role.CLIENT } }),
+            prisma.tenantInvite.create({ data: { ...base, tokenHash: hashInviteToken('tok-check-2'), email: addr('check-2'), role: Role.CLIENT } }),
         ).rejects.toEqual(expect.objectContaining({ message: expect.stringContaining(CHECK) }));
     });
 });
 
 describe('invite, redeem, change the level', () => {
     it('a partner invites a client manager; redemption makes a CLIENT membership at that level', async () => {
-        const { invite } = await inviteClientPerson(owner[A], { email: addr('cfo'), level: 'MANAGER' });
+        const { invite, url } = await inviteClientPerson(owner[A], { email: addr('cfo'), level: 'MANAGER' });
         expect(invite).toMatchObject({ role: 'CLIENT', clientLevel: 'MANAGER' });
 
         const userId = await user('cfo');
-        const result = await redeemInvite({ token: invite.token, userId, userEmail: addr('cfo') });
+        const result = await redeemInvite({ token: inviteTokenOf(url), userId, userEmail: addr('cfo') });
         expect(result).toMatchObject({ tenantId: A, role: 'CLIENT' });
 
         const membership = await prisma.tenantMembership.findUniqueOrThrow({
@@ -208,11 +210,11 @@ describe('somebody is never both the firm’s and the client’s in one workspac
     });
 
     it('a Client invitation redeemed onto a membership in another role is refused, and the role stands', async () => {
-        const { invite } = await inviteClientPerson(owner[A], { email: addr('switcher'), level: 'CONTRIBUTOR' });
+        const { url } = await inviteClientPerson(owner[A], { email: addr('switcher'), level: 'CONTRIBUTOR' });
         const userId = await user('switcher');
         // Joined the firm by another path while the invitation waited.
         await prisma.tenantMembership.create({ data: { tenantId: A, userId, role: Role.READER, status: 'DEACTIVATED' } });
-        await expect(redeemInvite({ token: invite.token, userId, userEmail: addr('switcher') })).rejects.toMatchObject({
+        await expect(redeemInvite({ token: inviteTokenOf(url), userId, userEmail: addr('switcher') })).rejects.toMatchObject({
             status: 409,
             details: { reason: CLIENT_INVITE_OTHER_ROLE },
         });
@@ -274,11 +276,11 @@ describe('only the audit edition takes a Client', () => {
     });
 
     it('a workspace that left the audit edition redeems no Client invitation', async () => {
-        const { invite } = await inviteClientPerson(owner[B], { email: addr('late'), level: 'MANAGER' });
+        const { url } = await inviteClientPerson(owner[B], { email: addr('late'), level: 'MANAGER' });
         await prisma.organization.update({ where: { id: ORG_B }, data: { productEdition: 'COMPLIANCE' } });
         try {
             const userId = await user('late');
-            await expect(redeemInvite({ token: invite.token, userId, userEmail: addr('late') })).rejects.toMatchObject({
+            await expect(redeemInvite({ token: inviteTokenOf(url), userId, userEmail: addr('late') })).rejects.toMatchObject({
                 status: 409,
                 details: { reason: CLIENT_INVITE_NOT_IN_EDITION },
             });

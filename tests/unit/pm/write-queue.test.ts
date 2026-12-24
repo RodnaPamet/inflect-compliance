@@ -3,8 +3,10 @@
  * `src/app-layer/usecases/pm/write-queue.ts`): first in, first out per key,
  * at most `concurrency` at once, re-entrant, and a failure releasing its turn.
  * Copied from Islestone's `tests/unit/usecases/write-queue.test.ts`; the
- * graph and project queues it also tested arrive with A2.
+ * graph and project queues it also tested arrive with A2. The intake queue's
+ * own case (A9b's public submits, A9c's inbound email) is added here.
  */
+import { inIntakeWriteQueue, queuedIntakeKeyCount } from '@/app-layer/usecases/pm/intake-write-queue';
 import { keyedWriteQueue } from '@/app-layer/usecases/pm/write-queue';
 
 function gate() {
@@ -81,5 +83,32 @@ describe('keyedWriteQueue', () => {
 
     it('refuses a concurrency below one', () => {
         expect(() => keyedWriteQueue({ concurrency: 0 })).toThrow();
+    });
+});
+
+describe('the intake queue (A9b, A9c)', () => {
+    it("holds one write of a form's workspace or an address at a time, others alongside, and forgets a key once it is idle", async () => {
+        const order: string[] = [];
+        const first = gate();
+        const submit = inIntakeWriteQueue('public-submit:t1', async () => {
+            order.push('submit 1 start');
+            await first.opened;
+            order.push('submit 1 end');
+        });
+        const next = inIntakeWriteQueue('public-submit:t1', async () => {
+            order.push('submit 2');
+        });
+        const email = inIntakeWriteQueue('inbound:t1:p1', async () => {
+            order.push('email');
+        });
+        await tick();
+        expect(order).toEqual(['submit 1 start', 'email']);
+        expect(queuedIntakeKeyCount()).toBe(1);
+        first.open();
+        await Promise.all([submit, next, email]);
+        expect(order).toEqual(['submit 1 start', 'email', 'submit 1 end', 'submit 2']);
+        await expect(inIntakeWriteQueue('public-submit:t1', async () => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+        expect(await inIntakeWriteQueue('public-submit:t1', async () => 'taken')).toBe('taken');
+        expect(queuedIntakeKeyCount()).toBe(0);
     });
 });

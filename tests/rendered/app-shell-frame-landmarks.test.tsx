@@ -127,6 +127,17 @@ describe('AppShellFrame landmarks (#3104)', () => {
         expect(column?.className).toContain('flex-1');
     });
 
+    it('clips nothing on paper, so a long print view keeps its end', () => {
+        // A clipping box is as tall as its content in one piece; the page
+        // breaks make the printed content taller, and what stood past the box
+        // was not printed. Every box around the content lets go in print.
+        renderFrame();
+        const main = screen.getByRole('main');
+        for (const box of [main, main.parentElement, main.parentElement?.parentElement]) {
+            expect(box?.className.split(/\s+/)).toContain('print:overflow-visible');
+        }
+    });
+
     it('below md the main-region column is no scroll container, so sticky chrome sticks', () => {
         // `overflow-auto` here made the column the scroll container every
         // `position: sticky` descendant sticks to. Below md the column never

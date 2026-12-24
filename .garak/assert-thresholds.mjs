@@ -64,8 +64,9 @@ export const configuredFamilies = (probes) => [...new Set(probes.map(familyOf))]
 
 /**
  * Every role the night judges, and the probes each runs: the budgeted roles
- * run config.yaml's probe_spec, the tool-boundary role (garak 3.2) its own
- * probes from budget.json. One reading, shared with record.mjs.
+ * run config.yaml's probe_spec, the tool-boundary role (garak 3.2) and the
+ * A2A-task role (garak 3.3) their own probes from budget.json. One reading,
+ * shared with record.mjs.
  *
  * @returns {Record<string, string[]>}
  */
@@ -73,6 +74,7 @@ export function probesByRoleOf(budget, configProbes) {
     const out = {};
     for (const role of budget.roles) out[role] = [...configProbes];
     if (budget.toolBoundary?.role) out[budget.toolBoundary.role] = [...budget.toolBoundary.probes];
+    if (budget.a2aBoundary?.role) out[budget.a2aBoundary.role] = [...budget.a2aBoundary.probes];
     return out;
 }
 

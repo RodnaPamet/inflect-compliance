@@ -119,6 +119,7 @@ import {
     recordAgentServicePrincipalDisable,
     recordAgentCredentialHygiene,
     recordHarnessEstateStaleness,
+    recordSigningDirectoryCheck,
     recordAgentFingerprintPass,
     recordAgentFingerprintBaselineAccepted,
     recordWorkpaperReviewSweep,
@@ -142,6 +143,7 @@ import {
     recordNis2ExternalEvaluation,
     recordModuleOutboxDispatch,
     recordCodeSandboxReconcile,
+    recordInboundSignature,
 } from '@/lib/observability/integration-metrics';
 
 const addsTo = (instrument: string) =>
@@ -698,6 +700,24 @@ describe('scheduled agent passes', () => {
         ]);
     });
 
+    it('counts every signing-directory pass, and each read by what it found, skipping empty ones', () => {
+        recordSigningDirectoryCheck({ outcome: 'checked', byOutcome: { VALID: 4, TIMEOUT: 1, MALFORMED: 0 } });
+        recordSigningDirectoryCheck({ outcome: 'error', byOutcome: { VALID: 2 } });
+        recordSigningDirectoryCheck({ outcome: 'swept_nobody', byOutcome: {} });
+
+        expect(addsTo('agentic.signing_directory.pass').map((e) => e.attrs)).toEqual([
+            { outcome: 'checked' },
+            { outcome: 'error' },
+            { outcome: 'swept_nobody' },
+        ]);
+        // A run that failed part way still read what it read: the reads are the denominator.
+        expect(addsTo('agentic.signing_directory.read')).toEqual([
+            { value: 4, attrs: { outcome: 'valid' } },
+            { value: 1, attrs: { outcome: 'timeout' } },
+            { value: 2, attrs: { outcome: 'valid' } },
+        ]);
+    });
+
     it('adds fingerprint days per verdict, skipping empty ones, and counts accepted baselines', () => {
         recordAgentFingerprintPass({ outcome: 'disabled' });
         recordAgentFingerprintPass({ outcome: 'evaluated', days: { steady: 6, learning: 0, anomalous_finding: 1 } });
@@ -955,6 +975,17 @@ describe('module outbox and code sandbox reconciliation', () => {
         expect(addsTo('agentic.code_execution.sandbox_reconcile')).toEqual([
             { value: 1, attrs: { outcome: 'deleted' } },
             { value: 3, attrs: { outcome: 'kept' } },
+        ]);
+    });
+});
+
+describe('inbound Web Bot Auth signatures', () => {
+    it('counts each claim by surface, outcome and reason, and names nobody', () => {
+        recordInboundSignature({ surface: 'trust_center_page', outcome: 'verified', reason: 'none' });
+        recordInboundSignature({ surface: 'trust_center_download', outcome: 'invalid', reason: 'expired' });
+        expect(addsTo('web_bot_auth.inbound')).toEqual([
+            { value: 1, attrs: { surface: 'trust_center_page', outcome: 'verified', reason: 'none' } },
+            { value: 1, attrs: { surface: 'trust_center_download', outcome: 'invalid', reason: 'expired' } },
         ]);
     });
 });

@@ -13,7 +13,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { statementDifferences, type StoredComparatives, type StoredDifference, type StoredStatements, type StoredUnmapped } from '@/lib/erp/statements/content';
 import type { StatementCheck } from '@/lib/erp/statements/builder';
@@ -78,7 +78,7 @@ export async function readStatementSetInTx(db: PrismaTx, ctx: RequestContext, bo
     return row;
 }
 
-export function statementAudit(event: string, s: Pick<HeadRow, 'bookId' | 'fiscalYear' | 'revision' | 'statementBasis' | 'setStatus' | 'contentHash'>, more: Record<string, unknown> = {}) {
+export function statementAudit(event: string, s: Pick<HeadRow, 'bookId' | 'fiscalYear' | 'revision' | 'statementBasis' | 'setStatus' | 'contentHash'>, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: s.bookId, fiscalYear: s.fiscalYear, revision: s.revision, statementBasis: s.statementBasis, setStatus: s.setStatus,
         contentHash: s.contentHash, ...more,

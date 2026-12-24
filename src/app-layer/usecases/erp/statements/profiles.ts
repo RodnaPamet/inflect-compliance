@@ -7,7 +7,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import {
     ACTIVITY_STATUSES, ENTITY_SIZES, GROUP_POSITIONS, OMISSION_CODES, profileProblem, REPORTING_COMPONENTS, REPORTING_FRAMEWORKS, requiredSigners,
@@ -43,7 +43,7 @@ async function readProfileInTx(db: PrismaTx, ctx: RequestContext, bookId: string
     return row;
 }
 
-function audit(event: string, p: ProfileRow, more: Record<string, unknown> = {}) {
+function audit(event: string, p: ProfileRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: p.bookId, fiscalYear: p.fiscalYear, revision: p.revision, framework: p.framework, entitySize: p.entitySize,
         auditRequired: p.auditRequired, profileStatus: p.profileStatus, contentHash: p.contentHash, ...more,

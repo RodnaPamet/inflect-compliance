@@ -83,7 +83,10 @@ ceiling clamps whatever a mapping resolves to, and that there is no fall-back to
 
 A Group resource's `members` are projected from the members IC actually
 resolved (via `UserIdentityLink`), reported as this service provider's own User
-ids. Pushed member values that matched no identity link do not appear.
+ids. Pushed member values that matched no identity link do not appear. A person
+who has been invited and has not joined has no identity link, so a push naming
+them is a `400`, as it is for anybody without one: it neither adds them nor
+changes the role they were invited at.
 
 ### Setup
 1. Navigate to **SCIM Provisioning** (`/admin/scim`)
@@ -119,6 +122,49 @@ legal mapping target for the sign-in path. A pushed SCIM group whose
 user also matches an EDITOR mapping, EDITOR is applied — the ceiling clamps the
 resolution rather than voiding it.
 
+### A person who already has an account
+
+`POST /Users` for an address nobody has registered creates the account and an
+ACTIVE membership, and answers `201` with `active: true`. For an address that
+belongs to an existing account the answer depends on whether the person is
+already tied to the workspace:
+
+| The person | What `POST /Users` does |
+|---|---|
+| Is a member here | Answers `200` with the member |
+| Was a member here before (the membership row is still there) | Reactivates the membership |
+| Is an ACTIVE member of another workspace of the **same organization** | Adds them here, ACTIVE |
+| None of these | **Invites them.** No membership is made |
+
+The last case is decided in `usecases/scim-users.ts` and carried out in
+`usecases/scim-invited-users.ts`. The person gets the ordinary invitation e-mail
+and joins by opening its link and accepting; signing in alone does not accept it.
+Until then:
+
+- the answer is `201` with `active: false`. Its `id` is the invitation's, and it
+  stays the person's SCIM id after they join, so the identity provider goes on
+  addressing them by the id it stored. The person's own user id is accepted too
+  once they are a member;
+- the answer holds what this request sent and nothing from the account. A name is
+  answered back and not kept, and later reads show the address in its place;
+- `GET /Users/:id`, the listing and `filter=userName eq "…"` all find the person,
+  with `active: false`. Once they accept, the same id answers `active: true`;
+- they join at the role SCIM sent, else READER. A later role change moves the role
+  on the invitation;
+- `DELETE` or `active: false` withdraws the invitation (`204`, or the resource),
+  and its link stops working. `active: true`, or another `POST`, sends a new one
+  under the same id. So does either of them after an invitation has expired (7
+  days). While one is in force, repeating the request sends nothing;
+- an invitation an administrator already sent to that address stands as it is, at
+  its role. SCIM can withdraw one only for a role it may assign, so one for ADMIN
+  is a `403` (`mutability`);
+- at most five invitations a day go to one address; the next is a `429`. A
+  withdrawal that meets the person accepting at the same moment is a `409`, and
+  the next sync decides from the membership.
+
+An identity provider that reads `active` back can show such a person as out of
+step until they accept. That is the state, not an error: they are not a member.
+
 ### Protected memberships
 
 SCIM does not modify a membership whose role it could not itself have assigned
@@ -129,7 +175,7 @@ SCIM does not modify a membership whose role it could not itself have assigned
 | `DELETE /Users/:id` | `403` (`scimType: mutability`), nothing written |
 | `PATCH active=false` (a real transition) | `403`, nothing written |
 | `PUT` with a status change | `403`, nothing written |
-| `PUT` or `PATCH` of a profile field (display name) | Succeeds; the profile write is **silently skipped**, like the role write. `User.name` is on the GLOBAL user row, so performing it would let one tenant's SCIM token rename another tenant's administrator. Skipped rather than `403` so a routine IdP sync cycle does not fail for every admin |
+| `PUT` or `PATCH` of a profile field (display name) | Succeeds; the profile write is **silently skipped**, like the role write. `User.name` is on the GLOBAL user row, so performing it would let one tenant's SCIM token rename another tenant's administrator. Skipped rather than `403` so a routine IdP sync cycle does not fail for every admin. The same write is skipped for a member of any role who has not joined the workspace themselves and also belongs to another customer (see "How far an administrator's act reaches" in `docs/epic-1-access-control.md`) |
 | `POST /Users` re-creating a deactivated one | Reactivation skipped; the response reports the membership's real status |
 | Any role change (Users or Groups path) | Silently skipped |
 
@@ -138,11 +184,20 @@ Deactivating an administrator is a privileged act, so it belongs to a session in
 nothing is *not* refused — a full IdP sync re-pushes it every cycle.
 
 ### Deactivation Behavior
-- SCIM `DELETE` or `PATCH active=false` → membership `DEACTIVATED`
+- SCIM `DELETE` or `PATCH active=false` → membership `DEACTIVATED`; for a person
+  who has been invited and has not joined, the invitation is withdrawn
 - User loses tenant access immediately
+- What a person was given beyond their role is cleared with the membership, in
+  the same transaction: `restrictedAccess`, `lineOfDefence` and their
+  `TenantModuleRole` rows. The audit row names what was cleared
+  (`detailsJson.standingCleared`), and reactivation brings none of it back. If
+  the person owned an auditor agent, each ACTIVE one raises an independence
+  finding (`usecases/membership-standing.ts`)
 - Historical records preserved (audit trail, task ownership, evidence)
 - Re-provisioning the same user reactivates their membership — unless it is a
-  protected membership (see above)
+  protected membership (see above). A member who was **removed** on
+  `/admin/members` has no membership left to reactivate, so re-provisioning them
+  sends an invitation, unless they work in another workspace of the organization
 - An **AI_ADMIN** membership is not protected from a status write: the
   directory deactivates one as it does an EDITOR, so a leaver loses the agent
   keys at once (owner decision, 2026-10-18). Because only an OWNER deactivates
@@ -170,3 +225,7 @@ The Users-path events are:
 - `SCIM_USER_UPDATED`
 - `SCIM_USER_DEACTIVATED`
 - `SCIM_USER_REACTIVATED`
+- `SCIM_USER_INVITED` and `SCIM_USER_INVITE_WITHDRAWN`, on the invitation
+  (`entity: TenantInvite`). They name the invitation, never the address. A role
+  changed before the person joins is a `SCIM_USER_UPDATED` on the invitation. The
+  person's own `MEMBER_INVITE_ACCEPTED` records the join

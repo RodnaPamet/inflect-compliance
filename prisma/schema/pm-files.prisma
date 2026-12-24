@@ -1,0 +1,240 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's files (Islestone; module map, A31; Islestone's
+//  `prisma/schema/files.prisma`, sub-phases 4.4a and 4.4b, same licensor; its
+//  ADR 0017 and owner decisions 448 to 465), in the `pm` schema.
+//
+//  The bytes live in the Platform's store (`src/lib/storage`) under the
+//  module's own prefixes; these tables are the module's own, beside GRC's
+//  `FileRecord`, because a module file is held until its check has answered,
+//  belongs to an item or a comment, and is counted against the workspace.
+//
+//    StoredFile         one row per stored object: its encrypted name, its
+//                       DETECTED type, byte count, hash and malware check. It
+//                       lives exactly as long as some Attachment names it.
+//    Attachment         one row per placement of a file.
+//    FileUpload         an upload in flight, with its reserved bytes.
+//    TenantFileUsage    the workspace's stored and reserved bytes, a counter
+//                       row locked by every reservation and removal.
+//    TenantFileSettings the workspace's limits under the deployment's
+//                       ceilings, and its switch; no row means the ceilings.
+//    StoredFileRemoval  the objects of deleted files, waiting to be deleted
+//                       from the store; written ONLY by a trigger.
+//
+//  What Prisma cannot declare (the CHECKs, the write-once and the removal
+//  trigger, row-level security with the module-visibility policy, the grants)
+//  lives in migration `20270115100000_pm_files`.
+// ─────────────────────────────────────────────────────────────────
+
+/// The Platform's store that wrote an object (`src/lib/storage`).
+enum FileStore {
+  LOCAL
+  S3
+
+  @@schema("pm")
+}
+
+/// PENDING while the malware check runs; CLEAN; QUARANTINED (malware found) or
+/// UNCHECKED (the scanner could not read it or gave no answer): held, served to nobody.
+enum FileCheck {
+  PENDING
+  CLEAN
+  QUARANTINED
+  UNCHECKED
+
+  @@schema("pm")
+}
+
+/// What a file is attached to. A page's files, embedded images and an intake
+/// request's email files come with their areas (A32 and after).
+enum AttachmentParent {
+  WORK_ITEM
+  COMMENT
+
+  @@schema("pm")
+}
+
+enum FileUploadFailure {
+  TOO_LARGE
+  LIMIT_REACHED
+  TYPE_REFUSED
+  PARENT_GONE
+  QUARANTINED
+  UNCHECKED
+
+  @@schema("pm")
+}
+
+/// One stored object (Islestone's ADR 0006 "File").
+model StoredFile {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// `tenants/<tenantId>/pm-files/<yyyy>/<mm>/<id>` (CLEAN or allowed) or the
+  /// same under `pm-held/` (QUARANTINED, UNCHECKED); `yyyy/mm` from `createdAt`
+  /// in UTC. NULL while PENDING. Derived from the row (CHECK), never a name;
+  /// write-once but the allowance's one move from `pm-held/` to `pm-files/`.
+  storageKey       String?
+  provider         FileStore
+  /// ENCRYPTED, sanitised; at most 255 characters after NFC.
+  fileName         String
+  /// The DETECTED type (`file-type`), never the browser's. NULL while PENDING.
+  contentType      String?
+  /// Bytes; CHECKed > 0; never changes.
+  byteCount        BigInt
+  /// Hex SHA-256 of the bytes, computed by the worker. NULL while PENDING.
+  sha256           String?
+  check            FileCheck @default(PENDING)
+  /// The scanner that answered, or why none did. NULL while PENDING.
+  checkEngine      String?
+  checkedAt        DateTime?
+  /// Check attempts that gave no answer; the retries' count.
+  checkAttempts    Int       @default(0)
+  /// When a PENDING file's next attempt is due; NULL otherwise.
+  nextCheckAt      DateTime?
+  /// An Owner's allowance of a held file (decisions 462 and 463; written from
+  /// A32): all three or none (CHECK), only on QUARANTINED or UNCHECKED.
+  allowedAt        DateTime?
+  /// An actor stamp, no FK.
+  allowedByUserId  String?
+  /// ENCRYPTED, sanitised.
+  allowReason      String?
+  /// The derived copies of a CLEAN image (decisions 458 and 459), under
+  /// `tenants/<tenantId>/pm-derived/`.
+  thumbnailKey     String?
+  previewKey       String?
+  imageWidth       Int?
+  imageHeight      Int?
+  /// Kept after the member leaves; no FK.
+  uploadedByUserId String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+  uploads     FileUpload[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, storageKey])
+  /// The sweep's page: a workspace's PENDING files whose next attempt is due.
+  @@index([tenantId, check, nextCheckAt])
+  @@index([tenantId, uploadedByUserId])
+  @@schema("pm")
+}
+
+/// One placement of a file (Islestone's ADR 0006 "Attachment"): a sub-resource
+/// of its parent, never a field or a link.
+model Attachment {
+  id              String           @id @default(cuid())
+  tenantId        String
+  /// NO ACTION: a plain delete of a file still named is refused; the purge
+  /// deletes attachments first, then the files none names.
+  storedFileId    String
+  parent          AttachmentParent
+  /// The item, and for a COMMENT the comment's item.
+  workItemId      String
+  /// COMMENT: under `(commentId, workItemId, tenantId)`, so it is a comment of
+  /// that item.
+  commentId       String?
+  /// An actor stamp, no FK.
+  createdByUserId String
+  createdAt       DateTime         @default(now())
+  deletedAt       DateTime?
+  /// The delete group (the comment's, when the comment goes).
+  deletionId      String?
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  storedFile StoredFile @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  workItem   WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  comment    PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, workItemId, createdAt])
+  @@index([tenantId, commentId])
+  @@index([tenantId, storedFileId])
+  /// The purge's pages: attachments soft-deleted before the window.
+  @@index([tenantId, deletedAt])
+  @@schema("pm")
+}
+
+/// An upload in flight (Islestone's ADR 0006 "Upload").
+model FileUpload {
+  /// The tus upload's id.
+  id               String             @id @default(cuid())
+  tenantId         String
+  uploadedByUserId String
+  /// The intended parent, checked again when the upload is claimed; plain
+  /// columns: a parent gone by then ends the upload `PARENT_GONE`.
+  parent           AttachmentParent
+  workItemId       String
+  /// NULL for a comment's draft: the comment is not posted yet.
+  commentId        String?
+  /// ENCRYPTED, sanitised.
+  fileName         String
+  /// From `Upload-Length` (deferred length refused); reserved on the usage row.
+  byteCount        BigInt
+  /// When the last byte arrived; NULL while uploading.
+  completedAt      DateTime?
+  /// 24 hours after the upload started.
+  expiresAt        DateTime
+  /// Once its file exists.
+  storedFileId     String?
+  failure          FileUploadFailure?
+  createdAt        DateTime           @default(now())
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  storedFile StoredFile? @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, storedFileId])
+  @@index([tenantId, uploadedByUserId])
+  /// An item's uploads on their way (the cap's count).
+  @@index([tenantId, workItemId])
+  /// The sweep's finished, unclaimed uploads and the ones past their time.
+  @@index([tenantId, expiresAt])
+  @@schema("pm")
+}
+
+/// A workspace's stored and reserved bytes (Islestone's ADR 0006 "Usage").
+model TenantFileUsage {
+  tenantId          String   @id
+  /// Bytes of every stored file, each counted once; CHECKed >= 0.
+  byteCount         BigInt   @default(0)
+  /// Bytes reserved by uploads in flight; CHECKed >= 0.
+  reservedByteCount BigInt   @default(0)
+  updatedAt         DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// A workspace's file limits and switch (decision 453; Islestone's ADR 0006 "File limits").
+model TenantFileSettings {
+  tenantId          String   @id
+  /// NULL: the deployment's ceiling (`PM_FILE_MAX_BYTES`). The limit in force
+  /// is the smaller of this and the ceiling read at the time.
+  maxFileBytes      BigInt?
+  /// NULL: the deployment's ceiling (`PM_FILE_WORKSPACE_MAX_BYTES`).
+  maxWorkspaceBytes BigInt?
+  /// Off stops new uploads; everything stored stays readable.
+  attachmentsOn     Boolean  @default(true)
+  version           Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// The objects of a deleted file, waiting to be deleted from the store, one
+/// row per key. Written only by the trigger `stored_file_removal_record`; no
+/// FK, so a row outlives the workspace it names.
+model StoredFileRemoval {
+  id         BigInt    @id @default(autoincrement())
+  tenantId   String
+  storageKey String
+  provider   FileStore
+  enqueuedAt DateTime  @default(now())
+
+  /// The drain's pages, per workspace and oldest first.
+  @@index([tenantId, id])
+  @@schema("pm")
+}

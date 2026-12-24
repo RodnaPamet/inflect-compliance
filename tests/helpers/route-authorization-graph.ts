@@ -233,13 +233,18 @@ export interface Analyzer {
      * by the same resolution `classify` uses, without stopping at a decision.
      * Roots: the exported HTTP handlers of a route file, or — with
      * `roots: 'all'`, for a page or a layout — every top-level declaration of
-     * the module. `source` overrides `file`'s text (a detector proof).
+     * the module, or the declarations NAMED. A body reached from several roots
+     * is reported once, so a question about one function names that function.
+     * `source` overrides `file`'s text (a detector proof).
      *
      * The same limits as the classifier: syntactic, calls only (a JSX element
      * is not a call, so a component a page renders is not reached), `@/…` and
      * relative specifiers only, and no `import()`.
      */
-    reachedBodies(file: string, opts?: { roots?: 'handlers' | 'all'; source?: string }): ReachedBody[];
+    reachedBodies(
+        file: string,
+        opts?: { roots?: 'handlers' | 'all' | readonly string[]; source?: string },
+    ): ReachedBody[];
     /**
      * Re-classify with an in-memory source override. Used by the mutation
      * regression proof: strip a gate from a route's SOURCE TEXT and assert
@@ -797,10 +802,13 @@ export function createAnalyzer(repoRoot: string): Analyzer {
         return out;
     }
 
-    function reachedFrom(info: ModuleInfo, rootsKind: 'handlers' | 'all'): ReachedBody[] {
+    function reachedFrom(info: ModuleInfo, rootsKind: 'handlers' | 'all' | readonly string[]): ReachedBody[] {
         const roots: Array<[string, ts.Node]> = [];
-        if (rootsKind === 'all') {
-            for (const [name, nodes] of info.decls) for (const n of nodes) roots.push([name, n]);
+        if (rootsKind !== 'handlers') {
+            for (const [name, nodes] of info.decls) {
+                if (rootsKind !== 'all' && !rootsKind.includes(name)) continue;
+                for (const n of nodes) roots.push([name, n]);
+            }
         } else {
             for (const method of handlersOf(info)) {
                 const decl = resolveDecl(info.file, method, REEXPORT_BUDGET);
@@ -816,7 +824,10 @@ export function createAnalyzer(repoRoot: string): Analyzer {
             return classifyInfo(loadModule(routeFile));
         },
 
-        reachedBodies(file: string, opts: { roots?: 'handlers' | 'all'; source?: string } = {}): ReachedBody[] {
+        reachedBodies(
+            file: string,
+            opts: { roots?: 'handlers' | 'all' | readonly string[]; source?: string } = {},
+        ): ReachedBody[] {
             const rootsKind = opts.roots ?? 'handlers';
             if (opts.source === undefined) return reachedFrom(loadModule(file), rootsKind);
             const previous = moduleCache.get(file);

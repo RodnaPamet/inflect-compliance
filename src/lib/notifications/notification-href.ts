@@ -1,3 +1,5 @@
+import { inAppOrWebHref } from '@/lib/security/safe-url';
+
 /**
  * Where a bell notification's stored `linkUrl` should navigate.
  *
@@ -20,10 +22,13 @@
  *   - `/audits/nis2-gap/respond/…`   NIS2 gap-assessment assignment
  *
  * A prefix matches only on a path-segment boundary (`/evidence` and
- * `/evidence?x` count; `/evidence-x` does not). Absolute `http(s)` links (an
- * automation rule's link must be a full URL), protocol-relative `//…` links,
- * `/t/…`, `/org/…` and every other route are returned unchanged, as is every
- * link when there is no current workspace (the org chrome).
+ * `/evidence?x` count; `/evidence-x` does not). `http(s)` links, `/t/…`,
+ * `/org/…` and every other route are returned unchanged, as is every such link
+ * when there is no current workspace (the org chrome).
+ *
+ * An automation rule's link is typed by a person, so a stored link that is
+ * neither an in-app path nor http(s) resolves to null (`inAppOrWebHref`), and
+ * the caller renders the notification without a link.
  */
 export const LEGACY_TENANT_RELATIVE_LINK_PREFIXES = [
     '/policies',
@@ -40,12 +45,13 @@ function startsWithSegment(path: string, prefix: string): boolean {
 }
 
 export function resolveNotificationHref(
-    linkUrl: string,
+    linkUrl: string | null | undefined,
     currentTenantSlug: string | null | undefined,
-): string {
-    if (!currentTenantSlug) return linkUrl;
+): string | null {
+    const href = inAppOrWebHref(linkUrl);
+    if (!href || !currentTenantSlug) return href;
     const isLegacyTenantPath = LEGACY_TENANT_RELATIVE_LINK_PREFIXES.some((p) =>
-        startsWithSegment(linkUrl, p),
+        startsWithSegment(href, p),
     );
-    return isLegacyTenantPath ? `/t/${currentTenantSlug}${linkUrl}` : linkUrl;
+    return isLegacyTenantPath ? `/t/${currentTenantSlug}${href}` : href;
 }

@@ -1,0 +1,63 @@
+/**
+ * The idempotency keys of the PM module's bells (Islestone module A12b to
+ * A12e, A31b). A key does two things: two writes of the same event collapse on it,
+ * and, since Platform's notification row has no column for a module's record
+ * (owner decision 812), it is where a row says WHAT it is about. The daily
+ * digest and the Inbox read that back to ask again whether the person may
+ * still see the record.
+ *
+ * So the record's id has one place in each key, and the keys are written and
+ * read here only.
+ */
+import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
+
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), or an event in the person's own calendar (A18b). */
+export interface BellSubject {
+    about: BellAbout;
+    id: string;
+}
+
+export const bellKeys = {
+    /** Assigned or waiting on: once a day per item and person, so assigned away and back is one bell. */
+    named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
+    /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
+    mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** Mentioned on a page (A26a): once a day per source and person, as on an item. `source` is the comment's id (A26b), or `text`. */
+    pageMentioned: (tenantId: string, pageId: string, source: string, userId: string, day: string) => `${tenantId}:PM_PAGE_MENTIONED:${pageId}:${source}:${userId}:${day}`,
+    /** A watched page's comment (A26b): once per comment and person. */
+    pageCommented: (tenantId: string, pageId: string, commentId: string, userId: string) => `${tenantId}:PM_PAGE_COMMENTED:${pageId}:${commentId}:${userId}`,
+    /** A watched item changed: `event` is the comment's id, or the item's version. */
+    watched: (tenantId: string, itemId: string, userId: string, activity: string, event: string) => `${tenantId}:PM_WORK_ITEM_WATCH:${itemId}:${userId}:${activity}:${event}`,
+    /** Due: once per window, item, person and day. */
+    due: (tenantId: string, window: string, itemId: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_DUE:${window}:${itemId}:${userId}:${day}`,
+    /** A review (A13a), once per person: `kind` is the sentence, `about` the step it names, or the round that completed. */
+    review: (
+        tenantId: string,
+        kind: 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_STALLED' | 'PM_WORK_ITEM_REVIEW_RETURNED' | 'PM_WORK_ITEM_REVIEW_COMPLETED',
+        itemId: string,
+        about: string,
+        userId: string,
+    ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
+    /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
+    reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
+    intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
+    /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
+    timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,
+    /** The Monday reminder of a week not submitted: once per person and week, whatever happens to the week's row. */
+    timesheetReminder: (tenantId: string, weekStart: string, userId: string) => `${tenantId}:PM_TIMESHEET_REMINDER:${weekStart}:${userId}`,
+    /** Somebody else changed the person's time off (A21a): once per request, so a retried one rings once. `userId` is both whom it rings and whose it is. */
+    timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
+    /** A day moved in the person's own calendar and not applied (A18b): once per event and day it was moved to. */
+    calendarChange: (tenantId: string, clientEventId: string, userId: string, movedTo: string) => `${tenantId}:PM_CALENDAR_CHANGE_NOT_APPLIED:${clientEventId}:${userId}:${movedTo}`,
+    /** A file the malware check holds (A31b): once per file and person, whatever happens to its item. */
+    fileHeld: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', itemId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:${itemId}:${storedFileId}:${userId}`,
+    intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
+};
+
+/** The record a stored bell is about, or null when its key does not say (a row this module did not write). */
+export function bellSubject(row: { type: string; dedupeKey: string | null }): BellSubject | null {
+    if (!row.dedupeKey || !isPreferenceType(row.type)) return null;
+    const parts = row.dedupeKey.split(':');
+    const id = parts[1] === 'PM_WORK_ITEM_DUE' ? parts[3] : parts[2];
+    return id ? { about: PREFERENCE_RULES[row.type].about, id } : null;
+}

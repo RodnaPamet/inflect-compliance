@@ -167,6 +167,13 @@ export async function provisionOrgAdminToTenants(
         };
     }
 
+    // The workspaces are the organization's own, so whether the person joined
+    // is answered once, by their membership of it.
+    const standing = await db.orgMembership.findUnique({
+        where: { organizationId_userId: { organizationId: orgId, userId } },
+        select: { acceptedAt: true },
+    });
+
     // skipDuplicates kept on as a race safety net — if a concurrent
     // process inserted a row between our findMany and createMany, the
     // unique constraint catches it without aborting the rest of the
@@ -178,6 +185,7 @@ export async function provisionOrgAdminToTenants(
             userId,
             role: Role.ADMIN,
             provisionedByOrgId: orgId,
+            acceptedAt: standing?.acceptedAt ?? null,
         })),
         skipDuplicates: true,
     });
@@ -209,7 +217,7 @@ export async function provisionAllOrgAdminsToTenant(
     const admins = await db.orgMembership.findMany({
         // Every administrator of the org, its owner included (#4576).
         where: { organizationId: orgId, role: { in: [...ORG_ADMIN_TIER_ROLES] } },
-        select: { userId: true },
+        select: { userId: true, acceptedAt: true },
     });
     if (admins.length === 0) {
         return { created: 0, skipped: 0, totalConsidered: 0, tenantIds: [] };
@@ -221,6 +229,7 @@ export async function provisionAllOrgAdminsToTenant(
             userId: a.userId,
             role: Role.ADMIN,
             provisionedByOrgId: orgId,
+            acceptedAt: a.acceptedAt,
         })),
         skipDuplicates: true,
     });

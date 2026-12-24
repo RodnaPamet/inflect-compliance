@@ -7,12 +7,15 @@
  *   - A run writes memories for its own agent and no other.
  *   - A SUPERSEDE retires the memory the fact replaces.
  *   - An address naming one ACTIVE member is kept with `subjectUserId`; an
- *     address naming nobody here drops the fact (owner decision D-MEM-8).
+ *     address naming nobody here drops the fact (owner decision D-MEM-8), and
+ *     so does one of a deactivated member or of another workspace's member.
  *   - With the workspace's switch off, nothing is written.
+ *   - A run that read a module's records or a member's own mail remembers
+ *     nothing at all, whichever tool it was and whatever its answer says.
  */
 jest.mock('@/lib/agentic/memory/remember-brake', () => ({ AGENT_MEMORY_REMEMBER_ACTIVE: true }));
 // The run's ledger and Art 12 rows are the engine's, asserted in the unit
-// suite; this run has no WorkflowRun row for them to name.
+// suite.
 jest.mock('@/lib/agentic/drivers/step-recorder', () => ({ recordStep: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/model-decision', () => ({ recordToolRunnerDecision: jest.fn(async () => undefined) }));
 
@@ -33,6 +36,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings';
 import { rememberAfterRun, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
+import { readsPersonalData, recordPersonalRead } from '@/lib/mcp/personal-reads';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -40,7 +44,10 @@ jest.setTimeout(120_000);
 
 const SUITE = `amrem-${randomUUID().slice(0, 8)}`;
 const T = `t-${SUITE}`;
+const T2 = `t-${SUITE}-other`;
 const USER = `u-${SUITE}`;
+const LEFT = `u-${SUITE}-left`;
+const ELSEWHERE = `u-${SUITE}-elsewhere`;
 const MEMBER_EMAIL = `${USER}@example.test`;
 const stub = new StubEmbeddingProvider(64);
 const EMBED = { embedder: () => ({ ok: true as const, provider: stub }) };
@@ -61,6 +68,21 @@ const ABOUT_OUTSIDER = 'nobody@elsewhere.test signs off quarterly reviews.';
 
 function reply(text: string) {
     return { model: 'claude-test', stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 10 } };
+}
+
+/** The run the pass follows, as admission writes it: it has read nothing personal yet. */
+async function seedRun(agentId: string, runId = `run-${agentId}`): Promise<void> {
+    await prisma.workflowRun.create({
+        data: {
+            id: runId,
+            tenantId: T,
+            workflowKey: DEF.key,
+            agentId,
+            startedByUserId: USER,
+            contextJson: '{}',
+            readPersonalData: false,
+        },
+    });
 }
 
 function runtime(agentId: string, replies: unknown[]): { rt: RememberRuntime; create: jest.Mock } {
@@ -129,21 +151,30 @@ describeFn('agent memory: remember after a run', () => {
         await createTenantWithDek({ id: T, name: T, slug: T });
         await prisma.user.create({ data: { id: USER, email: MEMBER_EMAIL, emailHash: hashForLookup(MEMBER_EMAIL) } });
         await prisma.tenantMembership.create({ data: { tenantId: T, userId: USER, role: 'OWNER', status: 'ACTIVE' } });
+        await createTenantWithDek({ id: T2, name: T2, slug: T2 });
+        for (const id of [LEFT, ELSEWHERE]) {
+            const email = `${id}@example.test`;
+            await prisma.user.create({ data: { id, email, emailHash: hashForLookup(email) } });
+        }
+        await prisma.tenantMembership.create({ data: { tenantId: T, userId: LEFT, role: 'EDITOR', status: 'DEACTIVATED' } });
+        await prisma.tenantMembership.create({ data: { tenantId: T2, userId: ELSEWHERE, role: 'EDITOR', status: 'ACTIVE' } });
         agentA = await seedAgent('remembering');
         agentB = await seedAgent('bystander');
+        await seedRun(agentA);
+        await seedRun(agentB);
         await setAgentOversightSettings(owner(), { agentMemoryEnabled: true });
     });
 
     afterAll(async () => {
-        await deleteAuditRowsForTenants(prisma, [T]);
-        await deleteAuditRowsForUsers(prisma, [USER]);
+        await deleteAuditRowsForTenants(prisma, [T, T2]);
+        await deleteAuditRowsForUsers(prisma, [USER, LEFT, ELSEWHERE]);
         await prisma.$transaction(async (tx) => {
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
-            await tx.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, T);
+            await tx.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" IN ($1, $2)`, T, T2);
             await tx.$executeRawUnsafe(`DELETE FROM "TenantSecuritySettings" WHERE "tenantId" = $1`, T);
         });
-        await prisma.tenant.delete({ where: { id: T } });
-        await prisma.user.delete({ where: { id: USER } });
+        for (const t of [T, T2]) await prisma.tenant.delete({ where: { id: t } });
+        await prisma.user.deleteMany({ where: { id: { in: [USER, LEFT, ELSEWHERE] } } });
         __resetAuditStreamForTests();
         await prisma.$disconnect();
     });
@@ -198,6 +229,29 @@ describeFn('agent memory: remember after a run', () => {
         expect((await listAgentMemories(owner(), agentB)).memories).toEqual([]);
     });
 
+    it('links only an ACTIVE member of this workspace: a deactivated one and another workspace’s are dropped', async () => {
+        const agent = await seedAgent('people');
+        await seedRun(agent);
+        const { rt } = runtime(agent, [
+            reply(
+                JSON.stringify({
+                    facts: [
+                        { text: `${LEFT}@example.test approves the supplier list.`, category: 'FACT', namesPerson: true },
+                        { text: `${ELSEWHERE}@example.test keeps the asset register.`, category: 'FACT', namesPerson: true },
+                        { text: ABOUT_MEMBER, category: 'FACT', namesPerson: true },
+                    ],
+                }),
+            ),
+        ]);
+        expect(await rememberAfterRun(rt, CONVERSATION, EMBED)).toMatchObject({
+            outcome: 'written',
+            written: 1,
+            dropped: { person: 2, guard: 0, category: 0 },
+        });
+        const { memories } = await listAgentMemories(owner(), agent);
+        expect(memories.map((m) => [m.text, m.subjectUserId])).toEqual([[ABOUT_MEMBER, USER]]);
+    });
+
     it('with the workspace’s switch off, nothing is sent and nothing is written', async () => {
         await setAgentOversightSettings(owner(), { agentMemoryEnabled: false });
         try {
@@ -208,5 +262,25 @@ describeFn('agent memory: remember after a run', () => {
         } finally {
             await setAgentOversightSettings(owner(), { agentMemoryEnabled: true });
         }
+    });
+
+    // The reads go through the real funnel entry the engines call, so the mark
+    // is the one a run gets and not one this suite writes.
+    it.each([
+        ['a module’s records', { name: 'crm_list_deals' }],
+        ['a member’s own mail and files', { name: 'ext_conn__fetch', personalSource: true as const }],
+    ])('a run that read %s remembers nothing', async (_label, tool) => {
+        const agent = await seedAgent(`reader-${randomUUID().slice(0, 6)}`);
+        await seedRun(agent);
+        expect(readsPersonalData(tool)).toBe(true);
+        await recordPersonalRead(run(agent), { runId: `run-${agent}`, seen: false });
+
+        const { rt, create } = runtime(agent, [
+            reply(JSON.stringify({ facts: [{ text: NEW, category: 'FACT', namesPerson: false }] })),
+        ]);
+        const said = { ...CONVERSATION, finalText: 'The Rila deal is worth 900,000.' };
+        expect(await rememberAfterRun(rt, said, EMBED)).toMatchObject({ outcome: 'skipped', reason: 'PERSONAL_SOURCE' });
+        expect(create).not.toHaveBeenCalled();
+        expect((await listAgentMemories(owner(), agent)).memories).toEqual([]);
     });
 });

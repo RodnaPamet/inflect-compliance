@@ -1,4 +1,5 @@
 /** What the corporate tax usecases share (Inflect Business P19): the year, its rules and its audit rows. */
+import type { AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { citRulesetFor, type CitRuleset } from '@/lib/erp/cit/ruleset';
 
@@ -16,6 +17,6 @@ export function requireCitRules(taxYear: number): CitRuleset {
     return ruleset;
 }
 
-export function citAudit(event: string, bookId: string, taxYear: number, more: Record<string, unknown> = {}): Record<string, unknown> {
+export function citAudit(event: string, bookId: string, taxYear: number, more: Record<string, unknown> = {}): AuditEventDetails {
     return { category: 'custom', event, bookId, taxYear, ...more };
 }

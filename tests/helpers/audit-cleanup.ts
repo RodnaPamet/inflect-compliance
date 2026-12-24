@@ -64,8 +64,8 @@
  *
  * WHY THE ASSERTION AND TAMPER HELPERS LIVE HERE TOO
  * ──────────────────────────────────────────────────
- * Three jobs need raw audit DML, not one, and a guard with a single
- * exemption only works if all three live behind it:
+ * Four jobs need raw audit DML, not one, and a guard with a single
+ * exemption only works if all four live behind it:
  *
  *   1. CLEANUP — `deleteAuditRows*`, under the bypass. The bulk.
  *   2. TAMPER — `tamperAuditRow` / `tamperOrgAuditRow`, under the bypass.
@@ -79,6 +79,9 @@
  *      a bypass — a "fix" that made them succeed would delete the only
  *      evidence that the trigger works. Same reasoning the guard file
  *      records for the DSAR erasure oracle.
+ *   4. BACKDATE — `backdateAuditRowsForEntities`, under the bypass. A suite
+ *      that reads a CLOSED month needs the rows its usecases wrote a second
+ *      ago to be in it, and no product path can write one there.
  */
 /**
  * This module's own absolute path, so the guard's exemption is DERIVED
@@ -217,6 +220,29 @@ export async function deleteAuditRowsByActionLike(
 ): Promise<number> {
     return withAuditTriggersDisabled(db, (tx) =>
         tx.$executeRawUnsafe(`DELETE FROM "AuditLog" WHERE "action" LIKE $1`, actionPattern),
+    );
+}
+
+/**
+ * Move the `AuditLog` rows about the given records of one entity to `at`.
+ *
+ * Only `createdAt` moves, so a moved row no longer matches its `entryHash`:
+ * never for a suite that verifies the chain.
+ */
+export async function backdateAuditRowsForEntities(
+    db: RawSqlClient,
+    entity: string,
+    entityIds: readonly string[],
+    at: Date,
+): Promise<number> {
+    if (entityIds.length === 0) return 0;
+    return withAuditTriggersDisabled(db, (tx) =>
+        tx.$executeRawUnsafe(
+            `UPDATE "AuditLog" SET "createdAt" = $1::timestamp WHERE "entity" = $2 AND "entityId" = ANY($3::text[])`,
+            at,
+            entity,
+            entityIds,
+        ),
     );
 }
 

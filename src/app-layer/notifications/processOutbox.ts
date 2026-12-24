@@ -14,6 +14,9 @@ import { getTenantNotificationSettings, tenantEmailEnvelope } from './settings';
 import { logger } from '@/lib/observability/logger';
 import { readHeldModulesByTenantIds } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { rebaseAppLinks } from '@/lib/edition/workspace-email-links';
+import type { ProductEdition } from '@/lib/edition/edition';
 
 export interface ProcessOutboxOptions {
     /** Max emails to process in one run. Default: 50 */
@@ -60,6 +63,23 @@ export interface ProcessOutboxResult {
 export const OUTBOX_MODULE_NOT_HELD = 'MODULE_NOT_HELD' as const;
 
 /** The first module an email names that its workspace does not hold, or null when it holds them all. */
+/**
+ * The workspace's edition, for where its email links point (Infleqt Audit 5a,
+ * owner decision 183). A read that fails keeps the deployment's links and says
+ * so: a link's host is no reason to hold back a workspace's email.
+ */
+async function editionForLinks(tenantId: string): Promise<ProductEdition> {
+    try {
+        return await readTenantEdition({ tenantId });
+    } catch (err) {
+        logger.warn('outbox: edition unreadable, links kept on APP_URL', {
+            component: 'notifications',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return 'COMPLIANCE';
+    }
+}
+
 function moduleOfMailNotHeld(
     sourceModules: readonly GrantedModuleId[],
     held: readonly GrantedModuleId[],
@@ -96,6 +116,7 @@ export async function processOutbox(
 
     // Cache tenant settings to avoid N+1 queries
     const settingsCache = new Map<string, Awaited<ReturnType<typeof getTenantNotificationSettings>>>();
+    const editionCache = new Map<string, ProductEdition>();
 
     // The modules each workspace holds NOW, read once for every workspace
     // with an email about a module's record in this batch (Inflect Business
@@ -211,11 +232,19 @@ export async function processOutbox(
             }
             attemptsNow = row.attempts + 1;
 
+            // The templates link against APP_URL; an audit firm's workspace
+            // links to the audit domain (5a, decision 183), decided here
+            // because this is where the workspace is known.
+            if (!editionCache.has(row.tenantId)) {
+                editionCache.set(row.tenantId, await editionForLinks(row.tenantId));
+            }
+            const edition = editionCache.get(row.tenantId)!;
+
             await sendEmail({
                 to: row.toEmail,
                 subject: row.subject,
-                text: row.bodyText,
-                html: row.bodyHtml || undefined,
+                text: rebaseAppLinks(row.bodyText, edition),
+                html: row.bodyHtml ? rebaseAppLinks(row.bodyHtml, edition) : undefined,
                 // The workspace's sender and compliance BCC — the same
                 // definition the digest and scheduled reports use.
                 ...tenantEmailEnvelope(settings),

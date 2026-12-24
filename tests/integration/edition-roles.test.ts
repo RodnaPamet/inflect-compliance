@@ -20,7 +20,6 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { PrismaClient, Role } from '@prisma/client';
-import { randomBytes } from 'crypto';
 
 import { updateTenantMemberRole } from '@/app-layer/usecases/tenant-admin';
 import { createInviteToken, redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
@@ -30,6 +29,7 @@ import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { scimCreateUser } from '@/app-layer/usecases/scim-users';
 import { linkExternalIdentity } from '@/app-layer/usecases/sso';
 import { syncEntraMembershipRole } from '@/lib/auth/entra-group-sync';
+import { mintInviteToken } from '@/lib/auth/invite-token';
 import { hashForLookup } from '@/lib/security/encryption';
 import { ROLE_NOT_IN_EDITION } from '@/lib/edition/roles';
 
@@ -133,7 +133,7 @@ describeFn('roles in an audit firm’s workspace (real DB)', () => {
                 tenantId: audit.tenantId,
                 email: person.email,
                 role: 'EDITOR',
-                token: randomBytes(32).toString('base64url'),
+                tokenHash: mintInviteToken().tokenHash,
                 invitedById: audit.ownerCtx.userId,
                 expiresAt: new Date(Date.now() + 86_400_000),
             },

@@ -174,6 +174,14 @@ describe('what a person states', () => {
         expect(await removeErpCitEntry(c.clerk, added.id, { expectedVersion: 1 })).toMatchObject({ replayed: true });
         expect(await reasonOf(removeErpCitEntry(c.clerk, added.id, { expectedVersion: 2 }))).toBe('ERP_CIT_ENTRY_REMOVED');
 
+        // A key rotation may wrap the explanation again, but never back from the workspace's own key to the master key.
+        const wrap = (text: string) => prisma.$executeRaw`UPDATE "ErpCitEntry" SET "citExplanation" = ${text} WHERE "id" = ${added.id}`;
+        const [{ x: sealed }] = await prisma.$queryRaw<{ x: string }[]>`SELECT "citExplanation" AS x FROM "ErpCitEntry" WHERE "id" = ${added.id}`;
+        expect(await wrap('v2:rewrapped')).toBe(1);
+        await expect(wrap('v1:rewrapped')).rejects.toThrow('ERP_CIT_ENTRY_FIXED');
+        // The sealed text goes back past the trigger, so the later tests still read it.
+        await prisma.$transaction([prisma.$executeRaw`SET LOCAL session_replication_role = replica`, wrap(sealed)]);
+
         const loss = entry({ entryKind: 'LOSS', entryCode: '2024', amount: '4000.00', used: '1000.00', proofRef: 'DDFL-2024', explanation: null });
         expect(await addErpCitEntry(c.clerk, loss)).toMatchObject({ amountMinor: '400000', usedMinor: '100000' });
         expect(await reasonOf(addErpCitEntry(c.clerk, { ...loss, commandId: a.cmd() }))).toBe('ERP_CIT_ENTRY_EXISTS');

@@ -40,15 +40,16 @@ export function caseDiagnosisLines(cases: readonly CaseOutcome[]): string[] {
     return lines;
 }
 
-export function recordBlockMarkers(skill: string, sha256Hex: string): { begin: string; end: string } {
-    const label = `${skill}/evaluation-record.json sha256:${sha256Hex}`;
+/** `file` is the record as the block names it; a skill's is in its own directory. */
+export function recordBlockMarkers(skill: string, sha256Hex: string, file = `${skill}/evaluation-record.json`): { begin: string; end: string } {
+    const label = `${file} sha256:${sha256Hex}`;
     return { begin: `----- BEGIN ${label} -----`, end: `----- END ${label} -----` };
 }
 
 /** The exact bytes of a written record, base64 in 76-column lines between markers. */
-export function recordLogBlock(skill: string, bytes: Buffer): string[] {
+export function recordLogBlock(skill: string, bytes: Buffer, file?: string): string[] {
     const hex = createHash('sha256').update(bytes).digest('hex');
-    const { begin, end } = recordBlockMarkers(skill, hex);
+    const { begin, end } = recordBlockMarkers(skill, hex, file);
     const b64 = bytes.toString('base64');
     const body: string[] = [];
     for (let i = 0; i < b64.length; i += BASE64_COLUMNS) body.push(b64.slice(i, i + BASE64_COLUMNS));

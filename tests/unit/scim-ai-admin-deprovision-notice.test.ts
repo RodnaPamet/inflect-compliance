@@ -46,10 +46,36 @@ const db: any = {
         update: jest.fn(async () => ({})),
         count: jest.fn(async () => 0),
     },
+    // No invitation stands for this person: they are a member already.
+    tenantInvite: { findFirst: jest.fn(async () => null) },
     notification: { createMany: jest.fn(createManyImpl), findMany: jest.fn(findManyImpl) },
 };
 
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: db, prisma: db }));
+// How far an act of this workspace reaches the person is its own rule, read
+// from several tables and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everywhere, so what these tests observe is the rule under test.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
+}));
+
+// A status change runs in a transaction of its own workspace, which also clears
+// what was given to the membership. That is proven against the database in
+// tests/integration/owner-grants-end-with-the-membership.test.ts; here nobody
+// was given anything, and the status write is the same spied delegate.
+jest.mock('@/lib/db-context', () => ({
+    ...jest.requireActual('@/lib/db-context'),
+    runInTenantContext: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
+        fn({
+            $executeRawUnsafe: async () => 0,
+            tenantMembership: {
+                update: jest.requireMock('@/lib/prisma').default.tenantMembership.update,
+                findMany: async () => [],
+            },
+        }),
+}));
+
 jest.mock('@/lib/audit/audit-writer', () => ({ appendAuditEntry: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/notifications/notification-bus', () => ({
     publishNotificationEvent: (...args: unknown[]) => mockPublish(...args),

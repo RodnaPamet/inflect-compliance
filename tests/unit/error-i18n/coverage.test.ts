@@ -2,7 +2,7 @@
  * The error dictionary covers the error sentences a person can be shown
  * (#5996, owner decisions 2026-11-29).
  *
- * The population is `collectErrorSources()`: the first argument of every
+ * The population is `collectErrorSources()`: the message argument of every
  * error factory and error class call outside the machine-only paths, plus the
  * messages the error envelope writes itself. A message held in a variable is
  * not in it, and the runtime returns such a message as it is.

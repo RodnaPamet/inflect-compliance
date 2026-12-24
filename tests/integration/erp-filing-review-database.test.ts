@@ -129,6 +129,8 @@ describe('what a packet says', () => {
             await refused('ERP_FILING_WRITTEN_ONCE', `UPDATE "ErpFilingPacketPart" SET ${set} WHERE "id" = $1`, part.id);
         }
         expect(await raw(`UPDATE "ErpFilingPacketPart" SET "filingPartBase64" = 'v2:rewrapped' WHERE "id" = $1`, part.id)).toBe('admitted 1');
+        // Never back from the workspace's own key to the master key.
+        await refused('ERP_FILING_WRITTEN_ONCE', `UPDATE "ErpFilingPacketPart" SET "filingPartBase64" = 'v1:rewrapped' WHERE "id" = $1`, part.id);
         stand.steps = 2;
         const c = await desk.open('CIT_ANNUAL_RETURN');
         const writing = await prepareErpFilingPacket(await t.as('clerk'), { bookId: c.bookId, service: 'CIT_ANNUAL_RETURN', periodLabel: '2025', commandId: t.cmd() });

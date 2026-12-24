@@ -18,6 +18,9 @@ jest.mock('@/lib/db-context', () => ({
 }));
 
 let mockCtx: unknown;
+jest.mock('@/lib/agentic/viewer-agent-memory', () => ({
+    viewerAgentMemoryAffordances: async () => ({ canRead: false, canManage: false }),
+}));
 jest.mock('@/app-layer/context', () => ({ getTenantCtx: jest.fn(async () => mockCtx) }));
 jest.mock('@/app-layer/usecases/agent-oversight-settings', () => ({
     oversightReadsFor: jest.fn(async () => ({ decisions: false, receipts: false, quarantine: false })),

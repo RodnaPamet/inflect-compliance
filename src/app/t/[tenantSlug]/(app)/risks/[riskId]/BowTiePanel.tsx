@@ -13,6 +13,7 @@ import { CurrencyDollar } from '@inflect/ui/components/ui/icons/glyphs/currency-
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Heading } from '@/components/ui/typography';
 import { useMoneyFormatter } from '@/lib/tenant-context-provider';
 import type { BowTieGraph } from './BowTieCanvas';
@@ -79,10 +80,16 @@ export function BowTiePanel({ riskId }: { riskId: string }) {
         <Card className="space-y-default p-6" data-testid="risk-bowtie">
             <div className="flex flex-wrap items-center justify-between gap-default">
                 <Heading level={2}>{t('bowtie.title')}</Heading>
-                <span className="flex gap-tight">
-                    <Button size="sm" variant={view === 'canvas' ? 'primary' : 'secondary'} onClick={() => setView('canvas')}>{t('bowtie.diagram')}</Button>
-                    <Button size="sm" variant={view === 'list' ? 'primary' : 'secondary'} onClick={() => setView('list')}>{t('bowtie.list')}</Button>
-                </span>
+                <ToggleGroup
+                    size="sm"
+                    ariaLabel={t('bowtie.title')}
+                    options={[
+                        { value: 'canvas', label: t('bowtie.diagram') },
+                        { value: 'list', label: t('bowtie.list') },
+                    ]}
+                    selected={view}
+                    selectAction={(next) => setView(next === 'list' ? 'list' : 'canvas')}
+                />
             </div>
             <p className="text-xs text-content-muted">{t('bowtie.description')}</p>
 

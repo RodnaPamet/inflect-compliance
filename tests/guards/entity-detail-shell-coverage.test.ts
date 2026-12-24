@@ -71,6 +71,14 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx", entity: "External NIS2 assessment" },
   // One evidence request (#6039). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
+  // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
+  { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
+  // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
+  { page: "src/components/pm/pages/PageView.tsx", entity: "PM page" },
+  { page: "src/components/pm/pages/versions/PageVersionsView.tsx", entity: "PM page's versions" },
+  // Islestone module A16d — a PM goal and a PM initiative.
+  { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
+  { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -249,6 +257,66 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       "src/app/t/[tenantSlug]/(app)/admin/agents/[agentId]/page.tsx",
       "src/app/t/[tenantSlug]/(app)/admin/vendor-templates/[templateId]/page.tsx",
       "src/app/t/[tenantSlug]/(app)/admin/vendor-assessment-reviews/[assessmentId]/page.tsx",
+      // Islestone module A3: one PM project's work items, a LIST on
+      // EntityListPage that sits under [projectKey] only because the project
+      // is in the path, as the reconciliation queue above sits under its
+      // connection. The project's own record page arrives with the module's
+      // settings.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/page.tsx",
+      // Islestone module A6c: one PM cycle's work items, the same LIST on
+      // EntityListPage with the cycle's figures above, under [cycleId] only
+      // because the cycle is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/cycles/[cycleId]/page.tsx",
+      // Islestone module A23d: one saved PM dashboard, a DashboardLayout page of
+      // widgets, not a record's detail.
+      "src/app/t/[tenantSlug]/(app)/pm/analytics/dashboards/[dashboardId]/page.tsx",
+      // Islestone module A8c: one PM intake form, a DashboardLayout page that
+      // renders the form to send a request through, not a record's detail.
+      "src/app/t/[tenantSlug]/(app)/pm/forms/[formId]/page.tsx",
+      // Islestone module A8d: a PM project's Intake, the requests split view
+      // under [projectKey] only because the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/intake/page.tsx",
+      // Islestone module A7b: a PM project's milestones (a DashboardLayout
+      // list, under [projectKey] only because the project is in the path) and
+      // one milestone's work items, the same LIST on EntityListPage with the
+      // milestone's figures above.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx",
+      // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
+      // list, under [projectKey] only because the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
+      // Islestone module A24: a PM project's page tree (a DashboardLayout list,
+      // under [projectKey] only because the project is in the path), and a page's
+      // route file, which renders PageView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
+      // Islestone module A27c: a page's print view, a document for paper with no
+      // detail chrome, as the Statement of Applicability's.
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/print/page.tsx",
+      // Islestone module A27b: a page's versions' route file, which renders
+      // PageVersionsView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/versions/page.tsx",
+      // Islestone module A16d: a goal's and an initiative's route files, which
+      // render GoalView and InitiativeView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/goals/[goalId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/initiatives/[initiativeId]/page.tsx",
+      // A PM work item's page renders WorkItemDetail, the module's component
+      // (src/components/pm, the map's placement) that mounts
+      // EntityDetailLayout and is listed as adopted above; the route file
+      // only resolves the key.
+      "src/app/t/[tenantSlug]/(app)/pm/work-items/[workItemKey]/page.tsx",
+      // Islestone module A4a: a PM team's workflow, the LIST of its states on
+      // EntityListPage, under [teamId] only because the team is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page.tsx",
+      // Islestone module A10b: a PM type's fields, the LIST of its field rules
+      // on EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page.tsx",
+      // Islestone module A13d4: a PM type's review steps, the LIST of them on
+      // EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/review-steps/page.tsx",
+      // Islestone module A14c: a team's working calendar, a settings form over
+      // the team in the path, no entity of its own.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

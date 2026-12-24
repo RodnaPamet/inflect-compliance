@@ -77,11 +77,16 @@ import { EvidenceBulkImportModal } from '@/app/t/[tenantSlug]/(app)/evidence/Evi
 const EN = require('../../messages/en.json');
 const apiUrl = (p: string) => `/api/t/acme${p}`;
 
-function pollAnswers(state: string) {
+function pollAnswers(state: string, details?: Record<string, unknown>) {
     global.fetch = jest.fn(async () => ({
         ok: true,
         status: 200,
-        json: async () => ({ jobId: 'job-8f2c41', state, progress: { extracted: 1, skipped: 0, errored: 0, totalEntries: 2 } }),
+        json: async () => ({
+            jobId: 'job-8f2c41',
+            state,
+            progress: { extracted: 1, skipped: 0, errored: 0, totalEntries: 2 },
+            ...(details ? { result: { details } } : {}),
+        }),
     })) as unknown as typeof fetch;
 }
 
@@ -123,5 +128,41 @@ describe('ZIP import status line', () => {
         expect(document.getElementById('bulk-import-state')!.textContent).not.toMatch(
             new RegExp(`\\b${state}\\b`),
         );
+    });
+});
+
+describe('files a ZIP import skipped', () => {
+    const reasons = EN.evidence.bulkImport.skipReasons;
+
+    it('names each one and says why in words', async () => {
+        pollAnswers('completed', {
+            extracted: 1,
+            skipped: 3,
+            errored: 0,
+            totalEntries: 4,
+            skipReasons: [
+                { path: 'q3/recording.pdf', reason: 'file-too-large' },
+                { path: 'q3/tool.exe', reason: 'extension-not-allowed' },
+                { path: 'q3/<b>odd</b>.pdf', reason: 'a-reason-this-build-does-not-know' },
+            ],
+        });
+        await startImport();
+        const items = await waitFor(() => {
+            const list = document.getElementById('bulk-import-skipped-files');
+            expect(list).not.toBeNull();
+            return Array.from(list!.querySelectorAll('li'));
+        });
+        expect(items.map((li) => li.textContent)).toEqual([
+            `q3/recording.pdf: ${reasons.fileTooLarge}`,
+            `q3/tool.exe: ${reasons.extensionNotAllowed}`,
+            `q3/<b>odd</b>.pdf: ${reasons.other}`,
+        ]);
+    });
+
+    it('shows no list when nothing was skipped', async () => {
+        pollAnswers('completed', { extracted: 2, skipped: 0, errored: 0, totalEntries: 2, skipReasons: [] });
+        await startImport();
+        await screen.findByText(EN.evidence.bulkImport.extracted.replace('{count}', '2'));
+        expect(document.getElementById('bulk-import-skipped-files')).toBeNull();
     });
 });

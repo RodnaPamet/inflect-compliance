@@ -25,7 +25,7 @@
  * just batched.
  */
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { listRisks } from './risk';
 import {
     getRiskQuantitativeAnalytics,
@@ -95,7 +95,7 @@ export type DashboardSlot = 'risks' | 'analytics' | 'coherence' | 'staleness' | 
  * — matching the legacy per-widget failure-soft contract.
  */
 export async function getRiskDashboard(ctx: RequestContext): Promise<DashboardPayload> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
 
     // The constituents are all read-only; running them in parallel
     // is safe (no write contention) and dominates the latency

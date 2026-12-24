@@ -717,7 +717,9 @@ describe('the boundaries', () => {
             const src = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
             // A screen may call its own API: CRM's rule (crm-sales-review).
             const browserSide = src.includes("'use client'") || /-ui\.ts$/.test(f);
-            if (/from '@\/[^']*\bcrm\b/i.test(src)) findings.push(`crm ${f}`);
+            // CRM's published contract is the one thing of CRM's that ERP may read.
+            const crmReads = (src.match(/from '@\/[^']*\bcrm\b[^']*'/gi) ?? []).filter((i) => !i.startsWith("from '@/lib/modules/crm/contract/"));
+            if (crmReads.length > 0) findings.push(`crm ${f}`);
             if (/(organizationModuleGrant|tenantModuleOptOut)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/.test(src)) findings.push(`grant ${f}`);
             if (!browserSide && /\bfetch\(/.test(src)) findings.push(`fetch ${f}`);
             // An XML namespace is a name at www.w3.org, never an address the code reads.

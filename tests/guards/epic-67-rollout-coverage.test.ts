@@ -31,6 +31,14 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // Agent Pay 2.4 — clearing where an agent publishes its signing keys.
+        // The DELETE is sent when the window closes, and nothing else is
+        // offered until then; Undo shows the directory again.
+        file: 'src/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SigningDirectorySection.tsx',
+        name: 'Agent signing key directory removal (agent page, Spending authority card)',
+        handlers: ['removeDirectory'],
+    },
+    {
         // Inflect Business P19 — taking a stated amount (adjustment, loss or
         // advance) off a year's corporate tax. The remove is sent when the
         // window closes; Undo shows the amount again.

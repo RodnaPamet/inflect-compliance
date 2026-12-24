@@ -9,10 +9,12 @@
  * disabled slug returns 404 (never 403 — no tenant-existence disclosure).
  */
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getPublicTrustCenter } from '@/lib/trust-center/public';
 import { getPublicGatedDocuments } from '@/lib/trust-center/gated';
+import { noteSignedVisit } from '@/lib/trust-center/signed-visit';
 import { GatedDocumentRequests } from './GatedDocumentRequests';
 
 export const dynamic = 'force-dynamic';
@@ -39,13 +41,28 @@ export async function generateMetadata({
 
 export default async function TrustCenterPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ slug: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { slug } = await params;
     const t = await getTranslations('external.trustCenter');
     const tc = await getPublicTrustCenter(slug);
     if (!tc) notFound();
+    // A signed agent's visit is counted after this page has been sent. It
+    // returns nothing, so nothing rendered below can depend on it.
+    const requestHeaders = await headers();
+    noteSignedVisit(
+        {
+            method: 'GET',
+            path: `/trust/${slug}`,
+            // A page is given the query parsed, never as it was sent.
+            search: Object.keys(await searchParams).length === 0 ? '' : null,
+            header: (name) => requestHeaders.get(name),
+        },
+        { surface: 'trust_center_page', center: { slug } },
+    );
     // The curated gated read (same isolation contract): document ids and
     // labels only, for the request form. Never a file reference.
     const gated = await getPublicGatedDocuments(slug);

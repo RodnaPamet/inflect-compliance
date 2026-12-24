@@ -35,6 +35,13 @@ instruments (`src/lib/observability/metrics.ts`):
   under backpressure;
 - `audit_stream.buffer.depth` — observable gauge → backlog.
 
+A batch whose settings cannot be read is recorded as a failure too, with 0
+attempts, and logged. The settings are read in the tenant's own context,
+whatever the context of the event that started the timer. After a failed read
+the events stay in the buffer and are tried again, waiting twice as long each
+time up to five minutes, and the buffer's cap still applies. A URL with no
+readable signing secret counts as such a failure; a tenant with no URL does not.
+
 **Failure semantics.** Audit-stream failures deliberately do NOT
 gate `/api/readyz` — the path is out-of-band + fail-safe (the audit
 row is committed before streaming is attempted, so a broken SIEM

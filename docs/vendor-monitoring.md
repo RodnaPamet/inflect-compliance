@@ -38,9 +38,14 @@ the `VendorMonitor` row:
    redirect leads to, and every URL requested (each redirect hop included) is
    judged against its origin's rules by its own path; a site that disallows
    the monitor is recorded `REFUSED` with reason `ROBOTS` and the disallowed
-   URL is not requested. A
-   refused, unreachable or invalid domain is left ungraded and its outcome
-   recorded.
+   URL is not requested. A `Crawl-delay` is honoured (D-L1-13): every request
+   to that origin waits its turn, retries, same-origin redirects and the next
+   organisation's check included (`src/lib/web-bot-auth/crawl-pace.ts`). One
+   grade waits at most 30 seconds in all; a site that asks for more is
+   `REFUSED` with reason `ROBOTS` too. The pace is remembered per process, so
+   a check started by a person on the web tier does not know when the worker
+   last asked. A refused, unreachable or invalid domain is left ungraded and
+   its outcome recorded.
 
 Every posture change lands one **`VendorPostureEvent`** — the append-only
 continuous-assurance timeline, idempotent via `@@unique([tenantId,
@@ -111,38 +116,61 @@ deployment's: nothing in a request names a tenant.
 ### Registering with Cloudflare Verified Bots (operator act)
 
 Registration is the operator's act, done once in Cloudflare's dashboard. It is
-not code and nothing automates it. Do it only after all of these hold:
+not code and nothing automates it. The code side is complete: the directory's
+proof covers `"@authority";req` and `content-digest`, Cloudflare's published
+validator accepts it (record:
+`evals/web-bot-auth/records/2026-12-21-directory-validator.json`), and the
+monitor's conduct is what the Verified Bots policy asks for (its own
+User-Agent, a public page, `robots.txt`, `Crawl-delay`).
 
-1. `WEB_BOT_AUTH_SIGNING_KEY` is set in production, `APP_URL` is the public
-   https origin, and `GET <APP_URL>/.well-known/http-message-signatures-directory`
-   answers 200 with the `application/http-message-signatures-directory+json`
-   media type and a `Signature` header, with no bot protection in front of it
-   (verifiers fetch it unsigned).
-2. Cloudflare's validator accepts the directory:
-   `http-signature-directory <APP_URL>/.well-known/http-message-signatures-directory`
-   (crate 0.8.0). It requires the response signature to cover
-   `content-digest`; the directory served today covers `"@authority";req`
-   only, so this step fails until that is added (open in the Phase 2
-   implementation note).
-3. A signed request answers 200, not 401 or 400, at Cloudflare's format
-   checker `https://crawltest.com/cdn-cgi/web-bot-auth` once the key is
-   registered (401 before registration is the expected answer for an unknown
-   key; 400 means the format is wrong).
+**First, check production.**
+
+1. In the deployment's environment: `WEB_BOT_AUTH_SIGNING_KEY` is set (make
+   one with `openssl rand -hex 32`, used nowhere else), `APP_URL` is the
+   public https origin, and `VENDOR_MONITOR_TLS_PROVIDER` is `header-grade`.
+   With the default, `stub`, the monitor sends nothing, so there would be
+   nothing for Cloudflare to recognise or for the measurement below to count.
+2. The directory answers 200, with no sign-in, challenge or bot protection in
+   front of it (verifiers fetch it unsigned):
+   `curl -si <APP_URL>/.well-known/http-message-signatures-directory` shows
+   `content-type: application/http-message-signatures-directory+json`, a
+   `content-digest`, a `signature-input` that names `"content-digest"`, and a
+   `signature`. A 404 means the key is not set.
+3. The check Cloudflare publishes accepts it. Run the **Web Bot Auth
+   directory** workflow (`.github/workflows/web-bot-auth-directory.yml`) by
+   hand; its step "Judge the directory production serves" ends with "HTTP
+   signature directory is valid!". It proves that no proxy in front of the app
+   rewrites the response, which the committed record cannot. The workflow also
+   runs every Monday.
 4. `<APP_URL>/bots/vendor-monitor` loads without signing in and states what
    the monitor actually fetches.
 
-Then, in the dashboard: **Manage Account → Configurations → Bot Submission
-Form**; verification method **Request Signature**; the directory URL above as
-the validation instructions; User-Agent pattern `InflectCompliance-VendorMonitor`;
-bot kind **Direct**, behaviour **Monitoring & Operations**. Ask at submission
-whether Cloudflare re-reads the registered directory on its own or needs to be
-told about a rotated key, and write the answer here. Track the status under
-**BotBase → Submission history**.
+**Then register**, signed in to a Cloudflare account that belongs to the
+operator (no website has to be on Cloudflare):
 
-After registration, record the `REFUSED` share of
-`vendor_monitor.tls_fetch{reason="NONE"}` for 14 days, signed against the
-unsigned baseline, in the Phase 2 implementation note (Web Bot Auth sub-phase 2.5),
-whatever the result.
+1. Open **Manage Account → Configurations → Bot Submission Form**.
+2. Verification method: **Request Signature** (a newer copy of the
+   documentation calls it **Web Bot Auth**).
+3. Validation instructions:
+   `<APP_URL>/.well-known/http-message-signatures-directory`, in full.
+4. User-Agent: `InflectCompliance-VendorMonitor`. Bot page, where the form
+   asks for one: `<APP_URL>/bots/vendor-monitor`.
+5. Kind **Direct**, behaviour **Monitoring & Operations**, where the form asks.
+6. Submit. The status is under **BotBase → Submission history**; Cloudflare's
+   documentation says a newly approved key can take up to a day to be
+   recognised.
+
+**What could not be confirmed from here** (2026-12-21): the labels on the live
+form, which is behind the dashboard's sign-in; how long a review takes; and
+whether Cloudflare reads a registered directory again on its own or has to be
+told about a rotated key. Ask at submission, and write the answers here.
+Cloudflare also publishes a format checker, `https://crawltest.com/cdn-cgi/web-bot-auth`;
+nothing has been sent to it.
+
+**After registration**, measure for 14 days: the `REFUSED` share of
+`vendor_monitor.tls_fetch{reason="NONE"}`, signed against the unsigned
+baseline. Record it, whatever the result, under sub-phase 2.5 of
+`docs/ai-architecture/web-bot-auth.md`.
 
 ## Adding a new signal source
 

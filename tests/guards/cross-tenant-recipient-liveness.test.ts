@@ -122,6 +122,11 @@ const EXEMPT: Record<string, string> = {
         'Resolves admins from ctx.tenantId — a SINGLE tenant handed to it by its '
         + 'caller, not a tenant set it chose. Liveness is the caller\'s to '
         + 'establish, and requiring a predicate here would be a false alarm.',
+    'src/app-layer/notifications/workspace-recipient.ts':
+        'Reads ONE membership, of the tenant and the person its caller names, '
+        + 'and never chooses a tenant. Its callers answer one request about one '
+        + 'record (a policy decision, a vendor assessment), and liveness is '
+        + 'theirs to establish.',
 };
 
 describe('cross-tenant recipient resolution requires a live tenant', () => {
@@ -144,6 +149,7 @@ describe('cross-tenant recipient resolution requires a live tenant', () => {
             'src/app-layer/jobs/retention-notifications.ts',
             'src/app-layer/notifications/digest-dispatcher.ts',
             'src/app-layer/notifications/leaver.ts',
+            'src/app-layer/notifications/workspace-recipient.ts',
         ]);
     });
 

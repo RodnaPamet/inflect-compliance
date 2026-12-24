@@ -225,7 +225,7 @@ describe("the firm's file (decisions 156, 157, 159)", () => {
             Description: 'All accounts, March',
             // The creator is always a requester, and the first one added is primary (4Ui).
             'Primary owner': 'Person auditor',
-            'Requested by': 'Person auditor; Person auditor2',
+            'Asked by': 'Person auditor; Person auditor2',
             'Asked of': 'Person asked',
             Tags: 'Cash',
             Notes: '1',
@@ -248,8 +248,8 @@ describe("the firm's file (decisions 156, 157, 159)", () => {
 
     it('is worded in Bulgarian for a Bulgarian exporter', async () => {
         const book = await read((await exportEvidenceRequestsWorkbook(ctx.auditor, team(), 'bg')).bytes);
-        expect(book.headers).toEqual(expect.arrayContaining(['Одит', 'Заглавие', 'Статус', 'Бележки']));
-        expect(book.requests.find((r) => r['Заглавие'] === 'Bank statements')!['Статус']).toBe('Отворено');
+        expect(book.headers).toEqual(expect.arrayContaining(['Одит', 'Заглавие', 'Статус', 'Поискана от', 'Отправена към', 'Бележки']));
+        expect(book.requests.find((r) => r['Заглавие'] === 'Bank statements')!['Статус']).toBe('Изпратена');
     });
 
     it('gives someone without fieldwork no drafts and no note column', async () => {
@@ -293,7 +293,7 @@ describe("a client's file (decision 158)", () => {
         expect(book.requests[0]).toMatchObject({
             'Asked of me': 'Yes',
             'Primary owner': 'Person auditor',
-            'Requested by': 'Person auditor; Person auditor2',
+            'Asked by': 'Person auditor; Person auditor2',
         });
         expect(book.documents).toEqual([expect.objectContaining({ Name: 'march.pdf', Description: 'The March statement' })]);
     });

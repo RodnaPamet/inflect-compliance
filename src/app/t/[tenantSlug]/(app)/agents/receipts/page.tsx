@@ -9,6 +9,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 import { getTenantCtx } from '@/app-layer/context';
 import { readReceiptPage } from '@/app-layer/usecases/agent-action-receipt';
 import { oversightReadsFor } from '@/app-layer/usecases/agent-oversight-settings';
@@ -26,6 +27,9 @@ export const dynamic = 'force-dynamic';
  * verified in-app against the configured pipelock public key and the receipt is
  * linked to a hash-chained AuditLog entry; the amber badge means the signature
  * was invalid or absent — the receipt is retained + flagged, never trusted.
+ * Verified means the mediator signed the record, not that the action was taken
+ * in this workspace: one key serves the deployment, and no workspace is read
+ * out of the signed record. The badge's tooltip says so.
  *
  * ── THE GATE IS THIS PAGE'S OWN (#2438) ─────────────────────────────────────
  *
@@ -161,6 +165,7 @@ export default async function AgentReceiptsPage({
                         canInvestigate={ctx.appPermissions.admin.agent_registry}
                         oversightReads={reads}
                         canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                        canReadMemories={(await viewerAgentMemoryAffordances(ctx, tenantSlug)).canRead}
                     />
                 }
             />

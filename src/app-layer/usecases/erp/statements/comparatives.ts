@@ -7,7 +7,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { minorAsText } from '@/lib/erp/ledger';
 import { readFiledFigures, type FiledFigures, type StatedIn, type StatementCurrency } from '@/lib/erp/statements/comparatives';
@@ -38,7 +38,7 @@ async function readComparativeInTx(db: PrismaTx, ctx: RequestContext, bookId: st
     return row;
 }
 
-function audit(event: string, c: ComparativeRow, more: Record<string, unknown> = {}) {
+function audit(event: string, c: ComparativeRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: c.bookId, fiscalYear: c.fiscalYear, revision: c.revision, sourceCurrency: c.sourceCurrency,
         comparativeStatus: c.comparativeStatus, contentHash: c.contentHash, ...more,

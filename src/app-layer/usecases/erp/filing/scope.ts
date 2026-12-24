@@ -11,7 +11,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { contentHashOf } from '@/lib/erp/vat/hash';
@@ -38,7 +38,7 @@ function scopeView(s: ScopeRow) {
     return { ...row, effectiveFrom: dateAsDay(s.effectiveFrom), effectiveTo: s.effectiveTo ? dateAsDay(s.effectiveTo) : null, stated: scopeFactsJson };
 }
 
-function auditDetails(event: string, s: ScopeRow) {
+function auditDetails(event: string, s: ScopeRow): AuditEventDetails {
     return {
         category: 'custom', event, bookId: s.bookId, service: s.filingService, revision: s.revision, scopeDecision: s.scopeDecision, basisCode: s.basisCode,
         effectiveFrom: dateAsDay(s.effectiveFrom), effectiveTo: s.effectiveTo ? dateAsDay(s.effectiveTo) : null, scopeStatus: s.scopeStatus,

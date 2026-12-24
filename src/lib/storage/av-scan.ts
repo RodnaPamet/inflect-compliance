@@ -42,7 +42,7 @@ export type ScanStatus = 'PENDING' | 'CLEAN' | 'INFECTED' | 'SKIPPED';
 // ─── ClamAV Integration ───
 
 const CLAMAV_DEFAULT_PORT = 3310;
-const CLAMAV_TIMEOUT = 30_000; // 30s timeout for scanning
+const CLAMAV_TIMEOUT = 30_000; // 30s without an answer, unless the caller asks for longer
 
 /**
  * Parse CLAMAV_HOST into host:port.
@@ -67,8 +67,11 @@ function parseClamavHost(): { host: string; port: number } | null {
  *   2. For each chunk: send 4-byte big-endian length + chunk data
  *   3. Send 4 zero bytes to indicate end of stream
  *   4. Read response: "stream: OK\0" or "stream: <virus> FOUND\0"
+ *
+ * `timeoutMs` is how long the socket may stay silent: clamd says nothing while
+ * it scans, so a caller with large files (the PM module's) passes a longer one.
  */
-export async function scanBuffer(buffer: Buffer): Promise<ScanResult> {
+export async function scanBuffer(buffer: Buffer, opts: { timeoutMs?: number } = {}): Promise<ScanResult> {
     const startTime = performance.now();
     const clamav = parseClamavHost();
 
@@ -101,7 +104,7 @@ export async function scanBuffer(buffer: Buffer): Promise<ScanResult> {
         const socket = new net.Socket();
         let response = '';
 
-        socket.setTimeout(CLAMAV_TIMEOUT);
+        socket.setTimeout(opts.timeoutMs ?? CLAMAV_TIMEOUT);
 
         socket.connect(clamav.port, clamav.host, () => {
             // Send INSTREAM command
@@ -308,5 +311,9 @@ export async function isClamavAvailable(): Promise<boolean> {
         socket.on('error', () => {
             resolve(false);
         });
+
+        // A daemon that hangs up without an answer is not reachable: no event
+        // above fires for it, and the caller would wait for ever.
+        socket.on('close', () => resolve(false));
     });
 }

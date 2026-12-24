@@ -28,7 +28,7 @@
 /** A text Inflect sends, or a placeholder saying why it does not. */
 export type ExportContent =
     | { kind: 'TEXT'; text: string }
-    | { kind: 'WITHHELD'; reason: 'NOT_RETAINED' | 'SECRET_SCAN' | 'NOT_RECORDED'; digest: string | null };
+    | { kind: 'WITHHELD'; reason: 'NOT_RETAINED' | 'SECRET_SCAN' | 'NOT_RECORDED' | 'PERSONAL_DATA'; digest: string | null };
 
 export interface RunExportFacts {
     /** 32 lowercase hex. */
@@ -94,7 +94,9 @@ export function placeholderText(content: Extract<ExportContent, { kind: 'WITHHEL
             ? 'not retained by Inflect'
             : content.reason === 'SECRET_SCAN'
               ? 'withheld by Inflect: it looked like a secret'
-              : 'not recorded by Inflect';
+              : content.reason === 'PERSONAL_DATA'
+                ? 'withheld by Inflect: it may repeat records that are a person’s own'
+                : 'not recorded by Inflect';
     return content.digest ? `[${why}; sha256:${content.digest}]` : `[${why}]`;
 }
 

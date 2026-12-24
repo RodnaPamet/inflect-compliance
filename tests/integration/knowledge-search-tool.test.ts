@@ -73,6 +73,7 @@ const MOUNTED: KnowledgeSearchMount = {
     revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null, null),
     record: { file: 'fixture.json', ranAt: '2026-11-16T00:00:00.000Z' },
     figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 10, latencySamples: 1 },
+    sources: ['PolicyVersion', 'FileRecord'],
 };
 
 const POLICY_TEXT: Record<string, string> = {

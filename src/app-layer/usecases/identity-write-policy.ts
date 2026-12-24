@@ -28,7 +28,7 @@
  * @module usecases/identity-write-policy
  */
 import type { RequestContext } from '../types';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { logger } from '@/lib/observability/logger';
@@ -112,26 +112,32 @@ const FIELDS = {
 export async function getIdentityWritePolicy(
     ctx: RequestContext,
 ): Promise<Record<IdentityDirection, DirectionState>> {
-    return runInTenantContext(ctx, async (db) => {
-        const row = await db.tenantSecuritySettings.findUnique({
-            where: { tenantId: ctx.tenantId },
-            select: {
-                identityLeaverMode: true,
-                identityJoinerMode: true,
-                identityLeaverDryRunSince: true,
-                identityJoinerDryRunSince: true,
-            },
-        });
-        const leaverMode = coerceStoredMode(row?.identityLeaverMode);
-        const joinerMode = coerceStoredMode(row?.identityJoinerMode);
-        const leaverSince = row?.identityLeaverDryRunSince ?? null;
-        const joinerSince = row?.identityJoinerDryRunSince ?? null;
+    return runInTenantContext(ctx, (db) => readIdentityWritePolicyIn(db, ctx.tenantId));
+}
 
-        return {
-            leaver: { mode: leaverMode, dryRunSince: leaverSince },
-            joiner: { mode: joinerMode, dryRunSince: joinerSince },
-        };
+/** The same read, for a caller already inside its own transaction. */
+export async function readIdentityWritePolicyIn(
+    db: PrismaTx,
+    tenantId: string,
+): Promise<Record<IdentityDirection, DirectionState>> {
+    const row = await db.tenantSecuritySettings.findUnique({
+        where: { tenantId },
+        select: {
+            identityLeaverMode: true,
+            identityJoinerMode: true,
+            identityLeaverDryRunSince: true,
+            identityJoinerDryRunSince: true,
+        },
     });
+    const leaverMode = coerceStoredMode(row?.identityLeaverMode);
+    const joinerMode = coerceStoredMode(row?.identityJoinerMode);
+    const leaverSince = row?.identityLeaverDryRunSince ?? null;
+    const joinerSince = row?.identityJoinerDryRunSince ?? null;
+
+    return {
+        leaver: { mode: leaverMode, dryRunSince: leaverSince },
+        joiner: { mode: joinerMode, dryRunSince: joinerSince },
+    };
 }
 
 /**

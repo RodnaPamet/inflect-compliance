@@ -8,13 +8,32 @@
  * builds the stream. Moved here from the first route unchanged — heartbeat,
  * headers, subscribe-on-connect and unsubscribe-on-abort — so the two cannot
  * drift apart. See that route for why SSE rather than a WebSocket.
+ *
+ * A tab is kept open for days, so the stream asks whether its reader may still
+ * be told anything, and ends itself: see `@/lib/http/stream-guard` for when,
+ * and `@/app-layer/stream-authority` for what is asked. It ends with
+ * `event: end` and a reason, then closes; the browser's `EventSource`
+ * reconnects after the `retry` it was given, and a reader who may no longer
+ * listen is refused there, which `EventSource` does not retry.
  */
+import { rateLimited } from '@/lib/errors/types';
+import { guardStream, type StreamGuard } from '@/lib/http/stream-guard';
 import {
+    countNotificationSubscribers,
     subscribeToNotifications,
     type NotificationEvent,
 } from '@/lib/notifications/notification-bus';
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
+
+/** Open bells one person may hold in one workspace, in this process. Past it a tab polls. */
+export const MAX_BELL_STREAMS_PER_PERSON = 10;
+
+/**
+ * How long the browser waits before it opens the next stream. Spread out, so
+ * the streams a deploy opened together do not all come back in one instant.
+ */
+const retryAfterMs = () => 1_000 + Math.floor(Math.random() * 4_000);
 
 const encoder = new TextEncoder();
 
@@ -28,7 +47,12 @@ function sseFormat(event: NotificationEvent): string {
 export function notificationStreamResponse(
     subscriber: { tenantId: string; userId: string },
     signal: AbortSignal,
+    stillAllowed: () => Promise<boolean>,
 ): Response {
+    if (countNotificationSubscribers(subscriber.tenantId, subscriber.userId) >= MAX_BELL_STREAMS_PER_PERSON) {
+        throw rateLimited('Too many notification streams are open. Close a tab and try again.', { reason: 'STREAM_CAP' });
+    }
+
     // Hoisted out of `start` so `cancel` can reach it: the two are sibling
     // methods of the same source object and do not share `start`'s scope.
     let teardown: (() => void) | undefined;
@@ -47,6 +71,7 @@ export function notificationStreamResponse(
             let torn = false;
             let heartbeat: ReturnType<typeof setInterval> | undefined;
             let unsubscribe: (() => void) | undefined;
+            let guard: StreamGuard | undefined;
 
             // A `function` declaration, not a `const` arrow, because it is
             // hoisted: the first `safeEnqueue` below runs before this point,
@@ -60,6 +85,7 @@ export function notificationStreamResponse(
                 heartbeat = undefined;
                 unsubscribe?.();
                 unsubscribe = undefined;
+                guard?.stop();
                 signal.removeEventListener('abort', cleanup);
                 try {
                     controller.close();
@@ -86,15 +112,24 @@ export function notificationStreamResponse(
                 }
             };
 
-            // Initial comment so the client knows the channel is
+            // Initial bytes so the client knows the channel is
             // open. EventSource doesn't fire `onopen` for some
             // browsers until at least one byte has been received.
-            safeEnqueue(': connected\n\n');
+            safeEnqueue(`retry: ${retryAfterMs()}\n: connected\n\n`);
+
+            guard = guardStream({
+                stream: 'notifications',
+                stillAllowed,
+                onEnd: (reason) => {
+                    safeEnqueue(`event: end\ndata: ${JSON.stringify({ reason })}\n\n`);
+                    cleanup();
+                },
+            });
 
             unsubscribe = subscribeToNotifications({
                 tenantId: subscriber.tenantId,
                 userId: subscriber.userId,
-                send: (event) => safeEnqueue(sseFormat(event)),
+                send: (event) => guard?.deliver(() => safeEnqueue(sseFormat(event))),
             });
 
             heartbeat = setInterval(() => {

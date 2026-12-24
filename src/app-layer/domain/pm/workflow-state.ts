@@ -19,8 +19,7 @@
  * particular not `@/lib/errors/types`, which reads `@/env`.
  *
  * Copied from Islestone (`src/app-layer/domain/workflow-state.ts`), same
- * licensor; the ADR numbers are Islestone's. Waiting on, and the effect that
- * clears it on a close, arrive with A10.
+ * licensor; the ADR numbers are Islestone's.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -92,6 +91,8 @@ export interface StateTransitionEffects {
     startedAt?: Date | null;
     completedAt?: Date | null;
     cancelledAt?: Date | null;
+    /** Present, and null, on a move into a closed category: a closed item waits on nobody (A10a). */
+    waitingOnUserId?: null;
 }
 
 /**
@@ -100,7 +101,9 @@ export interface StateTransitionEffects {
  * duplicate, a state's delete, create) applies it alike:
  *   - the first move into STARTED sets `startedAt` (a later one keeps it);
  *   - a move into DONE sets `completedAt`, into CANCELLED `cancelledAt`;
- *   - a move out of DONE or CANCELLED clears that timestamp (reopen).
+ *   - a move out of DONE or CANCELLED clears that timestamp (reopen);
+ *   - a move into DONE or CANCELLED names nobody it waits on (A10a; the CHECK
+ *     `WorkItem_waiting_on_open_only` refuses a path that forgets).
  *
  * Ending a live agent session on a move into a closed category (ADR 0003)
  * arrives with agent sessions in 6.3.
@@ -117,6 +120,7 @@ export function stateTransitionEffects(
     if (to === 'CANCELLED' && from !== 'CANCELLED') effects.cancelledAt = now;
     if (from === 'DONE' && to !== 'DONE') effects.completedAt = null;
     if (from === 'CANCELLED' && to !== 'CANCELLED') effects.cancelledAt = null;
+    if (isClosedCategory(to)) effects.waitingOnUserId = null;
     return effects;
 }
 

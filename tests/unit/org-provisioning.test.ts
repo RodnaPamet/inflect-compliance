@@ -18,6 +18,7 @@
 
 const tenantFindManyMock = jest.fn();
 const orgMembershipFindManyMock = jest.fn();
+const orgMembershipFindUniqueMock = jest.fn();
 const tenantMembershipCreateManyMock = jest.fn();
 const tenantMembershipFindManyMock = jest.fn();
 const tenantMembershipDeleteManyMock = jest.fn();
@@ -35,6 +36,7 @@ jest.mock('@/lib/prisma', () => {
         },
         orgMembership: {
             findMany: (...args: unknown[]) => orgMembershipFindManyMock(...args),
+            findUnique: (...args: unknown[]) => orgMembershipFindUniqueMock(...args),
         },
         tenantMembership: {
             createMany: (...args: unknown[]) => tenantMembershipCreateManyMock(...args),
@@ -55,6 +57,7 @@ import {
 beforeEach(() => {
     tenantFindManyMock.mockReset();
     orgMembershipFindManyMock.mockReset();
+    orgMembershipFindUniqueMock.mockReset().mockResolvedValue({ acceptedAt: null });
     tenantMembershipCreateManyMock.mockReset();
     tenantMembershipFindManyMock.mockReset();
     tenantMembershipDeleteManyMock.mockReset();
@@ -165,6 +168,23 @@ describe('provisionOrgAdminToTenants', () => {
         expect(arg.skipDuplicates).toBe(true);
     });
 
+    it.each([
+        ['who joined the organization', new Date('2026-01-01T00:00:00Z')],
+        ['who was added to it', null],
+    ])('carries over whether a person %s did so themselves', async (_label, acceptedAt) => {
+        tenantFindManyMock.mockResolvedValue([{ id: 'tenant-1' }]);
+        tenantMembershipFindManyMock.mockResolvedValue([]);
+        tenantMembershipCreateManyMock.mockResolvedValue({ count: 1 });
+        orgMembershipFindUniqueMock.mockResolvedValue({ acceptedAt });
+
+        await provisionOrgAdminToTenants('org-1', 'user-1');
+
+        expect(orgMembershipFindUniqueMock.mock.calls[0][0].where).toEqual({
+            organizationId_userId: { organizationId: 'org-1', userId: 'user-1' },
+        });
+        expect(tenantMembershipCreateManyMock.mock.calls[0][0].data[0].acceptedAt).toBe(acceptedAt);
+    });
+
     it('looks up tenants scoped to the supplied orgId only', async () => {
         tenantFindManyMock.mockResolvedValue([]);
 
@@ -182,9 +202,10 @@ describe('provisionOrgAdminToTenants', () => {
 
 describe('provisionAllOrgAdminsToTenant', () => {
     it('creates ADMIN memberships for every ORG_ADMIN of the org', async () => {
+        const joinedAt = new Date('2026-01-01T00:00:00Z');
         orgMembershipFindManyMock.mockResolvedValue([
-            { userId: 'admin-a' },
-            { userId: 'admin-b' },
+            { userId: 'admin-a', acceptedAt: joinedAt },
+            { userId: 'admin-b', acceptedAt: null },
         ]);
         tenantMembershipCreateManyMock.mockResolvedValue({ count: 2 });
 
@@ -209,6 +230,8 @@ describe('provisionAllOrgAdminsToTenant', () => {
             expect(row.role).toBe('ADMIN');
             expect(row.provisionedByOrgId).toBe('org-1');
         }
+        // Each keeps the record of whether they joined the organization.
+        expect(arg.data.map((r: { acceptedAt: Date | null }) => r.acceptedAt)).toEqual([joinedAt, null]);
     });
 
     it('filters to the administrators, owner included (ORG_READER members not auto-provisioned)', async () => {

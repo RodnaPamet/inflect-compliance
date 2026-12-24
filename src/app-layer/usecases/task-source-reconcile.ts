@@ -80,12 +80,11 @@ import { logEvent } from '../events/audit';
 import { logger } from '@/lib/observability/logger';
 import { computeNextDueAt } from '../utils/cadence';
 import { applyPolicyReviewed } from './policy';
+import { completionTargetsOf } from '../domain/task-completion-targets';
 
 /** The statuses that trigger source reconciliation. CANCELED is
  *  deliberately excluded — cancelling a task did not remediate. */
 const RECONCILE_STATUSES = new Set(['RESOLVED', 'CLOSED']);
-
-type TaskMetadata = { testPlanId?: string; testRunId?: string; findingId?: string } | null;
 
 /** The reconcilers, plus the dispatcher itself for its own two exits. */
 export type ReconcilerName =
@@ -294,7 +293,9 @@ export async function reconcileTaskSource(
         recordSkip(out, 'dispatch', 'task_not_found');
         return out;
     }
-    const metadata = (task.metadataJson ?? null) as TaskMetadata;
+    // The same reading of the row the pointer's permission was asked on when it
+    // was set (`policies/task-completion-targets.policies.ts`).
+    const targets = completionTargetsOf(task);
 
     // ── Exclusive back-pointers: the pointer IS the provenance ──
     //
@@ -316,8 +317,7 @@ export async function reconcileTaskSource(
     // AUDIT_FINDING tasks AND NIS2 CONTROL_GAP tasks carry a findingId, and
     // both must close their finding — which is exactly why `type` is not the
     // discriminator here.
-    const findingId = task.findingId ?? metadata?.findingId ?? null;
-    if (findingId) await reconcileFinding(db, ctx, out, findingId);
+    if (targets.findingId) await reconcileFinding(db, ctx, out, targets.findingId);
 
     // ── Non-exclusive associations: pointer + a disambiguator ──
     //
@@ -330,21 +330,21 @@ export async function reconcileTaskSource(
     // source of truth, and closing the nudge task must not silently flip
     // an unanswered self-assessment. Only NIS2 CONTROL_LINK remediations
     // (real controlId) re-attest their control below.
-    if (task.type === 'CONTROL_GAP' && task.controlId) {
-        await reconcileControlGap(db, ctx, out, task.controlId, metadata);
+    if (targets.controlId) {
+        await reconcileControlGap(db, ctx, out, targets.controlId, targets.testPlanId);
     }
 
     // Reconciler 6 — policy-review reminder. A POLICY TaskLink is not
     // exclusive (a "reword this policy" task carries one too and must NOT
     // reset the review clock), so `source === 'POLICY_REVIEW'` is the
     // disambiguator that says "this task IS the review reminder".
-    if (task.source === 'POLICY_REVIEW') {
+    if (targets.linkedRecord === 'POLICY') {
         await reconcilePolicyReview(db, ctx, out);
     }
 
     // Reconciler 7 — evidence-expiry reminder. Same shape as policy
     // review: EVIDENCE TaskLink + `source === 'EVIDENCE_EXPIRY'`.
-    if (task.source === 'EVIDENCE_EXPIRY') {
+    if (targets.linkedRecord === 'EVIDENCE') {
         await reconcileEvidenceExpiry(db, ctx, out);
     }
 
@@ -374,7 +374,7 @@ async function reconcileControlGap(
     ctx: RequestContext,
     out: ReconcileOutcome,
     controlId: string,
-    metadata: TaskMetadata,
+    testPlanId: string | null,
 ): Promise<void> {
     const taskId = out.taskId;
     const control = await db.control.findFirst({
@@ -397,9 +397,9 @@ async function reconcileControlGap(
     // metadata pointer. Absent plan / manual plan → attestation only.
     let automated = false;
     let planId: string | null = null;
-    if (metadata?.testPlanId) {
+    if (testPlanId) {
         const plan = await db.controlTestPlan.findFirst({
-            where: { id: metadata.testPlanId, tenantId: ctx.tenantId },
+            where: { id: testPlanId, tenantId: ctx.tenantId },
             select: { id: true, method: true, automationType: true },
         });
         if (plan) {

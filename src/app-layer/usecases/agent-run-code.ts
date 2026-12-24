@@ -7,8 +7,11 @@
  * `app-layer/integrations/code-execution-artefacts.ts`). This module reads
  * them for the run page and the file route, under the run page's own gate:
  * `admin.view` or the inventory view key (`mayReadAgentActivity`), the gate
- * the run's steps are read under. A run or a file in another tenant reads as
- * absent: RLS binds every read to the caller's tenant.
+ * the run's steps are read under. A program is written over what the run's
+ * tools returned, so the files of a run that read a person's own data are that
+ * person's, exactly as its steps are (`services/personal-run-text.ts`). A run
+ * or a file in another tenant reads as absent: RLS binds every read to the
+ * caller's tenant.
  *
  * @module app-layer/usecases/agent-run-code
  */
@@ -24,6 +27,8 @@ import {
     PROPOSED_EVIDENCE_TITLE_MAX,
     type ProposedEvidence,
 } from '@/lib/agentic/code-execution/proposed-evidence';
+import type { PrismaTx } from '@/lib/db-context';
+import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
 import { createAgentProposal, type ProposalResult } from '@/app-layer/usecases/agent-proposals';
 import {
     assertEvidenceControlsExist,
@@ -54,12 +59,21 @@ function assertMayReadRunCode(ctx: RequestContext): void {
     }
 }
 
+async function assertRunFilesShownTo(db: PrismaTx, ctx: RequestContext, runId: string): Promise<void> {
+    if ((await runsWithheldFrom(db, ctx, [runId])).has(runId)) {
+        throw forbidden('This run’s files may repeat a person’s own records, so only the person it ran for can see them.', {
+            reason: 'RUN_TEXT_WITHHELD',
+        });
+    }
+}
+
 /** A run's files, oldest first, without their bytes. A run in another tenant is a 404. */
 export async function listRunCodeFiles(ctx: RequestContext, runId: string): Promise<RunCodeFileSummary[]> {
     assertMayReadRunCode(ctx);
     return runInTenantContext(ctx, async (db) => {
         const run = await db.workflowRun.findFirst({ where: { id: runId, tenantId: ctx.tenantId }, select: { id: true } });
         if (!run) throw notFound('Run not found');
+        await assertRunFilesShownTo(db, ctx, runId);
         const rows = await db.agentRunCodeArtefact.findMany({
             where: { tenantId: ctx.tenantId, runId },
             orderBy: { createdAt: 'asc' },
@@ -80,12 +94,15 @@ export async function listRunCodeFiles(ctx: RequestContext, runId: string): Prom
 /** One file's bytes. A file of another run, or of another tenant, is a 404. */
 export async function readRunCodeFile(ctx: RequestContext, runId: string, artefactId: string): Promise<RunCodeFileContent> {
     assertMayReadRunCode(ctx);
-    const row = await runInTenantContext(ctx, (db) =>
-        db.agentRunCodeArtefact.findFirst({
+    const row = await runInTenantContext(ctx, async (db) => {
+        const file = await db.agentRunCodeArtefact.findFirst({
             where: { id: artefactId, runId, tenantId: ctx.tenantId },
             select: { codeFileName: true, codeFileContent: true, sha256: true },
-        }),
-    );
+        });
+        // Asked after the read, so a file that is not there stays a 404.
+        if (file) await assertRunFilesShownTo(db, ctx, runId);
+        return file;
+    });
     if (!row) throw notFound('File not found');
     const content = Buffer.from(row.codeFileContent, 'base64');
     return {
@@ -127,10 +144,12 @@ export async function proposeRunCodeEvidence(
     const controlIds = [...new Set(request.controlIds ?? [])];
     const row = await runInTenantContext(ctx, async (db) => {
         await assertEvidenceControlsExist(db, ctx.tenantId, controlIds);
-        return db.agentRunCodeArtefact.findFirst({
+        const file = await db.agentRunCodeArtefact.findFirst({
             where: { id: artefactId, runId, tenantId: ctx.tenantId },
             select: { codeFileName: true, byteSize: true, sha256: true },
         });
+        if (file) await assertRunFilesShownTo(db, ctx, runId);
+        return file;
     });
     if (!row) throw notFound('File not found');
     assertEvidenceFileStorable(row.codeFileName, row.byteSize);

@@ -107,7 +107,7 @@ export interface ErasureDb {
      */
     dataSubjectRequest: ErasureRequestWriteDb['dataSubjectRequest'];
     /**
-     * Agent memories naming the subject (agent memory, Step 8, D-MEM-10):
+     * Agent memories linked to the subject (agent memory, Step 8, D-MEM-10):
      * deleted in this transaction, in every tenant, through
      * `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam.
      */
@@ -170,7 +170,7 @@ export interface ErasureReceipt {
      */
     registerRequestsCleared: number;
     /**
-     * Agent memories naming the subject (`subjectUserId`), deleted in every
+     * Agent memories linked to the subject (`subjectUserId`), deleted in every
      * tenant in this transaction (agent memory, Step 8). A count only.
      */
     agentMemoriesDeleted: number;
@@ -599,11 +599,12 @@ async function eraseUserWithin(
             now: request?.now ?? new Date(),
         });
 
-        // ── AGENT MEMORIES NAMING THE SUBJECT (agent memory, Step 8) ─
+        // ── AGENT MEMORIES LINKED TO THE SUBJECT (Step 8) ───────────
         //
-        // Owner decision D-MEM-10: a memory is kept naming a person only by
-        // their id (`subjectUserId`, D-MEM-8), so this one WHERE finds every
-        // memory that names them, in every tenant. Deleted outright, in this
+        // Owner decision D-MEM-10: a memory about a person carries their id
+        // (`subjectUserId`, D-MEM-8), and this WHERE finds every one, in every
+        // tenant. A name the extraction did not mark as a person's carries no
+        // id and is not found (docs/dsar.md). Deleted outright, in this
         // transaction: a refused erasure rolls it back with everything else.
         // The column has no foreign key, so the plan above never sees it.
         const agentMemoriesDeleted = await AgentMemoryRepository.deleteNamingPerson(tx, userId);

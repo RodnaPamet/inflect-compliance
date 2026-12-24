@@ -11,7 +11,7 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dayAsDate, periodBounds } from '@/lib/erp/books';
@@ -182,7 +182,7 @@ function assertPackagesActive(): void {
     if (!ERP_TAX_PACKAGES_ACTIVE) throw new ConflictError('Tax packages are paused. Everything already prepared stays readable.', { reason: 'ERP_TAX_PACKAGES_PAUSED' });
 }
 
-function auditDetails(event: string, p: PackageRow, more: Record<string, unknown> = {}) {
+function auditDetails(event: string, p: PackageRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: p.bookId, service: p.taxService, periodCode: p.periodCode, revision: p.revision, packageStatus: p.packageStatus,
         manifestHash: p.manifestHash, ...more,

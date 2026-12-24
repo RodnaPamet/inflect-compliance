@@ -38,7 +38,7 @@
 const authMock = jest.fn();
 jest.mock('@/app-layer/usecases/entra-grant-auth', () => ({
     ...jest.requireActual('@/app-layer/usecases/entra-grant-auth'),
-    authenticateGrantCaller: (h: string | null) => authMock(h),
+    authenticateGrantCaller: (h: string | null, path: string) => authMock(h, path),
 }));
 
 // SPREAD requireActual, not a subset factory. `partial-mock-of-a-guarded-barrel`
@@ -86,6 +86,7 @@ import { NextRequest } from 'next/server';
 
 import { POST, GRANT_TOOL, READ_TOOL, REVOKE_TOOL } from '@/app/api/mcp/entra-grant/route';
 import { declaresWrite } from '@/lib/mcp/tool-write-classification';
+import type { ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
 import { MAX_GRANT_DAYS } from '@/app-layer/integrations/providers/entra-id/entitlement';
 
 const PATH = '/api/mcp/entra-grant';
@@ -124,6 +125,7 @@ const AUTHED = {
     tenantId: 'tenant-A',
     connectionId: CONN,
     connectionName: 'Grant endpoint',
+    writeMode: 'PROPOSE_ONLY' as ExternalWriteMode,
 };
 
 beforeEach(() => {
@@ -142,6 +144,8 @@ describe('the endpoint authenticates a per-connection token, not a permission', 
     it('an authenticated caller reaches the handler', async () => {
         const res = await call({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
         expect(res.status).toBe(200);
+        // The endpoint names ITSELF: a token is for one endpoint.
+        expect(authMock).toHaveBeenCalledWith(TOKEN, PATH);
     });
 
     it.each([
@@ -154,6 +158,8 @@ describe('the endpoint authenticates a per-connection token, not a permission', 
         authMock.mockResolvedValue({ ok: false, refusal });
         const res = await call({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
         expect(res.status).toBe(401);
+        // The kind travels where an MCP client reports a 401 from.
+        expect(res.headers.get('WWW-Authenticate')).toBe(`Bearer error="${refusal.kind}"`);
     });
 
     it('a refused caller reaches NEITHER usecase', async () => {
@@ -358,6 +364,48 @@ describe('the catalogue is exactly three tools, correctly classified', () => {
 // ═════════════════════════════════════════════════════════════════════
 // 4. HOW IT ANSWERS
 // ═════════════════════════════════════════════════════════════════════
+
+describe('a write tool answers only at a rung a write is sent at', () => {
+    it.each([
+        [GRANT_TOOL, 'DISABLED'],
+        [GRANT_TOOL, 'DRY_RUN'],
+        [REVOKE_TOOL, 'DISABLED'],
+        [REVOKE_TOOL, 'DRY_RUN'],
+    ])('%s is refused in-band at %s, audited, and changes nothing', async (name, writeMode) => {
+        authMock.mockResolvedValue({ ...AUTHED, writeMode });
+        const res = await call({
+            jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name, arguments: GRANT_ARGS },
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.result.isError).toBe(true);
+        expect(body.result.content[0].text).toContain(writeMode);
+        expect(grantMock).not.toHaveBeenCalled();
+        expect(revokeMock).not.toHaveBeenCalled();
+        expect((auditMock.mock.calls[0][0] as Record<string, unknown>).detailsJson).toEqual({
+            endpoint: 'entra-grant',
+            reason: 'write_not_permitted_at_rung',
+        });
+    });
+
+    it.each(['PROPOSE_ONLY', 'AUTOMATIC'])('a write is answered at %s', async (writeMode) => {
+        authMock.mockResolvedValue({ ...AUTHED, writeMode });
+        await call({
+            jsonrpc: '2.0', id: 5, method: 'tools/call',
+            params: { name: GRANT_TOOL, arguments: GRANT_ARGS },
+        });
+        expect(grantMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('the read is answered at every rung, DRY_RUN included — it records the prior state', async () => {
+        authMock.mockResolvedValue({ ...AUTHED, writeMode: 'DRY_RUN' });
+        await call({
+            jsonrpc: '2.0', id: 5, method: 'tools/call',
+            params: { name: READ_TOOL, arguments: { targetId: GRANT_ARGS.targetId } },
+        });
+        expect(readMock).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('tool calls and refusals', () => {
     it('a grant call reaches the usecase and returns the request id', async () => {

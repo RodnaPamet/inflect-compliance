@@ -188,6 +188,54 @@ describe('a Client, over every route on disk outside its tenant’s populations'
         expect(org).toEqual([]);
     });
 
+    // The walk above asks by GET. The firm's settings are written here (its
+    // three request fields, its members, its clients), so each organization
+    // route is asked again by every method it exports. A partner of the same
+    // firm asking the same thing passes the edge, so a refusal is about the
+    // person and not about the path or the method.
+    it('an organization route refuses it by every method it exports, and admits a partner of the firm', async () => {
+        const orgRoutes = population.filter((r) => r.startsWith('src/app/api/org/[orgSlug]/'));
+        const partner = {
+            ...CLIENT_ONLY,
+            role: 'OWNER',
+            memberships: [{ slug: 'acme', role: 'OWNER', tenantId: 'tenant-1', edition: 'AUDIT' }],
+            orgMemberships: [{ slug: 'acme-org', role: 'ORG_OWNER', organizationId: 'org-1', edition: 'AUDIT' }],
+        };
+        const ask = async (token: unknown, method: string, url: string) => {
+            mockGetToken.mockResolvedValue(token);
+            return middleware(
+                new NextRequest(`http://localhost:3000${url}`, { method, headers: new Headers({ 'sec-fetch-site': 'same-origin' }) }),
+                {} as any,
+            );
+        };
+        const asked: string[] = [];
+        const reachedByThePartner: string[] = [];
+        for (const rel of orgRoutes) {
+            const url = urlOf(rel);
+            const methods = analyzer.classifyWithSource(rel, readFileSync(rel, 'utf8')).map((v) => v.method);
+            expect({ rel, exportsAHandler: methods.length > 0 }).toEqual({ rel, exportsAHandler: true });
+            for (const method of methods) {
+                const what = `${method} ${rel.replace('src/app/api/org/[orgSlug]/', '').replace(/\/?route\.ts$/, '')}`;
+                asked.push(what);
+                const res = await ask(CLIENT_ONLY, method, url);
+                expect({ what, through: passedThrough(res), status: res.status, body: await res.clone().json() }).toEqual({
+                    what,
+                    through: false,
+                    status: 404,
+                    body: { error: 'not_found' },
+                });
+                if (passedThrough(await ask(partner, method, url))) reachedByThePartner.push(what);
+            }
+        }
+        const firmWrites = [
+            'PUT request-fields/[slot]',
+            'POST request-fields/[slot]',
+            'PATCH request-fields/values/[valueId]',
+        ];
+        expect(asked).toEqual(expect.arrayContaining(['GET request-fields', ...firmWrites]));
+        expect(reachedByThePartner).toEqual(expect.arrayContaining(['GET request-fields', ...firmWrites, 'POST members', 'POST tenants']));
+    });
+
     it('the legacy evidence, finding, audit and task APIs are refused on the server, handler by handler', () => {
         for (const rel of [
             'src/app/api/evidence/route.ts',
@@ -195,7 +243,6 @@ describe('a Client, over every route on disk outside its tenant’s populations'
             'src/app/api/findings/route.ts',
             'src/app/api/audits/route.ts',
             'src/app/api/tasks/route.ts',
-            'src/app/api/files/[fileName]/route.ts',
         ]) {
             expect({ rel, refused: everyHandlerRefusesAClient(rel) }).toEqual({ rel, refused: true });
         }

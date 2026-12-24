@@ -5,7 +5,10 @@
  *     Generates a fresh DEK, atomically swaps `Tenant.encryptedDek`
  *     into `Tenant.previousEncryptedDek`, and enqueues a
  *     `tenant-dek-rotation` BullMQ job that re-encrypts every v2
- *     ciphertext under the new DEK then clears the previous slot.
+ *     ciphertext under the new DEK. The previous slot is kept until its hold
+ *     is over (`previousDekHeldUntil` in the job's result); the daily
+ *     `data-lifecycle` job then finishes the rotation. Until it does, a
+ *     second rotation is refused.
  *     Returns 202 with the BullMQ job id so the operator can poll.
  *     Audit-logged (`TENANT_DEK_ROTATED`).
  *

@@ -38,6 +38,7 @@ const HOUR_MS = 3_600_000;
 const BUCKET_MS: Record<string, number> = {
     DAILY_BUCKET_MS: 24 * HOUR_MS,
     FOUR_HOURLY_BUCKET_MS: 4 * HOUR_MS,
+    QUARTER_HOUR_BUCKET_MS: HOUR_MS / 4,
 };
 
 /**
@@ -77,6 +78,10 @@ const DISPATCHERS: ReadonlyArray<{ schedule: string; file: string }> = [
     { schedule: 'identity-leaver-dispatch', file: 'identity-leaver.ts' },
     // Inflect Business P11.3a. Four-hourly cron, four-hourly bucket.
     { schedule: 'module-automation-sweep-dispatch', file: 'module-automation-sweep-dispatch.ts' },
+    // Islestone module A2d: each module's nightly jobs, once a day per workspace.
+    { schedule: 'module-maintenance-dispatch', file: 'module-maintenance-dispatch.ts' },
+    // Islestone module A18a: each module's quarter-hour jobs, once a quarter of an hour per workspace.
+    { schedule: 'module-quarter-hour-dispatch', file: 'module-quarter-hour-dispatch.ts' },
 ];
 
 /**

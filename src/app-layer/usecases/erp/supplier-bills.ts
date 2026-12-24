@@ -28,7 +28,7 @@ import type { Prisma } from '@prisma/client';
 import { Readable } from 'node:stream';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { ERP_BILL_INTAKE_ACTIVE, ERP_EXTERNAL_OCR_ACTIVE } from '@/lib/erp/bill-intake-brake';
@@ -58,7 +58,7 @@ import { normaliseAccountCode } from '@/lib/erp/ledger';
 import { ERP_VAT_RATES_BP, priceSale } from '@/lib/erp/routing';
 import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
-import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildStatutoryObjectKey, getStorageProvider } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason, scanBuffer } from '@/lib/storage/av-scan';
 import {
     assertErp,
@@ -94,7 +94,7 @@ export function supplierBillView(b: ErpSupplierBillRow) {
 }
 export type ErpSupplierBillView = ReturnType<typeof supplierBillView>;
 
-function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
+function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
 }
 
@@ -235,7 +235,8 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
 
     const storage = getStorageProvider();
     const fileName = `supplier-bill-${sha256.slice(0, 16)}.${EXTENSION[mimeType]}`;
-    const pathKey = buildTenantObjectKey(ctx.tenantId, 'general', fileName);
+    // The original is kept with the books when the workspace is purged.
+    const pathKey = buildStatutoryObjectKey(ctx.tenantId, fileName);
     const written = await storage.write(pathKey, Readable.from(Buffer.from(input.bytes)), { mimeType });
     if (written.sha256 !== sha256 || written.sizeBytes !== input.bytes.length) {
         throw new ConflictError('The supplier document was not stored intact.', { reason: 'ERP_BILL_FILE_ALTERED' });
@@ -270,7 +271,7 @@ export async function captureErpSupplierBill(ctx: RequestContext, input: ErpSupp
         });
         const bill = await db.erpSupplierBill.create({
             data: {
-                tenantId: ctx.tenantId, bookId: input.bookId, supplierId: input.supplierId, fileRecordId: file.id,
+                tenantId: ctx.tenantId, bookId: input.bookId, supplierId: input.supplierId, fileRecordId: file.id, fileStorageKey: pathKey,
                 fileSha256: sha256, mimeType, sizeBytes: input.bytes.length, ocrProvider: provider.name,
                 readingJson: storedReading(reading) as unknown as Prisma.InputJsonValue, captureFlags: flags,
                 billNumberKey: key, duplicateOfBillId: twin?.id ?? null, uploadedByUserId: ctx.userId as string,

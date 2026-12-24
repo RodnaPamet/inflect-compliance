@@ -60,6 +60,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/finance/accounting',
         'crm/finance/accounting/[connectionId]/links',
         'crm/finance/accounting/[connectionId]/provider-records',
+        'crm/finance/book-recoveries',
         'crm/finance/evidence-chain',
         'crm/finance/handoffs',
         'crm/finance/handoffs/[batchId]',
@@ -256,7 +257,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage', 'crm.quotes_approve', 'crm.finance_review', 'crm.mail_review', 'crm.campaigns_manage', 'crm.campaigns_approve', 'crm.fulfilment'],
-    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events', 'crm-automation-sweep'],
+    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events', 'crm-automation-sweep', 'crm-invoice-issued'],
     search: [],
     taskPage: 'crm/tasks',
 };

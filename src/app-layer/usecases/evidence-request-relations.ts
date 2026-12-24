@@ -7,8 +7,11 @@
  *     requests are read in the caller's tenant, and the table's keys carry it.
  *   - Firm only (161): read and written through the auditor-side routes, and
  *     no client read selects one. Linked and unlinked by anybody doing audit
- *     fieldwork, at any status of either request; a completed or cancelled
- *     audit's requests stay as they are, as they do for tags.
+ *     fieldwork, at any status of either request.
+ *   - Only the audit of the request a person acts FROM must be live: this
+ *     year's request is related to one of last year's completed audit (160),
+ *     and unlinked from this year's side. From a completed or cancelled
+ *     audit's request nothing is linked or unlinked.
  *   - Two-way, with no label (162): one row per pair in id order, shown on
  *     both requests. At most `REQUEST_RELATION_CAP` a request. Each link and
  *     unlink is audited on the request it was made from, naming the other.
@@ -62,6 +65,7 @@ const REQUEST_SELECT = {
     number: true,
     title: true,
     status: true,
+    openedAt: true,
     dueDate: true,
     auditId: true,
     audit: { select: { title: true, status: true } },
@@ -82,23 +86,25 @@ function viewer(ctx: RequestContext) {
     return { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions };
 }
 
-/** A request of this workspace the caller may see; a draft they may not see reads as missing. */
+/** A request of this workspace the caller may see; one never sent that they may not see reads as missing. */
 async function readVisibleRequest(db: PrismaTx, ctx: RequestContext, requestId: string) {
     const row = await db.auditEvidenceRequest.findFirst({
         where: { id: requestId, tenantId: ctx.tenantId, audit: { deletedAt: null } },
         select: REQUEST_SELECT,
     });
-    if (!row || !maySeeEvidenceRequest(viewer(ctx), row.status as EvidenceRequestStatus)) {
+    if (!row || !maySeeEvidenceRequest(viewer(ctx), row)) {
         throw notFound('Evidence request not found');
     }
     return row;
 }
 
+/** The audit of the request acted from; the other request's audit may be closed (160). */
 function assertWritable(auditStatus: string): void {
     if (isAuditReadOnly(auditStatus)) {
-        throw new ConflictError('A completed or cancelled audit’s requests can no longer be linked or unlinked.', {
-            reason: 'AUDIT_READ_ONLY',
-        });
+        throw new ConflictError(
+            'This request’s audit is completed or cancelled, so requests can no longer be linked or unlinked from it.',
+            { reason: 'AUDIT_READ_ONLY' },
+        );
     }
 }
 
@@ -131,8 +137,8 @@ export async function listRelatedRequests(ctx: RequestContext, requestId: string
         const related: RelatedRequestView[] = [];
         rows.forEach((r, i) => {
             const other = byId.get(otherIds[i]);
-            // A draft the caller may not see, or one in a deleted audit, is left out.
-            if (!other || !maySeeEvidenceRequest(viewer(ctx), other.status as EvidenceRequestStatus)) return;
+            // One never sent that the caller may not see, or one in a deleted audit, is left out.
+            if (!other || !maySeeEvidenceRequest(viewer(ctx), other)) return;
             related.push({
                 id: other.id,
                 label: evidenceRequestLabel(other.number),
@@ -187,7 +193,6 @@ export async function linkRelatedRequest(
         const request = await readVisibleRequest(db, ctx, requestId);
         const other = await readVisibleRequest(db, ctx, otherRequestId);
         assertWritable(request.audit.status);
-        assertWritable(other.audit.status);
         await lockPair(db, ctx, requestId, otherRequestId);
         const pair = orderedPair(requestId, otherRequestId);
         const existing = await db.auditEvidenceRequestRelation.findFirst({

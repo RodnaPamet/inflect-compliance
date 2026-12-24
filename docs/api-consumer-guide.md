@@ -92,6 +92,13 @@ A key reaches only the endpoints its scopes name. Each endpoint under
 A request outside the key's scopes is refused with a 403 and recorded in the
 audit log. The endpoint's own permission check still applies after this one.
 
+One task field needs a second scope. Completing a task closes the finding it
+points at and, for a `CONTROL_GAP`, stamps its control as tested, so creating or
+editing a task that points at one also needs a write scope on `findings` or
+`controls`. Without it the request is a 403. A task of any other type may name a
+control with the `tasks` scope alone. `source` accepts `MANUAL` and
+`INTEGRATION`; the other values are the product's own.
+
 A key bound to a registered agent stops working while that agent is stopped.
 Every request with it is refused with a 403 while a kill switch covers the agent,
 or while the agent is anything but ACTIVE in the register (draft, suspended,
@@ -189,6 +196,10 @@ session lifetime. Prefer an API key for anything programmatic.
 |---|---|
 | A partner / customer integration, a script, a CI job, an SDK | **API key** (`Authorization: Bearer iflk_…`) |
 | A developer clicking "Try it out" in Swagger UI on dev/staging | **Session cookie** (just sign in first) |
+
+A few endpoints answer a signed-in person only, whatever a key's scopes. The
+personal notifications (`/api/t/{tenantSlug}/notifications`, its live stream and
+marking one read) are among them: a key gets `403` with reason `NOT_A_PERSON`.
 
 ### Tenant scoping
 

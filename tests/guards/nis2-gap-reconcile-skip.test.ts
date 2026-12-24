@@ -17,6 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { completionTargetsOf } from '@/app-layer/domain/task-completion-targets';
 import { codeOf, commentsOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -34,13 +35,12 @@ const src = codeOf(fs.readFileSync(path.join(ROOT, SRC), 'utf-8'));
 const srcRaw = commentsOf(fs.readFileSync(path.join(ROOT, SRC), 'utf-8'));
 
 describe('NIS2 plain-CONTROL_GAP reconcile skip (confirmed behaviour)', () => {
-    it('reconcileControlGap only runs when the task carries a real controlId', () => {
-        // The guard clause is the whole control: `task.controlId` must be
-        // truthy. A bare `task.type === 'CONTROL_GAP'` check would start
-        // reconciling the NIS2 nudge tasks.
-        expect(src).toMatch(
-            /if\s*\(\s*task\.type\s*===\s*'CONTROL_GAP'\s*&&\s*task\.controlId\s*\)/,
-        );
+    it('a control gap with no control has no control to re-attest', () => {
+        // The NIS2 nudge tasks: the type alone must not start the reconciler.
+        expect(completionTargetsOf({ type: 'CONTROL_GAP', controlId: null }).controlId).toBeNull();
+        expect(completionTargetsOf({ type: 'CONTROL_GAP', controlId: 'c-1' }).controlId).toBe('c-1');
+        // And that answer is what the reconciler runs on.
+        expect(src).toMatch(/if\s*\(\s*targets\.controlId\s*\)/);
     });
 
     it('the reason for the skip is documented at the call site', () => {

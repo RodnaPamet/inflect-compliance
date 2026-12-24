@@ -4,6 +4,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { oversightReadsFor } from '@/app-layer/usecases/agent-oversight-settings';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { OwnerOrphanPassClient } from './OwnerOrphanPassClient';
 
@@ -40,6 +41,7 @@ export default async function OwnerOrphanPassPage({ params }: { params: Promise<
                 canInvestigate: Boolean(admin.agent_registry),
                 canReadReports: mayReadAgentInventory(admin),
                 canSetOrphanPass: true,
+                canReadMemories: (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead,
                 oversightReads: await oversightReadsFor(ctx),
             }}
         />

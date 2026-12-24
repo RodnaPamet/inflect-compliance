@@ -4,6 +4,7 @@ import { listClauses } from '@/app-layer/usecases/clause';
 import { ClausesBrowser } from './ClausesBrowser';
 import { Heading } from '@/components/ui/typography';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,9 @@ export default async function ClausesPage({
         getTranslations('clauses'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.frameworks.view) {
+        return <ForbiddenPage />;
+    }
     const clauses = await listClauses(ctx);
 
     return (

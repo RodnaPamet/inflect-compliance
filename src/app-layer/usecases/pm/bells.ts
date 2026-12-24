@@ -1,0 +1,686 @@
+/**
+ * Who hears about a change in the PM module (Islestone module A12b to A12e;
+ * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts`,
+ * `intake-jobs.ts` and `attachment-effects.ts`, same licensor).
+ *
+ * A usecase says what happened, inside its transaction and next to its audit
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`). Nothing is written there: the
+ * bells of one transaction are gathered and written together after it
+ * commits, in a transaction of their own, so a rolled-back change rings
+ * nobody and a bell that fails never undoes the change (`deferAfterCommit`
+ * logs it).
+ *
+ * Every recipient is checked when the bell is written, not when they were
+ * assigned or began to watch: an ACTIVE member whose role in the module sees
+ * the item's project, on a live item of a live, unarchived project. The
+ * actor is never rung about what they did themselves. An assignment made by
+ * an API key, an agent or a job is not the person's own act, so a repeat's
+ * nightly copy does ring the owner it is assigned to. A due reminder is about
+ * the date, not the act, so it reaches the actor too, and so does a review step
+ * nobody is left to answer (A13a), which waits on its owners to act. The morning's
+ * run reminds the same way of items due (`remindDue`) and of reviews due
+ * (`remindReviewsDue`), and Monday's of a week not submitted (`remindToSubmit`).
+ *
+ * Each person's own choice, under the workspace's settings, is asked by the
+ * writer (A12e). An assignment, "waiting on", a mention, a review asked of
+ * somebody and an item returned are also emailed, in the same transaction as
+ * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
+ * of the digest leaves the bell to it.
+ */
+import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
+import { bellKeys } from '@/app-layer/domain/pm/bell-key';
+import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/domain/pm/work-item-due';
+import { formatKey } from '@/app-layer/domain/pm/work-item-key';
+import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
+import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
+import { mailPageMentioned, mailPmNotices, mailTimesheetReturned, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
+import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
+import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
+import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import type { DueReviewRow } from '@/app-layer/repositories/pm/ReviewRepository';
+import { TimesheetRepository } from '@/app-layer/repositories/pm/TimesheetRepository';
+import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { isPersonContext } from '@/app-layer/request-context-kind';
+import type { RequestContext } from '@/app-layer/types';
+import { env } from '@/env';
+import type { PrismaTx } from '@/lib/db-context';
+import { SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { recordLabel } from '@/lib/notifications/stock-notifications';
+import { todayClock } from '@/lib/pm/clock';
+import { runInPmContext } from '@/lib/pm/db-context';
+import { intakePath } from '@/lib/pm/intake/paths';
+import { deferAfterCommit } from '@/lib/pm/live/collector';
+import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
+
+// ─── Work items ───────────────────────────────────────────────────────────
+
+/** What kind of change a watcher hears about (Islestone's `WatcherActivityKind`). */
+export type WatcherActivity = 'commented' | 'attached' | 'state_changed' | 'assigned' | 'updated' | 'answered' | 'reviewed';
+
+/** What a review tells one person: its sentence, whom it reaches, and the row it is about (`about`), rung once each. */
+interface ReviewEvent {
+    kind: 'PM_WORK_ITEM_REVIEW';
+    workItemId: string;
+    sentence: 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_STALLED' | 'PM_WORK_ITEM_REVIEW_RETURNED' | 'PM_WORK_ITEM_REVIEW_COMPLETED';
+    userIds: readonly string[];
+    about: string;
+    /** Whom the sentence names (`who`); null when they are gone; absent when it names nobody. */
+    byUserId?: string | null;
+    params: Readonly<Record<string, string>>;
+}
+
+type WorkItemEvent =
+    | ReviewEvent
+    | { kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON'; workItemId: string; userId: string; unattended?: boolean }
+    | { kind: 'PM_WORK_ITEM_DUE'; workItemId: string }
+    | { kind: 'PM_WORK_ITEM_MENTIONED'; workItemId: string; commentId: string | null; userId: string }
+    | { kind: 'PM_WORK_ITEM_WATCH_UPDATE'; workItemId: string; activity: WatcherActivity; detail: string; eventId?: string; skip?: readonly string[] };
+
+/** The events of each open transaction, by its client: one write of bells per commit, whatever the number of items. */
+const GATHERED = new WeakMap<object, WorkItemEvent[]>();
+
+function gather(db: PrismaTx, ctx: RequestContext, event: WorkItemEvent): void {
+    const gathered = GATHERED.get(db);
+    if (gathered) {
+        gathered.push(event);
+        return;
+    }
+    const events = [event];
+    if (deferAfterCommit(db, ctx.tenantId, () => writeWorkItemBells(ctx, events))) GATHERED.set(db, events);
+}
+
+/**
+ * The item is now `userId`'s. Nobody, when they assigned it to themselves.
+ * `unattended`: a job makes this write as `ctx`'s person, who did nothing now
+ * (a repeat's copy, made as the rule's owner).
+ */
+export function ringAssigned(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string | null, unattended = false): void {
+    if (!userId || (userId === ctx.userId && !unattended && isPersonContext(ctx))) return;
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_ASSIGNED', workItemId, userId, unattended });
+}
+
+/** The item waits on `userId`. Nobody, when they named themselves. Never makes them accountable (ADR 0003 §1). */
+export function ringWaitingOn(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string | null): void {
+    if (!userId || userId === ctx.userId) return;
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_WAITING_ON', workItemId, userId });
+}
+
+/**
+ * The item's due date, assignee or waited-on person is new: when it is due in
+ * seven days, tomorrow or today, its people are reminded now, since the
+ * morning's run (`remindDue`) has passed. The one who made the change is
+ * reminded too, as Islestone does (its decision 137 for the person waited on).
+ */
+export function ringDue(db: PrismaTx, ctx: RequestContext, workItemId: string, dueDate: Date | null | undefined): void {
+    if (!dueDate || !dueWindowOn(dueDate, dueToday())) return;
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_DUE', workItemId });
+}
+
+/**
+ * A comment (`commentId`), or the item's description, newly mentions these
+ * people: `recordMentionsInTx` names them, never the author. The bell says who
+ * mentioned them and where, never the text (Islestone's decision 130). Once a
+ * day per source and person.
+ */
+export function ringMentioned(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string | null, userIds: readonly string[]): void {
+    for (const userId of userIds) gather(db, ctx, { kind: 'PM_WORK_ITEM_MENTIONED', workItemId, commentId, userId });
+}
+
+/** A review step as its bells name it. */
+interface ReviewStepRef {
+    id: string;
+    name: string;
+}
+
+/**
+ * A review step opened, or a person was added to an open one (A13a): its
+ * reviewers are asked, by whoever sent the round. Nobody is rung for a review
+ * they asked of themselves in this act.
+ */
+export function ringReviewRequested(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, userIds: readonly string[], byUserId: string | null): void {
+    const asked = userIds.filter((id) => !(id === ctx.userId && id === byUserId));
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_REQUESTED', userIds: asked, about: step.id, byUserId, params: { step: step.name } });
+}
+
+/** An open review step has nobody left to answer: its owners hear it, the one whose act left it so included, since it waits on them. */
+export function ringReviewStalled(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, ownerIds: readonly string[]): void {
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_STALLED', userIds: ownerIds, about: step.id, params: { step: step.name } });
+}
+
+/** A reviewer returned the item: its assignee and whoever sent the round hear who and at which step, never the text. */
+export function ringReviewReturned(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, ownerIds: readonly string[]): void {
+    const userIds = ownerIds.filter((id) => id !== ctx.userId);
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_RETURNED', userIds, about: step.id, byUserId: ctx.userId, params: { step: step.name } });
+}
+
+/** A round completed: the item's assignee and whoever sent the round hear it. */
+export function ringReviewCompleted(db: PrismaTx, ctx: RequestContext, workItemId: string, round: { id: string; number: number }, ownerIds: readonly string[]): void {
+    const userIds = ownerIds.filter((id) => id !== ctx.userId);
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_COMPLETED', userIds, about: round.id, params: { round: String(round.number) } });
+}
+
+function gatherReview(db: PrismaTx, ctx: RequestContext, event: Omit<ReviewEvent, 'kind'>): void {
+    if (event.userIds.length > 0) gather(db, ctx, { kind: 'PM_WORK_ITEM_REVIEW', ...event });
+}
+
+/**
+ * Something happened to the item its watchers want to hear: a phrase of
+ * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
+ * text. `eventId` names an event of its own (a comment, or one person's files of
+ * one hour); every other change
+ * is told apart by the item's version. A title or description edit rings
+ * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
+ * people the same write mentions, who hear that instead; a person the same
+ * write tells about the item's review hears that instead too.
+ */
+export function ringWatchers(
+    db: PrismaTx,
+    ctx: RequestContext,
+    workItemId: string,
+    activity: WatcherActivity,
+    detail: string,
+    { eventId, skip }: { eventId?: string; skip?: readonly string[] } = {},
+): void {
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}), ...(skip?.length ? { skip } : {}) });
+}
+
+async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItemEvent[]): Promise<void> {
+    await runInPmContext(ctx, async (db) => {
+        const ids = [...new Set(events.map((e) => e.workItemId))];
+        const items = new Map((await WorkItemRepository.listForFanOut(db, ctx, ids)).map((i) => [i.id, i]));
+        const watched = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_WATCH_UPDATE').map((e) => e.workItemId))].filter((id) => items.has(id));
+        const watchers = (await WorkItemWatcherRepository.listByWorkItemIds(db, ctx, watched)).filter((w) => w.userId !== ctx.userId);
+        const due = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_DUE').map((e) => e.workItemId))].flatMap((id) => items.get(id) ?? []);
+        const named = events.flatMap((e) => ('userId' in e ? [e.userId] : 'userIds' in e ? e.userIds : []));
+        const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
+        if (reachable.size === 0) return;
+
+        const slug = await resolveTenantSlugForLinks(db, ctx);
+        const day = new Date().toISOString().slice(0, 10);
+        // Whom an act names is told who did it; a job and a key are nobody.
+        const senders = events.flatMap((e) => (e.kind === 'PM_WORK_ITEM_REVIEW' && e.byUserId ? [e.byUserId] : []));
+        const contacts = named.length > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ctx.userId]) : new Map();
+        const by: string | null = contacts.get(ctx.userId)?.name ?? null;
+        const toldOfReview = (itemId: string, userId: string) => events.some((e) => e.kind === 'PM_WORK_ITEM_REVIEW' && e.workItemId === itemId && e.userIds.includes(userId));
+        const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
+        const mails: PmMailNotice[] = [];
+        for (const e of events) {
+            const item = items.get(e.workItemId);
+            if (!item || e.kind === 'PM_WORK_ITEM_DUE') continue;
+            const { key, label, linkUrl } = itemWords(item, slug);
+            const mailed = { userId: 'userId' in e ? e.userId : '', item: { id: item.id, key, title: item.title, typeName: item.type.name }, path: linkUrl };
+            if (e.kind === 'PM_WORK_ITEM_MENTIONED') {
+                if (!reachable.has(e.userId)) continue;
+                bells.push({
+                    kind: e.commentId ? 'PM_WORK_ITEM_MENTIONED_COMMENT' : 'PM_WORK_ITEM_MENTIONED_DESCRIPTION',
+                    userId: e.userId,
+                    params: { who: by ?? SOMEBODY, label },
+                    linkUrl,
+                    dedupeKey: bellKeys.mentioned(ctx.tenantId, item.id, e.commentId ?? 'description', e.userId, day),
+                });
+                mails.push({ kind: e.kind, ...mailed, who: by, commentId: e.commentId });
+                continue;
+            }
+            if (e.kind === 'PM_WORK_ITEM_REVIEW') {
+                const params = { label, ...e.params, ...(e.byUserId === undefined ? {} : { who: contacts.get(e.byUserId ?? '')?.name ?? SOMEBODY }) };
+                for (const userId of e.userIds) {
+                    if (!reachable.has(userId)) continue;
+                    bells.push({ kind: e.sentence, userId, params, linkUrl, dedupeKey: bellKeys.review(ctx.tenantId, e.sentence, item.id, e.about, userId) });
+                    // A step left with nobody and a completion are in the bell only (Islestone's decision 161).
+                    if (e.sentence !== 'PM_WORK_ITEM_REVIEW_REQUESTED' && e.sentence !== 'PM_WORK_ITEM_REVIEW_RETURNED') continue;
+                    mails.push({ kind: e.sentence, ...mailed, userId, who: contacts.get(e.byUserId ?? '')?.name ?? null, step: { id: e.about, name: e.params.step! } });
+                }
+                continue;
+            }
+            if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
+                if (!reachable.has(e.userId)) continue;
+                bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: bellKeys.named(ctx.tenantId, e.kind, item.id, e.userId, day) });
+                mails.push({ kind: e.kind, ...mailed, who: isPersonContext(ctx) && !e.unattended ? by : null });
+                continue;
+            }
+            for (const w of watchers) {
+                if (w.workItemId !== item.id || !reachable.has(w.userId) || e.skip?.includes(w.userId) || toldOfReview(item.id, w.userId)) continue;
+                bells.push({
+                    kind: e.kind,
+                    userId: w.userId,
+                    params: { label, detail: e.detail },
+                    linkUrl,
+                    dedupeKey: bellKeys.watched(ctx.tenantId, item.id, w.userId, e.activity, e.eventId ?? `v${item.version}`),
+                });
+            }
+        }
+        const { deliveryOf } = await writePmBells(db, ctx.tenantId, bells);
+        await mailPmNotices(db, ctx, mails, deliveryOf, contacts, slug);
+    });
+}
+
+/** How a bell names an item, and where it leads. */
+function itemWords(item: { title: string; number: number; project: { keyPrefix: string } }, slug: string | null) {
+    const key = formatKey(item.project.keyPrefix, item.number);
+    return { key, label: recordLabel(item.title, key), linkUrl: tenantPageLink(slug, `/pm/work-items/${encodeURIComponent(key)}`) };
+}
+
+// ─── The due reminder ─────────────────────────────────────────────────────
+
+/** Whose reminder it is decides its words: the assignee's, or those of the person the item waits on. */
+const DUE_KINDS: Readonly<Record<'assignee' | 'waitingOn', Readonly<Record<DueWindow, PmBellKind>>>> = {
+    assignee: { WEEK: 'PM_WORK_ITEM_DUE_WEEK', DAY: 'PM_WORK_ITEM_DUE_DAY', TODAY: 'PM_WORK_ITEM_DUE_TODAY' },
+    waitingOn: { WEEK: 'PM_WORK_ITEM_WAITING_ON_DUE_WEEK', DAY: 'PM_WORK_ITEM_WAITING_ON_DUE_DAY', TODAY: 'PM_WORK_ITEM_WAITING_ON_DUE_TODAY' },
+};
+
+/** Today for a due date: the date in `NOTIFICATIONS_TZ`, through the clock seam, as a date-only value. */
+export function dueToday(now: Date = new Date()): Date {
+    const tz = env.NOTIFICATIONS_TZ;
+    return epochDayToDate(todayIn(tz, todayClock(tz, now)));
+}
+
+const duePeople = (item: DueReminderRow): string[] => [item.assigneeId, item.waitingOnUserId].filter((id): id is string => id !== null);
+
+/**
+ * The reminders of the open items on a window `today`: the assignee's, and one
+ * to the person the item waits on, in the assignee's words alone when they are
+ * the same person. An item's window rings a person once, whichever of the
+ * morning's run and a change came first.
+ */
+function dueBells(ctx: RequestContext, items: readonly DueReminderRow[], today: Date, reachable: ReadonlySet<string>, slug: string | null): PmBell[] {
+    const day = today.toISOString().slice(0, 10);
+    return items.flatMap((item) => {
+        const window = item.dueDate && !isClosedCategory(item.stateCategory) ? dueWindowOn(item.dueDate, today) : null;
+        if (!window) return [];
+        const { label, linkUrl } = itemWords(item, slug);
+        const bell = (role: keyof typeof DUE_KINDS, userId: string | null): PmBell[] =>
+            userId && reachable.has(userId)
+                ? [{ kind: DUE_KINDS[role][window], userId, params: { label }, linkUrl, dedupeKey: bellKeys.due(ctx.tenantId, window, item.id, userId, day) }]
+                : [];
+        return [...bell('assignee', item.assigneeId), ...bell('waitingOn', item.waitingOnUserId === item.assigneeId ? null : item.waitingOnUserId)];
+    });
+}
+
+/** Remind the people of one page of items on a window `today` (the morning's run, `./work-item-due.ts`). Answers how many were new. */
+export async function remindDue(db: PrismaTx, ctx: RequestContext, items: readonly DueReminderRow[], today: Date): Promise<number> {
+    const reachable = await PmMemberRepository.activeUserIds(db, ctx, items.flatMap(duePeople));
+    if (reachable.size === 0) return 0;
+    return (await writePmBells(db, ctx.tenantId, dueBells(ctx, items, today, reachable, await resolveTenantSlugForLinks(db, ctx)))).count;
+}
+
+/** A review step's window in words. */
+const REVIEW_DUE_KINDS: Readonly<Record<ReviewDueWindow, PmBellKind>> = {
+    TODAY: 'PM_WORK_ITEM_REVIEW_DUE_TODAY',
+    NEXT: 'PM_WORK_ITEM_REVIEW_DUE_NEXT',
+    OVERDUE: 'PM_WORK_ITEM_REVIEW_DUE_OVERDUE',
+};
+
+/**
+ * Remind the reviewers of one page still asked in a step on a window (A13c, the
+ * morning's run). A step's due day is fixed when it opens, so each window
+ * rings a person once, "overdue" included, however many mornings pass.
+ * Answers how many were new.
+ */
+export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: ReadonlyArray<{ row: DueReviewRow; window: ReviewDueWindow }>): Promise<number> {
+    const reachable = await PmMemberRepository.activeUserIds(db, ctx, due.map((d) => d.row.userId));
+    if (reachable.size === 0) return 0;
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const bells = due
+        .filter((d) => reachable.has(d.row.userId))
+        .map(({ row, window }): PmBell => {
+            const { label, linkUrl } = itemWords(row.workItem, slug);
+            return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: bellKeys.reviewDue(ctx.tenantId, window, row.workItem.id, row.stepId, row.userId) };
+        });
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+// ─── Pages ────────────────────────────────────────────────────────────────
+
+/** A page as its bells and emails name it, while whoever acts still reads it, its path opening the comment named; null once it is gone. */
+async function pageForBells(db: PrismaTx, ctx: RequestContext, pageId: string, commentId: string | null) {
+    const [page] = await PageRepository.refsByIds(db, ctx, resolveProjectVisibility(ctx), [pageId]);
+    if (!page) return null;
+    const at = commentId ? `?comment=${encodeURIComponent(commentId)}` : '';
+    return { ...page, path: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/pages/${encodeURIComponent(page.id)}${at}`) };
+}
+
+/**
+ * A page, or a comment on it (`commentId`, A26b), newly mentions these people:
+ * `recordPageMentionsInTx` or the comment's write names them, as the write of
+ * `ctx`'s person, never that person. Each who may still read the page hears who
+ * and which page, never the text, once a day per source, with an email at once
+ * unless they chose otherwise.
+ */
+export function ringPageMentioned(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[], commentId: string | null = null): void {
+    if (userIds.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const source = commentId ?? 'text';
+            const page = await pageForBells(after, ctx, pageId, commentId);
+            const readers = page ? await PmMemberRepository.pageReadersAmong(after, ctx, page.projectId, userIds, false) : new Set<string>();
+            if (!page || readers.size === 0) return;
+            const contacts = await PmMemberRepository.contactsOf(after, ctx, [...readers, ctx.userId]);
+            const who = contacts.get(ctx.userId)?.name ?? null;
+            const day = new Date().toISOString().slice(0, 10);
+            const { deliveryOf } = await writePmBells(
+                after,
+                ctx.tenantId,
+                [...readers].map((userId) => ({
+                    kind: 'PM_PAGE_MENTIONED' as const,
+                    userId,
+                    params: { who: who ?? SOMEBODY, page: page.title },
+                    linkUrl: page.path,
+                    dedupeKey: bellKeys.pageMentioned(ctx.tenantId, page.id, source, userId, day),
+                })),
+            );
+            for (const userId of readers) {
+                const to = contacts.get(userId);
+                if (!to || page.path === null || deliveryOf(userId, 'PM_PAGE_MENTIONED').email !== 'IMMEDIATE') continue;
+                // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address, source and day.
+                await mailPageMentioned(after, ctx, page, to, { who, path: page.path, source });
+            }
+        }).then(() => undefined),
+    );
+}
+
+/**
+ * Somebody commented on a page (A26b), a reply included: its watchers who may
+ * still read it hear who and which page, never the text. Never the author, nor
+ * those the comment just mentioned (`skip`), who hear that instead. An edit, a
+ * delete and a resolution ring nobody.
+ */
+export function ringPageCommented(db: PrismaTx, ctx: RequestContext, pageId: string, comment: { id: string; reply: boolean }, skip: readonly string[]): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const page = await pageForBells(after, ctx, pageId, comment.id);
+            const watchers = page ? (await PageWatcherRepository.listUserIds(after, ctx, page.id)).filter((id) => id !== ctx.userId && !skip.includes(id)) : [];
+            if (!page || watchers.length === 0) return;
+            const readers = await PmMemberRepository.pageReadersAmong(after, ctx, page.projectId, watchers, false);
+            if (readers.size === 0) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [ctx.userId])).get(ctx.userId)?.name ?? SOMEBODY;
+            await writePmBells(
+                after,
+                ctx.tenantId,
+                [...readers].map((userId) => ({
+                    kind: comment.reply ? ('PM_PAGE_COMMENT_REPLIED' as const) : ('PM_PAGE_COMMENTED' as const),
+                    userId,
+                    params: { who, page: page.title },
+                    linkUrl: page.path,
+                    dedupeKey: bellKeys.pageCommented(ctx.tenantId, page.id, comment.id, userId),
+                })),
+            );
+        }),
+    );
+}
+
+// ─── Intake ───────────────────────────────────────────────────────────────
+
+export interface IntakeBellRequest {
+    id: string;
+    projectId: string;
+    title: string;
+}
+
+/**
+ * A new request, to each person on the project's notify list or its recipient
+ * list (A12g) who may still read intake, once, never the person who sent it. For any way a request comes in:
+ * the internal form and the public form (A9b) call it as they store one.
+ */
+export function ringIntakeReceived(db: PrismaTx, ctx: RequestContext, request: IntakeBellRequest, projectKeyPrefix: string): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const listId = (await IntakeRepository.getProjectIntake(after, ctx, request.projectId))?.recipientListId;
+            const { userIds } = await resolveListRecipients(after, ctx, {
+                listIds: listId ? [listId] : [],
+                projectId: request.projectId,
+                alsoUserIds: (await IntakeRepository.listNotifyMembers(after, ctx, [request.projectId])).map((n) => n.userId),
+                may: (p) => p.pm_intake.view,
+            });
+            const readers = userIds.filter((id) => id !== ctx.userId);
+            if (readers.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), intakePath(request.id));
+            await writePmBells(
+                after,
+                ctx.tenantId,
+                readers.map((userId) => ({
+                    kind: 'PM_INTAKE_REQUEST_RECEIVED' as const,
+                    userId,
+                    params: { project: projectKeyPrefix, title: request.title },
+                    linkUrl,
+                    dedupeKey: bellKeys.intakeReceived(ctx.tenantId, request.id, userId),
+                })),
+            );
+        }).then(() => undefined),
+    );
+}
+
+/** Snoozed requests came back, each to whoever snoozed it, while they may still read intake. One bell per wake. */
+export function ringIntakeWoken(db: PrismaTx, ctx: RequestContext, woken: ReadonlyArray<IntakeBellRequest & { snoozedByUserId: string | null }>, day: string): void {
+    const rung = woken.filter((w): w is IntakeBellRequest & { snoozedByUserId: string } => w.snoozedByUserId !== null);
+    if (rung.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const readers = await PmMemberRepository.activeUserIdsWho(after, ctx, rung.map((w) => w.snoozedByUserId), (p) => p.pm_intake.view);
+            if (readers.size === 0) return;
+            const projects = new Map((await ProjectRepository.list(after, ctx, resolveProjectVisibility(ctx), { includeArchived: true })).map((p) => [p.id, p.keyPrefix]));
+            const slug = await resolveTenantSlugForLinks(after, ctx);
+            const bells: PmBell[] = [];
+            for (const w of rung) {
+                const project = projects.get(w.projectId);
+                if (!project || !readers.has(w.snoozedByUserId)) continue;
+                bells.push({
+                    kind: 'PM_INTAKE_REQUEST_WOKEN',
+                    userId: w.snoozedByUserId,
+                    params: { project, title: w.title },
+                    linkUrl: tenantPageLink(slug, intakePath(w.id)),
+                    dedupeKey: bellKeys.intakeWoken(ctx.tenantId, w.id, w.snoozedByUserId, day),
+                });
+            }
+            await writePmBells(after, ctx.tenantId, bells);
+        }).then(() => undefined),
+    );
+}
+
+// ─── Timesheets ───────────────────────────────────────────────────────────
+
+/** A person's week as its bells name it: its row, the row's version after the act, its Monday and its person. */
+export interface TimesheetBellWeek {
+    id: string;
+    version: number;
+    /** `YYYY-MM-DD`. */
+    weekStart: string;
+    userId: string;
+}
+
+/**
+ * A week was submitted (A20a; Islestone's decision 269): the people of the
+ * settings' recipient list who may approve weeks now, or with no list everybody
+ * who may, at most 50. Never the week's own person.
+ */
+export function ringTimesheetSubmitted(db: PrismaTx, ctx: RequestContext, week: TimesheetBellWeek): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const listId = (await TimesheetRepository.settings(after, ctx))?.approvalRecipientListId;
+            const approvers = listId
+                ? (await resolveListRecipients(after, ctx, { listIds: [listId], projectId: null, may: (p) => p.pm_time.approve })).userIds
+                : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_time.approve, TIMESHEET_LIMITS.approversNotified + 1);
+            const told = approvers.filter((id) => id !== week.userId && id !== ctx.userId);
+            if (told.length === 0) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [week.userId])).get(week.userId)?.name ?? SOMEBODY;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/pm/time/timesheets');
+            await writePmBells(
+                after,
+                ctx.tenantId,
+                (listId ? told : told.slice(0, TIMESHEET_LIMITS.approversNotified)).map((userId) => ({
+                    kind: 'PM_TIMESHEET_SUBMITTED' as const,
+                    userId,
+                    params: { who, week: week.weekStart },
+                    linkUrl,
+                    dedupeKey: bellKeys.timesheet(ctx.tenantId, 'PM_TIMESHEET_SUBMITTED', week.id, week.version, userId),
+                })),
+            );
+        }).then(() => undefined),
+    );
+}
+
+/** What a decision tells the week's person, by outcome. A reopening is a return of an approved week. */
+const TIMESHEET_KINDS = { approved: 'PM_TIMESHEET_APPROVED', returned: 'PM_TIMESHEET_RETURNED', reopened: 'PM_TIMESHEET_REOPENED' } as const satisfies Record<string, PmBellKind>;
+
+/**
+ * A week was decided: its person, while they still record time here, with an
+ * email at once for a return or a reopening unless they chose otherwise
+ * (Islestone's decision 276). Never the explanation: it is on the page.
+ */
+export function ringTimesheetDecided(db: PrismaTx, ctx: RequestContext, week: TimesheetBellWeek, outcome: keyof typeof TIMESHEET_KINDS): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const { userId, weekStart } = week;
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_time.track);
+            if (!reachable.has(userId)) return;
+            const contacts = await PmMemberRepository.contactsOf(after, ctx, [userId, ctx.userId]);
+            const by = contacts.get(ctx.userId)?.name ?? null;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/time?week=${weekStart}`);
+            const type = outcome === 'approved' ? 'PM_TIMESHEET_APPROVED' : 'PM_TIMESHEET_RETURNED';
+            const { deliveryOf } = await writePmBells(after, ctx.tenantId, [
+                { kind: TIMESHEET_KINDS[outcome], userId, params: { who: by ?? SOMEBODY, week: weekStart }, linkUrl, dedupeKey: bellKeys.timesheet(ctx.tenantId, type, week.id, week.version, userId) },
+            ]);
+            const to = contacts.get(userId);
+            if (outcome === 'approved' || !to || linkUrl === null || deliveryOf(userId, type).email !== 'IMMEDIATE') return;
+            await mailTimesheetReturned(after, ctx, week, to, { who: by, reopened: outcome === 'reopened', path: linkUrl });
+        }).then(() => undefined),
+    );
+}
+
+/**
+ * Remind these people, who recorded time in the week of `weekStart` and have not
+ * submitted it, to do so (the Monday reminder, `./timesheet-reminder.ts`, which
+ * reads who they are and that each may still record time). Once per person and
+ * week. Answers how many were new.
+ */
+export async function remindToSubmit(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], weekStart: string): Promise<number> {
+    if (userIds.length === 0) return 0;
+    const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/time?week=${weekStart}`);
+    const bells = userIds.map((userId): PmBell => ({
+        kind: 'PM_TIMESHEET_REMINDER',
+        userId,
+        params: { week: weekStart },
+        linkUrl,
+        dedupeKey: bellKeys.timesheetReminder(ctx.tenantId, weekStart, userId),
+    }));
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+// ─── Time off ─────────────────────────────────────────────────────────────
+
+/** Up to this many dates are named one by one; more are a count and a range. */
+const TIME_OFF_DAYS_NAMED = 3;
+
+const TIME_OFF_KINDS = {
+    set: { few: 'PM_TIME_OFF_SET', many: 'PM_TIME_OFF_SET_MANY' },
+    removed: { few: 'PM_TIME_OFF_REMOVED', many: 'PM_TIME_OFF_REMOVED_MANY' },
+} as const satisfies Record<string, { few: PmBellKind; many: PmBellKind }>;
+
+/**
+ * Somebody else recorded or removed a person's time off (A21a; Islestone's
+ * decision 300): that person, while they may see the Workload page. Who and the
+ * dates (`days`, `YYYY-MM-DD`, ascending), NEVER the type: "Sick" is health
+ * data. Nobody, when the person changed their own.
+ */
+export function ringTimeOffChanged(db: PrismaTx, ctx: RequestContext, userId: string, change: keyof typeof TIME_OFF_KINDS, days: readonly string[]): void {
+    if (userId === ctx.userId || days.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_workload.view);
+            if (!reachable.has(userId)) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [ctx.userId])).get(ctx.userId)?.name ?? SOMEBODY;
+            const few = days.length <= TIME_OFF_DAYS_NAMED;
+            await writePmBells(after, ctx.tenantId, [
+                {
+                    kind: TIME_OFF_KINDS[change][few ? 'few' : 'many'],
+                    userId,
+                    params: few ? { who, days: days.join(', ') } : { who, count: String(days.length), from: days[0]!, to: days.at(-1)! },
+                    linkUrl: tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/pm/workload'),
+                    dedupeKey: bellKeys.timeOffChanged(ctx.tenantId, userId, change, ctx.requestId),
+                },
+            ]);
+        }).then(() => undefined),
+    );
+}
+
+// ─── Calendar sync ────────────────────────────────────────────────────────
+
+/** Why a day a member moved in their calendar was not applied (A18b), each its own sentence. */
+const CALENDAR_REFUSALS = {
+    STALE: 'PM_CALENDAR_CHANGE_STALE',
+    NO_EDIT: 'PM_CALENDAR_CHANGE_NO_EDIT',
+    FIELD_HIDDEN: 'PM_CALENDAR_CHANGE_FIELD_HIDDEN',
+    ITEM_CLOSED: 'PM_CALENDAR_CHANGE_ITEM_CLOSED',
+    START_AFTER_DUE: 'PM_CALENDAR_CHANGE_START_AFTER_DUE',
+    PROJECT_ARCHIVED: 'PM_CALENDAR_CHANGE_PROJECT_ARCHIVED',
+    MILESTONE: 'PM_CALENDAR_CHANGE_MILESTONE',
+} as const satisfies Record<string, PmBellKind>;
+export type CalendarChangeRefusal = keyof typeof CALENDAR_REFUSALS;
+
+/**
+ * A day the member moved in their own calendar was not applied, and the push
+ * puts Islestone's date back (A18b; Islestone's decisions 227 and 230): the
+ * member alone, in the app alone, with the item's key or the milestone's name and
+ * why. Written with the mark that has the day pushed again. Once per event and
+ * day, not per run: a calendar is read every quarter of an hour.
+ */
+export async function ringCalendarChangeNotApplied(
+    db: PrismaTx,
+    ctx: RequestContext,
+    userId: string,
+    change: { reason: CalendarChangeRefusal; label: string; path: string; clientEventId: string; movedTo: string },
+): Promise<void> {
+    await writePmBells(db, ctx.tenantId, [
+        {
+            kind: CALENDAR_REFUSALS[change.reason],
+            userId,
+            params: { label: change.label },
+            linkUrl: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), change.path),
+            dedupeKey: bellKeys.calendarChange(ctx.tenantId, change.clientEventId, userId, change.movedTo),
+        },
+    ]);
+}
+
+// ─── Files ────────────────────────────────────────────────────────────────
+
+/**
+ * An item's own file is available (A31b): its watchers hear "new attachment",
+ * never the name, once per uploader, item and hour, so a batch rings once;
+ * never the uploader. A comment's file rings nothing of its own: the comment's
+ * bell told them.
+ */
+export function ringAttached(db: PrismaTx, ctx: RequestContext, workItemId: string, uploaderId: string, now: Date): void {
+    ringWatchers(db, ctx, workItemId, 'attached', watchPhrase('attached'), { eventId: `${uploaderId}:${now.toISOString().slice(0, 13)}`, skip: [uploaderId] });
+}
+
+/** How many Owners hear of a file whose uploader left. */
+const OWNERS_TOLD = 50;
+
+/**
+ * The malware check holds a file (A31b; Islestone's decisions 462 and 463): in
+ * the bell alone, to whoever uploaded it, or to the module's Owners once that
+ * person left. Never the file's name. A file whose item is gone rings nobody:
+ * nobody can open it to see why.
+ */
+export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTINED' | 'UNCHECKED', file: { id: string; uploadedByUserId: string }): void {
+    const type = `PM_FILE_${check}` as const;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const workItemId = await FileRepository.itemOfFile(after, ctx, file.id);
+            const [item] = workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [workItemId]) : [];
+            if (!item) return;
+            const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
+            const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
+            const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
+            const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
+        }).then(() => undefined),
+    );
+}

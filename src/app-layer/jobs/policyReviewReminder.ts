@@ -29,6 +29,7 @@ import { buildDedupeKey } from '../notifications/enqueue';
 import { TERMINAL_TASK_STATUSES } from '../domain/task-status';
 import { createTask, addTaskLink } from '../usecases/task';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { CONFINED_ROLES } from '@/lib/roles';
 import type { RequestContext } from '../types';
 import { buildTenantSystemJobContext } from '../context-system';
 import { drainPages, DRAIN_PAGE_SIZE } from './drain-pages';
@@ -218,8 +219,9 @@ export async function processOverdueReminders(
     }
 
     // Owners who still hold an ACTIVE membership in the policy's tenant, in
-    // ONE batched read (#5059, #5297). A departed owner is neither emailed
-    // about the tenant's content nor made the assignee of its review task:
+    // ONE batched read (#5059, #5297). A departed owner, or one who came back
+    // in a role that cannot open a policy, is neither emailed about the
+    // tenant's content nor made the assignee of its review task:
     // `createTask` refuses a non-member assignee, and that refusal used to
     // abort the run for every policy after it, across all tenants.
     // One OR term per distinct (tenant, owner), not per policy: an owner of
@@ -236,6 +238,7 @@ export async function processOverdueReminders(
         const memberships = await db.tenantMembership.findMany({ // guardrail-allow: unbounded -- bounded by the distinct (tenant, owner) pairs of the due-policy set
             where: {
                 status: 'ACTIVE',
+                role: { notIn: [...CONFINED_ROLES] },
                 OR: ownerPairs,
             },
             select: { tenantId: true, userId: true },

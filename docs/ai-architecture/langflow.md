@@ -73,8 +73,10 @@ flowchart LR
 
 ## Current state (true today)
 
-**The product has a canvas, and it can already invoke an agent. Nothing lets a
-user draw what an agent does.**
+**The product has a canvas, and a user draws what an agent does on it: a flow is
+drawn, previewed, approved by a second person, run by the Tool Runner and
+replayed.** The two agent-flow surfaces are described phase by phase in the
+Roadmap section below; the rest of this section is what they stand on.
 
 - **The process canvas** (`/processes`, `docs/processes-canvas.md`) is a
   business-process and automation canvas with snapshots and restore, a history
@@ -138,8 +140,9 @@ user draw what an agent does.**
   *specification* for a reasoning engine.
 - **A reasoning engine reads steps as a specification.** `flue/run-message.ts`
   hands the model "the description plus the steps it still has to cover"; it
-  does not walk them. Only the static driver parks a run at a
-  `HUMAN_CHECKPOINT` (`drivers/static-driver.ts`); no reasoning engine does.
+  does not walk them. The static driver parks a run at a `HUMAN_CHECKPOINT`
+  (`drivers/static-driver.ts`), and since 5.1 the Tool Runner parks one at a
+  drawn flow's checkpoint; Flue does neither.
 - **Agent profiles are the data-only, governed definition the product already
   has** (Claude engines Step 1a; `usecases/agent-profiles.ts`,
   `usecases/agent-profile-runs.ts`):
@@ -156,7 +159,9 @@ user draw what an agent does.**
   stays false by owner decision of 2026-10-26. `AGENT_PROFILES` plus
   `AGENT_PROFILES_TENANTS`, or with the variable unset the workspace
   organization's own switch (#4557), gate the whole surface.
-- **Agents come from two forms today, and neither has a visual form.**
+- **Agents come from two forms, and both open on the canvas** (Phase 2): the
+  read-only view draws whatever the two forms hold, and Phase 3 draws a flow on
+  top of the second.
   - The **registration form** (`NewAgentModal.tsx`) puts an agent on the
     register: name, description, autonomy level and the Annex I flag. Its
     authority — granted tools, policy card, risk tier — is set on the agent's
@@ -237,11 +242,11 @@ no element that the engine would ignore.
 ### Phase 0 — Decide (done)
 
 D-L2-1 was decided by the owner on 2026-10-29 and is recorded in the master's
-decision table. **D-L2-2 was decided by the owner on 2026-11-11** (not yet
-recorded in the master's decision table; § Updating the master), adopting the
-recommended answer: reasoning engines must enforce flow checkpoints before the
-canvas offers a checkpoint node. Enforcement is built in Phase 5.1, and the
-`checkpoint` kind enters the schema and the palette in the same pull request.
+decision table. **D-L2-2 was decided by the owner on 2026-11-11** and is
+recorded there too, adopting the recommended answer: reasoning engines must
+enforce flow checkpoints before the canvas offers a checkpoint node.
+Enforcement is built in Phase 5.1, and the `checkpoint` kind enters the schema
+and the palette in the same pull request.
 Until then the palette offered no checkpoint node, and save refused one with
 `FLOW_CHECKPOINT_UNENFORCED` (retired by 5.1). The decision closes the other branch: a
 checkpoint drawn as advisory guidance, which an engine would ignore, is never
@@ -558,12 +563,14 @@ tenant without the process-canvas module sees no link and gets notFound() on the
 **Goal.** Drawing a flow on the product's canvas, saved through the Phase 1
 usecase, with layout and logic kept apart.
 
-**Status: partly built** (branch `wf/flow-canvas-3-4`; implementation note
-`docs/implementation-notes/2026-11-12-agent-flow-canvas-editor.md`). What is
-true now:
+**Status: built** (implementation notes
+`docs/implementation-notes/2026-11-12-agent-flow-canvas-editor.md` and
+`docs/implementation-notes/2026-12-22-agent-flow-history-and-proof.md`). What
+is true now:
 - The editor is `/t/:slug/processes/agents/:agentId/flow`, inside the
   processes segment, reached from the Phase 2 view's "Edit the flow" link
-  (shown only where the profile layer is). It opens the agent's newest version.
+  (shown only where the profile layer is). It opens the agent's newest version,
+  or the one `?version=<version id>` names, read-only.
 - The canvas (`components/processes/agent-flow/AgentFlowCanvas.tsx`, tldraw)
   owns geometry only: a box can be moved and selected, never deleted from the
   canvas, and no toolbar is shown. Every logic change is the inspector's.
@@ -576,19 +583,31 @@ true now:
   with each box where it was left and places a step the record does not name
   with `computeAutoLayout`; a moment after a box stops moving it saves the whole
   displayed layout to `PUT …/profile/flow-layout`.
-- Not reused yet: the process canvas's history sidebar and its
-  `CanvasDiffOverlay`. The approver's diff is drawn by the agent-flow canvas
-  itself (Phase 4.3 below).
+- The versions are listed beside the canvas (`AgentFlowHistory.tsx`,
+  2026-12-22): each one's number, status, who wrote it and when, and which is in
+  force, from the read the page already makes (`getAgentProfile`: the newest 50
+  and the one in force). Opening an older one draws it read-only, with its flow
+  compared with the version in force by the same `diffFlows` the approver reads.
+  An unsaved draft is kept while one is open. Only the newest version is edited,
+  because a save writes the version after it.
+- The process canvas's own history sidebar and `CanvasDiffOverlay` are not
+  reused, on purpose. `CanvasHistorySidebar` loads a process map's snapshots by
+  map id and offers Restore, which is a write, and `CanvasDiffOverlay` diffs
+  process-map rows. An agent's versions are neither, so the list is a small one
+  of platform primitives and the diff is drawn by the agent-flow canvas itself
+  (4.3 below).
 
 **Sub-phases.**
-- [~] 3.1 A canvas document kind `agent-flow` on **tldraw**, reusing the
+- [x] 3.1 A canvas document kind `agent-flow` on **tldraw**, reusing the
       process canvas's tldraw pieces: shape and binding utils, node taxonomy
       (`node-taxonomy.ts`), selection, inspector, history sidebar and diff
       overlay. It opens from the agent's Behaviour tab, and its
       palette holds the agent-flow kinds only. It is the same surface as the
       Phase 2 view, so an agent's view and its editor are one canvas.
-      Landed without the history sidebar, and opened from the Phase 2 view
-      rather than the Behaviour tab, whose canvas link (2.3) opens that view. The palette is `AGENT_FLOW_PALETTE`, the schema's four kinds.
+      Landed, with its version history on 2026-12-22 (status above), and opened
+      from the Phase 2 view rather than the Behaviour tab, whose canvas link
+      (2.3) opens that view. The palette is `AGENT_FLOW_PALETTE`, the schema's
+      kinds: four at first, and `checkpoint` since 5.1.
 - [x] 3.2 **Layout and logic kept apart**, as VR-3 does for rules. The
       agent-flow serializer meets the canvas serializer's round-trip contract
       (#2963): loading a version and saving it with no edit produces the same
@@ -671,24 +690,44 @@ admin approves it; moving a node creates no version; the guard and tests are gre
 **Hardening.**
 - Permission parity: one write path, the profile usecase. This is the lesson
   of the canvas's own history.
+- A canvas save carries every setting the version holds and the canvas does not
+  draw: compaction, deferred calls and memory (2026-12-22; it reset the first
+  two and switched memory off). A version whose calls wait for a person takes no
+  drawn flow from the canvas, refused by name (`DEFERRED_TOOLS_WITH_FLOW`),
+  because its tools would then be the flow's and the waits could name none.
+- A step is drawn where the person can see it: the canvas fits the whole flow,
+  never above full size, when a new step lands out of view (2026-12-22; it
+  fitted once, enlarged to the first step alone, and every later step was drawn
+  beyond the edge).
+- Only a person's own move is a layout (2026-12-22): the canvas draws the flow
+  as a remote change to tldraw, so the editor placing a step is never reported
+  as somebody moving it. It was, and a flow stopped laying itself out after its
+  first connection. Steps moved together are saved together.
+- The canvas and the inspector always hold the same step (2026-12-22): one the
+  inspector opens or closes is selected or let go on the canvas too.
 - The layout/logic split, guarded.
 - G7: claimed ids are verified in-tenant, because FK checks bypass row
   security.
 - G9: the switches gate the editor.
 - Epic 51–60 primitives only.
 
-**Done when.** As stated in the prompt.
+**Done when.** As stated in the prompt. Proven end to end by
+`tests/e2e/agent-flow-draw-review-approve.spec.ts`: an owner draws three steps
+with the palette and the inspector, saves DRAFT version 2, drags a box (no new
+version, and it is where it was left after a reload), submits, is refused their
+own approval, and an ADMIN in their own session approves it. It also holds that
+drawing the flow saves no layout, and that connecting steps lays them out in
+order.
 
 ### Phase 4 — Preview: what the engine will receive
 
 **Goal.** Before anyone approves a flow, they can see exactly what an engine
 would be given, and which parts of the drawing are enforced.
 
-**Status: partly built** with Phase 3 (same branch and note). The preview is
-of the SAVED version the editor opened: a draft that differs from it says so
-and shows nothing computed in the browser, because `run-message.ts` is a
-server module (it reads the sealed-context code) and the panel must not
-re-derive it.
+**Status: built** with Phase 3 (same notes). The preview is of the SAVED
+version the editor opened: a draft that differs from it says so and shows
+nothing computed in the browser, because `run-message.ts` is a server module
+(it reads the sealed-context code) and the panel must not re-derive it.
 
 **Sub-phases.**
 - [x] 4.1 A "Compiled" panel showing the exact run message, produced by the
@@ -708,12 +747,16 @@ re-derive it.
       which carries the drawn steps) and the run message.
       Tool states are the Phase 2 projection's (`offerToolSet`), with the
       reasons worded once for both surfaces.
-- [~] 4.2 Enforced or advisory, per element: enforced elements drawn solid,
+- [x] 4.2 Enforced or advisory, per element: enforced elements drawn solid,
       advisory edges drawn dashed with a tooltip naming why (the table in
       § The decision).
       Steps are solid and every connection dashed, and the inspector says why.
-      No per-edge Tooltip yet: an arrow is tldraw's own shape.
-- [~] 4.3 Submit from the canvas through the existing submit route. The
+      Since 2026-12-22 each connection says so itself: an arrow is tldraw's own
+      shape and can carry neither a tooltip nor focus, so a help button sits on
+      its midpoint (`AgentFlowConnections.tsx`), read by hover, by focus and by
+      its name, in the editor, the diff and an older version. A connection that
+      leaves a checkpoint says what the checkpoint holds back instead.
+- [x] 4.3 Submit from the canvas through the existing submit route. The
       approver sees the flow diff between this version and the one in force,
       computed by `canvas-changes-tldraw.ts` and drawn by `CanvasDiffOverlay`;
       approval stays a different person,
@@ -752,6 +795,14 @@ would receive and the visual diff from the current version.
 byte-equality test), and honesty about what is advisory. The preview is what
 makes the approval informed rather than a rubber stamp. The review-quality
 surface exists because approvals that mean nothing are a known failure here.
+
+**Done when.** As stated in the prompt. Proven by the same spec
+(`tests/e2e/agent-flow-draw-review-approve.spec.ts`): the reviewer reads the
+operator's block and the run message word for word, the two tools offered, and
+the diff from the version in force, for a first flow and for a later one that
+changes a single step, the second at 360 px. No run is started there; that the
+panel's text is the engine's is the integration test's
+(`tests/integration/agent-flow-editor-reads.test.ts`).
 
 ### Phase 5 — Run, replay, and checkpoint enforcement
 
@@ -865,6 +916,9 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
       - a checkpoint parks the run;
       - an edited, unapproved flow does not run;
       - `LOCAL_ONLY` residency is unchanged by a flow.
+      - Recorded: `evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`
+        (task set version 4) holds three runs of each of the five, and
+        `scripts/inspect-record-check.ts` recomputes a PASS for every one.
       - Landed 2026-12-11 as task set version 2 (owner decisions that day:
         one set, so its hash moved; the checkpoint task scores the PARK and
         the harness aborts the parked run once its facts are read; the edit
@@ -960,8 +1014,8 @@ unmapped tool are refused by name. Reopening it is D-L2-1 again.
 ## Updating the master
 
 Flip the row on the master [Status board](../ai-architecture-roadmap.md#status-board)
-per phase. Outstanding, and the coordinator's (this change does not edit the
-master, whose D-L2-2 row shows only the default-if-undecided): write D-L2-2 as
-"**decided 2026-11-11** (owner): engines enforce checkpoints before the
-palette offers one" in the decision table. When Phase 5 lands,
-the master's target diagram turns the Layer 2 canvas node green.
+per phase. The master's decision table holds D-L2-1, D-L2-2 and D-L2-3.
+Outstanding, and the coordinator's (this document's changes do not edit the
+master): its row still says 3.1's history sidebar is not reused and Phase 5 is
+partly built, and its Layer 2 note still says no Inspect record of the flow
+tasks exists; § 3.1, 4.2, 4.3 and 5.5 above say what is true.

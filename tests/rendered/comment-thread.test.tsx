@@ -105,6 +105,11 @@ describe('CommentThread', () => {
         expect(screen.getByText('Still answering.')).toBeTruthy();
     });
 
+    it('lets a long name with no spaces break, so a phone cuts nothing off (4UH)', () => {
+        renderThread();
+        expect(screen.getByText('Is this fixed?')).toHaveClass('wrap-anywhere');
+    });
+
     it('offers Edit and Remove only where the server says so', () => {
         renderThread();
         expect(document.getElementById('fc-edit-btn-t-1')).not.toBeNull();

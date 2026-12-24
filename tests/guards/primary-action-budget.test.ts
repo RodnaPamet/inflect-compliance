@@ -212,6 +212,10 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // (`if (count === 0) continue`), so this entry could never bind.
     // "src/app/t/[tenantSlug]/(app)/tests/due/page.tsx": 2,
     "src/app/t/[tenantSlug]/(app)/security/mfa/page.tsx": 2,
+    // The sign-in challenge: "Continue" for a code and "Use a passkey". The
+    // passkey is primary only for somebody with no authenticator app, for whom
+    // the code form is not drawn, so one primary is ever on screen.
+    "src/app/t/[tenantSlug]/(app)/auth/mfa/page.tsx": 2,
     // 2026-10-04 census 2 -> 3. Two ternary `variant={…?…:…}` sites; the census
     // counts every branch a ternary can render, the old lazy regex counted none.
     // 3 -> 2 (#4461): the per-row "map control" button was demoted to
@@ -322,8 +326,6 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // old regex scored 0 here and the file was skipped.
     "src/components/policies/PolicyAcknowledgementsPanel.tsx": 2,
     // Same: two unvariant Buttons, previously invisible.
-    "src/app/t/[tenantSlug]/(app)/risks/[riskId]/BowTiePanel.tsx": 2,
-    // Two ternary variant sites, no literal primary — previously invisible.
     "src/app/t/[tenantSlug]/(app)/admin/billing/BillingActions.tsx": 2,
     // One literal primary + one ternary branch.
     "src/app/t/[tenantSlug]/(app)/risks/hierarchy/page.tsx": 2,

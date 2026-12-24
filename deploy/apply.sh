@@ -167,7 +167,7 @@ VM_NAME="${VM_NAME:-inflect-compliance}"
 VM_ZONE="${VM_ZONE:-europe-west1-b}"
 REMOTE_DIR="${REMOTE_DIR:-/opt/inflect}"
 COMPOSE_BASENAME="${COMPOSE_BASENAME:-docker-compose.prod.yml}"
-HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://inflect.34-140-180-255.sslip.io}"
+HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://audit.infleqt.io https://inflect.34-140-180-255.sslip.io}"
 
 # The two host env files, in interpolation precedence order (later wins).
 # `.env` holds POSTGRES_PASSWORD; `.env.prod` holds DATA_ENCRYPTION_KEY and
@@ -492,9 +492,10 @@ first_sha() { awk '!found && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { print $1; 
 
 # ── Health-verify ────────────────────────────────────────────────────────
 #
-# BOTH public origins, because Caddy serves two vhosts and a Caddyfile or
-# cert problem can take one down while the other answers — checking only the
+# EVERY public origin, because Caddy serves several vhosts and a Caddyfile or
+# cert problem can take one down while another answers — checking only the
 # sslip.io host would have reported a dead app.inflect.bg as a clean deploy.
+# audit.infleqt.io joined the list with its vhost (Infleqt Audit 5a).
 # /api/readyz (not /api/livez): livez is dependency-free and stays green
 # through a Redis or DB outage, which is exactly the failure a deploy causes.
 # A function because both the apply and the rollback end with it. Sets
@@ -931,7 +932,14 @@ caddy_apply() {
     # gives curl's 000, which is what this is looking for.
     bad=""
     for host in $(ssh_vm "sudo docker exec '${CADDY_CONTAINER}' sh -c \"caddy adapt --config '${CADDY_CONFIG_IN_CONTAINER}' --adapter caddyfile 2>/dev/null | grep -oE '\\\"[a-z0-9.-]+\\\\.(bg|io)\\\"' | tr -d '\\\"' | sort -u\"" | tr -d '\r'); do
-        code="$(ssh_vm "curl -s -o /dev/null -w '%{http_code}' --max-time 20 'https://${host}/' || true" | tr -d '\r')"
+        # A hostname this push adds has no certificate until Caddy obtains one
+        # after the reload, which takes seconds, so a host that does not answer
+        # is asked again before it counts as down (Infleqt Audit 5a).
+        for _ in 1 2 3 4 5 6; do
+            code="$(ssh_vm "curl -s -o /dev/null -w '%{http_code}' --max-time 20 'https://${host}/' || true" | tr -d '\r')"
+            if [ -n "$code" ] && [ "$code" != "000" ]; then break; fi
+            sleep 10
+        done
         if [ "$code" = "000" ] || [ -z "$code" ]; then
             err "    ${host} -> ${code:-no answer}"
             bad="${bad} ${host}"

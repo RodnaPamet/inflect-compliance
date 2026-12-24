@@ -29,15 +29,21 @@
  * Gated on `controls.view`, matching `/assistant/ask` exactly. Match or
  * tighten, never loosen: a streaming surface easier to reach than the POST it
  * mirrors would be a privilege escalation introduced by a transport change.
+ *
+ * A turn outlives the check that admitted it, so `guardStream` asks again
+ * before an event is sent once the last answer is a few seconds old. Access
+ * withdrawn mid-turn cuts the turn with a reason, and aborts the model call.
  */
 import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
+import { streamAuthority } from '@/app-layer/stream-authority';
 import { AskAssistantSchema, streamAssistant } from '@/app-layer/usecases/assistant';
 import { parseJsonBody } from '@/lib/validation/route';
 import { sseComment, sseData, type AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import { acquireStreamSlot } from '@/app-layer/ai/assistant/stream-capacity';
+import { guardStream } from '@/lib/http/stream-guard';
 
 // Same two declarations the notifications stream carries, for the same reasons.
 export const runtime = 'nodejs';
@@ -46,11 +52,15 @@ export const dynamic = 'force-dynamic';
 /** Matches the notifications stream, which is tuned against the same proxies. */
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
+const ACCESS_CHANGED = 'Your access to this workspace has changed, so the assistant stopped this turn.';
+const ACCESS_UNCONFIRMED = 'Your access could not be confirmed just now, so the assistant stopped this turn. Try again shortly.';
+
 const encoder = new TextEncoder();
 
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('controls.view', async (req, _a, ctx) => {
         const body = await parseJsonBody(req as NextRequest, AskAssistantSchema);
+        const stillAllowed = await streamAuthority(ctx, req, (current) => current.appPermissions.controls.view);
 
         // CAPACITY BEFORE ANY WORK. A refusal must not first spend a model call,
         // and it must name the binding term — one tenant being noisy and the
@@ -82,9 +92,16 @@ export const POST = withApiErrorHandling(
             });
         }
 
+        // Hoisted out of `start` so `cancel`, its sibling, can reach it.
+        let abandon: (() => void) | undefined;
+
         const stream = new ReadableStream<Uint8Array>({
             start(controller) {
+                // Two flags: `closed` is "do not write", `torn` is "the timers
+                // and the lease are gone". A failed write is only the first,
+                // and must not read as the second.
                 let closed = false;
+                let torn = false;
 
                 const safeEnqueue = (chunk: string): void => {
                     if (closed) return;
@@ -92,12 +109,19 @@ export const POST = withApiErrorHandling(
                         controller.enqueue(encoder.encode(chunk));
                     } catch {
                         // Torn down mid-flush — the client went away between the
-                        // check and the write. Drop the chunk; cleanup follows.
-                        closed = true;
+                        // check and the write. Drop the chunk and stop the turn.
+                        abandon?.();
                     }
                 };
 
-                const emit = (event: AssistantStreamEvent): void => safeEnqueue(sseData(event));
+                const send = (event: AssistantStreamEvent): void => safeEnqueue(sseData(event));
+
+                const guard = guardStream({
+                    stream: 'assistant',
+                    stillAllowed,
+                    onEnd: (reason) => cut.fire?.(reason === 'refused' ? ACCESS_CHANGED : ACCESS_UNCONFIRMED),
+                });
+                const emit = (event: AssistantStreamEvent): void => guard.deliver(() => send(event));
 
                 // One byte up front so the client's `onopen` fires.
                 safeEnqueue(sseComment('connected'));
@@ -123,9 +147,11 @@ export const POST = withApiErrorHandling(
                 const abort = new AbortController();
 
                 const cleanup = (): void => {
-                    if (closed) return;
+                    if (torn) return;
+                    torn = true;
                     closed = true;
                     clearInterval(heartbeat);
+                    guard.stop();
                     lease.release();
                     try {
                         controller.close();
@@ -134,22 +160,27 @@ export const POST = withApiErrorHandling(
                     }
                 };
 
-                // SIGTERM reaches here (#3827). The user gets a reason rather
-                // than a dead socket, and the upstream call is aborted so the
-                // tenant stops paying for tokens nobody will read.
-                cut.fire = (reason: string) => {
-                    emit({ type: 'refusal', reason });
-                    emit({ type: 'done', truncatedAny: false });
+                // Nobody is reading any more. Abort the upstream call FIRST,
+                // then tear down.
+                abandon = () => {
                     abort.abort();
                     cleanup();
                 };
 
+                // SIGTERM reaches here (#3827), and so does access withdrawn
+                // mid-turn. The user gets a reason rather than a dead socket,
+                // and the upstream call is aborted so the tenant stops paying
+                // for tokens nobody will read. Sent directly: these are words
+                // about the stream, never workspace data.
+                cut.fire = (reason: string) => {
+                    send({ type: 'refusal', reason });
+                    send({ type: 'done', truncatedAny: false });
+                    abandon?.();
+                };
+
                 // The browser's TCP FIN surfaces here as `abort` on the request
-                // signal. Aborting the upstream call FIRST, then tearing down.
-                req.signal.addEventListener('abort', () => {
-                    abort.abort();
-                    cleanup();
-                });
+                // signal.
+                req.signal.addEventListener('abort', abandon);
 
                 void streamAssistant(ctx, body, { emit, signal: abort.signal })
                     .catch(() => {
@@ -180,11 +211,16 @@ export const POST = withApiErrorHandling(
                         // caught this route's catch being the one exception.
                         emit({ type: 'done', truncatedAny: false });
                     })
+                    // What the turn emitted last may still be waiting for the
+                    // guard's answer; closing first would drop it.
+                    .then(() => guard.settled())
                     .finally(cleanup);
             },
             cancel() {
                 // The consumer let go without an abort on the request signal.
-                // The lease still has to come back or capacity leaks upward.
+                // The model call has to stop and the lease has to come back, or
+                // capacity leaks upward.
+                abandon?.();
                 lease.release();
             },
         });

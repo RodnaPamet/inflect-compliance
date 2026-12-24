@@ -12,7 +12,8 @@
  * connection (`IntegrationConnection.externalWriteMode`), which
  * `external-write-dispatch` checks — with the pairing, the journal row and,
  * at `AUTOMATIC`, the template's bounds — before it ever opens a socket to this
- * endpoint. This module refuses on CONFIGURATION and on the principal's own
+ * endpoint, and which the endpoint asks again of the connection whose token it
+ * authenticated. This module refuses on CONFIGURATION and on the principal's own
  * facts (already disabled, the connection's own principal, a Microsoft
  * first-party principal), never on who is asking. A second, weaker authority
  * check here is how an endpoint ends up looking protected while permitting
@@ -34,12 +35,8 @@
  * nobody could interpret — an already-disabled principal (the reconcile would
  * never observe a change) or the connection's own principal (a self-lockout).
  */
-import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
-import {
-    isDirectoryObjectId,
-    SERVICE_PRINCIPAL_ENDPOINT_PATH,
-} from '@/lib/agentic/service-principal-disable';
+import { isDirectoryObjectId } from '@/lib/agentic/service-principal-disable';
 import {
     createEntraServicePrincipalClient,
     disableRefusal,
@@ -171,45 +168,4 @@ export async function disableServicePrincipal(
         tenantId: ctx.tenantId,
     });
     return { ok: true };
-}
-
-/**
- * Does the authenticating connection name THIS endpoint? Null when it does.
- *
- * `authenticateGrantCaller` proves the token belongs to an enabled `mcp-server`
- * connection in a known tenant. It does not say which endpoint that connection
- * was configured to call, so without this check a token minted for the GRANT
- * endpoint's connection would also reach the disable — and the connection the
- * dispatch wrote the rung on would not be the connection whose authority was
- * used. Each endpoint gets its own connection, so each gets its own rung, its
- * own dwell and its own evidence; this check is what makes that true at the
- * endpoint rather than merely by convention.
- *
- * Compared on the PATH only. The host differs by deployment and is not ours to
- * pin here; the path is ours and fixed.
- */
-export async function endpointBindingRefusal(
-    ctx: RequestContext,
-    connectionId: string,
-): Promise<string | null> {
-    const row = await runInTenantContext(ctx, (db) =>
-        db.integrationConnection.findFirst({
-            where: { id: connectionId, tenantId: ctx.tenantId },
-            select: { configJson: true },
-        }),
-    );
-    const url = ((row?.configJson ?? {}) as { url?: unknown }).url;
-    let path: string | null = null;
-    if (typeof url === 'string') {
-        try {
-            path = new URL(url.trim()).pathname.replace(/\/+$/, '');
-        } catch {
-            path = null;
-        }
-    }
-    if (path === SERVICE_PRINCIPAL_ENDPOINT_PATH) return null;
-    return (
-        'That connection is not configured to call this endpoint, so its credential is not '
-        + 'accepted here. Each outbound endpoint is reached through its own connection.'
-    );
 }

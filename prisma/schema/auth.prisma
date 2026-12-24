@@ -73,30 +73,27 @@ model Tenant {
   /// "use the global KEK directly" (current behaviour) or generate a
   /// DEK lazily on first use.
   encryptedDek                         String?
-  /// Epic B — previous wrapped DEK, retained during a per-tenant DEK
-  /// rotation. Envelope: identical to `encryptedDek` — `v1:base64(...)`
-  /// produced by `wrapDek()` from `src/lib/security/tenant-keys.ts`.
+  /// Epic B — the wrapped DEK the last per-tenant rotation replaced. Same
+  /// envelope as `encryptedDek`.
   ///
-  /// Lifecycle: non-NULL only while a per-tenant DEK rotation is in
-  /// flight (i.e. after a new DEK has been written to `encryptedDek`
-  /// but before the background re-encryption job has finished
-  /// rewriting every ciphertext that carried the old DEK). Once all
-  /// v2:<old-dek>:... ciphertexts have been re-encrypted under the new
-  /// DEK, the job clears this column back to NULL.
+  /// Set by the rotation and kept until nothing can still be sealed under it.
+  /// Other processes hold a DEK in memory for a while, so a row can be sealed
+  /// under this key after the re-encryption job has passed it. The job clears
+  /// the column only once the hold is over (`dekRotatedAt`) and every value
+  /// has been read back under the new DEK alone. The database refuses to clear
+  /// it earlier (`tenant_data_key_guard`).
   ///
-  /// Read-fallback: `getTenantDek` will try `encryptedDek` first and,
-  /// on AES-GCM authentication failure, fall back to
-  /// `previousEncryptedDek` — mirroring the master-KEK dual-key
-  /// fallback in `decryptField`. (This fallback is reserved for the
-  /// real implementation; the current `rotateTenantDek` stub throws.)
+  /// Read fallback: the encryption layer opens a `v2:` value under the current
+  /// DEK and, when that fails authentication, under this one.
   ///
-  /// Invariant: `previousEncryptedDek` must not equal `encryptedDek`
-  /// when non-NULL. Equality would make the old and new DEKs
-  /// indistinguishable on the decrypt path (silent key mixing). A DB
-  /// CHECK constraint (`Tenant_previousEncryptedDek_differs`) enforces
-  /// this at the storage layer so a rotation bug cannot silently
-  /// produce identical values in both columns.
+  /// Invariant: never equal to `encryptedDek`. A CHECK constraint
+  /// (`Tenant_previousEncryptedDek_differs`) enforces it, because two equal
+  /// columns would hide which key a row is under.
   previousEncryptedDek                 String?
+  /// When the last per-tenant DEK rotation happened (UTC). Stamped by the
+  /// trigger `tenant_data_key_guard`; the previous DEK is held for
+  /// `tenant_previous_key_hold()` from here.
+  dekRotatedAt                         DateTime?
   /// Per-tenant override of the audit-readiness scoring weights.
   /// NULL means use the hardcoded defaults
   /// (ISO27001 / NIS2 / GENERIC) shipped with the platform. Shape
@@ -150,6 +147,7 @@ model Tenant {
   accessReviewDecisionSampleAudits     AccessReviewDecisionSampleAudit[]
   trustCenterDocuments                 TrustCenterDocument[]
   trustCenterAccessRequests            TrustCenterAccessRequest[]
+  trustCenterAgentVisitDays            TrustCenterAgentVisitDay[]
   questionnaireAnswerLibrary           QuestionnaireAnswerLibrary[]
   inboundQuestionnaires                InboundQuestionnaire[]
   inboundQuestionnaireItems            InboundQuestionnaireItem[]
@@ -240,6 +238,7 @@ model Tenant {
   agentProfileProvisions               AgentProfileProvision[]
   managedAgentsCleanups                ManagedAgentsCleanup[]
   agentSpendingAuthorities             AgentSpendingAuthority[]
+  agentSigningDirectories              AgentSigningDirectory[]
   peerAgentMessages                    PeerAgentMessage[]
   peerAgentKillSwitches                PeerAgentKillSwitch[]
   peerAgentReplyDeliveries             PeerAgentReplyDelivery[]
@@ -338,6 +337,7 @@ model Tenant {
   securitySettings                     TenantSecuritySettings?
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
+  passkeys                             UserPasskey[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -593,6 +593,85 @@ model Tenant {
   pmComments            PmComment[]
   pmWorkItemWatchers    WorkItemWatcher[]
   pmWorkItemLinks       WorkItemLink[]
+  // The PM module's custom fields and saved views (A5a).
+  pmCustomFields        CustomField[]
+  pmCustomFieldOptions  CustomFieldOption[]
+  pmCustomFieldValues   CustomFieldValue[]
+  pmSavedViews          SavedView[]
+  pmWorkItemTypeFields  WorkItemTypeField[]
+  // A6: cycles, cycle schedules and the transition record.
+  pmCycleSchedules      CycleSchedule[]
+  pmCycles              Cycle[]
+  pmWorkItemTransitions WorkItemTransition[]
+  // A7a: milestones.
+  pmWorkItemTemplates      WorkItemTemplate[]
+  pmWorkItemTemplateLabels WorkItemTemplateLabel[]
+  pmProjectTemplates       ProjectTemplate[]
+  pmMilestones          Milestone[]
+  // A7d: repeats.
+  pmWorkItemRecurrences WorkItemRecurrence[]
+  // A8: intake.
+  pmProjectIntakes       ProjectIntake[]
+  pmIntakeNotifyMembers  IntakeNotifyMember[]
+  pmIntakeForms          IntakeForm[]
+  pmIntakeRequests       IntakeRequest[]
+  // A9c: inbound email and blocked senders.
+  pmIntakeFollowUps      IntakeFollowUp[]
+  pmIntakeBlockedSenders IntakeBlockedSender[]
+  pmIntakeInboundEmails  IntakeInboundEmail[]
+  // A14: working calendars.
+  pmWorkingCalendars        WorkingCalendar[]
+  pmWorkingCalendarHolidays WorkingCalendarHoliday[]
+  // A24: pages and their content.
+  pmPages        Page[]
+  pmPageContents PageContent[]
+  pmPageWatchers     PageWatcher[]
+  pmPageItemMentions PageItemMention[]
+  // A27a: a page's versions.
+  pmPageVersions     PageVersion[]
+  pmSearchVectors    SearchVector[]
+  pmPageSearchVectors PageSearchVector[]
+  // A16: goals and initiatives.
+  pmGoals        Goal[]
+  pmInitiatives  Initiative[]
+  // A19c: time.
+  pmTimeEntries             TimeEntry[]
+  // A20a: timesheets and the workspace's time tracking settings.
+  pmTimesheets              Timesheet[]
+  pmTimeSettings            TenantTimeSettings?
+  /// Islestone module A20b: the workspace's billable rates.
+  pmBillableRates           BillableRate[]
+  // A21a: the default capacity, members' capacity and their time off.
+  pmWorkloadSettings        TenantWorkloadSettings?
+  pmMemberCapacities        MemberCapacity[]
+  pmTimeOff                 TimeOff[]
+  // A23b: dashboards and their widgets.
+  pmDashboards              Dashboard[]
+  pmDashboardWidgets        DashboardWidget[]
+  // A18: calendar sync.
+  pmCalendarSettings        TenantCalendarSettings?
+  pmCalendarConnections     CalendarConnection[]
+  pmCalendarSyncedEvents    CalendarSyncedEvent[]
+  // A31: files and attachments.
+  pmStoredFiles             StoredFile[]
+  pmAttachments             Attachment[]
+  pmFileUploads             FileUpload[]
+  pmFileUsage               TenantFileUsage?
+  pmFileSettings            TenantFileSettings?
+  // A12d: mentions.
+  pmMentions                Mention[]
+  // A12e: each member's notification preferences.
+  pmNotificationPreferences PmNotificationPreference[]
+  // A12g: recipient lists.
+  pmRecipientLists          RecipientList[]
+  pmRecipientListMembers    RecipientListMember[]
+  // A13: reviews.
+  pmReviewRounds            WorkItemReviewRound[]
+  pmReviewSteps             WorkItemReviewStep[]
+  pmReviewStepLists         WorkItemReviewStepList[]
+  pmReviewers               WorkItemReviewer[]
+  pmTypeReviewSteps         WorkItemTypeReviewStep[]
+  pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -707,6 +786,11 @@ model OrgMembership {
   userId         String
   role           OrgRole  @default(ORG_READER)
   createdAt      DateTime @default(now())
+  /// When the person themselves joined the organization: they created it or
+  /// accepted its invitation. NULL when an administrator added them directly.
+  /// The memberships the organization gives them in its workspaces take the
+  /// same value (`TenantMembership.acceptedAt`).
+  acceptedAt     DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -730,21 +814,24 @@ model OrgMembership {
 //     refreshing the token + expiresAt and clearing acceptedAt /
 //     revokedAt on re-invite.
 //   • redeemOrgInvite uses an updateMany test-and-set on
-//     {token, acceptedAt: null, revokedAt: null, expiresAt: { gt: now }}
+//     {tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: now }}
 //     so concurrent redemptions can't double-claim; email-mismatch
 //     burns the token (acceptedAt is set in the same atomic claim).
 //   • revokeOrgInvite sets revokedAt = now(); the row stays in place
 //     for audit history.
 //
-// Token: 32 random bytes, base64url-encoded, stored raw with
-// @unique. No HMAC — the entropy (256 bits) is the security
-// boundary. A 7-day TTL is enforced on creation.
+// Token: 32 random bytes, base64url-encoded, in the link and nowhere
+// else; the row holds its SHA-256 (src/lib/auth/invite-token.ts). No
+// HMAC — the entropy (256 bits) is the security boundary. A 7-day TTL
+// is enforced on creation.
 model OrgInvite {
   id             String    @id @default(cuid())
   organizationId String
   email          String
   role           OrgRole   @default(ORG_READER)
-  token          String    @unique
+  /// SHA-256 of the link's token, never the token. The column keeps its first
+  /// name, so a release from before the hash still reads and writes this table.
+  tokenHash      String    @unique @map("token")
   invitedById    String
   expiresAt      DateTime
   acceptedAt     DateTime?
@@ -756,7 +843,7 @@ model OrgInvite {
   invitedBy    User         @relation("OrgInviteInviter", fields: [invitedById], references: [id])
 
   @@unique([organizationId, email])
-  @@index([token])
+  @@index([tokenHash])
   @@index([organizationId])
   @@schema("public")
 }
@@ -1171,6 +1258,15 @@ model TenantMembership {
   invitedAt                  DateTime?
   invitedByUserId            String?
   status                     MembershipStatus       @default(ACTIVE)
+  /// When the person themselves joined: they accepted an invitation, created
+  /// the workspace or signed up. NULL when somebody else made the membership
+  /// (SCIM, a first single sign-on, an administrator who added them to the
+  /// organization directly). It never decides what the person may do here. It
+  /// decides whether this workspace's administrators may act on the person
+  /// beyond it, and is read by `src/lib/auth/membership-agreement.ts` and by
+  /// the RLS policy of `DataSubjectRequest`. Rows older than the column carry
+  /// the time it was added.
+  acceptedAt                 DateTime?
   /// Hub-and-spoke (Epic O-1). When non-NULL, this membership was
   /// auto-created by the org auto-provisioning service in response to
   /// the user gaining ORG_ADMIN on the named Organization. The
@@ -1197,7 +1293,8 @@ model TenantMembership {
   /// membership that is not their own, behind a literal
   /// `requirePermission('admin.owner_management')`, and every change writes an
   /// audit row. A line its holder declared would be a claim, not a control.
-  /// Every membership-creating path leaves it NULL.
+  /// Every membership-creating path leaves it NULL, and ending or bringing
+  /// back a membership clears it (`usecases/membership-standing.ts`).
   lineOfDefence              LineOfDefence?
   /// A Client's level (Infleqt Audit 2b, #6232): set exactly when `role` is
   /// `CLIENT`, NULL on every other membership. CHECK
@@ -1230,7 +1327,8 @@ model TenantMembership {
   /// Empty on every new membership. Written by ONE seam,
   /// `setMembershipRestrictedAccess`
   /// (`src/app-layer/usecases/membership-restricted-access.ts`): an OWNER in
-  /// person, and every change writes an audit row. CHECKs
+  /// person, and every change writes an audit row. Ending or bringing back a
+  /// membership empties it (`usecases/membership-standing.ts`). CHECKs
   /// "TenantMembership_restricted_access_known" (only those keys) and
   /// "TenantMembership_restricted_access_not_confined" (none on an External
   /// auditor or a Client), which Prisma does not model.
@@ -1251,8 +1349,28 @@ model TenantMembership {
   moduleRoles                TenantModuleRole[]
 
   // The PM module's work items this member is accountable for, and watches (A1).
-  pmAssignedWorkItems WorkItem[]        @relation("PmWorkItemAssignee")
-  pmWatchedWorkItems  WorkItemWatcher[] @relation("PmWorkItemWatcherMember")
+  pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
+  pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
+  // A10a: the work items that wait on this member.
+  pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
+  pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // A8: the PM projects whose intake notify list names this member.
+  pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
+  // A12d: the PM comments and descriptions that mention this member.
+  pmMentions          Mention[]            @relation("PmMentionMember")
+  pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
+  // A12e: this member's choices of what the PM module tells them.
+  pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A21a: this member's hours a week and time off in the PM module.
+  pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
+  pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
+  // A12g: the PM recipient lists this member is on.
+  pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
+  // A13b: the PM types' default review steps that name this member.
+  pmTypeReviewSteps   WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
+  // A16: the PM goals and initiatives this member leads (the removal hook clears both).
+  pmLedGoals          Goal[]               @relation("PmGoalLead")
+  pmLedInitiatives    Initiative[]         @relation("PmInitiativeLead")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
@@ -1542,6 +1660,7 @@ model User {
   tenantMemberships             TenantMembership[]
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
+  passkeys                      UserPasskey[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -1599,6 +1718,8 @@ model User {
   /// DSARs this user has handled as staff (distinct from ones they filed).
   dsarRequestsHandled           DataSubjectRequest[]            @relation("DsarHandler")
   calendarConnections           UserCalendarConnection[]
+  /// PM A18 — the calendars this user connected to a workspace's PM module.
+  pmCalendarConnections         CalendarConnection[]            @relation("PmCalendarConnectionUser")
   calendarEventMappings         UserCalendarEventMapping[]
   calendarConsentsGranted       TenantCalendarConsent[]         @relation("CalendarConsentGrantedBy")
   /// Epic Agentic — agents this user is the accountable owner of. The FK is
@@ -1625,6 +1746,12 @@ model User {
   pmCreatedWorkItemRelations WorkItemRelation[] @relation("PmWorkItemRelationCreator")
   pmComments                 PmComment[]        @relation("PmCommentAuthor")
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
+  pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
+  pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
+  pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A20b: the person's own billable rates.
+  pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
+  pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")
 }
@@ -2472,6 +2599,44 @@ model UserMfaEnrollment {
   @@schema("public")
 }
 
+/// A passkey (WebAuthn credential) one person added as their second factor in
+/// one workspace, beside or instead of an authenticator app
+/// (`src/app-layer/usecases/passkeys.ts`).
+///
+/// Per WORKSPACE, as `UserMfaEnrollment` is: a workspace's own identity
+/// provider can sign somebody in to that workspace alone, so a factor added
+/// there must not count anywhere else, and an admin's reset reaches only
+/// their own workspace.
+///
+/// Only the public half is here. `rpId` is the host name the passkey was made
+/// on: a browser offers it on that host and no other.
+model UserPasskey {
+  id           String    @id @default(cuid())
+  userId       String
+  tenantId     String
+  rpId         String
+  /// The authenticator's id for the credential, base64url.
+  credentialId String    @unique
+  /// The COSE public key, base64url.
+  publicKey    String
+  /// The authenticator's signature counter at its last use. Most passkeys
+  /// always report 0; one that counts and does not move forward is refused.
+  signCount    Int       @default(0)
+  /// How the browser may reach the authenticator (internal, hybrid, usb, …).
+  transports   String[]  @default([])
+  /// Whether the passkey is backed up to its provider's account, as the
+  /// authenticator last reported.
+  synced       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  tenant       Tenant    @relation(fields: [tenantId], references: [id])
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, tenantId])
+  @@index([tenantId])
+  @@schema("public")
+}
+
 /// A single user's consent to push THEIR compliance deadlines into THEIR
 /// personal Google or Outlook calendar.
 ///
@@ -2663,7 +2828,10 @@ model TenantInvite {
   tenantId             String
   email                String
   role                 Role                  @default(READER)
-  token                String                @unique
+  /// SHA-256 of the link's token, never the token
+  /// (src/lib/auth/invite-token.ts). The column keeps its first name, so a
+  /// release from before the hash still reads and writes this table.
+  tokenHash            String                @unique @map("token")
   invitedById          String
   expiresAt            DateTime
   acceptedAt           DateTime?
@@ -2679,12 +2847,17 @@ model TenantInvite {
   /// every other invitation. CHECK "TenantInvite_client_level_iff_client",
   /// which Prisma does not model. Written only by `writeClientInviteInTx`.
   clientLevel          ClientLevel?
+  /// Set when the workspace's identity provider asked for this person over
+  /// SCIM. The row's id is then the person's SCIM resource id, before and
+  /// after they accept, whoever sent the invitation in force. Written only by
+  /// the SCIM writers in `tenant-invites.ts`.
+  scimProvisionedAt    DateTime?
 
   @@unique([tenantId, email])
   /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a
   /// grant can never name another tenant's invite.
   @@unique([id, tenantId])
-  @@index([token])
+  @@index([tokenHash])
   @@index([tenantId])
   @@schema("public")
 }
@@ -2760,6 +2933,11 @@ model DataSubjectRequest {
   /// request would hit `decryptWithKeyOrPrevious`, which THROWS on failure.
   /// The read would crash rather than degrade. Sanitised on write instead.
   fulfilmentNotes    String?
+  /// The workspace that recorded the request. One older than the column took
+  /// it from the audit row its recording wrote. A workspace whose member has not agreed to belong to it sees only
+  /// the requests recorded there. A plain id, no foreign key: the request
+  /// outlives the workspace.
+  recordedInTenantId String?
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 

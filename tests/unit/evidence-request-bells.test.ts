@@ -4,7 +4,9 @@
  *     person once;
  *   • step keys name the act's instant; due keys name the window and the day;
  *   • the label is the number and title, nothing encrypted;
- *   • rows are written with skipDuplicates and only inserted rows are published.
+ *   • rows are written with skipDuplicates and only inserted rows are published;
+ *   • a Client is linked to a page it can open: its request, or, for one that
+ *     was cancelled, its request list (4UH).
  */
 jest.mock('@/lib/notifications/notification-bus', () => ({ publishNotificationEvent: jest.fn() }));
 
@@ -71,14 +73,14 @@ describe('dedupe keys and the label', () => {
 describe('writing the rows', () => {
     beforeEach(() => jest.mocked(publishNotificationEvent).mockClear());
 
-    function fakeDb(count: number, inserted: Array<{ id: string; dedupeKey: string }>) {
+    function fakeDb(count: number, inserted: Array<{ id: string; dedupeKey: string }>, clients: string[] = []) {
         return {
             notification: {
                 createMany: jest.fn(async () => ({ count })),
                 findMany: jest.fn(async () => inserted.map((r) => ({ ...r, createdAt: new Date('2026-12-10T09:00:00Z') }))),
             },
-            // Which recipients are Clients, whose links go to the client area (3e): none here.
-            tenantMembership: { findMany: jest.fn(async () => []) },
+            // Which recipients are Clients, whose links go to the client area (3e).
+            tenantMembership: { findMany: jest.fn(async () => clients.map((userId) => ({ userId }))) },
         };
     }
 
@@ -104,6 +106,27 @@ describe('writing the rows', () => {
         });
         expect(publishNotificationEvent).toHaveBeenCalledTimes(1);
         expect(jest.mocked(publishNotificationEvent).mock.calls[0][1]).toBe('u1');
+    });
+
+    it.each([
+        ['EVIDENCE_REQUEST_OPENED', '/t/acme/client/requests/r1'],
+        ['EVIDENCE_REQUEST_ACCEPTED', '/t/acme/client/requests/r1'],
+        // The request a Client may no longer read answers "not found" to it.
+        ['EVIDENCE_REQUEST_CANCELLED', '/t/acme/client'],
+    ] as const)('%s links a Client to %s, and an auditor to the request', async (kind, clientLink) => {
+        const db = fakeDb(0, [], ['client']);
+        await createEvidenceRequestNotifications(
+            db as never,
+            kind,
+            { tenantId: 't1', tenantSlug: 'acme', requestId: 'r1', number: 3, title: 'Leaver list' },
+            ['auditor', 'client'],
+            (userId) => `k:${userId}`,
+        );
+        const call = db.notification.createMany.mock.calls[0] as unknown as [{ data: Array<{ userId: string; linkUrl: string }> }];
+        expect(call[0].data.map((r) => [r.userId, r.linkUrl])).toEqual([
+            ['auditor', '/t/acme/audits/requests/r1'],
+            ['client', clientLink],
+        ]);
     });
 
     it('nobody to ring writes nothing', async () => {

@@ -38,6 +38,13 @@ export interface ModuleNavItem {
      * refuse; the gate still decides.
      */
     readonly permission?: string;
+    /**
+     * A count shown beside the entry (Islestone module A12f, PM's Inbox): one
+     * of the module's own GET routes, answering `{ count }`, and the key of
+     * what it counts, said to a screen reader. Read only while the rail is
+     * drawn; nothing is shown at zero.
+     */
+    readonly count?: { readonly api: string; readonly labelKey: string };
 }
 
 /**
@@ -102,6 +109,26 @@ export interface GrantedModuleManifest {
     readonly roleLayer?: ModuleRoleLayer;
     /** Its background job names. */
     readonly jobs: readonly string[];
+    /**
+     * The jobs of `jobs` the Platform's nightly `module-maintenance-dispatch`
+     * enqueues once a day for every live workspace holding the module, each
+     * with that workspace's `tenantId` (Islestone module A2d). Absent: none.
+     */
+    readonly nightlyJobs?: readonly string[];
+    /**
+     * The local time (`HH:MM` in `NOTIFICATIONS_TZ`) of a job of `nightlyJobs`
+     * whose work people read as it lands, a reminder: the nightly pass
+     * enqueues it delayed until then (Islestone module A12c). A job without
+     * one runs with the pass.
+     */
+    readonly nightlyJobTimes?: Readonly<Record<string, string>>;
+    /**
+     * The jobs of `jobs` the Platform's `module-quarter-hour-dispatch` enqueues
+     * every quarter of an hour for every live workspace holding the module,
+     * each with the deployment switch that opens it: while that is not `1`,
+     * nothing is read or enqueued (Islestone module A18a). Absent: none.
+     */
+    readonly quarterHourlyJobs?: Readonly<Record<string, ModuleDeploymentSwitch>>;
     /** The search providers it feeds into the shared search (each checks the grant). */
     readonly search: readonly string[];
     /**
@@ -111,6 +138,9 @@ export interface GrantedModuleManifest {
      */
     readonly taskPage: string | null;
 }
+
+/** The environment's switches a module's quarter-hour job may wait on (`src/env.ts`). */
+export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_FILES';
 
 /** A module that is the product as it is, gated by the edition. */
 export interface EditionModuleManifest {

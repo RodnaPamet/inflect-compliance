@@ -41,6 +41,8 @@ import {
     publishedDocuments,
     publishedFrameworks,
 } from '@/lib/trust-center/compose-rows';
+import type { AgentVisitSummary } from '@/app-layer/usecases/trust-center';
+import { AgentVisitsAdmin } from './AgentVisitsAdmin';
 import { GatedDocumentsAdmin } from './GatedDocumentsAdmin';
 
 interface Framework { key: string; statusLabel: string; badge?: string }
@@ -62,6 +64,8 @@ interface TrustCenterData {
 interface Props {
     tenantSlug: string;
     initial: TrustCenterData | null;
+    /** Signed-agent visits by operator, counts only. */
+    agentVisits: AgentVisitSummary;
     canPublish: boolean;
     /** The deployment's configured public origin (APP_URL), when it has one. */
     publicOrigin?: string | null;
@@ -119,7 +123,7 @@ const noSubscribe = () => () => {};
 const clientOrigin = () => window.location.origin;
 const serverOrigin = () => '';
 
-export function TrustCenterAdminClient({ tenantSlug, initial, canPublish, publicOrigin = null }: Props) {
+export function TrustCenterAdminClient({ tenantSlug, initial, agentVisits, canPublish, publicOrigin = null }: Props) {
     const t = useTranslations('admin');
     const router = useRouter();
     const toast = useToast();
@@ -398,6 +402,8 @@ export function TrustCenterAdminClient({ tenantSlug, initial, canPublish, public
 
             {/* Documents on request and their access requests (#4649). */}
             <GatedDocumentsAdmin tenantSlug={tenantSlug} />
+
+            <AgentVisitsAdmin summary={agentVisits} />
 
             {/* Publishing is a serious, gravity-carrying action but not a
                 DESTRUCTIVE delete — the confirm copy conveys the gravity; the

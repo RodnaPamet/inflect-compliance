@@ -98,8 +98,11 @@ describe('tenant-key-manager — per-tenant DEK rotation', () => {
             // The UPDATE moved old DEK into previous + wrote a fresh
             // wrapped DEK into encryptedDek. Inspect the data shape.
             const updateArgs = mockTenant.updateMany.mock.calls[0][0];
+            // Both columns still hold what was read: a master-key rotation
+            // that re-wrapped the DEK meanwhile is not undone.
             expect(updateArgs.where).toEqual({
                 id: TENANT_ID,
+                encryptedDek: oldWrapped,
                 previousEncryptedDek: null,
             });
             expect(updateArgs.data.previousEncryptedDek).toBe(oldWrapped);

@@ -392,7 +392,7 @@ function VendorsPageInner({ initialVendors, initialKpiCounts, initialFilters, te
         }
     };
     // Each verb is offered only to a role its route admits: status + assign
-    // are `vendors.edit`, delete is `admin.manage` + the admin tier. All three
+    // are `vendors.edit`, delete is that, `admin.manage` + the admin tier. All three
     // used to be offered to every role, so a Reader saw three actions that
     // all failed and an Editor saw a Delete that failed (#4462).
     const vendorBulkActions: BulkActionDef[] = useMemo(

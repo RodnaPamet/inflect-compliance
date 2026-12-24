@@ -50,6 +50,24 @@ jest.mock('@/app-layer/usecases/risk', () => {
         }),
     };
 });
+/**
+ * AGENT MEMORY, Step 7: the remember pass, replaced by a spy that does nothing
+ * unless a case sets `during`, run once inside it: the pass itself is tested in
+ * `agent-memory-remember.test.ts`, its place in the run is what is held here.
+ */
+const mockPass = {
+    calls: 0,
+    during: null as null | (() => Promise<void>),
+};
+jest.mock('@/lib/agentic/tool-runner/remember', () => ({
+    rememberAfterRun: jest.fn(async () => {
+        mockPass.calls += 1;
+        const during = mockPass.during;
+        mockPass.during = null;
+        if (during) await during();
+        return { outcome: 'skipped', reason: 'TEST' };
+    }),
+}));
 const envOverride: Record<string, string | undefined> = {
     AGENT_PROFILES: '1',
     AGENT_MANAGED_AGENTS: '1',
@@ -90,6 +108,7 @@ import { ABANDONED_SESSION_MIN_AGE_MS, reconcileLostSessionDeletes } from '@/app
 import {
     approveAgentProfileVersion,
     createAgentProfile,
+    createAgentProfileVersion,
     startAgentProfileTestRun,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
@@ -141,8 +160,11 @@ async function dieNow(runId: string): Promise<void> {
 
 const execute = (runId: string, segment: number) => executeQueuedWorkflowRun(TENANT, runId, { leaseTiming: TIMING, segment });
 
+/** The approved version a Test run may name: a later case approves one that remembers. */
+let versionInForce = 1;
+
 async function newRun(): Promise<{ runId: string; segment: number }> {
-    const started = await startAgentProfileTestRun(reviewer(), AGENT, 1);
+    const started = await startAgentProfileTestRun(reviewer(), AGENT, versionInForce);
     const row = await prisma.workflowRun.findUniqueOrThrow({ where: { id: started.runId }, select: { startedAt: true } });
     return { runId: started.runId, segment: row.startedAt.getTime() };
 }
@@ -207,6 +229,21 @@ async function firstAttemptDiesAfterOneCall(runId: string, segment: number): Pro
     faux.beforeEventsPost = null;
     const [sessionId] = sessionsOf(runId);
     return { sessionId, dropped };
+}
+
+/** A version that remembers, approved: it is the one in force for every later case. */
+async function approveARememberingVersion(): Promise<void> {
+    await prisma.registeredAgentTool.create({
+        data: { tenantId: TENANT, agentId: AGENT, toolName: 'recall_memory', grantedByUserId: USERS.author },
+    });
+    const v2 = await createAgentProfileVersion(author(), AGENT, {
+        ...version(),
+        toolNames: ['list_risks', 'recall_memory'],
+        memory: { mode: 'RECALL_AND_REMEMBER', retentionDays: 30, categories: ['FACT'] },
+    });
+    await submitAgentProfileVersion(author(), AGENT, v2.version);
+    await approveAgentProfileVersion(reviewer(), AGENT, v2.version, { instructionsHash: v2.instructionsHash });
+    versionInForce = v2.version;
 }
 
 async function cleanup(): Promise<void> {
@@ -293,6 +330,8 @@ describeFn('a retried Managed Agents segment reconnects to its session (real DB,
         _resetInFlightRunsForTesting();
         mockTool.calls = 0;
         mockTool.during = null;
+        mockPass.calls = 0;
+        mockPass.during = null;
         faux.beforeEventsPost = null;
     });
 
@@ -470,6 +509,34 @@ describeFn('a retried Managed Agents segment reconnects to its session (real DB,
         expect(faux.holdsSession(sessionId)).toBe(false);
         expect(await lifecycles(runId)).toEqual(['SESSION_CREATED', 'SESSION_DELETED']);
         expect(mockTool.calls).toBe(1);
+    });
+
+    it('the worker died while the finished run was remembering: the takeover reconnects to the same session and settles the run COMPLETED', async () => {
+        await approveARememberingVersion();
+        const { runId, segment } = await newRun();
+        faux.script([{ text: 'There are no open risks to report this week.' }]);
+        const during: { held: boolean | null; lifecycles: string[] } = { held: null, lifecycles: [] };
+        mockPass.during = async () => {
+            during.held = faux.holdsSession(sessionsOf(runId)[0]);
+            during.lifecycles = await lifecycles(runId);
+            await dieNow(runId);
+        };
+        expect(await execute(runId, segment)).toEqual({ skipped: 'LEASE_LOST' });
+        expect(mockPass.calls).toBe(1);
+        // The session was unsettled while the pass ran, and the dead worker left it so.
+        expect(during).toEqual({ held: true, lifecycles: ['SESSION_CREATED'] });
+        const [sessionId] = sessionsOf(runId);
+        expect(faux.holdsSession(sessionId)).toBe(true);
+        const modelCalls = faux.modelInputs.length;
+
+        expect(await execute(runId, segment)).toMatchObject({ status: 'COMPLETED' });
+        expect(await runRow(runId)).toMatchObject({ status: 'COMPLETED', errorMessage: null });
+        // The same session, no second answer paid for, settled once.
+        expect(sessionsOf(runId)).toEqual([sessionId]);
+        expect(faux.modelInputs).toHaveLength(modelCalls);
+        expect(mockPass.calls).toBe(2);
+        expect(await lifecycles(runId)).toEqual(['SESSION_CREATED', 'SESSION_DELETED']);
+        expect(faux.holdsSession(sessionId)).toBe(false);
     });
 
     it('a kill stops a reconnected run, and its session is deleted', async () => {

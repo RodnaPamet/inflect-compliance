@@ -7,7 +7,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
-import { logEvent } from '@/app-layer/events/audit';
+import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
@@ -48,7 +48,7 @@ function importView(row: ImportRow) {
     };
 }
 
-function importAudit(event: string, row: ImportRow, more: Record<string, unknown> = {}): Record<string, unknown> {
+function importAudit(event: string, row: ImportRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return { category: 'custom', event, bookId: row.bookId, periodCode: row.periodCode, sourceCode: row.sourceCode, revision: row.revision, contentHash: row.contentHash, ...more };
 }
 

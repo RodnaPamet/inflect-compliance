@@ -3,14 +3,16 @@
  *
  * Consent is a history per contact point and purpose, never a flag on a
  * person. Whether a contact point may be sent to for a purpose is decided by
- * the LATEST event that applies to it: a grant for that purpose, or a
- * withdrawal from that purpose or from every purpose (`*`). Two events at the
- * same instant: the withdrawal wins. No event at all is not consent.
+ * the events that apply to it: a grant for that purpose, or a withdrawal from
+ * that purpose or from every purpose (`*`). A withdrawal outranks every
+ * grant, earlier or later; among withdrawals, and among grants, the latest
+ * decides. No event at all is not consent.
  *
  * A grant exists only from a form (database CHECK
- * `CrmConsentEvent_grant_evidence`): an import, a seller or a merge can
- * withdraw, never grant, so nothing but the prospect's own new consent can
- * make a withdrawn contact point sendable again.
+ * `CrmConsentEvent_grant_evidence`), and a public form does not show that
+ * whoever filled it in holds the address. So a grant may start consent for an
+ * address nobody withdrew, and is recorded as evidence for one somebody did,
+ * but does not by itself make a withdrawn address sendable again.
  */
 
 /** Codes a withdrawal records, never prose. */
@@ -48,29 +50,29 @@ export interface ConsentEligibility {
     decidedBy: ConsentFact | null;
 }
 
-function laterThan(a: ConsentFact, b: ConsentFact): boolean {
+function outranks(a: ConsentFact, b: ConsentFact): boolean {
+    // A withdrawal outranks a grant, whichever came last.
+    if (a.kind !== b.kind) return a.kind === 'WITHDRAWN';
     const at = a.occurredAt.getTime();
     const bt = b.occurredAt.getTime();
     if (at !== bt) return at > bt;
-    // The same instant: a withdrawal outranks a grant.
-    if (a.kind !== b.kind) return a.kind === 'WITHDRAWN';
     return a.id > b.id;
 }
 
 /** Whether a contact point may be sent to for `purposeKey`, from its history. */
 export function consentEligibility(history: readonly ConsentFact[], purposeKey: string): ConsentEligibility {
-    let latest: ConsentFact | null = null;
+    let deciding: ConsentFact | null = null;
     for (const fact of history) {
         const applies =
             fact.purposeKey === purposeKey || (fact.kind === 'WITHDRAWN' && fact.purposeKey === CRM_EVERY_PURPOSE);
         if (!applies) continue;
-        if (!latest || laterThan(fact, latest)) latest = fact;
+        if (!deciding || outranks(fact, deciding)) deciding = fact;
     }
-    if (!latest) return { eligible: false, reason: 'NO_CONSENT_RECORDED', decidedBy: null };
-    if (latest.kind === 'GRANTED') return { eligible: true, reason: 'GRANTED', decidedBy: latest };
+    if (!deciding) return { eligible: false, reason: 'NO_CONSENT_RECORDED', decidedBy: null };
+    if (deciding.kind === 'GRANTED') return { eligible: true, reason: 'GRANTED', decidedBy: deciding };
     return {
         eligible: false,
-        reason: latest.purposeKey === CRM_EVERY_PURPOSE ? 'WITHDRAWN_FROM_EVERY_PURPOSE' : 'WITHDRAWN_FOR_PURPOSE',
-        decidedBy: latest,
+        reason: deciding.purposeKey === CRM_EVERY_PURPOSE ? 'WITHDRAWN_FROM_EVERY_PURPOSE' : 'WITHDRAWN_FOR_PURPOSE',
+        decidedBy: deciding,
     };
 }

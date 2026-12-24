@@ -16,6 +16,11 @@ jest.mock('@/lib/db/rls-middleware', () => ({
     ...jest.requireActual('@/lib/db/rls-middleware'),
     runInGlobalContext: (fn: (d: unknown) => unknown) => fn(db),
 }));
+const mockHeld = jest.fn(async (..._args: unknown[]): Promise<string[]> => []);
+jest.mock('@/lib/server/module-grants.server', () => ({
+    ...jest.requireActual('@/lib/server/module-grants.server'),
+    readHeldModules: (...args: unknown[]) => mockHeld(...args),
+}));
 
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 import { computePermissions } from '@/lib/tenant-context';
@@ -27,8 +32,8 @@ const EDITOR = getPermissionsForRole('EDITOR');
 // future caller cannot forget the recursion counter silently — which is the
 // failure the column exists to fix. `null` here: no rule invoked these runs.
 const RUN = {
-    id: 'run-1', tenantId: 'tenant-A', startedByUserId: 'user-1', triggeredViaKeyId: null,
-    agentId: 'agent-1', agentInvokeDepth: null,
+    id: 'run-1', workflowKey: 'risk-review', tenantId: 'tenant-A', startedByUserId: 'user-1', triggeredViaKeyId: null,
+    agentId: 'agent-1', agentInvokeDepth: null, inboundPeerId: null, inboundHostConsumerId: null,
 };
 
 beforeEach(() => jest.clearAllMocks());
@@ -222,5 +227,60 @@ describe('a run started with a key holds the key AND the membership', () => {
         expect(db.tenantApiKey.findFirst).not.toHaveBeenCalled();
         expect(ctx?.appPermissions).toEqual(withHeldModules(EDITOR, []));
         expect(ctx).not.toHaveProperty('apiKeyId');
+    });
+});
+
+/**
+ * A run executed by the worker holds the modules its starting request held
+ *. Without them every module key is off, so the same agent that read
+ * CRM or ERP in a request could not on an engine that runs in the worker.
+ */
+describe('the run holds the modules its starter held', () => {
+    const MEMBERSHIP = {
+        role: 'EDITOR',
+        customRole: null,
+        restrictedAccess: ['erp.bank_view'],
+        tenant: { slug: 'acme', organizationId: 'org-1' },
+    };
+    beforeEach(() => {
+        db.tenantMembership.findFirst.mockResolvedValue(MEMBERSHIP);
+        mockHeld.mockResolvedValue(['CRM', 'ERP']);
+    });
+    afterEach(() => mockHeld.mockResolvedValue([]));
+
+    it('a person’s run reads the module as that person, with the restricted key an OWNER gave them', async () => {
+        const ctx = await rebuildRunContext(RUN);
+        expect(mockHeld).toHaveBeenCalledWith({ id: 'tenant-A', slug: 'acme', organizationId: 'org-1' }, { userId: 'user-1' });
+        expect(ctx?.heldModules).toEqual(['CRM', 'ERP']);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
+        expect(ctx?.appPermissions.erp.bank_view).toBe(true);
+    });
+
+    it('a member without the grant holds the module and not the restricted key', async () => {
+        db.tenantMembership.findFirst.mockResolvedValue({ ...MEMBERSHIP, role: 'OWNER', restrictedAccess: [] });
+        const ctx = await rebuildRunContext(RUN);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
+        expect(ctx?.appPermissions.erp.bank_view).toBe(false);
+    });
+
+    it.each([[['mcp:read', 'crm:read']], [['*']]])('a key scoped %j never carries its creator’s restricted key', async (scopes) => {
+        db.tenantApiKey.findFirst.mockResolvedValue({ scopes });
+        const ctx = await rebuildRunContext({ ...RUN, triggeredViaKeyId: 'key-1' });
+        expect(ctx?.heldModules).toEqual(['CRM', 'ERP']);
+        expect(ctx?.appPermissions.crm.view).toBe(true);
+        expect(ctx?.appPermissions.erp.bank_view).toBe(false);
+    });
+
+    it.each([
+        ['an automation rule', { agentInvokeDepth: 1 }],
+        ['a peer of another organisation', { inboundPeerId: 'peer-1' }],
+        ['an agent host', { inboundHostConsumerId: 'host-1' }],
+        ['the scheduled audit narrative', { workflowKey: 'audit-narrative' }],
+    ])('a run %s set off holds no module, so its owner’s bank key never travels with it', async (_who, over) => {
+        const ctx = await rebuildRunContext({ ...RUN, ...over });
+        expect(mockHeld).not.toHaveBeenCalled();
+        expect(ctx?.heldModules).toBeUndefined();
+        expect(ctx?.appPermissions.crm.view).toBe(false);
+        expect(ctx?.appPermissions.erp.bank_view).toBe(false);
     });
 });

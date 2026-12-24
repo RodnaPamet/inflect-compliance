@@ -129,6 +129,23 @@ export const AgentProfileVersionSchema = z
 
 export type AgentProfileVersionInput = z.infer<typeof AgentProfileVersionSchema>;
 
+/**
+ * Adopting a persona (agent personas, Step 3). `personaVersion` is the version
+ * the person was SHOWN: the catalogue ships with the deployment, so it can move
+ * between reading a persona and adopting it, and a mark naming a version nobody
+ * read would be false. `edited` is the version as the person edited it; absent
+ * adopts the persona as it is.
+ */
+export const AdoptAgentPersonaSchema = z
+    .object({
+        personaKey: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+        personaVersion: z.number().int().min(1).max(999_999_999),
+        edited: AgentProfileVersionSchema.optional(),
+    })
+    .strict();
+
+export type AdoptAgentPersonaInput = z.infer<typeof AdoptAgentPersonaSchema>;
+
 /** Approval names the instructions hash the approver read. */
 export const ApproveAgentProfileVersionSchema = z
     .object({

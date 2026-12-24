@@ -173,6 +173,7 @@ const mockDb = {
     // refuses.
     evidence: { findMany: jest.fn(async (): Promise<{ fileRecord: FakeFileRow }[]> => []) },
     fileRecord: { findMany: jest.fn(async (): Promise<FakeFileRow[]> => []) },
+    accessReview: { findMany: jest.fn(async () => []) },
 };
 const mockClient = { uploadNewFile: jest.fn() };
 const mockGetPack = jest.fn();
@@ -416,7 +417,12 @@ describe('evidence download — both serving modes are recorded', () => {
 
 // ════════════════════════════════════════════════════════════════════
 describe('audit-pack SharePoint export — the copies we cannot take back', () => {
-    const admin = { tenantId: 't1', userId: 'u1', permissions: { canAdmin: true } } as any;
+    const admin = {
+        tenantId: 't1', userId: 'u1', role: 'ADMIN', permissions: { canRead: true, canAdmin: true },
+        appPermissions: {
+            audits: { view: true, manage: true }, evidence: { view: true, download: true }, admin: { agent_registry: true },
+        },
+    } as any;
 
     it('records one distribution per BUNDLED file, naming the pack and the drive', async () => {
         mockDb.evidence.findMany.mockResolvedValueOnce([

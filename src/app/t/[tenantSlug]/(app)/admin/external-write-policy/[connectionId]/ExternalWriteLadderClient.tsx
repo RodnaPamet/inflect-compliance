@@ -92,6 +92,8 @@ interface PolicyPayload {
     refusals: Record<string, string | null>;
     /** The refusals as codes, worded here (#4878). Absent from an older server. */
     blocked?: Record<string, ExternalWriteRefusal | null>;
+    /** Whether the Inflect endpoint this connection calls will accept it. Null for any other server. */
+    outboundToken?: 'ISSUED' | 'NOT_ISSUED' | null;
     honoured: {
         maxMode: ExternalWriteMode;
         ceilingBelowTopRung: boolean;
@@ -110,6 +112,7 @@ export function ExternalWriteLadderClient({ connectionId }: { connectionId: stri
     const [pending, setPending] = useState<ExternalWriteMode | null>(null);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [tokenIssued, setTokenIssued] = useState(false);
 
     /**
      * REJECTS on refusal, deliberately. `ConfirmDialog` closes when `onConfirm`
@@ -146,6 +149,38 @@ export function ExternalWriteLadderClient({ connectionId }: { connectionId: stri
         },
         [apiUrl, path, mutate, t],
     );
+
+    /**
+     * Issue the token the connection presents to Inflect's own endpoint. It is
+     * stored on the connection and sent from there, and the answer does not
+     * carry it, so nobody has to hold a copy.
+     */
+    const issueToken = useCallback(async () => {
+        setSaving(true);
+        setSaveError(null);
+        setTokenIssued(false);
+        try {
+            const res = await fetch(apiUrl(`/admin/mcp-server-token/${encodeURIComponent(connectionId)}`), {
+                method: 'POST',
+            });
+            if (!res.ok) {
+                const body: unknown = await res.json().catch(() => null);
+                const reason = (body as { reason?: unknown } | null)?.reason;
+                setSaveError(
+                    reason === 'oauth_configured' || reason === 'not_own_endpoint'
+                        ? t(`externalWriteLadder.outboundToken.refusal.${reason}`)
+                        : apiErrorMessage(body, t('externalWriteLadder.outboundToken.error')),
+                );
+                return;
+            }
+            setTokenIssued(true);
+            await mutate();
+        } catch {
+            setSaveError(t('externalWriteLadder.outboundToken.error'));
+        } finally {
+            setSaving(false);
+        }
+    }, [apiUrl, connectionId, mutate, t]);
 
     /** A refusal in the reader's language, never the stored mode names (#4878). */
     function refusalText(code: ExternalWriteRefusal | null | undefined, sentence: string | null): string | null {
@@ -329,6 +364,36 @@ export function ExternalWriteLadderClient({ connectionId }: { connectionId: stri
                             </Button>
                         )}
                     </div>
+                </Card>
+            )}
+
+            {/* ONLY for a connection to one of Inflect's own endpoints, which
+                accept no other credential. Without one, every rung above is
+                refused at the endpoint, so it is said here and not left to a
+                failed write. */}
+            {data?.outboundToken && (
+                <Card className="space-y-default p-4" id="external-write-outbound-token">
+                    <Heading level={2}>{t('externalWriteLadder.outboundToken.title')}</Heading>
+                    {data.outboundToken === 'NOT_ISSUED' ? (
+                        <InlineNotice variant="warning">
+                            {t('externalWriteLadder.outboundToken.notIssued')}
+                        </InlineNotice>
+                    ) : (
+                        <p className="max-w-3xl text-sm text-content-muted" role="status">
+                            {tokenIssued
+                                ? t('externalWriteLadder.outboundToken.justIssued')
+                                : t('externalWriteLadder.outboundToken.issued')}
+                        </p>
+                    )}
+                    <Button
+                        variant="secondary"
+                        disabled={saving}
+                        onClick={() => void issueToken()}
+                    >
+                        {data.outboundToken === 'NOT_ISSUED'
+                            ? t('externalWriteLadder.outboundToken.issue')
+                            : t('externalWriteLadder.outboundToken.replace')}
+                    </Button>
                 </Card>
             )}
 

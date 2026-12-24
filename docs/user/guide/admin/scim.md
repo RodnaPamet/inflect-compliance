@@ -26,6 +26,8 @@ Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** in
 
 SCIM is the standard way an identity provider keeps another system's users in step with its own. Once it is set up, the identity provider adds a person to the workspace when they are assigned the Inflect app, changes their details when they change, and deactivates them when they leave or are unassigned, without anyone opening the [{{ui:admin.members.title}}](members.md) page.
 
+Somebody who already has an Inflect account and no place in your organization is not added at once. They are invited, and join when they accept: see [People who already have an account](#people-who-already-have-an-account).
+
 SCIM manages who is a member. It does not sign anyone in: that is [{{ui:admin.sso.title}}](sso.md).
 
 ## What you see
@@ -65,6 +67,26 @@ A person the identity provider adds becomes a **Reader**, unless the identity pr
 
 Groups the identity provider pushes can also give roles, through the group mappings on the [{{ui:admin.entra.title}}](entra.md) page.
 
+### People who already have an account
+
+Most people your identity provider adds are new to Inflect: their account is created and they are a member at once. A person who already has an account is treated in one of two ways.
+
+- **They belong here already.** They are a member of another workspace of your organization, or their membership here was deactivated earlier. They are added, or added back, at once.
+- **They do not.** Inflect sends them an invitation by email, and nothing else happens until they open its link and accept.
+
+Until an invited person accepts:
+
+- they cannot open the workspace;
+- they are listed under **{{ui:admin.members.pendingInvitationsTitle}}** on the [{{ui:admin.members.title}}](members.md) page, not among the members;
+- your identity provider shows them as inactive, or reports that they do not match yet. That is expected, and it corrects itself at the first sync after they accept;
+- the name your identity provider sends for them is not used. Once they join, they show under the name on their own account.
+
+The invitation carries the role your identity provider sent, or Reader. It lasts 7 days, like any other. To send a new one, or to invite somebody again whose invitation you revoked, provision the person again from your identity provider. No more than five go to the same address in a day.
+
+Unassigning or deactivating the person in your identity provider before they accept withdraws the invitation, and its link stops working.
+
+If you removed somebody from the workspace on the {{ui:admin.members.title}} page and your identity provider provisions them again, they are invited in the same way.
+
 ### Revoke a token
 
 Click **{{ui:admin.scim.revoke}}** on the token, then **{{ui:admin.scim.revokeConfirm}}** to confirm. The page says **{{ui:admin.scim.revokedToast}}**, and any identity provider using it is refused from then on. A revoked token cannot be brought back; create a new one.
@@ -75,6 +97,7 @@ Creating and revoking a token are both recorded in the [{{ui:admin.auditLog}}](a
 
 - The identity provider's changes show on the [{{ui:admin.members.title}}](members.md) page. A person it deactivates is marked deactivated and loses access to the workspace; the identity provider can reactivate them later.
 - When the identity provider deactivates an AI admin, the workspace's Owners are notified.
+- Each invitation sent or withdrawn for your identity provider is recorded in the [{{ui:admin.auditLog}}](audit-log.md), and so is the person joining.
 - When the workspace is removed, every SCIM token stops working at once, so the identity provider can no longer add or reactivate anyone in it.
 
 ## Empty and error states
@@ -86,6 +109,8 @@ Creating and revoking a token are both recorded in the [{{ui:admin.auditLog}}](a
 | **{{ui:admin.scim.errGenerate}}**, or the server's reason | The token was not created | Try again, or act on the reason |
 | **{{ui:admin.scim.errRevoke}}**, or the server's reason | The token was not revoked, and still works | Try again. If the token was already revoked or no longer exists, reload the page |
 | **{{ui:admin.scim.errLoad}}** | The page could not read the tokens | Reload the page |
+| Your identity provider shows a person as inactive after adding them | They already have an Inflect account and have not accepted their invitation | Ask them to open the link in the invitation email. If it has expired, provision them again |
+| Your identity provider reports that a person was invited too many times today | Five invitations went to that address within a day | Wait until the next day, or invite them from the [{{ui:admin.members.title}}](members.md) page |
 | **{{ui:admin.forbidden.title}}** | Your role cannot use the admin pages | Ask an Owner or Admin |
 
 ## Related

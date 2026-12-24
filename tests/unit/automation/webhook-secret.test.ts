@@ -7,6 +7,7 @@ import {
     toPublicRule,
     withoutSecretRef,
 } from '@/app-layer/automation/webhook-secret';
+import { WEBHOOK_MASK } from '@/lib/automation/webhook-mask';
 
 const CONFIG = { url: 'https://hooks.example.com/x', method: 'POST' };
 
@@ -90,7 +91,12 @@ describe('toPublicRule', () => {
             actionConfigJson: { ...CONFIG, secretRef: 'k-legacy' },
             webhookSecretEncrypted: 'k-decrypted',
         });
-        expect(pub).toEqual({ id: 'r1', actionConfigJson: CONFIG, webhookSecretSet: true });
+        expect(pub).toEqual({
+            id: 'r1',
+            // The address leaves masked too (`webhook-mask.test.ts`).
+            actionConfigJson: { ...CONFIG, url: `https://hooks.example.com/${WEBHOOK_MASK}` },
+            webhookSecretSet: true,
+        });
         expect(JSON.stringify(pub)).not.toContain('k-legacy');
         expect(JSON.stringify(pub)).not.toContain('k-decrypted');
     });

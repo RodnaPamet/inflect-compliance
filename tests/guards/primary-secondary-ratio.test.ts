@@ -729,40 +729,62 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Open workspace" on the review shown after a workspace
 // is created by module, its one way on. The form it replaces on screen keeps
 // its own "Create workspace"; the two are never shown together.
-// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 237 -> 241. Four
+// 2026-12-22 — passkeys, the sign-in challenge: 237 -> 238. "Use a passkey" is
+// primary only for somebody with no authenticator app, for whom the code form
+// and its "Continue" are not drawn; beside the code form it is secondary. The
+// census counts both branches, and one primary is ever on screen. The MFA
+// page's passkey buttons are secondary and ghost.
+// 2026-12-22 — Agent Pay 2.4, the agent's signing key directory: 238 -> 237.
+// One primary is added: "Save directory" in the record/change dialog, its one
+// commit (the dialog's last action, as modal-action-order requires). The
+// section's "Record directory", "Change" and "Check now" are secondary, "Remove"
+// is destructive behind the undo toast, and the dialog's cancel is ghost. Two
+// are paid back: the bow-tie panel's Diagram / List switch was a pair of buttons
+// whose selected side was primary, and is now the shared <ToggleGroup>.
+// 2026-12-24 — agent memory, starting facts (D-MEM-12): 237 -> 239. Two
+// primaries are earned: "Starting facts", the Memory page's one header action,
+// and the dialog's one action, which reads Preview, then Add (one button, so one
+// count). The agent sheet's "Starting facts" is secondary, and the dialog's
+// "Back" and "Cancel" are ghost.
+// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 239 -> 243. Four
 // primaries are earned, one per commit: "Journal" on the journal list (the
 // list's one create), "Save draft" in the journal entry, "Post" in the post
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
 //
-// 2026-12-22 (241 → 242): ERP's correction approval (P16.H). "Turn on" is the
+// 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
-// 2026-12-22 (242 → 245): Inflect Business P17 VAT and VIES screens. Three
+// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
+// primary is earned: "Record invoice" in the recovery dialog, its one commit
+// and last action. The notice's trigger that opens it is secondary, and the
+// dialog's cancel is ghost.
+//
+// 2026-12-22 (245 -> 248): Inflect Business P17 VAT and VIES screens. Three
 // primaries are earned: the confirm button of the one frame every tax dialog
 // shares, "Record" on the documents view and "Return" on the returns view.
 // Every step on a return's page is secondary and opens its dialog.
 // 2026-12-22 — Inflect Business P18 asset, close and statement screens:
-// 245 -> 258. Thirteen primaries are earned, never two on one view: the
+// 248 -> 261. Thirteen primaries are earned, never two on one view: the
 // confirm button of the one dialog frame each of the three areas has; the
 // create of each list ("Asset", "Class" and "Depreciation" in the register,
 // "Close" and "Reopening" on the close page, "Statements", "Profile" and
 // "Prior year" on the statements page); "Entry" on a close's entries; and the
 // one next step of a statement set's page. Approve and reject are secondary
 // and open their dialog.
-// 2026-12-22 (258 -> 261): Inflect Business P19 SAF-T page. Three primaries are
+// 2026-12-22 (261 -> 264): Inflect Business P19 SAF-T page. Three primaries are
 // earned, one per view and never two together: the confirm button of the one
 // dialog frame its forms share, entering or changing the company's details,
 // and applying the suggested codes. Everything else on the page is secondary.
-// 2026-12-22 (261 -> 263): Inflect Business P19 corporate tax page. Two primaries
+// 2026-12-22 (264 -> 266): Inflect Business P19 corporate tax page. Two primaries
 // are earned and never on one surface: the header's one next step of the year,
 // and the confirm button of the one dialog frame its forms share.
-// 2026-12-22 (263 -> 266): Inflect Business P19 filings page and packet page. Three
+// 2026-12-22 (266 -> 269): Inflect Business P19 filings page and packet page. Three
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
-const MAX_PRIMARY_COUNT = 266;
+const MAX_PRIMARY_COUNT = 269;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

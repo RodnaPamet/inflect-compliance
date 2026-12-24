@@ -6,6 +6,9 @@
  *   - accepted requests out of the way until "Show accepted" (101);
  *   - the description under the title while "Show details" is on (102);
  *   - "My requests" / "Team requests" one switch, in the address (103).
+ *
+ * And a client user's list past its read cap (4UH): the audits and statuses on
+ * screen go to the server, so a filter brings back what the first read left out.
  */
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -189,5 +192,99 @@ describe('a client user’s list', () => {
         render(<ClientRequestsClient tenantSlug="acme" />);
         expect(await screen.findByText(t.emptyTitle)).toBeInTheDocument();
         expect(document.querySelector('[data-audit-group]')).toBeNull();
+    });
+});
+
+describe('a client user’s list past its read cap (4UH)', () => {
+    const LIST = '/api/t/acme/client/requests';
+    const NOT_ACCEPTED = 'statuses=DRAFT%2COPEN%2CSUBMITTED%2CRETURNED%2CCANCELLED';
+    const OLD = row({ id: 'z1', number: 1, label: 'R-1', title: 'Old ledger', auditId: 'z', auditTitle: 'FY2019 audit' });
+    const FIRST = {
+        requests: ROWS,
+        truncated: true,
+        audits: [
+            { id: 'a', title: 'FY2026 audit' },
+            { id: 'b', title: 'FY2025 audit' },
+            { id: 'z', title: 'FY2019 audit' },
+        ],
+    };
+
+    /** Each address of the list with its answer; a promise is an answer still on its way. */
+    function answer(pages: Record<string, unknown>) {
+        global.fetch = jest.fn(async (url: string) => {
+            const page = await pages[String(url)];
+            return { ok: page !== undefined, status: page === undefined ? 500 : 200, json: async () => page ?? null };
+        }) as unknown as typeof fetch;
+    }
+    const asked = () => (global.fetch as jest.Mock).mock.calls.map(([url]) => String(url)).filter((u) => u.startsWith(LIST));
+
+    /** The filter menu stays open over the page, so the page is hidden from a role query. */
+    const link = (name: string) => screen.queryByRole('link', { name, hidden: true });
+
+    async function chooseAudit(title: string) {
+        fireEvent.click(document.querySelector('[data-filter-trigger]') as HTMLElement);
+        fireEvent.click(await screen.findByText(t.filterAudit));
+        fireEvent.click(await screen.findByRole('option', { name: new RegExp(title) }));
+    }
+
+    it('reads a whole list once', async () => {
+        answer({ [LIST]: { requests: ROWS, truncated: false } });
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        await screen.findByRole('link', { name: 'R-3 - Bank letters' });
+        await chooseAudit('FY2025 audit');
+        await waitFor(() => expect(link('R-3 - Bank letters')).toBeNull());
+        expect(link('R-2 - Payroll')).not.toBeNull();
+        expect(asked()).toEqual([LIST]);
+        expect(screen.queryByText(t.truncated)).toBeNull();
+    });
+
+    it('reads a cut list again for what is on screen, and says nothing once that is whole', async () => {
+        answer({ [LIST]: FIRST, [`${LIST}?${NOT_ACCEPTED}`]: { requests: [...ROWS.slice(0, 2), OLD], truncated: false } });
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        expect(await screen.findByRole('link', { name: 'R-1 - Old ledger' })).toBeInTheDocument();
+        expect(asked()).toEqual([LIST, `${LIST}?${NOT_ACCEPTED}`]);
+        expect(screen.queryByText(t.truncated)).toBeNull();
+    });
+
+    it('offers an audit no row names, and choosing it brings its requests back', async () => {
+        let arrive: (page: unknown) => void = () => undefined;
+        const later = new Promise((resolve) => {
+            arrive = resolve;
+        });
+        answer({
+            [LIST]: FIRST,
+            [`${LIST}?${NOT_ACCEPTED}`]: { requests: ROWS, truncated: true },
+            [`${LIST}?auditIds=z&${NOT_ACCEPTED}`]: later,
+        });
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        // Still cut: the notice says what helps.
+        expect(await screen.findByText(t.truncated)).toBeInTheDocument();
+
+        await chooseAudit('FY2019 audit');
+        await waitFor(() => expect(asked()).toEqual([LIST, `${LIST}?${NOT_ACCEPTED}`, `${LIST}?auditIds=z&${NOT_ACCEPTED}`]));
+        // On its way, not absent.
+        expect(screen.queryByText(t.emptyTitle)).toBeNull();
+        await act(async () => arrive({ requests: [OLD], truncated: false }));
+        await waitFor(() => expect(link('R-1 - Old ledger')).not.toBeNull());
+        expect(link('R-3 - Bank letters')).toBeNull();
+        expect(screen.queryByText(t.truncated)).toBeNull();
+    });
+
+    it('keeps only the rows the list’s own rules keep, whatever the second read holds', async () => {
+        answer({ [LIST]: FIRST, [`${LIST}?${NOT_ACCEPTED}`]: { requests: [...ROWS, OLD], truncated: false } });
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        await screen.findByRole('link', { name: 'R-1 - Old ledger' });
+        // Accepted, and "Show accepted" is off.
+        expect(screen.queryByRole('link', { name: 'R-1 - Leaver list' })).toBeNull();
+    });
+
+    it('when the second read fails, keeps what it has with the notice, and says so where it has nothing', async () => {
+        answer({ [LIST]: FIRST });
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        expect(await screen.findByText(t.truncated)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'R-3 - Bank letters' })).toBeInTheDocument();
+        await chooseAudit('FY2019 audit');
+        expect(await screen.findByText(t.loadFailed)).toBeInTheDocument();
+        expect(screen.queryByText(t.emptyTitle)).toBeNull();
     });
 });
