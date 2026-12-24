@@ -46,6 +46,7 @@ import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 
 import { env } from '@/env';
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { recordSessionPolicyResolution } from '@/lib/observability/metrics';
@@ -433,23 +434,75 @@ export interface RevokeResult {
 }
 
 /**
- * The `userSessionId` of the session JWT this request carries, or `null` when
- * there is none — no cookie, an API key, or a token minted without a row.
+ * Is this session still signed in? The read half of `verifyAndTouchSession`,
+ * for a caller that asks about a session nobody is using at that moment: it
+ * neither moves `lastActiveAt` nor stamps an expiry, and a failed read THROWS
+ * so the caller decides what not knowing means. A missing row is a token
+ * minted without one, which that function admits too.
+ */
+export async function isSessionLive(sessionId: string): Promise<boolean> {
+    const row = await prisma.userSession.findUnique({
+        where: { sessionId },
+        select: { revokedAt: true, expiresAt: true },
+    });
+    return !row || (row.revokedAt === null && row.expiresAt.getTime() > Date.now());
+}
+
+/** What a session JWT says about the session it was minted for. */
+export interface SessionClaims {
+    /** `userSessionId`, or `null` for a token minted without a row. */
+    sessionId: string | null;
+    /** `User.sessionVersion` when the token was minted, or `null` on a token that predates it. */
+    sessionVersion: number | null;
+}
+
+/**
+ * The claims of the session JWT this request carries, or `null` when there is
+ * none: no cookie, or an API key.
  *
  * Read with `getToken`, which verifies the cookie the way the edge middleware
- * does; the id is server-minted at sign-in and never taken from the request
- * body. Callers still check the row is the caller's own and live before
- * trusting it to name "this session" (`session-security.ts`).
+ * does; the claims are server-minted at sign-in and never taken from the
+ * request body.
  */
-export async function currentSessionIdOf(req: NextRequest): Promise<string | null> {
+export async function currentSessionClaimsOf(req: NextRequest): Promise<SessionClaims | null> {
     try {
         const { getToken } = await import('next-auth/jwt');
         const token = await getToken({ req, secret: env.AUTH_SECRET });
-        const id = token?.userSessionId;
-        return typeof id === 'string' && id !== '' ? id : null;
+        if (!token) return null;
+        const id = token.userSessionId;
+        return {
+            sessionId: typeof id === 'string' && id !== '' ? id : null,
+            sessionVersion: typeof token.sessionVersion === 'number' ? token.sessionVersion : null,
+        };
     } catch {
         return null;
     }
+}
+
+/**
+ * The `userSessionId` of the session JWT this request carries, or `null` when
+ * there is none — no cookie, an API key, or a token minted without a row.
+ * Callers still check the row is the caller's own and live before trusting it
+ * to name "this session" (`session-security.ts`).
+ */
+export async function currentSessionIdOf(req: NextRequest): Promise<string | null> {
+    return (await currentSessionClaimsOf(req))?.sessionId ?? null;
+}
+
+/**
+ * The sign-in session of `userId`'s request, with the `sessionVersion` it was
+ * minted with, or `null` when there is none to name (no cookie, an API key, a
+ * token minted without a row). What a short-lived credential bound to the
+ * session carries, so the process that takes it can ask `sessionIsLive`
+ * (`./session-liveness.ts`) without the cookie (Islestone module A25). A token
+ * that predates `sessionVersion` is bound to the person's present one.
+ */
+export async function boundSessionOf(req: NextRequest, userId: string): Promise<{ userSessionId: string; sessionVersion: number } | null> {
+    const claims = await currentSessionClaimsOf(req);
+    if (!claims?.sessionId) return null;
+    if (claims.sessionVersion !== null) return { userSessionId: claims.sessionId, sessionVersion: claims.sessionVersion };
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
+    return user ? { userSessionId: claims.sessionId, sessionVersion: user.sessionVersion } : null;
 }
 
 /**
@@ -528,6 +581,7 @@ export async function revokeSessionById(input: {
         where: { id: existing.id },
         data: { revokedAt: new Date(), revokedReason: input.reason },
     });
+    await announceSessionsRevoked([existing.userId]);
     return { revoked: true, sessionId: input.sessionId, userId: existing.userId };
 }
 

@@ -4,9 +4,10 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (field sets, templates, cycles, milestones, goals,
- * estimates, waiting on, reviews, search, mentions, bells, automation and
- * calendar sync) arrives with its area.
+ * area's branch (automation) arrives with its area: a description's search
+ * vector is written in the transaction that writes it (A11a), and an item's goal and the goal filters came with A16b. The field-set checks
+ * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
+ * waiting-on write.
  *
  * Every usecase asks its key first (`assertPm`: the module gate, the key,
  * `AUTHZ_DENIED`), then opens its transaction through `runInPmContext`. Every
@@ -15,14 +16,16 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
+import type { EstimateUnit, WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { collidingRestoredRows, keyBetween, planRestoredSortKeys, type LiveSortKeyNeighbours, type RestoredSortKeyRow } from '@/app-layer/domain/pm/fractional-index';
 import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
+import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
-import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanAssignWorkItems,
@@ -31,40 +34,81 @@ import {
     assertCanEditWorkItems,
     assertCanReadWorkItems,
 } from '@/app-layer/policies/pm/work-item';
+import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
+import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
+import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
+import { CommentRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import {
     LIST_ORDERS,
+    listSortSpec,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
     type KeyHit,
-    type ListOrderName,
     type WorkItemFilters,
     type WorkItemPatch,
 } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
-import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import {
+    clampLimit,
+    computeKeysetPage,
+    computeSortPage,
+    decodeCursor,
+    decodeSortCursor,
+    encodeSortCursor,
+    InvalidCursorError,
+    type CursorPayload,
+    type KeysetOrder,
+    type SortCursor,
+    type SortSpec,
+} from '@/lib/pm/pagination';
+import { normaliseSearchQuery } from '@/lib/pm/search/query';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
+import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
+import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
-import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
+import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
+import { recordMentionsInTx, writesAsPerson } from './mention';
+import { resolveListCustomFields } from './list-custom-fields';
+import { syncCalendars } from './calendar-sync-enqueue';
+import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
+import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-shared';
+import { assertMilestoneOfProject } from './milestone';
+import { writeInitialCustomFieldValues } from './custom-field';
+import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { estimateWriteFor } from './work-item-estimate';
+import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
+import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
+import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
     assertProjectWritable,
     assertStartNotAfterDue,
+    customFieldsOf,
+    dateOnly,
     keyOf,
     loadWritableItem,
     parseDateOnly,
     preconditionRequired,
     throwWriteConflict,
     toWorkItemDto,
+    withAttachmentCounts,
     type WorkItemDto,
 } from './work-item-shared';
 
@@ -80,6 +124,16 @@ function cursorOf(raw: string | undefined, order: KeysetOrder): CursorPayload | 
     }
 }
 
+function sortCursorOf(raw: string | undefined, spec: SortSpec): SortCursor | undefined {
+    if (!raw) return undefined;
+    try {
+        return decodeSortCursor(raw, spec);
+    } catch (err) {
+        if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
+        throw err;
+    }
+}
+
 /** De-duplicate ids, keeping their order. */
 function uniqueIds(ids: readonly string[]): string[] {
     return [...new Set(ids)];
@@ -89,11 +143,28 @@ function uniqueIds(ids: readonly string[]): string[] {
  * The person a write names on an item is an ACTIVE member holding a role in
  * the module, their membership read `FOR KEY SHARE` for the rest of the
  * transaction. The caller holds the item's row first, in a member's
- * removal's order (its items, then the membership).
+ * removal's order (its items, then the membership). `who` says which person
+ * the refusal names: the assignee, whom the item waits on (A10a), or a
+ * custom field by its name.
  */
-export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who = 'The assignee') {
+export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
-    if (!active.has(userId)) throw badRequest(`${who} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+    if (active.has(userId)) return;
+    if (who === 'assignee') throw badRequest('The assignee must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    throw badRequest(`${who.fieldName} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+}
+
+/** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
+function refuseWaitingOnClosed(): ConflictError {
+    return new ConflictError('A closed work item waits on nobody. Reopen it first.', { reason: 'ITEM_CLOSED' });
+}
+
+/** Whom an item under review waits on is its open step's reviewers (A13a). */
+function refuseWaitingOnReviewed(): ConflictError {
+    return new ConflictError("A review round is open: the item waits on its open step's reviewers. Add a reviewer, skip the step or withdraw the round instead.", {
+        reason: 'REVIEW_ROUND_OPEN',
+    });
 }
 
 /**
@@ -156,10 +227,41 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 
 // ─── List / get / key lookup ──────────────────────────────────────────────
 
-export interface ListWorkItemsQuery extends WorkItemFilters {
+export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds' | 'fullTextMatchIds' | 'titleSubstringMatchIds'> {
     limit?: number;
     cursor?: string;
-    order?: ListOrderName;
+    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    order?: string;
+    dir?: SortDirection;
+    /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
+    customFields?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The live, visible items whose title (stemmed), description or a live comment
+ * matches `q` in full text (A11a; Islestone's 2.7f), each at most
+ * `SEARCH_MATCH_CAP`; the list keeps its own sort. `contentMatchesBounded`:
+ * more descriptions and comments matched than the content match ranks
+ * (Islestone's decision 250), so the content half holds the most recently
+ * written matches only.
+ */
+async function fullTextMatchIdsFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, q: string): Promise<{ ids: string[]; contentMatchesBounded: boolean }> {
+    const query = normaliseSearchQuery(q);
+    if (!query) return { ids: [], contentMatchesBounded: false };
+    const titles = await WorkItemRepository.titleFullTextIds(db, ctx, v, query, SEARCH_MATCH_CAP);
+    const content = await SearchVectorRepository.matchItems(db, ctx, v, query, SEARCH_MATCH_CAP);
+    return { ids: [...new Set([...titles, ...content.matches.map((m) => m.workItemId)])], contentMatchesBounded: content.bounded };
+}
+
+/**
+ * The live, visible items whose title holds `q` (Islestone's decision 245),
+ * read on the trigram index through the search function, or `undefined` when
+ * the cap came back full: then there may be more, and the list filters by the
+ * pattern itself (a broad `q`, whose matches its own order finds quickly).
+ */
+async function titleSubstringMatchIdsFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, q: string): Promise<string[] | undefined> {
+    const ids = await WorkItemRepository.titleSubstringIds(db, ctx, v, q, SEARCH_MATCH_CAP);
+    return ids.length < SEARCH_MATCH_CAP ? ids : undefined;
 }
 
 /** `q` as an exact key: the item it names, if its prefix is one the workspace held. */
@@ -170,20 +272,150 @@ async function keyHitFor(db: PrismaTx, ctx: RequestContext, q: string | undefine
     return prefix ? { projectId: prefix.projectId, number: parsed.number } : null;
 }
 
-/** The live list, one cursor page, in manual order or most recently changed first. */
+/**
+ * The cycle filter (A6c; Islestone's 2.5a): ids and `none` as given; `current`
+ * becomes the ids of the cycles current today (each team's), beside any ids
+ * given. An empty result matches nothing.
+ */
+async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string): Promise<string> {
+    const members = raw.split(',').map((m) => m.trim()).filter(Boolean);
+    if (!members.includes('current')) return members.join(',');
+    const current = await currentCycleIdsInTx(db, ctx);
+    return [...members.filter((m) => m !== 'current'), ...current].join(',');
+}
+
+/** The projects a goal or initiative filter may reach at most; more is refused with the count, never cut. */
+export const GOAL_FILTER_PROJECT_CAP = 1_000;
+/** The goals one goal filter's subtrees may hold. */
+const GOAL_FILTER_GOAL_CAP = 2_000;
+
+/** A comma-joined filter's ids, once each. */
+const filterIds = (raw: string): string[] => uniqueIds(raw.split(',').map((m) => m.trim()).filter(Boolean));
+
+function goalScopeTooLarge(count: number): AppError {
+    return new AppError(`This filter reaches more than ${GOAL_FILTER_PROJECT_CAP} projects (${count}). Narrow it.`, 'GOAL_SCOPE_TOO_LARGE', 422, true, {
+        reason: 'GOAL_SCOPE_TOO_LARGE',
+        count,
+        limit: GOAL_FILTER_PROJECT_CAP,
+    });
+}
+
+/**
+ * Filtering by a goal or an initiative names one, so it asks `pm_goals.view`
+ * (A16b; Islestone's decision 220). Asked before the list's transaction: a
+ * refusal writes its `AUTHZ_DENIED` entry on its own connection.
+ */
+export async function assertMayFilterByGoals(ctx: RequestContext, query: Pick<WorkItemFilters, 'goalId' | 'initiativeId'>): Promise<void> {
+    if (query.goalId) await assertCanReadGoals(ctx, 'Goal');
+    else if (query.initiativeId) await assertCanReadGoals(ctx, 'Initiative');
+}
+
+/**
+ * `initiativeId` (A16b; Islestone's decision 220): the initiatives' visible,
+ * live projects (archived ones included). A deleted or unknown initiative is
+ * 404 `INITIATIVE_NOT_FOUND`.
+ */
+async function resolveInitiativeFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, raw: string): Promise<string[]> {
+    if (!mayReadGoals(ctx)) initiativeNotFound();
+    const ids = filterIds(raw);
+    const found = await InitiativeRepository.liveness(db, ctx, ids);
+    if (found.length !== ids.length || found.some((i) => i.deletedAt)) initiativeNotFound();
+    const projectIds = await ProjectRepository.idsOfInitiatives(db, ctx, v, ids, GOAL_FILTER_PROJECT_CAP + 1);
+    if (projectIds.length > GOAL_FILTER_PROJECT_CAP) throw goalScopeTooLarge(projectIds.length);
+    return projectIds;
+}
+
+/**
+ * `goalId` (A16b; Islestone's decisions 211 and 220): each goal's live
+ * subtree, and the visible projects of those goals' live initiatives. An item
+ * matches through its project OR through its own goal. A deleted or unknown
+ * goal is 404 `GOAL_NOT_FOUND`.
+ */
+async function resolveGoalFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, raw: string): Promise<{ projectIds: string[]; goalIds: string[] }> {
+    if (!mayReadGoals(ctx)) goalNotFound();
+    const ids = filterIds(raw);
+    const found = await GoalRepository.getManyLite(db, ctx, ids);
+    if (found.length !== ids.length || found.some((g) => g.deletedAt)) goalNotFound();
+    const goalIds = await GoalRepository.liveSubtreeIds(db, ctx, ids, GOAL_FILTER_GOAL_CAP);
+    const initiativeIds = await InitiativeRepository.liveIdsOfGoals(db, ctx, goalIds);
+    const projectIds = await ProjectRepository.idsOfInitiatives(db, ctx, v, initiativeIds, GOAL_FILTER_PROJECT_CAP + 1);
+    if (projectIds.length > GOAL_FILTER_PROJECT_CAP) throw goalScopeTooLarge(projectIds.length);
+    return { projectIds, goalIds };
+}
+
+/**
+ * The list's filters as the repository reads them: `q`'s key hit and its
+ * full-text matches (A11a), the `cf.<fieldId>` conditions parsed against their fields, `cycleId=current`
+ * resolved, and `goalId` and `initiativeId` resolved to the projects and
+ * goals they reach (A16b). The list and the timeline (A15) both call it, so a
+ * timeline and a list with the same filters hold the same items. The caller
+ * asked `assertMayFilterByGoals` before its transaction.
+ */
+export async function resolveListFiltersInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    v: ProjectVisibility,
+    query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'>,
+    sortFieldId: string | null = null,
+) {
+    const { customFields: rawConditions, ...filters } = query;
+    const keyHit = await keyHitFor(db, ctx, filters.q);
+    const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
+    const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+    if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+    // One bounded read each; the resolved forms are never the request's.
+    delete listFilters.goalScope;
+    delete listFilters.initiativeProjectIds;
+    if (filters.initiativeId) listFilters.initiativeProjectIds = await resolveInitiativeFilter(db, ctx, v, filters.initiativeId);
+    if (filters.goalId) listFilters.goalScope = await resolveGoalFilter(db, ctx, v, filters.goalId);
+    // `q` also matches stemmed titles, descriptions and comments (A11a): the ids are the usecase's, never the request's.
+    const fullText = filters.q ? await fullTextMatchIdsFor(db, ctx, v, filters.q) : null;
+    listFilters.fullTextMatchIds = fullText?.ids;
+    // The functions leave archived projects out, so a read that includes them keeps the title pattern itself.
+    listFilters.titleSubstringMatchIds = filters.q && !filters.includeArchived ? await titleSubstringMatchIdsFor(db, ctx, v, filters.q) : undefined;
+    return { listFilters, keyHit, sortField, contentMatchesBounded: fullText?.contentMatchesBounded ?? false };
+}
+
+/**
+ * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
+ * over the item's own columns, or `cf:<fieldId>`, a custom field's value
+ * (empty values last). `cf.<fieldId>` conditions filter by a field.
+ */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
-    const { limit: rawLimit, cursor: rawCursor, order: orderName = 'manual', ...filters } = query;
-    const order = LIST_ORDERS[orderName];
-    if (!order) throw badRequest('Invalid order. Must be one of: manual, updated.');
+    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, ...filters } = query;
+    const sortFieldId = fieldIdOfOrder(order);
+    if (!sortFieldId && !isListSort(order)) {
+        throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
+    }
+    await assertMayFilterByGoals(ctx, filters);
     const limit = clampLimit(rawLimit);
-    const cursor = cursorOf(rawCursor, order);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const keyHit = await keyHitFor(db, ctx, filters.q);
-        const rows = await WorkItemRepository.list(db, ctx, v, filters, { limit, order, cursor, keyHit });
-        const page = computeKeysetPage(rows, limit, order);
-        return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo };
+        const { listFilters, keyHit, sortField, contentMatchesBounded } = await resolveListFiltersInTx(db, ctx, v, filters, sortFieldId);
+        if (sortField) {
+            const direction = dir ?? 'asc';
+            const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
+            const cursor = sortCursorOf(rawCursor, {
+                columns: [
+                    { path: ['phase'], direction: 'asc', kind: 'number' },
+                    { path: ['value'], direction, kind: valueKind, nullable: true },
+                ],
+            });
+            if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
+            const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
+            return {
+                items: await withAttachmentCounts(db, ctx, page.rows.slice(0, limit).map(toWorkItemDto)),
+                pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+                contentMatchesBounded,
+            };
+        }
+        const named = order as (typeof LIST_SORTS)[number];
+        const sort = listSortSpec(named, named === 'manual' ? undefined : (dir ?? DEFAULT_SORT_DIRECTION[named]));
+        const cursor = sortCursorOf(rawCursor, sort);
+        const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
+        const page = computeSortPage(rows, limit, sort);
+        return { items: await withAttachmentCounts(db, ctx, page.items.map(toWorkItemDto)), pageInfo: page.pageInfo, contentMatchesBounded };
     });
 }
 
@@ -204,13 +436,19 @@ export async function listDeletedWorkItems(ctx: RequestContext) {
     });
 }
 
-async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
     const item = await WorkItemRepository.getById(db, ctx, v, id);
     if (!item) throw notFound('Work item not found');
+    // The marked answer, pinned on the detail (A10c); live by the trigger.
+    const answer = item.answerCommentId ? await CommentRepository.getWithBody(db, ctx, item.id, item.answerCommentId) : null;
+    // Who the description and the answer mention (A12d): what a reader's text shows as people.
+    const descriptionMentions = item.description ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: null }))] : [];
+    const answerMentions = answer ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: answer.id }))] : [];
     return {
         ...toWorkItemDto(item),
         // The item-text document: the stored one while its projection is the stored text.
-        description: itemTextFromStored(item.description, item.descriptionJson),
+        description: itemTextFromStored(item.description, item.descriptionJson, descriptionMentions),
+        descriptionMentions,
         createdByUserId: item.createdByUserId,
         project: item.project,
         state: item.state,
@@ -220,6 +458,17 @@ async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibil
             : null,
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
+        customFields: customFieldsOf(item.customFieldValues),
+        answer: answer
+            ? {
+                  id: answer.id,
+                  authorUserId: answer.authorUserId,
+                  body: itemTextFromStored(answer.body, answer.bodyJson, answerMentions),
+                  mentions: answerMentions,
+                  editedAt: answer.editedAt,
+                  createdAt: answer.createdAt,
+              }
+            : null,
     };
 }
 
@@ -263,8 +512,10 @@ export async function getWorkItemByKey(ctx: RequestContext, rawKey: string) {
 
 export interface CreateWorkItemInput {
     projectId: string;
-    typeId: string;
-    title: string;
+    /** Required unless `templateId` names a template that gives one (A7c1). */
+    typeId?: string;
+    /** Required unless `templateId` names a template (A7c1). */
+    title?: string;
     /** An item-text document, or a plain string converted by its lines; `null` for none. */
     description?: ItemTextInput;
     stateId?: string;
@@ -272,32 +523,233 @@ export interface CreateWorkItemInput {
     assigneeId?: string | null;
     parentId?: string | null;
     labelIds?: string[];
+    /** A cycle of the project's team that is not completed (A6c). */
+    cycleId?: string | null;
+    /** A milestone of the item's own project (A7a). */
+    milestoneId?: string | null;
+    /** A live, unarchived goal of the workspace (A16b); naming one asks `pm_goals.view`. */
+    goalId?: string | null;
+    /** The active member the item waits on (A10a); refused into a closed state. */
+    waitingOnUserId?: string | null;
+    /**
+     * The estimate (A19a) in the column of the project's team's unit: the
+     * other column is 400 `ESTIMATE_UNIT`, any value on a team that does not
+     * estimate 409 `ESTIMATES_OFF`.
+     */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     startDate?: string | null;
     dueDate?: string | null;
+    /** Values of the project's live fields, keyed by field id (A7c1). */
+    customFields?: Readonly<Record<string, unknown>>;
+    /** An item template of the project (A7c1): the request wins for every field it names. */
+    templateId?: string;
     position?: { afterId?: string; beforeId?: string };
 }
 
-/** A create with a parent writes a parent link: it takes the graph lock. */
-function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId'>): boolean {
-    return !!input.parentId;
+/** A create's result: the item, and what a template held that the project no longer takes (A7c1). */
+export type CreatedWorkItemDto = WorkItemDto & { templateSkipped?: string[] };
+
+/** A create with a parent, or from a template (whose sub-items are parent links), takes the graph lock. */
+function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId' | 'templateId'>): boolean {
+    return !!(input.parentId || input.templateId);
+}
+
+/** What the request itself names, each overriding the template's (A7c1). */
+function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
+    const out: TemplateOverrides = {};
+    if (input.title !== undefined) out.title = input.title;
+    if (input.description !== undefined) out.description = input.description as TemplateItemText;
+    if (input.typeId !== undefined) out.typeId = input.typeId;
+    if (input.priority !== undefined) out.priority = input.priority;
+    if (input.labelIds !== undefined) out.labelIds = input.labelIds;
+    if (input.assigneeId !== undefined) out.assigneeId = input.assigneeId;
+    if (input.dueDate !== undefined) out.dueDate = input.dueDate;
+    if (input.milestoneId !== undefined) out.milestoneId = input.milestoneId;
+    if (input.estimatePoints !== undefined) out.estimatePoints = input.estimatePoints;
+    if (input.estimateMinutes !== undefined) out.estimateMinutes = input.estimateMinutes;
+    if (input.customFields !== undefined) out.customFields = input.customFields;
+    return out;
+}
+
+/**
+ * The estimate a create names, checked against the team's unit (A19a): the
+ * value in the unit's column, `null` when it names none, `undefined` when it
+ * does not name the estimate.
+ */
+function requestedEstimate(input: Pick<CreateWorkItemInput, 'estimatePoints' | 'estimateMinutes'>, unit: EstimateUnit | null): number | null | undefined {
+    if (input.estimatePoints === undefined && input.estimateMinutes === undefined) return undefined;
+    const points = input.estimatePoints ?? null;
+    const minutes = input.estimateMinutes ?? null;
+    if (points !== null && minutes !== null) throw badRequest('Give the estimate in one unit.', { reason: 'ESTIMATE_UNIT' });
+    if (points === null && minutes === null) return null;
+    const patch = estimateWriteFor(unit, points ?? minutes, points !== null ? 'POINTS' : 'HOURS');
+    return countedEstimate(unit, patch);
+}
+
+/** Does the create request name `key` itself (rather than take it from a template)? */
+function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
+    if (key.startsWith('cf:')) return input.customFields !== undefined && Object.prototype.hasOwnProperty.call(input.customFields, key.slice(3));
+    switch (key) {
+        case 'description':
+            return input.description !== undefined;
+        case 'assignee':
+            return input.assigneeId !== undefined;
+        case 'waitingOn':
+            return input.waitingOnUserId !== undefined;
+        case 'priority':
+            return input.priority !== undefined;
+        case 'labels':
+            return input.labelIds !== undefined;
+        case 'startDate':
+            return input.startDate !== undefined;
+        case 'dueDate':
+            return input.dueDate !== undefined;
+        case 'cycle':
+            return input.cycleId !== undefined;
+        case 'milestone':
+            return input.milestoneId !== undefined;
+        case 'goal':
+            return input.goalId !== undefined;
+        case 'estimate':
+            return input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
+        default:
+            return true;
+    }
+}
+
+/** An existing item's values as the field set reads them (a type change checks them all), the estimate under its team's unit. */
+function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>, estimateUnit: EstimateUnit | null): FieldValues {
+    const dto = toWorkItemDto(row);
+    return {
+        description: row.description,
+        assigneeId: dto.assigneeId,
+        waitingOnUserId: dto.waitingOnUserId,
+        priority: dto.priority,
+        labelIds: dto.labelIds,
+        startDate: dto.startDate,
+        dueDate: dto.dueDate,
+        cycleId: dto.cycleId,
+        milestoneId: dto.milestoneId,
+        goalId: dto.goalId,
+        answerCommentId: dto.answerCommentId,
+        estimate: countedEstimate(estimateUnit, row),
+        customFields: customFieldsOf(row.customFieldValues),
+    };
+}
+
+/**
+ * A create's values as the field set reads them. The description is its item
+ * text's projection: a document holding text is present, an empty one is not.
+ * `estimate` is already the unit's value (A19a).
+ */
+function createValues(plan: CreateWorkItemInput, description: ItemText | null, estimate: number | null): FieldValues {
+    return {
+        description: description?.plainText ?? null,
+        assigneeId: plan.assigneeId ?? null,
+        waitingOnUserId: plan.waitingOnUserId ?? null,
+        priority: plan.priority ?? 'NONE',
+        labelIds: plan.labelIds ?? [],
+        startDate: plan.startDate ?? null,
+        dueDate: plan.dueDate ?? null,
+        cycleId: plan.cycleId ?? null,
+        milestoneId: plan.milestoneId ?? null,
+        goalId: plan.goalId ?? null,
+        estimate,
+        customFields: plan.customFields ?? {},
+    };
+}
+
+/**
+ * The creator of an item whose type shows the answer watches it (A10c;
+ * Islestone's decision 117), so the asker hears when it is answered (the
+ * watchers' bell, A12b). Never the workspace's system user, who
+ * holds no membership. The creator's membership is read `FOR KEY SHARE` after
+ * the item's own row: a removal of the creator in flight is waited for and the
+ * watch skipped.
+ */
+async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, workItemId: string): Promise<boolean> {
+    if (requirementOf(fieldSet.set, 'answer') === 'HIDDEN' || isTenantSystemUserId(ctx.userId)) return false;
+    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId)) return false;
+    await WorkItemWatcherRepository.add(db, ctx, workItemId, ctx.userId);
+    return true;
+}
+
+/** What only an in-process caller passes to a create: the repeat job (A7d), the intake accept (A8). */
+export interface CreateInTxOptions {
+    /**
+     * Which of the input's values the caller projected from a source rather
+     * than a person naming them (A10b): every one (a repeat's copy) or the
+     * custom fields (an intake request's answers). A projected value of a
+     * hidden field is skipped and named; one a person named is refused. A
+     * template's projected values are always skipped so.
+     */
+    projected?: 'all' | 'customFields';
+    /** The repeat this item is an occurrence of, and its date. */
+    recurrence?: { recurrenceId: string; occurrenceOn: string };
+    /** Sub-items the caller projected itself (a repeat's copy of its source's). */
+    subItems?: ReadonlyArray<{ title: string }>;
+    /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
+    metadata?: Readonly<Record<string, unknown>>;
+    /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
+    ownRequest?: boolean;
 }
 
 /**
  * The create inside a caller's transaction (the caller holds the project's
- * sequence queue and, with a parent, the graph queue).
+ * sequence queue and, with a parent or sub-items, the graph queue).
  */
-export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
-    // The graph lock comes FIRST, before any row read or lock.
-    if (takesGraphLock(input)) await lockWorkItemGraph(db, ctx.tenantId);
+export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput, opts: CreateInTxOptions = {}): Promise<CreatedWorkItemDto> {
+    // The graph lock comes FIRST, before any row read or lock (a template may
+    // bring sub-items, which are parent links).
+    if (takesGraphLock(input) || (opts.subItems?.length ?? 0) > 0) await lockWorkItemGraph(db, ctx.tenantId);
     const v = await visibleProjects(ctx, db);
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
-    const title = sanitizePlainText(input.title).trim();
-    if (!title) throw badRequest('A work item needs a title.');
+    // The team's estimate unit (A19a): it decides the column and refuses a
+    // value in the other one. Read only when the create names an estimate (a
+    // template's context brings its own read).
+    const namesEstimate = input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
+    let estimateUnit: EstimateUnit | null | undefined = namesEstimate ? ((await TeamRepository.estimateUnitOf(db, ctx, project.teamId)) ?? null) : undefined;
+    const asked = requestedEstimate(input, estimateUnit ?? null);
 
-    const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
+    // A template is projected into the create (the ONE projection,
+    // `templateToCreateInput`), then the create runs as any other.
+    let fromTemplate: TemplateProjection | null = null;
+    let plan: CreateWorkItemInput = input;
+    if (input.templateId) {
+        const template = await loadUsableTemplate(db, ctx, project.id, input.templateId);
+        const source = templateSource(template);
+        const use = await templateUseContextInTx(db, ctx, project, peopleNamedBy(source));
+        if (estimateUnit === undefined) estimateUnit = use.estimateUnit;
+        fromTemplate = templateToCreateInput(source, overridesOf(input), use);
+        plan = {
+            ...input,
+            title: fromTemplate.title,
+            description: fromTemplate.description,
+            typeId: fromTemplate.typeId ?? undefined,
+            priority: fromTemplate.priority,
+            labelIds: fromTemplate.labelIds,
+            assigneeId: fromTemplate.assigneeId,
+            dueDate: fromTemplate.dueDate,
+            milestoneId: fromTemplate.milestoneId,
+            estimatePoints: fromTemplate.estimatePoints,
+            estimateMinutes: fromTemplate.estimateMinutes,
+            customFields: fromTemplate.customFields,
+        };
+    }
+    // The projection keeps only the unit's column; a request's value was checked above.
+    let estimate = asked !== undefined ? asked : countedEstimate(estimateUnit, plan);
+    const title = sanitizePlainText(plan.title ?? '').trim();
+    if (!title) throw badRequest('A work item needs a title.');
+    if (!plan.typeId) throw badRequest('A work item needs a type.', { reason: 'TYPE_REQUIRED' });
+
+    const type = await WorkItemTypeRepository.getById(db, ctx, plan.typeId);
     if (!type) throw notFound('Work item type not found');
+    if (type.archivedAt && fromTemplate && input.typeId === undefined) {
+        throw new ConflictError(`The template's type ${type.name} is archived. Choose another type.`, { reason: 'TEMPLATE_TYPE_ARCHIVED' });
+    }
     if (type.archivedAt) throw badRequest(`The type ${type.name} is archived and takes no new work items.`);
 
     const state = input.stateId ? await TeamRepository.getState(db, ctx, input.stateId) : await TeamRepository.defaultState(db, ctx, project.teamId);
@@ -305,20 +757,58 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
 
-    // Mentions arrive with A12: until then a token stays its text.
-    const descriptionText = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
-    assertStartNotAfterDue(input.startDate, input.dueDate);
-    const labelIds = uniqueIds(input.labelIds ?? []);
+    const mentions = Boolean(opts.ownRequest) && input.description !== undefined && writesAsPerson(ctx);
+    let descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: tokenAllowance(mentions) });
+    // The type's field set (A10b; Islestone's decisions 109 to 111): a hidden
+    // value a template or a source brought is skipped and named; one the
+    // request named is refused; an open item fills every required field.
+    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id, estimateUnit !== undefined ? estimateUnit : ESTIMATE_UNIT_IF_RULED);
+    const checked = checkCreate(fieldSet, createValues(plan, descriptionText, estimate), {
+        open: !isClosedCategory(state.category),
+        projected: (key) =>
+            opts.projected === 'all' || (opts.projected === 'customFields' && key.startsWith('cf:')) || (fromTemplate !== null && !requestNames(input, key)),
+    });
+    if (checked.skipped.length > 0) {
+        const kept = checked.values;
+        if (!kept.description) descriptionText = null;
+        plan = {
+            ...plan,
+            assigneeId: kept.assigneeId ?? null,
+            waitingOnUserId: kept.waitingOnUserId ?? null,
+            priority: (kept.priority ?? 'NONE') as WorkItemPriority,
+            labelIds: [...(kept.labelIds ?? [])],
+            startDate: (kept.startDate as string | null | undefined) ?? null,
+            dueDate: (kept.dueDate as string | null | undefined) ?? null,
+            cycleId: kept.cycleId ?? null,
+            milestoneId: kept.milestoneId ?? null,
+            goalId: kept.goalId ?? null,
+            customFields: kept.customFields ?? {},
+        };
+        estimate = kept.estimate ?? null;
+    }
+    if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
+    assertStartNotAfterDue(plan.startDate, plan.dueDate);
+    const labelIds = uniqueIds(plan.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
-    if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: 0 });
+    const subItems = fromTemplate?.subItems ?? opts.subItems ?? [];
+    if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: subItems.length > 0 ? 1 : 0 });
+    if (plan.cycleId) await assertCycleTakesItems(db, ctx, plan.cycleId, project.teamId);
+    if (plan.milestoneId) await assertMilestoneOfProject(db, ctx, plan.milestoneId, project.id);
+    // The item's own goal (A16b): live and unarchived, read FOR KEY SHARE. The
+    // calling usecase asked `pm_goals.view` before its transaction.
+    if (plan.goalId) {
+        if (!mayReadGoals(ctx)) goalNotFound();
+        await lockLinkableGoal(db, ctx, plan.goalId);
+    }
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     // The people it names, after the rows the insert's keys will hold: the
-    // parent first, after the sequence row, then the person's membership.
-    if (input.parentId && input.assigneeId) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
-    if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+    // parent first, after the sequence row, then each person's membership.
+    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
+    if (plan.assigneeId) await assertActiveMember(db, ctx, plan.assigneeId);
+    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, plan.waitingOnUserId, 'waitingOn');
     const sortKey = await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -334,35 +824,208 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         descriptionJson: descriptionText?.json ?? null,
         stateId: state.id,
         stateCategory: state.category,
-        priority: input.priority ?? 'NONE',
-        assigneeId: input.assigneeId ?? null,
+        priority: plan.priority ?? 'NONE',
+        assigneeId: plan.assigneeId ?? null,
         parentId: input.parentId ?? null,
         sortKey,
-        startDate: parseDateOnly(input.startDate),
-        dueDate: parseDateOnly(input.dueDate),
+        startDate: parseDateOnly(plan.startDate),
+        dueDate: parseDateOnly(plan.dueDate),
         startedAt: effects.startedAt ?? null,
         completedAt: effects.completedAt ?? null,
         cancelledAt: effects.cancelledAt ?? null,
+        cycleId: plan.cycleId ?? null,
+        milestoneId: plan.milestoneId ?? null,
+        goalId: plan.goalId ?? null,
+        waitingOnUserId: plan.waitingOnUserId ?? null,
+        ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
+        recurrenceId: opts.recurrence?.recurrenceId ?? null,
+        occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
+    // The description's search vector, in this transaction (A11a).
+    if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
+    // The values after the row: a person value's membership is locked after the item (a removal's order).
+    const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, row.id);
+    // The type's default review steps, round 1 PLANNED (A13b).
+    const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, projectId: project.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
         entityId: row.id,
         details: `Created work item ${key}: ${title}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
-        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId },
+        metadata: {
+            typeId: type.id,
+            priority: row.priority,
+            projectId: project.id,
+            parentId: row.parentId,
+            cycleId: row.cycleId,
+            milestoneId: row.milestoneId,
+            ...(row.goalId ? { goalId: row.goalId } : {}),
+            ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
+            ...(estimate !== null && estimateUnit ? { estimateUnit, estimate } : {}),
+            ...(customFieldIds.length ? { customFieldIds } : {}),
+            ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
+            ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
+            ...(creatorWatching ? { creatorWatching: true } : {}),
+            ...copiedReviewDefaultsMetadata(reviewDefaults),
+            ...opts.metadata,
+        },
     });
-    return toWorkItemDto(labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row);
+    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, key, commentId: null }, descriptionText.mentionIds);
+    ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
+    ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
+    ringDue(db, ctx, row.id, row.dueDate);
+    syncCalendars(db, ctx, { userIds: [row.assigneeId] });
+    // The template's sub-items, in its order, in this transaction, each
+    // checked by the same type's field set.
+    const subSkipped = new Set<string>();
+    for (const sub of subItems) {
+        // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
+        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null }, fieldSet);
+        for (const s of made.skipped) subSkipped.add(s);
+    }
+    const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
+    // What a template or a source brought that was left out, for the maker to read.
+    const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
+    const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
+    if (customFieldIds.length === 0) return { ...toWorkItemDto(withLabels), ...skipped };
+    return { ...toWorkItemDto(withLabels), customFields: (await readWorkItem(db, ctx, v, row.id)).customFields, ...skipped };
 }
 
-export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
+/**
+ * An item a template makes alongside a create (A7c1): an item template's
+ * sub-items, and from A7c2 a project template's starter items. Made in the
+ * caller's transaction in the team's default state, numbered and placed after
+ * the project's last item, audited with the template it came from. Its fields
+ * were projected by `templateToCreateInput`; no person is assigned. Its type's
+ * field set is asked as of any create (A10b): every value here came from a
+ * template, so a hidden one is skipped and named in `skipped`.
+ */
+export async function insertTemplateItemInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    project: { id: string; teamId: string; keyPrefix: string },
+    sub: {
+        parentId: string | null;
+        typeId: string;
+        title: string;
+        /** A template's item text, never mentioning. */
+        description?: ItemTextInput;
+        priority?: WorkItemPriority;
+        labelIds?: readonly string[];
+        dueDate?: string | null;
+        milestoneId: string | null;
+        /** A starter item's estimate (A19a), already projected to its team's unit's column. */
+        estimatePoints?: number | null;
+        estimateMinutes?: number | null;
+        templateId: string | null;
+        projectTemplateId?: string;
+    },
+    /** The type's field set in the project, when the caller has read it. */
+    fieldSet?: LoadedFieldSet,
+) {
+    const state = await TeamRepository.defaultState(db, ctx, project.teamId);
+    if (!state) throw new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    const title = sanitizePlainText(sub.title).trim();
+    if (!title) throw badRequest('A template item needs a title.');
+    let descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
+    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id, ESTIMATE_UNIT_IF_RULED));
+    const checked = checkCreate(
+        loaded,
+        {
+            description: descriptionText?.plainText ?? null,
+            assigneeId: null,
+            waitingOnUserId: null,
+            priority: sub.priority ?? 'NONE',
+            labelIds: sub.labelIds ?? [],
+            startDate: null,
+            dueDate: sub.dueDate ?? null,
+            cycleId: null,
+            milestoneId: sub.milestoneId,
+            estimate: sub.estimatePoints ?? sub.estimateMinutes ?? null,
+            customFields: {},
+        },
+        { open: !isClosedCategory(state.category), projected: () => true, subject: { kind: 'templateItem', title } },
+    );
+    if (!checked.values.description) descriptionText = null;
+    sub = {
+        ...sub,
+        priority: (checked.values.priority ?? 'NONE') as WorkItemPriority,
+        labelIds: checked.values.labelIds ?? [],
+        dueDate: (checked.values.dueDate as string | null | undefined) ?? null,
+        milestoneId: checked.values.milestoneId ?? null,
+        // A hidden estimate is skipped (`hidden:estimate`).
+        ...(checked.values.estimate == null ? { estimatePoints: null, estimateMinutes: null } : {}),
+    };
+    const number = await ProjectRepository.claimNumber(db, ctx, project.id);
+    const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
+    const effects = stateTransitionEffects('BACKLOG', state.category, {}, new Date());
+    const row = await WorkItemRepository.create(db, ctx, {
+        projectId: project.id,
+        teamId: project.teamId,
+        number,
+        typeId: sub.typeId,
+        title,
+        description: descriptionText?.plainText ?? null,
+        descriptionJson: descriptionText?.json ?? null,
+        stateId: state.id,
+        stateCategory: state.category,
+        priority: sub.priority ?? 'NONE',
+        assigneeId: null,
+        parentId: sub.parentId,
+        sortKey,
+        startDate: null,
+        dueDate: parseDateOnly(sub.dueDate ?? null),
+        startedAt: effects.startedAt ?? null,
+        completedAt: effects.completedAt ?? null,
+        cancelledAt: effects.cancelledAt ?? null,
+        cycleId: null,
+        milestoneId: sub.milestoneId,
+        estimatePoints: sub.estimatePoints ?? null,
+        estimateMinutes: sub.estimateMinutes ?? null,
+    });
+    // The description's search vector, in this transaction (A11a).
+    if (descriptionText) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: row.id, commentId: null }, descriptionText.plainText);
+    if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
+    const key = formatKey(project.keyPrefix, number);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
+    // The type's default review steps, round 1 PLANNED (A13b).
+    const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, projectId: project.id, assigneeId: null, stateCategory: state.category, key });
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CREATED',
+        entityType: 'WorkItem',
+        entityId: row.id,
+        details: `Created work item ${key}: ${title}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
+        metadata: {
+            typeId: sub.typeId,
+            priority: row.priority,
+            projectId: project.id,
+            parentId: sub.parentId,
+            ...(sub.templateId ? { templateId: sub.templateId } : {}),
+            ...(sub.projectTemplateId ? { projectTemplateId: sub.projectTemplateId } : {}),
+            ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
+            ...(creatorWatching ? { creatorWatching: true } : {}),
+            ...copiedReviewDefaultsMetadata(reviewDefaults),
+        },
+    });
+    return { row, key, skipped: checked.skipped };
+}
+
+export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
+    if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     // Creates in one project take turns before opening a transaction, so a
     // waiting create holds no pooled connection. A create with a parent first
     // takes its workspace's graph turn, in the locks' order.
-    const create = () => inProjectSequenceQueue(ctx.tenantId, input.projectId, () => runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input)));
+    // A template's sub-items (up to 50) are made in the same transaction.
+    const create = () =>
+        inProjectSequenceQueue(ctx.tenantId, input.projectId, () =>
+            runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input, { ownRequest: true }), input.templateId ? { timeout: 20_000 } : undefined),
+        );
     return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
 }
 
@@ -379,12 +1042,23 @@ export interface UpdateWorkItemInput {
 }
 
 /**
+ * Where an edit came from, when not the item's own forms (A18b): the calendar
+ * read-back applies a day a member moved in their calendar as that member's own
+ * edit, refused on a closed item (Islestone's decision 225) and audited with
+ * `via` and the provider.
+ */
+export interface UpdateWorkItemVia {
+    via: 'calendar';
+    provider: 'GOOGLE' | 'MICROSOFT';
+}
+
+/**
  * A multi-field edit. A title or description change must name the version
  * it was based on (`If-Match`): a 428 without it, a 409 when the item has
  * moved on. The audit entry lists the changed field NAMES only, never the
  * description's text.
  */
-export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number) {
+export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number, origin?: UpdateWorkItemVia) {
     await assertCanEditWorkItems(ctx, id);
     if ((input.title !== undefined || input.description !== undefined) && expectedVersion === undefined) throw preconditionRequired();
     const patch: WorkItemPatch = {};
@@ -392,8 +1066,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         patch.title = sanitizePlainText(input.title).trim();
         if (!patch.title) throw badRequest('A work item needs a title.');
     }
-    if (input.description !== undefined) {
-        const text = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
+    const text = input.description === undefined ? undefined : itemTextFromInput(input.description, { field: 'description', mentions: tokenAllowance(writesAsPerson(ctx)) });
+    if (text !== undefined) {
         patch.description = text?.plainText ?? null;
         patch.descriptionJson = text?.json ?? null;
     }
@@ -403,6 +1077,9 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const before = await loadWritableItem(db, ctx, v, id);
+        if (origin && isClosedCategory(before.stateCategory)) {
+            throw new ConflictError('The work item is closed; its due date is not changed from a calendar.', { reason: 'ITEM_CLOSED' });
+        }
         if (input.typeId !== undefined && input.typeId !== before.typeId) {
             const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
             if (!type) throw notFound('Work item type not found');
@@ -412,26 +1089,52 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         // The document is the description's own column: the audit names `description` only.
         const changedFields = Object.keys(patch).filter((f) => f !== 'descriptionJson');
         if (changedFields.length === 0) return readWorkItem(db, ctx, v, id);
+        // The field set (A10b; Islestone's decision 109): of the item's type, or
+        // of the new type, whose whole set the item must then fill.
+        const open = !isClosedCategory(before.stateCategory);
+        const named: FieldValues = {};
+        if (patch.description !== undefined) named.description = patch.description;
+        if (patch.priority !== undefined) named.priority = patch.priority;
+        if (patch.startDate !== undefined) named.startDate = patch.startDate;
+        if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
+        // Only a change of type asks the estimate's rule (A19a): the write names no estimate.
+        const estimateUnit = patch.typeId ? ((await TeamRepository.estimateUnitOf(db, ctx, before.teamId)) ?? null) : null;
+        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId, estimateUnit);
+        checkWrite(fieldSet, named, { open });
         if (patch.startDate !== undefined || patch.dueDate !== undefined) {
             assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
         }
+        if (patch.typeId) {
+            const current = await WorkItemRepository.getById(db, ctx, v, id);
+            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current, estimateUnit), ...named }, { open });
+        }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        // Its search vector, in this transaction; a cleared description has none (A11a).
+        if (text !== undefined) await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: id, commentId: null }, text?.plainText);
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_UPDATED',
             entityType: 'WorkItem',
             entityId: id,
             details: `Updated work item ${keyOf(before)}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
-            metadata: { changedFields },
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields, ...origin },
+            metadata: { changedFields, ...origin },
         });
+        if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
+        // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
+        const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
+        const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
+        if (dates) ringWatchers(db, ctx, id, 'updated', dates);
+        if (moved(before.dueDate, patch.dueDate)) ringDue(db, ctx, id, patch.dueDate);
+        // A connected calendar shows the title and the due date.
+        if (patch.title !== undefined || patch.dueDate !== undefined) syncCalendars(db, ctx, { userIds: [before.assigneeId] });
         return readWorkItem(db, ctx, v, id);
     });
 }
 
 // ─── State ────────────────────────────────────────────────────────────────
 
-/** The state change's audit entry (inside the transaction). */
+/** The state change's audit entry and its watchers' bell (inside the transaction; the bell is written after it). */
 export async function applyStateAudit(
     db: PrismaTx,
     ctx: RequestContext,
@@ -447,6 +1150,8 @@ export async function applyStateAudit(
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
+    ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
+    syncCalendars(db, ctx, { workItemIds: [item.id] });
 }
 
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
@@ -459,10 +1164,13 @@ export async function setWorkItemState(ctx: RequestContext, id: string, input: {
         if (!to) throw notFound('Workflow state not found');
         const err = checkWorkflowStateTransition(from!, to);
         if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+        // The type may require its review to finish before Done (A13b).
+        await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
         const effects = stateTransitionEffects(from!.category, to.category, item);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
         await applyStateAudit(db, ctx, item, from!, to);
+        if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -479,6 +1187,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.assigneeId === input.assigneeId) return readWorkItem(db, ctx, v, id);
+        await assertFieldWrite(db, ctx, item, { assigneeId: input.assigneeId });
         if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { assigneeId: input.assigneeId });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
@@ -490,6 +1199,57 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
+        // A person never reviews their own work: the new assignee's pending reviews are withdrawn (A13a).
+        await withdrawNewAssigneeRows(db, ctx, v, [item], input.assigneeId);
+        ringAssigned(db, ctx, id, input.assigneeId);
+        if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
+        ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
+        syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
+        return readWorkItem(db, ctx, v, id);
+    });
+}
+
+// ─── Waiting on ───────────────────────────────────────────────────────────
+
+/**
+ * Name the active member an open item waits on, or nobody (A10a; Islestone's
+ * 2.4b, its ADR 0002 §14 and owner decisions 103 to 105). A single-field
+ * change: `If-Match` is optional and the version increases. It never makes
+ * the person accountable (ADR 0003 §1) and never makes them a watcher.
+ * Naming a person on a closed item is refused. The person named and the
+ * item's watchers are rung (A12b). While a review round is open the item
+ * waits on its open step's reviewers, so a person is named by adding a
+ * reviewer: 409 `REVIEW_ROUND_OPEN` (A13a; Islestone's decision 153).
+ */
+export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
+    await assertCanEditWorkItems(ctx, id);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        await loadWritableItem(db, ctx, v, id);
+        // The item's row first, then the person's membership (a removal's order).
+        await WorkItemRepository.lockForWrite(db, ctx, [id]);
+        const item = await loadWritableItem(db, ctx, v, id);
+        if (item.waitingOnUserId === input.userId) return readWorkItem(db, ctx, v, id);
+        // Read under the item's lock, which a round's opening takes too.
+        if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
+        await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
+        if (input.userId) {
+            if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+            await assertActiveMember(db, ctx, input.userId, 'waitingOn');
+        }
+        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: input.userId });
+        if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_WAITING_ON_CHANGED',
+            entityType: 'WorkItem',
+            entityId: id,
+            details: `Changed who ${keyOf(item)} waits on`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
+            metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
+        });
+        ringWaitingOn(db, ctx, id, input.userId);
+        if (input.userId) ringDue(db, ctx, id, item.dueDate);
+        ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -507,7 +1267,10 @@ async function softDeleteSubtrees(db: PrismaTx, ctx: RequestContext, rootIds: re
     // Every row of the subtrees, locked in id order before anything is written.
     const locked = await WorkItemRepository.lockForWrite(db, ctx, subtree.map((r) => r.id));
     const deletionId = randomUUID();
+    // An open review round ends with its item; a restore does not reopen it (A13a).
+    await endOpenRoundsOnClose(db, ctx, locked, 'ITEM_DELETED');
     const count = await WorkItemRepository.softDelete(db, ctx, locked, deletionId, new Date());
+    syncCalendars(db, ctx, { workItemIds: locked });
     return { deletionId, count };
 }
 
@@ -598,6 +1361,7 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
             const placed = group.filter((r) => r.projectId === item.projectId);
             const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
             const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
+            syncCalendars(db, ctx, { workItemIds: [...inGroup] });
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_RESTORED',
                 entityType: 'WorkItem',

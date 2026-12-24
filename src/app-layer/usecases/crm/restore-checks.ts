@@ -90,30 +90,23 @@ async function checkDeletions(ctx: RequestContext, manifest: CrmRestoreManifest)
 
 // ─── SUPPRESSIONS ───────────────────────────────────────────────────────────
 
-/** The latest fact that decides "may anything be sent": any grant, or a withdrawal from every purpose. */
-async function readEveryPurposeDecisionByHash(
+/**
+ * The contact points withdrawn from every purpose. A withdrawal outranks every
+ * grant, earlier or later (`consentEligibility`), so one is enough.
+ */
+async function readWithdrawnFromEveryPurpose(
     db: PrismaTx,
     tenantId: string,
     channel: CrmRestoreChannel,
     hashes: readonly string[],
-): Promise<Map<string, 'GRANTED' | 'WITHDRAWN'>> {
-    const out = new Map<string, 'GRANTED' | 'WITHDRAWN'>();
-    if (hashes.length === 0) return out;
-    const rows = await db.$queryRawUnsafe<Array<{ contactHash: string; kind: 'GRANTED' | 'WITHDRAWN' }>>(
-        `SELECT DISTINCT ON ("contactHash") "contactHash", "kind"::text AS "kind"
-           FROM "CrmConsentEvent"
-          WHERE "tenantId" = $1
-            AND "channel" = $2::"CrmContactChannel"
-            AND "contactHash" = ANY($3::text[])
-            AND ("kind" = 'GRANTED' OR ("kind" = 'WITHDRAWN' AND "purposeKey" = $4))
-          ORDER BY "contactHash", "occurredAt" DESC, CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "id" DESC`,
-        tenantId,
-        channel,
-        [...hashes],
-        CRM_EVERY_PURPOSE,
-    );
-    for (const r of rows) out.set(r.contactHash, r.kind);
-    return out;
+): Promise<Set<string>> {
+    const rows = await db.crmConsentEvent.findMany({
+        where: { tenantId, channel, kind: 'WITHDRAWN', purposeKey: CRM_EVERY_PURPOSE, contactHash: { in: [...hashes] } },
+        distinct: ['contactHash'],
+        select: { contactHash: true },
+        take: hashes.length,
+    });
+    return new Set(rows.map((r) => r.contactHash));
 }
 
 async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManifest): Promise<CrmRestoreCheck> {
@@ -127,9 +120,9 @@ async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManife
             // guardrail-allow: n+1 -- one read per channel, two channels.
             const suppressions = await readLatestSuppressionByHash(db, ctx.tenantId, channel, hashes);
             // guardrail-allow: n+1 -- one read per channel, two channels.
-            const consent = await readEveryPurposeDecisionByHash(db, ctx.tenantId, channel, hashes);
+            const withdrawn = await readWithdrawnFromEveryPurpose(db, ctx.tenantId, channel, hashes);
             for (const hash of hashes) {
-                const suppressed = suppressions.get(hash)?.kind === 'SUPPRESSED' || consent.get(hash) === 'WITHDRAWN';
+                const suppressed = suppressions.get(hash)?.kind === 'SUPPRESSED' || withdrawn.has(hash);
                 if (!suppressed) missing += 1;
             }
         }

@@ -10,8 +10,12 @@
  * (`listExportQuery` / `parseListExportQuery`). A second copy of the rules on
  * the server would drift from the screen; there is none.
  *
+ * Past the read cap (4UH) both ask the database for the audits and statuses
+ * chosen first (`listNarrowing`), then narrow what comes back as above.
+ *
  * Client-safe: no server import.
  */
+import { EVIDENCE_REQUEST_STATUSES } from './rules';
 
 // ─── Grouping and the finished switch ───────────────────────────────
 
@@ -200,6 +204,45 @@ export function filterClientRequests<T extends FilterableClientRequest>(
             matchesSearch(r, needle),
     );
     return withoutFinished(matched, options.showFinished, CLIENT_FINISHED_STATUSES, statuses);
+}
+
+// ─── What the database narrows ──────────────────────────────────────
+
+/** The part of a list's state the database can apply before the read's cap. */
+export interface ListNarrowing {
+    auditIds?: string[];
+    statuses?: string[];
+}
+
+/**
+ * The audits and statuses a list's state names, for a read that would
+ * otherwise stop at its cap (4UH). It never decides what the list shows: the
+ * rows it leaves still go through `filterRequests` / `filterClientRequests`,
+ * so it only keeps rows those would drop anyway from using up the cap.
+ */
+export function listNarrowing(
+    state: { audit?: string[]; status?: string[] },
+    showFinished: boolean,
+    finished: readonly string[],
+): ListNarrowing {
+    const audits = state.audit ?? [];
+    const statuses = state.status ?? [];
+    return {
+        ...(audits.length > 0 ? { auditIds: audits } : {}),
+        ...(statuses.length > 0
+            ? { statuses }
+            : showFinished
+              ? {}
+              : { statuses: EVIDENCE_REQUEST_STATUSES.filter((s) => !finished.includes(s)) }),
+    };
+}
+
+/** `listNarrowing` as the list routes take it: comma-separated `auditIds` and `statuses`. */
+export function listNarrowingQuery(n: ListNarrowing): string {
+    const params = new URLSearchParams();
+    if (n.auditIds) params.set('auditIds', n.auditIds.join(','));
+    if (n.statuses) params.set('statuses', n.statuses.join(','));
+    return params.toString();
 }
 
 // ─── The export's query ─────────────────────────────────────────────

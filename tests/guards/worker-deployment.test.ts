@@ -235,8 +235,8 @@ describe('the app and worker are given only variables the code declares', () => 
  *   1. The DEPLOYED compose file mounts the identity directory into `worker`,
  *      read-only, at the same path the host carries it — a collection runs in
  *      a job (`src/app-layer/jobs/*-posture-collect*`) and nowhere else.
- *   2. No OTHER service mounts it. `app` and `a2a-grpc` serve HTTP; a client
- *      private key does not belong in either. `app` reads the declaration out
+ *   2. No OTHER service mounts it. `app`, `a2a-grpc` and `collab` serve the network; a client
+ *      private key does not belong in any of them. `app` reads the declaration out
  *      of its own environment and probes `SANDBOX_RUNTIME_HEALTH_URL` over
  *      plain HTTP, so the admin page at /admin/sandbox-runtime needs none of
  *      this material.
@@ -293,14 +293,14 @@ describe('the worker can read the OpenShell client identity it is configured wit
         expect(documented).toEqual(names);
     });
 
-    it('the three services that run the app image are the ones triaged above', () => {
+    it('the four services that run the app image are the ones triaged above', () => {
         // The denominator, keyed on the IMAGE rather than the command: any
-        // service running the app image could reach a collection, so a fourth
+        // service running the app image could reach a collection, so a fifth
         // one is a triage decision nobody has made. Without this the
         // no-other-service assertion would pass for it silently.
         const onTheAppImage = Object.keys(services).filter((name) =>
             String(services[name]?.image ?? '').startsWith(APP_IMAGE),
         );
-        expect(onTheAppImage.sort()).toEqual(['a2a-grpc', 'app', 'worker']);
+        expect(onTheAppImage.sort()).toEqual(['a2a-grpc', 'app', 'collab', 'worker']);
     });
 });

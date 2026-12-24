@@ -120,8 +120,8 @@ export type BaselineAcceptRefusal = (typeof BASELINE_ACCEPT_REFUSALS)[number];
 export interface FingerprintDriverView {
     feature: FingerprintFeature;
     observed: number;
-    mean: number;
-    sd: number;
+    median: number;
+    spread: number;
     z: number;
 }
 
@@ -213,8 +213,9 @@ function driversOf(raw: unknown): FingerprintDriverView[] {
         out.push({
             feature: r.feature as FingerprintFeature,
             observed: num(r.observed),
-            mean: num(r.mean),
-            sd: num(r.sd),
+            // A row written before 2026-12-22 holds a mean and a σ instead.
+            median: num(r.median ?? r.mean),
+            spread: num(r.spread ?? r.sd),
             z: num(r.z),
         });
     }

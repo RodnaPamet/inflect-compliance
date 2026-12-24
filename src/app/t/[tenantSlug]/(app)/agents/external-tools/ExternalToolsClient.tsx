@@ -122,6 +122,7 @@ export function ExternalToolsClient({
     canInvestigate,
     canSetPriorState = true,
     canSetOrphanPass = false,
+    canReadMemories,
     initialConnectionId,
     workIqOutcome,
 }: {
@@ -144,6 +145,8 @@ export function ExternalToolsClient({
     canSetPriorState?: boolean;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /** `agentMemoryAffordances`: whether the Memory page opens for this viewer. */
+    canReadMemories: boolean;
 }) {
     const t = useTranslations('agents');
     const apiUrl = useTenantApiUrl();
@@ -351,6 +354,7 @@ export function ExternalToolsClient({
                         canCompose={canCompose}
                         canInvestigate={canInvestigate}
                         canSetOrphanPass={canSetOrphanPass}
+                        canReadMemories={canReadMemories}
                     />
                 }
             />

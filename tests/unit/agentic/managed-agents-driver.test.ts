@@ -67,7 +67,10 @@ const mockState = {
     killAfterFunnelCalls: null as number | null,
     modelCalls: 0,
     ledger: [] as Array<{ kind: string; rec: Record<string, unknown>; seq?: number }>,
-    decisionRows: [] as Array<{ inputDigest: string; provider: string }>,
+    decisionRows: [] as Array<{ inputDigest: string; provider: string; outputSummary: unknown }>,
+    /** What the breaker reads: closed unless a case says otherwise. */
+    breaker: 'CLOSED' as 'CLOSED' | 'OPEN' | 'UNREADABLE',
+    killReadFails: false,
     decisionInputs: [] as unknown[],
     funnelCalls: [] as Array<{ name: string; args: unknown }>,
     settlement: null as MockSettlement | null,
@@ -80,6 +83,8 @@ const mockState = {
     workspaceHeader: [] as Array<{ endpoint: string; answered: string; response: string }>,
     /** Agent memory, Step 7: the version's memory setting, absent for one that keeps none. */
     memory: null as null | { mode: 'RECALL' | 'RECALL_AND_REMEMBER'; retentionDays: number; categories: string[] },
+    /** Agent memory: the texts the run's `recall_memory` binding says it was given. */
+    recalledTexts: null as string[] | null,
 };
 
 function mockAborted(): boolean {
@@ -103,6 +108,12 @@ jest.mock('@/env', () => ({ env: { NODE_ENV: 'test' } }));
 jest.mock('@/lib/agentic/tool-runner/remember', () => ({
     rememberAfterRun: jest.fn(async () => ({ outcome: 'skipped', reason: 'TEST' })),
 }));
+// The recall binding is absent, as for these versions, unless a case says what it recalled.
+jest.mock('@/lib/agentic/memory/recall-tool', () => ({
+    memoryRecallForRun: jest.fn(async () =>
+        mockState.recalledTexts === null ? null : { offered: false, binding: { recalledTexts: () => mockState.recalledTexts } },
+    ),
+}));
 jest.mock('@/lib/agentic/agent-profile', () => ({
     ...jest.requireActual('@/lib/agentic/agent-profile'),
     runsMemoryRemember: () => true,
@@ -111,9 +122,10 @@ jest.mock('@/lib/agentic/agent-profile', () => ({
 jest.mock('@/lib/agentic/kill-switch', () => ({
     KILL_SWITCH_DRILL_AGENT_ID: 'kill-switch-drill',
     killRefusalMessage: (scope: string) => `This agent has been stopped by a ${scope} kill switch.`,
-    resolveKillState: jest.fn(async () =>
-        mockKilled() ? { scope: 'AGENT', switchId: 'sw-1', engagedAt: new Date('2026-11-22T00:00:00Z') } : null,
-    ),
+    resolveKillState: jest.fn(async () => {
+        if (mockState.killReadFails) throw new Error('the kill-switch store did not answer');
+        return mockKilled() ? { scope: 'AGENT', switchId: 'sw-1', engagedAt: new Date('2026-11-22T00:00:00Z') } : null;
+    }),
 }));
 
 jest.mock('@/lib/observability/integration-metrics', () => ({
@@ -182,7 +194,10 @@ jest.mock('@/lib/agentic/flue/skills/tenant-mount', () => ({
 
 jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
     latchOnGuardBlock: jest.fn(async () => null),
-    readBreakerLatch: jest.fn(async () => null),
+    readBreakerLatch: jest.fn(async () => {
+        if (mockState.breaker === 'UNREADABLE') throw new Error('the breaker store did not answer');
+        return mockState.breaker === 'OPEN' ? { state: 'OPEN' } : null;
+    }),
 }));
 
 jest.mock('@/lib/agentic/turn-caps-policy', () => ({
@@ -260,8 +275,8 @@ jest.mock('@/lib/db/rls-middleware', () => {
         },
         registeredAgent: { findFirst: async () => ({ aiSystemId: 'ai-system-conformance' }) },
         aiDecisionLog: {
-            create: async ({ data }: { data: { inputDigest: string; provider: string } }) => {
-                mockState.decisionRows.push({ inputDigest: data.inputDigest, provider: data.provider });
+            create: async ({ data }: { data: { inputDigest: string; provider: string; outputSummary: unknown } }) => {
+                mockState.decisionRows.push({ inputDigest: data.inputDigest, provider: data.provider, outputSummary: data.outputSummary });
                 return { id: `decision-${mockState.decisionRows.length}` };
             },
         },
@@ -350,8 +365,8 @@ import { provisionManagedAgent } from '@/lib/agentic/managed-agents/provision';
 import { agentToolsFor, sessionBudgetFor, toolsHashOf, writtenEnvironmentHash } from '@/lib/agentic/managed-agents/definition';
 import { MANAGED_AGENTS_MESSAGES_PROVIDER, MANAGED_AGENTS_SPAN_PROVIDER } from '@/lib/agentic/managed-agents/model-decision';
 import { managedAgentsModelFor } from '@/lib/agentic/managed-agents/definition';
-import { rememberAfterRun, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
-import { NOT_OFFERED_TOOL_RESULT, STOPPED_TOOL_RESULT } from '@/lib/agentic/managed-agents/execute';
+import { rememberAfterRun, type RememberResult, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
+import { NOT_OFFERED_TOOL_RESULT, SESSION_HISTORY_READ_CAP, STOPPED_TOOL_RESULT } from '@/lib/agentic/managed-agents/execute';
 import { MANAGED_AGENTS_ENDPOINT_NAMES, managedAgentsClientFor, managedAgentsEndpointOf } from '@/lib/agentic/tool-runner/client';
 import { toolRunnerSuppliedToolNamesFor } from '@/lib/agentic/tool-runner/supplied-tools';
 import { pinForRow } from '@/lib/agentic/flue/skills/mount-gate';
@@ -446,6 +461,9 @@ function reset(run: ConformanceRun): void {
     mockState.provisions = [];
     mockState.workspaceHeader = [];
     mockState.memory = null;
+    mockState.recalledTexts = null;
+    mockState.breaker = 'CLOSED';
+    mockState.killReadFails = false;
 }
 
 const skillsMounted = (run: ConformanceRun) => (run.skills?.repository?.length ?? 0) + (run.skills?.tenant?.length ?? 0) > 0;
@@ -1339,6 +1357,7 @@ describe('a run writes ONE workspace-header tally line, counts by endpoint and n
 describe('agent memory, Step 7: a version that remembers, on this engine', () => {
     const remember = rememberAfterRun as jest.MockedFunction<typeof rememberAfterRun>;
     const REMEMBERS = { mode: 'RECALL_AND_REMEMBER' as const, retentionDays: 30, categories: ['FACT'] };
+    const RESULT: RememberResult = { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } };
     const asRemembering = { before: () => { mockState.memory = REMEMBERS; } };
     const RUN_MODEL = managedAgentsModelFor('balanced');
     const messagesReply = { id: 'msg_1', type: 'message', role: 'assistant', model: RUN_MODEL, stop_reason: 'end_turn', content: [{ type: 'text', text: '{"facts":[]}' }], usage: { input_tokens: 40, output_tokens: 8 } };
@@ -1353,7 +1372,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
 
     beforeEach(() => {
         remember.mockClear();
-        remember.mockImplementation(async () => ({ outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } }));
+        remember.mockImplementation(async () => ({ outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } }));
     });
 
     it('after a clean end, the pass gets what the session saw: the task, every result Inflect answered with, and the final answer', async () => {
@@ -1370,7 +1389,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         expect(rt.runner).toEqual({ model: RUN_MODEL });
     });
 
-    it('the history is read BEFORE the session is deleted, and nothing more is sent to the session after it', async () => {
+    it('the history is read before the session is deleted, and nothing more is sent to the session after it', async () => {
         await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
         const order = faux.requests.map((r) => `${r.method} ${r.path}`);
         const historyRead = order.findIndex((r) => /^GET \/v1\/sessions\/[^/]+\/events$/.test(r));
@@ -1381,13 +1400,107 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         expect(order.slice(deleted + 1).filter((r) => r.startsWith('POST /v1/sessions/'))).toEqual([]);
     });
 
+    /** What the ledger says of the session, in order. */
+    const lifecyclesNow = () =>
+        mockState.ledger.filter((s) => s.kind === 'SYNTHESIS').map((s) => (s.rec.input as { lifecycle?: unknown }).lifecycle);
+
+    it('the pass runs while the session is still there and still unsettled on the ledger, so a worker lost during it can be continued', async () => {
+        const during: { held: boolean | null; lifecycles: unknown[] } = { held: null, lifecycles: [] };
+        remember.mockImplementationOnce(async () => {
+            during.held = faux.holdsSession(faux.onlySession()!.id);
+            during.lifecycles = lifecyclesNow();
+            return RESULT;
+        });
+        await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
+        expect(during).toEqual({ held: true, lifecycles: ['SESSION_CREATED'] });
+        expect(lifecyclesNow()).toEqual(['SESSION_CREATED', 'SESSION_DELETED']);
+        expect(faux.holdsSession(faux.onlySession()!.id)).toBe(false);
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+    });
+
+    it.each([
+        ['an open breaker', () => { mockState.breaker = 'OPEN'; }],
+        ['a breaker that cannot be read', () => { mockState.breaker = 'UNREADABLE'; }],
+        ['a kill switch that cannot be read', () => { mockState.killReadFails = true; }],
+    ])('%s ends the pass; the finished run stays COMPLETED and its session is deleted', async (_label, engage) => {
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            engage();
+            expect(await rt.beforeModelCall()).toBe(true);
+            return { ...RESULT, reason: 'RUN_STOPPED' };
+        });
+        const outcome = await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
+        expect(outcome.status).toBe('COMPLETED');
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+        expectEverySessionDeleted();
+    });
+
+    it('a pass that throws leaves the finished run COMPLETED and its session deleted', async () => {
+        remember.mockRejectedValueOnce(new Error('the pass broke'));
+        const outcome = await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
+        expect(outcome.status).toBe('COMPLETED');
+        expectEverySessionDeleted();
+    });
+
+    it('the pass is lent the texts this run recalled, and none for a run that recalls nothing', async () => {
+        const seen: Array<readonly string[]> = [];
+        remember.mockImplementation(async (rt: RememberRuntime) => {
+            seen.push(rt.recalledTexts?.() ?? ['not lent']);
+            return RESULT;
+        });
+        await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
+        await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, {
+            before: () => {
+                mockState.memory = REMEMBERS;
+                mockState.recalledTexts = ['Evidence goes to the GRC folder.'];
+            },
+        });
+        expect(seen).toEqual([[], ['Evidence goes to the GRC folder.']]);
+    });
+
+    it('the pass\'s calls are cut off before the run\'s time limit, and the finished run stays COMPLETED', async () => {
+        let aborted: boolean | null = null;
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            await new Promise<void>((resolve) => {
+                if (rt.signal.aborted) resolve();
+                rt.signal.addEventListener('abort', () => resolve(), { once: true });
+                setTimeout(resolve, 2_000).unref();
+            });
+            aborted = rt.signal.aborted;
+            return RESULT;
+        });
+        // Time to finish the turn, and the pass's one-second margin.
+        const outcome = await drive(
+            { tools: [LIST_RISKS], turns: [{ text: 'done' }], alreadySpent: { elapsedMs: ENGINE_CAPS.WALL_CLOCK_MS - 2_500 } },
+            asRemembering,
+        );
+        expect(aborted).toBe(true);
+        expect(outcome.status).toBe('COMPLETED');
+        expectEverySessionDeleted();
+    });
+
+    it('a pass still running when the time limit passes does not halt the finished run: the stream\'s clock is off', async () => {
+        let limitAt = 0;
+        remember.mockImplementationOnce(async () => {
+            // Past the limit and the stream clock's own 50 ms.
+            await new Promise((resolve) => setTimeout(resolve, limitAt + 400 - Date.now()));
+            return RESULT;
+        });
+        const outcome = await drive(
+            { tools: [LIST_RISKS], turns: [{ text: 'done' }], alreadySpent: { elapsedMs: ENGINE_CAPS.WALL_CLOCK_MS - 2_500 } },
+            { ...asRemembering, afterProvision: () => { limitAt = Date.now() + 2_500; } },
+        );
+        expect(remember).toHaveBeenCalledTimes(1);
+        expect(outcome.status).toBe('COMPLETED');
+        expect(mockState.settlement).toEqual({ status: 'COMPLETED', reason: null, cap: null });
+    });
+
     it('the remember client sends a Messages call to the run\'s model on the same workspace, recorded as a full decision row, not span-derived', async () => {
         faux.messagesReplies = [messagesReply];
         remember.mockImplementationOnce(async (rt: RememberRuntime) => {
             const request = rememberRequest();
             await rt.client.beta.messages.create(request);
             await rt.recordDecision(request, { tokensIn: 40, tokensOut: 8 }, RUN_MODEL, 5);
-            return { outcome: 'nothing', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
+            return { outcome: 'nothing', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } };
         });
         await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
         expect(mockState.settlement?.status).toBe('COMPLETED');
@@ -1396,7 +1509,8 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         const sent = faux.requests.find((r) => r.path === '/v1/messages')!;
         expect(sent.headers.get('anthropic-workspace-id')).toBe('wrkspc_faux');
         expect(mockState.decisionRows.map((r) => r.provider)).toContain(MANAGED_AGENTS_MESSAGES_PROVIDER);
-        expect(mockState.decisionRows.filter((r) => r.provider === MANAGED_AGENTS_MESSAGES_PROVIDER)).toHaveLength(1);
+        // No output summary: the answer carries the facts, and this log cannot be erased.
+        expect(mockState.decisionRows.filter((r) => r.provider === MANAGED_AGENTS_MESSAGES_PROVIDER).map((r) => r.outputSummary)).toEqual([null]);
     });
 
     it('the remember client refuses every other request: another model, a tool, a stream, a session call', async () => {
@@ -1415,7 +1529,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
                     (err: { details?: { reason?: string } }) => refused.push(err.details?.reason ?? 'unknown'),
                 );
             }
-            return { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
+            return { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } };
         });
         await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
         expect(refused).toEqual(['MODEL_NOT_THE_RUNS', 'MEMBER_NOT_ALLOWED', 'NOT_ONE_USER_MESSAGE', 'NOT_A_REMEMBER_CALL', 'NOT_A_REMEMBER_CALL']);
@@ -1445,11 +1559,12 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         remember.mockImplementationOnce(async (rt: RememberRuntime) => {
             mockState.killAfterModelCalls = 0;
             expect(await rt.beforeModelCall()).toBe(true);
-            return { outcome: 'skipped', reason: 'RUN_STOPPED', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
+            return { outcome: 'skipped', reason: 'RUN_STOPPED', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } };
         });
         const outcome = await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
         expect(outcome.status).toBe('ABORTED');
         expect(mockState.settlement?.reason).toMatch(/^managed_agents_run_agent_killed/);
+        expectEverySessionDeleted();
         expect(faux.messageCalls).toHaveLength(0);
     });
 
@@ -1457,7 +1572,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         faux.messagesReplies = [messagesReply];
         remember.mockImplementationOnce(async (rt: RememberRuntime) => {
             await rt.client.beta.messages.create(rememberRequest()).catch(() => undefined);
-            return { outcome: 'failed', reason: 'EXTRACTION_ERROR', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
+            return { outcome: 'failed', reason: 'EXTRACTION_ERROR', extracted: 0, written: 0, duplicates: 0, none: 0, leftOutFull: 0, dropped: { category: 0, directive: 0, recalled: 0, guard: 0, person: 0 } };
         });
         const outcome = await drive(
             { tools: [LIST_RISKS], turns: [{ text: 'done' }] },
@@ -1480,5 +1595,25 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         expect(outcome.status).toBe('COMPLETED');
         expect(remember).toHaveBeenCalledTimes(1);
         expect(remember.mock.calls[0][1].unreadable).toBe('MATERIAL_UNREADABLE');
+    });
+
+    it('a history longer than one bounded read is passed on as truncated, never read in part', async () => {
+        await drive(
+            { tools: [LIST_RISKS], turns: [{ text: 'done' }] },
+            {
+                before: () => {
+                    mockState.memory = REMEMBERS;
+                    faux.onModelCall = () => {
+                        mockState.modelCalls += 1;
+                        const history = faux.onlySession()!.history;
+                        for (let i = 0; i < SESSION_HISTORY_READ_CAP; i += 1) {
+                            history.push({ id: `sevt_pad_${i}`, type: 'agent.thinking', processed_at: new Date().toISOString() });
+                        }
+                    };
+                },
+            },
+        );
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+        expect(remember.mock.calls[0][1]).toEqual({ messages: [], finalText: '', unreadable: 'MATERIAL_TRUNCATED' });
     });
 });

@@ -177,7 +177,7 @@ async function settle() {
 
 /** Renders the queue and lets the lazily loaded canvas arrive inside `act`. */
 async function renderQueue(rows: ProposalRow[]) {
-    const result = render(<AgentProposalsClient tenantSlug="acme" initialProposals={rows} canOperate />);
+    const result = render(<AgentProposalsClient canReadMemories={false} tenantSlug="acme" initialProposals={rows} canOperate />);
     await settle();
     return result;
 }

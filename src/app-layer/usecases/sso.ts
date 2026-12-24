@@ -550,7 +550,10 @@ export async function linkExternalIdentity(
             },
         });
 
-        // Create membership
+        // Create membership. No `acceptedAt`: a sign-in the workspace's own
+        // identity provider vouched for is that workspace's word, and it
+        // limits nothing while the person belongs to no other customer
+        // (`@/lib/auth/membership-agreement`).
         await tx.tenantMembership.create({
             data: {
                 tenantId,

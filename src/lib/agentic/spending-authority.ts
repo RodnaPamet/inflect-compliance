@@ -48,12 +48,23 @@ export type SpendingAuthorityRefusal =
     | 'REVIEWER_IS_OWNER'
     | 'ALREADY_WITHDRAWN';
 
+/**
+ * The envelopes that are SPENDING AUTHORITY at `now`: neither withdrawn nor
+ * expired. A `where` clause, so "holds spending authority" has one spelling. A
+ * SUSPENDED_REQUESTED envelope still counts: a suspension was asked for, and
+ * nothing here knows that the token's requestor carried it out.
+ */
+export const liveSpendingAuthorityWhere = (now: Date) =>
+    ({ status: { not: 'WITHDRAWN' }, expiresAt: { gt: now } }) as const;
+
 /** The activation refusal `assertActivatable` raises, and the trigger's message prefix. */
 export const SPENDING_AUTHORITY_UNREVIEWED = 'SPENDING_AUTHORITY_UNREVIEWED' as const;
 
 /** The finding raised when an ACTIVE agent's envelope is declared or widened. */
 export const SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND = 'SPENDING_AUTHORITY_WIDENED';
 export const SPENDING_AUTHORITY_WIDENED_FINDING_SEVERITY = 'HIGH' as const;
+/** That finding's `sourceRef`: one per agent and rail. */
+export const spendingWidenedRefOf = (agentId: string, rail: SpendingRail): string => `${agentId}:${rail}`;
 
 /**
  * The longest run of digits an identifier may carry. A primary account number
@@ -117,6 +128,15 @@ export interface SpendingEnvelope {
 /** An empty merchant scope is UNRESTRICTED: the widest scope there is. */
 export function isUnrestrictedScope(e: Pick<SpendingEnvelope, 'merchantDomains' | 'merchantCategoryCodes'>): boolean {
     return e.merchantDomains.length === 0 && e.merchantCategoryCodes.length === 0;
+}
+
+/**
+ * The envelope is on record and no second person has reviewed it: DECLARED, or
+ * suspended before anybody did. The rule `readUnreviewedSpendingAuthority` asks
+ * of the database, for a caller that already holds the row.
+ */
+export function awaitsSecondPersonReview(e: { readonly status: string; readonly reviewedAt: Date | string | null }): boolean {
+    return e.status === 'DECLARED' || (e.status === 'SUSPENDED_REQUESTED' && e.reviewedAt === null);
 }
 
 const subsetOf = (a: readonly string[], b: readonly string[]) => {

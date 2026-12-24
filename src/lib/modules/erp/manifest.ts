@@ -158,7 +158,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_hr.approve',
         'erp_hr.team_view',
     ],
-    jobs: [],
+    jobs: ['erp-crm-request-answer'],
     search: [],
     taskPage: null,
 };

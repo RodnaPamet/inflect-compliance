@@ -41,9 +41,8 @@ interface Question {
         | 'SCALE'
         | 'FILE_UPLOAD';
     required: boolean;
-    weight: number;
-    optionsJson: unknown;
-    scaleConfigJson: unknown;
+    optionsJson: Array<{ label: string; value: string }> | null;
+    scaleConfigJson: { min?: number; max?: number; labels?: string[] } | null;
 }
 interface Section {
     id: string;
@@ -631,9 +630,7 @@ function QuestionControl({
             );
 
         case 'SCALE': {
-            const cfg = question.scaleConfigJson as
-                | { min?: number; max?: number; labels?: string[] }
-                | null;
+            const cfg = question.scaleConfigJson;
             const min = cfg?.min ?? 1;
             const max = cfg?.max ?? 5;
             const labels = cfg?.labels;
@@ -678,12 +675,7 @@ function QuestionControl({
 
         case 'SINGLE_SELECT':
         case 'MULTI_SELECT': {
-            const opts = Array.isArray(question.optionsJson)
-                ? (question.optionsJson as Array<{
-                      label: string;
-                      value: string;
-                  }>)
-                : [];
+            const opts = question.optionsJson ?? [];
             const isMulti = question.answerType === 'MULTI_SELECT';
             const arrValue = Array.isArray(value)
                 ? (value as string[])

@@ -11,6 +11,8 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 export type CrmLeadStatusValue = 'NEW' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED';
 export type CrmAccountStatusValue = 'PROSPECT' | 'CUSTOMER' | 'INACTIVE';
 export type CrmVisibilityValue = 'TEAM' | 'PRIVATE';
+/** Why the server would refuse this person a change of who sees a record. */
+export type CrmVisibilityLockValue = 'NOT_YOURS' | 'OTHERS_DEALS';
 
 export const CRM_LEAD_STATUSES: readonly CrmLeadStatusValue[] = ['NEW', 'QUALIFIED', 'CONVERTED', 'DISQUALIFIED'];
 export const CRM_ACCOUNT_STATUSES: readonly CrmAccountStatusValue[] = ['PROSPECT', 'CUSTOMER', 'INACTIVE'];

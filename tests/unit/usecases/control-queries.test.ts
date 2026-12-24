@@ -429,11 +429,11 @@ describe('listControlsWithDeleted', () => {
     // The deleted-only narrowing itself lives in `ControlRepository.listDeleted`
     // and is exercised against Postgres in
     // tests/integration/list-multi-select-and-deleted-views.test.ts.
-    it('asserts admin permission', async () => {
+    it('asserts admin permission and the controls read', async () => {
         (ControlRepository.listDeleted as jest.Mock).mockResolvedValueOnce([]);
         (TaskRepository.countLinkedToControls as jest.Mock).mockResolvedValueOnce(new Map());
         await listControlsWithDeleted(ctx);
-        expect(policyCalls).toEqual(['admin']);
+        expect(policyCalls).toEqual(['admin', 'read']);
     });
 
     it('passes the page filters to the deleted read and attaches task counts', async () => {

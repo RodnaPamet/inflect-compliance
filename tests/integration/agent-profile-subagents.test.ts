@@ -205,7 +205,45 @@ describeFn('inline sub-agents in the profile version (real DB)', () => {
         // Text naming a tool outside THIS sub-agent's subset, though inside the version's.
         expect(await save({ subagents: [subagent({ instructions: 'Read them with list_controls instead.' })] })).toMatchObject({
             reason: 'SUBAGENT_INSTRUCTIONS_REFUSED',
-            details: { subagent: 'risk_reader', rules: ['skill.undeclared_tool'] },
+            details: { subagent: 'risk_reader', rules: ['skill.undeclared_tool'], undeclaredTools: ['list_controls'] },
+        });
+        // A tool an engine binds to a run is held to the same subset, and named in the refusal.
+        const recall = createAgentProfile(
+            authorA(),
+            AGENTS.refusals,
+            version({ subagents: [subagent({ instructions: 'First check recall_memory, then use list_risks.' })] }),
+        );
+        await expect(recall).rejects.toMatchObject({
+            message: expect.stringContaining("names recall_memory, which is not ticked among this sub-agent's tools"),
+            details: {
+                reason: 'SUBAGENT_INSTRUCTIONS_REFUSED',
+                subagent: 'risk_reader',
+                rules: ['skill.undeclared_tool'],
+                undeclaredTools: ['recall_memory'],
+            },
+        });
+        // The version's own text answers to the version's tools the same way.
+        const own = createAgentProfile(
+            authorA(),
+            AGENTS.refusals,
+            version({ instructions: 'Check recall_memory and draft with propose_risks.', subagents: undefined }),
+        );
+        await expect(own).rejects.toMatchObject({
+            message: expect.stringContaining(
+                'names propose_risks, recall_memory, which are not ticked under Tools. ' +
+                    'Grant the agent the tools and tick them there, or take out the text that names them.',
+            ),
+            details: { reason: 'INSTRUCTIONS_REFUSED', undeclaredTools: ['propose_risks', 'recall_memory'] },
+        });
+        // The runtime's own tool is granted to nobody, so the refusal offers no grant.
+        const runtime = createAgentProfile(
+            authorA(),
+            AGENTS.refusals,
+            version({ instructions: 'Use list_risks and list_controls, and delegate with `task`.', subagents: undefined }),
+        );
+        await expect(runtime).rejects.toMatchObject({
+            message: expect.stringContaining('names task, which is not ticked under Tools. Take out the text that names it.'),
+            details: { reason: 'INSTRUCTIONS_REFUSED', undeclaredTools: ['task'] },
         });
         expect(await save({ subagents: [subagent({ toolNames: [] })] })).toMatchObject({
             reason: 'SUBAGENT_NAMES_NO_TOOL',

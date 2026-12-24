@@ -14,6 +14,7 @@ import { AGENT_VIEW_HUB_ID } from '@/lib/processes/agent-view/agent-canvas-graph
 import { buildAgentViewDiff, diffAgentProfileLayers } from '@/lib/processes/agent-view/agent-canvas-diff';
 import {
     agentCanvasHref,
+    agentFlowHref,
     agentIdOfInvokeRule,
     withAgentCanvasVersions,
 } from '@/lib/processes/agent-view/agent-canvas-link';
@@ -168,6 +169,12 @@ describe('the link into the canvas', () => {
         expect(withAgentCanvasVersions('/t/acme/processes/agents/agent-1', { version: 'v3', compare: 'v2' })).toBe(
             '/t/acme/processes/agents/agent-1?version=v3&compare=v2',
         );
+    });
+
+    it('opens the flow editor at the newest version, or at the one named, to read', () => {
+        expect(agentFlowHref('acme', 'agent-1')).toBe('/t/acme/processes/agents/agent-1/flow');
+        expect(agentFlowHref('acme', 'agent-1', { version: null })).toBe('/t/acme/processes/agents/agent-1/flow');
+        expect(agentFlowHref('acme', 'agent-1', { version: 'v1' })).toBe('/t/acme/processes/agents/agent-1/flow?version=v1');
     });
 
     it('reads the agent only from an INVOKE_AGENT rule that names one', () => {

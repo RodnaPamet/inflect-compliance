@@ -55,6 +55,8 @@ export interface DownloadUrlOptions {
     expiresIn?: number;
     /** Force download with this filename (Content-Disposition) */
     downloadFilename?: string;
+    /** Send the name's own letters too (`filename*`), not only its ASCII form. */
+    downloadFilenameLetters?: boolean;
 }
 
 // ─── Upload URL Options ───
@@ -66,6 +68,15 @@ export interface UploadUrlOptions {
     mimeType?: string;
     /** Max file size for upload policy */
     maxSizeBytes?: number;
+}
+
+// ─── Prefix Delete ───
+
+export interface PrefixDeleteResult {
+    /** Objects deleted. */
+    deleted: number;
+    /** Objects still there after the attempt. */
+    failed: number;
 }
 
 // ─── Provider Interface ───
@@ -87,15 +98,15 @@ export interface StorageProvider {
     readStream(pathKey: string): Readable;
 
     /**
-     * Get a time-limited signed download URL.
-     * For local provider: returns a relative file-serve path.
-     * For S3: returns a presigned GET URL.
+     * Get a time-limited signed download URL (S3 only).
+     * The local provider has none and throws: its files are streamed by the
+     * download route of the record that holds them.
      */
     createSignedDownloadUrl(pathKey: string, opts?: DownloadUrlOptions): Promise<string>;
 
     /**
-     * Get a presigned upload target (URL + fields).
-     * Allows direct browser-to-storage uploads.
+     * Get a presigned upload target (URL + fields) (S3 only).
+     * Allows direct browser-to-storage uploads. The local provider throws.
      */
     createSignedUploadUrl(pathKey: string, opts?: UploadUrlOptions): Promise<SignedUploadTarget>;
 
@@ -106,8 +117,20 @@ export interface StorageProvider {
 
     /**
      * Delete a stored object. No-op if the object doesn't exist.
+     *
+     * On S3 this names no version: a bucket with versioning keeps the bytes as
+     * a noncurrent version until its own lifecycle rule expires them, and an
+     * object lock keeps them for its term (docs/cloud-storage.md).
      */
     delete(pathKey: string): Promise<void>;
+
+    /**
+     * Delete every object of one tenant. `prefix` comes from
+     * `tenantObjectPrefix` and nothing else is accepted: it ends in the
+     * separator, so a tenant id that begins another's never matches it.
+     * Throws when the objects cannot be listed.
+     */
+    deletePrefix(prefix: string): Promise<PrefixDeleteResult>;
 
     /**
      * Copy an object within the same storage backend.

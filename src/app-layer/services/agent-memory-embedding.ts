@@ -162,3 +162,13 @@ export function embedMemoryQuery(
 ): Promise<MemoryEmbeddingResult> {
     return embedMemoryTexts(ctx, [text], 'query', deps);
 }
+
+/**
+ * The revision a memory would be stored under now, or null when no route can
+ * embed one: a starting fact's preview asks before a person confirms. No text
+ * is sent.
+ */
+export async function memoryEmbeddingRevisionNow(ctx: RequestContext, deps: MemoryEmbeddingDeps = {}): Promise<string | null> {
+    const choice = (deps.embedder ?? getEmbeddingProvider)(await readResidency(ctx));
+    return choice.ok ? memoryEmbeddingRevision(choice.provider.model, choice.provider.dimensions) : null;
+}

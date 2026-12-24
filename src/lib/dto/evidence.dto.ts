@@ -57,6 +57,8 @@ export const EvidenceListItemDTOSchema = z.object({
     updatedAt: z.string().optional(),
     // EP-3 — the controls this evidence satisfies (many-to-many).
     evidenceControlLinks: z.array(EvidenceControlLinkDTOSchema).optional(),
+    // Names the content shown here; send it back when approving or rejecting.
+    reviewMarker: z.string().optional(),
 }).passthrough().openapi('EvidenceListItem', {
     description: 'Evidence record as shown in list views. content is encrypted at rest for TEXT type and decrypted transparently on read by the field-encryption middleware.',
 });

@@ -86,15 +86,29 @@ export type CacheableEntity = 'control' | 'risk' | 'evidence' | 'task';
  */
 export function taskRowScopeKey(ctx: RequestContext): string {
     const readable = heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions));
-    if (!readable) return '-';
+    if (!readable) return SHARED_ROW_SCOPE;
     const audiences = taskAudiencesSetting(taskAudiencesOf(ctx));
     return `${readable}:u${ctx.userId ?? 'anon'}${audiences ? `:${audiences}` : ''}`;
 }
 
-/** The row scope of a cached list read: a task list's is the person's, any other the readable modules'. */
+/**
+ * The row scope of a cached read that holds no task row and no task count:
+ * everybody who passes its read check sees the same rows.
+ */
+export const SHARED_ROW_SCOPE = '-';
+
+/** Whether a cached list's rows are tasks, or carry a count of the tasks linked to them. */
+const LIST_BEARS_TASKS: Record<CacheableEntity, boolean> = {
+    task: true,
+    control: true,
+    risk: true,
+    evidence: false,
+};
+
+/** The row scope of a cached list read: the reader's own where the list bears tasks, else the readable modules'. */
 function listRowScopeKey(ctx: RequestContext, entity: CacheableEntity): string {
-    if (entity === 'task') return taskRowScopeKey(ctx);
-    return heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions)) || '-';
+    if (LIST_BEARS_TASKS[entity]) return taskRowScopeKey(ctx);
+    return heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions)) || SHARED_ROW_SCOPE;
 }
 
 /**
@@ -182,8 +196,8 @@ export async function cachedListRead<T>(opts: CachedReadOptions<T>): Promise<T> 
 
     // The modules the request may read (P02.2a, P05.1a): a task list read
     // while a module was held, by somebody holding its view key, includes its
-    // tasks, so it is never served once it is not, or to somebody else. A
-    // task list's key names the person too (`taskRowScopeKey`).
+    // tasks, so it is never served once it is not, or to somebody else. The
+    // key of a list that bears tasks names the person too (`taskRowScopeKey`).
     const held = listRowScopeKey(opts.ctx, opts.entity);
     const cacheKey =
         `${CACHE_PREFIX}:${opts.entity}:${opts.operation}:${tenantId}:m${held}:v${version}:${filterHash}`;

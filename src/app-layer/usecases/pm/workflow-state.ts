@@ -16,7 +16,7 @@ import type { WorkflowStateCategory } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import { stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanManageWorkConfig, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -26,6 +26,8 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { placeAmong, type Position } from './placement';
+import { assertReviewAllowsDoneInState } from './work-item-review-defaults';
+import { endOpenRoundsInState } from './work-item-review-engine';
 
 const MUST_KEEP: readonly WorkflowStateCategory[] = ['DONE', 'CANCELLED'];
 
@@ -178,6 +180,10 @@ async function moveItemsBetweenStates(
     const now = new Date();
     // Every row in the state, locked in id order before anything is written.
     const locked = await WorkItemRepository.lockInState(db, ctx, from.id);
+    // Their types may require their review to finish before Done (A13b).
+    await assertReviewAllowsDoneInState(db, ctx, from, to);
+    // Closing the items ends their open review rounds, read while they are still in this state (A13a).
+    if (isClosedCategory(to.category) && !isClosedCategory(from.category)) await endOpenRoundsInState(db, ctx, from.id, now);
     // `startedAt` is set only where none is (the first move into STARTED).
     const { startedAt: _first, ...effects } = stateTransitionEffects(from.category, to.category, { startedAt: now }, now);
     void _first;

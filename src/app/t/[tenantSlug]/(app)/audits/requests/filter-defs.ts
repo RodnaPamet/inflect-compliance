@@ -9,13 +9,23 @@
  * The audit options are the audits the rows belong to.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
+import { REQUEST_FILTER_KEYS } from '@/lib/audit-evidence-requests/list-filter';
 import { CalendarClock, ClipboardList, ListChecks, Star, Tag, Tags, UserCheck } from 'lucide-react';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
 /** The filter keys, shared with the Excel export (4Un). */
-export { REQUEST_FILTER_KEYS } from '@/lib/audit-evidence-requests/list-filter';
+export { REQUEST_FILTER_KEYS };
+
+/**
+ * The filters both products offer. Tags and primary people are the audit
+ * edition's (decision 168): elsewhere nothing on the list could name or clear
+ * such a filter, so one in the address is not read rather than narrowing it.
+ */
+export const SHARED_REQUEST_FILTER_KEYS = REQUEST_FILTER_KEYS.filter(
+    (k) => k !== 'tag' && k !== 'owner' && k !== 'requestee',
+);
 
 /** The primary owners and primary requestees the rows carry (4Ui), by name. */
 export interface PrimaryPeopleFilter {

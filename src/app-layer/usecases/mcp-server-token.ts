@@ -16,17 +16,25 @@
  * reachable origin. A boundary whose strength depends on an operator inventing
  * a random string by hand has an unmeasured weakest point.
  *
- * ═══ STORED RECOVERABLE, NOT HASHED, AND SAID PLAINLY ═══
+ * ═══ STORED TWICE: SEALED TO SEND, HASHED TO RECOGNISE ═══
  *
- * An API key in this repo is stored as a HASH and its plaintext is genuinely
- * unrecoverable. This is not that. The endpoint COMPARES against the value, so
- * the value must be recoverable — it is stored encrypted under the tenant DEK,
- * and anybody with the database and the KEK can read it back.
+ * The dispatch SENDS the value, so it must be recoverable: it is sealed under
+ * the tenant DEK in the connection's secrets, and anybody with the database and
+ * the KEK can read it back. Showing it once therefore reduces the number of
+ * COPIES; it does not make the secret unrecoverable, and claiming otherwise in
+ * the UI would be a false assurance.
  *
- * Showing it once therefore reduces the number of COPIES; it does not make the
- * secret unrecoverable, and claiming otherwise in the UI would be a false
- * assurance. That is also why the comparison is constant-time: the stored value
- * is the thing being guessed at.
+ * Its DIGEST goes in `outboundTokenHash`, which this function alone writes. The
+ * sealed copy shares a field with the connection form, so it cannot say who put
+ * it there; the digest can. `authenticateGrantCaller` admits a token only when
+ * both agree, so a value typed into the form is never a credential for these
+ * endpoints, and typing over an issued one ends it. The endpoint's path is in
+ * the digest, so a token issued for one endpoint is not one for the other.
+ *
+ * ═══ ONLY FOR OUR OWN ENDPOINTS, ON THIS DEPLOYMENT ═══
+ *
+ * A connection naming any other address is refused: the token would be sent
+ * there and mean nothing.
  *
  * ═══ NO PREVIOUS-VALUE WINDOW, AND WHY NONE IS NEEDED ═══
  *
@@ -49,7 +57,8 @@ import { runInTenantContext } from '@/lib/db-context';
 import { sealTenantSecret, openTenantSecret } from '@/lib/security/tenant-sealed';
 import { assertCanAdmin } from '../policies/common';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { badRequest, conflict } from '@/lib/errors/types';
+import { outboundEndpointOf, outboundTokenHash } from '@/lib/integrations/outbound-endpoint';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import type { RequestContext } from '../types';
 
@@ -66,7 +75,9 @@ export const GRANT_TOKEN_SECRET_BYTES = 32;
 export type MintRefusal =
     | { readonly kind: 'not_found' }
     | { readonly kind: 'wrong_provider'; readonly provider: string }
-    | { readonly kind: 'oauth_configured' };
+    | { readonly kind: 'oauth_configured' }
+    /** The connection calls something other than one of our own endpoints here. */
+    | { readonly kind: 'not_own_endpoint' };
 
 export function describeMintRefusal(r: MintRefusal): string {
     switch (r.kind) {
@@ -86,6 +97,12 @@ export function describeMintRefusal(r: MintRefusal): string {
                 + 'Clear the OAuth fields to use a static token, or leave this connection on '
                 + 'OAuth and do not mint one.'
             );
+        case 'not_own_endpoint':
+            return (
+                'This connection does not call one of Inflect\'s own endpoints on this deployment, '
+                + 'so a token issued here would mean nothing to the server it is sent to. Set the '
+                + 'connection\'s URL to the endpoint first.'
+            );
         default: {
             const unreachable: never = r;
             return unreachable;
@@ -94,7 +111,7 @@ export function describeMintRefusal(r: MintRefusal): string {
 }
 
 export type MintOutcome =
-    /** The plaintext, returned ONCE. Never read back from storage afterwards. */
+    /** The plaintext, for a caller inside the server. The route does not send it on. */
     | { readonly ok: true; readonly token: string; readonly rotated: boolean }
     | { readonly ok: false; readonly refusal: MintRefusal };
 
@@ -108,18 +125,30 @@ export type MintOutcome =
 export async function mintMcpServerToken(
     ctx: RequestContext,
     connectionId: string,
+    /** Where this deployment is reached from outside (`publicBaseUrl`). */
+    deploymentUrl: string,
 ): Promise<MintOutcome> {
     assertCanAdmin(ctx);
 
     const row = await runInTenantContext(ctx, (db) =>
         db.integrationConnection.findFirst({
             where: { id: connectionId, tenantId: ctx.tenantId },
-            select: { id: true, provider: true, secretEncrypted: true, configJson: true },
+            select: {
+                id: true,
+                provider: true,
+                secretEncrypted: true,
+                configJson: true,
+                updatedAt: true,
+            },
         }),
     );
     if (!row) return { ok: false, refusal: { kind: 'not_found' } };
     if (row.provider !== MCP_SERVER_PROVIDER_ID) {
         return { ok: false, refusal: { kind: 'wrong_provider', provider: row.provider } };
+    }
+    const endpoint = outboundEndpointOf(row.configJson);
+    if (!endpoint || endpoint.origin !== new URL(deploymentUrl).origin) {
+        return { ok: false, refusal: { kind: 'not_own_endpoint' } };
     }
 
     // MERGE, never replace. A connection's secrets are one JSON blob and this
@@ -194,17 +223,24 @@ export async function mintMcpServerToken(
     // journal — the two halves had been tested only in isolation, and
     // `authenticateGrantCaller` STRIPS a leading `Bearer ` from the stored
     // value, so the reading side tolerates both forms and hid the asymmetry.
-    const token = `Bearer ${row.id}.${randomBytes(GRANT_TOKEN_SECRET_BYTES).toString('base64url')}`;
+    const secret = randomBytes(GRANT_TOKEN_SECRET_BYTES).toString('base64url');
+    const token = `Bearer ${row.id}.${secret}`;
+    const secretEncrypted = await sealTenantSecret(
+        ctx.tenantId,
+        JSON.stringify({ ...secrets, authorization: token }),
+    );
 
     await runInTenantContext(ctx, async (db) => {
-        await db.integrationConnection.update({
-            where: { id: row.id },
-            data: {
-                secretEncrypted: await sealTenantSecret(ctx.tenantId,
-                    JSON.stringify({ ...secrets, authorization: token }),
-                ),
-            },
+        // CONDITIONAL on the row that was read. The address the token is issued
+        // for and the secrets it is merged into were decided from it, so a save
+        // that landed in between must not receive a token for its old address.
+        const written = await db.integrationConnection.updateMany({
+            where: { id: row.id, tenantId: ctx.tenantId, updatedAt: row.updatedAt },
+            data: { secretEncrypted, outboundTokenHash: outboundTokenHash(endpoint.path, secret) },
         });
+        if (written.count !== 1) {
+            throw conflict('The connection changed while the token was being issued. Try again.');
+        }
         // The EVENT, never the value. An audit row quoting the token would put a
         // second permanent copy of it in a table built never to be deleted —
         // and `AuditLog` outlives the connection, so rotating would not remove
@@ -214,7 +250,13 @@ export async function mintMcpServerToken(
             entityType: 'IntegrationConnection',
             entityId: row.id,
             detailsJson: {
+                category: 'access',
+                operation: 'grant',
+                summary: rotated
+                    ? 'Outbound endpoint token issued, replacing the stored credential'
+                    : 'Outbound endpoint token issued',
                 provider: row.provider,
+                endpoint: endpoint.path,
                 // The LENGTH, which is a property of the policy rather than of
                 // the secret, so an auditor can see a weak one was not accepted.
                 secretBytes: GRANT_TOKEN_SECRET_BYTES,
@@ -224,4 +266,46 @@ export async function mintMcpServerToken(
     });
 
     return { ok: true, token, rotated };
+}
+
+/** What a connection holds for the Inflect endpoint it calls. */
+export type OutboundTokenState = 'ISSUED' | 'NOT_ISSUED';
+
+/**
+ * Whether the credential a connection would SEND is one Inflect issued for the
+ * endpoint it calls, by the endpoint's own rule. Null for a connection that
+ * calls anything else, where there is nothing to issue.
+ *
+ * Decided from the stored secret and not from the digest alone: typing over an
+ * issued token, or pointing the connection at the other endpoint, ends it and
+ * leaves the digest behind. The secret never leaves this function.
+ */
+export async function readOutboundTokenState(
+    ctx: RequestContext,
+    connectionId: string,
+): Promise<OutboundTokenState | null> {
+    assertCanAdmin(ctx);
+    const row = await runInTenantContext(ctx, (db) =>
+        db.integrationConnection.findFirst({
+            where: { id: connectionId, tenantId: ctx.tenantId, provider: MCP_SERVER_PROVIDER_ID },
+            select: { configJson: true, secretEncrypted: true, outboundTokenHash: true },
+        }),
+    );
+    const endpoint = row ? outboundEndpointOf(row.configJson) : null;
+    if (!row || !endpoint) return null;
+    if (!row.secretEncrypted || !row.outboundTokenHash) return 'NOT_ISSUED';
+
+    let authorization: unknown;
+    try {
+        authorization = (
+            JSON.parse(await openTenantSecret(ctx.tenantId, row.secretEncrypted)) as Record<string, unknown>
+        ).authorization;
+    } catch {
+        // Unreadable here is unreadable at the endpoint, which refuses it.
+        return 'NOT_ISSUED';
+    }
+    const prefix = `Bearer ${connectionId}.`;
+    if (typeof authorization !== 'string' || !authorization.startsWith(prefix)) return 'NOT_ISSUED';
+    const secret = authorization.slice(prefix.length);
+    return outboundTokenHash(endpoint.path, secret) === row.outboundTokenHash ? 'ISSUED' : 'NOT_ISSUED';
 }

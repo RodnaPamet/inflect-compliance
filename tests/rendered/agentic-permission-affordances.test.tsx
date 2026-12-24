@@ -110,6 +110,7 @@ const WORKFLOWS = [{ key: 'nightly-review', name: 'Nightly review', description:
 function renderRuns(canOperate: boolean, runs: RunRow[] = [RUN]) {
     return render(
         <AgentRunsClient
+            canReadMemories={false}
             tenantSlug="acme"
             runs={runs}
             workflows={WORKFLOWS}
@@ -158,6 +159,7 @@ const PROPOSAL: ProposalRow = {
 function renderProposals(canOperate: boolean) {
     return render(
         <AgentProposalsClient
+            canReadMemories={false}
             tenantSlug="acme"
             initialProposals={[PROPOSAL]}
             canOperate={canOperate}

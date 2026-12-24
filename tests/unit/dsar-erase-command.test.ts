@@ -54,7 +54,7 @@ const receipt: ErasureReceipt = {
     auditRowsTolerated: 3,
     requestCompleted: REQUEST,
     registerRequestsCleared: 1,
-    agentMemoriesDeleted: 0,
+    agentMemoriesDeleted: 2,
     employmentRecordsRestricted: 0,
 };
 
@@ -136,6 +136,8 @@ describe('dsar-erase — the plan writes nothing but its stamp; --confirm erases
         expect(d.stamp).not.toHaveBeenCalled();
         expect(d.cleanUp).toHaveBeenCalledWith(['t-acted', 't-removed']);
         expect(out()).toContain(`register: request completed=${REQUEST} requests cleared=1`);
+        // Linked, not naming: a mention nobody linked is not among them.
+        expect(out()).toContain('agent memories linked to the subject deleted=2');
         expect(out()).toContain('t-removed conn-t-removed DONE');
     });
 

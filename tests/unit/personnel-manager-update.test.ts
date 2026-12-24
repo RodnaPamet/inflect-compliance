@@ -57,6 +57,9 @@ const MANAGER = 'ckt0000000000000000000002';
 const OUTSIDER = 'ckt0000000000000000000003';
 
 const mockDb = {
+    // createEmployee's one-address check: the lock, then nobody on the address.
+    $executeRaw: jest.fn(async () => 1),
+    $queryRaw: jest.fn(async () => []),
     employee: {
         // The blast-radius cap (#2838) counts twice, and the two calls differ
         // ONLY by `syncedAt`: the numerator is the not-seen-this-pass set, the

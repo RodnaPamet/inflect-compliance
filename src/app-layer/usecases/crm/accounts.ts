@@ -4,7 +4,9 @@
  *
  * Reads need `crm.view` and see the team's records and the caller's own
  * private ones; a private account of somebody else is not found. Writes need
- * `crm.accounts_manage`, and only a private record's owner changes it.
+ * `crm.accounts_manage`, and only a private record's owner changes it. Who
+ * sees a team account and who owns it is its owner's or a sales manager's to
+ * change, and it stays the team's while somebody else has an open deal there.
  *
  * A company identifier is a CLAIM until a person verifies it. A verified
  * identifier is unique per workspace, kind and jurisdiction (a partial unique
@@ -18,7 +20,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
-import { assertCrm, assertMayEditRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
+import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, maySwitchRecordVisibility, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
 import { syncCrmAccountTaskReaders } from './tasks';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
@@ -211,7 +213,41 @@ export interface UpdateCrmAccountInput {
     ownerUserId?: string | null;
 }
 
-/** Change an account the caller may see; a private one only by its owner. */
+/**
+ * Whether an open deal at the account is not the caller's own. Making the
+ * account private would take such a deal from whoever works it.
+ */
+async function hasOthersOpenDeals(db: PrismaTx, ctx: RequestContext, accountId: string): Promise<boolean> {
+    const deal = await db.crmDeal.findFirst({
+        where: {
+            tenantId: ctx.tenantId,
+            accountId,
+            stage: { kind: 'OPEN' },
+            OR: [{ ownerUserId: null }, { ownerUserId: { not: ctx.userId } }],
+        },
+        select: { id: true },
+    });
+    return deal !== null;
+}
+
+/** Why the edit window may not change who sees an account. */
+export type CrmVisibilityLock = 'NOT_YOURS' | 'OTHERS_DEALS';
+
+/** What `updateCrmAccount` would refuse a change of visibility for, or null; the screen offers it accordingly. */
+export async function readCrmAccountVisibilityLock(
+    ctx: RequestContext,
+    account: Pick<CrmAccountView, 'id' | 'visibility' | 'ownerUserId'>,
+): Promise<CrmVisibilityLock | null> {
+    await assertCrm(ctx, 'view', 'CrmAccount', account.id);
+    if (!maySwitchRecordVisibility(ctx, account)) return 'NOT_YOURS';
+    if (account.visibility === 'PRIVATE') return null;
+    return (await runInTenantContext(ctx, (db) => hasOthersOpenDeals(db, ctx, account.id))) ? 'OTHERS_DEALS' : null;
+}
+
+/**
+ * Change an account the caller may see; a private one only by its owner, and
+ * who sees or owns a team one only by its owner or a sales manager.
+ */
 export async function updateCrmAccount(
     ctx: RequestContext,
     accountId: string,
@@ -234,11 +270,19 @@ export async function updateCrmAccount(
         const visibility = input.visibility ?? account.visibility;
         if (input.visibility !== undefined || input.ownerUserId !== undefined) {
             const requested = input.ownerUserId !== undefined ? input.ownerUserId : account.ownerUserId;
+            if (visibility !== account.visibility || requested !== account.ownerUserId) {
+                await assertMayPlaceRecord(ctx, 'CrmAccount', account);
+            }
             data.visibility = visibility;
             data.ownerUserId =
                 requested === account.ownerUserId && visibility === 'TEAM'
                     ? requested
                     : await resolveRecordOwner(db, ctx, 'CrmAccount', account.id, requested, visibility);
+            if (visibility === 'PRIVATE' && account.visibility === 'TEAM' && (await hasOthersOpenDeals(db, ctx, account.id))) {
+                throw new ConflictError('This customer has an open deal that is not yours, so it stays visible to the team.', {
+                    reason: 'CRM_ACCOUNT_HAS_OTHERS_DEALS',
+                });
+            }
         }
         const moved = await db.crmAccount.updateMany({
             where: { id: account.id, tenantId: ctx.tenantId, version: input.version },

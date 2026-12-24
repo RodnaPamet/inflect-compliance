@@ -25,6 +25,7 @@ import {
     isRateLimitBypassed,
 } from '@/lib/security/rate-limit-middleware';
 import { unauthorized } from '@/lib/errors/types';
+import { assertMayAcceptInvitation } from '@/lib/account/sso-scope';
 import { jsonResponse } from '@/lib/api-response';
 
 function applyRedeemRateLimit(req: NextRequest): NextResponse | null {
@@ -73,6 +74,7 @@ export const POST = withApiErrorHandling(
         if (!session?.user?.id || !session.user.email) {
             throw unauthorized('You must be signed in to accept an invite.');
         }
+        assertMayAcceptInvitation(session.user.ssoTenantId);
 
         const { token } = await routeArgs.params;
         const result = await redeemOrgInvite({

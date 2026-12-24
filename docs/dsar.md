@@ -86,6 +86,12 @@ register lists a request through its subject's ACTIVE membership
 tenant's register shows an erased request; reading one takes a role that is not
 `app_user`.
 
+An ACTIVE membership shows a workspace every request of a member who joined it
+themselves (`TenantMembership.acceptedAt`). For a member who has not, it shows
+only the requests recorded in that workspace
+(`DataSubjectRequest.recordedInTenantId`), because the ones they made elsewhere
+are another customer's.
+
 The register therefore has two writers of requests — `dsar-register.ts` (an
 admin, in a tenant) and `fulfilErasureRequestWithin` (the erasure, as the
 system) — plus the container-start format repair `dsr-legacy-decrypt.ts`.
@@ -159,6 +165,8 @@ Two deviations from the original brief, both flagged: (a) `DataSubjectRequest`
 carries **no `tenantId`** — a DSAR is user-scoped/cross-tenant, and a `tenantId`
 column would (correctly) pull the table into the RLS-coverage requirement; the
 relevant tenants are derived from the user's memberships at execution time.
+`recordedInTenantId` names the workspace that recorded the request (an
+older one takes it from the audit row its recording wrote). It has no foreign key, because the request outlives the workspace.
 (b) The interactive intake (HTTP route + verification email) sequences with the
 export pipeline (Stage 2) rather than landing as a non-executing stub here.
 
@@ -368,17 +376,43 @@ erasure flow distinguishes **PII identifying the user** (erased / pseudonymized)
 from **data they authored** (retained, attribution anonymized). Only the former
 is in scope for Art. 17.
 
-## Agent memories naming the person
+## Agent memories linked to the person
 
-An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is not content
-the person authored: it is a fact an agent drew from a run, and it names a
-person only by their id (`subjectUserId`, owner decision D-MEM-8). The erasure
-**deletes** every memory naming the subject, in every workspace, inside its own
-transaction (owner decision D-MEM-10, agent memory Step 8), through
+An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is a short fact
+the agent keeps between runs. The agent drew it from a run, or a person gave it to
+the agent (a starting fact, owner decision D-MEM-12). A fact recognised as
+being about a member carries their id (`subjectUserId`, owner decision D-MEM-8),
+whoever wrote it. The erasure
+**deletes** every memory linked to the subject that way, in every workspace,
+inside its own transaction (owner decision D-MEM-10, agent memory Step 8), through
 `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam. A
 refused erasure rolls the delete back with everything else. The receipt and
 the operator command report the count (`agentMemoriesDeleted`), never a memory.
 The column has no foreign key, so `planErasure` never lists it as a blocker.
+
+**A fact the person added stays.** A starting fact names who added it by a plain
+id (`addedByUserId`). It is data they authored about the work, not data about
+them, so the erasure keeps it, as it keeps their comments. The id stays on the
+row and no longer resolves to anybody, and the Memory page then says that the
+person who added it is no longer in the workspace. A starting fact that is about
+the subject is deleted like any other memory linked to them.
+
+**A memory that mentions the person without a link to them is not found.**
+Remember links a fact by the work email address in it and drops one the model
+marked as naming a person without an address. A starting fact is linked by the
+same address rule, but no model marks it: the person who adds it confirms that no
+fact is about somebody it does not name by address. Two kinds stay behind:
+
+- a name with no address that neither the model marked nor the person who added
+  it noticed is kept with no link;
+- a fact that names the person beside another member's address is linked to that
+  other member ("ana@example.com covers for Ivan Petrov" is linked to Ana).
+
+Each stays until somebody deletes it on the Memory page, a newer memory replaces
+it (a run never replaces a fact a person added), or it expires (at most 365 days
+after it was kept).
+So the operator has each workspace look for such mentions before the erasure:
+`docs/runbooks/dsar-erasure.md`, step 8.
 
 ## Employment records kept by law
 

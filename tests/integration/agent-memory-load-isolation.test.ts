@@ -11,13 +11,14 @@
  *
  *   - no recall, list or index answer ever holds another agent's memory;
  *   - the rows in the table are exactly what each agent wrote, nothing moved;
- *   - racing writes of one fact by one agent leave ONE live row (the digest's
- *     partial unique index), never two;
+ *   - racing writes of one fact by one agent leave ONE live row, and every
+ *     writer is answered: one WRITTEN, the others DUPLICATE;
+ *   - two writes racing at the limit leave exactly `AGENT_MEMORY_MAX_LIVE`;
  *   - a wipe in one agent deletes nothing of a neighbour's, even mid-load.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { makeRequestContext } from '../helpers/make-context';
@@ -27,6 +28,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { __resetAuditStreamForTests } from '@/app-layer/events/audit-stream';
 import {
+    AGENT_MEMORY_MAX_LIVE,
     listAgentMemories,
     listAgentsWithMemories,
     recallAgentMemories,
@@ -169,11 +171,17 @@ describeFn('agent memory: isolation under concurrent load', () => {
         const outcomes = await Promise.allSettled([
             ...Array.from({ length: 8 }, (_, i) => write(first.tenantId, first.agentId, [fact], `run-race-${i}`)),
             wipeAgentMemories(person(wiped.tenantId), wiped.agentId),
-            write(second.tenantId, second.agentId, [`${tagOf(second.tenantId, second.agentId)} the audit closes in March.`]),
+            write(second.tenantId, second.agentId, [`${tagOf(second.tenantId, second.agentId)} the audit closes in March.`], 'run-neighbour'),
         ]);
-        // A racing write may lose to a concurrent one with a conflict; none may
-        // leave a second live row, and the wipe must succeed.
-        expect(outcomes[8].status).toBe('fulfilled');
+        // Writers of one agent take turns, so nobody loses: the first writes the
+        // fact and the others find it held.
+        expect(outcomes.map((o) => (o.status === 'fulfilled' ? 'fulfilled' : String(o.reason)))).toEqual(
+            outcomes.map(() => 'fulfilled'),
+        );
+        const raced = outcomes
+            .slice(0, 8)
+            .flatMap((o) => (o.status === 'fulfilled' && 'results' in o.value ? o.value.results.map((r) => r.outcome) : []));
+        expect(raced.sort()).toEqual([...Array.from({ length: 7 }, () => 'DUPLICATE'), 'WRITTEN']);
 
         const live = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
             `SELECT count(*)::bigint AS n FROM "AgentMemory"
@@ -192,5 +200,36 @@ describeFn('agent memory: isolation under concurrent load', () => {
 
         const after = await listAgentMemories(person(first.tenantId), first.agentId);
         expect([...tagsIn(after.memories.map((m) => m.text))]).toEqual([tagOf(first.tenantId, first.agentId)]);
+    });
+
+    it('two writes racing at the limit fill the free places and leave out the rest', async () => {
+        const tenantId = TENANTS[0];
+        const agentId = await seedAgent(tenantId, `${SUITE} full`);
+        const FREE = 15;
+        await prisma.agentMemory.createMany({
+            data: Array.from({ length: AGENT_MEMORY_MAX_LIVE - FREE }, (_, i) => ({
+                tenantId,
+                agentId,
+                policyCardVersion: 1,
+                memoryText: `seeded ${i}`,
+                memoryEmbedding: '[0.1]',
+                embeddingRevision: 'seed@1',
+                embeddingDims: 1,
+                textDigest: randomBytes(32).toString('hex'),
+                category: 'FACT',
+                guardVerdict: 'CLEAN',
+                expiresAt: new Date(Date.now() + 86_400_000),
+            })),
+        });
+        const facts = (w: string) => Array.from({ length: 10 }, (_, i) => `Writer ${w} learned fact ${i}.`);
+
+        const [a, b] = await Promise.all([
+            write(tenantId, agentId, facts('one'), 'run-limit-1'),
+            write(tenantId, agentId, facts('two'), 'run-limit-2'),
+        ]);
+
+        expect(a.written + b.written).toBe(FREE);
+        expect(a.leftOutFull + b.leftOutFull).toBe(20 - FREE);
+        expect(await prisma.agentMemory.count({ where: { tenantId, agentId, supersededAt: null } })).toBe(AGENT_MEMORY_MAX_LIVE);
     });
 });

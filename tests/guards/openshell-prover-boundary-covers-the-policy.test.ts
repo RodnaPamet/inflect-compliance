@@ -40,6 +40,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import * as yaml from 'js-yaml';
+
+import { COLLECTOR_EGRESS_BINARIES } from '@/lib/agentic/openshell/collector-egress-binaries';
 import {
     COLLECTOR_RUN_AS_USER,
     COLLECTOR_SCRATCH_DIR,
@@ -132,6 +135,26 @@ describe('the prover boundary covers the policy the code composes', () => {
             expect(reason.trim().length).toBeGreaterThan(60);
             expect(`${host} ${reason}`).not.toMatch(/\bTODO\b/);
         }
+    });
+
+    it('names on every rule exactly the executables the code lets dial', () => {
+        /*
+            EXACT, in both directions. A path the code gains and the boundary
+            lacks fails the prover, which CI cannot run; a path the boundary
+            keeps after the code dropped it would let the next one in unread. A
+            rule with none admits nothing here and says nothing about ours, and a
+            glob would admit whatever a future image puts under it.
+        */
+        const parsed = yaml.load(boundaryText()) as {
+            network_policies?: Record<string, { binaries?: ReadonlyArray<{ path: string }> }>;
+        };
+        const rules = Object.values(parsed.network_policies ?? {});
+        expect(rules.length).toBeGreaterThan(0);
+        for (const rule of rules) {
+            expect((rule.binaries ?? []).map((b) => b.path)).toEqual([...COLLECTOR_EGRESS_BINARIES]);
+        }
+        expect(COLLECTOR_EGRESS_BINARIES.length).toBeGreaterThan(0);
+        expect(COLLECTOR_EGRESS_BINARIES.filter((p) => p.includes('*'))).toEqual([]);
     });
 
     it('the boundary still states the three limits that are not about hosts', () => {

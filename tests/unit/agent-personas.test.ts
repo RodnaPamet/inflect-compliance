@@ -24,6 +24,9 @@ import {
     personaProfileInput,
     type AgentPersona,
 } from '@/lib/agentic/personas';
+import { PERSONAS_READING_ONLY_DOCUMENTS, personaHasNoSubject } from '@/lib/agentic/personas/subject-source';
+import { READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { CreateControlSchema, CreateRiskSchema } from '@/lib/schemas';
 
 const cases = AGENT_PERSONAS.map((p) => [p.key, p] as const);
 const READS: ReadonlySet<string> = new Set(MCP_READ_TOOL_NAMES);
@@ -99,6 +102,88 @@ describe.each(cases)('%s', (_key, p) => {
     it('keeps to its line', () => {
         expect(personaLineViolations(p, AUDITOR_TOOL_REMIT)).toEqual([]);
         if (p.line === 'THIRD') expect(personaOutputKind(p)).toBe('ANSWER_ONLY');
+    });
+});
+
+/**
+ * What the tools do NOT return, said by every persona that would otherwise tell
+ * a person something untrue. The two schemas are read here as well, so a text
+ * that has stopped being true fails beside the ones that depend on it.
+ */
+describe('a persona says what its tools cannot show', () => {
+    const naming = (tool: string) => AGENT_PERSONAS.filter((p) => (p.toolNames as readonly string[]).includes(tool));
+    const withoutLine = (personas: readonly AgentPersona[], line: string) => personas.filter((p) => !p.instructions.includes(line)).map((p) => p.key);
+
+    it('an unscored risk is stored as 3 and 3, and every persona that proposes one says that is not an assessment', () => {
+        expect(CreateRiskSchema.parse({ title: 'A risk' })).toMatchObject({ impact: 3, likelihood: 3 });
+        expect(naming('propose_risks').map((p) => p.key)).toEqual(['risk-analysis', 'privacy-assessment', 'ai-governance', 'third-party-risk']);
+        expect(withoutLine(naming('propose_risks'), 'leave impact and likelihood out of the proposal')).toEqual([]);
+        expect(withoutLine(naming('propose_risks'), "both are the product's default, not an assessment")).toEqual([]);
+    });
+
+    it('a proposed control with a description is refused, and every persona that proposes one says where its text goes', () => {
+        expect(CreateControlSchema.safeParse({ name: 'A control', description: 'What it does' }).success).toBe(false);
+        expect(CreateControlSchema.safeParse({ name: 'A control', objective: 'What it does', successCriteria: 'What shows it' }).success).toBe(true);
+        expect(naming('propose_controls').map((p) => p.key)).toEqual(['control-drafting', 'ai-governance']);
+        expect(withoutLine(naming('propose_controls'), 'A proposed control has no description field')).toEqual([]);
+    });
+
+    it('evidence a tool did not return is never called missing', () => {
+        const evidence = naming('list_evidence_expiring');
+        expect(evidence.map((p) => p.key)).toEqual(['evidence-collection', 'compliance-monitoring', 'audit-evidence']);
+        expect(withoutLine(evidence, 'It returns only evidence with a retention date inside the window you ask for')).toEqual([]);
+        expect(withoutLine(evidence.filter((p) => p.key !== 'compliance-monitoring'), 'ever call evidence missing because')).toEqual([]);
+    });
+
+    it('a persona that searches documents says what the search covers', () => {
+        expect(naming('search_knowledge')).toHaveLength(6);
+        expect(withoutLine(naming('search_knowledge'), 'It finds passages in approved policies and, where reading files is set up, in evidence files, and nowhere else.')).toEqual([]);
+    });
+
+    it('a persona that reports a control can read one', () => {
+        expect(naming('propose_finding').filter((p) => !p.toolNames.includes('list_controls'))).toEqual([]);
+    });
+
+    it('every persona says how far a list goes, how to read all of it, and when it may be cut', () => {
+        const limited = READ_TOOLS.filter((t) => ['list_controls', 'list_risks', 'list_findings', 'list_tasks'].includes(t.name));
+        expect(limited).toHaveLength(4);
+        expect(limited.filter((t) => !t.argsSchema.safeParse({ limit: 200 }).success || t.argsSchema.safeParse({ limit: 201 }).success).map((t) => t.name)).toEqual([]);
+        expect(limited.filter((t) => !t.description.includes('default 50')).map((t) => t.name)).toEqual([]);
+        expect(withoutLine(AGENT_PERSONAS, 'returns 50 rows unless you ask for more, and 200 at most')).toEqual([]);
+        expect(withoutLine(AGENT_PERSONAS, 'every one with something missing, ask for 200.')).toEqual([]);
+        expect(withoutLine(AGENT_PERSONAS, 'say the list may be cut and how many rows you read')).toEqual([]);
+        expect(AGENT_PERSONAS.filter((p) => p.instructions.includes('rather than reading all of it')).map((p) => p.key)).toEqual([]);
+    });
+
+    it('a persona that reads evidence counts says they include archived and deleted records', () => {
+        const counting = AGENT_PERSONAS.filter((p) => p.instructions.includes('It counts the evidence linked to each control'));
+        expect(counting.map((p) => p.key)).toEqual(['evidence-collection', 'audit-evidence']);
+        expect(withoutLine(counting, 'archived and deleted records included')).toEqual([]);
+    });
+
+    it('a persona that proposes says that waiting and rejected proposals are not readable', () => {
+        const proposing = AGENT_PERSONAS.filter((p) => personaOutputKind(p) === 'ANSWER_AND_PROPOSALS');
+        expect(proposing).toHaveLength(6);
+        expect(withoutLine(proposing, 'Proposals waiting for a decision, and rejected ones, are not readable here.')).toEqual([]);
+    });
+
+    it('a persona that proposes on a schedule never proposes for a status that lasts, and checks what it proposed before', () => {
+        const scheduled = AGENT_PERSONAS.filter((p) => personaOutputKind(p) === 'ANSWER_AND_PROPOSALS' && p.allowedTriggers.includes('AUTOMATION'));
+        expect(scheduled.map((p) => p.key)).toEqual(['compliance-monitoring']);
+        expect(withoutLine(scheduled, 'Report the controls with status NEEDS_REVIEW, and never propose a finding for that status')).toEqual([]);
+        expect(withoutLine(scheduled, 'or that recall_memory says an earlier run proposed')).toEqual([]);
+        expect(withoutLine(scheduled, 'that does not show there was none')).toEqual([]);
+        expect(scheduled.filter((p) => p.memory.mode !== 'RECALL_AND_REMEMBER' || !p.memory.categories.includes('OUTCOME'))).toEqual([]);
+    });
+
+    it('the personas with no subject but documents say when there is nothing to review', () => {
+        const listed = AGENT_PERSONAS.filter((p) => PERSONAS_READING_ONLY_DOCUMENTS.includes(p.key));
+        expect(listed.map((p) => p.key)).toEqual([...PERSONAS_READING_ONLY_DOCUMENTS]);
+        expect(listed.filter((p) => !p.toolNames.includes('search_knowledge'))).toEqual([]);
+        expect(withoutLine(listed, 'say that there is nothing here for you to review')).toEqual([]);
+        expect(personaHasNoSubject('third-party-risk', ['search_knowledge'])).toBe(true);
+        expect(personaHasNoSubject('third-party-risk', [])).toBe(false);
+        expect(personaHasNoSubject('risk-analysis', ['search_knowledge'])).toBe(false);
     });
 });
 

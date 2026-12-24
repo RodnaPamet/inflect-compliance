@@ -4,18 +4,20 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { getTenantCtx } from '@/app-layer/context';
 import { assertCanAdmin } from '@/app-layer/policies/common';
+import { sharePointConsentFlow } from '@/app-layer/integrations/connection-consent-flows';
 import { completeSharePointConnect } from '@/app-layer/integrations/providers/sharepoint';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { assertPermission } from '@/lib/security/assert-permission';
 
 /**
  * SP-1 — SharePoint delegated-consent callback (tenant-agnostic).
  *
  * Microsoft redirects here after the admin consents. This is a single
- * registered redirect URI for all tenants; the IC tenant + a CSRF nonce ride
- * in the `sp_oauth_state` HttpOnly cookie (`<state>.<tenantSlug>`), and the
- * `state` query param must equal the cookie's nonce. The route re-authorises
- * via `getTenantCtx` (session + membership) + `assertCanAdmin` before creating
- * the connection — it never trusts the URL alone.
+ * registered redirect URI for all tenants; the IC tenant and the administrator
+ * who started the flow ride in a sealed HttpOnly cookie
+ * (`sharePointConsentFlow`), and the `state` query param must be the id it
+ * names. Before the code is exchanged the session must be that administrator,
+ * with a membership that still holds `admin.manage`, the start route's key.
  *
  * Always redirects back to the admin integrations page (success or error in the
  * query) so the user lands somewhere sensible regardless of outcome.
@@ -23,10 +25,9 @@ import { edgeLogger } from '@/lib/observability/edge-logger';
 export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextResponse> => {
     const origin = resolvePublicOrigin(req);
     const params = req.nextUrl.searchParams;
-    const cookie = req.cookies.get('sp_oauth_state')?.value ?? '';
-    const dot = cookie.indexOf('.');
-    const cookieState = dot >= 0 ? cookie.slice(0, dot) : '';
-    const tenantSlug = dot >= 0 ? cookie.slice(dot + 1) : '';
+    const read = sharePointConsentFlow.read(req, params.get('state'));
+    // Null unless the cookie carries our signature.
+    const tenantSlug = read.ok ? read.flow.tenantSlug : read.tenantSlug;
 
     const fail = (reason: string, status = 'error') => {
         edgeLogger.warn('SharePoint consent callback rejected', { component: 'sharepoint', reason });
@@ -34,7 +35,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
             ? new URL(`/t/${tenantSlug}/admin/integrations?sp=${status}`, origin)
             : new URL('/', origin);
         const res = NextResponse.redirect(url);
-        res.cookies.delete('sp_oauth_state');
+        sharePointConsentFlow.clear(res);
         return res;
     };
 
@@ -42,22 +43,24 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
     if (params.get('error')) return fail(params.get('error') ?? 'consent_error', 'declined');
 
     const code = params.get('code');
-    const state = params.get('state');
-    if (!code || !state) return fail('missing_code_or_state');
-    if (!cookieState || !tenantSlug) return fail('missing_state_cookie');
-    if (state !== cookieState) return fail('state_mismatch');
+    if (!code) return fail('missing_code');
+    if (!read.ok) return fail(`flow_${read.reason.toLowerCase()}`);
+    const { flow } = read;
 
     // Re-authorise as the tenant admin (session + membership + admin gate).
     let ctx;
     try {
-        ctx = await getTenantCtx({ tenantSlug });
+        ctx = await getTenantCtx({ tenantSlug: flow.tenantSlug });
         // Infleqt Audit has no integrations (0H). This context is built
         // without the request, so the context builder's edition gate does
         // not see the path; the side door is asked here instead.
         if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'integration-inbound')) {
             throw new Error('not in edition');
         }
+        // The person who started the flow, still holding what starting it takes.
+        if (ctx.userId !== flow.userId) throw new Error('started by another member');
         assertCanAdmin(ctx);
+        await assertPermission(ctx, 'admin.manage', { method: 'GET', path: sharePointConsentFlow.callbackPath });
     } catch {
         return fail('not_authorised');
     }
@@ -68,6 +71,6 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
     const res = NextResponse.redirect(
         new URL(`/t/${tenantSlug}/admin/integrations?sp=connected`, origin),
     );
-    res.cookies.delete('sp_oauth_state');
+    sharePointConsentFlow.clear(res);
     return res;
 });

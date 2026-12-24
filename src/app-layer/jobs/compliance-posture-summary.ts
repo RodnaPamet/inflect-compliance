@@ -14,6 +14,7 @@
  * @module app-layer/jobs/compliance-posture-summary
  */
 import prisma from '@/lib/prisma';
+import { COMPLIANCE_WORKSPACE_WHERE } from '@/lib/server/module-grants.server';
 import { logger } from '@/lib/observability/logger';
 import type { PermissionSet } from '@/lib/permissions';
 import type { Permissions } from '@/lib/tenant-context';
@@ -105,11 +106,13 @@ export async function runCompliancePostureSummary(payload: CompliancePostureSumm
 }
 
 /**
- * Cross-tenant fan-out. Enqueues one per-tenant summary job per active tenant.
+ * Cross-tenant fan-out. Enqueues one per-tenant summary job per active tenant,
+ * but none for an EXPLICIT module workspace, which has no GRC posture and no
+ * page that shows one.
  */
 export async function runCompliancePostureDispatch(_payload: CompliancePostureDispatchPayload) {
     const tenants = await prisma.tenant.findMany({
-        where: { deletedAt: null },
+        where: { deletedAt: null, ...COMPLIANCE_WORKSPACE_WHERE },
         select: { id: true },
         take: 5000,
     });

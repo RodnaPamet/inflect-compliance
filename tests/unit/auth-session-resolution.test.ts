@@ -30,6 +30,8 @@ type SessionUserLike = {
     ssoTenantId?: string | null;
     entraGateDeniedTenantIds?: string[];
     memberships?: Array<{ tenantId: string; slug: string; role: string }>;
+    membershipsTruncated?: boolean;
+    mfaPending?: boolean;
     mfaPendingTenantIds?: string[];
 };
 type SessionLike = { user?: SessionUserLike | null } | null;
@@ -105,8 +107,27 @@ describe('getSession', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
+            mfaPending: false,
+            mfaChallengeSlug: null,
         });
+    });
+
+    it("carries the primary workspace's pending MFA through, with the challenge it owes", async () => {
+        mockAuth.mockResolvedValue({
+            user: {
+                id: 'usr_1',
+                tenantId: 'tnt_1',
+                memberships: [
+                    { tenantId: 'tnt_2', slug: 'two', role: 'EDITOR' },
+                    { tenantId: 'tnt_1', slug: 'one', role: 'ADMIN' },
+                ],
+                mfaPending: true,
+                mfaPendingTenantIds: ['tnt_2'],
+            },
+        });
+        expect(await getSession()).toMatchObject({ mfaPending: true, mfaChallengeSlug: 'one' });
     });
 
     it('carries the membership claim and the pending MFA workspaces through, for the tenant gate', async () => {
@@ -118,11 +139,13 @@ describe('getSession', () => {
                     { tenantId: 'tnt_1', slug: 'one', role: 'ADMIN' },
                     { tenantId: 'tnt_2', slug: 'two', role: 'EDITOR' },
                 ],
+                membershipsTruncated: true,
                 mfaPendingTenantIds: ['tnt_2'],
             },
         });
         expect(await getSession()).toMatchObject({
             membershipTenantIds: ['tnt_1', 'tnt_2'],
+            membershipsTruncated: true,
             mfaPendingTenantIds: ['tnt_2'],
         });
     });
@@ -178,7 +201,10 @@ describe('getSession', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
+            mfaPending: false,
+            mfaChallengeSlug: null,
         });
     });
 });
@@ -210,7 +236,10 @@ describe('getSessionOrThrow', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
+            mfaPending: false,
+            mfaChallengeSlug: null,
         });
     });
 });

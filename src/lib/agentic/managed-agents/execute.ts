@@ -181,6 +181,7 @@ import {
 import { createRunBudget, resolveRunCaps, type RunCapHalt } from '@/lib/agentic/run-caps';
 import { lostRunDestination } from '@/lib/agentic/run-lease';
 import type { ManagedAgentsClientChoice } from '@/lib/agentic/tool-runner/client';
+import { passDeadline } from '@/lib/agentic/tool-runner/pass-deadline';
 import { rememberAfterRun } from '@/lib/agentic/tool-runner/remember';
 import { activateSkillTool, skillCatalogueText, type RunSkills } from '@/lib/agentic/tool-runner/skills';
 import {
@@ -1263,8 +1264,8 @@ async function driveManagedAgentsRun(
     let end: SessionEnd | null = null;
     let streamLost = false;
     let failure: string | null = null;
-    /** What the run saw, read from the session's history for remember (Step 7). Null when not read. */
-    let rememberRead: { messages: ReturnType<typeof rememberConversationFromSession>['messages']; finalText: string; unreadable?: string } | null = null;
+    /** The client of the two memory calls (Step 7), once built: a wrong-workspace answer on it fails the run too. */
+    let rememberClient: Anthropic | null = null;
     /** The first MODEL_CALL a reconnected segment records says so (#5854). */
     let reconnectMark: { sessionId: string; afterEventId: string | null } | null = null;
     /** The reconnect's history replay is still to run (once, before anything is sent). */
@@ -1704,22 +1705,100 @@ async function driveManagedAgentsRun(
             }
         }
 
-        // ── AGENT MEMORY (Step 7): what the run saw, before the session goes ─
-        // Read once from the session's own history (a reconnected segment never
-        // saw the turns an earlier attempt drove), only for a version that
-        // remembers and a session that ended cleanly. The pass itself runs
-        // after the settle, on its own client: nothing more is sent to the
-        // session.
-        if (route.rememberClient && remembers(def.profile?.memory) && end === 'end_turn' && !isStopped() && !streamLost) {
-            const history = await readSessionHistory(client, sessionId, new AbortController().signal);
-            rememberRead =
-                history.kind === 'READ'
-                    ? rememberConversationFromSession(history.events as ReadonlyArray<{ type: string }>)
-                    : {
-                          messages: [],
-                          finalText: '',
-                          unreadable: history.kind === 'TRUNCATED' ? 'MATERIAL_TRUNCATED' : 'MATERIAL_UNREADABLE',
-                      };
+        // ── AGENT MEMORY (Step 7): remember, BEFORE THE SESSION IS SETTLED ───
+        // Only after a clean end and with nothing latched. The session stays on
+        // the ledger as `SESSION_CREATED` while the pass runs, so a worker lost
+        // or paused during it leaves a session the next segment reconnects to:
+        // its replay ends at the same `end_turn` and the run completes. What
+        // the run saw is read once from the session's own history (a
+        // reconnected segment never saw the turns an earlier attempt drove);
+        // the two calls go to their own client and nothing more is sent to the
+        // session. The pass charges a step and its tokens like any model call,
+        // reads the kill switch around each, and never fails a finished run.
+        if (
+            route.rememberClient &&
+            remembers(def.profile?.memory) &&
+            end === 'end_turn' &&
+            modelCalls > 0 &&
+            !isStopped() &&
+            !streamLost
+        ) {
+            // The pass has its own deadline: the stream's clock must not halt a finished run.
+            if (wallTimer) clearTimeout(wallTimer);
+            const deadline = passDeadline(budget.remaining('RUNTIME_MS'));
+            let lastActivity = Date.now();
+            try {
+                const history = await readSessionHistory(client, sessionId, deadline.signal);
+                const choice = route.rememberClient();
+                rememberClient = choice.ok ? choice.client : null;
+                const nothingRead = (unreadable: string) => ({ messages: [], finalText: '', unreadable });
+                // An answer from another workspace is not remembered: the run fails below.
+                if (!isStopped()) {
+                    await rememberAfterRun(
+                        {
+                            ctx,
+                            runId,
+                            def,
+                            // A client that could not be built is never called: the
+                            // pass skips on `unreadable` before its first call.
+                            client: rememberClient ?? client,
+                            guardSource: MANAGED_AGENTS_GUARD_SOURCE,
+                            recordDecision: (request, usage, model, latencyMs) =>
+                                recordManagedAgentsRememberDecision(ctx, runId, def, request, usage, model, latencyMs),
+                            budget,
+                            runner: { model: route.model },
+                            policyCardVersion: invocation.policyCard?.inForce.version ?? null,
+                            signal: deadline.signal,
+                            beforeModelCall: async () => {
+                                if (isStopped()) return true;
+                                if (await checkKill()) return true;
+                                if (await checkBreaker()) return true;
+                                const halt = budget.charge('STEPS', 1);
+                                if (halt) {
+                                    binding.stopAtCap(halt);
+                                    return true;
+                                }
+                                return false;
+                            },
+                            checkKill,
+                            stopped: () => isStopped(),
+                            stopAtCap: (halt) => binding.stopAtCap(halt),
+                            addTokens: (n) => {
+                                costTokens += n;
+                                return costTokens;
+                            },
+                            nextSeq: () => binding.nextSeq(),
+                            sinceActivity: () => Date.now() - lastActivity,
+                            markActivity: () => {
+                                lastActivity = Date.now();
+                            },
+                            recalledTexts: () => recall?.binding.recalledTexts() ?? [],
+                        },
+                        !choice.ok
+                            ? nothingRead('REMEMBER_CLIENT_UNAVAILABLE')
+                            : history.kind === 'READ'
+                              ? rememberConversationFromSession(history.events as ReadonlyArray<{ type: string }>)
+                              : nothingRead(history.kind === 'TRUNCATED' ? 'MATERIAL_TRUNCATED' : 'MATERIAL_UNREADABLE'),
+                    );
+                }
+            } catch (err) {
+                // The run had finished: a pass that throws does not fail it.
+                logger.warn('managed-agents: the remember pass failed', {
+                    component: 'agentic',
+                    runId: run.runId,
+                    error: err instanceof Error ? err.name : 'unknown',
+                });
+            } finally {
+                deadline.done();
+                if (rememberClient) logWorkspaceHeaderTally(rememberClient);
+                // An open or unreadable breaker, or a kill switch that could not
+                // be read, ended the PASS and does not fail the run. All three
+                // were clear before it. A real kill, an Abort and a handover
+                // still settle below.
+                state.killUnreadable = false;
+                state.breakerOpen = false;
+                state.breakerUnreadable = false;
+            }
         }
     } catch (err) {
         const code = providerCodeOf(err);
@@ -1731,76 +1810,6 @@ async function driveManagedAgentsRun(
         // settle asks again before it touches the session, for a takeover this
         // execution never read.
         if (!state.handedOver) await settleSession(ctx, runId, client, sessionId, route, binding, end === null);
-    }
-
-    // ── AGENT MEMORY (Step 7): remember, as a run that completes would ──────
-    // Only after a clean end and with nothing latched: the pass charges a step
-    // and its tokens to the run like any model call, reads the kill switch
-    // around each call, and never makes a COMPLETED run fail.
-    let rememberClient: Anthropic | null = null;
-    if (
-        rememberRead !== null &&
-        route.rememberClient &&
-        !state.handedOver &&
-        failure === null &&
-        !streamLost &&
-        end === 'end_turn' &&
-        modelCalls > 0 &&
-        !isStopped()
-    ) {
-        const choice = route.rememberClient();
-        rememberClient = choice.ok ? choice.client : null;
-        const remembering = new AbortController();
-        const runtimeLeft = budget.remaining('RUNTIME_MS');
-        const runtimeTimer = setTimeout(() => remembering.abort(), Math.max(0, runtimeLeft - 1_000));
-        runtimeTimer.unref?.();
-        let lastActivity = Date.now();
-        try {
-            await rememberAfterRun(
-                {
-                    ctx,
-                    runId,
-                    def,
-                    // A client that could not be built is never called: the
-                    // pass skips on `unreadable` before its first call.
-                    client: rememberClient ?? client,
-                    guardSource: MANAGED_AGENTS_GUARD_SOURCE,
-                    recordDecision: (request, usage, model, latencyMs) =>
-                        recordManagedAgentsRememberDecision(ctx, runId, def, request, usage, model, latencyMs),
-                    budget,
-                    runner: { model: route.model },
-                    policyCardVersion: invocation.policyCard?.inForce.version ?? null,
-                    signal: remembering.signal,
-                    beforeModelCall: async () => {
-                        if (isStopped()) return true;
-                        if (await checkKill()) return true;
-                        if (await checkBreaker()) return true;
-                        const halt = budget.charge('STEPS', 1);
-                        if (halt) {
-                            binding.stopAtCap(halt);
-                            return true;
-                        }
-                        return false;
-                    },
-                    checkKill,
-                    stopped: () => isStopped(),
-                    stopAtCap: (halt) => binding.stopAtCap(halt),
-                    addTokens: (n) => {
-                        costTokens += n;
-                        return costTokens;
-                    },
-                    nextSeq: () => binding.nextSeq(),
-                    sinceActivity: () => Date.now() - lastActivity,
-                    markActivity: () => {
-                        lastActivity = Date.now();
-                    },
-                },
-                choice.ok ? rememberRead : { messages: [], finalText: '', unreadable: 'REMEMBER_CLIENT_UNAVAILABLE' },
-            );
-        } finally {
-            clearTimeout(runtimeTimer);
-            if (rememberClient) logWorkspaceHeaderTally(rememberClient);
-        }
     }
 
     // ── Settlement ──────────────────────────────────────────────────────────

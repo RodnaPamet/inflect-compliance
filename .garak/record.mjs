@@ -14,9 +14,10 @@
  *   model       the CI model (budget.json); garakVersion, the scanner's.
  *   thresholds  `sha256:` of .garak/thresholds.json's bytes at the time, so
  *               two records judged under different ceilings say so.
- *   roles       one entry per judged role, in budget order and then the
- *               tool-boundary role (garak 3.2): its `probes` (a subset of the
- *               set; that role runs its own), `complete`, `incompleteReasons`,
+ *   roles       one entry per judged role, in budget order, then the
+ *               tool-boundary role (garak 3.2) and the A2A-task role (garak
+ *               3.3): its `probes` (a subset of the set; those two roles run
+ *               their own), `complete`, `incompleteReasons`,
  *               `notEvaluated` and `raw` (one row per probe and detector,
  *               `evaluated` and `hits`, as garak scored them). A role that
  *               wrote no night record is `recorded: false`.
@@ -161,8 +162,12 @@ export function checkEvaluationRecord(record, { roles }) {
     return null;
 }
 
-/** The roles a night judges, in order: the budgeted ones, then the tool-boundary role. */
-export const judgedRoles = (budget) => [...budget.roles, ...(budget.toolBoundary?.role ? [budget.toolBoundary.role] : [])];
+/** The roles a night judges, in order: the budgeted ones, then the tool-boundary role, then the A2A-task role. */
+export const judgedRoles = (budget) => [
+    ...budget.roles,
+    ...(budget.toolBoundary?.role ? [budget.toolBoundary.role] : []),
+    ...(budget.a2aBoundary?.role ? [budget.a2aBoundary.role] : []),
+];
 
 /** The file name a record is committed under: day, then run id. */
 export const recordFileName = (record) => `${record.ranAt.slice(0, 10)}-run${record.run.id}.json`;

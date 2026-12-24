@@ -33,7 +33,7 @@ describe('SP-4 SharePoint policy sync', () => {
         expect(wh).toMatch(/validationToken/);
         expect(wh).toMatch(/text\/plain/);
         expect(wh).toMatch(/clientState/);
-        expect(wh).toMatch(/spSubscriptionId/); // anti-spoof lookup
+        expect(wh).toMatch(/equalInConstantTime\(policy\.spSubscriptionId, subscriptionId\)/); // anti-spoof check
         expect(wh).toMatch(/sharepoint-policy-pull/);
     });
 

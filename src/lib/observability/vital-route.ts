@@ -108,7 +108,7 @@ const ID_SEGMENT =
     /^(c[a-z0-9]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 
 /**
- * Page prefixes whose NEXT path segment is a BEARER CAPABILITY, mapped to the
+ * Page and API prefixes whose NEXT path segment is a BEARER CAPABILITY, mapped to the
  * literal sibling pages that are not (#5130).
  *
  * The middleware logs one `document_load` line per page load carrying the
@@ -142,6 +142,20 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/invite/org', [] as readonly string[]],
     // Inflect Business P08.3d: a CRM booking link, `cbk_` + 43 base64url.
     ['/crm-booking', [] as readonly string[]],
+    // The API routes behind the same kinds of link. A route on disk with a
+    // `[token]` segment and no entry here fails
+    // `tests/unit/observability/request-path-masking.test.ts`.
+    ['/api/audit/shared', [] as readonly string[]],
+    ['/api/invites', [] as readonly string[]],
+    ['/api/org/invite', [] as readonly string[]],
+    ['/api/trust/download', [] as readonly string[]],
+    ['/api/crm-booking', [] as readonly string[]],
+    ['/api/crm-quote-document', [] as readonly string[]],
+    // Islestone module A9b2: a public PM intake form's id, and the emailed
+    // confirmation token under its literal sibling.
+    ['/pm-forms', ['confirm'] as readonly string[]],
+    ['/pm-forms/confirm', [] as readonly string[]],
+    ['/api/pm-intake/forms', [] as readonly string[]],
 ]);
 
 /**
@@ -217,6 +231,44 @@ export function normalizeVitalRoute(pathname: string): string {
     let route = out.join('/') || '/';
     if (route.length > 1 && route.endsWith('/')) route = route.slice(0, -1);
     return route;
+}
+
+/**
+ * The exact shapes of a row id: a cuid (25 characters), a uuid, a number.
+ *
+ * Stricter than `ID_SEGMENT`, whose open-ended `c[a-z0-9]{20,}` also matches a
+ * long hex value that starts with `c`. That is harmless where the match is
+ * replaced by `[id]`; `maskCapabilitySegments` KEEPS what this matches.
+ */
+const EXACT_ROW_ID =
+    /^(c[a-z0-9]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
+
+/**
+ * A request path that is safe to record: every bearer capability in it becomes
+ * `[token]`, and everything else is kept.
+ *
+ * `normalizeVitalRoute` answers a different question. It bounds a label, so it
+ * also collapses the tenant slug and row ids, which a request log line needs to
+ * keep to be worth reading. The capability rules are the same two: the
+ * registered parents first, then the general shape for a path nobody
+ * registered. Idempotent, so a path may be masked at more than one layer.
+ */
+export function maskCapabilitySegments(pathname: string): string {
+    const out: string[] = [];
+    for (const seg of pathname.split('/')) {
+        // Compared against the parents WITHOUT the tenant exception below: no
+        // capability parent sits under `/t/`.
+        const literals = seg === '' ? undefined : CAPABILITY_PARENTS.get(out.join('/'));
+        if (literals !== undefined && !literals.includes(seg)) {
+            out.push('[token]');
+            continue;
+        }
+        // The segment after `/t/` is the tenant slug, whatever its shape.
+        const isTenantSlug = out[out.length - 1] === 't';
+        const opaque = OPAQUE_SEGMENT.test(seg) && !EXACT_ROW_ID.test(seg);
+        out.push(opaque && !isTenantSlug ? '[token]' : seg);
+    }
+    return out.join('/');
 }
 
 /** The log message the denominator is emitted under. */

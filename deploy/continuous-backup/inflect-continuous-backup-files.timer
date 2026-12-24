@@ -1,0 +1,14 @@
+#
+# Every 5 minutes after the last run ended.
+#
+[Unit]
+Description=Continuous backup: every 5 minutes
+
+[Timer]
+OnActiveSec=60s
+OnUnitInactiveSec=5min
+AccuracySec=10s
+Unit=inflect-continuous-backup-files.service
+
+[Install]
+WantedBy=timers.target

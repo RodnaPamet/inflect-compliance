@@ -50,9 +50,13 @@ const VERSION_PREFIX_V2 = 'v2:';
 // private constant (internal tests). The public behaviour is unchanged.
 const VERSION_PREFIX = VERSION_PREFIX_V1;
 
+/** A wrapped key. Not one of the field envelopes above, so no field read opens it. */
+const KEY_WRAP_PREFIX = 'dk1:';
+
 // HKDF info strings — distinct per purpose to ensure key separation
 const ENCRYPT_INFO = 'inflect-data-encryption';
 const HMAC_INFO = 'inflect-data-lookup-hash';
+const KEY_WRAP_INFO = 'inflect-tenant-dek-wrap';
 
 // ─── Key Management ─────────────────────────────────────────────────
 
@@ -165,7 +169,7 @@ function getLookupHashKeyMaterial(): string {
  *
  * ═══ WHY A SUBKEY MUST NOT FOLLOW THE KEK ═══
  *
- * `deriveSubkey` has six consumers and for most of them stability is a
+ * `deriveSubkey` has seven consumers and for most of them stability is a
  * documented property the subsystem relies on, not an incidental one:
  *
  *   * four SAMPLING SEEDS — the workpaper review draw, the ASI09 proposal
@@ -184,6 +188,9 @@ function getLookupHashKeyMaterial(): string {
  *   * the MCP exchanged-token signing key. Outstanding `ifxt_` tokens fail, and
  *     the token's `kid` names the API KEY rather than a signing-key version, so
  *     nothing can verify one signed under the old material.
+ *   * the PM public intake form token (Islestone module A9b). A page's token
+ *     lives at most a day, so a KEK rotation only makes an open form's page
+ *     ask for a reload.
  *
  * None of those has the fallback a ciphertext has: `decryptField` can read
  * under `DATA_ENCRYPTION_KEY_PREVIOUS`, a derived seed cannot.
@@ -341,30 +348,28 @@ export function encryptField(plaintext: string): string {
         throw new Error('encryptField: plaintext must not be null or undefined');
     }
 
-    const key = getEncryptionKey();
+    return VERSION_PREFIX + sealPayload(getEncryptionKey(), plaintext);
+}
+
+/** The part of an envelope after its prefix: base64(iv ∥ ciphertext ∥ tag). */
+function sealPayload(key: Buffer, plaintext: string): string {
     const iv = crypto.randomBytes(IV_LENGTH);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv, {
         authTagLength: AUTH_TAG_LENGTH,
     });
-
     const encrypted = Buffer.concat([
         cipher.update(plaintext, 'utf8'),
         cipher.final(),
     ]);
-
-    const tag = cipher.getAuthTag();
-
-    // iv (12) + ciphertext (variable) + tag (16)
-    const combined = Buffer.concat([iv, encrypted, tag]);
-    return VERSION_PREFIX + combined.toString('base64');
+    return Buffer.concat([iv, encrypted, cipher.getAuthTag()]).toString('base64');
 }
 
 /**
- * Decrypts a v1 ciphertext blob (iv ∥ ct ∥ tag) with the given key.
- * The version prefix has already been stripped by the caller.
+ * Decrypts a ciphertext blob (iv ∥ ct ∥ tag) with the given master-key
+ * derivation. The prefix has already been stripped by the caller.
  * Throws on AES-GCM auth failure or structural corruption.
  */
-function decryptV1Payload(key: Buffer, payload: string): string {
+function openPayload(key: Buffer, payload: string): string {
     const combined = Buffer.from(payload, 'base64');
     if (combined.length < IV_LENGTH + AUTH_TAG_LENGTH) {
         throw new Error('decryptField: ciphertext too short (truncated?)');
@@ -417,7 +422,7 @@ export function decryptField(ciphertext: string): string {
     // Primary KEK first. If the auth tag matches, we're done —
     // overwhelmingly the common case.
     try {
-        return decryptV1Payload(getEncryptionKey(), payload);
+        return openPayload(getEncryptionKey(), payload);
     } catch (primaryErr) {
         // Fall back to previous KEK during rotation. A missing
         // previous key means we're not in rotation; rethrow the
@@ -426,7 +431,7 @@ export function decryptField(ciphertext: string): string {
         const previous = getPreviousEncryptionKey();
         if (!previous) throw primaryErr;
         try {
-            return decryptV1Payload(previous, payload);
+            return openPayload(previous, payload);
         } catch {
             // Both keys rejected. Surface the primary error (the
             // caller's mental model is "my current key doesn't fit");
@@ -496,12 +501,12 @@ export function keyedChangeDigest(domain: string, value: string): string {
 }
 
 /**
- * Checks whether a string looks like an encrypted field (has a
- * recognised version prefix — v1 or v2).
+ * Checks whether a string starts with a recognised version prefix — v1 or v2.
  *
- * Accepts both envelopes so idempotency gates and manifest
- * traversal don't need to know which key model produced the
- * ciphertext.
+ * Says nothing about where the value came from: anybody can type the prefix.
+ * It is for a value read RAW out of an encrypted column (a sweep, a backfill),
+ * never for deciding whether text a caller supplied still has to be encrypted.
+ * A read that must tell an envelope from text asks `isSealedEnvelope`.
  */
 export function isEncryptedValue(value: string | null | undefined): boolean {
     if (typeof value !== 'string') return false;
@@ -509,6 +514,32 @@ export function isEncryptedValue(value: string | null | undefined): boolean {
         value.startsWith(VERSION_PREFIX_V1) ||
         value.startsWith(VERSION_PREFIX_V2)
     );
+}
+
+/** Base64 of the shortest payload there is: an empty text, so IV and tag alone. */
+const MIN_PAYLOAD_CHARS = Math.ceil((IV_LENGTH + AUTH_TAG_LENGTH) / 3) * 4;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * Whether a stored value has the shape of a field envelope: a version prefix,
+ * then a payload long enough to hold an IV and a tag, in the base64 this module
+ * writes. A value that fails this was never sealed by anything, so it is text
+ * that happens to start with the prefix. One that passes and does not decrypt
+ * is damaged, or sealed under a key we do not hold.
+ */
+export function isSealedEnvelope(value: string | null | undefined): value is string {
+    if (typeof value !== 'string' || getCiphertextVersion(value) === null) return false;
+    const payload = value.slice(VERSION_PREFIX.length);
+    return payload.length >= MIN_PAYLOAD_CHARS && payload.length % 4 === 0 && BASE64.test(payload);
+}
+
+/**
+ * Whether a value that is not an envelope may be what is left of one: a version
+ * prefix with a long run of base64 right behind it. A hint for the person who
+ * reads the log, never a reason to treat the value differently.
+ */
+export function mayBeDamagedEnvelope(value: string): boolean {
+    return !isSealedEnvelope(value) && /^v[12]:[A-Za-z0-9+/]{24}/.test(value);
 }
 
 /**
@@ -523,6 +554,45 @@ export function getCiphertextVersion(
     if (value.startsWith(VERSION_PREFIX_V1)) return 'v1';
     if (value.startsWith(VERSION_PREFIX_V2)) return 'v2';
     return null;
+}
+
+// ─── Key wrapping ────────────────────────────────────────────────────
+
+/**
+ * Seal key material for storage, under a key derived for that purpose alone.
+ *
+ * One derived key serves one purpose: field values and wrapped keys have their
+ * own derivation and their own prefix, so neither is ever taken for the other.
+ */
+export function wrapKeyMaterial(material: string): string {
+    return KEY_WRAP_PREFIX + sealPayload(deriveKey(getRawKeyMaterial(), KEY_WRAP_INFO), material);
+}
+
+/** Whether a stored value is a key sealed by `wrapKeyMaterial`. */
+export function isWrappedKeyMaterial(value: string | null | undefined): boolean {
+    return typeof value === 'string' && value.startsWith(KEY_WRAP_PREFIX);
+}
+
+/**
+ * Reverse of `wrapKeyMaterial`. Follows the master key as `decryptField` does:
+ * the current key first, then `DATA_ENCRYPTION_KEY_PREVIOUS` during a rotation.
+ */
+export function unwrapKeyMaterial(wrapped: string): string {
+    if (!isWrappedKeyMaterial(wrapped)) {
+        throw new Error('unwrapKeyMaterial: value is not a wrapped key');
+    }
+    const payload = wrapped.slice(KEY_WRAP_PREFIX.length);
+    try {
+        return openPayload(deriveKey(getRawKeyMaterial(), KEY_WRAP_INFO), payload);
+    } catch (primaryErr) {
+        const previous = getPreviousRawKey();
+        if (!previous) throw primaryErr;
+        try {
+            return openPayload(deriveKey(previous, KEY_WRAP_INFO), payload);
+        } catch {
+            throw primaryErr;
+        }
+    }
 }
 
 // ─── Per-tenant (v2) primitives ──────────────────────────────────────
@@ -572,17 +642,7 @@ export function encryptWithKey(key: Buffer, plaintext: string): string {
             'encryptWithKey: plaintext must not be null or undefined',
         );
     }
-    const iv = crypto.randomBytes(IV_LENGTH);
-    const cipher = crypto.createCipheriv(ALGORITHM, key, iv, {
-        authTagLength: AUTH_TAG_LENGTH,
-    });
-    const encrypted = Buffer.concat([
-        cipher.update(plaintext, 'utf8'),
-        cipher.final(),
-    ]);
-    const tag = cipher.getAuthTag();
-    const combined = Buffer.concat([iv, encrypted, tag]);
-    return VERSION_PREFIX_V2 + combined.toString('base64');
+    return VERSION_PREFIX_V2 + sealPayload(key, plaintext);
 }
 
 /**

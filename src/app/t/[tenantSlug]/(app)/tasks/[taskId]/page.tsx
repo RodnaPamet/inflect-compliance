@@ -56,6 +56,8 @@ import {
 import { Pen2, Xmark } from '@inflect/ui/components/ui/icons/glyphs';
 import { IconAction } from '@/components/ui/icon-action';
 import { Textarea } from '@/components/ui/textarea';
+import { LEGACY_RECORD_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { cn } from '@inflect/ui/lib/cn';
 import { apiErrorMessage } from '@/lib/api-error';
 // Shared with the list's Severity column and the Severity filter — this
@@ -85,9 +87,9 @@ const buildTypeLabels = (t: (k: string) => string): Record<string, string> => ({
 // Every option here MUST resolve in `<EntityPicker>` — an offered target the
 // picker can't fetch renders an empty dropdown and cannot be linked.
 // `FILE` is deliberately absent: `TaskLinkEntityType` accepts it, but there is
-// no file LIST endpoint (only `/files/{fileName}` by-name and a per-evidence
-// download), so it can't be picked. Files are attached through the Evidence
-// tab instead. Re-add it here the day a file list endpoint exists.
+// no file LIST endpoint (a file is reached through the record that holds it),
+// so it can't be picked. Files are attached through the Evidence tab instead.
+// Re-add it here the day a file list endpoint exists.
 //
 // `FRAMEWORK_REQUIREMENT` is absent for the same reason: the picker only
 // resolves it when the caller supplies a `frameworkKey` in `extraQuery` (there
@@ -284,7 +286,13 @@ export default function TaskDetailPage() {
     const SEVERITY_LABELS = taskSeverityLabels(t);
     // The link form's choices by name, not as stored codes (#5313): each has
     // a label at `tasks.linkEntity.<TYPE>` / `tasks.linkRelation.<RELATION>`.
-    const ENTITY_TYPE_CB_OPTIONS: ComboboxOption[] = ENTITY_TYPE_OPTIONS.map((v) => ({
+    // None in an EXPLICIT module workspace, which has no GRC record to link.
+    const offersPage = useOffersPage();
+    const ENTITY_TYPE_CB_OPTIONS: ComboboxOption[] = offeredValues(
+        ENTITY_TYPE_OPTIONS,
+        LEGACY_RECORD_PAGE,
+        offersPage,
+    ).map((v) => ({
         value: v,
         label: t(`linkEntity.${v}` as Parameters<typeof t>[0]),
     }));
@@ -359,11 +367,12 @@ export default function TaskDetailPage() {
     // `tasks.edit`, get no comment box, and a custom role that grants it does,
     // whatever its base role.
     const canComment = appPermissions.tasks.edit;
-    // `DELETE /tasks/:id` asks `admin.manage` and `deleteTask` asserts the
-    // admin tier, so Delete is offered on both, as the Tasks list's bulk
+    // `DELETE /tasks/:id` asks `admin.manage` and `tasks.edit`, and `deleteTask`
+    // asserts the admin tier, so Delete is offered on all of them, as the Tasks list's bulk
     // delete is. On the write tier alone an EDITOR was offered it and refused
     // after the undo window (owner decision, 2026-10-26).
-    const canDeleteTask = !!permissions.canAdmin && appPermissions.admin.manage;
+    const canDeleteTask =
+        !!permissions.canAdmin && appPermissions.admin.manage && appPermissions.tasks.edit;
 
     // #4360 — each write control asks the key its route checks, on top of
     // the write tier, as the Tasks list does. The write tier alone let a
@@ -1002,7 +1011,9 @@ export default function TaskDetailPage() {
 
     const tabs: { key: Tab; label: string; count?: number }[] = [
         { key: 'overview', label: t('detail.tabOverview') },
-        { key: 'evidence', label: t('detail.tabEvidence'), count: evidenceQuery.data?.evidence?.length ?? task._count?.evidence },
+        ...(offersPage(LEGACY_RECORD_PAGE.EVIDENCE)
+            ? [{ key: 'evidence' as const, label: t('detail.tabEvidence'), count: evidenceQuery.data?.evidence?.length ?? task._count?.evidence }]
+            : []),
         { key: 'links', label: t('detail.tabLinks'), count: task._count?.links ?? links.length },
         { key: 'comments', label: t('detail.tabComments'), count: task._count?.comments ?? comments.length },
         { key: 'activity', label: t('detail.tabActivity') },
@@ -1250,14 +1261,15 @@ export default function TaskDetailPage() {
                 shared task update path (PATCH /tasks/:id, `tasks.edit`).
                 Who the reviewer is shows to everyone who can open the task;
                 only a role that can edit tasks gets the picker (owner
-                decision, 2026-10-26). */}
+                decision, 2026-10-26), and once a reviewer is named, only
+                that reviewer or an admin, as the server decides it. */}
             <div className={cardVariants({ density: 'compact' })} id="task-reviewer-card">
                 <div className={ASSIGNMENT_ROW} id="task-reviewer-row">
                     <span className="text-sm text-content-muted">{t('detail.reviewerLabel')}</span>
                     <span className="min-w-0 break-words text-sm text-content-emphasis font-medium" id="task-reviewer">
                         {task.reviewer?.name || task.reviewerUserId || t('detail.noReviewer')}
                     </span>
-                    {canEditTask && (
+                    {canEditTask && (!task.reviewerUserId || task.reviewerUserId === userId || permissions.canAdmin) && (
                         <>
                             <div className={ASSIGNMENT_PICKER}>
                                 <UserCombobox
@@ -1282,7 +1294,7 @@ export default function TaskDetailPage() {
                 {/* #4278 — a reviewer named before the rule, whose
                     role cannot edit tasks (or who has left), can never
                     sign the task off. Existing tasks were not
-                    migrated; this is where it is said, beside the
+                    migrated; this is where it is said. An admin has the
                     picker that fixes it. */}
                 {canEditTask && task.reviewerCanSignOff === false && (
                     <p className="mt-2 text-sm text-content-warning" id="task-reviewer-cannot-sign-off" role="status">
@@ -1539,7 +1551,7 @@ export default function TaskDetailPage() {
             {/* Links Tab */}
             {tab === 'links' && (
                 <div className="space-y-default">
-                    {canEditTask && (
+                    {canEditTask && ENTITY_TYPE_CB_OPTIONS.length > 0 && (
                         <div className="flex justify-end">
                             {/* SECONDARY (#3712), as the vendor page's link
                                 toggle: a disclosure toggle on screen with the
@@ -1586,7 +1598,7 @@ export default function TaskDetailPage() {
                         onRemove={removeLink}
                         tenantHref={tenantHref}
                     />
-                    <div className="border-t border-border-subtle pt-default">
+                    {offersPage(LEGACY_RECORD_PAGE.VENDOR) && <div className="border-t border-border-subtle pt-default">
                         {/* entityType="ISSUE" is CORRECT here, not a bug: the
                             vendor-link system keys tasks under ISSUE (issue ids
                             ARE task ids — issues redirect to tasks), and
@@ -1594,7 +1606,7 @@ export default function TaskDetailPage() {
                             would 400 at the /vendors/linked route. Verified against
                             vendor.ts (type==='ISSUE' → db.task.findMany). */}
                         <LinkedVendorsPanel entityType="ISSUE" entityId={taskId} />
-                    </div>
+                    </div>}
                 </div>
             )}
 

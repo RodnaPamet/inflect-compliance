@@ -27,6 +27,7 @@ const REFUSAL_LABEL: Record<ChangePasswordRefusal, string> = {
     PASSWORD_BREACHED: 'breached',
     NO_PASSWORD: 'withoutPassword',
     CURRENT_PASSWORD_INCORRECT: 'currentIncorrect',
+    MFA_REQUIRED: 'mfaFirst',
 };
 
 export function ChangePasswordForm() {

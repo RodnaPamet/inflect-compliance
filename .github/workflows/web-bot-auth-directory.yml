@@ -1,0 +1,135 @@
+# ───────────────────────────────────────────────────────────────
+#  Web Bot Auth: the key directory, judged by Cloudflare's own validator
+#  (docs/ai-architecture/web-bot-auth.md 1.4)
+#
+#  Three questions, each answered every week whatever the others say:
+#
+#    1. Does the pinned validator still accept the directory this code serves,
+#       and still refuse the two it must refuse?
+#    2. Does it accept the directory PRODUCTION serves? Only this one sees the
+#       proxy in front of the app: the proof covers a digest of the body, so an
+#       edge that re-encodes the response breaks it with no change here.
+#    3. Has Cloudflare published a newer validator? Its rules moved once already
+#       (it began to refuse a proof that covers no digest), and a pin does not
+#       notice that by itself.
+#
+#  NOT ON PULL REQUESTS. tests/unit/web-bot-auth/directory-validator-record.test.ts
+#  recomputes the accepted bytes on every one of them, so a change to what is
+#  served fails there until the validator has been run again. Run this by hand on
+#  the branch and commit the record it uploads.
+#
+#  No secret and no tenant data. The only requests that leave the runner are the
+#  crate's download and one anonymous GET of a public page.
+# ───────────────────────────────────────────────────────────────
+name: Web Bot Auth directory
+
+on:
+  schedule:
+    # Weekly, Monday 05:41 UTC.
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-bot-auth-directory-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CRATE: http-signature-directory
+  # Also the version in the newest record; the unit test holds the two equal.
+  VALIDATOR_VERSION: '0.9.0'
+  LIVE_DIRECTORY: https://app.inflect.bg/.well-known/http-message-signatures-directory
+
+jobs:
+  validate:
+    name: "Cloudflare's validator accepts the directory"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+
+      - name: Build the validator
+        id: build
+        run: cargo install "$CRATE" --version "$VALIDATOR_VERSION" --locked --root "$RUNNER_TEMP/validator"
+
+      - name: Judge the directory this code serves
+        run: |
+          npx tsx scripts/web-bot-auth/validate-directory.ts \
+            --validator "$RUNNER_TEMP/validator/bin/$CRATE" \
+            --out directory-validator.json
+
+      - name: Upload the record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: directory-validator-record
+          path: directory-validator.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Judge the directory production serves
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Production has served one since 2026-11-13, so a 404 is a failure too.
+        run: '"$RUNNER_TEMP/validator/bin/$CRATE" "$LIVE_DIRECTORY"'
+
+      - name: Look for a newer validator
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          newest=$(curl -sSf --max-time 30 --retry 3 "https://index.crates.io/ht/tp/$CRATE" \
+            | jq -r 'select(.yanked | not) | .vers | select(contains("-") | not)' | sort -V | tail -n 1)
+          test -n "$newest"
+          echo "pinned $VALIDATOR_VERSION, newest published $newest"
+          if [ "$newest" != "$VALIDATOR_VERSION" ]; then
+            echo "::error::Cloudflare published $CRATE $newest. Move VALIDATOR_VERSION, run this workflow on the branch, and commit its record."
+            exit 1
+          fi
+
+  notify-on-failure:
+    name: "Notify: Web Bot Auth directory"
+    needs: [validate]
+    # A cancelled run observed nothing, which must not read as healthy. A run
+    # somebody started by hand is already being read.
+    if: ${{ github.event_name == 'schedule' && (failure() || cancelled()) }}
+    runs-on: ubuntu-latest
+    # Job permissions REPLACE the workflow block; `contents: read` does not
+    # carry down.
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const title = 'The Web Bot Auth key directory did not pass its weekly check';
+            const body = [
+              `- Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `- Step: docs/ai-architecture/web-bot-auth.md 1.4`,
+              ``,
+              `Read which step failed:`,
+              ``,
+              `- "Judge the directory this code serves": the validator refuses what we build.`,
+              `- "Judge the directory production serves": it refuses what production sends, or production sends none (a 404 means WEB_BOT_AUTH_SIGNING_KEY is not set).`,
+              `  If the first step passed, look at the proxy: the proof covers a digest of the body as sent.`,
+              `- "Look for a newer validator": Cloudflare published one. Move the pin and make the record again.`,
+              `- Anything else (no network, a failed build) is a broken observer, not a broken directory.`,
+            ].join('\n');
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: 'web-bot-auth',
+            });
+            const existing = open.find((i) => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.number, body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title, body, labels: ['web-bot-auth'],
+              });
+            }

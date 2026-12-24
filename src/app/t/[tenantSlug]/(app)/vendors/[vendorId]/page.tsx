@@ -33,7 +33,7 @@ import { NumberStepper } from '@/components/ui/number-stepper';
 import { CopyText } from '@/components/ui/copy-text';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { normaliseHref } from '@/lib/security/safe-url';
-import { apiErrorMessage, validationIssueMessages } from '@/lib/api-error';
+import { apiErrorMessage, apiRefusalMessage, validationIssueMessages } from '@/lib/api-error';
 import {
     isVendorActivationNeedsReview,
     isVendorNameTaken,
@@ -144,7 +144,6 @@ interface VendorDetail {
 interface VendorEditForm {
     name: string;
     legalName: string;
-    websiteUrl: string;
     domain: string;
     country: string;
     description: string;
@@ -284,7 +283,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     const [editSaving, setEditSaving] = useState(false);
     const [editError, setEditError] = useState<{ field: 'name' | null; message: string } | null>(null);
     const [editForm, setEditForm] = useState<VendorEditForm>({
-        name: '', legalName: '', websiteUrl: '', domain: '',
+        name: '', legalName: '', domain: '',
         country: '', description: '', criticality: '', status: '',
         residualRisk: '', dataAccess: '',
     });
@@ -365,7 +364,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
             }
             const v = await res.json();
             setVendor(v);
-            setEditForm({ name: v.name, legalName: v.legalName || '', websiteUrl: v.websiteUrl || '', domain: v.domain || '', country: v.country || '', description: v.description || '', criticality: v.criticality, status: v.status, residualRisk: v.residualRisk || '', dataAccess: v.dataAccess || '' });
+            setEditForm({ name: v.name, legalName: v.legalName || '', domain: v.domain || '', country: v.country || '', description: v.description || '', criticality: v.criticality, status: v.status, residualRisk: v.residualRisk || '', dataAccess: v.dataAccess || '' });
         } catch {
             // Without this, a thrown fetch (offline, DNS, abort) skipped the
             // setLoading(false) below and left a skeleton on screen forever.
@@ -582,6 +581,8 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
         try {
             const res = await fetch(apiUrl(`/vendors/${params.vendorId}`), {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                // The website is not on this form, so it is not sent: the server
+                // refuses an empty address, or one saved before it had to be http(s).
                 // residualRisk + dataAccess are nullable: an empty selection clears
                 // each one (send null rather than '', which the schema would reject).
                 body: JSON.stringify({
@@ -641,7 +642,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
         }
         // A refused add used to do nothing; the form stays as typed.
         const err: unknown = await res.json().catch(() => null);
-        toast.error(apiErrorMessage(err, tx('detail.addDocFailed')));
+        toast.error(apiRefusalMessage(err, tx('detail.addDocFailed')));
     };
 
     // Epic 67 — delayed-commit doc removal. The 5-second undo window

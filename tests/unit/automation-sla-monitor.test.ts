@@ -134,6 +134,17 @@ describe('sla-monitor sweepTenant', () => {
                 expect.objectContaining({ userId: 'u2', tenantId: 'tenant-1' }),
             ],
         });
+        // The rule names people by id; the roles that may not open the
+        // workspace are left out of the members it is checked against.
+        expect(mockDb.tenantMembership.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    tenantId: 'tenant-1',
+                    status: 'ACTIVE',
+                    role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+                },
+            }),
+        );
     });
 
     it('an execution that settled SUCCEEDED after the read is neither audited nor notified as breached (#5305)', async () => {

@@ -3,6 +3,7 @@ import { ControlRepository, type ControlListFilters } from '../../repositories/C
 import { getControlHealthVerdicts } from './health';
 import { TaskRepository } from '../../repositories/TaskRepository';
 import { assertCanReadControls } from '../../policies/control.policies';
+import { canReadEvidence } from '../../policies/evidence.policies';
 import { notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { assertCanAdmin } from '../../policies/common';
@@ -178,6 +179,7 @@ export async function getControl(ctx: RequestContext, id: string) {
     return runInTenantContext(ctx, async (db) => {
         const control = await ControlRepository.getById(db, ctx, id);
         if (!control) throw notFound('Control not found');
+        if (!canReadEvidence(ctx)) return { ...control, evidenceLinks: [], evidenceControlLinks: [], evidence: [] };
         return control;
     });
 }
@@ -259,6 +261,7 @@ export async function listControlsWithDeleted(
     options: { take?: number } = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanReadControls(ctx);
     const idRestriction = await resolveControlIdRestriction(ctx, filters);
     const repoFilters = toRepoFilters(filters, idRestriction);
     return runInTenantContext(ctx, async (db) => {

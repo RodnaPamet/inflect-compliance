@@ -184,6 +184,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         getById: (...a: unknown[]) => mockEvidenceGetById(...a),
         update: (...a: unknown[]) => mockEvidenceUpdate(...a),
         transitionStatus: jest.fn(async () => true),
+        lockForReview: jest.fn(async () => undefined),
         addReview: (...a: unknown[]) => mockEvidenceAddReview(...a),
         getLatestSubmitters: (...a: unknown[]) => mockEvidenceGetLatestSubmitters(...a),
     },

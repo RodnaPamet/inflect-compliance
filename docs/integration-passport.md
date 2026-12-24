@@ -381,11 +381,12 @@ every other passport finding is an observation.
   only in process memory (the cache in `src/app-layer/integrations/mcp/token.ts`).
   Two kinds of bearer are stored, encrypted, in
   `IntegrationConnection.secretEncrypted`: a static `authorization` value,
-  including the grant-endpoint token Inflect mints in
-  `src/app-layer/usecases/mcp-server-token.ts`, and a refresh token, which
+  including the token Inflect mints for its own outbound endpoints in
+  `src/app-layer/usecases/mcp-server-token.ts` (whose digest is also stored, in
+  `outboundTokenHash`), and a refresh token, which
   `persistRotatedRefreshToken` in `src/app-layer/usecases/external-mcp-tools.ts`
   rewrites when Entra rotates it. The passport reads only whether each is present
-  (P3).
+  (P3), and never the digest.
 - A tool's description or schema text. The pin's hashes stand for them.
 - Parameter values. `parametersHash` stands for them.
 - Any `ExternalWriteJournal` payload. `argumentsJson`, `priorStateJson` and

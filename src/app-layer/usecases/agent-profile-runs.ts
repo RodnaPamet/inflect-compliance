@@ -333,8 +333,9 @@ function compileProfileDefinition(
         // defers nothing, so such a version compiles exactly as it did before.
         ...(deferredToolNames.length > 0 ? { deferredToolNames } : {}),
         // What the version asks of memory: absent for OFF, so every version
-        // written before Step 2 compiles exactly as it did. Nothing reads it
-        // yet; recall and remember will ask `effectiveProfileMemory`.
+        // written before Step 2 compiles exactly as it did.
+        // `memoryRecallForRun` and `rememberAfterRun` read it, through
+        // `effectiveProfileMemory`.
         ...(memory.mode !== 'OFF' ? { memory } : {}),
     };
 

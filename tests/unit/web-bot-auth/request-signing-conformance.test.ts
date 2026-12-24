@@ -2,7 +2,7 @@
  * Web Bot Auth Phase 2 — the request signature, judged by an implementation
  * that shares no code with ours.
  *
- * The oracle is Cloudflare's reference library `web-bot-auth@0.2.0`, an exactly
+ * The oracle is Cloudflare's reference library `web-bot-auth@0.3.0`, an exactly
  * pinned devDependency (decisions note, sub-phase 0.3). It never runs in
  * production. Here it verifies what `signRequest` produces, and refuses every
  * tampered variant: a signature that also verified a request it does not
@@ -34,6 +34,10 @@ import {
 
 const ROOT = path.resolve(__dirname, '../../..');
 const RECORD_PATH = 'evals/web-bot-auth/records/2026-11-12-request-signing.json';
+/** Read from the pin, so the record cannot name a version that did not run. */
+const ORACLE_VERSION = (
+    JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { devDependencies: Record<string, string> }
+).devDependencies['web-bot-auth'];
 
 // RFC 9421 Appendix B.1.4 — the published Ed25519 TEST key (its `d`, the
 // seed). A test vector, not a credential; production refuses it.
@@ -106,7 +110,7 @@ async function buildRecord() {
     return {
         record: 'web-bot-auth request signing conformance',
         roadmap: 'docs/ai-architecture/web-bot-auth.md Phase 2 (sub-phase 1.4 request half)',
-        oracle: { package: 'web-bot-auth', version: '0.2.0', role: 'independent verifier; devDependency only' },
+        oracle: { package: 'web-bot-auth', version: ORACLE_VERSION, role: 'independent verifier; devDependency only' },
         wireFormat: 'docs/implementation-notes/2026-11-11-web-bot-auth-decisions.md',
         inputs: {
             key: 'RFC 9421 Appendix B.1.4 Ed25519 test key',

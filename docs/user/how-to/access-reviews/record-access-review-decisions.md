@@ -6,6 +6,7 @@ As the reviewer of an access review campaign, you go through the people in it an
 
 - You must be the campaign's reviewer. The campaign's page names the reviewer under **{{ui:accessReviews.dlReviewer}}**. Owners and Admins can also record decisions on any campaign, as a backup, and the audit log records who made each one.
 - Any role can be a reviewer. With a custom role, what you can do depends on the permissions your role was given.
+- You cannot record a role change that gives a person permissions you do not have yourself. An Owner or Admin who holds them records that one.
 - You cannot record, change or discard the decision on your own access, even as an Owner or Admin. Your own row reads {{ui:accessReviews.ownRowCannotDecide}}. The campaign's reviewer, or another Owner or Admin, decides it.
 - The campaign must still be open, with the status **{{ui:accessReviews.statusLabels.OPEN}}** or **{{ui:accessReviews.statusLabels.IN_REVIEW}}**. A closed campaign cannot change.
 - Your decisions change nobody's access on their own. Closing the campaign is what carries them out. See [Run an access review](run-an-access-review.md).
@@ -64,6 +65,7 @@ The row goes back to undecided, and you can record a decision again. The reason 
 | A message that includes **This campaign is closed; decisions are immutable.** | The campaign was closed after you opened the page | Reload the page. Its decisions can no longer change |
 | A message that includes **Permission denied** | Your custom role stopped allowing you to record decisions after you opened the page | Reload the page. Ask an Owner or Admin to record the decision |
 | {{ui:accessReviews.ownRowCannotDecide}} in a row, or a message that includes **Nobody records, changes or discards the decision on their own access** | The row is about your own access | Ask the reviewer, or another Owner or Admin, to decide it |
+| {{ui:accessReviews.refused.CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER}} | The new role would give the person permissions you do not have. A change that only takes permissions away is not refused | Ask an Owner or Admin who holds them to record the decision |
 | **{{ui:accessReviews.undoConfirm}}** is greyed out | The reason is shorter than 3 characters | Type a longer reason |
 | No **{{ui:accessReviews.undoVerdict}}** beside a decision | The campaign is closed and its decisions have been carried out, you are not its reviewer, or the decision is about your own access | After the close, the campaign cannot change. Ask an Owner or Admin to change the person's access on the {{ui:admin.nav.members}} page |
 | A person you expected is not in the list | They joined after the campaign was created, or were not active or invited then. For {{ui:accessReviews.scopeAdminOnly}}, they were not an Owner or Admin | Ask an Owner or Admin to start a new campaign |

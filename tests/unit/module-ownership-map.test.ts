@@ -166,9 +166,10 @@ describe('owners', () => {
         expect(gated.length).toBeGreaterThan(10);
         expect(gated.filter((r) => ownerOf(r)?.owner !== 'AUDIT').map((r) => r.rel)).toEqual([]);
         // Every gate reaches at least one route: a gate that reaches none
-        // would read as protection while gating nothing.
+        // would read as protection while gating nothing. One declared
+        // routeless reaches none, and loses the word when a route calls it.
         const reached = new Set(gated.flatMap((r) => r.methods.flatMap((m) => auditOnlyGatesOf(r, m))));
-        expect([...reached].sort()).toEqual(AUDIT_EDITION_ONLY_GATES.map((g) => g.name).sort());
+        expect([...reached].sort()).toEqual(AUDIT_EDITION_ONLY_GATES.filter((g) => !g.routeless).map((g) => g.name).sort());
         expect(map.modelOverrides.AuditEvidenceRequestClientItem?.owner).toBe('AUDIT');
         // The converse: an AUDIT route with no method a Compliance workspace
         // is refused would be a GRC or Platform route mislabelled.
@@ -205,16 +206,47 @@ describe('owners', () => {
         // the one vendor register); P22.1 the employment schema file and its
         // read of Employee. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
-        // API route, A1 its first schema file (the work core). A later phase
-        // that adds one widens this list in the same diff.
+        // API route, A1 its first schema file (the work core), A2d its first
+        // jobs (the purge and the sort-key rebalance), A4a its section of the
+        // admin console (decision 822), A5a its second schema file (custom
+        // fields and saved views), A6a its third (cycles and the transition
+        // record), A6b its cycle rollover job, A7d its repeats job, A8 its
+        // fifth schema file (intake) and its intake jobs, A9b its public form
+        // pages, A9c its inbound email webhook and fetch job, A12c its due
+        // reminders. A later phase that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
+            'jobs.crm-invoice-issued',
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.erp-crm-request-answer',
+            'jobs.pm-attachment-purge',
+            'jobs.pm-calendar-sync-connection',
+            'jobs.pm-calendar-sync-dispatch',
+            'jobs.pm-calendar-teardown',
+            'jobs.pm-cycle-rollover',
+            'jobs.pm-file-check',
+            'jobs.pm-file-sweep',
+            'jobs.pm-file-thumbnail',
+            'jobs.pm-goal-purge',
+            'jobs.pm-intake-email-fetch',
+            'jobs.pm-intake-purge',
+            'jobs.pm-intake-snooze-wake',
+            'jobs.pm-notification-digest',
+            'jobs.pm-notification-purge',
+            'jobs.pm-page-purge',
+            'jobs.pm-page-sortkey-rebalance',
+            'jobs.pm-page-version-compaction',
+            'jobs.pm-search-index-rebuild',
+            'jobs.pm-timesheet-reminder',
+            'jobs.pm-work-item-due',
+            'jobs.pm-work-item-purge',
+            'jobs.pm-work-item-recurrence',
+            'jobs.pm-work-item-sortkey-rebalance',
             'modelOverrides.Employee',
             'modelOverrides.Vendor',
             'routes.api:admin/crm',
@@ -225,16 +257,21 @@ describe('owners', () => {
             'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
+            'routes.flat:pm-calendar',
+            'routes.flat:pm-email',
+            'routes.flat:pm-intake',
             'routes.org-api:crm',
             'routes.org-page:crm',
             'routes.org-page:erp',
             'routes.org-page:pm',
             'routes.page:admin/crm',
             'routes.page:admin/erp',
+            'routes.page:admin/pm',
             'routes.page:crm',
             'routes.page:erp',
             'routes.page:pm',
             'routes.public:crm-booking',
+            'routes.public:pm-forms',
             'schemaFiles.crm-automation.prisma',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm-marketing.prisma',
@@ -244,7 +281,21 @@ describe('owners', () => {
             'schemaFiles.erp-hr.prisma',
             'schemaFiles.erp-ledger.prisma',
             'schemaFiles.erp.prisma',
+            'schemaFiles.pm-analytics.prisma',
+            'schemaFiles.pm-calendar-sync.prisma',
+            'schemaFiles.pm-cycles.prisma',
+            'schemaFiles.pm-fields.prisma',
+            'schemaFiles.pm-files.prisma',
+            'schemaFiles.pm-goals.prisma',
+            'schemaFiles.pm-intake.prisma',
+            'schemaFiles.pm-notifications.prisma',
+            'schemaFiles.pm-pages.prisma',
+            'schemaFiles.pm-planning.prisma',
+            'schemaFiles.pm-reviews.prisma',
+            'schemaFiles.pm-scheduling.prisma',
+            'schemaFiles.pm-time.prisma',
             'schemaFiles.pm-work.prisma',
+            'schemaFiles.pm-workload.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {

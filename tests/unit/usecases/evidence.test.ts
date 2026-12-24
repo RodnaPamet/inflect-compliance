@@ -26,6 +26,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         update: jest.fn(),
         // #5317 — the review's status move is conditional on the read status.
         transitionStatus: jest.fn(async () => true),
+        lockForReview: jest.fn(async () => undefined),
         addReview: jest.fn(),
         // SoD source (ep1 review gate) — empty map ⇒ fall back to owner.
         getLatestSubmitters: jest.fn(async () => new Map()),

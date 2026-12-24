@@ -301,7 +301,7 @@ describe('a ten-row import with two matches and one reject', () => {
 });
 
 describe('the same person twice, a verified opt-out and an older positive record (P03.H)', () => {
-    it('records one identity decision, and neither result is sendable through merge, split and replay until new consent', async () => {
+    it('records one identity decision, and neither result is sendable through merge, split and replay, or by a later form', async () => {
         const owner = await ctxOf(T1, user.owner);
         const email = `ivan-${SUITE}@example.test`;
         const point = { channel: 'EMAIL' as const, value: email };
@@ -407,14 +407,18 @@ describe('the same person twice, a verified opt-out and an older positive record
             expect((await readCrmConsentEligibility(owner, { ...point, purposeKey })).eligible).toBe(false);
         }
 
-        // Valid new consent, the prospect's own, is what makes the address sendable again.
+        // A form sent in afterwards is recorded, and does not undo the opt-out by itself.
         await submitCrmIntake(form.publicId, {
             submissionKey: `ivan-regrant-${SUITE}`,
             formVersion: 1,
             fields: { personName: 'Ivan Petrov', email },
             consents: { newsletter: true },
         });
-        expect(await readCrmConsentEligibility(owner, { ...point, purposeKey: 'newsletter' })).toMatchObject({ eligible: true, reason: 'GRANTED' });
+        expect(await prisma.crmConsentEvent.count({ where: { ...withdrawals.where, kind: 'GRANTED' } })).toBe(2);
+        expect(await readCrmConsentEligibility(owner, { ...point, purposeKey: 'newsletter' })).toMatchObject({
+            eligible: false,
+            reason: 'WITHDRAWN_FROM_EVERY_PURPOSE',
+        });
     });
 
     it('refuses a consent column, so an import can only ever withdraw', async () => {

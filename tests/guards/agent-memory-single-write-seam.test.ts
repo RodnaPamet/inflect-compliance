@@ -2,12 +2,15 @@
  * An `AgentMemory` row is written in exactly ONE place (agent memory, Step 1):
  * `AgentMemoryRepository`, reached through `usecases/agent-memory.ts`.
  *
- * The usecase is where the rules live: only the agent's own run writes a
- * memory, only a person holding the register key deletes one, every text is
- * sanitised and digested, and every write names the agent and the card version.
- * A second writer could store a memory for another agent, skip the sanitising,
- * or write one from a person's request, and the next run would recall it as
- * though the agent had learned it. The database's trigger keeps a row from being
+ * The usecase is where the rules live. A memory is written by the agent's own
+ * run, or by a person holding `agent_memory.manage` as a starting fact
+ * (D-MEM-12), and only that person deletes one. Every text is checked,
+ * sanitised and digested, and every write names the agent, the card version and
+ * the run or the person it came from.
+ *
+ * A second writer could store a memory for another agent, skip the checks, or
+ * store a person's fact as one the run learned. The next run would recall it,
+ * and nobody could tell where it came from. The database's trigger keeps a row from being
  * rewritten; this holds who may write at all. Raw SQL is a second path, and is
  * checked too.
  *

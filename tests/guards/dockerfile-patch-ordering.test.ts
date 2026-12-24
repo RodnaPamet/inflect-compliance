@@ -18,8 +18,7 @@
  * ## Why this assertion is structural
  *
  * The honest behavioural test is "build the image and confirm a patch is
- * present in node_modules", which needs a Docker build — and, with zero patches
- * currently checked in, would have nothing to observe. The invariant here is
+ * present in node_modules", which needs a Docker build. The invariant here is
  * genuinely about instruction ORDER in a build file, so order is what is
  * asserted. There is no runtime seam to test instead.
  */

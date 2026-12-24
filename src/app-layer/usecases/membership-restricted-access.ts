@@ -34,10 +34,18 @@
  * once cannot silently drop each other's change: the second is refused and
  * re-reads. Setting the set it already holds changes nothing and writes
  * nothing.
+ *
+ * What was given ends with the membership. `clearRestrictedAccessInTx`, the
+ * file's second write, can only empty the column: the code that ends or brings
+ * back a membership calls it (`membership-standing.ts`), and a person who
+ * returns holds a key again only once an OWNER grants it again.
  */
-import { runInTenantContext } from '@/lib/db-context';
+import type { Prisma } from '@prisma/client';
+
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { RESTRICTED_PERMISSION_KEYS, type RestrictedPermissionKey } from '@/lib/permissions';
+import { isConfinedRole } from '@/lib/roles';
 import { tenantHoldsModule } from '@/lib/server/module-grants.server';
 import { logEvent } from '../events/audit';
 import { SetRestrictedAccessSchema } from '../schemas/membership-restricted-access.schemas';
@@ -47,9 +55,6 @@ export const RESTRICTED_ACCESS_MEMBER_NOT_ACTIVE = 'RESTRICTED_ACCESS_MEMBER_NOT
 export const RESTRICTED_ACCESS_CONFINED_ROLE = 'RESTRICTED_ACCESS_CONFINED_ROLE';
 export const RESTRICTED_ACCESS_MODULE_NOT_HELD = 'RESTRICTED_ACCESS_MODULE_NOT_HELD';
 export const RESTRICTED_ACCESS_CHANGED_MEANWHILE = 'RESTRICTED_ACCESS_CHANGED_MEANWHILE';
-
-/** The two roles that hold nothing, whatever is granted. */
-const CONFINED_ROLES: readonly string[] = ['EXTERNAL_AUDITOR', 'CLIENT'];
 
 /** The gate, before anything is read. See the module docstring. */
 function assertCanSetRestrictedAccess(ctx: RequestContext): void {
@@ -67,6 +72,28 @@ function assertCanSetRestrictedAccess(ctx: RequestContext): void {
 /** Known keys only, once each, in the order `RESTRICTED_PERMISSION_KEYS` lists them. */
 function normalise(keys: readonly string[]): RestrictedPermissionKey[] {
     return RESTRICTED_PERMISSION_KEYS.filter((k) => keys.includes(k));
+}
+
+/** The memberships that hold a restricted key. */
+export const HOLDS_RESTRICTED_ACCESS = {
+    restrictedAccess: { isEmpty: false },
+} satisfies Prisma.TenantMembershipWhereInput;
+
+/**
+ * Empty the column for these people, in the transaction that ends or brings
+ * back their membership. No key is asked for: this only takes away, and the
+ * caller has already decided the act it is part of.
+ */
+export async function clearRestrictedAccessInTx(
+    db: Pick<PrismaTx, 'tenantMembership'>,
+    tenantId: string,
+    userIds: readonly string[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+    await db.tenantMembership.updateMany({
+        where: { tenantId, userId: { in: [...userIds] } },
+        data: { restrictedAccess: [] },
+    });
 }
 
 export async function setMembershipRestrictedAccess(ctx: RequestContext, membershipId: string, input: unknown) {
@@ -104,7 +131,7 @@ export async function setMembershipRestrictedAccess(ctx: RequestContext, members
                     reason: RESTRICTED_ACCESS_MEMBER_NOT_ACTIVE,
                 });
             }
-            if (CONFINED_ROLES.includes(membership.role)) {
+            if (isConfinedRole(membership.role)) {
                 throw new ConflictError('An external auditor or a client is never granted payroll, medical, bank or treasury access.', {
                     reason: RESTRICTED_ACCESS_CONFINED_ROLE,
                 });

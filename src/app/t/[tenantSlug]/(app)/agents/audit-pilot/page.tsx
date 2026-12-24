@@ -7,6 +7,7 @@ import { meetsAgentGovernanceWrite } from '@/app-layer/policies/agent-governance
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { AUDIT_PROCEDURE_LIBRARY_V1, LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
+import { viewerAgentMemoryAffordances } from '@/lib/agentic/viewer-agent-memory';
 
 import { AuditPilotClient } from './AuditPilotClient';
 
@@ -66,6 +67,7 @@ export default async function AuditPilotPage({ params }: { params: Promise<{ ten
                 canInvestigate: true,
                 canReadReports: mayReadAgentInventory(admin),
                 canSetOrphanPass: Boolean(admin.tenant_lifecycle),
+                canReadMemories: (await viewerAgentMemoryAffordances(ctx, resolved.tenantSlug)).canRead,
                 oversightReads,
             }}
         />

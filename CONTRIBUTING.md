@@ -53,7 +53,7 @@ npm run dev                 # http://localhost:3000
 | Command | When |
 |---------|------|
 | `npm run dev` | run the app locally |
-| `npm run typecheck` | `tsc --noEmit` — run before every commit |
+| `npm run typecheck` | the type check — run before every commit |
 | `npm test` | Jest (single file: `npx jest path/to/file.test.ts`) |
 | `npm run lint` | ESLint (`npm run lint -- --fix` for auto-fixable) |
 | `npm run db:reset` | re-migrate + re-seed after a schema change |
@@ -181,7 +181,7 @@ You should be able to follow this and have a real PR open in ~2 hours.
 
 The five red flags you'll hit most, in priority order:
 
-1. **`Typecheck` red** → run `npx tsc --noEmit` locally. The error names the file
+1. **`Typecheck` red** → run `npm run typecheck` locally. The error names the file
    + line. Fix the type; do **not** reach for `as any` (see "Contracts").
 
 2. **`Lint` red** → `npm run lint`; try `npm run lint -- --fix` for the

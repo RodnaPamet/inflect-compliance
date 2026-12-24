@@ -16,6 +16,7 @@ import { listVendors } from '@/app-layer/usecases/vendor';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
 import {
+    agentMemoryAffordances,
     agentRegisterAffordances,
     edgeAdmitsAgentAdminWrite,
 } from '@/lib/agentic/agent-register-affordances';
@@ -181,8 +182,8 @@ export default async function AgentRegisterPage({
             canReviewProposals={mayReadAgentActivity(ctx.appPermissions?.admin)}
             canCompose={Boolean(ctx.appPermissions?.admin?.view)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
-            // The Memory page's own key (agent memory, Step 9).
-            canReadMemories={ctx.appPermissions?.agent_memory?.view === true}
+            // The Memory page's own two gates (agent memory, Step 9).
+            canReadMemories={agentMemoryAffordances(ctx, resolved.tenantSlug, session?.user).canRead}
         />
     );
 }

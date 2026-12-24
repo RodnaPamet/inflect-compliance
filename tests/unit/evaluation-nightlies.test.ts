@@ -40,10 +40,17 @@ interface Step {
     run?: string;
 }
 function gateStep(workflowFile: string): Step {
-    const wf = yaml.load(read(`.github/workflows/${workflowFile}`)) as { jobs: Record<string, { steps: Step[] }> };
-    const jobs = Object.values(wf.jobs);
-    expect(jobs).toHaveLength(1);
-    return jobs[0].steps[0];
+    const wf = yaml.load(read(`.github/workflows/${workflowFile}`)) as {
+        jobs: Record<string, { steps: Step[]; needs?: string | string[]; if?: string }>;
+    };
+    const [[gated, first], ...others] = Object.entries(wf.jobs);
+    // Any other job files what the gated one found, so it runs only after it
+    // and only where the gate opened.
+    for (const [, job] of others) {
+        expect(job.needs).toBe(gated);
+        expect(job.if).toContain(`needs.${gated}.outputs.present == 'true'`);
+    }
+    return first.steps[0];
 }
 
 describe('1. the typed content matches the workflows it describes', () => {

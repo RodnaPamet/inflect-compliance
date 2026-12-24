@@ -80,7 +80,9 @@ import { prisma } from '@/lib/prisma';
 import { runInTenantContext } from '@/lib/db-context';
 import { appendAuditEntry } from '@/lib/audit';
 import { logEvent } from '@/app-layer/events/audit';
+import { hashInviteToken } from '@/lib/auth/invite-token';
 import { makeRequestContext } from '../../helpers/make-context';
+import { inviteTokenOf } from '../../helpers/invite-link';
 
 const mockInviteFindUnique = prisma.tenantInvite.findUnique as jest.MockedFunction<typeof prisma.tenantInvite.findUnique>;
 const mockInviteUpdateMany = prisma.tenantInvite.updateMany as jest.MockedFunction<typeof prisma.tenantInvite.updateMany>;
@@ -114,7 +116,6 @@ describe('createInviteToken — RBAC + OWNER guard', () => {
                 upsert: jest.fn().mockResolvedValue(
                     opts.upsertResult ?? {
                         id: 'invite-1',
-                        token: 'tok',
                         email: 'a@b.com',
                         role: 'EDITOR',
                     },
@@ -205,15 +206,8 @@ describe('createInviteToken — RBAC + OWNER guard', () => {
         );
     });
 
-    it('returns the relative URL `/invite/<token>` for emailing', async () => {
-        const fakeDb = txDb({
-            upsertResult: {
-                id: 'invite-1',
-                token: 'random-tok-xyz',
-                email: 'a@b.com',
-                role: 'EDITOR',
-            },
-        });
+    it('returns the relative URL `/invite/<token>` for emailing, and stores only the hash of its token', async () => {
+        const fakeDb = txDb();
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(fakeDb as never));
 
         const result = await createInviteToken(makeRequestContext('ADMIN'), {
@@ -221,7 +215,12 @@ describe('createInviteToken — RBAC + OWNER guard', () => {
             role: 'EDITOR',
         });
 
-        expect(result.url).toBe('/invite/random-tok-xyz');
+        const token = inviteTokenOf(result.url);
+        expect(token).toMatch(/^[\w-]{43}$/);
+        const upsertArgs = (fakeDb.tenantInvite.upsert as jest.Mock).mock.calls[0][0];
+        expect(upsertArgs.create.tokenHash).toBe(hashInviteToken(token));
+        expect(upsertArgs.update.tokenHash).toBe(hashInviteToken(token));
+        expect(JSON.stringify(upsertArgs)).not.toContain(token);
     });
 });
 

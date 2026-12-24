@@ -16,7 +16,7 @@ import { Heading } from '@/components/ui/typography';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { useToast } from '@/components/ui/hooks';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import type { CrmPersonRow, CrmTimelineRow } from '../../_shared/crm-ui';
+import type { CrmPersonRow, CrmTimelineRow, CrmVisibilityLockValue } from '../../_shared/crm-ui';
 import { useCrmHref, useCrmT, useMemberName } from '../../_shared/use-crm-ui';
 import { TimelinePanel } from '../../_shared/TimelinePanel';
 import { PersonFormModal } from '../PersonFormModal';
@@ -29,9 +29,11 @@ export interface PersonProfileProps {
     timeline: CrmTimelineRow[];
     timelineCapped: boolean;
     mayEdit: boolean;
+    /** Why the reader may not change who sees the person, or null when they may. */
+    visibilityLock: CrmVisibilityLockValue | null;
 }
 
-export function PersonProfileClient({ person, accounts, timeline, timelineCapped, mayEdit }: PersonProfileProps) {
+export function PersonProfileClient({ person, accounts, timeline, timelineCapped, mayEdit, visibilityLock }: PersonProfileProps) {
     const t = useCrmT();
     const href = useCrmHref();
     const router = useRouter();
@@ -113,6 +115,7 @@ export function PersonProfileClient({ person, accounts, timeline, timelineCapped
             )}
             <PersonFormModal
                 person={person}
+                visibilityLock={visibilityLock}
                 open={editing}
                 onClose={() => setEditing(false)}
                 onDone={() => {

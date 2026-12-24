@@ -82,6 +82,7 @@ import {
 } from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
+import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import {
     ProposedProcessMapSchema,
     canonicaliseProposedProcessMap,
@@ -98,6 +99,7 @@ import {
     assertMayApproveModuleProposal,
     assertMayApproveRecordProposal,
 } from '@/app-layer/usecases/proposal-kind-approval';
+import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
@@ -659,6 +661,61 @@ async function assertNotComposer(
     });
 }
 
+/**
+ * ═══ A DECISION IS A PERSON'S. A CREDENTIAL IS NOT A PERSON. ═══
+ *
+ * Every deciding path asks this: an approval, an approval with edits, a
+ * rejection and a bulk rejection, for every kind of proposal.
+ *
+ * `ctx.userId` on an API-key request is the key's CREATOR, not somebody who
+ * looked at this proposal — `api-key-auth.ts` mints the context with `userId:
+ * apiKey.createdById` — and an agent or a job carries somebody's id the same
+ * way. An approval counted from one would let a machine supply one of the two
+ * people a four-eyes proposal requires. A rejection taken from one is final,
+ * settles the run waiting on it, and reads in the trail as that person's own
+ * act.
+ *
+ * Refused rather than recorded-and-not-counted, because a review queue that
+ * accepts machine decisions at all is a queue where the automation is doing
+ * the overseeing. If a machine-approval path is ever wanted for single-
+ * approver proposals, persist `viaApiKeyId` on the row and count only the
+ * NULLs — do not relax this into "count it but flag it".
+ *
+ * The jobs that settle a proposal nobody decided (the expiry sweep, an agent's
+ * retirement) write EXPIRED themselves and come through none of these paths.
+ */
+async function assertPersonDecides(
+    ctx: RequestContext,
+    refused: {
+        entityId: string;
+        attemptedAction: 'approve' | 'reject' | 'bulk_reject';
+        /** How many proposals the call named, for a bulk one. */
+        proposalCount?: number;
+        approvalsRequired?: number;
+    },
+): Promise<void> {
+    if (isPersonContext(ctx) && ctx.actorType !== 'SYSTEM') return;
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.apiKeyId ? 'API_KEY' : (ctx.actorType ?? 'USER'),
+        entity: 'AgentProposal',
+        entityId: refused.entityId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: {
+            category: 'access',
+            event: 'authz_denied',
+            reason: 'agent_proposal_human_review_required',
+            attemptedAction: refused.attemptedAction,
+            proposalCount: refused.proposalCount ?? null,
+            approvalsRequired: refused.approvalsRequired ?? null,
+        },
+        metadataJson: { role: ctx.role, apiKeyId: ctx.apiKeyId ?? null, agentId: ctx.agentId ?? null },
+    }).catch(() => undefined);
+    throw forbidden('agent_proposal_human_review_required');
+}
+
 /** Refuse the dissent's own author, for a single-proposal decision. */
 async function assertNotDissentAuthor(
     ctx: RequestContext,
@@ -874,6 +931,9 @@ async function prepareProposalState(
     ctx: RequestContext,
     input: ProposeInput,
 ): Promise<PreparedProposalState> {
+    // The queue is every workspace's; a GRC record is not. A workspace that
+    // reaches no GRC page is proposed none (Inflect Business P02.1b).
+    await assertHoldsRecordKind(ctx, input.kind);
     // ═══ PROCESS_MAP: THE BRAKE, THEN CREATE-ONLY (#5053) ═══
     //
     // At the VERY TOP, before the operation is resolved: an UPDATE-shaped
@@ -1905,6 +1965,9 @@ export async function approveAgentProposal(
     if (proposal.status !== 'PENDING') {
         throw badRequest(`Proposal is already ${proposal.status}`);
     }
+    // Approving creates the record, so it is held to the same rule as asking.
+    // Before the signature and the claim, so a refusal leaves the row PENDING.
+    await assertHoldsRecordKind(ctx, proposal.kind);
     // ═══ A PROCESS_MAP IS NOT APPROVED WHILE THE BRAKE IS ON (#5053) ═══
     //
     // A row written by a newer container mid-rollout reaches here. Refused
@@ -2103,45 +2166,13 @@ export async function approveAgentProposal(
 
     const status: 'ACCEPTED' | 'EDITED' = parsedEdits ? 'EDITED' : 'ACCEPTED';
 
-    // ═══ A SIGNATURE IS A HUMAN'S. A CREDENTIAL IS NOT A HUMAN. ═══
-    //
-    // `ctx.userId` on an API-key request is the key's CREATOR, not somebody who
-    // looked at this proposal — `api-key-auth.ts` mints the context with
-    // `userId: apiKey.createdById`. So without this refusal the four-eyes rule
-    // counts distinct USER IDS and a machine supplies one: the key's creator
-    // signs, a human signs, and a proposal that required two independent people
-    // is applied having been read by one. Worse for the strictest case, because a
-    // proposal naming no registered agent is scored at the top rung AND has no
-    // owner for the trigger to exclude.
-    //
-    // The usecase already knew the difference and threw it away: `refuseExpired`
-    // and the four-eyes refusal both compute `actorType: ctx.apiKeyId ? 'API_KEY'
-    // : 'USER'` on their FAILURE paths, while the success path hardcoded 'USER'.
-    //
-    // Refused rather than recorded-and-not-counted, because a review queue that
-    // accepts machine approvals at all is a queue where the automation is doing
-    // the overseeing. If a machine-approval path is ever wanted for single-
-    // approver proposals, persist `viaApiKeyId` on the row and count only the
-    // NULLs — do not relax this into "count it but flag it".
-    if (ctx.apiKeyId) {
-        await appendAuditEntry({
-            tenantId: ctx.tenantId,
-            userId: ctx.userId,
-            actorType: 'API_KEY',
-            entity: 'AgentProposal',
-            entityId: proposal.id,
-            action: 'AUTHZ_DENIED',
-            requestId: ctx.requestId,
-            detailsJson: {
-                category: 'access',
-                event: 'authz_denied',
-                reason: 'agent_proposal_human_review_required',
-                approvalsRequired: review.required,
-            },
-            metadataJson: { role: ctx.role, apiKeyId: ctx.apiKeyId },
-        }).catch(() => undefined);
-        throw forbidden('agent_proposal_human_review_required');
-    }
+    // A signature is a person's. Before the signature insert and the claim, so
+    // a refusal leaves the row PENDING with nothing recorded on it.
+    await assertPersonDecides(ctx, {
+        entityId: proposal.id,
+        attemptedAction: 'approve',
+        approvalsRequired: review.required,
+    });
 
     // ═══ A PROCESS MAP'S APPROVER MAY EDIT PROCESS MAPS (#5053) ═══
     //
@@ -2569,6 +2600,8 @@ export async function approveAgentProposal(
 export async function rejectAgentProposal(ctx: RequestContext, id: string): Promise<void> {
     assertCanWrite(ctx);
     const proposal = await getAgentProposal(ctx, id);
+    // First, so a credential is refused as one whatever state the row is in.
+    await assertPersonDecides(ctx, { entityId: proposal.id, attemptedAction: 'reject' });
     // Rejection is refused too, and the reason is not symmetry for its own
     // sake. QUARANTINED is TERMINAL — a row moved to REJECTED would leave the
     // triage listing, so "dispose of it" and "hide the evidence" would be the
@@ -2702,6 +2735,13 @@ export async function bulkRejectAgentProposals(
     // De-duplicated, because a repeated id would otherwise be counted twice in
     // the result and audited twice for one decision.
     const requested = Array.from(new Set(ids));
+    // The WHOLE request, with one row: the refusal is about the caller, so no
+    // row is classified and none is reported as skipped.
+    await assertPersonDecides(ctx, {
+        entityId: 'bulk-reject',
+        attemptedAction: 'bulk_reject',
+        proposalCount: requested.length,
+    });
     const rows = await runInTenantContext(ctx, (db) =>
         db.agentProposal.findMany({
             // A module proposal the caller may not read is NOT_FOUND, as on

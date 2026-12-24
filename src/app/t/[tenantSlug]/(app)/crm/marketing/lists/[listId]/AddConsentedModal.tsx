@@ -2,8 +2,8 @@
 
 /**
  * Add everybody whose consent for the list's purpose is on record (Inflect
- * Business P09.1b): each person whose latest fact for an address they hold is
- * a grant for this purpose. Each one added carries that consent's date and
+ * Business P09.1b): each person who agreed to this purpose for an address they
+ * hold and never withdrew. Each one added carries that consent's date and
  * policy version as their basis. The window says beforehand that nobody is
  * named here, and afterwards how many were added and why the rest were not.
  */

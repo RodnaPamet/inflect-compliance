@@ -18,7 +18,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { crmSend, type CrmPersonRow, type CrmVisibilityValue } from '../_shared/crm-ui';
+import { crmSend, type CrmPersonRow, type CrmVisibilityLockValue, type CrmVisibilityValue } from '../_shared/crm-ui';
 import { useCrmT } from '../_shared/use-crm-ui';
 
 type EditedPerson = Pick<CrmPersonRow, 'id' | 'fullName' | 'emailAddress' | 'phoneNumber' | 'visibility' | 'version'>;
@@ -43,9 +43,14 @@ export function personChanges(
 
 type Target =
     /** Change this person. */
-    | { person: EditedPerson; accountId?: never }
+    | {
+          person: EditedPerson;
+          /** Why who sees them cannot be changed here, as the server decides it. */
+          visibilityLock: CrmVisibilityLockValue | null;
+          accountId?: never;
+      }
     /** Add a new person to this account. */
-    | { person?: never; accountId: string };
+    | { person?: never; visibilityLock?: never; accountId: string };
 
 export function PersonFormModal({
     open,
@@ -61,6 +66,7 @@ export function PersonFormModal({
     const apiUrl = useTenantApiUrl();
     const person = target.person;
     const editing = person !== undefined;
+    const lock = target.visibilityLock ?? null;
     const prefix = editing ? 'crm-person-edit' : 'crm-person-new';
     const [fullName, setFullName] = useState('');
     const [role, setRole] = useState('');
@@ -139,7 +145,7 @@ export function PersonFormModal({
                         <Input id={`${prefix}-name`} value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={300} />
                     </FormField>
                     {editing ? (
-                        <FormField label={t('crm.common.visibilityLabel')} description={t('crm.common.visibilityHint')}>
+                        <FormField label={t('crm.common.visibilityLabel')} description={lock ? t(`crm.common.visibilityLock.${lock}`) : t('crm.common.visibilityHint')}>
                             <Combobox
                                 hideSearch
                                 id={`${prefix}-visibility`}
@@ -147,7 +153,7 @@ export function PersonFormModal({
                                 selected={visibilityOptions.find((o) => o.value === visibility) ?? null}
                                 setSelected={(o) => o && setVisibility(o.value as CrmVisibilityValue)}
                                 matchTriggerWidth
-                                buttonProps={{ className: 'w-full' }}
+                                buttonProps={{ className: 'w-full', disabled: lock !== null }}
                                 caret
                             />
                         </FormField>

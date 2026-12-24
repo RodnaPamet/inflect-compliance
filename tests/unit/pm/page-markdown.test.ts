@@ -1,0 +1,103 @@
+/**
+ * A PM page as Markdown (Islestone module A27a; Islestone's
+ * `tests/unit/pages/export.test.ts`, sub-phase 4.1e, same licensor; its owner
+ * decisions 350, 351 and 365): every node of the page schema written, text
+ * escaped so it never becomes syntax, links only on allowed targets, and
+ * references only as the caller resolved them.
+ */
+import { escapeMarkdownText, markdownHref, pageToMarkdown, referenceIdsOf, type PageJsonNode, type PageReferenceResolver } from '@/lib/pm/pages/markdown';
+
+const text = (t: string, marks?: PageJsonNode['marks']): PageJsonNode => ({ type: 'text', text: t, ...(marks ? { marks } : {}) });
+const para = (...content: PageJsonNode[]): PageJsonNode => ({ type: 'paragraph', content });
+const doc = (...content: PageJsonNode[]): PageJsonNode => ({ type: 'doc', content });
+
+const labels = { tones: { info: 'Information', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person' };
+const refs: PageReferenceResolver = {
+    item: (id) => (id === 'w1' ? { key: 'ISL-1', href: '/t/acme/pm/work-items/ISL-1' } : null),
+    page: (id) => (id === 'p1' ? { title: 'Plan [draft]', href: '/t/acme/pm/pages/p1' } : null),
+    person: (id) => (id === 'u1' ? 'Ann <A>' : null),
+};
+
+describe('a page as Markdown', () => {
+    it('leads with the title and escapes text so it never becomes syntax', () => {
+        const md = pageToMarkdown(doc(para(text('# not a heading *x* <b>&amp; [l](x) | ~'))), refs, labels, 'Title *1*');
+        expect(md.startsWith('# Title \\*1\\*\n\n')).toBe(true);
+        expect(md).toContain('\\# not a heading \\*x\\* \\<b\\>\\&amp; \\[l\\](x) \\| \\~');
+        expect(escapeMarkdownText('a_b`c')).toBe('a\\_b\\`c');
+        // A line that would start a list or an ordered list does not.
+        expect(pageToMarkdown(doc(para(text('- one')), para(text('2. two'))), refs, labels)).toBe('\\- one\n\n2\\. two\n');
+    });
+
+    it('writes marks, and a link only to an allowed target', () => {
+        const md = pageToMarkdown(
+            doc(para(text('bold', [{ type: 'bold' }]), text(' '), text('go', [{ type: 'link', attrs: { href: 'https://example.com/a(b)' } }]), text(' '), text('bad', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))),
+            refs,
+            labels,
+        );
+        expect(md).toBe('**bold** [go](https://example.com/a%28b%29) bad\n');
+        expect(markdownHref('javascript:alert(1)')).toBeNull();
+        expect(markdownHref('//evil.example')).toBeNull();
+        expect(markdownHref('/t/acme/pm/pages/p1')).toBe('/t/acme/pm/pages/p1');
+    });
+
+    it('fences code longer than any run of backticks in it', () => {
+        const md = pageToMarkdown(doc({ type: 'codeBlock', content: [text('a ```\n<b>')] }, para(text('x ` y', [{ type: 'code' }]))), refs, labels);
+        expect(md).toContain('````\na ```\n<b>\n````');
+        expect(md).toContain('``x ` y``');
+        // A span that starts with a backtick is padded, as CommonMark asks.
+        expect(pageToMarkdown(doc(para(text('`a', [{ type: 'code' }]))), refs, labels)).toBe('`` `a ``\n');
+    });
+
+    it('writes references as the caller resolved them, never an id', () => {
+        const md = pageToMarkdown(
+            doc(
+                para({ type: 'personMention', attrs: { id: 'u1' } }, text(' '), { type: 'personMention', attrs: { id: 'gone' } }, text(' '), { type: 'workItemMention', attrs: { id: 'w1' } }, text(' '), { type: 'pageLink', attrs: { id: 'p1' } }),
+                { type: 'workItemEmbed', attrs: { id: 'hidden' } },
+            ),
+            refs,
+            labels,
+        );
+        expect(md).toContain('@Ann \\<A\\> @Unknown person [ISL-1](/t/acme/pm/work-items/ISL-1) [Plan \\[draft\\]](/t/acme/pm/pages/p1)');
+        expect(md).toContain('No access');
+        expect(md).not.toMatch(/\bgone\b|\bhidden\b/);
+        expect(referenceIdsOf(doc(para({ type: 'personMention', attrs: { id: 'u1' } }, { type: 'workItemMention', attrs: { id: 'w1' } }, { type: 'pageLink', attrs: { id: 'p1' } })))).toEqual({ people: ['u1'], workItems: ['w1'], pages: ['p1'] });
+    });
+
+    it('writes the three added blocks (decision 351)', () => {
+        const md = pageToMarkdown(
+            doc(
+                { type: 'heading', attrs: { level: 2, id: 'a' }, content: [text('Scope')] },
+                { type: 'heading', attrs: { level: 3, id: 'b' }, content: [text('Detail')] },
+                { type: 'tableOfContents' },
+                { type: 'callout', attrs: { tone: 'warning' }, content: [para(text('Careful'))] },
+                { type: 'details', content: [{ type: 'detailsSummary', content: [text('More')] }, { type: 'detailsContent', content: [para(text('Hidden'))] }] },
+            ),
+            refs,
+            labels,
+        );
+        expect(md).toContain('## Scope\n\n### Detail\n\n- Scope\n  - Detail\n');
+        expect(md).toContain('> **Warning**\n>\n> Careful\n');
+        expect(md).toContain('**More**\n\nHidden\n');
+    });
+
+    it('writes lists, nested lists and GitHub tables', () => {
+        const md = pageToMarkdown(
+            doc(
+                { type: 'bulletList', content: [{ type: 'listItem', content: [para(text('one')), { type: 'bulletList', content: [{ type: 'listItem', content: [para(text('nested'))] }] }] }] },
+                { type: 'orderedList', attrs: { start: 3 }, content: [{ type: 'listItem', content: [para(text('three'))] }] },
+                {
+                    type: 'table',
+                    content: [
+                        { type: 'tableRow', content: [{ type: 'tableHeader', content: [para(text('A|B'))] }, { type: 'tableHeader', content: [para(text('C'))] }] },
+                        { type: 'tableRow', content: [{ type: 'tableCell', content: [para(text('1'))] }] },
+                    ],
+                },
+            ),
+            refs,
+            labels,
+        );
+        expect(md).toContain('- one\n  - nested\n');
+        expect(md).toContain('3. three\n');
+        expect(md).toContain('| A\\|B | C |\n| --- | --- |\n| 1 |  |\n');
+    });
+});

@@ -12,7 +12,10 @@
  * sees only what is asked of them, so has no switch.
  *
  * The rows come from `/api/t/:slug/client/requests`, which already holds the
- * Client to its scope.
+ * Client to its scope. The list is read once and narrowed here. A read that
+ * stopped at its cap is followed by a second one, narrowed by the audits and
+ * statuses on screen, so choosing an audit brings back the rows the first read
+ * left out (4UH).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -44,9 +47,12 @@ import {
     type RequestListView,
 } from '@/components/evidence-requests/RequestGroups';
 import {
+    CLIENT_FINISHED_STATUSES,
     CLIENT_REQUEST_FILTER_KEYS,
     filterClientRequests,
     listExportQuery,
+    listNarrowing,
+    listNarrowingQuery,
     type ClientRequestFilterState,
 } from '@/lib/audit-evidence-requests/list-filter';
 
@@ -54,6 +60,7 @@ import {
     CLIENT_REQUEST_STATUSES,
     CLIENT_STATUS_VARIANT,
     clientApi,
+    type ClientRequestPage,
     type ClientRequestRow,
 } from './client-request-types';
 
@@ -63,6 +70,42 @@ import {
  */
 export { CLIENT_REQUEST_FILTER_KEYS, filterClientRequests };
 type FilterState = ClientRequestFilterState;
+
+const NO_ROWS: ClientRequestRow[] = [];
+
+/**
+ * One address of the list, read again when it changes. The last page read
+ * stays while the next one loads; an answer to an address since left is dropped.
+ */
+function useClientRequestPage(url: string | null): {
+    page: ClientRequestPage | null;
+    /** The failed reply's body (null with none), worded at render. */
+    failure: { body: unknown } | null;
+    loading: boolean;
+} {
+    const [read, setRead] = useState<{ url: string; page: ClientRequestPage | null; failure: { body: unknown } | null } | null>(null);
+    useEffect(() => {
+        if (url === null) return;
+        let left = false;
+        const readPage = async () => {
+            try {
+                const res = await fetch(url);
+                const body: unknown = await res.json().catch(() => null);
+                return res.ok ? { page: body as ClientRequestPage, failure: null } : { page: null, failure: { body } };
+            } catch {
+                return { page: null, failure: { body: null } };
+            }
+        };
+        void readPage().then((answer) => {
+            if (!left) setRead({ url, ...answer });
+        });
+        return () => {
+            left = true;
+        };
+    }, [url]);
+    const current = url !== null && read?.url === url;
+    return { page: read?.page ?? null, failure: current ? read.failure : null, loading: url !== null && !current };
+}
 
 export function ClientRequestsClient({
     tenantSlug,
@@ -76,42 +119,15 @@ export function ClientRequestsClient({
 }) {
     const t = useTranslations('clientRequests');
     const tGroup = useTranslations('common.filterGroups');
-    const [rows, setRows] = useState<ClientRequestRow[]>([]);
-    const [truncated, setTruncated] = useState(false);
-    const [loading, setLoading] = useState(true);
-    /** The failed reply's body (or true with none), worded at render so the fetch depends on the URL alone. */
-    const [failure, setFailure] = useState<{ body: unknown } | null>(null);
+    const first = useClientRequestPage(clientApi(tenantSlug));
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setFailure(null);
-        try {
-            const res = await fetch(clientApi(tenantSlug));
-            const body: unknown = await res.json().catch(() => null);
-            if (!res.ok) {
-                setFailure({ body });
-                return;
-            }
-            const page = body as { requests: ClientRequestRow[]; truncated: boolean };
-            setRows(page.requests);
-            setTruncated(page.truncated);
-        } catch {
-            setFailure({ body: null });
-        } finally {
-            setLoading(false);
-        }
-    }, [tenantSlug]);
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; the reply's setState lands async.
-        void load();
-    }, [load]);
-
+    // A cut read names every audit; otherwise the rows do.
     const audits = useMemo(() => {
         const seen = new Map<string, string>();
-        for (const r of rows) seen.set(r.auditId, r.auditTitle);
+        for (const a of first.page?.audits ?? []) seen.set(a.id, a.title);
+        for (const r of first.page?.requests ?? []) seen.set(r.auditId, r.auditTitle);
         return [...seen].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
-    }, [rows]);
+    }, [first.page]);
 
     const filters = useMemo(
         () =>
@@ -147,15 +163,26 @@ export function ClientRequestsClient({
         [t, tGroup, audits],
     );
     const filterCtx = useFilterContext(filters, [...CLIENT_REQUEST_FILTER_KEYS]);
+    const { switches } = useRequestListSwitches('TEAM');
+
+    // The second read, only for a list the first could not hold whole. With
+    // nothing to narrow by it would be the first read again.
+    const narrowing = first.page?.truncated
+        ? listNarrowingQuery(listNarrowing(filterCtx.state as FilterState, switches.showFinished, CLIENT_FINISHED_STATUSES))
+        : '';
+    const narrowed = useClientRequestPage(narrowing ? clientApi(tenantSlug, `?${narrowing}`) : null);
+    const shown = narrowing ? (narrowed.page ?? first.page) : first.page;
+    const failure = first.failure ?? narrowed.failure;
     return (
         <FilterProvider value={filterCtx}>
             <ClientRequestsInner
                 tenantSlug={tenantSlug}
                 dashboard={dashboard}
                 myDay={myDay}
-                rows={rows}
-                truncated={truncated}
-                loading={loading}
+                rows={shown?.requests ?? NO_ROWS}
+                hasRequests={(first.page?.requests.length ?? 0) > 0}
+                truncated={!narrowed.loading && (shown?.truncated ?? false)}
+                loading={first.loading || narrowed.loading}
                 error={failure ? apiErrorMessage(failure.body, t('loadFailed')) : null}
                 filters={filters}
             />
@@ -168,6 +195,7 @@ function ClientRequestsInner({
     dashboard,
     myDay,
     rows: allRows,
+    hasRequests,
     truncated,
     loading,
     error,
@@ -177,6 +205,8 @@ function ClientRequestsInner({
     dashboard?: ClientDashboardData;
     myDay?: MyDay;
     rows: ClientRequestRow[];
+    /** The company has been asked for something, whatever the filters leave. */
+    hasRequests: boolean;
     truncated: boolean;
     loading: boolean;
     error: string | null;
@@ -275,9 +305,9 @@ function ClientRequestsInner({
                 title: tList('title'),
                 description: truncated ? tList('truncated') : tList('about'),
                 actions: (
-                    <div className="flex flex-wrap gap-tight">
-                        {/* The requests on screen, with their details (4Un, decision 158). */}
-                        {allRows.length > 0 && (
+                    <>
+                        {/* The requests on screen, with their details (4Un, decision 158); a phone lists it in the "⋯" menu. */}
+                        {hasRequests && (
                             <ExportExcelButton
                                 id="client-requests-export-xlsx"
                                 disabled={rows.length === 0}
@@ -293,7 +323,7 @@ function ClientRequestsInner({
                             />
                         )}
                         <ClientEmailSettings tenantSlug={tenantSlug} />
-                    </div>
+                    </>
                 ),
             }}
             kpis={
@@ -328,7 +358,7 @@ function ClientRequestsInner({
                     columns={columns}
                     rowHref={rowHref}
                     onNavigate={push}
-                    loading={loading && allRows.length === 0}
+                    loading={loading && rows.length === 0}
                     error={error ?? undefined}
                     resourceName={(plural) => (plural ? tList('resourcePlural') : tList('resourceSingular'))}
                     emptyState={<EmptyState title={tList('emptyTitle')} description={tList('emptyDesc')} />}

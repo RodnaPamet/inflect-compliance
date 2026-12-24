@@ -195,9 +195,33 @@ export class FileRepository {
         });
         if (quarantined) return quarantined;
 
-        return db.fileRecord.findFirst({
+        const stored = await db.fileRecord.findFirst({
             where: { tenantId, sha256, status: 'STORED' },
         });
+        // The caller is about to attach it. One deleted since the read is not
+        // reused, and the caller stores its own copy.
+        return stored && (await FileRepository.holdForAttach(db, tenantId, [stored.id])) ? stored : null;
+    }
+
+    /**
+     * Keep these files from being deleted until this transaction ends, so the
+     * record about to point at them is written first. Call it in the
+     * transaction that writes the record: a deletion locks the file before it
+     * asks who holds it (`services/stored-file-release.ts`), so it waits, then
+     * sees the new holder. A foreign key's own check takes the same lock; a
+     * column with none, and any reuse of a stored record, needs this.
+     *
+     * @returns false when any of them is missing from the tenant or deleted.
+     */
+    static async holdForAttach(db: PrismaTx, tenantId: string, ids: readonly string[]): Promise<boolean> {
+        const wanted = [...new Set(ids)];
+        if (wanted.length === 0) return true;
+        const held = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "FileRecord"
+             WHERE "tenantId" = ${tenantId} AND "id" = ANY(${wanted}::text[])
+               AND "status" <> 'DELETED' AND "deletedAt" IS NULL
+             ORDER BY "id" FOR KEY SHARE`;
+        return held.length === wanted.length;
     }
 
     /**
@@ -543,6 +567,6 @@ export class FileRepository {
     // R5-P1 #1 — `isFileOwnedByTenant` was removed. It treated a match on the
     // caller-writable `Evidence.content` as proof of file ownership, which let
     // an attacker "own" any tenant's pathKey by filing an evidence row pointing
-    // at it. `downloadFile` now resolves ownership through the tenant-scoped
-    // FileRecord directly (+ assertTenantKey), so the method is gone entirely.
+    // at it. A file is served only through the record that holds it, resolved in
+    // the caller's tenant, so the method is gone entirely.
 }

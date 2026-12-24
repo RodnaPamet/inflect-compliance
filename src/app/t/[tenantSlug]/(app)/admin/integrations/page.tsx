@@ -5,7 +5,12 @@
  * migrate to useTenantSWR (Epic 69 shape) so the rule can lift. */
 
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { buildConnectionBody, isConnectionNameCharacterRefusal } from '@/lib/integrations/config-form-values';
+import {
+    buildConnectionBody,
+    isConnectionNameCharacterRefusal,
+    isIdentityConnectionOwnerRefusal,
+    isStoredCredentialHostRefusal,
+} from '@/lib/integrations/config-form-values';
 import { LABELLED_CHECKS } from '@/lib/integrations/check-labels';
 import { LABELLED_PROVIDERS } from '@/lib/integrations/provider-labels';
 import { providerFieldTextKey, providerTextKey } from '@/lib/integrations/provider-text';
@@ -14,6 +19,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import { Trash2, CheckCircle, XCircle, Loader2, Link2, Eye, EyeOff, RefreshCw, Activity, Pencil, KeyRound } from 'lucide-react';
 import Link from 'next/link';
@@ -113,6 +119,7 @@ const CONSENT_NOTICE_VARIANT: Record<ConsentOutcome, 'success' | 'warning' | 'er
 export default function AdminIntegrationsPage() {
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    const offersPage = useOffersPage();
     const t = useTranslations('admin');
     // Every request here passes the edge (an Owner or Admin MEMBERSHIP) and
     // the routes' `admin.manage`. Saving, enabling, disabling, removing and
@@ -133,6 +140,12 @@ export default function AdminIntegrationsPage() {
     const [connections, setConnections] = useState<ConnectionDTO[]>([]);
     const [providers, setProviders] = useState<ProviderInfo[]>([]);
     const [webhookBaseUrl, setWebhookBaseUrl] = useState('');
+    /**
+     * The HR systems and directories the server refuses this viewer a change
+     * of: none, unless the directory write policy is on and they are not an
+     * owner. The server decides it: an admin may not read the policy itself.
+     */
+    const [heldProviders, setHeldProviders] = useState<ReadonlySet<string>>(new Set());
     const [loading, setLoading] = useState(true);
     /**
      * Why the connection list could not be read, or null. A refusal or a
@@ -204,6 +217,7 @@ export default function AdminIntegrationsPage() {
             }
             setProviders(data?.availableProviders ?? []);
             setWebhookBaseUrl(data?.webhookBaseUrl ?? '');
+            setHeldProviders(new Set<string>(data?.heldProviders ?? []));
         } catch {
             setLoadError(t('integrations.loadFailed'));
         }
@@ -369,6 +383,10 @@ export default function AdminIntegrationsPage() {
                     // The name's characters were refused (#5317): said beside
                     // the field, in our words, not as the server's code.
                     setNameError(t('integrations.nameInvalidCharacters'));
+                } else if (isStoredCredentialHostRefusal(err)) {
+                    setMessage({ type: 'error', text: t('integrations.credentialHostChanged') });
+                } else if (isIdentityConnectionOwnerRefusal(err)) {
+                    setMessage({ type: 'error', text: t('integrations.identityConnectionOwnerOnly') });
                 } else {
                     setMessage({ type: 'error', text: apiErrorMessage(err, t('integrations.saveFailed')) });
                 }
@@ -487,7 +505,9 @@ export default function AdminIntegrationsPage() {
                 type: data.valid ? 'success' : 'error',
                 text: data.valid
                     ? (isLive ? t('integrations.testVerified') : t('integrations.testShapeOnly'))
-                    : t('integrations.testFailed', { error: apiErrorMessage(data, t('integrations.unknownError')) }),
+                    : isStoredCredentialHostRefusal(data)
+                        ? t('integrations.credentialHostChanged')
+                        : t('integrations.testFailed', { error: apiErrorMessage(data, t('integrations.unknownError')) }),
             });
             await fetchConnections();
         } catch {
@@ -628,7 +648,12 @@ export default function AdminIntegrationsPage() {
                 // e.g. the one-enabled-HRIS refusal, which names the
                 // connection holding the slot.
                 const body = await res.json().catch(() => null);
-                setMessage({ type: 'error', text: apiErrorMessage(body, t('integrations.enableFailed')) });
+                setMessage({
+                    type: 'error',
+                    text: isIdentityConnectionOwnerRefusal(body)
+                        ? t('integrations.identityConnectionOwnerOnly')
+                        : apiErrorMessage(body, t('integrations.enableFailed')),
+                });
                 return;
             }
             setMessage({ type: 'success', text: t('integrations.connectionEnabled') });
@@ -731,7 +756,7 @@ export default function AdminIntegrationsPage() {
 
                 {/* SP-1 — SharePoint connection (delegated consent, separate
                     from the generic config-field connections below). */}
-                <SharePointCard />
+                {offersPage('/evidence') && <SharePointCard />}
 
                 {/* #5937 step 3 — the Microsoft organisation-wide
                     authorisation people need before they connect Outlook.
@@ -789,7 +814,7 @@ export default function AdminIntegrationsPage() {
                                             )}
                                         </div>
                                     )}
-                                    {canConfigure && (
+                                    {canConfigure && !heldProviders.has(p.id) && (
                                         <div className="mt-auto pt-2">
                                             <Button
                                                 variant="secondary"
@@ -815,6 +840,12 @@ export default function AdminIntegrationsPage() {
                 {!canConfigure && (
                     <InlineNotice variant="info" data-testid="integrations-manage-refused">
                         {t('integrations.manageRefusedNotice')}
+                    </InlineNotice>
+                )}
+
+                {canConfigure && heldProviders.size > 0 && (
+                    <InlineNotice variant="info" data-testid="integrations-identity-connections-held">
+                        {t('integrations.identityConnectionsHeldNotice')}
                     </InlineNotice>
                 )}
 
@@ -864,7 +895,7 @@ export default function AdminIntegrationsPage() {
                                 customer's people the product would have disabled.
                                 Gated at the LINK as well as at the page, so an
                                 ADMIN is never offered a door that closes on them. */}
-                            <RequirePermission resource="admin" action="tenant_lifecycle">
+                            {offersPage('/admin/identity-leaver-passes') && <RequirePermission resource="admin" action="tenant_lifecycle">
                                 <Link href={tenantHref('/admin/identity-leaver-passes')} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="leaver-passes-link">
                                     {t('leaverPasses.linkLabel')}
                                 </Link>
@@ -885,7 +916,7 @@ export default function AdminIntegrationsPage() {
                                 <Link href={tenantHref('/admin/identity-write-policy')} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="write-policy-link">
                                     {t('writeLadder.linkLabel')}
                                 </Link>
-                            </RequirePermission>
+                            </RequirePermission>}
                             {canConfigure && (
                                 <Button
                                     variant="primary"
@@ -1028,7 +1059,7 @@ export default function AdminIntegrationsPage() {
                                                         <Trash2 className="w-3.5 h-3.5" />
                                                     </Button>
                                                 </Tooltip>
-                                            ) : (
+                                            ) : heldProviders.has(row.original.provider) ? null : (
                                                 <Tooltip content={t('integrations.enableIntegration')}>
                                                     <Button variant="secondary" size="xs" onClick={() => handleEnable(row.original)} aria-label={t('integrations.enableIntegration')} id={`enable-${row.original.id}-btn`}>
                                                         <CheckCircle className="w-3.5 h-3.5" />
@@ -1082,7 +1113,8 @@ export default function AdminIntegrationsPage() {
                                 // internal (personnel/device/training) check providers are enabled
                                 // via the "Enable internal checks" button, not this free-form form.
                                 // The picker names providers as the catalogue does (#4466).
-                                options={connectableProviders.map(p => ({ value: p.id, label: providerLabel(p.id) }))}
+                                options={connectableProviders.map(p => ({ value: p.id, label: providerLabel(p.id) }))
+                                    .filter(o => !!editingId || !heldProviders.has(o.value))}
                                 placeholder={t('integrations.selectProvider')}
                                 disabled={!!editingId}
                                 matchTriggerWidth
