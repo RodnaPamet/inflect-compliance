@@ -34098,6 +34098,7 @@
           "notLive": "Stock is not kept in this book for {period}, so there is nothing to compare with the ledger.",
           "nothing": "Nothing was compared for {period}: no account of the book holds stock yet.",
           "differs": "Stock and ledger do not agree yet for {period}. Accounts with a difference: {accounts}. Items with a difference nobody explained: {items}. Records that wait: {waiting}.",
+          "waits": "No difference between stock and ledger for {period} so far, but records still wait: {waiting}.",
           "partRead": "No difference for {period} so far, but not every item is read yet. Show the rest of the items to be sure.",
           "agrees": "Stock and ledger agree for {period}. Every account matches and nothing waits."
         },

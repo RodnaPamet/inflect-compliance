@@ -307,7 +307,8 @@ describe('a month held against the ledger', () => {
         expect(of({})).toBe('agrees');
         expect(of({ accounts: [] })).toBe('nothing');
         expect(of({ accounts: [account({ differenceMinor: '-1' })] })).toBe('differs');
-        expect(of({ waiting: [{ code: 'STOCK_NOT_POSTED', count: 1, refs: [] }] })).toBe('differs');
+        expect(of({ waiting: [{ code: 'STOCK_NOT_POSTED', count: 1, refs: [] }] })).toBe('waits');
+        expect(of({ waiting: [{ code: 'STOCK_NOT_POSTED', count: 1, refs: [] }], accounts: [account({ differenceMinor: '-1' })] })).toBe('differs');
         expect(of({}, [item({ unexplainedQuantity: '1' })])).toBe('differs');
         expect(of({}, [item({ waitingQuantity: '1' })])).toBe('differs');
         expect(of({}, [item({ notReadQuantity: '1' })])).toBe('differs');
@@ -647,7 +648,7 @@ describe('the words', () => {
         typeof node === 'string' ? [[path, node]] : Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => flat(v, path ? `${path}.${k}` : k));
     const LISTS: Record<string, readonly string[]> = {
         view: STOCK_CHECK_VIEWS,
-        standing: ['notLive', 'nothing', 'differs', 'partRead', 'agrees'],
+        standing: ['notLive', 'nothing', 'differs', 'waits', 'partRead', 'agrees'],
         wait: [...STOCK_CHECK_WAITS, 'generic'],
         waitPlace: ['value', 'journals', 'bills'],
         accountKind: ACCOUNT_KINDS,

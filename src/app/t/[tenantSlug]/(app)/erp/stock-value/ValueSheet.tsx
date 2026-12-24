@@ -52,7 +52,7 @@ function EntryCard({ entry, currency, onChanges }: { entry: ValueEntryRow; curre
                 {!/^-?0([.]0+)?$/.test(entry.quantityDelta) && <span className="tabular-nums">{quantityText(entry.quantityDelta, entry.unitCode, locale, true)}</span>}
                 <span className="tabular-nums">{t('erp.stockValue.sheet.after', { amount: valueMoney(entry.valueAfterMinor, currency, locale), quantity: quantityText(entry.quantityAfter, entry.unitCode, locale) })}</span>
             </div>
-            <div className="flex flex-wrap gap-x-default gap-y-tight">
+            <div className="flex flex-wrap items-center gap-x-default gap-y-tight">
                 {entry.movement?.id && <Link href={links.movement(entry.movement.id)} className={LINK}>{t('erp.stockValue.link.movement', { number: entry.movement.number })}</Link>}
                 {entry.purchaseOrder && <Link href={links.purchaseOrder(entry.purchaseOrder.id)} className={LINK}>{entry.purchaseOrder.code}</Link>}
                 {entry.salesOrder && <Link href={links.salesOrder(entry.salesOrder.id)} className={LINK}>{entry.salesOrder.code}</Link>}

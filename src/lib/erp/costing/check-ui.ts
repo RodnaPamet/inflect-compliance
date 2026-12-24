@@ -88,7 +88,7 @@ export const accountDiffers = (account: Pick<StockAccountRow, 'differenceMinor'>
 /** Some of the item is not valued yet, whatever the month's own list says. */
 const itemWaits = (item: Pick<StockItemRow, 'waitingQuantity' | 'notReadQuantity'>) => item.waitingQuantity !== '0' || item.notReadQuantity !== '0';
 
-export type StockStanding = 'notLive' | 'nothing' | 'differs' | 'partRead' | 'agrees';
+export type StockStanding = 'notLive' | 'nothing' | 'differs' | 'waits' | 'partRead' | 'agrees';
 
 /**
  * Whether stock and ledger agree. "Agrees" needs something compared, nothing
@@ -97,13 +97,15 @@ export type StockStanding = 'notLive' | 'nothing' | 'differs' | 'partRead' | 'ag
  */
 export function stockStanding(month: Pick<StockMonthWire, 'live' | 'accounts' | 'waiting'>, items: readonly StockItemRow[], hasMore: boolean): StockStanding {
     if (!month.live) return 'notLive';
-    if (month.waiting.length > 0 || month.accounts.some(accountDiffers) || items.some((i) => isUnexplained(i) || itemWaits(i))) return 'differs';
+    if (month.accounts.some(accountDiffers) || items.some(isUnexplained)) return 'differs';
+    if (month.waiting.length > 0) return 'waits';
+    if (items.some(itemWaits)) return 'differs';
     if (hasMore) return 'partRead';
     return month.accounts.length === 0 ? 'nothing' : 'agrees';
 }
 
 export const STOCK_STANDING_VARIANT: Readonly<Record<StockStanding, 'info' | 'success' | 'warning'>> = {
-    notLive: 'info', nothing: 'info', differs: 'warning', partRead: 'info', agrees: 'success',
+    notLive: 'info', nothing: 'info', differs: 'warning', waits: 'warning', partRead: 'info', agrees: 'success',
 };
 
 /** What does not agree, counted: accounts, items and records that wait. */
