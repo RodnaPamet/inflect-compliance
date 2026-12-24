@@ -267,6 +267,7 @@ describe("an electrical design's panel", () => {
             const { editor, shapes, stored, undo } = await mount([INVERTER], { takesImages: true });
             await panel();
             expect(screen.queryByTestId('tools.asset')).toBeNull();
+            await press('Plan');
             fireEvent.change(screen.getByTestId('electrical-underlay-input'), { target: { files: [png('roof.png')] } });
             await waitFor(() => expect(under(stored())).toHaveLength(1));
             expect(mockUpload.mock.calls.map(([, pageId, file]) => [pageId, file.name])).toEqual([['cv-1', 'roof.png']]);
