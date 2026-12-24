@@ -19,32 +19,57 @@
  *   - the horizon is 30 days (`EVIDENCE_GAP_PANEL_HORIZON_DAYS`);
  *   - admins only: `admin.view`, asserted here as well as at the route;
  *   - behind a per-tenant switch, default off
- *     (`TenantSecuritySettings.evidenceGapPanelEnabled`).
+ *     (`TenantSecuritySettings.evidenceGapPanelEnabled`);
+ *   - evidence due for review is its OWN list, `reviewDue`, never mixed with
+ *     the losses, and "no evidence gap" needs both to be empty (2026-12-24);
+ *   - a control marked not applicable is left out, per framework (2026-12-24).
+ *
+ * ONE ROW PER OBLIGATION. A framework can exist twice in the catalogue, and a
+ * tenant's links hang off one row while the mappings land on the other. Every
+ * requirement is re-pointed at the REQUESTED framework's own row through
+ * `resolveFamilyRequirementAliases`, the seam coverage, readiness and the SoA
+ * use, and an obligation only the sibling declares is dropped, as they drop it.
  *
  * SWITCH OFF. The answer is `{ enabled: false }` — never a 404 and never a
  * 403 — and NOTHING is computed. An admin is entitled to know the panel is
  * off; the page renders nothing for that answer.
  *
- * ZERO IS NEVER COMPLETE. Four states, and only one of them claims anything:
- *   - `INCOMPLETE`   — a read was cut: `truncated`, the reads named, no claim;
+ * ZERO IS NEVER COMPLETE. Five states, and only NO_GAPS says "no gap":
+ *   - `INCOMPLETE`   — a read was cut: `truncated`, the reads named, no claim,
+ *                      and a warning in the log, since the reader cannot act;
  *   - `NOT_ASSESSED` — the tenant holds no current evidence at all, or no
- *                      control linked to this framework does: "no gap" would
- *                      be a statement about nothing;
+ *                      applicable control linked to this framework does: "no
+ *                      gap" would be a statement about nothing;
  *   - `NO_GAPS`      — controls on this framework hold current evidence, and
  *                      none of them (nor any control reaching this framework
- *                      through a mapping) loses its last item by the horizon;
- *   - `GAPS`         — the controls and requirements, with witnesses.
+ *                      through a mapping) loses its last item by the horizon or
+ *                      depends on one due for review by then;
+ *   - `GAPS`         — controls lose their last item; with witnesses. Some may
+ *                      be due for review too, listed apart;
+ *   - `REVIEW_DUE`   — no control loses its last item, but some rest on items
+ *                      whose review date passes by the horizon.
  */
 import { forbidden, notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
-import { frameworkFamilyId } from '../../domain/framework-representation';
-import { EvidenceGapRepository } from '../../repositories/EvidenceGapRepository';
+import { logger } from '@/lib/observability/logger';
+import {
+    EvidenceGapRepository,
+    type FrameworkLinkRow,
+    type FrameworkRequirementRow,
+} from '../../repositories/EvidenceGapRepository';
+import {
+    collapseLinksToOwnRequirements,
+    resolveFamilyRequirementAliases,
+    type FamilyRequirementAliases,
+} from '../../services/framework-representation-aliases';
 import {
     EVIDENCE_GAP_READ_CAPS,
     projectEvidenceGaps,
+    type EvidenceGapClass,
     type EvidenceGapReadName,
     type ExpiringSupport,
     type ProjectEvidenceGapsOptions,
+    type RequirementRoute,
     type RequirementWitness,
 } from '../../services/evidence-gap-projection';
 import type { RequestContext } from '../../types';
@@ -73,9 +98,15 @@ export interface EvidenceGapRequirementView {
     readonly via: 'DIRECT' | 'INHERITED';
     readonly controlIds: readonly string[];
     readonly witness: RequirementWitness & {
-        /** Present on an inherited route: where the losing control's link lands. */
+        /** Present on an inherited route: where the control's own link lands. */
         readonly linkedRequirement?: { readonly frameworkKey: string; readonly code: string };
     };
+}
+
+/** One class of controls on this framework, and its requirements they reach. */
+export interface EvidenceGapClassView {
+    readonly controls: readonly EvidenceGapControlView[];
+    readonly requirements: readonly EvidenceGapRequirementView[];
 }
 
 interface EnabledBase {
@@ -100,12 +131,13 @@ export type FrameworkEvidenceGaps =
           readonly truncated: false;
           readonly reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (EnabledBase & {
-          readonly status: 'NO_GAPS' | 'GAPS';
-          readonly truncated: false;
-          readonly controls: readonly EvidenceGapControlView[];
-          readonly requirements: readonly EvidenceGapRequirementView[];
-      });
+    | (EnabledBase &
+          EvidenceGapClassView & {
+              readonly status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
+              readonly truncated: false;
+              /** Resting on items past their review date by the horizon, unless a scan refreshes them. */
+              readonly reviewDue: EvidenceGapClassView;
+          });
 
 export interface FrameworkEvidenceGapsOptions {
     /** The instant "now". Defaults to the current time; tests pin it. */
@@ -120,6 +152,70 @@ function assertCanSeeEvidenceGaps(ctx: RequestContext): void {
     }
 }
 
+/**
+ * Which (requirement, control) pairs this framework leaves out: a pair whose
+ * own link is marked not applicable, and every pair of a control ALL of whose
+ * links here are. The second is the readiness report's rule, and it is what
+ * keeps such a control from coming back through another framework's mapping.
+ */
+function scopedOutOf(links: readonly FrameworkLinkRow[], aliases: FamilyRequirementAliases) {
+    const pairs = new Set<string>();
+    const linkedHere = new Set<string>();
+    const applicableHere = new Set<string>();
+    for (const link of collapseLinksToOwnRequirements(links, aliases)) {
+        linkedHere.add(link.control.id);
+        if (isApplicable(link)) applicableHere.add(link.control.id);
+        else pairs.add(`${link.requirementId} ${link.control.id}`);
+    }
+    return (ownRequirementId: string, controlId: string): boolean =>
+        pairs.has(`${ownRequirementId} ${controlId}`) || (linkedHere.has(controlId) && !applicableHere.has(controlId));
+}
+
+/** The EFFECTIVE applicability: the per-framework override, else the control's own. */
+function isApplicable(link: FrameworkLinkRow): boolean {
+    return (link.applicability ?? link.control.applicability) !== 'NOT_APPLICABLE';
+}
+
+type Candidate = RequirementRoute & { readonly onOwnRow: boolean };
+
+/** A control's own link before a mapping, then this framework's own row before its twin's. */
+function outranks(candidate: Candidate, held: Candidate): boolean {
+    if (candidate.via !== held.via) return candidate.via === 'DIRECT';
+    return candidate.onOwnRow && !held.onOwnRow;
+}
+
+interface OwnImpact {
+    readonly own: FrameworkRequirementRow;
+    readonly routes: readonly Candidate[];
+}
+
+/** One class of the tenant-wide projection, collapsed onto this framework's own requirements. */
+function narrowToFramework(
+    part: EvidenceGapClass,
+    own: ReadonlyMap<string, FrameworkRequirementRow>,
+    aliases: FamilyRequirementAliases,
+    scopedOut: (ownRequirementId: string, controlId: string) => boolean,
+): { controls: EvidenceGapClass['controls']; impacts: OwnImpact[] } {
+    const byOwn = new Map<string, Map<string, Candidate>>();
+    for (const requirement of part.requirements) {
+        const ownId = aliases.toOwnRequirementId.get(requirement.requirementId);
+        if (!ownId) continue; // another framework, or an obligation only the twin declares
+        for (const route of requirement.routes) {
+            if (scopedOut(ownId, route.controlId)) continue;
+            const candidate = { ...route, onOwnRow: requirement.requirementId === ownId };
+            const routes = byOwn.get(ownId) ?? new Map<string, Candidate>();
+            const held = routes.get(route.controlId);
+            if (!held || outranks(candidate, held)) routes.set(route.controlId, candidate);
+            byOwn.set(ownId, routes);
+        }
+    }
+    const impacts = [...byOwn.entries()]
+        .map(([ownId, routes]) => ({ own: own.get(ownId)!, routes: [...routes.values()] }))
+        .sort((a, b) => a.own.code.localeCompare(b.own.code) || (a.own.id < b.own.id ? -1 : 1));
+    const reaching = new Set(impacts.flatMap((i) => i.routes.map((r) => r.controlId)));
+    return { controls: part.controls.filter((c) => reaching.has(c.controlId)), impacts };
+}
+
 export async function getFrameworkEvidenceGaps(
     ctx: RequestContext,
     frameworkKey: string,
@@ -129,7 +225,7 @@ export async function getFrameworkEvidenceGaps(
     const now = options.now ?? new Date();
     const caps = { ...EVIDENCE_GAP_READ_CAPS, ...(options.caps ?? {}) };
 
-    // ── 1. The switch, and the framework family. Nothing is computed when off. ──
+    // ── 1. The switch, and the framework. Nothing is computed when off. ──
     const setup = await runInTenantContext(ctx, async (db) => {
         const settings = await db.tenantSecuritySettings.findUnique({
             where: { tenantId: ctx.tenantId },
@@ -137,54 +233,64 @@ export async function getFrameworkEvidenceGaps(
         });
         if (!(settings?.evidenceGapPanelEnabled ?? false)) return { enabled: false as const };
 
-        const cap = caps.catalogue;
-        const catalogue = await EvidenceGapRepository.listCatalogue(db, ctx, cap + 1);
-        const catalogueCut = catalogue.length > cap;
-        const target = catalogue.slice(0, cap).find((f) => f.key === frameworkKey);
-        if (!target) {
-            // A cut catalogue cannot tell "no such framework" from "past the
-            // cap"; report the cut rather than a 404 that may be false.
-            if (catalogueCut) return { enabled: true as const, catalogueCut: true as const, target: null };
-            throw notFound('Framework not found');
-        }
-        const family = frameworkFamilyId(target);
-        const familyRows = catalogue.slice(0, cap).filter((f) => frameworkFamilyId(f) === family);
-        const hasCurrentEvidence = await EvidenceGapRepository.hasCurrentEvidenceOnFrameworks(
+        const catalogue = await EvidenceGapRepository.listCatalogue(db, ctx, caps.catalogue + 1);
+        const target = catalogue.slice(0, caps.catalogue).find((f) => f.key === frameworkKey) ?? null;
+        const cut = (read: EvidenceGapReadName) => ({ enabled: true as const, target, cut: read });
+        // A cut catalogue cannot tell "no such framework" from "past the cap";
+        // report the cut rather than a 404 that may be false.
+        if (catalogue.length > caps.catalogue) return cut('catalogue');
+        if (!target) throw notFound('Framework not found');
+
+        const requirements = await EvidenceGapRepository.listFrameworkRequirements(
             db,
             ctx,
-            familyRows.map((f) => f.id),
-            now,
+            target.id,
+            caps.familyRequirements + 1,
         );
+        if (requirements.length > caps.familyRequirements) return cut('familyRequirements');
+        const aliases = await resolveFamilyRequirementAliases(db, target, requirements);
+
+        const evidenced = await EvidenceGapRepository.listFrameworkLinks(
+            db,
+            ctx,
+            aliases.lookupIds,
+            { withCurrentEvidence: now },
+            caps.requirementLinks + 1,
+        );
+        if (evidenced.length > caps.requirementLinks) return cut('requirementLinks');
         return {
             enabled: true as const,
-            catalogueCut,
             target,
-            familyKeys: new Set(familyRows.map((f) => f.key)),
-            hasCurrentEvidence,
+            cut: null,
+            own: new Map(requirements.map((r) => [r.id, r])),
+            aliases,
+            hasCurrentEvidence: collapseLinksToOwnRequirements(evidenced, aliases).some(isApplicable),
         };
     });
     if (!setup.enabled) return { enabled: false };
 
     const horizon = new Date(now.getTime() + EVIDENCE_GAP_PANEL_HORIZON_DAYS * 86_400_000);
-    const framework = setup.target
-        ? { key: setup.target.key, name: setup.target.name }
-        : { key: frameworkKey, name: frameworkKey };
     const base: EnabledBase = {
         enabled: true,
-        framework,
+        framework: { key: frameworkKey, name: setup.target?.name ?? frameworkKey },
         horizonDays: EVIDENCE_GAP_PANEL_HORIZON_DAYS,
         now: now.toISOString(),
         horizon: horizon.toISOString(),
     };
-    if (setup.target === null || setup.catalogueCut) {
-        return {
-            ...base,
-            status: 'INCOMPLETE',
-            truncated: true,
-            truncatedReads: ['catalogue'],
-            cap: caps.catalogue,
-        };
-    }
+    const incomplete = (truncatedReads: readonly EvidenceGapReadName[]): FrameworkEvidenceGaps => {
+        const cap = caps[truncatedReads[0] ?? 'evidence'];
+        // The reader can do nothing about a limit, so the operator is told.
+        logger.warn('Evidence gaps not worked out: a read stopped at its limit', {
+            component: 'evidence-gaps',
+            tenantId: ctx.tenantId,
+            frameworkKey,
+            truncatedReads,
+            cap,
+        });
+        return { ...base, status: 'INCOMPLETE', truncated: true, truncatedReads, cap };
+    };
+    if (setup.cut) return incomplete([setup.cut]);
+    const { own, aliases } = setup;
 
     // ── 2. The tenant-wide projection (asserts evidence + framework reads). ──
     const projection = await projectEvidenceGaps(ctx, {
@@ -192,77 +298,75 @@ export async function getFrameworkEvidenceGaps(
         now,
         caps: options.caps,
     });
-    if (projection.status === 'INCOMPLETE') {
-        return {
-            ...base,
-            status: 'INCOMPLETE',
-            truncated: true,
-            truncatedReads: projection.truncatedReads,
-            cap: caps[projection.truncatedReads[0] ?? 'evidence'],
-        };
-    }
+    if (projection.status === 'INCOMPLETE') return incomplete(projection.truncatedReads);
     if (projection.status === 'NOT_ASSESSED') {
         return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_QUALIFYING_EVIDENCE' };
     }
 
-    // ── 3. Narrow to this framework family. ──
-    const requirements = projection.requirements.filter((r) => setup.familyKeys.has(r.frameworkKey));
-    const reachingControls = new Set(requirements.flatMap((r) => r.controlIds));
-    const controls = projection.controls.filter((c) => reachingControls.has(c.controlId));
+    // ── 3. Narrow to this framework's own requirements, less what it scopes out. ──
+    const controlIds = [...projection.controls, ...projection.reviewDue.controls].map((c) => c.controlId);
+    const links = controlIds.length
+        ? await runInTenantContext(ctx, (db) =>
+              EvidenceGapRepository.listFrameworkLinks(db, ctx, aliases.lookupIds, { controlIds }, caps.requirementLinks + 1),
+          )
+        : [];
+    if (links.length > caps.requirementLinks) return incomplete(['requirementLinks']);
+    const scopedOut = scopedOutOf(links, aliases);
+    const losses = narrowToFramework(projection, own, aliases, scopedOut);
+    const reviewDue = narrowToFramework(projection.reviewDue, own, aliases, scopedOut);
 
-    if (requirements.length === 0) {
+    if (losses.impacts.length === 0 && reviewDue.impacts.length === 0) {
         if (!setup.hasCurrentEvidence) {
             return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK' };
         }
-        return { ...base, status: 'NO_GAPS', truncated: false, controls: [], requirements: [] };
+        const none = { controls: [], requirements: [] };
+        return { ...base, status: 'NO_GAPS', truncated: false, ...none, reviewDue: none };
     }
 
-    // ── 4. Names: requirement titles, the linked requirement of an inherited
-    //       route, and evidence titles. Bounded by the ids already in hand. ──
-    const linkedIds = requirements
-        .filter((r) => r.via === 'INHERITED')
-        .map((r) => r.witness.linkedRequirementId);
-    const named = await runInTenantContext(ctx, async (db) => {
-        const requirementRows = await EvidenceGapRepository.listRequirementNames(db, ctx, [
-            ...new Set([...requirements.map((r) => r.requirementId), ...linkedIds]),
-        ]);
-        const evidenceRows = await EvidenceGapRepository.listEvidenceTitles(db, ctx, [
-            ...new Set(controls.flatMap((c) => c.evidence.map((e) => e.evidenceId))),
-        ]);
-        return { requirementRows, evidenceRows };
-    });
-    const requirementName = new Map(named.requirementRows.map((r) => [r.id, r]));
-    const evidenceTitle = new Map(named.evidenceRows.map((e) => [e.id, e.title]));
-    // An inherited route's linked requirement is a requirement the projection
-    // already reported for SOME framework when it is itself DIRECT for a losing
-    // control; its key and code come from the projection's own list.
-    const projected = new Map(projection.requirements.map((r) => [r.requirementId, r]));
+    // ── 4. Evidence titles, bounded by the ids already in hand. ──
+    const evidenceRows = await runInTenantContext(ctx, (db) =>
+        EvidenceGapRepository.listEvidenceTitles(db, ctx, [
+            ...new Set([...losses.controls, ...reviewDue.controls].flatMap((c) => c.evidence.map((e) => e.evidenceId))),
+        ]),
+    );
+    const evidenceTitle = new Map(evidenceRows.map((e) => [e.id, e.title]));
+    // The requirement an inherited route starts from is one the projection
+    // reported for SOME framework: the same control is linked to it.
+    const projected = new Map(
+        [...projection.requirements, ...projection.reviewDue.requirements].map((r) => [r.requirementId, r]),
+    );
 
-    return {
-        ...base,
-        status: 'GAPS',
-        truncated: false,
-        controls: controls.map((c) => ({
+    const view = (part: typeof losses): EvidenceGapClassView => ({
+        controls: part.controls.map((c) => ({
             controlId: c.controlId,
             code: c.code,
             name: c.name,
             supportNow: c.supportNow,
             evidence: c.evidence.map((e) => ({ ...e, title: evidenceTitle.get(e.evidenceId) ?? null })),
         })),
-        requirements: requirements.map((r) => {
-            const linked = r.via === 'INHERITED' ? projected.get(r.witness.linkedRequirementId) : undefined;
+        requirements: part.impacts.map(({ own: requirement, routes }) => {
+            const { via, onOwnRow: _onOwnRow, ...witness } = routes.reduce((a, b) => (outranks(b, a) ? b : a));
+            const linked = via === 'INHERITED' ? projected.get(witness.linkedRequirementId) : undefined;
             return {
-                requirementId: r.requirementId,
-                frameworkKey: r.frameworkKey,
-                code: r.code,
-                title: requirementName.get(r.requirementId)?.title ?? null,
-                section: requirementName.get(r.requirementId)?.section ?? null,
-                via: r.via,
-                controlIds: r.controlIds,
+                requirementId: requirement.id,
+                frameworkKey,
+                code: requirement.code,
+                title: requirement.title,
+                section: requirement.section,
+                via,
+                controlIds: routes.map((r) => r.controlId).sort(),
                 witness: linked
-                    ? { ...r.witness, linkedRequirement: { frameworkKey: linked.frameworkKey, code: linked.code } }
-                    : r.witness,
+                    ? { ...witness, linkedRequirement: { frameworkKey: linked.frameworkKey, code: linked.code } }
+                    : witness,
             };
         }),
+    });
+
+    return {
+        ...base,
+        status: losses.impacts.length > 0 ? 'GAPS' : 'REVIEW_DUE',
+        truncated: false,
+        ...view(losses),
+        reviewDue: view(reviewDue),
     };
 }

@@ -9,10 +9,17 @@
  *   3. GAPS ARE LISTED WITH THEIR WITNESSES: each requirement, how it is reached
  *      (directly, or through a mapping with its strength), each control linked,
  *      and the evidence that lapses with its date.
- *   4. A CUT READ SHOWS THE TRUNCATION BANNER and no list.
+ *   4. A CUT READ SAYS NOT ASSESSED, with its limit and no list, and never
+ *      "Showing the first N results": nothing is shown.
  *   5. ZERO IS NEVER COMPLETE: NOT_ASSESSED says so, in words, distinct from
  *      "no evidence gap".
  *   6. IT IS LABELLED AN EVIDENCE GAP, NEVER COVERAGE.
+ *   7. NOTHING IS DRAWN BEFORE THE SERVER ANSWERS: neither a placeholder nor an
+ *      error, since the switch may be off. An answer already there stays when a
+ *      refresh fails.
+ *   8. EVIDENCE DUE FOR REVIEW IS A LIST OF ITS OWN, beside the gaps or alone,
+ *      and names only remedies that work: new evidence or a new scan, never a
+ *      review of the same evidence, in both languages.
  */
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -48,16 +55,18 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 }));
 
 let payload: Record<string, unknown> | undefined;
+let failure: Error | undefined;
 const requestedPaths: (string | null)[] = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
         requestedPaths.push(path);
         if (path === null) return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
-        return { data: payload, error: undefined, isLoading: !payload, mutate: jest.fn() };
+        return { data: payload, error: failure, isLoading: !payload && !failure, mutate: jest.fn() };
     },
 }));
 
 import { EvidenceGapPanel } from '@/components/frameworks/EvidenceGapPanel';
+import bg from '../../messages/bg.json';
 
 const base = {
     enabled: true,
@@ -67,10 +76,13 @@ const base = {
     horizon: '2027-02-14T12:00:00.000Z',
 };
 
+const nothingDue = { controls: [], requirements: [] };
+
 const gaps = {
     ...base,
     status: 'GAPS',
     truncated: false,
+    reviewDue: nothingDue,
     controls: [
         {
             controlId: 'c-1',
@@ -135,6 +147,42 @@ const gaps = {
     ],
 };
 
+const reviewDue = {
+    controls: [
+        {
+            controlId: 'c-3',
+            code: 'VM-1',
+            name: 'Vulnerability scans',
+            supportNow: 2,
+            evidence: [
+                {
+                    evidenceId: 'e-3',
+                    linkId: 'l-3',
+                    title: 'Weekly scan',
+                    retentionUntil: null,
+                    expiredAt: null,
+                    nextReviewDate: '2027-02-03T00:00:00.000Z',
+                    cause: 'REVIEW_DUE',
+                },
+                {
+                    evidenceId: 'e-4',
+                    linkId: 'l-4',
+                    title: 'Old report',
+                    retentionUntil: '2027-01-25T00:00:00.000Z',
+                    expiredAt: null,
+                    nextReviewDate: null,
+                    cause: 'RETENTION_SWEEP',
+                },
+            ],
+        },
+    ],
+    requirements: [
+        { requirementId: 'r-3', code: 'A.8.8', controlIds: ['c-3'] },
+        { requirementId: 'r-4', code: 'A.8.9', controlIds: ['c-3'] },
+        { requirementId: 'r-5', code: 'A.8.32', controlIds: ['c-9'] },
+    ],
+};
+
 function renderPanel() {
     return render(<EvidenceGapPanel tenantSlug="acme" frameworkKey="ISO27001" />);
 }
@@ -142,6 +190,7 @@ function renderPanel() {
 beforeEach(() => {
     adminView = true;
     payload = undefined;
+    failure = undefined;
     requestedPaths.length = 0;
 });
 
@@ -193,23 +242,77 @@ describe('EvidenceGapPanel', () => {
         expect(within(c2).getByText('e-2')).toBeInTheDocument();
         expect(within(c2).getByText(/^expires on /)).toBeInTheDocument();
 
-        expect(screen.queryByTestId('list-truncation-banner')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('evidence-gap-review-due')).not.toBeInTheDocument();
         expect(panel.textContent).not.toMatch(/\bcovered\b/i);
     });
 
-    it('a cut read shows the truncation banner, with its limit, and no list', () => {
+    it.each([
+        ['while the first answer loads', undefined],
+        ['when the first request fails', new Error('429')],
+    ])('draws nothing %s: the switch may be off', (_when, error) => {
+        failure = error;
+        const { container } = renderPanel();
+        expect(requestedPaths).toContain('/frameworks/ISO27001/evidence-gaps');
+        expect(container).toBeEmptyDOMElement();
+    });
+
+    it('keeps the answer on screen when a refresh fails', () => {
+        payload = gaps;
+        failure = new Error('offline');
+        renderPanel();
+        expect(screen.getByTestId('evidence-gap-requirement-A.5.18')).toBeInTheDocument();
+    });
+
+    it('lists the controls whose evidence needs re-review apart from the gaps', () => {
+        payload = { ...gaps, reviewDue };
+        renderPanel();
+        const due = screen.getByTestId('evidence-gap-review-due');
+        expect(within(due).getByText('Needs re-review (1)')).toBeInTheDocument();
+        expect(within(due).getByRole('link', { name: 'VM-1 · Vulnerability scans' })).toHaveAttribute('href', '/t/acme/controls/c-3');
+        expect(within(due).getByText('Requirements reached: A.8.8, A.8.9')).toBeInTheDocument();
+        expect(
+            within(due).getByText(/^stops counting after its review date, .*2027, unless a new scan refreshes it$/),
+        ).toBeInTheDocument();
+        // A review of the same evidence moves no date (pinned against the real
+        // usecases in tests/integration/framework-evidence-gap-panel.test.ts).
+        expect(due).toHaveTextContent(/approving the same evidence again does not move that date/);
+        expect(due).toHaveTextContent(/add new evidence and have it approved/);
+        expect(due).not.toHaveTextContent(/reviewed again/);
+        expect(within(due).getByText(/archived after its retention date/)).toBeInTheDocument();
+        // Not among the losses, and not in their count.
+        expect(within(screen.getByTestId('evidence-gap-controls')).queryByText(/Vulnerability scans/)).not.toBeInTheDocument();
+    });
+
+    it('offers no review of the same evidence as a remedy in Bulgarian either', () => {
+        const gap = bg.frameworks.detail.evidenceGap;
+        expect(gap.reviewDescription).toContain('повторното му одобряване не променя тази дата');
+        expect(gap.reviewDescription).toContain('добавете нови доказателства');
+        const offered = [gap.description, gap.noneDescription, gap.causeReview, gap.reviewDescription].join(' ');
+        expect(offered).not.toMatch(/повторен преглед|нов преглед|прегледа(т|ни) отново/);
+    });
+
+    it('with nothing but reviews due, shows that list and never "no evidence gap"', () => {
+        payload = { ...base, status: 'REVIEW_DUE', truncated: false, controls: [], requirements: [], reviewDue };
+        renderPanel();
+        expect(screen.getByTestId('evidence-gap-review-due')).toBeInTheDocument();
+        expect(screen.queryByTestId('evidence-gap-none')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('evidence-gap-requirements')).not.toBeInTheDocument();
+    });
+
+    it('a cut read says Not assessed, with its limit, and never that results are shown', () => {
         payload = { ...base, status: 'INCOMPLETE', truncated: true, truncatedReads: ['evidence'], cap: 5000 };
         renderPanel();
-        const banner = screen.getByTestId('list-truncation-banner');
-        expect(banner).toHaveTextContent('5000');
-        expect(banner).toHaveTextContent(/no evidence gap is claimed/);
+        const incomplete = screen.getByTestId('evidence-gap-incomplete');
+        expect(within(incomplete).getByText('Not assessed')).toBeInTheDocument();
+        expect(incomplete).toHaveTextContent('stopped at its limit of 5000, so it cannot be said whether');
+        expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
         expect(screen.queryByTestId('evidence-gap-requirements')).not.toBeInTheDocument();
         expect(screen.queryByTestId('evidence-gap-none')).not.toBeInTheDocument();
     });
 
     it.each([
         ['NO_QUALIFYING_EVIDENCE', /This workspace holds no current, approved evidence/],
-        ['NO_CURRENT_EVIDENCE_ON_FRAMEWORK', /No control linked to this framework holds current, approved evidence/],
+        ['NO_CURRENT_EVIDENCE_ON_FRAMEWORK', /No applicable control linked to this framework holds current, approved evidence/],
     ])('NOT_ASSESSED (%s) says so in words, and never reads as "no evidence gap"', (reason, words) => {
         payload = { ...base, status: 'NOT_ASSESSED', truncated: false, reason };
         renderPanel();
@@ -220,7 +323,7 @@ describe('EvidenceGapPanel', () => {
     });
 
     it('NO_GAPS is its own state', () => {
-        payload = { ...base, status: 'NO_GAPS', truncated: false, controls: [], requirements: [] };
+        payload = { ...base, status: 'NO_GAPS', truncated: false, controls: [], requirements: [], reviewDue: nothingDue };
         renderPanel();
         expect(within(screen.getByTestId('evidence-gap-none')).getByText('No evidence gap in the next 30 days')).toBeInTheDocument();
         expect(screen.queryByTestId('evidence-gap-not-assessed')).not.toBeInTheDocument();

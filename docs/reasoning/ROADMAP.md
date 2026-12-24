@@ -46,7 +46,9 @@
   results per gate in [Review.csv](Review.csv); design in
   `docs/implementation-notes/2026-12-13-evidence-gap-projection.md`. One correction to the design below, found by the
   oracle: an item whose `retentionUntil` equals the horizon still qualifies there, because the sweep's comparison is
-  strict (`retentionUntil < now`), so the projection's rule is "not swept by B", not "`retentionUntil` after B".
+  strict (`retentionUntil < now`), so the projection's rule is "not swept by B", not "`retentionUntil` after B". A
+  second correction, 24 December 2026: retention is not the only sweep. The stale-review sweep takes an approved item
+  out of coverage once its review date passes, so the projection carries those controls as a second class, `reviewDue`.
 
 ## Roadmap (future direction)
 
@@ -118,10 +120,14 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   a framework's Coverage tab beside the inherited panel, for admins only (`admin.view`), behind a per-tenant switch
   that is off by default (`TenantSecuritySettings.evidenceGapPanelEnabled`, set on Admin → Security, audited with
   both values). `GET /api/t/{slug}/frameworks/{key}/evidence-gaps` narrows `projectEvidenceGaps` to the framework's
-  family and answers `{ enabled: false }` (nothing computed) while the switch is off; otherwise INCOMPLETE (a read
-  was cut: the banner, no claim), NOT_ASSESSED (no current evidence in the workspace, or none on this framework),
-  NO_GAPS or GAPS with witnesses. No coverage figure changes.
-  (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`.)
+  own requirements, one row an obligation, and answers `{ enabled: false }` (nothing computed) while the switch is
+  off; otherwise INCOMPLETE (a read was cut: "Not assessed", a warning in the log, no claim), NOT_ASSESSED (no current
+  evidence in the workspace, or none on an applicable control of this framework), NO_GAPS, GAPS with witnesses, or
+  REVIEW_DUE. No coverage figure changes. Hardened on 24 December 2026 (owner decisions of the same day): evidence
+  the stale-review sweep will take out of coverage inside the window is a list of its own, `reviewDue`, which NO_GAPS
+  needs empty, and a control marked not applicable is left out, per framework.
+  (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`,
+  `docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md`.)
 
 - **Show the depth bound** (done 18 December 2026; owner decision of the same day: expose both reports that carry
   the marker). Two actions on the framework route, each behind the framework read policy: `?action=traceability
