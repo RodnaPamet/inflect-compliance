@@ -21,6 +21,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { TextLink } from '@/components/ui/text-link';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View } from '@/lib/pm/intake/types';
@@ -260,9 +261,9 @@ export function IntakeView({
                 description: description ?? t('description'),
                 back,
                 actions: (
-                    <Link className="text-sm text-content-emphasis underline" href={tenantHref(intakeFormsPath())}>
+                    <TextLink href={tenantHref(intakeFormsPath())} tone="underline" className="text-sm text-content-emphasis">
                         {t('formsLink')}
-                    </Link>
+                    </TextLink>
                 ),
             }}
             data-testid="pm-intake-page"

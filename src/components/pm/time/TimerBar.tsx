@@ -14,12 +14,12 @@
  * the page (`pm/layout.tsx`, `admin/pm/layout.tsx`): it takes no room while no
  * timer is on, and other modules' pages carry none of it.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { TIME_LIMITS, type RunningTimerData } from '@/lib/pm/time/entries';
 import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -66,9 +66,9 @@ function RunningTimer({ timer }: { timer: RunningTimerData }) {
     return (
         <div role="group" aria-label={t('bar.label', { key: label })} className="no-print mb-default flex shrink-0 flex-wrap items-center gap-tight self-end rounded-lg border border-border-subtle px-3 py-1 text-sm" data-testid="pm-timer-bar">
             {timer.item.kind === 'visible' ? (
-                <Link href={tenantHref(`/pm/work-items/${encodeURIComponent(timer.item.key)}`)} className="font-medium text-content-emphasis hover:underline">
+                <TextLink href={tenantHref(`/pm/work-items/${encodeURIComponent(timer.item.key)}`)}>
                     {label}
-                </Link>
+                </TextLink>
             ) : (
                 <span className="text-content-muted">{label}</span>
             )}
