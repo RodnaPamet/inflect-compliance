@@ -28,9 +28,12 @@ on:
     paths:
       - .github/workflows/rag-eval.yml
       - .github/workflows/rag-eval-on-revision.yml
+      - evals/rag/corpus/**
       - evals/rag/sets/**
+      - prisma/fixtures/internal-controls.json
       - prisma/fixtures/policy-templates-imported.json
       - scripts/rag-eval/rerun.ts
+      - scripts/rag-eval/workspace-sources.ts
       - src/app-layer/repositories/vector-search-params.ts
       - src/app-layer/services/knowledge-search-revision.ts
       - src/lib/ai/embeddings/**

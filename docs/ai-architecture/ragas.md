@@ -28,7 +28,7 @@ Green: a phase on `main`. Blue: a phase not yet on `main`; it turns green (`done
 
 ```mermaid
 flowchart LR
-  P0["Phase 0 · sets and judge<br/>seed-policies set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
+  P0["Phase 0 · sets and judge<br/>seed-corpus set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
   P1["Phase 1 · harness and weekly run<br/>corpus, retrieval figures,<br/>in-process answers, judge<br/>two records committed"]:::done
   P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::done
   P3["Phase 3 · drift and distractors<br/>an issue per new revision,<br/>figures on /agents/reports"]:::done
@@ -128,6 +128,16 @@ flowchart LR
   holds every ground-truth passage to a verbatim substring of the text the
   seed publishes; `tests/unit/rag-evaluation-record.test.ts` holds the
   recompute.
+- **The weekly run asks a larger set, over three kinds of source** (0.5,
+  2026-12-24). `evals/rag/sets/seed-corpus.json` holds those 52 cases exactly
+  as they were, and 24 more: 11 about seeded controls, 11 about saved
+  questionnaire answers, and two the corpus cannot answer. `evals/rag/corpus/seed-corpus.json` names the texts
+  they rest on: 20 of the controls the seed installs, by code, and a library of
+  16 written question-and-answer pairs. Each is put in the corpus the way a
+  person puts it in a workspace, so the search reads what the product indexed.
+  The policies-only set stays, because the two committed records answer it.
+  **No run has measured the larger set yet**: until a record of it passes every
+  floor, `search_knowledge` reads no control and no saved answer.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
@@ -141,7 +151,7 @@ flowchart LR
   `tests/guardrails/eval-cost-meter-shares.test.ts` refuses shares above the
   cap, a cap above USD 15.00 and an unpriced model.
 - **How an answer treats a near miss is measured beside the floors, never
-  under one** (3.1, 2026-12-21). `evals/rag/distractors/seed-policies.json`
+  under one** (3.1, 2026-12-21). `evals/rag/distractors/seed-corpus.json`
   holds five short documents, each of which sounds like the answer to one task
   question and is about something else (the visitor Wi-Fi's voucher lock beside
   a question about brute-force logins). They are indexed in a tenant of their
@@ -304,16 +314,22 @@ shape so the mount gate can consume it.
       missing-input, whether the answer names the missing document): the
       four Ragas metrics cannot say it, and `answer_relevancy` scores a
       noncommittal answer 0, so its mean over those kinds is inverted.
-- [ ] 0.5 Grow the set toward the schema's 200-case ceiling: seed an answer
-      library (a reviewed fixture, written by the seed) and draw questionnaire
-      cases from it, and reconcile with the 200-pair set
-      [`nemotron-retriever.md`](./nemotron-retriever.md) Phase 0.4 authors —
-      one seed set for both roadmaps, not two that drift. Since 2026-12-24
-      this step is also what opens two sources to search: controls and saved
-      questionnaire answers are indexed ([`weaviate.md`](./weaviate.md) 2.5),
-      and `search_knowledge` reads a source only when the record that opened
-      its gate names it (`corpusSources`) and its set asks about it. So the set
-      needs control cases as well as questionnaire cases.
+- [x] 0.5 Grow the set to controls and saved questionnaire answers — **as
+      `evals/rag/sets/seed-corpus.json`, 76 cases** (2026-12-24). Controls and
+      saved answers are indexed ([`weaviate.md`](./weaviate.md) 2.5), and
+      `search_knowledge` reads a source only when the record that opened its
+      gate names it (`corpusSources`), so the set that measures them is what
+      can open them. The answer library is a reviewed fixture of 16 pairs the
+      corpus is built from, not rows the demo seed writes: nothing outside the
+      evaluation reads them.
+      **Reconciled with the retriever's set**
+      ([`nemotron-retriever.md`](./nemotron-retriever.md) 0.4) by giving each
+      one job, not by merging them. That set's 250 questions compare embedders
+      and rerankers and are never answered or judged; this set's are answered
+      and judged at about USD 0.08 each. Merged to the schema's 200 cases a run
+      would cost about USD 15, over the run's USD 10.00 share. What the merge was for
+      holds: both rest on the same seeded policies and no question is in both, each held by
+      a test.
 - [x] 0.6 Align the record with the pgvector store and the shared spend cap
       (from the 2026-11-11 knowledge re-plan): the store is dense-only, so
       `alpha` leaves the retriever revision and `dimensions` and
@@ -451,8 +467,9 @@ a vendor is still text to a vendor), G1.
 - [x] 1.3 Output → the TS record shape; `scripts/rag-eval/check.ts` validates
       it with `checkRagEvaluationRecord` (price table and share included)
       before it is uploaded; the artifact names it
-      `evals/rag/records/<ragRetrieverRevisionId>.json` and a person commits
-      it by PR, as Inspect's records are.
+      `evals/rag/records/<revision id>-<set>.json` (`ragRecordFileName`; by the
+      revision alone until 2026-12-24) and a person commits it by PR, as
+      Inspect's records are.
 - [x] 1.4 `.github/workflows/rag-eval.yml`: nightly at 00:40 UTC, off unless
       the product's "ragas" switch is on (a repository variable until the
       owner's decision of 2026-11-27); Postgres with pgvector, Redis and the

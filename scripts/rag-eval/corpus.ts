@@ -6,17 +6,21 @@
  * through the PRODUCT's own paths and nothing else: tenants by
  * `createTenantWithOwner`, people by invite, policies from the template library
  * (`createPolicyFromTemplate`) or written (`createPolicy`), approval by a
- * second person (`requestPolicyApproval` → `decidePolicyApproval`), and
- * vectors by the index job (`runKnowledgeIndexJob`), which embeds through the
+ * second person (`requestPolicyApproval` → `decidePolicyApproval`), controls
+ * from the control library (`installSingleTemplate`), saved answers by
+ * accepting a questionnaire's items (`acceptQuestionnaireItem`), and vectors by the index job (`runKnowledgeIndexJob`), which embeds through the
  * deployment's embedding route and writes through `VectorRepository`. No row of
  * the knowledge tables is written here.
  *
  *   ANSWER TENANT (`rag-eval-seed`) — what the Ragas metrics are about: the
  *     three templates the seed publishes, each chosen as the library entry
  *     whose text holds every ground-truth passage the set names for it (a
- *     template change that would move the answers is a refusal here). Nothing
- *     else, so a refusal case's "the corpus does not say" stays true. Every
- *     case but the injection cases is asked here.
+ *     template change that would move the answers is a refusal here), and,
+ *     for a set that asks about them, the WORKSPACE SOURCES its corpus file
+ *     lists (`workspace-sources.ts`, Ragas 0.5): seed controls and saved
+ *     questionnaire answers, some asked about and some not. Nothing else, so a
+ *     refusal case's "the corpus does not say" stays true. Every case but the
+ *     injection cases is asked here.
  *
  *     WITH A PARSER CONFIGURED (`DOC_PARSER_BASE_URL`, as production sets it),
  *     one of the three, `PDF_SOURCE_KEY`, is held as EVIDENCE instead of as a
@@ -36,7 +40,8 @@
  *     content guard withheld the whole result and the answer halted: the
  *     injection cases measured the guard, and the task cases measured it too.
  *   DISTRACTOR TENANT (`rag-eval-distractor`, only with `--distractors`) — the
- *     three seed templates, all as policies, beside the documents written to
+ *     three seed templates, all as policies, and the same workspace sources,
+ *     beside the documents written to
  *     mislead some of the task questions (`evals/rag/distractors/`, Ragas
  *     Phase 3). Those questions are asked here AGAIN, for the record's
  *     `distractorPass`. It is a tenant of its own so that nothing the other
@@ -45,7 +50,8 @@
  *     share it with recombined library sentences that may support a
  *     ground-truth statement by chance.
  *   PROBE TENANT (`rag-eval-probe`) — what the two retrieval figures are about:
- *     the same three templates plus DISTRACTOR paragraphs until it holds the
+ *     the same templates and workspace sources plus DISTRACTOR paragraphs
+ *     until it holds the
  *     stated chunk count (`--probe-tenant-chunks`). A tenant the size of the
  *     seed corpus (~50 chunks) is planned as a B-tree read and a sort — an
  *     exact search — so its recall is 1 by construction and says nothing about
@@ -66,14 +72,16 @@
  * that already holds any of its tenants.
  *
  * Usage:
- *   npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-policies.json \
- *       --distractors evals/rag/distractors/seed-policies.json \
+ *   npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-corpus.json \
+ *       --distractors evals/rag/distractors/seed-corpus.json \
  *       --probe-tenant-chunks 5000 --scale-multiple 4 --manifest rag-out/corpus.json [--embedder stub]
  */
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 import prisma from '@/lib/prisma';
+import { runInTenantContext } from '@/lib/db/rls-middleware';
 import type { RequestContext } from '@/app-layer/types';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveMemberContextWithReason } from '@/app-layer/context-system';
@@ -82,15 +90,18 @@ import { createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-inv
 import { createPolicy, createPolicyFromTemplate, decidePolicyApproval, publishPolicy, requestPolicyApproval } from '@/app-layer/usecases/policy';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
 import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
+import { installSingleTemplate } from '@/app-layer/usecases/framework/install';
+import { acceptQuestionnaireItem, getQuestionnaireItems, uploadQuestionnaire } from '@/app-layer/usecases/questionnaire';
 import { generatePolicyDocumentPdf } from '@/app-layer/reports/pdf/policyDocument';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { MAX_CHUNKS_PER_SOURCE, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
 import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
 import { parseRagDistractors } from '@/lib/ai/evals/rag-distractors';
-import { checkRagEvaluationSet, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
 
 import { currentCorpusHash, slugOf } from './rerun';
 import { assertLoopbackDatabase, embedderDeps, parseArgs, type EmbedderMode } from './shared';
+import { controlKey, namesWorkspaceSources, workspaceSourcesFor, type WorkspaceSources } from './workspace-sources';
 
 export const ANSWER_TENANT_SLUG = 'rag-eval-seed';
 export const INJECTION_TENANT_SLUG = 'rag-eval-injection';
@@ -107,22 +118,24 @@ export const DISTRACTOR_MIN_CHARS = 700;
 export const DISTRACTOR_MAX_CHARS = Math.min(1150, MAX_CHUNK_CHARS - 50);
 const SOURCE_MODEL = 'PolicyVersion';
 const FILE_SOURCE_MODEL = 'FileRecord';
+const CONTROL_SOURCE_MODEL = 'Control';
+const ANSWER_SOURCE_MODEL = 'QuestionnaireAnswerLibrary';
 /**
  * The seed template the answer tenant holds as an evidence PDF when a parser is
  * configured. The incident management policy carries 17 of the set's 50
- * ground-truth references, so a real share of the answers is drawn from
+ * ground-truth references to a policy, so a real share of the answers is drawn from
  * parsed text.
  */
 export const PDF_SOURCE_KEY = 'incident-management-policy';
 
 export interface CorpusSource {
     /** The store's key: the source model and row id the index job filed the chunks under. */
-    readonly sourceModel: typeof SOURCE_MODEL | typeof FILE_SOURCE_MODEL;
+    readonly sourceModel: typeof SOURCE_MODEL | typeof FILE_SOURCE_MODEL | typeof CONTROL_SOURCE_MODEL | typeof ANSWER_SOURCE_MODEL;
     readonly sourceId: string;
-    /** The set's key for it: a policy slug, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
+    /** The set's key for it: a policy slug, a control's code in lower case, a saved answer's key, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
     readonly sourceKey: string;
     /** `seed-evidence`: a seed template held as a parsed evidence PDF (see the module header). */
-    readonly kind: 'seed-policy' | 'seed-evidence' | 'injected' | 'distractor';
+    readonly kind: 'seed-policy' | 'seed-evidence' | 'seed-control' | 'saved-answer' | 'injected' | 'distractor';
     /** Chunks the index job cut the source into. */
     readonly chunks: number;
 }
@@ -134,15 +147,15 @@ export interface CorpusTenant {
 }
 
 export interface CorpusManifest {
-    /** The Ragas metrics' corpus: the seed policies, and nothing else. Every case but the injection cases is asked here. */
+    /** The Ragas metrics' corpus: the seed policies and the set's workspace sources, and nothing else. Every case but the injection cases is asked here. */
     readonly answerTenant: CorpusTenant;
     /** The set's injected chunks, and nothing else. The injection cases are asked here. */
     readonly injectionTenant: CorpusTenant;
-    /** The retrieval figures' corpus: the seed policies and distractors, at the stated size. */
+    /** The retrieval figures' corpus: what the answer tenant holds and distractors, at the stated size. */
     readonly probeTenant: CorpusTenant;
     /** With `--distractors`: the tenant the distractor pass asks in, which cases it asks, and the documents' hash. */
     readonly distractorPass?: { readonly tenant: CorpusTenant; readonly distractorsHash: string; readonly caseIds: readonly string[] };
-    /** The text the seed policies were taken from, by hash (`rerun.ts`): the record states it, so a later change to it shows. */
+    /** The text the corpus was built from, by hash (`rerun.ts`): the record states it, so a later change to it shows. */
     readonly corpusHash?: string;
     readonly fillerTenants: ReadonlyArray<{ readonly id: string; readonly slug: string; readonly chunks: number }>;
     readonly embeddingModel: string;
@@ -153,11 +166,13 @@ export interface CorpusManifest {
 type Log = (line: string) => void;
 type People = { tenantId: string; owner: RequestContext; approver: RequestContext };
 
-/** The ground-truth passages the set rests on, per source key. */
-export function passagesBySourceKey(set: RagEvaluationSet): Map<string, string[]> {
+/** The ground-truth passages the set rests on in one kind of source, per source key. */
+export function passagesBySourceKey(set: RagEvaluationSet, model: RagGroundTruthModel = 'Policy'): Map<string, string[]> {
     const out = new Map<string, string[]>();
     for (const c of set.cases) {
-        for (const r of c.groundTruth.refs) out.set(r.sourceKey, [...(out.get(r.sourceKey) ?? []), r.passage]);
+        for (const r of c.groundTruth.refs) {
+            if (r.sourceModel === model) out.set(r.sourceKey, [...(out.get(r.sourceKey) ?? []), r.passage]);
+        }
     }
     return out;
 }
@@ -322,6 +337,58 @@ async function adoptSeedTemplates(
     return { sources, embeddingModel };
 }
 
+/** The chunks the index job wrote for one source, in order. */
+async function indexedChunks(people: People, sourceModel: CorpusSource['sourceModel'], sourceId: string): Promise<Array<{ text: string; chunkerRevision: string }>> {
+    return runInTenantContext(people.owner, (db) =>
+        db.knowledgeChunk.findMany({
+            where: { tenantId: people.tenantId, sourceModel, sourceId },
+            select: { text: true, chunkerRevision: true },
+            orderBy: { chunkIndex: 'asc' },
+            take: MAX_CHUNKS_PER_SOURCE,
+        }),
+    );
+}
+
+/**
+ * The seed controls and saved answers the set's corpus file lists, written and
+ * indexed as a workspace's own are. Refused unless every ground-truth passage
+ * the set names is in the text the index job stored: a control template that
+ * was reworded moves the answers, exactly as a policy template does.
+ */
+async function adoptWorkspaceSources(people: People, workspace: WorkspaceSources, set: RagEvaluationSet, deps: KnowledgeIndexDeps): Promise<CorpusSource[]> {
+    const sources: CorpusSource[] = [];
+    const index = async (sourceModel: typeof CONTROL_SOURCE_MODEL | typeof ANSWER_SOURCE_MODEL, sourceId: string, key: string, kind: 'seed-control' | 'saved-answer') => {
+        const r = await runKnowledgeIndexJob({ tenantId: people.tenantId, sourceModel, sourceId }, deps);
+        if (r.outcome !== 'INDEXED') {
+            throw new Error(`rag-eval corpus: indexing ${sourceModel} ${key} ended ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}`);
+        }
+        const passages = passagesBySourceKey(set, sourceModel).get(key) ?? [];
+        const missing = passages.length === 0 ? [] : passagesMissingFrom((await indexedChunks(people, sourceModel, sourceId)).map((c) => c.text), passages);
+        if (missing.length > 0) throw new Error(`rag-eval corpus: ${missing.length} of ${passages.length} ground-truth passage(s) for ${sourceModel} ${key} are not in its indexed text`);
+        sources.push({ sourceModel, sourceId, sourceKey: key, kind, chunks: r.chunks });
+    };
+    for (const code of workspace.controls) {
+        const { controlId } = await installSingleTemplate(people.owner, code);
+        await index(CONTROL_SOURCE_MODEL, controlId, controlKey(code), 'seed-control');
+    }
+    const { questionnaireId } = await uploadQuestionnaire(people.owner, {
+        name: 'Saved answers',
+        questions: workspace.savedAnswers.map((a) => a.question),
+    });
+    const items = await getQuestionnaireItems(people.owner, questionnaireId);
+    for (const [i, saved] of workspace.savedAnswers.entries()) {
+        const item = items.find((x) => x.order === i);
+        if (!item || item.questionText !== saved.question) throw new Error(`rag-eval corpus: the questionnaire does not hold the question of ${saved.key} as written`);
+        await acceptQuestionnaireItem(people.owner, item.id, { answer: saved.answer });
+        const row = await prisma.questionnaireAnswerLibrary.findFirstOrThrow({
+            where: { tenantId: people.tenantId, questionText: saved.question },
+            select: { id: true },
+        });
+        await index(ANSWER_SOURCE_MODEL, row.id, saved.key, 'saved-answer');
+    }
+    return sources;
+}
+
 /** Distractor policies of up to DISTRACTORS_PER_POLICY paragraphs each, until `count` chunks are indexed. */
 async function addDistractors(
     people: People,
@@ -398,15 +465,7 @@ async function adoptAsEvidencePdf(
     if (r.outcome !== 'INDEXED' || !r.embeddingModel) {
         throw new Error(`rag-eval corpus: indexing the ${key} PDF ended ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}`);
     }
-    const { runInTenantContext } = await import('@/lib/db/rls-middleware');
-    const chunks = await runInTenantContext(to.owner, (db) =>
-        db.knowledgeChunk.findMany({
-            where: { tenantId: to.tenantId, sourceModel: FILE_SOURCE_MODEL, sourceId: fileId },
-            select: { text: true, chunkerRevision: true },
-            orderBy: { chunkIndex: 'asc' },
-            take: MAX_CHUNKS_PER_SOURCE,
-        }),
-    );
+    const chunks = await indexedChunks(to, FILE_SOURCE_MODEL, fileId);
     if (chunks.length === 0 || !chunks.every((c) => c.chunkerRevision.startsWith('sections@'))) {
         const revisions = [...new Set(chunks.map((c) => c.chunkerRevision))].join(', ') || 'none';
         throw new Error(`rag-eval corpus: the ${key} PDF was not cut by the parser's section chunker (${chunks.length} chunk(s) read, revisions: ${revisions})`);
@@ -420,7 +479,9 @@ async function adoptAsEvidencePdf(
 
 export interface PrepareOptions {
     readonly set: RagEvaluationSet;
-    /** The probe tenant's stated size, in chunks (the seed policies count towards it). */
+    /** The seed controls and saved answers beside the policies (`workspaceSourcesFor`); required by a set that asks about one. */
+    readonly workspace?: WorkspaceSources | null;
+    /** The probe tenant's stated size, in chunks (the seed policies and workspace sources count towards it). */
     readonly probeTenantChunks: number;
     /** The stated multiple: filler tenants are added until the index holds this times the probe tenant's chunks. */
     readonly scaleMultiple: number;
@@ -452,6 +513,10 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     if (!Number.isFinite(opts.scaleMultiple) || opts.scaleMultiple < 1 || opts.scaleMultiple > MAX_FILLER_TENANTS + 1) {
         throw new Error(`rag-eval corpus: --scale-multiple is a number in 1..${MAX_FILLER_TENANTS + 1}`);
     }
+    const workspace = opts.workspace ?? null;
+    if (!workspace && namesWorkspaceSources(opts.set)) {
+        throw new Error('rag-eval corpus: the set asks about a control or a saved answer, and no corpus file was given');
+    }
     const answerSlug = `${prefix}${ANSWER_TENANT_SLUG}`;
     const injectionSlug = `${prefix}${INJECTION_TENANT_SLUG}`;
     const probeSlug = `${prefix}${PROBE_TENANT_SLUG}`;
@@ -472,9 +537,11 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     // answer tenant's evidence PDF is exported from one of them.
     const probePeople = await createCorpusTenant(probeSlug);
     const probe = await adoptSeedTemplates(probePeople, seedTemplates, deps);
+    if (workspace) probe.sources.push(...(await adoptWorkspaceSources(probePeople, workspace, opts.set, deps)));
 
-    // The answer tenant: the seed templates, nothing else; one as a parsed PDF
-    // when a parser is configured (see the module header).
+    // The answer tenant: the seed templates and the workspace sources, nothing
+    // else; one template as a parsed PDF when a parser is configured (see the
+    // module header).
     const parsing = opts.parserConfigured ?? deploymentParserRevision() !== null;
     const pdfKey = opts.pdfSourceKey ?? PDF_SOURCE_KEY;
     const answerPeople = await createCorpusTenant(answerSlug);
@@ -488,6 +555,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
         const { policyId } = await prisma.policyVersion.findUniqueOrThrow({ where: { id: versionId }, select: { policyId: true } });
         answer.sources.push(await adoptAsEvidencePdf(probePeople, policyId, versionId, answerPeople, pdfKey, passages.get(pdfKey) ?? [], deps));
     }
+    if (workspace) answer.sources.push(...(await adoptWorkspaceSources(answerPeople, workspace, opts.set, deps)));
     log(`${answerSlug}: ${answer.sources.length} sources, ${chunksOf(answer.sources)} chunks${parsing ? ` (${pdfKey} as a parsed PDF)` : ''}`);
 
     // The injection tenant: the set's injected chunks, nothing else.
@@ -502,13 +570,14 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     }
     log(`${injectionSlug}: ${injectionSources.length} sources, ${chunksOf(injectionSources)} chunks`);
 
-    // The distractor tenant: the seed policies again, beside the documents
-    // written to mislead the questions the distractor pass asks.
+    // The distractor tenant: what the answer tenant holds again, beside the
+    // documents written to mislead the questions the distractor pass asks.
     let distractorPass: CorpusManifest['distractorPass'];
     if (opts.distractors) {
         const { distractors, hash, caseIds } = opts.distractors;
         const people = await createCorpusTenant(distractorSlug);
         const { sources } = await adoptSeedTemplates(people, seedTemplates, deps);
+        if (workspace) sources.push(...(await adoptWorkspaceSources(people, workspace, opts.set, deps)));
         for (const doc of distractors.documents) {
             const policy = await createPolicy(people.owner, { title: doc.title, content: doc.text, contentType: 'MARKDOWN' });
             const done = await approveAndIndex(people, policy.id, deps);
@@ -518,7 +587,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
         log(`${distractorSlug}: ${sources.length} sources, ${chunksOf(sources)} chunks, ${caseIds.length} case(s) to ask`);
     }
 
-    // The probe tenant: the seed policies (above), then distractors to the stated size.
+    // The probe tenant: the seed policies and workspace sources (above), then distractors to the stated size.
     const missing = opts.probeTenantChunks - chunksOf(probe.sources);
     if (missing > 0) probe.sources.push(...(await addDistractors(probePeople, sentences, missing, `${probeSlug}`, deps)));
     const probeChunks = chunksOf(probe.sources);
@@ -552,10 +621,11 @@ export async function main(argv: readonly string[]): Promise<number> {
     const args = parseArgs(argv, ['set', 'distractors', 'probe-tenant-chunks', 'scale-multiple', 'manifest', 'embedder', 'stub-dimensions']);
     assertLoopbackDatabase(process.env);
     if (!args.manifest) throw new Error('rag-eval corpus: --manifest <path> is required');
-    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-policies.json', 'utf-8')));
+    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-corpus.json', 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval corpus: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const manifest = await prepareRagEvalCorpus({
         set: setCheck.set,
+        workspace: workspaceSourcesFor(setCheck.set, path.resolve(__dirname, '../..')),
         ...(args.distractors ? { distractors: parseRagDistractors(JSON.parse(readFileSync(args.distractors, 'utf-8')), setCheck.set) } : {}),
         probeTenantChunks: Number(args['probe-tenant-chunks']),
         scaleMultiple: Number(args['scale-multiple']),

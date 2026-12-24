@@ -35,14 +35,19 @@ const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const json = (rel: string): unknown => JSON.parse(read(rel));
 
-const SET = checkedSet('evals/rag/sets/seed-policies.json');
+const SET = checkedSet('evals/rag/sets/seed-corpus.json');
 const MINI_SET = json('evals/rag/fixtures/mini-set.json');
-const DISTRACTORS = json('evals/rag/distractors/seed-policies.json');
+const DISTRACTORS = json('evals/rag/distractors/seed-corpus.json');
 
 function checkedSet(rel: string): RagEvaluationSet {
     const c = checkRagEvaluationSet(json(rel));
     if (!c.ok) throw new Error(`${c.reason}: ${c.detail}`);
     return c.set;
+}
+
+function checkedHash(raw: unknown): string | null {
+    const c = checkRagEvaluationSet(raw);
+    return c.ok ? c.hash : null;
 }
 
 /** Case, whitespace and punctuation folded: a passage does not hide behind a line break. */
@@ -184,9 +189,13 @@ describe('2. the record', () => {
         const dir = 'evals/rag/records';
         const files = fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.json'));
         expect(files.length).toBeGreaterThan(0);
+        // Each against the set it names: records over the policies-only set stay valid beside the one that replaced it.
+        const sets = fs.readdirSync(path.join(ROOT, 'evals/rag/sets')).filter((f) => f.endsWith('.json')).map((f) => json(`evals/rag/sets/${f}`));
         for (const f of files) {
             const raw = json(`${dir}/${f}`) as Record<string, unknown>;
-            const c = figures(raw, json('evals/rag/sets/seed-policies.json'));
+            const set = sets.find((s) => checkedHash(s) === raw.setHash);
+            expect([f, set === undefined]).toEqual([f, false]);
+            const c = figures(raw, set);
             expect(c.distractorPass === null).toBe(raw.distractorPass === undefined);
         }
     });
@@ -275,7 +284,7 @@ describe('4. the workflow step', () => {
                 '  scripts/rag-eval/check.ts)',
                 '    record="$(arg --record "$@")"; cp "$record" "$(arg --md "$@")" || exit 1',
                 '    if [ "$record" = rag-out/record-with-pass.json ] && [ "$REFUSE_COPY" = 1 ]; then exit 1; fi',
-                '    echo "{\\"revisionId\\":\\"0123456789abcdef\\",\\"of\\":\\"$record\\"}";;',
+                '    echo "{\\"recordFile\\":\\"0123456789abcdef-01234567.json\\",\\"of\\":\\"$record\\"}";;',
                 'esac',
             ]);
             // The proxy stays up until the step kills it: one the step forgot
@@ -319,7 +328,7 @@ describe('4. the workflow step', () => {
                 failedPass: fs.readFileSync(output, 'utf8').includes('distractor_pass=failed'),
                 record: maybe('rag-out/record.json'),
                 verdict: maybe('rag-out/record-verdict.json'),
-                toCommit: maybe('rag-out/commit/evals/rag/records/0123456789abcdef.json'),
+                toCommit: maybe('rag-out/commit/evals/rag/records/0123456789abcdef-01234567.json'),
             };
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
