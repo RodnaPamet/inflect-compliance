@@ -30,6 +30,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import {
@@ -164,9 +165,9 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                 )}
                 {w.supersedesChecklistRecordId && (
                     <p className="text-sm text-content-default">
-                        <Link className="underline" href={tenantHref(recordPage(w.supersedesChecklistRecordId))}>
+                        <TextLink href={tenantHref(recordPage(w.supersedesChecklistRecordId))} tone="underline">
                             {t('supersedes')}
-                        </Link>
+                        </TextLink>
                     </p>
                 )}
                 {w.workItem && (
