@@ -28,6 +28,7 @@ import { createColumns } from '@/components/ui/table';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import { WORKFLOW_STATE_CATEGORIES, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
+import { MoreRowAction, RowAction, RowActions } from './RowActions';
 import { refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsState, type SettingsTeamDetail, useSettingsApi, useTeam } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 import { useUndoDelete } from './use-undo-delete';
@@ -113,61 +114,31 @@ export function WorkflowStatesSettings({ teamId, affordances, back }: { teamId: 
                                   const up = neighbourPosition(ordered, s, 'up');
                                   const down = neighbourPosition(ordered, s, 'down');
                                   return (
-                                      <div className="flex flex-wrap gap-tight">
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('states.moveUp')}
-                                              aria-label={t('states.moveUpNamed', { name: s.name })}
-                                              disabled={!up}
-                                              onClick={() => up && void patch(s, { position: up })}
-                                          />
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('states.moveDown')}
-                                              aria-label={t('states.moveDownNamed', { name: s.name })}
-                                              disabled={!down}
-                                              onClick={() => down && void patch(s, { position: down })}
-                                          />
-                                          <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              text={t('common.rename')}
-                                              aria-label={t('common.renameNamed', { name: s.name })}
+                                      <RowActions>
+                                          <MoreRowAction label={t('states.moveUp')} named={t('states.moveUpNamed', { name: s.name })} disabled={!up} onClick={() => up && void patch(s, { position: up })} />
+                                          <MoreRowAction label={t('states.moveDown')} named={t('states.moveDownNamed', { name: s.name })} disabled={!down} onClick={() => down && void patch(s, { position: down })} />
+                                          <RowAction
+                                              label={t('common.rename')}
+                                              named={t('common.renameNamed', { name: s.name })}
                                               onClick={() => {
                                                   setName(s.name);
                                                   setEditing({ mode: 'rename', state: s });
                                               }}
                                           />
                                           {!s.isDefault && !s.archivedAt && (
-                                              <Button
-                                                  variant="ghost"
-                                                  size="sm"
-                                                  text={t('states.makeDefault')}
-                                                  aria-label={t('states.makeDefaultNamed', { name: s.name })}
-                                                  onClick={() => void patch(s, { isDefault: true })}
-                                              />
+                                              <MoreRowAction label={t('states.makeDefault')} named={t('states.makeDefaultNamed', { name: s.name })} onClick={() => void patch(s, { isDefault: true })} />
                                           )}
                                           {!s.isDefault && (
-                                              <Button
-                                                  variant="ghost"
-                                                  size="sm"
-                                                  text={s.archivedAt ? t('common.unarchive') : t('common.archive')}
-                                                  aria-label={s.archivedAt ? t('common.unarchiveNamed', { name: s.name }) : t('common.archiveNamed', { name: s.name })}
-                                                  onClick={() => void patch(s, { archived: !s.archivedAt })}
-                                              />
+                                              <>
+                                                  <MoreRowAction
+                                                      label={s.archivedAt ? t('common.unarchive') : t('common.archive')}
+                                                      named={s.archivedAt ? t('common.unarchiveNamed', { name: s.name }) : t('common.archiveNamed', { name: s.name })}
+                                                      onClick={() => void patch(s, { archived: !s.archivedAt })}
+                                                  />
+                                                  <RowAction label={t('common.delete')} named={t('common.deleteNamed', { name: s.name })} onClick={() => openDelete(s)} />
+                                              </>
                                           )}
-                                          {!s.isDefault && (
-                                              <Button
-                                                  variant="ghost"
-                                                  size="sm"
-                                                  text={t('common.delete')}
-                                                  aria-label={t('common.deleteNamed', { name: s.name })}
-                                                  onClick={() => openDelete(s)}
-                                              />
-                                          )}
-                                      </div>
+                                      </RowActions>
                                   );
                               },
                           },
