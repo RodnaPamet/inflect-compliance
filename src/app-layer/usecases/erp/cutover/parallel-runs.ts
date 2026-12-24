@@ -157,6 +157,16 @@ async function parallelStandingInTx(db: PrismaTx, ctx: RequestContext, run: Para
     };
 }
 
+/** A later month's pay runs are compared too, but not years of them. */
+const PAY_RUNS_OFFERED = 24;
+
+/** The approved regular pay runs a second payroll comparison can be about, the newest first. No figure of any. */
+async function secondPayRunsInTx(db: PrismaTx, tenantId: string, bookId: string) {
+    return db.erpPayRun.findMany({
+        where: { tenantId, bookId, runKind: 'REGULAR', runStatus: 'APPROVED' }, orderBy: { runNumber: 'desc' }, select: { id: true, runNumber: true, periodCode: true }, take: PAY_RUNS_OFFERED,
+    });
+}
+
 export async function getErpParallelRun(ctx: RequestContext, runId: string) {
     await assertErp(ctx, 'view', 'ErpParallelRun', runId);
     return runInTenantContext(ctx, async (db) => {
@@ -165,7 +175,10 @@ export async function getErpParallelRun(ctx: RequestContext, runId: string) {
         const checks = await latestParallelChecksInTx(db, ctx.tenantId, run.id);
         const gaps = parallelGaps(scope, checks.map(latestFactOf));
         const ready = gaps.missing.length === 0 && gaps.unexplained.length === 0 && !gaps.secondNotSeparate;
-        return { run: parallelRunView(run), scope, checks, gaps, ...(await parallelStandingInTx(db, ctx, run, scope, ready)) };
+        const standing = await parallelStandingInTx(db, ctx, run, scope, ready);
+        // Only for whoever may make that comparison, which takes the right to pay.
+        const payRuns = standing.can.record.includes('PAYROLL_SECOND') ? await secondPayRunsInTx(db, ctx.tenantId, run.bookId) : [];
+        return { run: parallelRunView(run), scope, checks, gaps, payRuns, ...standing };
     });
 }
 export type ErpParallelRunDetail = Awaited<ReturnType<typeof getErpParallelRun>>;

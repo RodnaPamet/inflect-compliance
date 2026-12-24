@@ -41650,7 +41650,10 @@
           "none": {
             "SALES": "The former system had no sales in this month. The document named below shows it.",
             "PURCHASES": "The former system had no purchases in this month. The document named below shows it."
-          }
+          },
+          "payRun": "Pay run",
+          "payRunHint": "Another person than the first may compare the same pay run. Otherwise choose another one.",
+          "payRunName": "Pay run {no}, {month}"
         },
         "differences": {
           "colLine": "Figure",
@@ -42073,7 +42076,8 @@
           "settledAt": "Settled",
           "next": "What to do",
           "onlyVoidLost": "The document itself is here. Only its cancelling was lost. Recording it again cancels it once more.",
-          "approverSettles": "Somebody who approves in Accounting settles this."
+          "approverSettles": "Somebody who approves in Accounting settles this.",
+          "lostBook": "A book the restore lost ({id}), last number {number}"
         },
         "lostKind": {
           "SALES_DOCUMENT": "Sales document",

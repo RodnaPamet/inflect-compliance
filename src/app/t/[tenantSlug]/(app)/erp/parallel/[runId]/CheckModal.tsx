@@ -16,17 +16,20 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { isCloseRef } from '@/lib/erp/close/close-ui';
 import { isParallelLine, isPayrollCheck, mayStateNone, parallelLineCodes, parallelTakesAccounts, pastedFigures, type ParallelCheckKind } from '@/lib/erp/cutover/parallel';
-import { currenciesIn, formerFigure, formerLinesOf, hasCurrencyLines, linesToAsk, parallelLineName, typedFigure, type ParallelCheckWire } from '@/lib/erp/cutover/parallel-ui';
+import { currenciesIn, formerFigure, formerLinesOf, hasCurrencyLines, linesToAsk, parallelLineName, typedFigure, type ParallelCheckWire, type ParallelRunWire } from '@/lib/erp/cutover/parallel-ui';
 import { CloseFormModal } from '../../close/CloseFormModal';
+import { ChoiceField } from '../../close/fields';
 import { ReferenceField } from '../ReferenceField';
 import { useParallelSend } from '../use-parallel-send';
 
-export function CheckModal({ path, kind, month, previous, onClose, onStale, onDone }: {
+export function CheckModal({ path, kind, month, previous, payRuns, onClose, onStale, onDone }: {
     path: string;
     kind: ParallelCheckKind;
     month: string;
     /** The comparison made before, whose figures are offered again. */
     previous: ParallelCheckWire | undefined;
+    /** The approved pay runs a second look can be about; empty for every other comparison. */
+    payRuns: ParallelRunWire['payRuns'];
     onClose: () => void;
     onStale: () => void;
     onDone: (message: string) => void;
@@ -41,6 +44,8 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
         kept.filter((l) => takesAccounts && !parallelLineCodes(kind).includes(l.lineCode)).map((l) => `${l.lineCode}\t${typedFigure(l.lineCode, l.amount)}`).join('\n'));
     const [reference, setReference] = useState('');
     const [none, setNone] = useState(false);
+    // The month's own run is what the server compares when none is named.
+    const [payRunId, setPayRunId] = useState(() => payRuns.find((r) => r.periodCode === month)?.id ?? '');
     const { saving, error, send } = useParallelSend(onStale);
 
     const asked = linesToAsk(kind, currencies);
@@ -53,10 +58,10 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
     const accountsWrong = pasted === null ? t('erp.parallel.check.accountsWrong') : unknown.length > 0 ? t('erp.parallel.check.accountsUnknown', { names: unknown.slice(0, 5).join(', ') }) : undefined;
     const newCurrency = currency.trim().toUpperCase();
     const mayAdd = /^[A-Z]{3}$/.test(newCurrency) && newCurrency !== 'EUR' && !currencies.includes(newCurrency);
-    const ready = stated.every((l) => l.figure !== null) && !accountsWrong && (!takesAccounts || (pasted?.length ?? 0) > 0) && (!asksNone || none) && isCloseRef(reference);
+    const ready = stated.every((l) => l.figure !== null) && !accountsWrong && (!takesAccounts || (pasted?.length ?? 0) > 0) && (!asksNone || none) && isCloseRef(reference) && (payRuns.length === 0 || payRunId !== '');
 
     async function submit() {
-        const receipt = await send<{ variances: unknown[] }>(`${path}/checks`, { checkKind: kind, former: [...stated, ...(pasted ?? [])], evidenceReference: reference.trim(), ...(asksNone ? { statedNone: true } : {}) });
+        const receipt = await send<{ variances: unknown[] }>(`${path}/checks`, { checkKind: kind, former: [...stated, ...(pasted ?? [])], evidenceReference: reference.trim(), ...(asksNone ? { statedNone: true } : {}), ...(payRunId ? { payRunId } : {}) });
         if (receipt) onDone(receipt.variances.length === 0 ? t('erp.parallel.check.doneAgrees') : t('erp.parallel.check.doneDiffers', { count: receipt.variances.length }));
     }
 
@@ -74,6 +79,16 @@ export function CheckModal({ path, kind, month, previous, onClose, onStale, onDo
         >
             <p className="text-sm text-content-muted">{t(`erp.parallel.kindAbout.${kind}`)}</p>
             {isPayrollCheck(kind) && <InlineNotice variant="info">{t('erp.parallel.check.payNotKept')}</InlineNotice>}
+            {payRuns.length > 0 && (
+                <ChoiceField
+                    id="erp-parallel-check-pay-run"
+                    label={t('erp.parallel.check.payRun')}
+                    description={t('erp.parallel.check.payRunHint')}
+                    options={payRuns.map((r) => ({ value: r.id, label: t('erp.parallel.check.payRunName', { no: r.runNumber, month: r.periodCode }) }))}
+                    value={payRunId}
+                    onChange={setPayRunId}
+                />
+            )}
             {asked.length > 0 && (
                 <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                     {asked.map((code) => {

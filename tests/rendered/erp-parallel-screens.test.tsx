@@ -176,7 +176,7 @@ const READS_ONLY = { record: [], explain: [], abandon: false, signOff: false };
 function renderRun(over: Partial<ParallelRunWire> = {}, row: Partial<ParallelRunRow> = {}, archived = false) {
     const view = {
         run: run(row), scope: [...SCOPE], checks: [check()], gaps: { missing: ['PURCHASES', 'PAYROLL', 'BANK'], unexplained: ['SALES'], secondNotSeparate: false },
-        monthLocked: false, needsAnother: false, signsAlone: false, can: MAY_ALL, ...over,
+        payRuns: [], monthLocked: false, needsAnother: false, signsAlone: false, can: MAY_ALL, ...over,
     } as unknown as ParallelRunWire;
     return render(<ParallelRunClient view={view} bookLabel="MAIN" archived={archived} userId="u-me" />);
 }
@@ -426,6 +426,25 @@ describe('one trial month', () => {
         expect(mockRefresh).toHaveBeenCalled();
     });
 
+    it('makes the second pay comparison about the pay run that is chosen, the month’s own first', async () => {
+        const payRuns = [{ id: 'pr-nov', runNumber: 9, periodCode: '2026-11' }, { id: 'pr-oct', runNumber: 8, periodCode: run().periodCode }];
+        const may = { ...MAY_ALL, record: ['PAYROLL', 'PAYROLL_SECOND'] };
+        renderRun({ scope: ['PAYROLL', 'PAYROLL_SECOND'], can: may, payRuns } as unknown as Partial<ParallelRunWire>);
+        await click(within(screen.getByTestId('erp-parallel-check-PAYROLL')).getByRole('button', { name: /^Enter figures/ }));
+        expect(screen.queryByTestId('erp-parallel-check-pay-run')).toBeNull();
+        await click(screen.getByRole('button', { name: 'Cancel' }));
+        await click(within(screen.getByTestId('erp-parallel-check-PAYROLL_SECOND')).getByRole('button', { name: /^Enter figures/ }));
+        const field = screen.getByTestId('erp-parallel-check-pay-run') as HTMLSelectElement;
+        expect(field.value).toBe('pr-oct');
+        expect(field.textContent).toContain('Pay run 9, 2026-11');
+        choose('erp-parallel-check-pay-run', 'pr-nov');
+        await press('erp-parallel-check-zeros');
+        type('erp-parallel-check-document', 'REPORT-11');
+        fetchMock.mockReturnValueOnce(respond(201, { variances: [] }));
+        await press('erp-parallel-check-form-confirm');
+        expect(sent().body).toMatchObject({ checkKind: 'PAYROLL_SECOND', payRunId: 'pr-nov' });
+    });
+
     it('takes account balances pasted from a sheet and names an account ERP cannot have', async () => {
         renderRun();
         await click(screen.getByRole('button', { name: 'Enter figures: Bank balances' }));
@@ -530,7 +549,7 @@ describe('in Bulgarian', () => {
     it('both pages have every word they show', () => {
         mockLocale = 'bg';
         const list = renderList({ view: 'exercises', drills: [drill()] });
-        expect(list.container.textContent).toContain('Не е направена');
+        expect(list.container.textContent).toContain('Не е направено');
         expect(document.body.textContent).not.toContain('MISSING');
         list.unmount();
         const month = renderRun({ checks: [check(), check({ id: 'c3', checkKind: 'BANK' })] });

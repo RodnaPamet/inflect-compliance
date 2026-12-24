@@ -169,6 +169,7 @@ async function press(id: string) {
     if (!button) throw new Error(`No #${id} on the page`);
     await act(async () => void fireEvent.click(button));
 }
+const pressNamed = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
 const choose = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
 const type = (id: string, value: string) => fireEvent.change(byId(id) as HTMLInputElement, { target: { value } });
 const tab = (name: RegExp) => act(async () => void fireEvent.click(screen.getByRole('tab', { name })));
@@ -240,6 +241,7 @@ describe('who writes what, and the moves', () => {
         expect(byId('erp-cutover-plan-month')).not.toBeNull();
         expect(isOff('erp-cutover-plan-confirm')).toBe(true);
         choose('erp-cutover-plan-day', '2026-07-01');
+        mockMutate.mockClear();
         type('erp-cutover-plan-former', ' Ajur ');
         await press('erp-cutover-plan-confirm');
         expect(byId('erp-cutover-plan-error')?.textContent).toMatch(/No answer arrived/);
@@ -249,6 +251,8 @@ describe('who writes what, and the moves', () => {
         expect(sent(1).body).toEqual(sent(0).body);
         await press('erp-cutover-plan-STOCK');
         await press('erp-cutover-plan-confirm');
+        // The area somebody took meanwhile is read again: the moves, and who writes what.
+        expect(mockMutate).toHaveBeenCalledTimes(4);
         expect(sent(2).body.areas).toEqual(['PAYROLL', 'STOCK']);
         expect(sent(2).body.commandId).not.toBe(sent(0).body.commandId);
         expect(mockPush).toHaveBeenCalledWith('/t/acme/erp/cutover/c9');
@@ -365,7 +369,10 @@ describe('ERP on hold after a restore', () => {
         choose('erp-restore-settle-how', 'SETTLED_OUTSIDE');
         expect(isOff('erp-restore-settle-confirm')).toBe(true);
         type('erp-restore-settle-evidence', 'ACT-12');
-        fetchMock.mockReturnValue(respond(200, {}));
+        mockMutate.mockClear();
+        fetchMock.mockReturnValueOnce(refuse('ERP_LOST_EFFECT_SETTLED')).mockReturnValue(respond(200, {}));
+        await press('erp-restore-settle-confirm');
+        expect(mockMutate).toHaveBeenCalled();
         await press('erp-restore-settle-confirm');
         expect(sent()).toEqual({ url: `${API}${lostEffectPath('e1', 'settle')}`, body: { settlement: 'SETTLED_OUTSIDE', expectedVersion: 3, evidenceReference: 'ACT-12' } });
     });
@@ -425,8 +432,11 @@ describe('ERP on hold after a restore', () => {
         await openLost();
         expect(byId('erp-restore-taken')?.textContent).toContain('0000000007');
         expect(isOff('erp-restore-again')).toBe(true);
-        fetchMock.mockReturnValue(respond(200, {}));
+        mockMutate.mockClear();
+        fetchMock.mockReturnValueOnce(refuse('ERP_RESTORE_NOT_HELD')).mockReturnValue(respond(200, {}));
         await press('erp-restore-void');
+        await press('erp-restore-void-dialog-confirm');
+        expect(mockMutate).toHaveBeenCalled();
         await press('erp-restore-void-dialog-confirm');
         expect(sent()).toEqual({ url: `${API}${lostEffectPath('e1', 'void-number')}`, body: { expectedVersion: 5 } });
     });
@@ -447,6 +457,37 @@ describe('ERP on hold after a restore', () => {
         expect(sent().body).toEqual({ kind: 'SALES_DOCUMENT', bookId: 'b1', reference: 'doc-8', sourceReference: 'crm:8', day: '2026-06-09', documentNumber: 8, documentKind: 'INVOICE' });
         expect(byId('erp-restore-record')).toBeNull();
         expect(mockToast.error).toHaveBeenCalled();
+    });
+
+    it('offers a book that only the operator’s list still names, and reads the list again when it is refused', async () => {
+        const standing = held();
+        const manifestBooks = [{ bookId: 'b1', highestNumber: 12 }, { bookId: 'b-lost', highestNumber: 31 }];
+        renderRestore({ ...standing, hold: { ...standing.hold, manifestBooks } } as unknown as RestoreWire, [{ ...LOST, bookId: 'b-lost' }]);
+        // The list names the lost book too, not a dash.
+        expect(screen.getByText('A book the restore lost (b-lost), last number 31')).toBeTruthy();
+        await press('erp-restore-new');
+        const offered = [...screen.getByTestId('erp-restore-record-book').querySelectorAll('option')].map((o) => o.value);
+        expect(offered.filter((id) => id === 'b1' || id === 'b-lost')).toEqual(['b1', 'b-lost']);
+        choose('erp-restore-record-book', 'b-lost');
+        choose('erp-restore-record-day', '2026-06-09');
+        choose('erp-restore-record-document', 'INVOICE');
+        type('erp-restore-record-number', '31');
+        type('erp-restore-record-reference', 'doc-31');
+        type('erp-restore-record-source', 'crm:31');
+        mockMutate.mockClear();
+        fetchMock.mockReturnValue(refuse('ERP_LOST_EFFECT_LISTED'));
+        await press('erp-restore-record-confirm');
+        expect(sent().body).toMatchObject({ bookId: 'b-lost', documentNumber: 31 });
+        expect(byId('erp-restore-record')).not.toBeNull();
+        expect(mockMutate).toHaveBeenCalled();
+    });
+
+    it('reads the hold again when the checks were refused', async () => {
+        renderRestore(held());
+        fetchMock.mockReturnValue(refuse('ERP_RESTORE_NOT_HELD'));
+        mockMutate.mockClear();
+        await press('erp-restore-run-checks');
+        expect(mockMutate).toHaveBeenCalled();
     });
 });
 
@@ -519,6 +560,22 @@ describe('one move', () => {
         expect(byId('erp-cutover-unfreeze-dialog')).toBeNull();
         expect(mockToast.error).toHaveBeenCalledWith('This changed since it was read. It has been read again; repeat your step.');
         expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    it('reads the move again after any refusal, once its dialog closes', async () => {
+        fetchMock.mockReturnValue(refuse('ERP_CUTOVER_CHECKLIST_OPEN', { items: [] }));
+        renderMove({ ...FROZEN, items: [line('BACKUP_RUNNING')] }, { answer: true, refresh: true, unfreeze: true });
+        await press('erp-cutover-unfreeze');
+        await press('erp-cutover-unfreeze-dialog-confirm');
+        expect(byId('erp-cutover-unfreeze-dialog-error')).not.toBeNull();
+        await pressNamed('Not now');
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
+        await press('erp-cutover-answer-i-BACKUP_RUNNING');
+        await pressNamed('Cancel');
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+        await press('erp-cutover-refresh');
+        expect(byId('erp-cutover-refresh-error')).not.toBeNull();
+        expect(mockRefresh).toHaveBeenCalledTimes(3);
     });
 
     it('signs the figures that were frozen, only as what the person may sign', async () => {

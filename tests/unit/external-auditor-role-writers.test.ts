@@ -98,6 +98,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
     'src/app-layer/usecases/erp/close/runs.ts': 'an External auditor is never given a close’s tasks (P18.2); reads only',
+    'src/app-layer/usecases/erp/cutover/checklist.ts': 'an External auditor never owns a deadline of a move to ERP, nor backs one up (P27); reads only',
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
     'src/app/t/[tenantSlug]/(app)/admin/members/ModuleRoleCell.tsx': 'shows no module-role picker on its row (decision 802); reads only',

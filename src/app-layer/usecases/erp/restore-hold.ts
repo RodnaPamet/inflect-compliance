@@ -255,6 +255,8 @@ export interface ErpRestoreHoldView {
         readonly restoredFromAt: string;
         /** Counted for the kinds the reader may see. */
         readonly manifest: Record<string, number>;
+        /** Every book the operator's list names, one the restored copy lost too. */
+        readonly manifestBooks: ErpRestoreManifest['books'];
         readonly lastCheckedAt: string | null;
         /** The checks the reader may see. */
         readonly lastChecks: readonly ErpRestoreCheck[] | null;
@@ -297,7 +299,7 @@ export function erpRestoreHoldView(ctx: RequestContext, row: ErpHoldRow | null):
     return {
         held: open,
         hold: row && manifest && {
-            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(manifest, kinds),
+            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(manifest, kinds), manifestBooks: manifest.books,
             lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null, lastChecks: seen?.checks ?? null,
             checksPassed: ran && restoreChecksPass(ran.checks), withheld: { effects: manifest.effects.filter((e) => !kinds.includes(e.kind)).length, checksFailed: seen?.withheldFailed ?? 0 },
             signOff: ran?.signOff ?? null, releasedAt: row.releasedAt?.toISOString() ?? null,

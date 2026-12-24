@@ -7183,9 +7183,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   seller's private record stays the seller's), amounts as decimal text.
   Timelines, notes, mail, bookings, documents and consent history are not in
   `/1`; a later version adds them. Every page is audited
-  `MODULE_RECORDS_EXPORTED` with counts, never rows. ERP has no exporter yet
-  (409 `MODULE_EXPORT_NOTHING_TO_EXPORT`), PM is not governed. Nothing is
-  purged when a window closes. `tests/guards/module-owner-export-single-seam.test.ts`
+  `MODULE_RECORDS_EXPORTED` with counts, never rows. ERP's contract is
+  `inflect-erp-export/1`: customers, suppliers, items, journals and their lines,
+  sales documents, bills, open items and stock movements, never payroll, people
+  or bank accounts. PM is not governed. Nothing is purged when a window closes.
+  `tests/guards/module-owner-export-single-seam.test.ts`
   holds the seam.
 - **A payment nobody can confirm holds the subscription until the operator
   reconciles it** (P12.2b, `OrganizationModuleSubscription.paymentHeldSince`,
@@ -7603,6 +7605,43 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - Values take `erp_accounting.view`, never a warehouse key.
     `ERP_STOCK_COSTING_ACTIVE` and `ERP_STOCK_EXPORT_ACTIVE`
     (`costing-brake.ts`) stop new work; released sets stay readable.
+- **ERP's move from a former system (P27)** (`erp-cutover.prisma`,
+  `src/app-layer/usecases/erp/cutover/`, pure rules in `src/lib/erp/cutover/`,
+  runbook `docs/runbooks/erp-cutover.md`). In each AREA of a book (SALES,
+  PAYMENTS, FILINGS, PAYROLL, STOCK) there is one writer: the former system, or
+  ERP once a cutover made the area NATIVE and its first day has come.
+  - Every act that issues, pays, files or approves pay asks
+    `assertErpEffectsOpenInTx` after its own locks and its replay, and before it
+    writes (stock movements ask it for the hold and the rehearsal only).
+    Earlier, a done act is refused instead of answered; later, a freeze reads
+    figures that still move. A new act of this kind asks it too.
+  - That check shares the book's `erp-effects` lock; a freeze takes it ALONE,
+    holding no other lock, and commits before it reads a figure. Never read the
+    closing figures in the freeze's own transaction.
+  - A workspace is marked a REHEARSAL before its first book and never unmarked.
+    Its numbers start with `TEST`, its papers are watermarked, and SEND is
+    refused. Real records never go into it.
+  - A migration pack is frozen once signed (trigger): a mistake is a new pack,
+    never an edited row. A row ends LOADED, HELD or SET_ASIDE, and a second
+    person accepts once the records read back equal what was signed. Amounts in
+    lev stay as signed beside the euro figure.
+  - Signatures and certificates name the hash of what they saw. Any change to
+    the figures or the checklist asks for new signatures; a parallel month's
+    certificate is sealed with a keyed hash. A failed drill stays on record.
+  - An area goes back only before its first live effect
+    (`ERP_CUTOVER_LIVE_EFFECTS`); after it, correct forward. The issuer route
+    follows the SALES area (`ERP_ROUTE_NEEDS_CUTOVER`, and a trigger).
+  - After a restore an operator places ERP's HOLD (`scripts/erp-restore-hold.ts`)
+    from a manifest; everything above answers `MODULE_DISPATCH_HELD` and what was
+    on its way is UNKNOWN, never sent again. What the database lost is an
+    `ErpLostEffect` a person settles with evidence. A lost invoice keeps its own
+    number, and `ErpNumberFloor` keeps every later one above it. Only the owner
+    releases, once all six checks pass. ERP's hold and CRM's are apart.
+  - `erp.effect.unconfirmed` and `erp.authority.changed` open a task and nothing
+    else: they never send, repeat or settle.
+  - There is no brake of its own: the hold stops a workspace, a freeze stops an
+    area, and the earlier phases' brakes still apply. A cutover turns on no
+    bank, filing or payment channel (U08, U10, U11, U12, U17 stay open).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

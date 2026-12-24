@@ -63,7 +63,13 @@ export function CutoverDetailClient({ cutover, userId }: { cutover: CutoverWire;
         toast.success(message);
         router.refresh();
     };
-    const refresh = useCutoverSend(stale);
+    /** A dialog may close after a refusal that says the move changed, so what is behind it is read again. */
+    const close = () => {
+        setStep(null);
+        setAnswering(null);
+        router.refresh();
+    };
+    const refresh = useCutoverSend(stale, () => router.refresh());
     async function readAgain() {
         if (await refresh.send(cutoverActPath(cutover.id, 'refresh'), { expectedVersion: cutover.version })) done(t('erp.cutover.one.refreshed'));
     }
@@ -150,8 +156,8 @@ export function CutoverDetailClient({ cutover, userId }: { cutover: CutoverWire;
                 {tab === 'areas' && <CutoverAreas cutover={cutover} nameOf={nameOf} onStep={setStep} />}
             </div>
 
-            {answering && <AnswerModal cutover={cutover} item={answering} onClose={() => setAnswering(null)} onStale={stale} onDone={() => done(t('erp.cutover.answer.done'))} />}
-            {step && <CutoverStepModal cutover={cutover} step={step} onClose={() => setStep(null)} onStale={stale} onRefused={() => router.refresh()} onDone={done} />}
+            {answering && <AnswerModal cutover={cutover} item={answering} onClose={close} onStale={stale} onDone={() => done(t('erp.cutover.answer.done'))} />}
+            {step && <CutoverStepModal cutover={cutover} step={step} onClose={close} onStale={stale} onRefused={() => router.refresh()} onDone={done} />}
         </EntityDetailLayout>
     );
 }

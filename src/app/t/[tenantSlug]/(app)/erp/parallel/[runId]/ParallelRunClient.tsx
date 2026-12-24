@@ -210,7 +210,7 @@ export function ParallelRunClient({ view, bookLabel, archived, userId }: { view:
                 )}
             </div>
 
-            {step?.kind === 'check' && <CheckModal path={path} kind={step.checkKind} month={run.periodCode} previous={checkOf(step.checkKind)} onClose={close} onStale={stale} onDone={done} />}
+            {step?.kind === 'check' && <CheckModal path={path} kind={step.checkKind} month={run.periodCode} previous={checkOf(step.checkKind)} payRuns={step.checkKind === 'PAYROLL_SECOND' ? view.payRuns : []} onClose={close} onStale={stale} onDone={done} />}
             {step?.kind === 'figures' && <FiguresSheet check={step.check} month={run.periodCode} onClose={() => setStep(null)} />}
             {step?.kind === 'explain' && <ExplainModal path={path} check={step.check} variance={step.variance} onClose={close} onStale={stale} onDone={done} />}
             {step?.kind === 'signOff' && <SignOffModal path={path} version={run.version} month={run.periodCode} alone={view.signsAlone} onClose={close} onStale={stale} onDone={done} />}
