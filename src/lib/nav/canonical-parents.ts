@@ -82,6 +82,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmRoadmap',
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
+    'parentLabels.pmNotificationPreferences',
     'parentLabels.pmInitiatives',
     'parentLabels.pmTime',
     'parentLabels.pmMilestones',
@@ -278,6 +279,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/calendar-sync': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/chat': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
@@ -382,6 +384,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
+    '/pm/inbox/linked-accounts': { href: '/pm/inbox/notification-preferences', labelKey: 'parentLabels.pmNotificationPreferences' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },

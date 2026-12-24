@@ -53,6 +53,7 @@ page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/chat	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-design	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/electrical-equipment	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
@@ -218,6 +219,7 @@ page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
 page	pm/forms	-	REFUSE	REFUSE	REFUSE
 page	pm/forms/[formId]	-	REFUSE	REFUSE	REFUSE
 page	pm/inbox	-	REFUSE	REFUSE	REFUSE
+page	pm/inbox/linked-accounts	-	REFUSE	REFUSE	REFUSE
 page	pm/inbox/notification-preferences	-	REFUSE	REFUSE	REFUSE
 page	pm/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/pages	-	REFUSE	REFUSE	REFUSE
@@ -1341,6 +1343,15 @@ api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts/[identityId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts/link	POST	REFUSE	REFUSE	REFUSE
+api	pm/chat/channels	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/channels/[channelId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections	POST	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections/[connectionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections/[connectionId]/accounts	GET	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records	GET	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records	POST	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records/[recordId]	GET	REFUSE	REFUSE	REFUSE
@@ -1485,6 +1496,8 @@ api	pm/pages/[pageId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]/resolution	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/electrical-pdf	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/electrical-pdf	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
@@ -2142,6 +2155,12 @@ flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
 flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/commands	POST	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/events	POST	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/identity-callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/interactions	POST	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/options	POST	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE

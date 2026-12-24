@@ -32,6 +32,10 @@ export function planProps(over: Partial<ElectricalPanelProps['plan']> = {}): Ele
         measuredUnits: null,
         onSetScaleFromLine: jest.fn(() => true),
         onCancelMeasure: jest.fn(),
+        underlays: 0,
+        underlaysLocked: true,
+        onLockUnderlays: jest.fn(),
+        onAddUnderlay: null,
         ...over,
     };
 }
@@ -39,6 +43,7 @@ export function planProps(over: Partial<ElectricalPanelProps['plan']> = {}): Ele
 /** Render the panel; answers the props it was given. `itemIds` are the work items its symbols are linked to. */
 export function renderElectricalPanel(over: Partial<ElectricalPanelProps> = {}, itemIds: readonly string[] = []): ElectricalPanelProps {
     const props: ElectricalPanelProps = {
+        pageId: 'cv-1',
         editable: true,
         selection: null,
         selectedCount: 0,
@@ -64,12 +69,15 @@ export function renderElectricalPanel(over: Partial<ElectricalPanelProps> = {}, 
         items: { mayLink: false, mayCreate: false, room: 500, onLink: jest.fn(), onUnlink: jest.fn(), onCreateFrom: jest.fn(), onCreate: jest.fn() },
         ...over,
     };
-    renderTimeline(
-        <TenantProvider value={TENANT}>
-            <CanvasItemsProvider ids={itemIds}>
-                <ElectricalPanel {...props} />
-            </CanvasItemsProvider>
-        </TenantProvider>,
+    renderInElectricalWorkspace(
+        <CanvasItemsProvider ids={itemIds}>
+            <ElectricalPanel {...props} />
+        </CanvasItemsProvider>,
     );
     return props;
+}
+
+/** One part of the panel, in the same workspace. */
+export function renderInElectricalWorkspace(ui: React.ReactNode): void {
+    renderTimeline(<TenantProvider value={TENANT}>{ui}</TenantProvider>);
 }

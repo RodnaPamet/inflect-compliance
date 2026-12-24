@@ -11,9 +11,9 @@
  *     (`electrical-checks-editor.ts`).
  *   - It writes only while the canvas is being edited, each change one undo: a
  *     symbol placed at the middle of the view, a value set or taken off, a
- *     quarter turn, the title block, an array layout and its modules, and what
- *     the document record holds (the design basis, the conductor margin, the
- *     scale and the line style).
+ *     quarter turn, the title block, an array layout and its modules, every
+ *     underlay locked or unlocked, and what the document record holds (the
+ *     design basis, the conductor margin, the scale and the line style).
  *   - A symbol is linked to a work item, or the link taken off (decision 409): the
  *     item's id on the shape. Items are made by the canvas's own "Create work
  *     items", which `CanvasEditor.tsx` opens.
@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type * as TL from 'tldraw';
 
 import { CANVAS_STARTER_PARAM } from '@/lib/pm/canvas/kind';
+import { IMAGE_SHAPE_TYPE } from '@/lib/pm/canvas/schema';
 import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import { ARRAY_LAYOUT_SHAPE_TYPE, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
 import { warnedShapes } from '@/lib/pm/electrical/checks/run';
@@ -59,6 +60,7 @@ import { useElectricalWords } from './use-electrical-words';
 export type ElectricalDesignRuntime = Pick<typeof TL, 'react' | 'createShapeId' | 'createBindingId'>;
 
 export interface ElectricalDesignProps {
+    pageId: string;
     editor: TL.Editor;
     runtime: ElectricalDesignRuntime;
     /** Is the canvas being edited now? */
@@ -66,6 +68,8 @@ export interface ElectricalDesignProps {
     /** What the tools draw over the canvas; a stable function. */
     onMarks: (marks: ElectricalMarks | null) => void;
     recordExport: (table: ElectricalTableName) => Promise<{ filename: string }>;
+    /** Upload images and place each as an underlay; `null` where the canvas takes none. */
+    onAddUnderlay: ((files: File[]) => void) | null;
     /** What the canvas offers with work items, and how many more it takes. */
     items: { mayLink: boolean; mayCreate: boolean; room: number; onCreate: (rows: CanvasItemRow[]) => void };
 }
@@ -87,13 +91,16 @@ function electricalSelectionOf(editor: TL.Editor): ElectricalSelection | null {
     }
 }
 
-const NOTHING_HELD = { selection: null as ElectricalSelection | null, selected: 0, tool: '' };
+/** Every image on an electrical design is an underlay (decision 414). */
+const underlaysOf = (editor: TL.Editor) => editor.getCurrentPageShapes().filter((s) => s.type === IMAGE_SHAPE_TYPE);
+
+const NOTHING_HELD = { selection: null as ElectricalSelection | null, selected: 0, tool: '', underlays: 0, underlaysLocked: true };
 const NOT_MEASURING = { line: null as MeasuredLine | null, done: false };
 const NO_READING: ElectricalReading | null = null;
 /** Between the starter's middle and the top of its diagram, in canvas units. */
 const STARTER_RISE = 340;
 
-export default function ElectricalDesign({ editor, runtime, editable, onMarks, recordExport, items }: ElectricalDesignProps) {
+export default function ElectricalDesign({ pageId, editor, runtime, editable, onMarks, recordExport, onAddUnderlay, items }: ElectricalDesignProps) {
     const [linking, setLinking] = useState<string | null>(null);
     const words = useElectricalWords();
     const [held, setHeld] = useState(NOTHING_HELD);
@@ -106,7 +113,14 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
     useEffect(() => {
         let last = '';
         const stopHeld = runtime.react('electrical selection', () => {
-            const next = { selection: electricalSelectionOf(editor), selected: editor.getSelectedShapeIds().length, tool: editor.getCurrentToolId() };
+            const underlays = underlaysOf(editor);
+            const next = {
+                selection: electricalSelectionOf(editor),
+                selected: editor.getSelectedShapeIds().length,
+                tool: editor.getCurrentToolId(),
+                underlays: underlays.length,
+                underlaysLocked: underlays.every((s) => s.isLocked),
+            };
             const key = JSON.stringify(next);
             if (key === last) return;
             last = key;
@@ -211,6 +225,8 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
         setMeasure(NOT_MEASURING);
         return true;
     };
+    /** A locked underlay does not move under the layouts. */
+    const lockUnderlays = (isLocked: boolean) => void write(() => editor.store.put(underlaysOf(editor).map((s) => ({ ...s, isLocked }))));
     const toggleTool = (tool: string) => editor.setCurrentTool(editor.getCurrentToolId() === tool ? 'select' : tool);
 
     useEffect(() => {
@@ -231,6 +247,7 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
     return (
         <>
             <ElectricalPanel
+                pageId={pageId}
                 editable={editable}
                 selection={held.selection}
                 selectedCount={held.selected}
@@ -269,6 +286,10 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
                     measuredUnits: measure.done ? measured : null,
                     onSetScaleFromLine: setScaleFromLine,
                     onCancelMeasure: () => setMeasure(NOT_MEASURING),
+                    underlays: held.underlays,
+                    underlaysLocked: held.underlaysLocked,
+                    onLockUnderlays: lockUnderlays,
+                    onAddUnderlay,
                 }}
                 lineStyle={{
                     value: reading?.lineStyle ?? 'singleLine',

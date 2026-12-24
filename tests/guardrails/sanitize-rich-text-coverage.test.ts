@@ -362,7 +362,7 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
     ImportSource:
-        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), sent to Jira as they are: no page shows either, and " +
+        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), or its key for Linear (A40a), sent there as they are: no page shows one, and " +
         "changing one would break the sign-in. The source's label is plain text, sanitised in usecases/pm/import-source.ts.",
     ImportStagedEntity:
         "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
@@ -376,6 +376,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     WebhookDelivery:
         'payloadJson is the JSON body a webhook delivery sends (Islestone module A37c), built from ids, enum values and a work item\'s already ' +
         'sanitised title; it is signed, so a changed byte would break the signature. A page shows it as text.',
+    ChatChannel:
+        "channelNameEncrypted is a Slack channel's name (Islestone module A38e), plain text, sanitised in usecases/pm/chat-channel.ts.",
+    ChatConnection:
+        "tokenEncrypted is Slack's bot token (Islestone module A38b), read by the teardown alone and carried by no response; workspaceNameEncrypted " +
+        "is the Slack workspace's name, plain text, sanitised in usecases/pm/chat-connection.ts.",
     CalendarConnection:
         "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
         'and read by the sync jobs alone; no response and no page carries it.',

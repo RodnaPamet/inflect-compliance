@@ -218,6 +218,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
     CalendarConnection: ['tokenEncrypted'],
 
+    // ─── Slack in the Islestone module (A38b) ─────
+    //  A connected Slack workspace's name, another product's text, and the bot
+    //  token that acts there. NULL once Slack stopped the connection; the token
+    //  is read by its teardown alone.
+    ChatConnection: ['workspaceNameEncrypted', 'tokenEncrypted'],
+    // … and the name of a Slack channel rules post to (A38e): a private one's is its members' own.
+    ChatChannel: ['channelNameEncrypted'],
+
     // ─── The Islestone module's files (A31a) ─────
     //  A file's name is what the person called it, and an allowance's reason is
     //  free text. Everything else of a file is an id, a size, a hash or a type.
@@ -237,8 +245,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
     ImportStagedEntity: ['payloadEncrypted'],
     ImportPersonMatch: ['displayNameEncrypted'],
-    //  A connected Jira site's email and API token, read only to make a request
-    //  (A39d), and a change the source recorded: names and values of an issue.
+    //  A connected Jira site's email and API token (A39d) or a Linear key (A40a),
+    //  read only to make a request, and a change the source recorded: names and values of an issue.
     ImportSource: ['credentialEncrypted'],
     ImportedChange: ['changeEncrypted'],
 

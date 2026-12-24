@@ -11,6 +11,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
 import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
@@ -1015,6 +1016,19 @@ export const env = createEnv({
                 const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: val });
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
+        // The PM module's comments by email (Islestone module A38a): '1' opens
+        // them, anything else keeps them closed, in every environment. Closed,
+        // no email about a comment carries its text or a reply address, and the
+        // webhook stores nothing for one. Independent of PM_INTAKE_EMAIL, whose
+        // webhook, domain, authserv-id and Resend values it shares; production
+        // refuses '1' without them, by the same check.
+        PM_EMAIL_COMMENTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: undefined, PM_EMAIL_COMMENTS: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
         // The domain of every project's intake address, whose MX record names
         // the provider's receiving servers. Unset: in.islestone.cloud.
         PM_INTAKE_EMAIL_DOMAIN: emptyToUndefined(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'PM_INTAKE_EMAIL_DOMAIN must be a domain name').optional()),
@@ -1042,6 +1056,25 @@ export const env = createEnv({
                 const check = checkProductionPmCalendarSync({ ...process.env, PM_CALENDAR_SYNC: val });
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
+
+        // Slack in the PM module (Islestone module A38b): '1' opens it, anything
+        // else keeps it closed, in every environment. Closed, or without the four
+        // values of the operator's own Slack app, its routes are a 404, its
+        // receiver reads nothing and Slack is never called. Open, whoever manages
+        // a workspace's integrations still has to connect it. Production refuses
+        // '1' without the four (`src/lib/security/startup-pm-slack-check.ts`,
+        // which the web and worker startups ask again).
+        PM_SLACK: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmSlack({ ...process.env, PM_SLACK: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        PM_SLACK_APP_ID: emptyToUndefined(z.string().regex(/^A[A-Z0-9]{2,30}$/, 'PM_SLACK_APP_ID is the A… id Slack shows for the app').optional()),
+        PM_SLACK_CLIENT_ID: emptyToUndefined(z.string().optional()),
+        PM_SLACK_CLIENT_SECRET: emptyToUndefined(z.string().optional()),
+        PM_SLACK_SIGNING_SECRET: emptyToUndefined(z.string().optional()),
 
         // The PM module's files (Islestone module A31): '1' opens uploads and
         // attachments, anything else keeps them closed, in every environment.
@@ -1078,6 +1111,8 @@ export const env = createEnv({
         // while PM_IMPORTS is open. Production refuses it without PM_FILES=1
         // (the check above): attachments go through the files' store and check.
         PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
+        // Linear beside them (Islestone module A40a), on the same terms.
+        PM_IMPORT_LINEAR: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1295,15 +1330,22 @@ export const env = createEnv({
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
+        PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
         PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
         PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
         PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
+        PM_SLACK: process.env.PM_SLACK,
+        PM_SLACK_APP_ID: process.env.PM_SLACK_APP_ID,
+        PM_SLACK_CLIENT_ID: process.env.PM_SLACK_CLIENT_ID,
+        PM_SLACK_CLIENT_SECRET: process.env.PM_SLACK_CLIENT_SECRET,
+        PM_SLACK_SIGNING_SECRET: process.env.PM_SLACK_SIGNING_SECRET,
         PM_FILES: process.env.PM_FILES,
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
         PM_IMPORTS: process.env.PM_IMPORTS,
         PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
+        PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
