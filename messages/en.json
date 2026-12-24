@@ -29937,7 +29937,8 @@
           "contextGroup": "Outside this view",
           "noDatesPanel": {
             "heading": "No dates",
-            "description": "Items with neither a start date nor a due date are not on the chart.",
+            "description": "Items with neither a start date nor a due date are not on the chart, nor are items whose sub-items have no dates.",
+            "subItemsUndated": "Its sub-items have no dates",
             "empty": "Every item has a date.",
             "count": "{count, plural, one {# item} other {# items}}",
             "setDates": "Set dates",
