@@ -112,7 +112,7 @@ describe('Slack in the PM module', () => {
         expect(checksBeforeAnswering(textOf(ANSWER_MODULE))).toBe(true);
         const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as Record<string, Record<string, string> | undefined>;
         const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
-        expect(names.filter((n) => /^@slack\/|slack/i.test(n))).toEqual([]);
+        expect(names.filter((n) => /slack/i.test(n))).toEqual([]);
     });
 
     it.each(RECEIVERS)('%s is a POST alone, gated before its usecase', (rel, usecase) => {
