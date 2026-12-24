@@ -4119,6 +4119,78 @@ enum ErpPolicyStatus {
   @@schema("public")
 }
 
+/// Which side increases an ERP account's balance (P15.1).
+enum ErpAccountNature {
+  DEBIT
+  CREDIT
+
+  @@schema("public")
+}
+
+/// An ERP account's kind (P15.1): a POSTING account takes lines, a PARENT
+/// account only groups others.
+enum ErpAccountKind {
+  POSTING
+  PARENT
+
+  @@schema("public")
+}
+
+/// The subledger an ERP control account belongs to (P15.1). A control
+/// account is posted only by its own subledger or an opening, never by a
+/// manual journal.
+enum ErpControlKind {
+  NONE
+  RECEIVABLE
+  PAYABLE
+  VAT
+  PAYROLL
+  INVENTORY
+  BANK
+
+  @@schema("public")
+}
+
+/// A dimension an ERP journal line may carry (P15.1).
+enum ErpDimension {
+  COST_CENTER
+  PROJECT
+  DEPARTMENT
+
+  @@schema("public")
+}
+
+/// How an ERP journal came to be (P15.2): a person's manual entry, the
+/// book's opening, a source document's posting, or a reversal of another
+/// journal.
+enum ErpJournalKind {
+  MANUAL
+  OPENING
+  SOURCE
+  REVERSAL
+
+  @@schema("public")
+}
+
+/// An ERP journal's state (P15.2). A draft is posted or discarded, once; a
+/// posted journal is never changed, only reversed by another.
+enum ErpJournalStatus {
+  DRAFT
+  POSTED
+  DISCARDED
+
+  @@schema("public")
+}
+
+/// Whom an open item of a receivable or payable control account is owed by
+/// or to (P15.2).
+enum ErpCounterpartyKind {
+  CUSTOMER
+  SUPPLIER
+
+  @@schema("public")
+}
+
 /// A НАП service ERP's filing register tracks (P14.2b).
 enum ErpFilingService {
   VAT_RETURN
