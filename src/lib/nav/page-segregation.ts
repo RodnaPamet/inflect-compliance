@@ -289,6 +289,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/import/[importId]',
     '/admin/pm/electrical-design',
     '/admin/pm/electrical-equipment',
+    // P16.H: ERP's section of the admin console (behind the module gate).
+    '/admin/erp',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

@@ -62,6 +62,8 @@ export const PLAIN_FILE_REFERENCES: readonly FileReference[] = [
     { table: 'ControlTestEvidenceLink', column: 'fileId', names: 'id' },
     { table: 'TrustCenterDocument', column: 'fileRecordId', names: 'id' },
     { table: 'VendorDocument', column: 'fileId', names: 'id' },
+    // The original of a supplier document received into an ERP book.
+    { table: 'ErpSupplierBill', column: 'fileRecordId', names: 'id' },
     // A FILE evidence row's `content` is its file's storage key.
     { table: 'Evidence', column: 'content', names: 'key' },
     { table: 'AuditPackItem', column: 'entityId', names: 'either', where: `"entityType" = 'FILE'` },

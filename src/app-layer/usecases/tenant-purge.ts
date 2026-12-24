@@ -29,9 +29,13 @@
  * from every view. Owner decision, 2026-09-22.
  *
  * The tenant's STORED FILES go after its rows, by prefix
- * (`services/tenant-stored-files.ts`). No retained table names a file that is
- * still there to serve: an access review's pointer to its evidence PDF goes to
- * NULL with the `FileRecord`, and the frozen rows carry what the PDF rendered.
+ * (`services/tenant-stored-files.ts`). One kind stays: the original of a
+ * supplier bill received into an ERP book, which is written outside that prefix
+ * (`buildStatutoryObjectKey`) and named by the retained bill itself, because
+ * the books are kept ten years with the documents behind them (owner decision,
+ * 2026-12-22). No other retained table names a file that is still there: an
+ * access review's pointer to its evidence PDF goes to NULL with the
+ * `FileRecord`, and the frozen rows carry what the PDF rendered.
  *
  * ═══ WHY THE ORDER IS DERIVED, NOT LISTED ═══
  *
@@ -158,8 +162,21 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // which issuer issued each tax document; both cascade only from the
     // retained book.
     'ErpIssuerRoute',
+    // P16.H: from when a correction needed two approvers. Cascades from
+    // nothing but the Tenant tombstone.
+    'ErpCorrectionApprovalRule',
     'ErpNapAuthority',
     'ErpRoutedSource',
+    // P16.1: an issued invoice, debit or credit note is a statutory tax
+    // document; it keeps its number for ever and cascades only from the tenant.
+    'ErpSalesDocument',
+    // P16.2: a supplier bill is a received tax document; what was read and
+    // approved is kept with the book.
+    'ErpSupplierBill',
+    // P16.3b: what matched what, and what was disputed, is kept with the
+    // open items it reads; a due reminder is operational and purged.
+    'ErpAllocation',
+    'ErpOpenItemDispute',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

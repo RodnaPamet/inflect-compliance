@@ -209,6 +209,9 @@ model ErpSourceEvent {
   effectType      String
   /// The subledger whose control accounts it may post to (`NONE`: none).
   subledger       ErpControlKind @default(NONE)
+  /// Further control kinds the source also keeps (P16.3a: only VAT, beside a
+  /// RECEIVABLE or PAYABLE subledger). The journal guard reads it.
+  alsoKeeps       ErpControlKind[] @default([])
   /// SHA-256 of the business content, without the event id.
   payloadHash     String
   journalId       String         @unique

@@ -43,6 +43,17 @@ tenants/{tenantId}/{domain}/{yyyy}/{mm}/{uuid}_{sanitizedFilename}
 Key generation: `buildTenantObjectKey(tenantId, domain, filename)`
 Key validation: `assertTenantKey(key, tenantId)` — throws on cross-tenant access or path traversal.
 
+A file the books must keep after the workspace is purged (the original of a
+supplier bill in an ERP book) is written outside that prefix:
+
+```
+statutory/{tenantId}/{yyyy}/{mm}/{uuid}_{sanitizedFilename}
+```
+
+Key generation: `buildStatutoryObjectKey(tenantId, filename)`. The record that
+keeps the file carries the key, because the purge removes its `FileRecord`. A
+bucket policy or lifecycle rule scoped to `tenants/` does not cover these files.
+
 ## File Lifecycle
 
 ```
@@ -65,7 +76,8 @@ Once a file is stored and recorded, its bytes are deleted in one of two ways.
 - **A whole workspace**, by `deletePrefix('tenants/<tenantId>/')`, after the
   tenant purge has committed. The provider refuses any prefix that is not
   exactly one tenant's, trailing slash included, so one tenant's id cannot match
-  another's objects.
+  another's objects. `statutory/<tenantId>/` is not such a prefix, so those
+  files stay.
 
 A record that starts to point at a stored file takes it through
 `FileRepository.holdForAttach`, which refuses a file that is being deleted.

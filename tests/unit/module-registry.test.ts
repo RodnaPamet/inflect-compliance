@@ -179,9 +179,14 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
                 path: { kind: 'module', module: id, tenantSlug: 'acme', api: true, adminSection: true },
             });
         }
+        // Every literal key a route asks for is one of the module's own (`crm.…`,
+        // or a domain of its root such as `erp_accounting.…`), and it asks for one.
         const ungated = inAdminSection('api')
             .map((r) => r.rel)
-            .filter((rel) => !/\brequirePermission\b/.test(read(rel)) || !new RegExp(`'${manifest.root}\\.`).test(read(rel)));
+            .filter((rel) => {
+                const keys = [...read(rel).matchAll(/\brequirePermission(?:<[^(]*>)?\(\s*'([^']+)'/g)].map((m) => m[1]);
+                return keys.length === 0 || !keys.every((key) => (manifest.permissions as readonly string[]).includes(key));
+            });
         expect(ungated).toEqual([]);
     });
 

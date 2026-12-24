@@ -22621,7 +22621,24 @@
       "ERP_SOURCE_REVIEWED": "Held source reviewed",
       "IMPORT_SOURCE_CONNECTED": "Import source connected",
       "IMPORT_SOURCE_REMOVED": "Import source removed",
-      "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed"
+      "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed",
+      "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
+      "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on",
+      "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
+      "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
+      "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
+      "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
+      "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Supplier bill uploaded again",
+      "ERP_SUPPLIER_BILL_APPROVED": "Supplier bill approved",
+      "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected",
+      "ERP_SUPPLIER_BILL_POSTED": "Supplier bill posted to the ledger",
+      "ERP_ALLOCATION_RECORDED": "Open items matched",
+      "ERP_ALLOCATION_REVERSED": "Open item match reversed",
+      "ERP_DISPUTE_RAISED": "Open item disputed",
+      "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
+      "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn"
     },
     "entity": {
       "access_review": "Access review",
@@ -23160,6 +23177,12 @@
       "erp_nap_authority": "NRA authority",
       "erp_issuer_route": "Issuer authority",
       "erp_routed_source": "Routed source",
+      "erp_correction_approval_rule": "Second approver setting",
+      "erp_sales_document": "Sales document",
+      "erp_supplier_bill": "Supplier bill",
+      "erp_allocation": "Open item match",
+      "erp_open_item_dispute": "Open item dispute",
+      "erp_due_reminder": "Due reminder",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",
@@ -29573,6 +29596,28 @@
         "cancel": "Cancel",
         "failed": "The journal could not be saved.",
         "accountsTruncated": "Only the first accounts of the chart are listed."
+      },
+      "settings": {
+        "navLabel": "Correction approval",
+        "breadcrumb": "ERP correction approval",
+        "heading": "Second approver for corrections",
+        "intro": "When ERP corrects a document your external accounting system already issued, one person prepares the correction and another approves it. You can ask for a second approver as well.",
+        "offHeading": "Off",
+        "onHeading": "On",
+        "offBody": "One person approves a correction, never whoever prepared it.",
+        "onBody": "Two people approve a correction, never whoever prepared it. On since {when}.",
+        "scope": "Applies only to corrections of documents issued outside ERP. Every other review takes one person.",
+        "approvers": "People whose role can approve here: {count}. Where ERP is bought by named seat, each of them also needs a seat.",
+        "fewOff": "With fewer than {wanted} people who can approve, a correction prepared by one of them would have nobody left to give the second approval.",
+        "fewOn": "With fewer than {wanted} people who can approve, a correction prepared by one of them has nobody left to give the second approval. Give another member a role that can approve.",
+        "turnOn": "Turn on",
+        "permanent": "Once on, it cannot be turned off.",
+        "confirmTitle": "Turn on the second approver for good?",
+        "confirmBody": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again.",
+        "confirmBodyFew": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again. People whose role can approve here: {count}; at least {wanted} are needed for it to work whoever prepares the correction.",
+        "confirm": "Turn on for good",
+        "turnedOn": "The second approver is on.",
+        "failed": "The second approver could not be turned on. Try again."
       }
     },
     "org": {
@@ -34902,53 +34947,6 @@
         "pausedTooltip": "Changes from others appear when the connection returns"
       },
       "electrical": {
-        "panel": {
-          "label": "Electrical design",
-          "paletteHeading": "Symbols",
-          "conductorTool": "Conductor",
-          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
-          "view": "Show the symbols, the checks or the tables",
-          "viewSymbols": "Symbols",
-          "viewChecks": "Checks",
-          "viewTables": "Tables",
-          "titleBlock": "Title block"
-        },
-        "inspector": {
-          "heading": "Inspector",
-          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
-          "selectOne": "Select one symbol, conductor or array layout to see its values.",
-          "conductor": "Conductor",
-          "designation": "Designation",
-          "designationHint": "How the drawing names it, such as INV1 or W3.",
-          "turn": "Turn a quarter",
-          "route": "Route",
-          "system": "System",
-          "neededForChecks": "Needed for checks",
-          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
-          "notSet": "Not set",
-          "outOfRange": "Between {min} and {max} {unit}.",
-          "wholeNumber": "A whole number.",
-          "notANumber": "A number, such as 12.5.",
-          "titleBlock": "Title block",
-          "arrayLayout": "Array layout"
-        },
-        "equipment": {
-          "heading": "Equipment library",
-          "copiedFrom": "Values copied from {name}.",
-          "gone": "The library entry these values came from has been removed. The values stay as they are.",
-          "loadFailed": "The library entry could not be read.",
-          "loading": "Reading the library entry…",
-          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
-          "update": "Update from library",
-          "pick": "From the library",
-          "pickOther": "Pick another from the library",
-          "pickHint": "Copies the entry's values onto this symbol.",
-          "empty": "The library holds none yet",
-          "choose": "Choose equipment",
-          "search": "Search manufacturers and models…",
-          "noMatch": "No equipment matches",
-          "failed": "The entry could not be read. Try again."
-        },
         "symbols": {
           "pv-module": "PV module",
           "pv-string": "PV string",
@@ -35130,17 +35128,10 @@
           "pct": "%"
         },
         "options": {
-          "system": {
-            "DC": "DC",
-            "AC1": "AC single-phase",
-            "AC3": "AC three-phase",
-            "PE": "Protective earth",
-            "DATA": "Data",
-            "MV": "Medium voltage"
-          },
-          "acSystem": {
-            "AC1": "Single-phase",
-            "AC3": "Three-phase"
+          "inverterKind": {
+            "string": "String",
+            "central": "Central",
+            "micro": "Micro"
           },
           "acConnection": {
             "AC1": "Single-phase",
@@ -35153,11 +35144,6 @@
           "changeoverKind": {
             "manual": "Manual",
             "automatic": "Automatic"
-          },
-          "inverterKind": {
-            "string": "String",
-            "central": "Central",
-            "micro": "Micro"
           },
           "requiredRcdType": {
             "none": "None"
@@ -35208,6 +35194,18 @@
           "metering": {
             "yes": "Yes",
             "no": "No"
+          },
+          "acSystem": {
+            "AC1": "Single-phase",
+            "AC3": "Three-phase"
+          },
+          "system": {
+            "DC": "DC",
+            "AC1": "AC single-phase",
+            "AC3": "AC three-phase",
+            "PE": "Protective earth",
+            "DATA": "Data",
+            "MV": "Medium voltage"
           }
         },
         "designBasis": {
@@ -35541,6 +35539,53 @@
           "linkDescription": "The symbol shows the work item's key, and the work item lists this canvas.",
           "searchLabel": "Find a work item",
           "linkSubmit": "Link"
+        },
+        "panel": {
+          "label": "Electrical design",
+          "paletteHeading": "Symbols",
+          "conductorTool": "Conductor",
+          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
+          "view": "Show the symbols, the checks or the tables",
+          "viewSymbols": "Symbols",
+          "viewChecks": "Checks",
+          "viewTables": "Tables",
+          "titleBlock": "Title block"
+        },
+        "inspector": {
+          "heading": "Inspector",
+          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
+          "selectOne": "Select one symbol, conductor or array layout to see its values.",
+          "conductor": "Conductor",
+          "designation": "Designation",
+          "designationHint": "How the drawing names it, such as INV1 or W3.",
+          "turn": "Turn a quarter",
+          "route": "Route",
+          "system": "System",
+          "neededForChecks": "Needed for checks",
+          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
+          "notSet": "Not set",
+          "outOfRange": "Between {min} and {max} {unit}.",
+          "wholeNumber": "A whole number.",
+          "notANumber": "A number, such as 12.5.",
+          "titleBlock": "Title block",
+          "arrayLayout": "Array layout"
+        },
+        "equipment": {
+          "heading": "Equipment library",
+          "copiedFrom": "Values copied from {name}.",
+          "gone": "The library entry these values came from has been removed. The values stay as they are.",
+          "loadFailed": "The library entry could not be read.",
+          "loading": "Reading the library entry…",
+          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
+          "update": "Update from library",
+          "pick": "From the library",
+          "pickOther": "Pick another from the library",
+          "pickHint": "Copies the entry's values onto this symbol.",
+          "empty": "The library holds none yet",
+          "choose": "Choose equipment",
+          "search": "Search manufacturers and models…",
+          "noMatch": "No equipment matches",
+          "failed": "The entry could not be read. Try again."
         }
       },
       "import": {
