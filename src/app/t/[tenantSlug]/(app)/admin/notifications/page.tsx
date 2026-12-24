@@ -5,6 +5,7 @@ import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { apiErrorMessage } from '@/lib/api-error';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -86,6 +87,8 @@ export default function NotificationSettingsPage() {
     const toast = useToast();
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // The daily sweep checks evidence, which an EXPLICIT module workspace has none of.
+    const offersEvidence = useOffersPage()('/evidence');
     const [tab, setTab] = useState<'settings' | 'stats'>('settings');
     // `settings` is the form; `savedSettings` is what the server last confirmed.
     // The header badge reads the second, so it never reports an unsaved switch.
@@ -284,7 +287,7 @@ export default function NotificationSettingsPage() {
                     >
                         {runningJob === 'processOutbox' ? t('notifications.sending') : t('notifications.processOutbox')}
                     </Button>
-                    <Button
+                    {offersEvidence && <Button
                         variant="secondary"
                         size="sm"
                         onClick={() => askToRunJob('dailySweep')}
@@ -293,7 +296,7 @@ export default function NotificationSettingsPage() {
                         className="rounded-full"
                     >
                         {runningJob === 'dailySweep' ? t('notifications.running') : t('notifications.dailySweep')}
-                    </Button>
+                    </Button>}
                 </>}
             />
 

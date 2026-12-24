@@ -68,6 +68,11 @@ jest.mock('@/app-layer/integrations/config-schema', () => ({
     validateProviderConfig: jest.fn(),
 }));
 
+// An ordinary (LEGACY) workspace; its module mode is not this suite's subject.
+jest.mock('@/lib/server/module-grants.server', () => ({
+    ...jest.requireActual('@/lib/server/module-grants.server'),
+    readTenantModulePolicy: async () => 'LEGACY',
+}));
 jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 jest.mock('@/app-layer/events/audit', () => ({

@@ -25058,6 +25058,7 @@
     "switcherLabel": "Switch module",
     "names": {
       "GRC": "Compliance",
+      "WORKSPACE": "Workspace",
       "CRM": "CRM",
       "ERP": "ERP",
       "PM": "Islestone"
