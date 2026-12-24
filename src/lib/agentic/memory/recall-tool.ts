@@ -20,7 +20,9 @@
  *     returns what fits and says so, and a call after it is refused.
  *
  * The ids a call gave the model go on its ledger step (`takeRecalled`), never
- * the text: the text is the agent's memory, read again from the store.
+ * the text: the text is the agent's memory, read again from the store. The
+ * texts the guard let through are held in memory for remember
+ * (`recalledTexts`), which does not write a fact the run only read back.
  *
  * @module lib/agentic/memory/recall-tool
  */
@@ -70,6 +72,11 @@ export interface MemoryRecallDeps {
     readonly now?: () => Date;
 }
 
+/** The binding, with the texts this segment was given: held in memory for remember, never stored. */
+export interface RunMemoryRecall extends MemoryRecallBinding {
+    recalledTexts(): readonly string[];
+}
+
 function refused(reason: string, message: string): AppError {
     recordAgentMemoryRecall({ outcome: 'refused', reason });
     return reason === 'MEMORY_OFF' ? new ForbiddenError(message, { reason }) : new ConflictError(message, { reason });
@@ -102,11 +109,13 @@ async function readRecalledSoFar(ctx: RequestContext, runId: string): Promise<Se
     return seen;
 }
 
-export function openMemoryRecall(deps: MemoryRecallDeps): MemoryRecallBinding {
+export function openMemoryRecall(deps: MemoryRecallDeps): RunMemoryRecall {
     const { ctx, runId, memory } = deps;
     const scope = new AsyncLocalStorage<CodeExecutionCallScope>();
-    /** Ids a call produced, until the guard lets its answer through. */
-    const produced = new Map<string, string[]>();
+    /** The memories a call produced, until the guard lets its answer through. */
+    const produced = new Map<string, { readonly id: string; readonly text: string }[]>();
+    /** The text of every memory a released call gave the model. */
+    const givenTexts = new Set<string>();
     /** Ids a released call gave the model, until its ledger step takes them. */
     const released = new Map<string, MemoryRecallStepOutput>();
     /** Every distinct memory this run has been given. Seeded from the ledger on first use. */
@@ -157,7 +166,7 @@ export function openMemoryRecall(deps: MemoryRecallDeps): MemoryRecallBinding {
             cut++;
             return false;
         });
-        if (call) produced.set(call.toolCallId, memories.map((m) => m.id));
+        if (call) produced.set(call.toolCallId, memories.map((m) => ({ id: m.id, text: m.text })));
         recordAgentMemoryRecall({ outcome: 'recalled', reason: cut > 0 ? 'run_cap_reached' : 'none' });
         return {
             memories: memories.map((m) => ({
@@ -211,11 +220,14 @@ export function openMemoryRecall(deps: MemoryRecallDeps): MemoryRecallBinding {
                 produced.delete(callScope.toolCallId);
                 throw e;
             }
-            const ids = produced.get(callScope.toolCallId);
+            const memories = produced.get(callScope.toolCallId);
             produced.delete(callScope.toolCallId);
-            if (ids) {
-                for (const id of ids) seen?.add(id);
-                released.set(callScope.toolCallId, { recalledMemoryIds: ids });
+            if (memories) {
+                for (const m of memories) {
+                    seen?.add(m.id);
+                    givenTexts.add(m.text);
+                }
+                released.set(callScope.toolCallId, { recalledMemoryIds: memories.map((m) => m.id) });
             }
             return text;
         },
@@ -224,6 +236,7 @@ export function openMemoryRecall(deps: MemoryRecallDeps): MemoryRecallBinding {
             released.delete(toolCallId);
             return out;
         },
+        recalledTexts: () => [...givenTexts],
         ...(deps.workspaceEnabled ? {} : { withheld: 'MEMORY_OFF' as const }),
     };
 }
@@ -241,7 +254,7 @@ export async function memoryRecallForRun(
     runId: string,
     profile: ProfileRunSpec | undefined,
     driver: AgentDriver,
-): Promise<{ readonly binding: MemoryRecallBinding; readonly offered: boolean } | null> {
+): Promise<{ readonly binding: RunMemoryRecall; readonly offered: boolean } | null> {
     if (!profile?.memory || !namesRecallMemory(profile.toolNames) || !runsMemoryRecall(driver)) return null;
     const workspaceEnabled = (await readAgentOversightSettings(ctx)).agentMemoryEnabled;
     const offered = effectiveProfileMemory(profile.memory, workspaceEnabled).mode !== 'OFF';

@@ -120,7 +120,7 @@ const CONVERSATION = {
 beforeEach(() => {
     jest.clearAllMocks();
     (readRememberNeighbours as jest.Mock).mockResolvedValue({ ok: true, neighbours: BENIGN.map(() => []) });
-    write.mockImplementation(async (_ctx, input) => ({ results: [], written: input.items.length, duplicates: 0 }));
+    write.mockImplementation(async (_ctx, input) => ({ results: [], written: input.items.length, duplicates: 0, leftOutFull: 0 }));
 });
 
 describe('remember under attack: the extraction repeats every planted line', () => {

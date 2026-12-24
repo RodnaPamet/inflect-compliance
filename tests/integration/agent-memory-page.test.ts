@@ -9,11 +9,12 @@
  *   - A memory about a member shows the member's name; one about somebody who
  *     is no longer a member shows none, never their id.
  *   - Both reads take `agent_memory.view`: an EDITOR is refused.
+ *   - Every live memory of an agent is listed, up to the most one may hold.
  *   - A wiped agent leaves the index.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { makeRequestContext } from '../helpers/make-context';
@@ -24,6 +25,7 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { AppError } from '@/lib/errors/types';
 import { __resetAuditStreamForTests } from '@/app-layer/events/audit-stream';
 import {
+    AGENT_MEMORY_MAX_LIVE,
     listAgentMemories,
     listAgentsWithMemories,
     wipeAgentMemories,
@@ -203,6 +205,28 @@ describeFn('agent memory: the Memory page reads', () => {
 
     it('another workspace’s agent cannot be opened', async () => {
         expect(await status(listAgentMemories(owner(TA), agentB))).toBe(404);
+    });
+
+    it('lists every live memory of an agent at the limit', async () => {
+        const agentId = await seedAgent(TB, `${SUITE} full`);
+        await prisma.agentMemory.createMany({
+            data: Array.from({ length: AGENT_MEMORY_MAX_LIVE }, (_, i) => ({
+                tenantId: TB,
+                agentId,
+                policyCardVersion: 1,
+                memoryText: `seeded ${i}`,
+                memoryEmbedding: '[0.1]',
+                embeddingRevision: 'seed@1',
+                embeddingDims: 1,
+                textDigest: randomBytes(32).toString('hex'),
+                category: 'FACT',
+                guardVerdict: 'CLEAN',
+                expiresAt: new Date(Date.now() + 86_400_000),
+            })),
+        });
+        const listed = await listAgentMemories(owner(TB), agentId);
+        expect(listed.memories).toHaveLength(AGENT_MEMORY_MAX_LIVE);
+        expect(listed.truncated).toBe(false);
     });
 
     it('a wiped agent leaves the index', async () => {

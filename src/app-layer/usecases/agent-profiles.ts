@@ -90,7 +90,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, ValidationError } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
+import { knownToolsNamedIn, scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
 import { mountableTenantSkillLines, repositorySkillCatalogue } from '@/lib/agentic/flue/skills/resolve';
 import { readApprovedTenantSkillsByNameIn, readMountableTenantSkillLines } from '@/lib/agentic/flue/skills/tenant-mount';
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
@@ -98,7 +98,7 @@ import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agen
 import { codeExecutionOffMessage } from '@/lib/agentic/code-execution/switch';
 import type { CodeExecutionDecision } from '@/lib/agentic/agent-switches';
 import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
-import { RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
+import { isGrantableAgentTool, RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import {
     PROFILE_COMPACTION_THRESHOLD_MIN,
     PROFILE_INSTRUCTIONS_MAX_CHARS,
@@ -521,6 +521,25 @@ export function personaEditedFrom(
 }
 
 /**
+ * Which tools made `skill.undeclared_tool` fire, by the scan's own matcher, and
+ * the sentence that tells the person what to do about them; empty when none did.
+ */
+function undeclaredToolsOf(
+    text: string,
+    declared: readonly string[],
+    tickWhere = 'under Tools',
+): { undeclaredTools: string[]; remedy: string } {
+    const undeclaredTools = knownToolsNamedIn(text).filter((name) => !declared.includes(name));
+    if (undeclaredTools.length === 0) return { undeclaredTools, remedy: '' };
+    const [is, tools, it] = undeclaredTools.length === 1 ? ['is', 'tool', 'it'] : ['are', 'tools', 'them'];
+    // A runtime tool (`task`) is known by name and granted to nobody: only the text can change.
+    const act = undeclaredTools.every(isGrantableAgentTool)
+        ? `Grant the agent the ${tools} and tick ${it} there, or take out the text that names ${it}.`
+        : `Take out the text that names ${it}.`;
+    return { undeclaredTools, remedy: ` The text names ${undeclaredTools.join(', ')}, which ${is} not ticked ${tickWhere}. ${act}` };
+}
+
+/**
  * Sanitise, cap and scan the instructions; dedupe and sort the lists. Text the
  * scan refuses is refused here, by rule id, and never stored. The tools named
  * in the text must be the profile's own tools (`skill.undeclared_tool`), so the
@@ -544,11 +563,12 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
     const scannedText = flow ? [instructions, ...flowLabels(flow)].join('\n') : instructions;
     const scan = scanSkillText({ description: '', instructions: scannedText, declaredTools: toolNames });
     if (scan.rules.length > 0) {
+        const { undeclaredTools, remedy } = undeclaredToolsOf(scannedText, toolNames);
         throw refuse(
             'INSTRUCTIONS_REFUSED',
-            `The text scan refused these instructions (${[...scan.rules, ...scan.guardRules].join(', ')}). ` +
+            `The text scan refused these instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy} ` +
                 'See the agent skill standard for what each rule refuses.',
-            { rules: [...scan.rules], guardRules: [...scan.guardRules] },
+            { rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
         );
     }
     const seen = new Set<string>();
@@ -608,10 +628,11 @@ function assertSubagentTextScans(subagents: readonly ProfileSubagent[]): void {
     for (const s of subagents) {
         const scan = scanSkillText({ description: '', instructions: s.instructions, declaredTools: s.toolNames });
         if (scan.rules.length > 0) {
+            const { undeclaredTools, remedy } = undeclaredToolsOf(s.instructions, s.toolNames, "among this sub-agent's tools");
             throw refuse(
                 'SUBAGENT_INSTRUCTIONS_REFUSED',
-                `The text scan refused sub-agent ${s.name}'s instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).`,
-                { subagent: s.name, rules: [...scan.rules], guardRules: [...scan.guardRules] },
+                `The text scan refused sub-agent ${s.name}'s instructions (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy}`,
+                { subagent: s.name, rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
             );
         }
     }
@@ -1305,10 +1326,11 @@ export async function approveAgentProfileVersion(
         const scannedText = flow ? [v.instructions, ...flowLabels(flow)].join('\n') : v.instructions;
         const scan = scanSkillText({ description: '', instructions: scannedText, declaredTools: v.toolNames });
         if (scan.rules.length > 0) {
+            const { undeclaredTools, remedy } = undeclaredToolsOf(scannedText, v.toolNames);
             throw refuse(
                 'INSTRUCTIONS_REFUSED',
-                `The text scan refuses this version (${[...scan.rules, ...scan.guardRules].join(', ')}).`,
-                { rules: [...scan.rules], guardRules: [...scan.guardRules] },
+                `The text scan refuses this version (${[...scan.rules, ...scan.guardRules].join(', ')}).${remedy}`,
+                { rules: [...scan.rules], guardRules: [...scan.guardRules], undeclaredTools },
             );
         }
         assertSubagentTextScans(subagents);

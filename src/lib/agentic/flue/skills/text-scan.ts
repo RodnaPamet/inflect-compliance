@@ -41,16 +41,16 @@
  * but an instruction to call a tool the run was not built around is how a skill
  * steers a model toward reach it should not be using. So a skill names the
  * tools it expects in `metadata.tools`, and any OTHER tool this build knows by
- * name — the MCP catalogue and the runtime's own tools — is a refusal. A name
- * the build does not know (a tenant's external tool) cannot be recognised in
- * prose and is not claimed to be.
+ * name — the MCP catalogue, the tools an engine binds to a run and the runtime's
+ * own tools — is a refusal. A name the build does not know (a tenant's external
+ * tool) cannot be recognised in prose and is not claimed to be.
  *
  * PURE: no I/O. Imports only leaf modules.
  */
 import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
 import { normalizeForScan } from '@/app-layer/ai/guard/normalize';
-import { MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_RUN_BOUND_TOOL_NAMES, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 import { FLUE_RUNTIME_TOOLS } from '../runtime-tools';
 
@@ -97,8 +97,12 @@ const REVEAL_CONTEXT = new RegExp(
         + ')\\b',
 );
 
-/** Every tool this build knows by name. */
-const KNOWN_TOOL_NAMES: readonly string[] = [...MCP_TOOL_NAMES, ...FLUE_RUNTIME_TOOLS.map((t) => t.name)];
+/** Every tool this build knows by name: served at `/api/mcp`, bound to a run, or the runtime's. */
+const KNOWN_TOOL_NAMES: readonly string[] = [
+    ...MCP_TOOL_NAMES,
+    ...MCP_RUN_BOUND_TOOL_NAMES,
+    ...FLUE_RUNTIME_TOOLS.map((t) => t.name),
+];
 
 function escape(s: string): string {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
