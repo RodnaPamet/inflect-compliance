@@ -41628,7 +41628,10 @@
           "accountsHint": "One account per line: its number, a semicolon and the amount. Write a debit balance without a sign and a credit balance with a minus. You can paste two columns from a spreadsheet.",
           "accountsWrong": "Every line needs an account number and an amount, and each account only once.",
           "accountsUnknown": "ERP has no such accounts in this book: {names}. Use the numbers of ERP’s accounts.",
-          "documentHint": "The number or name of the former system’s report that you copy from."
+          "documentHint": "The number or name of the former system’s report that you copy from.",
+          "payRun": "Pay run",
+          "payRunHint": "Another person than the first may compare the same pay run. Otherwise choose another one.",
+          "payRunName": "Pay run {no}, {month}"
         },
         "differences": {
           "colLine": "Figure",
@@ -42042,7 +42045,8 @@
           "settledAt": "Settled",
           "next": "What to do",
           "onlyVoidLost": "The document itself is here. Only its cancelling was lost. Recording it again cancels it once more.",
-          "approverSettles": "Somebody who approves in Accounting settles this."
+          "approverSettles": "Somebody who approves in Accounting settles this.",
+          "lostBook": "A book the restore lost ({id}), last number {number}"
         },
         "lostKind": {
           "SALES_DOCUMENT": "Sales document",

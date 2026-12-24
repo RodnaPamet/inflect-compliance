@@ -24,9 +24,9 @@ import { ChoiceField } from '../close/fields';
 import { RecordAgainModal } from './RecordAgainModal';
 import { useCutoverSend } from './use-cutover-send';
 
-function SettleModal({ effect, onClose, onStale, onDone }: { effect: LostEffectRow; onClose: () => void; onStale: () => void; onDone: () => void }) {
+function SettleModal({ effect, onClose, onStale, onRefused, onDone }: { effect: LostEffectRow; onClose: () => void; onStale: () => void; onRefused: () => void; onDone: () => void }) {
     const t = useTranslations('modules');
-    const act = useCutoverSend(onStale);
+    const act = useCutoverSend(onStale, onRefused);
     const [settlement, setSettlement] = useState<ErpLostEffectSettlement | ''>('');
     const [target, setTarget] = useState('');
     const [evidence, setEvidence] = useState('');
@@ -82,9 +82,9 @@ function SettleModal({ effect, onClose, onStale, onDone }: { effect: LostEffectR
  * Another document was given the number meanwhile. A number has one document in
  * a book, voided or not, so the lost one is then settled outside ERP.
  */
-function TakenNumber({ effect, taken, mayAct, onStale, onDone }: { effect: LostEffectRow; taken: NonNullable<LostDocumentWire['taken']>; mayAct: boolean; onStale: () => void; onDone: () => void }) {
+function TakenNumber({ effect, taken, mayAct, onStale, onRefused, onDone }: { effect: LostEffectRow; taken: NonNullable<LostDocumentWire['taken']>; mayAct: boolean; onStale: () => void; onRefused: () => void; onDone: () => void }) {
     const t = useTranslations('modules');
-    const act = useCutoverSend(onStale);
+    const act = useCutoverSend(onStale, onRefused);
     const [asking, setAsking] = useState(false);
     const voidable = taken.status === 'ISSUED' && !taken.posted;
     const said = taken.status === 'VOIDED' ? 'voided' : voidable ? 'voidable' : 'posted';
@@ -138,6 +138,10 @@ export function LostEffectSheet({ effect, bookName, onClose, onStale, onDone, on
         },
         [mutate, onDone],
     );
+    const readAgain = useCallback(() => {
+        void mutate();
+        onRead();
+    }, [mutate, onRead]);
     const finishPosting = Boolean(doc?.awaitsPosting && doc.mayPost);
 
     return (
@@ -165,7 +169,7 @@ export function LostEffectSheet({ effect, bookName, onClose, onStale, onDone, on
             />
             {effect.state === 'OPEN' && (
                 <SheetSection id="erp-restore-next" title={t('erp.cutover.lost.next')} hint={t(`erp.cutover.lostNext.${effect.kind}`)}>
-                    {doc?.taken && <TakenNumber effect={effect} taken={doc.taken} mayAct={effect.can.recover} onStale={changed} onDone={() => { void mutate(); onRead(); }} />}
+                    {doc?.taken && <TakenNumber effect={effect} taken={doc.taken} mayAct={effect.can.recover} onStale={changed} onRefused={readAgain} onDone={readAgain} />}
                     {doc?.onlyVoidLost && <InlineNotice variant="info" id="erp-restore-void-lost">{t('erp.cutover.lost.onlyVoidLost')}</InlineNotice>}
                     <div className="flex flex-wrap gap-compact">
                         {effect.can.recover && (
@@ -193,14 +197,14 @@ export function LostEffectSheet({ effect, bookName, onClose, onStale, onDone, on
                     )}
                 </SheetSection>
             )}
-            {step === 'settle' && <SettleModal effect={effect} onClose={() => setStep(null)} onStale={changed} onDone={() => finish(t('erp.cutover.settle.done'))} />}
+            {step === 'settle' && <SettleModal effect={effect} onClose={() => setStep(null)} onStale={changed} onRefused={readAgain} onDone={() => finish(t('erp.cutover.settle.done'))} />}
             {step === 'again' && doc && (
                 <RecordAgainModal
                     doc={doc}
                     postingOnly={finishPosting}
                     onClose={() => setStep(null)}
                     onStale={changed}
-                    onRefused={() => { void mutate(); onRead(); }}
+                    onRefused={readAgain}
                     onDone={() => finish(t('erp.cutover.again.done'))}
                 />
             )}

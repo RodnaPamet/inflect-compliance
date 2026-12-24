@@ -36,7 +36,7 @@ type Hold = NonNullable<RestoreWire['hold']>;
 function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: RestoreWire & { hold: Hold }; onRelease: () => void; onRead: () => void; onFailed: () => void }) {
     const t = useTranslations('modules');
     const toast = useToast();
-    const act = useCutoverSend(onFailed);
+    const act = useCutoverSend(onFailed, onRead);
     const { hold, can } = standing;
     const results = hold.lastChecks;
     const passed = results !== null && ERP_RESTORE_CHECK_KINDS.every((kind) => results.some((c) => c.kind === kind && c.passed));
@@ -128,7 +128,11 @@ export function RestoreView({ books, userId, filterDefs, switcher, standing, rer
     const pageAfter = useCallback((cursor: string) => `${path}&cursor=${encodeURIComponent(cursor)}`, [path]);
     const list = useErpList<LostEffectRow>(path, pageAfter);
     const { reload } = list;
-    const bookName = useCallback((id: string) => books.find((b) => b.id === id)?.code ?? '—', [books]);
+    const lostBooks = useMemo(
+        () => (hold?.manifestBooks ?? []).filter((b) => !books.some((known) => known.id === b.bookId)).map((b) => ({ id: b.bookId, label: t('erp.cutover.lost.lostBook', { id: b.bookId, number: b.highestNumber }) })),
+        [hold?.manifestBooks, books, t],
+    );
+    const bookName = useCallback((id: string) => books.find((b) => b.id === id)?.code ?? lostBooks.find((b) => b.id === id)?.label ?? '—', [books, lostBooks]);
     const open = list.rows.find((r) => r.id === openId) ?? null;
 
     const readAll = useCallback(() => {
@@ -209,7 +213,7 @@ export function RestoreView({ books, userId, filterDefs, switcher, standing, rer
         >
             <LoadMoreFooter list={list} id="erp-restore-more" />
             {open && <LostEffectSheet key={open.id} effect={open} bookName={bookName(open.bookId)} onClose={() => setOpenId(null)} onStale={stale} onDone={done} onRead={readAll} />}
-            {recording && <RecordLostModal books={books} onClose={() => setRecording(false)} onDone={() => done(t('erp.cutover.lost.recorded'))} onStale={stale} />}
+            {recording && <RecordLostModal books={books} lostBooks={lostBooks} onClose={() => setRecording(false)} onDone={() => done(t('erp.cutover.lost.recorded'))} onStale={stale} onRefused={readAll} />}
             {releasing && hold && (
                 <ReleaseModal
                     hold={hold}

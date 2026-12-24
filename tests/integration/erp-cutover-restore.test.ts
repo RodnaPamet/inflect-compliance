@@ -292,6 +292,8 @@ test('an invoice issued after the restore point comes back as itself, with ERP a
     const [effect] = (await listErpLostEffects(alone, { state: 'OPEN' })).items;
     expect(effect).toMatchObject({ kind: 'SALES_DOCUMENT', reference: lost.id, sourceReference: entry.id, documentNumber: 42, version: 1, can: { recover: true, settle: true } });
     expect(await readErpStanding(alone)).toEqual({ rehearsal: false, held: true });
+    // Every book the operator's list names can be chosen, one the copy lost too.
+    expect((await readErpRestoreStanding(alone)).hold?.manifestBooks).toEqual(manifest.books.map((b) => ({ bookId: b.bookId, highestNumber: b.highestNumber })));
     // What a person needs to write it again, and what is not back yet.
     expect(await readErpLostDocument(alone, effect.id)).toMatchObject({
         named: true, documentKind: 'INVOICE', voidCode: null, grossMinor: lost.grossMinor, onlyVoidLost: false, taken: null, awaitsPosting: false, mayPost: true, sources: [], crmCustomers: [], invoice: null,

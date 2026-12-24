@@ -27,9 +27,9 @@ export function CheckField({ id, label, hint, checked, onChange }: { id: string;
     );
 }
 
-export function PlanModal({ bookId, freeAreas, onClose, onDone }: { bookId: string; freeAreas: readonly ErpArea[]; onClose: () => void; onDone: (cutoverId: string) => void }) {
+export function PlanModal({ bookId, freeAreas, onClose, onRefused, onDone }: { bookId: string; freeAreas: readonly ErpArea[]; onClose: () => void; onRefused: () => void; onDone: (cutoverId: string) => void }) {
     const t = useTranslations('modules');
-    const act = useCutoverSend(onClose);
+    const act = useCutoverSend(onClose, onRefused);
     const [day, setDay] = useState('');
     const [areas, setAreas] = useState<ErpArea[]>([]);
     const [former, setFormer] = useState('');

@@ -80,6 +80,14 @@ describe('the payroll of a parallel month', () => {
         expect(await reasonOf(check(shop.preparer, 'PAYROLL', FORMER, julyRun))).toBe('ERP_FIELD_INVALID');
     });
 
+    it('offers the approved pay runs for the second look only to somebody who sees pay', async () => {
+        const offered = async (who: RequestContext) => (await getErpParallelRun(who, runId)).payRuns;
+        expect(await offered(shop.preparer)).toEqual([expect.objectContaining({ id: julyRun, periodCode: JULY })]);
+        const noPay = { ...shop.preparer, appPermissions: { ...shop.preparer.appPermissions, erp: { ...shop.preparer.appPermissions.erp, payroll_view: false } } };
+        expect(await offered(noPay)).toEqual([]);
+        expect(JSON.stringify(await offered(shop.preparer))).not.toMatch(/Minor/);
+    });
+
     it('takes no empty former side and no line left out', async () => {
         expect(await reasonOf(check(shop.preparer, 'PAYROLL', Object.fromEntries(Object.keys(FORMER).map((k) => [k, '0']))))).toBe('ERP_PARALLEL_NO_FORMER_FIGURES');
         const { INCOME_TAX: _left, ...rest } = FORMER;

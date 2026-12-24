@@ -159,7 +159,7 @@ export function MoveView({ bookId, books, userId, filterDefs, switcher, initial 
                 ),
             }}
         >
-            {planning && bookId && list && <PlanModal bookId={bookId} freeAreas={list.freeAreas} onClose={() => setPlanning(false)} onDone={open} />}
+            {planning && bookId && list && <PlanModal bookId={bookId} freeAreas={list.freeAreas} onClose={() => setPlanning(false)} onRefused={() => { void read.mutate(); void authority.mutate(); }} onDone={open} />}
         </EntityListPage>
     );
 }

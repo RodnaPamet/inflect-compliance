@@ -12,11 +12,20 @@ import { ChoiceField, DayField } from '../close/fields';
 import type { CutoverBookOption } from './filter-defs';
 import { useCutoverSend } from './use-cutover-send';
 
-export function RecordLostModal({ books, onClose, onDone, onStale }: { books: readonly CutoverBookOption[]; onClose: () => void; onDone: () => void; onStale: () => void }) {
+export function RecordLostModal({ books, lostBooks, onClose, onDone, onStale, onRefused }: {
+    books: readonly CutoverBookOption[];
+    /** Books made after the restore point: only the operator's list still names them. */
+    lostBooks: readonly { id: string; label: string }[];
+    onClose: () => void;
+    onDone: () => void;
+    onStale: () => void;
+    onRefused: () => void;
+}) {
     const t = useTranslations('modules');
-    const act = useCutoverSend(onStale);
+    const act = useCutoverSend(onStale, onRefused);
     const [kind, setKind] = useState<ErpLostEffectKind>('SALES_DOCUMENT');
-    const [bookId, setBookId] = useState(books.length === 1 ? books[0].id : '');
+    const bookOptions = [...books.map((b) => ({ value: b.id, label: `${b.code} · ${b.entityLabel}` })), ...lostBooks.map((b) => ({ value: b.id, label: b.label }))];
+    const [bookId, setBookId] = useState(bookOptions.length === 1 ? bookOptions[0].value : '');
     const [reference, setReference] = useState('');
     const [source, setSource] = useState('');
     const [day, setDay] = useState('');
@@ -58,7 +67,7 @@ export function RecordLostModal({ books, onClose, onDone, onStale }: { books: re
                 value={kind}
                 onChange={(value) => setKind(value as ErpLostEffectKind)}
             />
-            <ChoiceField id="erp-restore-record-book" label={t('erp.cutover.lost.colBook')} options={books.map((b) => ({ value: b.id, label: `${b.code} · ${b.entityLabel}` }))} value={bookId} onChange={setBookId} />
+            <ChoiceField id="erp-restore-record-book" label={t('erp.cutover.lost.colBook')} options={bookOptions} value={bookId} onChange={setBookId} />
             <DayField id="erp-restore-record-day" label={t('erp.cutover.lost.colDay')} value={day} onChange={setDay} />
             {isDocument && (
                 <>

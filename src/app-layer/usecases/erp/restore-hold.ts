@@ -250,6 +250,8 @@ export interface ErpRestoreHoldView {
         readonly heldAt: string;
         readonly restoredFromAt: string;
         readonly manifest: Record<string, number>;
+        /** Every book the operator's list names, one the restored copy lost too. */
+        readonly manifestBooks: ErpRestoreManifest['books'];
         readonly lastCheckedAt: string | null;
         readonly lastChecks: readonly ErpRestoreCheck[] | null;
         readonly releasedAt: string | null;
@@ -278,10 +280,11 @@ export async function assertErpRestoreReleaser(ctx: RequestContext): Promise<voi
 
 export function erpRestoreHoldView(ctx: RequestContext, row: ErpHoldRow | null): ErpRestoreHoldView {
     const open = row !== null && row.releasedAt === null;
+    const manifest = row && erpManifestOf(row);
     return {
         held: open,
-        hold: row && {
-            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(erpManifestOf(row)),
+        hold: row && manifest && {
+            id: row.id, version: row.version, heldAt: row.heldAt.toISOString(), restoredFromAt: row.restoredFromAt.toISOString(), manifest: manifestCounts(manifest), manifestBooks: manifest.books,
             lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null, lastChecks: (row.lastChecksJson as ErpRestoreCheck[] | null) ?? null, releasedAt: row.releasedAt?.toISOString() ?? null,
         },
         can: { settle: open && maySettle(ctx), release: open && mayRelease(ctx) },
