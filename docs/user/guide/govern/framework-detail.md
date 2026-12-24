@@ -47,13 +47,13 @@ On **{{ui:frameworks.detail.reqTab}}**, search by code or wording, or open a sec
 
 ### See where a requirement leads
 
-On **{{ui:frameworks.detail.reqTab}}**, select a requirement and click **{{ui:panels.framework.traceability}}**. A panel lists the requirements in other frameworks it maps to, how strong each mapping is, whether it is direct or reached through other mappings, and the controls you hold on each. A mapping is a starting point, not coverage. When no mapping leads anywhere, the panel says **{{ui:frameworks.detail.trace.emptyTitle}}**.
+On **{{ui:frameworks.detail.reqTab}}**, select a requirement and click **{{ui:panels.framework.traceability}}**. A panel lists the requirements in other frameworks it maps to, what this requirement does for each (**{{ui:frameworks.detail.trace.strength.SUPERSET}}**, for example), whether the mapping is direct or goes through others, and the controls you hold on each. A mapping is a starting point, not coverage. When no mapping leads anywhere, the panel says **{{ui:frameworks.detail.trace.emptyTitle}}**.
 
 The mappings are followed at most three steps from the requirement. When at least one continues past that, the panel says so: more mappings may exist beyond what it lists.
 
 ### Compare with another framework
 
-On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.compare.heading}}**, choose a framework. You see each of its requirements and whether this framework's mappings reach it: **{{ui:frameworks.detail.compare.status.COVERED}}**, **{{ui:frameworks.detail.compare.status.PARTIALLY_COVERED}}**, **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}** or **{{ui:frameworks.detail.compare.status.NOT_COVERED}}**. The ones not reached are what that framework adds. Each row names the requirement here that reaches it, and the controls you already hold on it. Nothing here changes this framework's coverage.
+On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.compare.heading}}**, choose a framework. You see each of its requirements and whether this framework's mappings reach it: **{{ui:frameworks.detail.compare.status.COVERED}}**, **{{ui:frameworks.detail.compare.status.PARTIALLY_COVERED}}**, **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}** or **{{ui:frameworks.detail.compare.status.NOT_COVERED}}**. The ones not reached are what that framework adds. Each row names the requirement here that reaches it, how many mappings that took, and the controls you already hold on it. A route made only of overlaps reads **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}**: two requirements that each overlap a third need not overlap each other. Nothing here changes this framework's coverage.
 
 As on the traceability panel, mappings are followed at most three steps, and the panel says so when one continues past that: a requirement shown as not reached may still be reached further on. When either framework has no requirements to compare, it says **{{ui:frameworks.detail.compare.emptyTitle}}**.
 
@@ -90,6 +90,7 @@ On **{{ui:frameworks.detail.builderTab}}**, drag sections and requirements into 
 | **{{ui:frameworks.detail.inherited.errorTitle}}** | The inherited coverage could not load | Click **{{ui:frameworks.detail.inherited.retry}}** |
 | **{{ui:frameworks.detail.trace.emptyTitle}}** | No mapping leads from the requirement to another framework | Nothing to do |
 | **{{ui:frameworks.detail.compare.emptyTitle}}** | One of the two frameworks has no requirements to compare | Choose another framework |
+| **{{ui:frameworks.detail.compare.errorList}}** | The list of frameworks to choose from could not load | Click **{{ui:frameworks.detail.mappingDepth.retry}}** |
 | **{{ui:frameworks.detail.compare.sameFramework}}** | The chosen framework is this one under another name | Choose another framework |
 | **{{ui:frameworks.detail.mappingDepth.errorLoad}}** | The traceability or the comparison could not load | Click **{{ui:frameworks.detail.mappingDepth.retry}}** |
 | **{{ui:frameworks.detail.isoEstimate.errorTitle}}** | The SOC 2 and NIS2 estimate could not load | Click **{{ui:frameworks.detail.isoEstimate.retry}}** |

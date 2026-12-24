@@ -174,7 +174,25 @@ YAML File → Zod Parse → SHA-256 Hash → Dedup Check
 - **Cycle detection**: Visited set prevents any requirement from being re-expanded
 - **Depth limiting**: Configurable `maxDepth` (default 3, clamped to [1, 10])
 - **Deterministic ordering**: Paths sorted by depth ↑, strength rank ↓, code alphabetically
-- **Weakest-link strength**: Effective strength = min(all edges in path)
+- **Composed strength**: a path's strength is what its edges support saying about
+  its two ends, composed in order (`composeMappingStrengths`), never just the
+  weakest of them
+
+Read each strength as sets of obligations: `SUPERSET` is A ⊇ B, `SUBSET` is
+A ⊆ B, `INTERSECT` is "they share something", `RELATED` is no set relation.
+
+| First step ↓ / then → | `EQUAL` | `SUPERSET` | `SUBSET` | `INTERSECT` | `RELATED` |
+|---|---|---|---|---|---|
+| `EQUAL` | `EQUAL` | `SUPERSET` | `SUBSET` | `INTERSECT` | `RELATED` |
+| `SUPERSET` | `SUPERSET` | `SUPERSET` | `INTERSECT` | `INTERSECT` | `RELATED` |
+| `SUBSET` | `SUBSET` | `RELATED` | `SUBSET` | `RELATED` | `RELATED` |
+| `INTERSECT` | `INTERSECT` | `RELATED` | `INTERSECT` | `RELATED` | `RELATED` |
+| `RELATED` | `RELATED` | `RELATED` | `RELATED` | `RELATED` | `RELATED` |
+
+Two requirements that each overlap a third need not overlap each other, so a
+chain of overlaps reads Related (owner decision, 24 December 2026). The order
+matters, and a requirement reached at one depth by both a `SUPERSET` and a
+`SUBSET` path is followed from both, since either can be the better start.
 
 ### Example
 
@@ -184,7 +202,7 @@ ISO A.5.1  ──EQUAL──▶  NIST GV.OC-01
                          ──SUBSET──▶  SOC2 CC1
 
 A.5.1 → GV.OC-01:  depth=1, effectiveStrength=EQUAL
-A.5.1 → CC1:       depth=2, effectiveStrength=SUBSET  (min(EQUAL, SUBSET))
+A.5.1 → CC1:       depth=2, effectiveStrength=SUBSET  (EQUAL then SUBSET)
 ```
 
 ### Entrypoints
@@ -193,7 +211,7 @@ A.5.1 → CC1:       depth=2, effectiveStrength=SUBSET  (min(EQUAL, SUBSET))
 |----------|--------|---------|
 | `resolveMapping(query, loadEdges)` | `mapping-resolution.ts` | BFS resolve all paths from a source requirement |
 | `resolveMappingBatch(queries, loadEdges)` | `mapping-resolution.ts` | Resolve multiple sources in batch |
-| `computeEffectiveStrength(edges)` | `mapping-resolution.ts` | Weakest-link strength for an edge chain |
+| `computeEffectiveStrength(edges)` | `mapping-resolution.ts` | The edges' strengths composed in order |
 
 ## Traceability & Gap Analysis
 
@@ -365,7 +383,8 @@ and traceability business logic. It provides 4 consumer-facing entrypoints:
 | `getRequirementTraceability(input, db?)` | `gap-analysis.ts` | "What does requirement X imply for framework B?" |
 | `getFrameworkPairMappings(src, tgt, db?)` | `gap-analysis.ts` | List all mappings between two frameworks with semantic annotations |
 | `performGapAnalysis(input, db?)` | `gap-analysis.ts` | Full cross-framework coverage analysis with per-requirement status |
-| `createDbEdgeLoader(db)` | `gap-analysis.ts` | Factory: create a `MappingEdgeLoader` backed by persisted data |
+| `preloadMappingEdges(db, rootIds, maxDepth?)` | `gap-analysis.ts` | Read the edges a walk can follow, one read per level (`maxDepth + 1` at most), and serve the walk from memory |
+| `createDbEdgeLoader(db)` | `gap-analysis.ts` | Factory: a `MappingEdgeLoader` that reads one requirement at a time |
 
 ### Output Structure
 
@@ -397,10 +416,21 @@ controls reach a requirement:
 
 The last two are the only surfaces of the walk's depth marker: each says so
 when the walk stopped at `MAPPING_WALK_MAX_DEPTH` (3) hops with a reportable
-mapping one hop further (`depthLimited`). Their traceability walks from both
-representations of the requirement; their gap analysis walks from the
-framework's own rows only (a mapping authored against its other representation
-is not followed from it), as `performGapAnalysis` always has.
+mapping one hop further (`depthLimited`), and each says so when the mapping
+edges it read were cut at `MAPPING_WALK_EDGE_CAP` (`MAPPING_EDGES`). Both walk
+from every representation of a requirement
+(`services/mapping-report-sources.ts`): the Frameworks list hides a library row
+behind its installable twin, and every mapping set hangs off the library row.
+The comparison names its best source under the open framework's own code
+(`5.15`, not `A.5.15`), with the number of mappings the route went through.
+
+NIS2 is the one family whose two representations share no code: the catalogue
+carries articles (`Art.21(2)(a)`), the library twelve domains (`NIS2-RM`).
+`domain/mapping-report-alignment.ts` joins them for these two reports ONLY.
+Three articles make up `NIS2-RE` and two `NIS2-GOV`, so each such article is
+marked as a part of its row and the part-of step is composed into the strength.
+Coverage, the SoA, readiness and inherited coverage do not read the table. Five
+articles have no library row and stay unreached.
 
 The first two resolve the source and target as framework FAMILIES (both representations,
 both code spellings), count only routes the tenant holds a control on, and cap
@@ -411,7 +441,8 @@ and nothing inherited is added to a framework's own coverage percentage.
 
 ```
 src/app-layer/domain/
-└── requirement-mapping.types.ts         # DTOs, strength enum, query inputs
+├── requirement-mapping.types.ts         # DTOs, strength enum and composition, query inputs
+└── mapping-report-alignment.ts          # NIS2 article → library row, for the mapping reports
 
 src/app-layer/repositories/
 └── RequirementMappingRepository.ts      # Prisma CRUD (global, no tenant scope)
@@ -420,6 +451,7 @@ src/app-layer/services/
 ├── mapping-set-importer.ts              # YAML parse → ref resolution → upsert
 ├── mapping-resolution.ts               # BFS traversal engine
 ├── cross-framework-traceability.ts      # Business semantics layer
+├── mapping-report-sources.ts            # The rows a mapping report's walk starts from
 └── inherited-requirement-coverage.ts    # Tenant controls reaching a requirement by mapping
 
 src/app-layer/usecases/

@@ -44,11 +44,16 @@ jest.mock('@/lib/content-i18n/use-content-text', () => ({ useContentText: () => 
 
 const responses = new Map<string, unknown>();
 const requestedPaths: (string | null)[] = [];
+const requestedOptions = new Map<string, unknown>();
+const failures = new Map<string, Error>();
+const mockMutate = jest.fn();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (path: string | null) => {
+    useTenantSWR: (path: string | null, options?: unknown) => {
         requestedPaths.push(path);
+        if (path) requestedOptions.set(path, options);
         const data = path ? responses.get(path) : undefined;
-        return { data, error: undefined, isLoading: path !== null && data === undefined, mutate: jest.fn() };
+        const error = path ? failures.get(path) : undefined;
+        return { data, error, isLoading: path !== null && data === undefined && !error, mutate: () => mockMutate(path) };
     },
 }));
 
@@ -122,7 +127,7 @@ function comparison(over: Partial<FrameworkComparisonPayload> = {}): FrameworkCo
                 code: 'A.6.2.8',
                 title: 'Event logs',
                 status: 'COVERED',
-                bestSource: { code: 'E015', strength: 'EQUAL', isDirect: true },
+                bestSource: { code: 'E015', strength: 'EQUAL', isDirect: true, depth: 1 },
                 controls: [{ id: 'c-log', code: 'LOG-1', name: 'Event logging', status: 'IMPLEMENTED' }],
             },
         ],
@@ -136,6 +141,9 @@ function comparison(over: Partial<FrameworkComparisonPayload> = {}): FrameworkCo
 
 beforeEach(() => {
     responses.clear();
+    failures.clear();
+    requestedOptions.clear();
+    mockMutate.mockClear();
     requestedPaths.length = 0;
 });
 
@@ -166,6 +174,28 @@ describe('Traceability sheet', () => {
         render(<TraceBody tenantSlug="acme" report={trace({ depthLimited: true })} />);
         const notice = screen.getByTestId('requirement-traceability-depth-limited');
         expect(within(notice).getByText(depthSentence(3))).toBeTruthy();
+    });
+
+    it('words a mapping as what the requirement in the title does for the one on the row', () => {
+        // The row is the OTHER requirement, so "Broader" there read as if that
+        // one asked for more, when SUPERSET says this one covers it.
+        const [first, second] = trace().findings;
+        render(<TraceBody
+            tenantSlug="acme"
+            report={trace({ findings: [{ ...first, strength: 'SUPERSET' }, { ...second, strength: 'SUBSET' }] })}
+        />);
+        expect(screen.getAllByText('Fully covers it').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Partly covers it').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Broader')).toBeNull();
+        expect(screen.queryByText('Narrower')).toBeNull();
+    });
+
+    it('does not run the walk again when the tab regains focus', () => {
+        responses.set(TRACE_PATH, trace());
+        render(
+            <RequirementTraceabilitySheet tenantSlug="acme" frameworkKey="AIUC-1" requirementCode="E015" onClose={jest.fn()} />,
+        );
+        expect(requestedOptions.get(TRACE_PATH)).toMatchObject({ revalidateOnFocus: false });
     });
 
     it('names a cut finding list with its bound', () => {
@@ -205,6 +235,34 @@ describe('Compare with another framework', () => {
 
         expect(requestedPaths).toContain(COMPARE_PATH);
         expect(screen.getByTestId('framework-compare-depth-limited')).toBeTruthy();
+        expect(requestedOptions.get(COMPARE_PATH)).toMatchObject({ revalidateOnFocus: false });
+    });
+
+    it('says the framework list failed, with a retry, instead of a picker that spins', async () => {
+        const user = userEvent.setup();
+        failures.set('/frameworks', new Error('offline'));
+        const { rerender } = render(<FrameworkComparePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+        expect(screen.getByText(en.frameworks.detail.compare.errorList)).toBeTruthy();
+        expect(screen.queryByRole('combobox')).toBeNull();
+        await user.click(screen.getByRole('button', { name: en.frameworks.detail.mappingDepth.retry }));
+        expect(mockMutate).toHaveBeenCalledWith('/frameworks');
+
+        // A list already on the page stays usable when a later refresh fails.
+        responses.set('/frameworks', [{ key: 'ISO42001-2023', name: 'ISO/IEC 42001:2023' }]);
+        rerender(<FrameworkComparePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+        expect(screen.getByRole('combobox', { name: en.frameworks.detail.compare.choose })).toBeTruthy();
+        expect(screen.queryByText(en.frameworks.detail.compare.errorList)).toBeNull();
+    });
+
+    it('says how many mappings an indirect route went through, and marks a direct one', () => {
+        const [adds, reached] = comparison().entries;
+        const bestSource = { code: 'E016', strength: 'RELATED' as const, isDirect: false, depth: 3 };
+        render(<ComparisonBody
+            tenantSlug="acme"
+            report={comparison({ entries: [{ ...adds, status: 'REVIEW_NEEDED', bestSource }, reached] })}
+        />);
+        expect(screen.getAllByText('Related · Through 3 mappings').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Equivalent · Direct').length).toBeGreaterThan(0);
     });
 
     it('shows what the other framework adds, with no percentage', () => {
