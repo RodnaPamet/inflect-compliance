@@ -12,6 +12,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { TextButton } from '@/components/ui/text-link';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { StateBadge } from '../badges';
@@ -58,9 +59,11 @@ export function SubItemsPanel({ parent, canCreate, canEdit, onOpen }: { parent: 
                             aria-label={t('subItems.markDone', { key: row.key })}
                             onCheckedChange={(v) => tick(row, v === true)}
                         />
-                        <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => onOpen(row)}>
-                            <span className="text-content-muted">{row.key}</span> {row.title}
-                        </button>
+                        <TextButton className="min-w-0 flex-1 text-left font-normal" onClick={() => onOpen(row)}>
+                            <span className="truncate">
+                                <span className="text-content-muted">{row.key}</span> {row.title}
+                            </span>
+                        </TextButton>
                         <StateBadge name={config.stateById.get(row.stateId)?.name} category={row.stateCategory} />
                     </li>
                 ))}

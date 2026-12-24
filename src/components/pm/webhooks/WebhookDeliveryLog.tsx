@@ -20,6 +20,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { WEBHOOK_LIMITS, type WebhookDeliveryData, type WebhookDeliveryStatusValue } from '@/lib/pm/webhooks/types';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -87,9 +88,9 @@ export function WebhookDeliveryLog({ webhookId, canManage, back }: WebhookDelive
                     id: 'when',
                     header: t('log.when'),
                     cell: ({ row }) => (
-                        <button type="button" className="text-left text-content-emphasis hover:underline" onClick={() => open(row.original.id)}>
+                        <TableTitleButton onClick={() => open(row.original.id)}>
                             {formatDateTime(row.original.createdAt)}
-                        </button>
+                        </TableTitleButton>
                     ),
                 },
                 { id: 'event', header: t('log.event'), cell: ({ row }) => <code className="text-xs">{row.original.type}</code> },

@@ -7,7 +7,6 @@
  * line of the text for a description, a page, a comment or a file's name; each group says when more
  * match than are shown.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -16,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { MAX_QUERY_LENGTH, type SearchHit, type SearchResponse } from '@/lib/pm/search/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -41,9 +41,9 @@ export function PmSearchView({ query, answer, pages }: PmSearchViewProps) {
     const row = (hit: SearchHit) => (
         <li key={hit.id} className="space-y-tight py-tight text-sm">
             <div className="flex flex-wrap items-baseline gap-compact">
-                <Link href={hit.href} className="min-w-0 break-words font-medium text-content-emphasis hover:underline">
+                <TextLink href={hit.href} className="min-w-0 wrap-anywhere">
                     {hit.title}
-                </Link>
+                </TextLink>
                 {hit.subtitle && <span className="text-xs text-content-muted">{hit.subtitle}</span>}
             </div>
             {textSource(hit) && (
