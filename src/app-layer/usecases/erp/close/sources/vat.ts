@@ -20,7 +20,7 @@ import { periodCountsInTx, TAX_SOURCES_MAX } from '../../tax-sources';
 import type { CloseScope } from '../scope';
 
 /** Whether an approved policy registers the book for VAT on any day of the month. */
-async function registeredInMonth(db: PrismaTx, scope: CloseScope): Promise<boolean> {
+export async function registeredInMonth(db: PrismaTx, scope: Pick<CloseScope, 'tenantId' | 'bookId' | 'startsOn' | 'endsOn'>): Promise<boolean> {
     const policies = await db.erpAccountingPolicy.findMany({
         where: { tenantId: scope.tenantId, bookId: scope.bookId, status: 'APPROVED', effectiveFrom: { lte: scope.endsOn } },
         orderBy: { effectiveFrom: 'desc' }, take: 100, select: { effectiveFrom: true, vatStatus: true },
