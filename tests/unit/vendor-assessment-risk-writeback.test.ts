@@ -78,6 +78,7 @@ jest.mock('@/app-layer/policies/vendor.policies', () => ({
     assertCanApproveAssessment: jest.fn(),
 }));
 
+import { getPermissionsForRole } from '@/lib/permissions';
 import { reviewAssessment } from '@/app-layer/usecases/vendor-assessment-review';
 
 function makeCtx() {
@@ -93,7 +94,7 @@ function makeCtx() {
             canAudit: false,
             canExport: false,
         },
-        appPermissions: {} as never,
+        appPermissions: getPermissionsForRole('ADMIN'),
     };
 }
 

@@ -66,10 +66,11 @@ import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { PageUploadTarget } from '@/lib/pm/files/attachments';
 import { stagedUploadPath } from '@/lib/pm/files/config';
 import { resetScannerHealthForTests, type ScanVerdict } from '@/lib/pm/files/scanner';
-import { hashForLookup } from '@/lib/security/encryption';
+import { encryptField, hashForLookup } from '@/lib/security/encryption';
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
+import { duringUncommitted } from '../helpers/during-uncommitted';
 import { makeRequestContext } from '../helpers/make-context';
 import { LocalClamd } from '../helpers/pm-files-clamd';
 import { DB_AVAILABLE } from './db-helper';
@@ -289,6 +290,23 @@ describeFn("allowing and re-checking the PM module's held files", () => {
             expect(await audits('FILE_ALLOWED', file.id)).toHaveLength(1);
             await purgeWorkspaceAttachments(await system(), new Date(Date.now() + 40 * DAY));
             expect((await prisma.attachment.findUniqueOrThrow({ where: { id } })).deletedAt).toBeNull();
+        });
+
+        it('keeps its place when it is allowed while the purge of held files runs', async () => {
+            const id = await attached('in-time.pdf', {}, UNCHECKABLE);
+            const file = await fileBy(id);
+            const now = new Date(Date.now() + 40 * DAY);
+            await duringUncommitted(
+                prisma,
+                // What an allowance writes; raw, as this client seals nothing.
+                (tx) =>
+                    tx.$executeRaw`UPDATE pm."StoredFile"
+                                      SET "allowedAt" = now(), "allowedByUserId" = ${users.owner}, "allowReason" = ${encryptField(REASON)},
+                                          "storageKey" = replace("storageKey", '/pm-held/', '/pm-files/')
+                                    WHERE "id" = ${file.id}`,
+                async () => purgeWorkspaceAttachments(await system(), now),
+            );
+            expect(await prisma.attachment.count({ where: { id, deletedAt: null } })).toBe(1);
         });
 
         it('is refused to everyone else, without a reason, for a file that is not held, and through another place', async () => {

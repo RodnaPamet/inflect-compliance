@@ -27,6 +27,7 @@ import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 import { prismaTestClient } from '../helpers/db';
+import { duringUncommitted } from '../helpers/during-uncommitted';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
@@ -446,9 +447,18 @@ describeFn('the PM intake', () => {
             const decided = await prisma.intakeRequest.count({ where: { tenantId: A, status: { in: ['ACCEPTED', 'DECLINED', 'MERGED'] } } });
             expect(decided).toBeGreaterThan(0);
             expect(await purgeDecidedRequests(sys)).toEqual({ purged: 0 });
-            const purged = await purgeDecidedRequests(sys, new Date(Date.now() + 91 * 86_400_000));
+            const later91 = new Date(Date.now() + 91 * 86_400_000);
+            // One of them is being reopened as the purge reads it: it is kept.
+            const reopened = await send('Reopened in time');
+            await prisma.intakeRequest.update({ where: { id: reopened.id }, data: { status: 'DECLINED', decidedAt: new Date(), declineReason: 'NOT_PLANNED' } });
+            const purged = await duringUncommitted(
+                prisma,
+                (tx) => tx.intakeRequest.update({ where: { id: reopened.id }, data: { status: 'PENDING', decidedAt: null, declineReason: null } }),
+                () => purgeDecidedRequests(sys, later91),
+            );
             expect(purged.purged).toBe(decided);
             expect(await prisma.intakeRequest.count({ where: { tenantId: A, status: { in: ['ACCEPTED', 'DECLINED', 'MERGED'] } } })).toBe(0);
+            expect((await getIntakeRequest(member(), reopened.id)).status).toBe('PENDING');
         });
     });
 });

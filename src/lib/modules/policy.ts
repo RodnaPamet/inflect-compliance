@@ -148,7 +148,6 @@ export const EXPLICIT_FLAT_API_ROOTS: readonly string[] = [
     'csp-report',
     'docs',
     'evals',
-    'files',
     'health',
     'invites',
     'livez',

@@ -211,6 +211,17 @@ describe('what the company provides is held on the request', () => {
         }
         expect(await read(downloadClientRequestFile(ctx.manager, requestId, fileItemId))).toBe('alice, bob');
         expect(await read(downloadRequestClientFile(ctx.auditor, requestId, fileItemId))).toBe('alice, bob');
+        // A custom role that may not take evidence files takes this one no more than any other.
+        for (const off of [{ view: false }, { download: false }]) {
+            const restricted = makeRequestContext('AUDITOR', {
+                ...ctx.auditor,
+                appPermissions: {
+                    ...ctx.auditor.appPermissions,
+                    evidence: { ...ctx.auditor.appPermissions.evidence, ...off },
+                },
+            });
+            await expect(downloadRequestClientFile(restricted, requestId, fileItemId)).rejects.toMatchObject({ status: 403 });
+        }
     });
 
     it('submit, recall, submit: the request goes back to Open with its stamps cleared, and the auditors are told', async () => {

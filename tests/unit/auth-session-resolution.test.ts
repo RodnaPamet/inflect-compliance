@@ -30,6 +30,7 @@ type SessionUserLike = {
     ssoTenantId?: string | null;
     entraGateDeniedTenantIds?: string[];
     memberships?: Array<{ tenantId: string; slug: string; role: string }>;
+    membershipsTruncated?: boolean;
     mfaPending?: boolean;
     mfaPendingTenantIds?: string[];
 };
@@ -106,6 +107,7 @@ describe('getSession', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
             mfaPending: false,
             mfaChallengeSlug: null,
@@ -137,11 +139,13 @@ describe('getSession', () => {
                     { tenantId: 'tnt_1', slug: 'one', role: 'ADMIN' },
                     { tenantId: 'tnt_2', slug: 'two', role: 'EDITOR' },
                 ],
+                membershipsTruncated: true,
                 mfaPendingTenantIds: ['tnt_2'],
             },
         });
         expect(await getSession()).toMatchObject({
             membershipTenantIds: ['tnt_1', 'tnt_2'],
+            membershipsTruncated: true,
             mfaPendingTenantIds: ['tnt_2'],
         });
     });
@@ -197,6 +201,7 @@ describe('getSession', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
             mfaPending: false,
             mfaChallengeSlug: null,
@@ -231,6 +236,7 @@ describe('getSessionOrThrow', () => {
             signInMethod: null,
             entraGateDeniedTenantIds: [],
             membershipTenantIds: [],
+            membershipsTruncated: false,
             mfaPendingTenantIds: [],
             mfaPending: false,
             mfaChallengeSlug: null,

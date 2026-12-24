@@ -70,6 +70,15 @@
 #                        48 hours, summed per workspace kind and endpoint: how
 #                        many responses named the configured Anthropic
 #                        workspace, named none, or named another (#5962)
+#   audit-domain         Infleqt Audit's domain (5a, #6246): the A records
+#                        audit.infleqt.io resolves to from the VM and whether
+#                        they are this VM's address, what HTTPS /api/readyz
+#                        answers on it, and the app's settings for it and for
+#                        client files, each reduced to a shape: the audit
+#                        hosts, the senders' DOMAINS only, the virus-scan mode,
+#                        whether a scanner host is set, the upload size limit
+#                        and how many file types are allowed; plus the
+#                        scanner container's health
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
@@ -607,6 +616,57 @@ END {
         for (i = 1; i <= count; i++) printf "| %s | %d | %d | %d |\n", names[i], m[k, i], mi[k, i], mm[k, i]
     }
 }
+'
+
+# audit-domain's reading of the app's settings, run with `node -e` in the app
+# container. Each named variable is reduced to a shape before it is printed:
+# a host list only when every entry is a plain host name, a sender only as its
+# domain, the scan mode only when it is one of the three it may be, the size
+# only when it is digits, the allowed types only as a count, the scanner host
+# only as set or unset. Nothing else of the environment is read.
+AUDIT_DOMAIN_SHAPES='
+const e = process.env;
+const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+function hosts(v) {
+  if (!v || !v.trim()) return "unset (the default, audit.infleqt.io)";
+  const l = v.split(",").map(function (h) { return h.trim().toLowerCase(); });
+  return l.every(function (h) { return host.test(h); }) ? l.join(" ") : "set, unreadable";
+}
+function sender(v) {
+  if (!v) return "unset";
+  const m = /@([A-Za-z0-9.-]+)\u003e?\s*$/.exec(v);
+  const d = m ? m[1].toLowerCase() : "";
+  return host.test(d) ? "set, domain " + d : "set, unreadable";
+}
+function origin(v) {
+  if (!v) return "unset";
+  try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
+  catch (err) { return "set, unreadable"; }
+}
+function mode(v) {
+  if (!v) return "unset (the default, strict)";
+  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
+}
+function size(v) {
+  if (!v) return "unset (the default applies)";
+  return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
+}
+function types(v) {
+  if (!v) return "unset (the default list)";
+  return v.split(",").filter(function (t) { return t.trim(); }).length + " types";
+}
+const rows = [
+  ["AUDIT_EDITION_HOSTS", hosts(e.AUDIT_EDITION_HOSTS)],
+  ["AUDIT_EDITION_SMTP_FROM", sender(e.AUDIT_EDITION_SMTP_FROM)],
+  ["SMTP_FROM", sender(e.SMTP_FROM)],
+  ["APP_URL", origin(e.APP_URL)],
+  ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
+  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
+  ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
+  ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
+  ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
+];
+rows.forEach(function (r) { console.log("| " + r[0] + " | " + r[1] + " |"); });
 '
 
 case "$CHECK" in
@@ -1175,6 +1235,46 @@ SELECT c."sourceModel" AS source,
     WHERE v."tenantId" = c."tenantId" AND v."chunkId" = c.id AND v."contentHash" = c."contentHash")) AS passages_with_a_vector
 FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
 SQL
+    ;;
+
+audit-domain)
+    # Infleqt Audit 5a (#6246): is the domain served, and are client files
+    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # value that could be a secret (a sender is reduced to its domain, a
+    # scanner host to set or unset).
+    domain="audit.infleqt.io"
+    echo "## The audit domain"
+    echo
+    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
+    # Written without an interval expression: mawk, Debian's awk, has none.
+    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ -z "$addrs" ]; then points="no: the name does not resolve"
+    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
+    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
+    else points="no"
+    fi
+    echo "| Question | Answer |"
+    echo "| --- | --- |"
+    echo "| A records for $domain | ${addrs:-none} |"
+    echo "| This VM's external address | ${vm_ip:-unreadable} |"
+    echo "| Points at this VM | $points |"
+    for origin in "https://$domain" "https://app.inflect.bg"; do
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
+        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
+    done
+    echo
+    echo "## The app's settings for the domain and for client files"
+    echo
+    echo "| Setting | Shape |"
+    echo "| --- | --- |"
+    docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
+    echo
+    echo "## The virus scanner"
+    echo
+    id="$(container clamav)"
+    if [ -z "$id" ]; then echo "no running clamav container"
+    else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
     ;;
 
 backup-sizes)

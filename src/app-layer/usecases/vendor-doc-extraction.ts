@@ -13,7 +13,7 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanManageVendorDocs, assertCanReadVendors } from '../policies/vendor.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, conflict, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -65,7 +65,7 @@ export async function extractVendorDocument(
     ctx: RequestContext,
     rawInput: ExtractVendorDocInput,
 ): Promise<ExtractResult> {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     const input = ExtractVendorDocSchema.parse(rawInput);
 
     /*
@@ -336,7 +336,7 @@ export async function approveProposal(
     proposalId: string,
     editedAnswerJson?: unknown,
 ) {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     return runInTenantContext(ctx, async (db) => {
         const proposal = await db.vendorAnswerProposal.findFirst({
             where: { id: proposalId, tenantId: ctx.tenantId },
@@ -474,7 +474,7 @@ const ANSWERS_FROZEN_STATUSES: ReadonlySet<string> = new Set(['REVIEWED', 'CLOSE
 
 /** Reject a proposal — no answer is written. */
 export async function rejectProposal(ctx: RequestContext, proposalId: string) {
-    assertCanWrite(ctx);
+    assertCanManageVendorDocs(ctx);
     return runInTenantContext(ctx, async (db) => {
         const proposal = await db.vendorAnswerProposal.findFirst({
             where: { id: proposalId, tenantId: ctx.tenantId },
@@ -488,7 +488,7 @@ export async function rejectProposal(ctx: RequestContext, proposalId: string) {
 
 /** Recent extractions for a vendor. */
 export async function listVendorDocExtractions(ctx: RequestContext, vendorId: string) {
-    assertCanRead(ctx);
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         return db.vendorDocExtraction.findMany({
             where: { tenantId: ctx.tenantId, vendorId },
@@ -500,7 +500,7 @@ export async function listVendorDocExtractions(ctx: RequestContext, vendorId: st
 
 /** An extraction + its pending proposals (the review surface data). */
 export async function getVendorDocExtraction(ctx: RequestContext, extractionId: string) {
-    assertCanRead(ctx);
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const extraction = await db.vendorDocExtraction.findFirst({
             where: { id: extractionId, tenantId: ctx.tenantId },

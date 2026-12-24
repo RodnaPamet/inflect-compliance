@@ -86,6 +86,7 @@ import {
     type WorkpaperReviewRate,
     type WorkpaperReviewRefusal,
 } from '@/lib/agentic/workpaper-review-sampling';
+import { assertCanReadAudits } from '../policies/audit.policies';
 import { assertCanRead } from '../policies/common';
 import { AuditWorkpaperRepository } from '../repositories/AuditWorkpaperRepository';
 import { narrativeOfWorkpaper } from './audit-workpaper-narrative';
@@ -757,7 +758,7 @@ export async function setWorkpaperReviewSamplePercent(
     ctx: RequestContext,
     input: unknown,
 ): Promise<SetWorkpaperReviewSamplePercentResult> {
-    assertCanRead(ctx);
+    assertCanReadAudits(ctx);
     if (!isPersonContext(ctx)) {
         await denySampleRate(ctx, 'NOT_A_PERSON', 'Internal audit’s sampling rate is set by a person, never by a credential, an agent or a job.');
     }

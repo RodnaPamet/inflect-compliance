@@ -23,7 +23,8 @@ jest.mock('@/app-layer/services/knowledge-index', () => ({
 jest.mock('@/lib/prisma', () => ({ prisma: { tenant: { findMany: jest.fn() }, $disconnect: jest.fn(async () => {}) } }));
 
 import { BACKFILL_MAX_PER_SOURCE, backfillTenantKnowledge, planKnowledgeBackfill } from '@/app-layer/services/knowledge-backfill';
-import { run, type BackfillDeps } from '../../scripts/knowledge-backfill';
+import { prisma } from '@/lib/prisma';
+import { main, run, type BackfillDeps } from '../../scripts/knowledge-backfill';
 
 function stored(versions: string[], files: Array<string | null>, chunked: Record<string, string[]> = {}) {
     db.policyApproval.findMany.mockResolvedValue(versions.map((policyVersionId) => ({ policyVersionId })));
@@ -113,6 +114,8 @@ describe('the knowledge-backfill command', () => {
         const err: string[] = [];
         const d: BackfillDeps = {
             tenants: jest.fn(async () => [{ id: 't-1', slug: 'acme' }]),
+            records: jest.fn(async () => new Map()),
+            unindexed: jest.fn(async () => [{ kind: 'pdf' as const, lastRun: 'PARSE_FAILED (UNREACHABLE)', day: '2026-12-19', files: 2 }]),
             backfill: jest.fn(async () => ({ outcome: 'PLANNED' as const, plan })),
             out: (l) => out.push(l),
             err: (l) => err.push(l),
@@ -145,6 +148,7 @@ describe('the knowledge-backfill command', () => {
             tenant: 'acme',
             outcome: 'PLANNED',
             candidates: { policyVersions: 1, files: 2 },
+            unindexedFiles: [{ kind: 'pdf', lastRun: 'PARSE_FAILED (UNREACHABLE)', day: '2026-12-19', files: 2 }],
             alreadyIndexed: { policyVersions: 0, files: 3 },
             truncated: { policyVersions: false, files: false },
         });
@@ -158,5 +162,56 @@ describe('the knowledge-backfill command', () => {
         const none = deps({ tenants: jest.fn(async () => []) });
         expect(await run(['--tenant=nobody'], none.d)).toBe(1);
         expect(none.err[0]).toContain('TENANT_NOT_FOUND');
+    });
+
+    describe('--totals, for a public log', () => {
+        const two = jest.fn(async () => [{ id: 't-1', slug: 'acme' }, { id: 't-2', slug: 'globex' }]);
+
+        it('prints one line for the whole run, adding the counts up, with no tenant in it', async () => {
+            const { d, out } = deps({ tenants: two });
+            expect(await run(['--all', '--totals'], d)).toBe(0);
+            expect(out).toHaveLength(1);
+            expect(out[0].startsWith('[knowledge-backfill] totals {')).toBe(true);
+            expect(JSON.parse(out[0].slice('[knowledge-backfill] totals '.length))).toEqual({
+                outcome: 'PLANNED',
+                candidates: { policyVersions: 2, files: 4 },
+                unindexedFiles: [{ kind: 'pdf', lastRun: 'PARSE_FAILED (UNREACHABLE)', day: '2026-12-19', files: 4 }],
+                alreadyIndexed: { policyVersions: 0, files: 6 },
+                truncated: { policyVersions: false, files: false },
+            });
+            expect(out[0]).not.toMatch(/acme|globex|t-1|t-2|secret/);
+        });
+
+        it('one refused tenant makes the run a refusal, naming the reason once', async () => {
+            const refused = { outcome: 'REFUSED' as const, reason: 'PARSER_NOT_CONFIGURED' as const, plan, enqueued: { policyVersions: 1, files: 0 } };
+            const { d, out } = deps({ tenants: two, backfill: jest.fn(async () => refused) });
+            expect(await run(['--all', '--totals', '--confirm'], d)).toBe(1);
+            expect(JSON.parse(out[0].slice('[knowledge-backfill] totals '.length))).toMatchObject({
+                outcome: 'REFUSED',
+                reasons: ['PARSER_NOT_CONFIGURED'],
+                enqueued: { policyVersions: 2, files: 0 },
+            });
+        });
+
+        it('reads what the queue remembers once, before anything is enqueued', async () => {
+            const order: string[] = [];
+            const { d } = deps({
+                tenants: two,
+                records: jest.fn(async () => (order.push('records'), new Map())),
+                backfill: jest.fn(async () => (order.push('backfill'), { outcome: 'ENQUEUED' as const, plan, enqueued: { policyVersions: 1, files: 2 } })),
+            });
+            expect(await run(['--all', '--totals', '--confirm'], d)).toBe(0);
+            expect(order).toEqual(['records', 'backfill', 'backfill']);
+        });
+
+        it('withholds an error\'s message, which can carry a connection string; without the flag it is printed', async () => {
+            const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+            jest.mocked(prisma.tenant.findMany).mockRejectedValue(new TypeError('connect postgres://u:sekret@db/x'));
+            expect(await main(['--all', '--totals'])).toBe(1);
+            expect(err.mock.calls[0].join(' ')).toBe('[knowledge-backfill] FAILED TypeError (message withheld by --totals)');
+            expect(await main(['--all'])).toBe(1);
+            expect(err.mock.calls[1].join(' ')).toContain('postgres://');
+            err.mockRestore();
+        });
     });
 });

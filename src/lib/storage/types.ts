@@ -98,15 +98,15 @@ export interface StorageProvider {
     readStream(pathKey: string): Readable;
 
     /**
-     * Get a time-limited signed download URL.
-     * For local provider: returns a relative file-serve path.
-     * For S3: returns a presigned GET URL.
+     * Get a time-limited signed download URL (S3 only).
+     * The local provider has none and throws: its files are streamed by the
+     * download route of the record that holds them.
      */
     createSignedDownloadUrl(pathKey: string, opts?: DownloadUrlOptions): Promise<string>;
 
     /**
-     * Get a presigned upload target (URL + fields).
-     * Allows direct browser-to-storage uploads.
+     * Get a presigned upload target (URL + fields) (S3 only).
+     * Allows direct browser-to-storage uploads. The local provider throws.
      */
     createSignedUploadUrl(pathKey: string, opts?: UploadUrlOptions): Promise<SignedUploadTarget>;
 

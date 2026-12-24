@@ -34,13 +34,13 @@ Use it to decide how members prove who they are at sign-in, and to end sessions 
 
 The page is a column of cards. From top to bottom:
 
-**{{ui:admin.security.mfaPolicyTitle}}.** Every sign-in asks for one code from an authenticator app, and a note on the card says so. The policy decides whether this workspace also asks people who gave that code in another workspace. Three options. The one in force is highlighted.
+**{{ui:admin.security.mfaPolicyTitle}}.** Every sign-in asks for one second step, a code from an authenticator app or a passkey, and a note on the card says so. The policy decides whether this workspace also asks people who gave theirs in another workspace. Three options. The one in force is highlighted.
 
 | Option | What it does |
 | --- | --- |
-| {{ui:admin.security.policy.DISABLED.label}} | This workspace asks for nothing more than the code given at sign-in. Members can still set up MFA here, and existing setups are kept |
-| {{ui:admin.security.policy.OPTIONAL.label}} | Members who set up MFA in this workspace are asked for its code too |
-| {{ui:admin.security.policy.REQUIRED.label}}, marked {{ui:admin.security.strictBadge}} | Everyone is asked for this workspace's code. Members who have not set up MFA here must do so before they can open its pages |
+| {{ui:admin.security.policy.DISABLED.label}} | This workspace asks for nothing more than the second step given at sign-in. Members can still set up MFA here, and existing setups are kept |
+| {{ui:admin.security.policy.OPTIONAL.label}} | Members who set up MFA in this workspace are asked for it here too |
+| {{ui:admin.security.policy.REQUIRED.label}}, marked {{ui:admin.security.strictBadge}} | Everyone is asked for the second step they set up in this workspace. Members who have not set up MFA here must do so before they can open its pages |
 
 A workspace that has never chosen a policy is at {{ui:admin.security.policy.DISABLED.label}}.
 

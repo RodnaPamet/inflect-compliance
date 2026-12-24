@@ -179,8 +179,10 @@ export interface AgentMemoryView {
     readonly profileVersion: number | null;
     readonly sourceRunId: string | null;
     readonly subjectUserId: string | null;
-    /** The person's display name while they are a member here; null otherwise (Step 9). */
+    /** The person's display name while they are a member here and have one; null otherwise (Step 9). */
     readonly subjectName: string | null;
+    /** Whether that person is a member here, so one with no name does not read as gone. */
+    readonly subjectIsMember: boolean;
     readonly supersedesId: string | null;
     readonly supersededAt: Date | null;
     readonly expiresAt: Date;
@@ -244,6 +246,7 @@ export async function listAgentMemories(
                 sourceRunId: r.sourceRunId,
                 subjectUserId: r.subjectUserId,
                 subjectName: r.subjectUserId !== null ? names.get(r.subjectUserId) ?? null : null,
+                subjectIsMember: r.subjectUserId !== null && names.has(r.subjectUserId),
                 supersedesId: r.supersedesId,
                 supersededAt: r.supersededAt,
                 expiresAt: r.expiresAt,
@@ -257,13 +260,14 @@ export async function listAgentMemories(
 /**
  * The display names of the people some memories name, read in one query, for
  * the ones who are members of this workspace now. A former member reads as
- * absent: the page says so rather than showing a bare id.
+ * absent and a member with no name as null: the page says which rather than
+ * showing a bare id.
  */
 async function readSubjectNames(
     db: PrismaTx,
     ctx: RequestContext,
     userIds: readonly (string | null)[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, string | null>> {
     const ids = [...new Set(userIds.filter((id): id is string => id !== null && id !== ''))];
     if (ids.length === 0) return new Map();
     const members = await db.tenantMembership.findMany({
@@ -271,12 +275,7 @@ async function readSubjectNames(
         select: { userId: true, user: { select: { name: true } } },
         take: ids.length,
     });
-    const out = new Map<string, string>();
-    for (const m of members) {
-        const name = m.user?.name?.trim();
-        if (name) out.set(m.userId, name);
-    }
-    return out;
+    return new Map(members.map((m) => [m.userId, m.user?.name?.trim() || null]));
 }
 
 export interface AgentWithMemories {

@@ -14,10 +14,15 @@
  * request: ACTIVE, holding `audits.view`, and not a Client or an External
  * auditor. So a Client asked to answer is always told, and somebody who left
  * or lost the read hears nothing through an old ON.
+ *
+ * And only in the audit edition (decision 168): elsewhere nobody is offered
+ * the switch, so a choice stored there is read as none, or it would silence or
+ * subscribe somebody through a control they cannot see.
  */
 import type { PrismaClient } from '@prisma/client';
 
 import { computePermissions } from '@/lib/tenant-context';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { isConfinedRole } from '@/lib/roles';
 import type { PrismaTx } from '@/lib/db-context';
@@ -34,8 +39,9 @@ type BellReader = Pick<PrismaClient, 'auditEvidenceRequestBell' | 'tenantMembers
 
 /**
  * The standing choices of every request named, each kept only while its person
- * may still read the request. Two reads for any number of requests; a request
- * nobody chose for is absent from the map (read it with `choicesOf`).
+ * may still read the request. Three reads at most for any number of requests,
+ * one when nobody chose; a request nobody chose for is absent from the map
+ * (read it with `choicesOf`), as every request is outside the audit edition.
  */
 export async function readRequestBellChoices(
     db: BellReader,
@@ -50,6 +56,7 @@ export async function readRequestBellChoices(
         // guardrail-allow: unbounded — one row per person per request, over requests already capped by the caller
     });
     if (rows.length === 0) return new Map();
+    if ((await readTenantEdition({ tenantId })) !== 'AUDIT') return new Map();
 
     const people = [...new Set(rows.map((r) => r.userId))];
     const memberships = await db.tenantMembership.findMany({

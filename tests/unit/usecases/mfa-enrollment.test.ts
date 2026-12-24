@@ -32,6 +32,8 @@ jest.mock('@/lib/prisma', () => {
             update: jest.fn(),
             deleteMany: jest.fn(),
         },
+        userPasskey: { findMany: jest.fn(), deleteMany: jest.fn() },
+        $transaction: jest.fn(async (writes: Promise<unknown>[]) => Promise.all(writes)),
     };
     return { __esModule: true, default: prisma, prisma };
 });
@@ -98,6 +100,7 @@ const mockEnrollUpdate = prisma.userMfaEnrollment.update as jest.MockedFunction<
 const mockEnrollDelete = prisma.userMfaEnrollment.deleteMany as jest.MockedFunction<
     typeof prisma.userMfaEnrollment.deleteMany
 >;
+const mockPasskeyDelete = prisma.userPasskey.deleteMany as jest.Mock;
 const mockGenSecret = generateTotpSecret as jest.MockedFunction<typeof generateTotpSecret>;
 const mockGenUri = generateTotpUri as jest.MockedFunction<typeof generateTotpUri>;
 const mockEncrypt = encryptTotpSecret as jest.MockedFunction<typeof encryptTotpSecret>;
@@ -116,6 +119,9 @@ beforeEach(() => {
     mockEnrollUpsert.mockResolvedValue({ id: 'enr-1' } as never);
     mockEnrollUpdate.mockResolvedValue({ id: 'enr-1' } as never);
     mockEnrollDelete.mockResolvedValue({ count: 1 } as never);
+    mockPasskeyDelete.mockResolvedValue({ count: 0 });
+    (prisma.userPasskey.findMany as jest.Mock).mockResolvedValue([]);
+    signedIn(userCtx);
     mockSendEmail.mockReset().mockResolvedValue({ sent: true });
     (prisma.tenantMembership.findUnique as jest.Mock).mockResolvedValue({ role: 'EDITOR' });
     (prisma.user.findUnique as jest.Mock).mockImplementation(async ({ where }: { where: { id: string } }) =>
@@ -131,7 +137,8 @@ beforeEach(() => {
 /** What the workspace asks at sign-in, and whether this session has answered. */
 function workspaceAsks(state: { policy: 'DISABLED' | 'OPTIONAL' | 'REQUIRED'; verified: boolean; passed: boolean }) {
     (prisma.tenantSecuritySettings.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', mfaPolicy: state.policy }]);
-    (prisma.userMfaEnrollment.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', isVerified: state.verified }]);
+    // Only verified rows are ever asked for.
+    (prisma.userMfaEnrollment.findMany as jest.Mock).mockResolvedValue(state.verified ? [{ tenantId: 't1' }] : []);
     (prisma.tenantMembership.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', role: 'EDITOR' }]);
     (prisma.userSession.findUnique as jest.Mock).mockImplementation(async () => {
         const session = await mockAuth();
@@ -145,6 +152,43 @@ const adminCtx = makeRequestContext('ADMIN', { userId: 'admin-u', tenantId: 't1'
 /** The signed-in session that is making the request: the caller's own. */
 const signedIn = (ctx: { userId: string }, extra: Record<string, unknown> = {}) =>
     mockAuth.mockResolvedValue({ user: { id: ctx.userId, mfaPending: false, ...extra } });
+
+describe('adding a factor when one is already there', () => {
+    const start = () => startMfaEnrollment(userCtx);
+    const owed = { status: 403, details: { reason: 'MFA_CHALLENGE_REQUIRED' } };
+
+    it('is refused until this session gave the one it has: a password alone must not add another', async () => {
+        // Nobody holds an authenticator; the factor is a passkey.
+        workspaceAsks({ policy: 'OPTIONAL', verified: false, passed: false });
+        (prisma.userPasskey.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1' }]);
+        signedIn(userCtx, { tenantId: 't1', mfaPending: true });
+        await expect(start()).rejects.toMatchObject(owed);
+        expect(mockEnrollUpsert).not.toHaveBeenCalled();
+    });
+
+    it('is allowed once it did', async () => {
+        workspaceAsks({ policy: 'OPTIONAL', verified: false, passed: true });
+        (prisma.userPasskey.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1' }]);
+        signedIn(userCtx, { tenantId: 't1' });
+        await start();
+        expect(mockEnrollUpsert).toHaveBeenCalled();
+    });
+
+    it('leaves the first one open to a session held at sign-in, in its primary workspace only', async () => {
+        workspaceAsks({ policy: 'REQUIRED', verified: false, passed: false });
+        signedIn(userCtx, { tenantId: 't-primary', mfaPending: true });
+        await expect(start()).rejects.toMatchObject(owed);
+
+        signedIn(userCtx, { tenantId: 't1', mfaPending: true });
+        await start();
+        expect(mockEnrollUpsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('needs the caller\'s own session', async () => {
+        signedIn({ userId: 'somebody-else' });
+        await expect(start()).rejects.toMatchObject({ status: 403 });
+    });
+});
 
 describe('startMfaEnrollment', () => {
     it('returns plaintext secret + otpauth URI exactly once and persists encrypted blob', async () => {
@@ -261,6 +305,7 @@ describe('verifyMfaEnrollment', () => {
     it("counts the accepted code as this session's pass, bound to a live session of the caller", async () => {
         // Held at sign-in until they enrol, a person was asked for a second
         // code straight after the first.
+        workspaceAsks({ policy: 'REQUIRED', verified: false, passed: false });
         const pass = prisma.userSession.updateMany as jest.Mock;
         mockEnrollFind.mockResolvedValue(enrolled as never);
         mockDecrypt.mockReturnValue('JBSWY3DPEHPK3PXP');
@@ -413,6 +458,17 @@ describe('removeMfaEnrollment', () => {
         // target a user in tenant B would, without this scope, reach
         // cross-tenant. The check ensures the deleteMany is bounded.
         expect(args?.where).toHaveProperty('tenantId', 't1');
+    });
+
+    it('an admin\'s reset takes the passkeys too, and one\'s own removal leaves them', async () => {
+        await removeMfaEnrollment(userCtx);
+        expect(mockPasskeyDelete).not.toHaveBeenCalled();
+
+        signedIn(adminCtx);
+        mockEnrollDelete.mockResolvedValue({ count: 0 } as never);
+        mockPasskeyDelete.mockResolvedValue({ count: 2 });
+        await expect(removeMfaEnrollment(adminCtx, 'victim-id')).resolves.toEqual({ removed: true });
+        expect(mockPasskeyDelete).toHaveBeenCalledWith({ where: { userId: 'victim-id', tenantId: 't1' } });
     });
 
     it('returns removed:false when nothing matched', async () => {

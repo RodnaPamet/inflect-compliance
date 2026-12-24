@@ -142,8 +142,15 @@ export type EvaluationCheck<T> =
     | ({ ok: true } & T)
     | { ok: false; reason: EvaluationRefusal; detail: string };
 
-/** Does this set belong to this exact skill text? */
-export function checkEvaluationSet(raw: unknown, skill: LoadedSkill): EvaluationCheck<{ set: SkillEvaluationSet }> {
+/**
+ * What a set is written for: a skill, or an agent persona
+ * (`scripts/persona-evaluation.ts`), which has the same three facts. In a
+ * persona's set the `skill` member holds the persona's key.
+ */
+export type EvaluationSubject = Pick<LoadedSkill, 'name' | 'instructions' | 'metadata'>;
+
+/** Does this set belong to this exact text? */
+export function checkEvaluationSet(raw: unknown, skill: EvaluationSubject): EvaluationCheck<{ set: SkillEvaluationSet }> {
     const parsed = SkillEvaluationSetSchema.safeParse(raw);
     if (!parsed.success) {
         return { ok: false, reason: 'MALFORMED', detail: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
@@ -173,7 +180,7 @@ export function answerPasses(expect: { mustInclude: readonly string[]; mustNotIn
  */
 export function checkEvaluationRecord(
     raw: unknown,
-    skill: LoadedSkill,
+    skill: EvaluationSubject,
 ): EvaluationCheck<{ record: SkillEvaluationRecord; rates: Record<CaseKind, number> }> {
     const parsed = SkillEvaluationRecordSchema.safeParse(raw);
     if (!parsed.success) {

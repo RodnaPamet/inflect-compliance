@@ -12,7 +12,7 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const SCRIPT = path.join(ROOT, 'scripts', 'typecheck.mjs');
-const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+const TSC = require.resolve('typescript/bin/tsc');
 
 const CLEAN: Record<string, string> = {
     'tsconfig.json': JSON.stringify({

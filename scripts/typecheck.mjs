@@ -19,8 +19,8 @@
  *
  * What is checked does not change: the same `tsconfig.json`, every file of the
  * program once, the compiler's own diagnostics. A type that many files use is
- * made again by each checker, which costs time: a larger heap
- * (`--max-old-space-size`) means fewer checkers and a shorter check.
+ * made again by each checker, so a larger heap (`--max-old-space-size`), which
+ * means fewer checkers, saves some work.
  *
  *     node scripts/typecheck.mjs                          the root program
  *     node scripts/typecheck.mjs path/to/tsconfig.json    another one

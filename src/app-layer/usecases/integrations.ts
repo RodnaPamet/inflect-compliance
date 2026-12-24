@@ -26,6 +26,7 @@ import '../integrations/bootstrap';
 import { registry } from '../integrations/registry';
 import { isScheduledCheckProvider } from '../integrations/types';
 import { isPostureProvider } from '../integrations/posture-providers';
+import { DELIVERY_ONLY_EXECUTION } from '../integrations/execution-rows';
 import type { CheckResult, EvidencePayload, ConnectionValidationResult } from '../integrations/types';
 import { integrationEvidenceText } from '../integrations/evidence-text';
 import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed';
@@ -893,7 +894,7 @@ async function decryptConnectionSecrets(
 export async function runAutomationForControl(
     ctx: RequestContext,
     controlId: string,
-    options: { triggeredBy?: 'scheduled' | 'manual' | 'webhook'; jobRunId?: string } = {}
+    options: { triggeredBy?: 'scheduled' | 'manual'; jobRunId?: string } = {}
 ) {
     const triggeredBy = options.triggeredBy ?? 'manual';
 
@@ -1195,7 +1196,7 @@ export async function listExecutionsForControl(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, controlId },
+            where: { tenantId: ctx.tenantId, controlId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1264,6 +1265,8 @@ export async function listAllControlChecks(
                     { automationKey: { not: { endsWith: JOINER_PASS_AUTOMATION_SUFFIX } } },
                     { provider: { not: AGENTIC_PASS_PROVIDER } },
                 ],
+                // A recorded delivery is not a check either.
+                NOT: DELIVERY_ONLY_EXECUTION,
             },
             select: {
                 id: true,
@@ -1315,7 +1318,7 @@ export async function listExecutionsForConnection(
 ) {
     return runInTenantContext(ctx, (db) =>
         db.integrationExecution.findMany({
-            where: { tenantId: ctx.tenantId, connectionId },
+            where: { tenantId: ctx.tenantId, connectionId, NOT: DELIVERY_ONLY_EXECUTION },
             select: {
                 id: true,
                 provider: true,
@@ -1364,6 +1367,7 @@ export async function getLatestExecutionForConnection(
                 tenantId: ctx.tenantId,
                 connectionId,
                 automationKey,
+                NOT: DELIVERY_ONLY_EXECUTION,
                 ...(options.status ? { status: options.status } : {}),
             },
             select: {
@@ -1821,7 +1825,7 @@ export async function getIntegrationDiagnostics(ctx: RequestContext) {
 
         const [recentExecutions, recentWebhooks, errorCount24h] = await Promise.all([
             db.integrationExecution.findMany({
-                where: { tenantId: ctx.tenantId },
+                where: { tenantId: ctx.tenantId, NOT: DELIVERY_ONLY_EXECUTION },
                 select: {
                     id: true,
                     provider: true,
@@ -1944,7 +1948,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         }
         const groupedPassed = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, OR: succeededWhere },
+            where: { tenantId: ctx.tenantId, OR: succeededWhere, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         // Latest run of ANY status, reported as `lastRunAt` so a failing
@@ -1953,7 +1957,7 @@ export async function getConnectionsHealth(ctx: RequestContext) {
         // connection works.
         const groupedAny = await db.integrationExecution.groupBy({
             by: ['connectionId'],
-            where: { tenantId: ctx.tenantId, connectionId: { in: connIds } },
+            where: { tenantId: ctx.tenantId, connectionId: { in: connIds }, NOT: DELIVERY_ONLY_EXECUTION },
             _max: { completedAt: true, executedAt: true },
         });
         const lastSuccessByConn = new Map<string, Date>();

@@ -712,14 +712,16 @@ export class FileRepository {
 
     // ─── The nightly purge ───────────────────────────────────────────
 
-    /** Held files nobody allowed, checked before `before`, that something still shows. */
-    static async heldFilesBefore(db: PrismaTx, ctx: Ctx, before: Date): Promise<string[]> {
-        const rows = await db.storedFile.findMany({
-            where: { tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, checkedAt: { lt: before }, attachments: { some: {} } },
-            select: { id: true },
-            orderBy: { id: 'asc' },
-            take: FILE_SWEEP_PAGE,
-        });
+    /** Held files nobody allowed, checked before `before`, that something still shows; locked, so a file being allowed meanwhile is not among them. */
+    static async lockHeldFilesBefore(db: PrismaTx, ctx: Ctx, before: Date): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT s."id" FROM "pm"."StoredFile" s
+             WHERE s."tenantId" = ${ctx.tenantId}
+               AND s."check" IN ('QUARANTINED', 'UNCHECKED') AND s."allowedAt" IS NULL AND s."checkedAt" < ${before}
+               AND EXISTS (SELECT 1 FROM "pm"."Attachment" a WHERE a."tenantId" = s."tenantId" AND a."storedFileId" = s."id")
+             ORDER BY s."id"
+             LIMIT ${FILE_SWEEP_PAGE}
+             FOR UPDATE OF s`;
         return rows.map((r) => r.id);
     }
 

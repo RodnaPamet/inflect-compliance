@@ -583,7 +583,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/evidence/bulk/delete',
         params: { tenantSlug: 'acme' },
         body: { evidenceIds: ['ev-1', 'ev-2'] },
-        key: 'admin.manage',
+        key: 'admin.manage,evidence.edit',
         usecase: mockBulkDeleteEvidence,
         forwards: [['ev-1', 'ev-2']],
         result: { deleted: 2 },
@@ -593,7 +593,7 @@ const ROUTES: ReadonlyArray<{
         handler: asHandler(evidencePurge),
         path: '/api/t/acme/evidence/ev-1/purge',
         params: { tenantSlug: 'acme', id: 'ev-1' },
-        key: 'admin.manage',
+        key: 'admin.manage,evidence.edit',
         usecase: mockPurgeEvidence,
         forwards: ['ev-1'],
         result: { purged: true },
@@ -603,7 +603,7 @@ const ROUTES: ReadonlyArray<{
         handler: asHandler(evidenceRestore),
         path: '/api/t/acme/evidence/ev-1/restore',
         params: { tenantSlug: 'acme', id: 'ev-1' },
-        key: 'admin.manage',
+        key: 'admin.manage,evidence.edit',
         usecase: mockRestoreEvidence,
         forwards: ['ev-1'],
         result: { restored: true },
@@ -616,7 +616,7 @@ const ROUTES: ReadonlyArray<{
         handler: asHandler(assetRestore),
         path: '/api/t/acme/assets/as-1/restore',
         params: { tenantSlug: 'acme', id: 'as-1' },
-        key: 'admin.manage',
+        key: 'admin.manage,assets.edit',
         usecase: mockRestoreAsset,
         forwards: ['as-1'],
         result: { restored: true },
@@ -648,7 +648,7 @@ const ROUTES: ReadonlyArray<{
         handler: asHandler(policyPurge),
         path: '/api/t/acme/policies/pol-1/purge',
         params: { tenantSlug: 'acme', id: 'pol-1' },
-        key: 'admin.manage',
+        key: 'admin.manage,policies.edit',
         usecase: mockPurgePolicy,
         forwards: ['pol-1'],
         result: { purged: true },
@@ -658,7 +658,7 @@ const ROUTES: ReadonlyArray<{
         handler: asHandler(policyRestore),
         path: '/api/t/acme/policies/pol-1/restore',
         params: { tenantSlug: 'acme', id: 'pol-1' },
-        key: 'admin.manage',
+        key: 'admin.manage,policies.edit',
         usecase: mockRestorePolicy,
         forwards: ['pol-1'],
         result: { restored: true },
@@ -669,7 +669,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/vendors/bulk/delete',
         params: { tenantSlug: 'acme' },
         body: { vendorIds: ['v-1'] },
-        key: 'admin.manage',
+        key: 'admin.manage,vendors.edit',
         usecase: mockBulkDeleteVendor,
         forwards: [['v-1']],
         result: { deleted: 1 },
@@ -710,7 +710,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/tests/plans/bulk/delete',
         params: { tenantSlug: 'acme' },
         body: { planIds: ['tp-1'] },
-        key: 'admin.manage',
+        key: 'admin.manage,tests.create',
         usecase: mockBulkDeleteTestPlan,
         forwards: [['tp-1']],
         result: { deleted: 1 },
@@ -721,7 +721,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/tests/plans/bulk/restore',
         params: { tenantSlug: 'acme' },
         body: { planIds: ['tp-1'] },
-        key: 'admin.manage',
+        key: 'admin.manage,tests.create',
         usecase: mockBulkRestoreTestPlan,
         forwards: [['tp-1']],
         result: { restored: 1 },
@@ -732,7 +732,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/tasks/bulk/delete',
         params: { tenantSlug: 'acme' },
         body: { taskIds: ['t-1'] },
-        key: 'admin.manage',
+        key: 'admin.manage,tasks.edit',
         usecase: mockBulkDeleteTask,
         forwards: [['t-1']],
         result: { deleted: 1 },
@@ -797,7 +797,7 @@ const ROUTES: ReadonlyArray<{
         path: '/api/t/acme/loss-events/le-1',
         params: { tenantSlug: 'acme', id: 'le-1' },
         method: 'DELETE',
-        key: 'admin.manage',
+        key: 'admin.manage,risks.edit',
         usecase: mockDeleteLossEvent,
         forwards: ['le-1'],
         result: { success: true },
@@ -1227,9 +1227,9 @@ describe.each(ROUTES.map((r) => [r.name, r] as const))('%s', (_name, route) => {
     });
 });
 
-// ─── The second key on the policy bulk verbs is load-bearing ───────
+// ─── The second key on the policy admin verbs is load-bearing ───────
 
-describe('policies bulk verbs require BOTH halves of assertCanAdminPolicies', () => {
+describe('policies admin verbs require BOTH halves of assertCanAdminPolicies', () => {
     /**
      * A custom role can hold `admin.manage` while `policies.edit` is
      * revoked — that is exactly the shape `assertCanAdminPolicies` exists
@@ -1257,6 +1257,8 @@ describe('policies bulk verbs require BOTH halves of assertCanAdminPolicies', ()
         // because the table pins the key as a STRING — this is the assertion
         // that the second key actually changes an outcome.
         ['[id]/archive', asHandler(policyArchive), '/api/t/acme/policies/pol-1/archive', mockArchivePolicy, { tenantSlug: 'acme', id: 'pol-1' }],
+        ['[id]/purge', asHandler(policyPurge), '/api/t/acme/policies/pol-1/purge', mockPurgePolicy, { tenantSlug: 'acme', id: 'pol-1' }],
+        ['[id]/restore', asHandler(policyRestore), '/api/t/acme/policies/pol-1/restore', mockRestorePolicy, { tenantSlug: 'acme', id: 'pol-1' }],
     ])('%s refuses admin.manage-without-policies.edit, and records it', async (
         _verb,
         handler,
@@ -1275,31 +1277,6 @@ describe('policies bulk verbs require BOTH halves of assertCanAdminPolicies', ()
         expect(denialEntries()).toEqual([
             expect.objectContaining({ entityId: 'admin.manage,policies.edit' }),
         ]);
-    });
-
-    it('the ONE-key routes admit that same caller — the asymmetry is deliberate', async () => {
-        // The diff's headline design decision is that policies/bulk/{delete,
-        // archive} declare TWO keys while policies/[id]/{purge,restore} declare
-        // one. Only the two-key half had a behavioural test; this half was
-        // pinned by string literals alone (`key: 'admin.manage'`), which a
-        // "make purge consistent with bulk" PR would naturally update in the
-        // same diff — so nothing would have failed.
-        //
-        // A caller with admin.manage but NOT policies.edit must be REFUSED at
-        // bulk (asserted above) and ADMITTED at purge. Asserting both is what
-        // makes the asymmetry a decision rather than an accident.
-        mockGetTenantCtx.mockResolvedValue(adminWithoutPolicyEdit());
-        mockPurgePolicy.mockResolvedValue({ purged: 1 });
-
-        const res = await asHandler(policyPurge)(
-            makeReq('/api/t/acme/policies/pol-1/purge', {}),
-            { params: { tenantSlug: 'acme', id: 'pol-1' } },
-        );
-
-        expect(res.status).toBeLessThan(400);
-        expect(mockPurgePolicy).toHaveBeenCalled();
-        // And nothing was audited as a denial, because nothing was denied.
-        expect(denialEntries()).toEqual([]);
     });
 
     it('…and the same caller WITH policies.edit is admitted (positive companion)', async () => {

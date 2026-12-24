@@ -166,9 +166,10 @@ describe('owners', () => {
         expect(gated.length).toBeGreaterThan(10);
         expect(gated.filter((r) => ownerOf(r)?.owner !== 'AUDIT').map((r) => r.rel)).toEqual([]);
         // Every gate reaches at least one route: a gate that reaches none
-        // would read as protection while gating nothing.
+        // would read as protection while gating nothing. One declared
+        // routeless reaches none, and loses the word when a route calls it.
         const reached = new Set(gated.flatMap((r) => r.methods.flatMap((m) => auditOnlyGatesOf(r, m))));
-        expect([...reached].sort()).toEqual(AUDIT_EDITION_ONLY_GATES.map((g) => g.name).sort());
+        expect([...reached].sort()).toEqual(AUDIT_EDITION_ONLY_GATES.filter((g) => !g.routeless).map((g) => g.name).sort());
         expect(map.modelOverrides.AuditEvidenceRequestClientItem?.owner).toBe('AUDIT');
         // The converse: an AUDIT route with no method a Compliance workspace
         // is refused would be a GRC or Platform route mislabelled.

@@ -9,7 +9,8 @@
  *
  * Note: the evidence PermissionSet is `{ view, upload, edit, download }`. There
  * is no evidence-level `approve`/`delete` sub-grant, so REVIEW (approve/reject)
- * stays on the coarse ADMIN tier (`assertCanAdmin`) — the finest grain available.
+ * and removal stay on the coarse ADMIN tier (`assertCanAdmin`), with the nearest
+ * grant beside it: `view` to review, `edit` to delete, restore or purge.
  */
 import { RequestContext } from '../types';
 import { forbidden } from '@/lib/errors/types';
@@ -17,6 +18,26 @@ import { forbidden } from '@/lib/errors/types';
 export function assertCanReadEvidence(ctx: RequestContext): void {
     if (!ctx.appPermissions.evidence.view) {
         throw forbidden('You do not have permission to view evidence.');
+    }
+}
+
+/**
+ * The same answer as `assertCanReadEvidence`, for a read of ANOTHER record that
+ * names evidence among other things: that record is still served, and its
+ * evidence is left out rather than refused with it.
+ */
+export function canReadEvidence(ctx: RequestContext): boolean {
+    return ctx.appPermissions.evidence.view;
+}
+
+/**
+ * Take the bytes of a file, on whichever path they leave: the register's own
+ * download and preview, and any bundle or export that carries them.
+ */
+export function assertCanDownloadEvidence(ctx: RequestContext): void {
+    assertCanReadEvidence(ctx);
+    if (!ctx.appPermissions.evidence.download) {
+        throw forbidden('You do not have permission to download evidence.');
     }
 }
 
@@ -44,10 +65,7 @@ export function assertCanUploadEvidence(ctx: RequestContext): void {
  * caller is therefore not searched over evidence files at all.
  */
 export function assertCanSearchEvidenceFileText(ctx: RequestContext): void {
-    assertCanReadEvidence(ctx);
-    if (!ctx.appPermissions.evidence.download) {
-        throw forbidden('You do not have permission to download evidence.');
-    }
+    assertCanDownloadEvidence(ctx);
     if (!ctx.permissions.canWrite) {
         throw forbidden('Searching evidence file text needs the write tier; read access covers linked evidence only.');
     }

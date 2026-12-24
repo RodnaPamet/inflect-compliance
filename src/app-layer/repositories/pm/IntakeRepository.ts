@@ -464,26 +464,31 @@ export class IntakeRepository {
         return rows.map((r) => r.id);
     }
 
-    /** Hard-delete one batch of decided requests decided before the cutoff. */
+    /**
+     * Hard-delete one batch of decided requests decided before the cutoff. The
+     * delete asks for the decision again, so a request reopened since the batch
+     * was read is kept.
+     */
     static async purgeDecided(
         db: PrismaTx,
         ctx: Ctx,
         where: { statuses: readonly IntakeRequestStatus[]; before: Date; spam?: boolean },
     ): Promise<number> {
+        const due: Prisma.IntakeRequestWhereInput = {
+            tenantId: ctx.tenantId,
+            status: { in: [...where.statuses] },
+            decidedAt: { lt: where.before },
+            ...(where.spam === true ? { declineReason: 'SPAM' } : {}),
+            ...(where.spam === false ? { OR: [{ declineReason: null }, { declineReason: { not: 'SPAM' } }] } : {}),
+        };
         const ids = await db.intakeRequest.findMany({
-            where: {
-                tenantId: ctx.tenantId,
-                status: { in: [...where.statuses] },
-                decidedAt: { lt: where.before },
-                ...(where.spam === true ? { declineReason: 'SPAM' } : {}),
-                ...(where.spam === false ? { OR: [{ declineReason: null }, { declineReason: { not: 'SPAM' } }] } : {}),
-            },
+            where: due,
             orderBy: { id: 'asc' },
             take: INTAKE_JOB_BATCH,
             select: { id: true },
         });
         if (ids.length === 0) return 0;
-        const r = await db.intakeRequest.deleteMany({ where: { tenantId: ctx.tenantId, id: { in: ids.map((x) => x.id) } } });
+        const r = await db.intakeRequest.deleteMany({ where: { ...due, id: { in: ids.map((x) => x.id) } } });
         return r.count;
     }
 

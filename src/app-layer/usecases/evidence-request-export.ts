@@ -15,6 +15,9 @@
  *     scope; the firm's notes and tags are never in it, and drafts never
  *     reach it.
  *   - The firm's notes go in as a count, never their text (159).
+ *   - Audit edition only (168): the auditors' is refused `NOT_IN_EDITION`
+ *     elsewhere, where the CSV of one audit stays; a client user exists only
+ *     in the audit edition.
  *
  * Worded in the exporter's language; a person's own text is written as
  * written. Every text cell is an inline string, so nothing in it runs as a
@@ -22,7 +25,8 @@
  * never a title, a name or the search text.
  */
 import { runInTenantContext } from '@/lib/db-context';
-import { ConflictError } from '@/lib/errors/types';
+import { ConflictError, forbidden } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import {
     CLIENT_FINISHED_STATUSES,
@@ -40,6 +44,7 @@ import { requestExportWording, type RequestExportWording } from '@/lib/audit-evi
 import { restrictionsOf, type RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 import type { Locale } from '@/lib/locale-constants';
 import { writeXlsx, type XlsxCell, type XlsxColumn, type XlsxSheet } from '@/lib/xlsx/write-xlsx';
+import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { listEvidenceRequests, type EvidenceRequestView } from './audit-evidence-requests';
@@ -86,6 +91,13 @@ function stamp(now: Date): string {
 
 // ─── The firm's export ──────────────────────────────────────────────
 
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
 interface FirmDocumentRow {
     request: EvidenceRequestView;
     kind: string;
@@ -108,6 +120,8 @@ export async function exportEvidenceRequestsWorkbook(
     query: RequestExportQuery,
     locale: Locale,
 ): Promise<RequestExportFile> {
+    assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     // Narrowed by the audits and statuses chosen before the read's cap is
     // judged, so a short list exports however many requests the workspace has.
     const { requests: all, truncated } = await listEvidenceRequests(
@@ -120,10 +134,9 @@ export async function exportEvidenceRequestsWorkbook(
     );
     if (requests.length === 0) throw nothingToExport();
 
-    const auditEdition = (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
     // The list counts notes only for someone who may read them (4Ue); null for anybody else.
     const fieldwork = requests.some((r) => r.noteCount !== null && r.noteCount !== undefined);
-    const restrictions = auditEdition ? await readRestrictions(ctx, requests.map((r) => r.id)) : new Map<string, RequestRestrictions>();
+    const restrictions = await readRestrictions(ctx, requests.map((r) => r.id));
     const w = requestExportWording(locale);
     const c = w.columns;
 
@@ -150,33 +163,18 @@ export async function exportEvidenceRequestsWorkbook(
                 cell: (r) => r.firmFields.find((f) => f.slot === slot)?.value?.label ?? '',
             }),
         ),
-        ...(auditEdition
-            ? [{ column: { header: c.tags, width: 24, wrap: true }, cell: (r: EvidenceRequestView) => r.tags.map((t) => t.label).join('; ') }]
-            : []),
+        { column: { header: c.tags, width: 24, wrap: true }, cell: (r) => (r.tags ?? []).map((t) => t.label).join('; ') },
         // A count, never the text (decision 159); only for someone who may read them.
         ...(fieldwork ? [{ column: { header: c.notes, width: 8 }, cell: (r: EvidenceRequestView) => r.noteCount ?? 0 }] : []),
         { column: { header: c.control, width: 14 }, cell: (r) => r.control?.code ?? r.control?.name ?? '' },
         { column: { header: c.checklistItem, width: 30, wrap: true }, cell: (r) => r.checklistItem?.prompt ?? '' },
         { column: { header: c.linkedEvidence, width: 10 }, cell: (r) => r.evidence.length },
-        ...(auditEdition
-            ? [
-                  { column: { header: c.clientDocuments, width: 10 }, cell: (r: EvidenceRequestView) => r.clientItems.length },
-                  { column: { header: c.templateFiles, width: 10 }, cell: (r: EvidenceRequestView) => r.templates.length },
-                  { column: { header: c.releaseDate, width: 12 }, cell: (r: EvidenceRequestView) => day(r.release?.on) },
-                  {
-                      column: { header: c.restrictVisibility, width: 14 },
-                      cell: (r: EvidenceRequestView) => yesNo(w, restrictions.get(r.id)?.visibility === true),
-                  },
-                  {
-                      column: { header: c.restrictDownloads, width: 14 },
-                      cell: (r: EvidenceRequestView) => yesNo(w, restrictions.get(r.id)?.downloads === true),
-                  },
-                  {
-                      column: { header: c.restrictColleagues, width: 14 },
-                      cell: (r: EvidenceRequestView) => yesNo(w, restrictions.get(r.id)?.colleagues === true),
-                  },
-              ]
-            : []),
+        { column: { header: c.clientDocuments, width: 10 }, cell: (r) => r.clientItems.length },
+        { column: { header: c.templateFiles, width: 10 }, cell: (r) => (r.templates ?? []).length },
+        { column: { header: c.releaseDate, width: 12 }, cell: (r) => day(r.release?.on) },
+        { column: { header: c.restrictVisibility, width: 14 }, cell: (r) => yesNo(w, restrictions.get(r.id)?.visibility === true) },
+        { column: { header: c.restrictDownloads, width: 14 }, cell: (r) => yesNo(w, restrictions.get(r.id)?.downloads === true) },
+        { column: { header: c.restrictColleagues, width: 14 }, cell: (r) => yesNo(w, restrictions.get(r.id)?.colleagues === true) },
         { column: { header: c.openedAt, width: 12 }, cell: (r) => day(r.openedAt) },
         { column: { header: c.submittedAt, width: 12 }, cell: (r) => day(r.submittedAt) },
         { column: { header: c.decidedAt, width: 12 }, cell: (r) => day(r.decidedAt) },
@@ -210,7 +208,7 @@ export async function exportEvidenceRequestsWorkbook(
                 accepted: i.promotedEvidenceId !== null,
             }),
         ),
-        ...r.templates.map(
+        ...(r.templates ?? []).map(
             (t): FirmDocumentRow => ({
                 request: r,
                 kind: w.kinds.template,

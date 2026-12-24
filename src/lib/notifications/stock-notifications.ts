@@ -162,6 +162,9 @@ export const STOCK_NOTIFICATIONS = sentences({
     // A release date that could not be kept (Infleqt Audit 4Uj): to the
     // requesters and whoever scheduled it.
     EVIDENCE_REQUEST_RELEASE_FAILED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request not released', body: '{label} was not released on its date. Open it to see why.' },
+    // The same outside an audit firm, where the request shows no release date
+    // and so no reason (4UH, decision 168): what to do instead.
+    EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request not released', body: '{label} was due to be sent on its date and was not. Check who is asked and that its audit is open, then send it yourself.' },
     EVIDENCE_REQUEST_DUE_WEEK: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due in one week', body: '{label} is due in one week.' },
     EVIDENCE_REQUEST_DUE_DAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due tomorrow', body: '{label} is due tomorrow.' },
     EVIDENCE_REQUEST_DUE_TODAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due today', body: '{label} is due today.' },

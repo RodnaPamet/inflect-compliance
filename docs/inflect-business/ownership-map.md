@@ -82,17 +82,21 @@ owner of its schema file unless `modelOverrides` names it.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items
-   (`AuditEvidenceRequestClientItem`), and three routes under shared roots,
-   named in `routeOverrides`: the firm's client team
-   (`org-api:tenants/[tenantId]/team`), copying evidence requests forward
-   (`api:audits/evidence-requests/copy-forward`) and the status-bell switch
-   (`api:notifications/request-status-bells`). Each has a method refused
-   outside the audit edition by its own gate or writer (the status-bell
-   switch's GET answers everywhere, reporting the switch as not available).
+   (`AuditEvidenceRequestClientItem`), and the routes under shared roots that
+   `routeOverrides` names: the firm's client team
+   (`org-api:tenants/[tenantId]/team`), the status-bell switch
+   (`api:notifications/request-status-bells`), and, under
+   `api:audits/evidence-requests/`, what an audit firm adds to a request: copy
+   forward, find and replace, related requests, notes, template files, tags,
+   release dates, the per-request bell, the restrictions on the client and the
+   Excel export, with their tables. Each has a method refused outside the audit
+   edition by its own gate or writer (the status-bell switch's GET answers
+   everywhere, reporting the switch as not available).
    The map test checks both directions: every route with such a method is
    Audit's, and every Audit route has one.
-   External auditors, their grants, evidence requests and the request
-   reminder job run in Compliance workspaces too, so they are GRC shared with
+   External auditors, their grants, the request reminder job and evidence
+   requests themselves (the list, the request page, the form, the CSV import
+   and export) run in Compliance workspaces too, so they are GRC shared with
    Audit.
 4. **GRC owns everything else that exists today.** Where the audit edition
    reuses a GRC register as it is (controls, evidence, findings, risks,
@@ -191,10 +195,11 @@ proves complete); the edition rule, read from the same functions the edge, the
 API context builders and the `(app)` layout call, which the same walk proves
 they apply; the gates that refuse every workspace outside the audit edition
 (`AUDIT_EDITION_ONLY_GATES`: the Client's context, the Client people usecase,
-the firm's client team, copying requests forward and the status-bell switch,
-the client team and copying requests forward for the methods that reach
-them, the status-bell switch for its PUT); and whether any gate decides at
-all.
+the firm's client team and request fields, what an audit firm adds to evidence
+requests (listed under Audit above) and the status-bell switch, each for the
+routes or methods that reach it, the status-bell switch for its PUT; My Day's
+gate reaches no route, because the request list page asks for it itself); and
+whether any gate decides at all.
 
 Every file under `src/` outside the edition module that reads the edition is
 classified in `EDITION_READERS` (a gate, a role rule, a side door, the
@@ -210,9 +215,13 @@ together, inside the function that makes the refusal, and holds every entry
 point of the usecase to call that function. What a gate does at run time is
 held by its usecase's suite: `client-server-gates.test.ts` for the Client's
 context, `client-invite.test.ts` for the Client people writers,
-`firm-client-team.test.ts`, `evidence-request-copy-forward.test.ts` and
-`client-request-colleagues.test.ts` (the status-bell switch) for the
-others.
+`firm-client-team.test.ts`, `client-request-colleagues.test.ts` (the
+status-bell switch), and, for evidence requests,
+`evidence-request-copy-forward.test.ts`,
+`evidence-request-find-replace.test.ts`, `evidence-request-relations.test.ts`
+and `evidence-requests-in-compliance.test.ts` (everything else an audit firm
+adds, each refused in an ungrouped workspace and in a Compliance
+organization's).
 
 Two things are deliberately not in a row. What each role reaches inside an
 admitted route is held by the role suites (`client-edge-allowlist`,

@@ -537,9 +537,6 @@
         "AUDIT"
       ]
     },
-    "flat:files": {
-      "owner": "PLATFORM"
-    },
     "flat:findings": {
       "owner": "GRC",
       "shared": [
@@ -1126,6 +1123,54 @@
       "owner": "AUDIT",
       "note": "Unlinking a related evidence request is the audit edition's (evidence-request-relations refuses elsewhere)."
     },
+    "api:audits/evidence-requests/[requestId]/bell": {
+      "owner": "AUDIT",
+      "note": "A person's own bell for one request is the audit edition's (evidence-request-bells refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/notes": {
+      "owner": "AUDIT",
+      "note": "The firm's notes on a request are the audit edition's (evidence-request-notes refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/notes/[noteId]": {
+      "owner": "AUDIT",
+      "note": "Editing or deleting a note is the audit edition's (evidence-request-notes refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/restrictions": {
+      "owner": "AUDIT",
+      "note": "The firm's restrictions on the client are the audit edition's (setEvidenceRequestRestrictions refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/tags": {
+      "owner": "AUDIT",
+      "note": "The firm's tags on a request are the audit edition's (evidence-request-tags refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/tags/[tagId]": {
+      "owner": "AUDIT",
+      "note": "Taking a tag off is the audit edition's (evidence-request-tags refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates": {
+      "owner": "AUDIT",
+      "note": "Template files on a request are the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates/[templateId]": {
+      "owner": "AUDIT",
+      "note": "Removing a template file is the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates/[templateId]/download": {
+      "owner": "AUDIT",
+      "note": "Downloading a template file is the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/export/xlsx": {
+      "owner": "AUDIT",
+      "note": "The auditors' Excel export is the audit edition's (exportEvidenceRequestsWorkbook refuses elsewhere); the CSV of one audit is both products'."
+    },
+    "api:audits/evidence-requests/release": {
+      "owner": "AUDIT",
+      "note": "Setting a draft's release date is the audit edition's (setEvidenceRequestRelease refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/tags": {
+      "owner": "AUDIT",
+      "note": "The workspace's request tags are the audit edition's (listWorkspaceRequestTags refuses elsewhere)."
+    },
     "api:notifications/request-status-bells": {
       "owner": "AUDIT",
       "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."
@@ -1584,7 +1629,7 @@
       "shared": [
         "AUDIT"
       ],
-      "note": "Opens drafts on their release date as their scheduler; evidence requests run in both editions (4Uj)."
+      "note": "Opens drafts on their release date as their scheduler (4Uj). Setting a date is the audit edition's; one stored in a Compliance workspace before decision 168 still runs."
     },
     "evidence-stale-review-sweep": {
       "owner": "GRC"
@@ -1833,6 +1878,10 @@
       ],
       "note": "Evidence requests run in both editions."
     },
+    "AuditEvidenceRequestBell": {
+      "owner": "AUDIT",
+      "note": "A person's own bell for one request, audit edition only (decision 168); a row in a Compliance workspace is ignored."
+    },
     "AuditEvidenceRequestClientItem": {
       "owner": "AUDIT",
       "note": "What a Client adds to a request; the Client exists only in the audit edition."
@@ -1843,6 +1892,14 @@
         "AUDIT"
       ],
       "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestNote": {
+      "owner": "AUDIT",
+      "note": "The firm's notes, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
+    },
+    "AuditEvidenceRequestRelation": {
+      "owner": "AUDIT",
+      "note": "Related requests, audit edition only (4Uo)."
     },
     "AuditEvidenceRequestRequestee": {
       "owner": "GRC",
@@ -1864,6 +1921,14 @@
         "AUDIT"
       ],
       "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestTag": {
+      "owner": "AUDIT",
+      "note": "The firm's tags, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
+    },
+    "AuditEvidenceRequestTemplate": {
+      "owner": "AUDIT",
+      "note": "Template files for the client, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
     },
     "Employee": {
       "owner": "GRC",

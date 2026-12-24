@@ -189,6 +189,19 @@ describe('getEnabledConnectionFreshness — posture-scoped status allowlist (#22
         expect(row.secondsSinceLastSuccess).toBe(ENABLED_MINS_AGO * 60);
     });
 
+    it('a recorded delivery is no collection; a check a delivery started is', async () => {
+        prismaMock.integrationConnection.findMany.mockResolvedValue([conn('gh1', 'github'), conn('gh2', 'github')]);
+        const passed = { status: 'PASSED', completedAt: minsAgo(20), executedAt: null, triggeredBy: 'webhook' };
+        prismaMock.integrationExecution.groupBy = fakeExecutionGroupBy([
+            { ...passed, connectionId: 'gh1', jobRunId: null },
+            { ...passed, connectionId: 'gh2', jobRunId: 'webhook-event-1' },
+        ]);
+
+        const byId = Object.fromEntries((await getEnabledConnectionFreshness(NOW)).map((r) => [r.connectionId, r]));
+        expect(byId.gh1.hasEverSucceeded).toBe(false);
+        expect(byId.gh2.hasEverSucceeded).toBe(true);
+    });
+
     it('PASSED still counts for posture, and ERROR / PENDING / NOT_APPLICABLE never do', async () => {
         prismaMock.integrationConnection.findMany.mockResolvedValue([
             conn('aws1', 'aws-posture'),

@@ -1,6 +1,7 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listVendors, listVendorKpiCounts } from '@/app-layer/usecases/vendor';
 import { VendorsClient } from './VendorsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,9 @@ export default async function VendorRegisterPage({
     const { tenantSlug } = await params;
     const sp = await searchParams;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.vendors.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch.
     // riskRating is assessment-derived — VendorRepository._buildWhere maps it
@@ -66,8 +70,11 @@ export default async function VendorRegisterPage({
                 canCreate: ctx.appPermissions.vendors.create && ctx.appPermissions.vendors.edit,
                 // bulk/status + bulk/assign: vendors.edit, route and usecase.
                 canEdit: ctx.appPermissions.vendors.edit,
-                // bulk/delete: admin.manage, then assertCanAdmin (coarse tier).
-                canDelete: ctx.permissions.canAdmin && ctx.appPermissions.admin.manage,
+                // bulk/delete: admin.manage + vendors.edit, then assertCanAdmin.
+                canDelete:
+                    ctx.permissions.canAdmin &&
+                    ctx.appPermissions.admin.manage &&
+                    ctx.appPermissions.vendors.edit,
             }}
         />
     );

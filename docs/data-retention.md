@@ -550,6 +550,7 @@ a `userId` but stores no contact PII).
 | `User` | PII subject | Yes | None today — cascade on parent/tenant delete only. A tenant's SYSTEM user (`sys_<tenantId>`, #4400) is not a data subject: it is a foreign-key target for job writes and holds no personal data | UNDEFINED — GDPR erasure question |
 | `UserIdentityLink` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
 | `UserMfaEnrollment` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
+| `UserPasskey` | Security ephemeral | No | Hard-delete when the person removes the passkey or an administrator resets their MFA; `CASCADE` from the `User`; removed with the workspace by the tenant purge. Never deleted by age | Lives until removed: it is a sign-in credential, and one that expired by itself would lock its owner out. The row holds the public half only (credential id, public key, use counter), the host it was made on and when it was last used |
 | `Agent365WorkIqToken` | Security ephemeral | No | Hard-delete when the run that claimed it settles (the `agent365_work_iq_token_erase()` trigger, whatever writes the status), when the member disconnects or reconnects (a staged row), by the `data-lifecycle` sweep once expired (at most two hours after issue), and by `CASCADE` from the tenant and from its `WorkflowRun` | A member's Microsoft access token for Work IQ (Agent 365 Step 5a), encrypted, held for ONE run: staged until the member's next run claims it. No refresh token is ever requested or kept. Nothing about it outlives the run but its audit rows, which carry no token. |
 | `Agent365Message` | Operational | No | Kept with its agent identity; hard-deleted by `CASCADE` from the tenant, from its `AgentEntraIdentity` and from the `WorkflowRun` it started. No `app_user` DELETE grant; a decided row is frozen by trigger | One message Teams or Outlook delivered to an agent's Entra identity (Agent 365 Step 6b): the conversation and service URL a reply needs, the sender's Entra object id, the member it matched, the outcome and the run it started. The message's text is never stored here: a started run holds it as its sealed input, and a refused message's text is dropped. |
 | `Agent365MessageReply` | Operational | No | Hard-delete by `CASCADE` from the tenant (and so by the tenant purge) and from its `Agent365Message`. Never deleted by age. `app_user` holds `SELECT` and `UPDATE` only (INSERT and DELETE revoked by name): the row is written by the reply triggers when a message is refused or its run settles, and settled by the reply sweep | The reply one Teams or Outlook message is owed (Agent 365 Step 6c, #6341): its kind, status, attempt count, next attempt time and an outcome code of Inflect's. It carries no text: the reply is composed from the run's stored rows when it is sent. Kept as the record of what a person who wrote to an agent was answered; purged with the message. |
@@ -700,11 +701,11 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
   inventory.
 - **Customer override:** not needed (operational data is not customer-meaningful).
 
-### Security ephemeral (12)
+### Security ephemeral (13)
 
 > PasswordResetToken · VerificationToken · TenantInvite · OrgInvite · UserSession ·
 > AuthSession · Account · TenantApiKey · TenantScimToken · AuditPackShare ·
-> UserMfaEnrollment · UserIdentityLink
+> UserMfaEnrollment · UserPasskey · UserIdentityLink
 
 - **Default:** governed by **security**, not data-retention. Lifetimes are short
   and intentional (e.g. `PasswordResetToken` 1h single-use; `UserSession` capped

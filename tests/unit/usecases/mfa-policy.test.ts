@@ -40,6 +40,7 @@ jest.mock('@/lib/prisma', () => ({
     prisma: {
         tenantMembership: { findMany: jest.fn() },
         userMfaEnrollment: { count: jest.fn(), findUnique: jest.fn() },
+        userPasskey: { count: jest.fn(), findMany: jest.fn() },
         tenantSecuritySettings: { upsert: jest.fn(), findUnique: jest.fn() },
     },
 }));
@@ -63,6 +64,7 @@ const mockMembershipFind = prisma.tenantMembership.findMany as jest.MockedFuncti
 const mockEnrollCount = prisma.userMfaEnrollment.count as jest.MockedFunction<
     typeof prisma.userMfaEnrollment.count
 >;
+const mockPasskeyCount = prisma.userPasskey.count as jest.Mock;
 const mockSettingsUpsert = prisma.tenantSecuritySettings.upsert as jest.MockedFunction<
     typeof prisma.tenantSecuritySettings.upsert
 >;
@@ -88,6 +90,8 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockMembershipFind.mockResolvedValue([] as never);
     mockEnrollCount.mockResolvedValue(0);
+    mockPasskeyCount.mockResolvedValue(0);
+    (prisma.userPasskey.findMany as jest.Mock).mockResolvedValue([]);
     mockSettingsUpsert.mockResolvedValue(settingsRow as never);
     mockSettingsFind.mockResolvedValue(null as never);
     mockEnrollFind.mockResolvedValue(null as never);
@@ -122,6 +126,18 @@ describe('updateTenantMfaPolicy', () => {
         // rejection alone does not say the write was skipped, only that
         // something threw.
         expect(mockSettingsUpsert).not.toHaveBeenCalled();
+    });
+
+    it('accepts REQUIRED when an admin holds a passkey and nobody an authenticator', async () => {
+        mockMembershipFind.mockResolvedValue([{ userId: 'admin-1' }] as never);
+        mockPasskeyCount.mockResolvedValue(1);
+
+        await updateTenantMfaPolicy(makeRequestContext('ADMIN'), { mfaPolicy: 'REQUIRED' } as never);
+
+        expect(mockPasskeyCount).toHaveBeenCalledWith({
+            where: { userId: { in: ['admin-1'] }, tenantId: 'tenant-1' },
+        });
+        expect(mockSettingsUpsert).toHaveBeenCalled();
     });
 
     it('accepts REQUIRED when at least one admin has verified MFA', async () => {
@@ -411,7 +427,30 @@ describe('getUserMfaStatus', () => {
             verifiedAt: null,
             tenantMfaPolicy: 'DISABLED',
             mfaRequired: false,
+            passkeys: [],
+            passkeysAvailable: false,
         });
+    });
+
+    it('lists the caller\'s own passkeys, saying which work on this address', async () => {
+        const createdAt = new Date('2026-01-01T00:00:00Z');
+        const row = { createdAt, lastUsedAt: null, synced: true };
+        (prisma.userPasskey.findMany as jest.Mock).mockResolvedValue([
+            { id: 'here', rpId: 'app.example.com', ...row },
+            { id: 'elsewhere', rpId: 'other.example.com', ...row },
+        ]);
+        const out = await getUserMfaStatus(makeRequestContext('EDITOR', { userId: 'u-9', tenantId: 't-9' }), null, {
+            rpId: 'app.example.com',
+            origins: ['https://app.example.com'],
+        });
+        expect(out.passkeysAvailable).toBe(true);
+        expect(out.passkeys).toEqual([
+            { id: 'here', madeOn: 'app.example.com', usableHere: true, ...row },
+            { id: 'elsewhere', madeOn: 'other.example.com', usableHere: false, ...row },
+        ]);
+        expect(prisma.userPasskey.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { userId: 'u-9', tenantId: 't-9' } }),
+        );
     });
 
     // The state that matters operationally: a row exists but was never

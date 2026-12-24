@@ -166,6 +166,11 @@ export interface HealthCheckPayload {
 export interface AutomationRunnerPayload {
     tenantId?: string;
     dryRun?: boolean;
+    /**
+     * A verified provider delivery (webhook): run the workspace's checks with
+     * these automation keys now, due or not. Needs `tenantId`.
+     */
+    delivery?: { eventId: string; automationKeys: string[] };
 }
 
 /** Daily evidence expiry — sweeps and notifies */

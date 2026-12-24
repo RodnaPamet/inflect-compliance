@@ -9,14 +9,20 @@
  * linked, the response note, what the client provided), the discussion and
  * the history. The documents begin with the template files the firm
  * attached for the client (4Uf). In an audit firm's client workspace a
- * Related tab lists the requests linked to this one (4Uo). The header carries the status, the due date and the next step,
- * with everything else in a "More" menu (decision 107). The buttons come from
+ * Related tab lists the requests linked to this one (4Uo). The header carries
+ * the status, the due date and the next step, with everything else in a
+ * "More" menu (decision 107). The buttons come from
  * the request's own `actions`, so this page offers exactly what the server
  * would take from this viewer. A response submitted again while the page is
  * open is announced and shown before Accept or Return is offered again. A draft
  * the viewer may not see reads as not found, as the API answers.
+ *
+ * The bell, the release date, primary people, tags, the notes and the
+ * template files are the audit edition's only (decision 168): Inflect
+ * Compliance shows the same page without them and asks for none.
  */
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -34,7 +40,8 @@ import { RequestItemList } from '@/components/evidence-requests/RequestItemList'
 import { RequestHistoryList, RequestPageBody, type RequestTabKey } from '@/components/evidence-requests/RequestPageBody';
 import { RequestPeople, type RequestPerson } from '@/components/evidence-requests/RequestPeople';
 import { useToast } from '@/components/ui/hooks';
-import { useStoredEdition, useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
@@ -50,6 +57,7 @@ import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
     STATUS_VARIANT,
+    documentCount,
     personName,
     refusalMessage,
     useRequestStatusLabel,
@@ -64,9 +72,12 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const { data, error, isLoading, mutate } = useTenantSWR<EvidenceRequestRow>(key);
     const [optimistic, setOptimistic] = useState<EvidenceRequestRow | null>(null);
     const push = useGuardedPush();
-    const r = optimistic ?? data;
-    // In an audit firm's client workspace only: the Related tab (4Uo), and the notice on a draft's discussion.
-    const auditEdition = useStoredEdition() === 'AUDIT';
+    const router = useRouter();
+    const auditFeatures = useAuditRequestFeatures();
+    const r = useMemo(() => {
+        const row = optimistic ?? data;
+        return row && !auditFeatures ? sharedRequestRow(row) : row;
+    }, [optimistic, data, auditFeatures]);
     // The submission this person's decision is made on, and the tab it is shown in.
     const submission = useReadSubmission(r);
     const [tab, setTab] = useState<RequestTabKey | undefined>(undefined);
@@ -74,6 +85,9 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const onChanged = (row: EvidenceRequestRow) => {
         setOptimistic(null);
         void mutate(row, { revalidate: false });
+        // My Day is read on the server and kept for half a minute: without this,
+        // going back showed the request as it stood before.
+        router.refresh();
     };
 
     // Move a side's primary (4Ui, decision 134): whoever may edit the request's people.
@@ -102,10 +116,12 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
         }
     };
 
+    const mayMovePrimary = auditFeatures && r?.actions.edit === true;
+
     const history = useMemo(() => (r ? requestHistory(r) : []), [r]);
     const names = useMemo(() => {
         const m = new Map<string, string>();
-        for (const p of [...(r?.requesters ?? []), ...(r?.requestees ?? [])]) m.set(p.id, personName(p, tp('someone')));
+        for (const p of r?.stampedBy ?? []) m.set(p.id, personName(p, tp('someone')));
         return m;
     }, [r, tp]);
 
@@ -142,10 +158,11 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                     />
                 ) : undefined
             }
+            // Left out when nothing is offered: an empty row would keep its height.
             actions={
-                r ? (
-                    <div className="flex flex-wrap items-center gap-tight">
-                        <RequestBell requestId={r.id} />
+                r && (auditFeatures || r.actions.edit || r.actions.transitions.length > 0) ? (
+                    <>
+                        {auditFeatures && <RequestBell requestId={r.id} />}
                         <RequestActions
                             // A dialog opened on the submission before does not outlive it.
                             key={submission.replaced ? 'resubmitted' : 'read'}
@@ -156,7 +173,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             awaitingRead={submission.replaced}
                             onStale={() => void mutate()}
                         />
-                    </div>
+                    </>
                 ) : undefined
             }
             loading={isLoading || (!data && !error)}
@@ -181,7 +198,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 value: r.dueDate ? formatDate(r.dueDate) : tp('noDue'),
                             },
                             // A draft's release date (4Uj): when it opens by itself, and how.
-                            ...(r.status === 'DRAFT'
+                            ...(auditFeatures && r.status === 'DRAFT'
                                 ? [
                                       {
                                           key: 'release',
@@ -209,7 +226,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                     <RequestPeople
                                         people={r.requesters}
                                         idPrefix="evidence-request-requesters"
-                                        onMakePrimary={r.actions.edit ? (p) => void makePrimary('requester', p) : undefined}
+                                        onMakePrimary={mayMovePrimary ? (p) => void makePrimary('requester', p) : undefined}
                                         busy={movingPrimary}
                                     />
                                 ),
@@ -221,7 +238,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                     <RequestPeople
                                         people={r.requestees}
                                         idPrefix="evidence-request-requestees"
-                                        onMakePrimary={r.actions.edit ? (p) => void makePrimary('requestee', p) : undefined}
+                                        onMakePrimary={mayMovePrimary ? (p) => void makePrimary('requestee', p) : undefined}
                                         busy={movingPrimary}
                                     />
                                 ),
@@ -243,18 +260,22 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                   ]
                                 : []),
                             // The firm's tags (4Uh): firm only, so on this page and never the client's.
-                            {
-                                key: 'tags',
-                                label: tp('fact.tags'),
-                                value: (
-                                    <RequestTagsField
-                                        requestId={r.id}
-                                        tags={r.tags ?? []}
-                                        editable={r.tagsEditable === true}
-                                        onReload={() => mutate()}
-                                    />
-                                ),
-                            },
+                            ...(auditFeatures
+                                ? [
+                                      {
+                                          key: 'tags',
+                                          label: tp('fact.tags'),
+                                          value: (
+                                              <RequestTagsField
+                                                  requestId={r.id}
+                                                  tags={r.tags ?? []}
+                                                  editable={r.tagsEditable === true}
+                                                  onReload={() => mutate()}
+                                              />
+                                          ),
+                                      },
+                                  ]
+                                : []),
                         ]}
                         tab={tab}
                         onTabChange={setTab}
@@ -282,7 +303,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 </InlineNotice>
                             ) : r.status === 'RETURNED' && r.returnReason ? (
                                 <InlineNotice variant="warning" title={tp('step.RETURNED')} id="evidence-request-returned">
-                                    <span className="whitespace-pre-wrap">{r.returnReason}</span>
+                                    <span className="whitespace-pre-wrap wrap-anywhere">{r.returnReason}</span>
                                 </InlineNotice>
                             ) : r.status === 'DRAFT' && r.releaseFailure && !r.release ? (
                                 <InlineNotice
@@ -302,10 +323,12 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             {
                                 key: 'documents',
                                 label: tp('tabs.documents'),
-                                count: r.evidence.length + (r.clientItems?.length ?? 0) + (r.templates?.length ?? 0),
+                                count: documentCount(r),
                                 content: (
                                     <div className="space-y-section">
-                                        <RequestTemplatesSection tenantSlug={tenantSlug} request={r} onReload={() => mutate()} />
+                                        {auditFeatures && (
+                                            <RequestTemplatesSection tenantSlug={tenantSlug} request={r} onReload={() => mutate()} />
+                                        )}
                                         {(r.clientItems?.length ?? 0) > 0 && (
                                             <section className="space-y-default" aria-labelledby="evidence-request-client-items-heading">
                                                 <Heading level={3} as="h2" id="evidence-request-client-items-heading">
@@ -332,7 +355,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                                 <Heading level={3} as="h2" id="evidence-request-response-heading">
                                                     {t('evidenceRequests.detail.responseHeading')}
                                                 </Heading>
-                                                <p className="whitespace-pre-wrap text-sm text-content-default" id="evidence-request-response">
+                                                <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere" id="evidence-request-response">
                                                     {r.responseNote}
                                                 </p>
                                             </section>
@@ -346,7 +369,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 content: (
                                     <div className="space-y-default">
                                         {/* Comments are for both sides, and a draft is the firm's alone until it is opened. */}
-                                        {auditEdition && r.status === 'DRAFT' && (
+                                        {auditFeatures && r.status === 'DRAFT' && (
                                             <InlineNotice
                                                 variant="info"
                                                 title={t('evidenceRequests.draftDiscussion.title')}
@@ -370,7 +393,8 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                     />
                                 ),
                             },
-                            ...(auditEdition
+                            // Related requests are the audit firm's too (4Uo).
+                            ...(auditFeatures
                                 ? [
                                       {
                                           key: 'related' as const,

@@ -26,6 +26,7 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { getBillableRates, setProjectRate } from '@/app-layer/usecases/pm/billable-rate';
 import { createCustomField } from '@/app-layer/usecases/pm/custom-field';
 import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
@@ -176,6 +177,19 @@ describeFn('project tombstones', () => {
         expect(await purge()).toEqual({ items: 2, projects: 1, tombstones: 0 });
         expect(await prisma.project.count({ where: { id: w.projectId } })).toBe(0);
         expect(await reasonOf(createProject(owner, { teamId, name: 'Again', keyPrefix: 'TBN' }))).toBe('KEY_PREFIX_TAKEN');
+    });
+
+    it('a project restored and deleted again since the purge read it is kept', async () => {
+        const w = await world('TBK');
+        await addTimeEntry(member, { workItemId: w.itemId, workDate: day(1), minutes: 15, billable: false });
+        await deleteProject(owner, w.projectId);
+        const before = new Date(Date.now() - WORK_ITEM_PURGE_DAYS * 86_400_000);
+        expect(await runInPmContext(owner, (db) => WorkItemRepository.tombstoneProject(db, owner, w.projectId, before, new Date()))).toBe(0);
+        expect(await prisma.project.findUniqueOrThrow({ where: { id: w.projectId }, select: { purgedAt: true, teamId: true } })).toEqual({ purgedAt: null, teamId });
+        // What the later tests count starts without it.
+        await prisma.timeEntry.deleteMany({ where: { projectId: w.projectId } });
+        await prisma.workItem.deleteMany({ where: { projectId: w.projectId } });
+        await prisma.project.delete({ where: { id: w.projectId } });
     });
 
     it("a tombstone of one time names: its children gone; its entries, their approved week, the totals' amounts and the export as they were", async () => {

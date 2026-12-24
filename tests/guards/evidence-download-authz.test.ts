@@ -4,8 +4,8 @@
  * The primary `downloadEvidenceFile` was correct; PR-1 brought the adjacent
  * serving paths up to it. This locks the load-bearing guarantees so a refactor
  * can't quietly reopen the cross-tenant read chain or drop an AV gate:
- *   1. downloadFile asserts the tenant key + resolves via FileRecord, and the
- *      caller-writable-content ownership check (isFileOwnedByTenant) is gone.
+ *   1. No route serves a file by its storage key: such a route can only repeat
+ *      part of what the download by FileRecord asks of the record holding it.
  *   2. createEvidence refuses FILE-via-JSON (content = server-derived key only).
  *   3. The deprecated flat/never-scanned uploadFile() helper is gone.
  *   4. Every serving path runs through the ONE isDownloadAllowed predicate.
@@ -52,7 +52,6 @@ const stripComments = (s: string) =>
 const callsDownloadGate = (source: string): boolean =>
     /\bisDownloadAllowed\s*\(/.test(stripComments(source));
 
-const FILE_USECASE = 'src/app-layer/usecases/file.ts';
 const EVIDENCE = 'src/app-layer/usecases/evidence.ts';
 const FILE_REPO = 'src/app-layer/repositories/FileRepository.ts';
 const LIB_STORAGE = 'src/lib/storage.ts';
@@ -60,19 +59,20 @@ const ACCESS_REVIEW_ROUTE = 'src/app/api/t/[tenantSlug]/access-reviews/[reviewId
 const BUNDLE = 'src/app-layer/services/bundle-attachments.ts';
 const TRUST_DOWNLOAD_ROUTE = 'src/app/api/trust/download/[token]/route.ts';
 
-describe('R5-P1 (1) downloadFile closes the cross-tenant chain', () => {
-    const src = read(FILE_USECASE);
-    it('asserts the tenant key and resolves via FileRecord — not content-ownership', () => {
-        expect(src).toMatch(/assertTenantKey\(fileName, ctx\.tenantId\)/);
-        expect(src).toMatch(/db\.fileRecord\.findFirst/);
-        // no CALL to the removed content-ownership check (a comment may explain it)
-        expect(src).not.toMatch(/FileRepository\.isFileOwnedByTenant\(/);
+describe('R5-P1 (1) no route serves a file by its storage key', () => {
+    it.each([
+        'src/app/api/files/[fileName]/route.ts',
+        'src/app/api/t/[tenantSlug]/files/[fileName]/route.ts',
+        'src/app-layer/usecases/file.ts',
+    ])('%s does not exist', (rel) => {
+        expect(existsSync(join(ROOT, rel))).toBe(false);
     });
-    it('the broken content-based ownership check is removed from the repository', () => {
+    it('the content-based ownership check is absent from the repository', () => {
         expect(read(FILE_REPO)).not.toMatch(/static async isFileOwnedByTenant/);
     });
-    it('the unused/broken tenant files route is deleted', () => {
-        expect(existsSync(join(ROOT, 'src/app/api/t/[tenantSlug]/files/[fileName]/route.ts'))).toBe(false);
+    it('the local provider hands out no URL, because no route would answer it', async () => {
+        const { LocalStorageProvider } = await import('@/lib/storage/local-provider');
+        await expect(new LocalStorageProvider().createSignedDownloadUrl('tenants/t/f')).rejects.toThrow(/signed URL/);
     });
 });
 
@@ -90,8 +90,7 @@ describe('R5-P1 (3) the deprecated uploadFile helper is gone', () => {
 });
 
 describe('R5-P1 (4) one AV predicate on every serving path', () => {
-    it('downloadFile + downloadEvidenceFile gate on isDownloadAllowed', () => {
-        expect(read(FILE_USECASE)).toMatch(/isDownloadAllowed\(fileRecord\.scanStatus\)/);
+    it('downloadEvidenceFile gates on isDownloadAllowed', () => {
         const ev = read(EVIDENCE);
         expect(ev).toMatch(/isDownloadAllowed\(fileRecord\.scanStatus\)/);
         // the inline `scanMode === 'strict'` reimplementation is gone

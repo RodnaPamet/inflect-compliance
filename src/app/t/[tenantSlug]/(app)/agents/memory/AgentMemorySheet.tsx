@@ -271,7 +271,10 @@ export function AgentMemorySheet({
                                         {m.subjectUserId !== null && (
                                             <div>
                                                 <dt className="inline">{t('memory.sheet.about')}: </dt>
-                                                <dd className="inline">{m.subjectName ?? t('memory.sheet.formerMember')}</dd>
+                                                <dd className="inline">
+                                                    {m.subjectName ??
+                                                        t(m.subjectIsMember ? 'memory.sheet.unnamedMember' : 'memory.sheet.formerMember')}
+                                                </dd>
                                             </div>
                                         )}
                                         {m.sourceRunId !== null && (

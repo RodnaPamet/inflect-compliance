@@ -231,8 +231,8 @@
     },
     "skills-evaluate.yml:record": {
         "kind": "never",
-        "reason": "Manual dispatch only. It asks a real model to answer each skill's evaluation set using the ANTHROPIC_API_KEY repository secret, which a pull request from a fork must not reach, and a record is a claim about one model revision at one moment rather than about the diff.",
-        "coveredBy": "The records it produces are checked at PR time: tests/unit/agentic/skill-mount-gate.test.ts recomputes every committed evaluation-record.json through the mount gate and fails if one no longer passes, and fails if a registered workflow declares a skill the gate refuses. The recorder's grading is the gate's own checkEvaluationRecord, covered by the same suite."
+        "reason": "Manual dispatch only. It asks a real model to answer each skill's or agent persona's evaluation set using the ANTHROPIC_API_KEY repository secret, which a pull request from a fork must not reach, and a record is a claim about one model revision at one moment rather than about the diff.",
+        "coveredBy": "The records it produces are checked at PR time: tests/unit/agentic/skill-mount-gate.test.ts recomputes every committed evaluation-record.json through the mount gate and fails if one no longer passes, and fails if a registered workflow declares a skill the gate refuses. The recorder's grading is the gate's own checkEvaluationRecord, covered by the same suite. tests/unit/agentic/persona-evaluation-sets.test.ts does the same for the personas: every set, and every committed record."
     },
     "scanner-vm.yml:scanner-vm": {
         "kind": "never",

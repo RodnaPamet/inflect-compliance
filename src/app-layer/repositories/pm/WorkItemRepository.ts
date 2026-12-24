@@ -2005,17 +2005,33 @@ export class WorkItemRepository {
         return rows.map((r) => r.id);
     }
 
-    /** A purge batch and every row still pointing at one of its items as a parent, locked in id order in one statement. */
-    static async lockPurgeBatch(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<LockedWorkItemIds> {
+    /**
+     * A purge batch and every row still pointing at one of its items as a
+     * parent, locked in id order in one statement. The ids were read before the
+     * lock, so what makes an item purgeable is asked again of the locked rows:
+     * `due` holds the items it is still true of, and only those are deleted.
+     */
+    static async lockPurgeBatch(
+        db: PrismaTx,
+        ctx: RequestContext,
+        ids: readonly string[],
+        still: { deletedBefore: Date } | { projectId: string },
+    ): Promise<{ locked: LockedWorkItemIds; due: string[] }> {
         const unique = [...new Set(ids)];
-        if (unique.length === 0) return mintLockedWorkItemIds([]);
-        const rows = await db.$queryRaw<Array<{ id: string }>>`
-            SELECT "id" FROM pm."WorkItem"
+        if (unique.length === 0) return { locked: mintLockedWorkItemIds([]), due: [] };
+        const rows = await db.$queryRaw<Array<{ id: string; projectId: string; deletedAt: Date | null }>>`
+            SELECT "id", "projectId", "deletedAt" FROM pm."WorkItem"
              WHERE "tenantId" = ${ctx.tenantId}
                AND ("id" = ANY(${unique}::text[]) OR "parentId" = ANY(${unique}::text[]))
              ORDER BY "id"
                FOR UPDATE`;
-        return mintLockedWorkItemIds(rows.map((r) => r.id));
+        const batch = new Set(unique);
+        const due = rows.filter(
+            (r) =>
+                batch.has(r.id) &&
+                ('projectId' in still ? r.projectId === still.projectId : r.deletedAt !== null && r.deletedAt < still.deletedBefore),
+        );
+        return { locked: mintLockedWorkItemIds(rows.map((r) => r.id)), due: due.map((r) => r.id) };
     }
 
     /**
@@ -2045,6 +2061,14 @@ export class WorkItemRepository {
         return rows.map((r) => r.id);
     }
 
+    /** Lock a project for its purge; false once it is no longer deleted before `before`. A restore waits for the lock. */
+    static async lockPurgeableProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date): Promise<boolean> {
+        const rows = await db.$queryRaw<Array<{ deletedAt: Date | null }>>`
+            SELECT "deletedAt" FROM pm."Project" WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+        const deletedAt = rows[0]?.deletedAt ?? null;
+        return deletedAt !== null && deletedAt < before;
+    }
+
     /** A purged project's items, deleted or not, a batch at a time. */
     static async projectItemIds(db: PrismaTx, ctx: RequestContext, projectId: string, take: number) {
         const rows = await db.workItem.findMany({ where: { tenantId: ctx.tenantId, projectId }, orderBy: { id: 'asc' }, take, select: { id: true } });
@@ -2052,8 +2076,8 @@ export class WorkItemRepository {
     }
 
     /** A purged project and everything it holds, by its cascades (its items are gone first). */
-    static async hardDeleteProject(db: PrismaTx, ctx: RequestContext, projectId: string) {
-        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { not: null }, purgedAt: null } });
+    static async hardDeleteProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date) {
+        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { lt: before }, purgedAt: null } });
         return result.count;
     }
 
@@ -2068,7 +2092,7 @@ export class WorkItemRepository {
      * are written back under their own ids, so its entries' amounts do not
      * change. Raw SQL: the purge's one counts-only audit entry records it.
      */
-    static async tombstoneProject(db: PrismaTx, ctx: RequestContext, projectId: string, now: Date): Promise<number> {
+    static async tombstoneProject(db: PrismaTx, ctx: RequestContext, projectId: string, before: Date, now: Date): Promise<number> {
         await db.$executeRaw`SET CONSTRAINTS pm."TimeEntry_projectId_tenantId_fkey" DEFERRED`;
         // As JSON, whole rows: what comes back is what was there, a column added later included.
         const [rates] = await db.$queryRaw<Array<{ rows: string | null }>>`
@@ -2076,7 +2100,7 @@ export class WorkItemRepository {
         const [row] = await db.$queryRaw<
             Array<{ id: string; name: string; keyPrefix: string; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
         >`DELETE FROM pm."Project"
-           WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" IS NOT NULL AND "purgedAt" IS NULL
+           WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" < ${before} AND "purgedAt" IS NULL
           RETURNING "id", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
         if (!row) return 0;
         await db.$executeRaw`

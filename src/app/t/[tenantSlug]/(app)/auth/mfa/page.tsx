@@ -12,19 +12,40 @@ import { signOut } from 'next-auth/react';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { ShieldCheck, KeyRound, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, KeyRound, AlertTriangle, Fingerprint } from 'lucide-react';
 import { Heading } from '@/components/ui/typography';
 import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { SkeletonCard } from '@/components/ui/skeleton';
+import { answerWithPasskey } from '@/lib/auth/passkey-client';
 import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
 
+/** Which second factors this person can give, here and now. */
+interface Factors {
+    app: boolean;
+    passkey: boolean;
+    /** The host their passkey works on, when that is not this one. */
+    passkeyElsewhere: string | null;
+}
+
+function factorsOf(status: {
+    isVerified: boolean;
+    passkeys?: { usableHere: boolean; madeOn: string }[];
+}): Factors {
+    const passkeys = status.passkeys ?? [];
+    return {
+        app: status.isVerified,
+        passkey: passkeys.some((p) => p.usableHere),
+        passkeyElsewhere: passkeys.find((p) => !p.usableHere)?.madeOn ?? null,
+    };
+}
+
 /**
  * MFA Challenge Page — shown when mfaPending is true.
- * User must enter a TOTP code to continue.
+ * User must enter an authenticator code, or use a passkey, to continue.
  *
  * After successful verification, redirects to the original target page
  * (or tenant home if no target is specified).
@@ -52,25 +73,58 @@ export default function MfaChallengePage() {
     // enrolled person can still continue, and the server decides either way.
     // The page says the check failed, so somebody who has not enrolled is
     // told where to go rather than left facing a code they do not have.
-    const [enrolled, setEnrolled] = useState<boolean | null>(null);
+    const [factors, setFactors] = useState<Factors | null>(null);
     const [checkFailed, setCheckFailed] = useState(false);
     const checkEnrollment = useCallback(async () => {
         try {
             const res = await fetch(apiUrl('/security/mfa/enroll'));
             if (res.ok) {
-                const data = await res.json();
-                setEnrolled(data.isVerified);
+                setFactors(factorsOf(await res.json()));
                 return;
             }
         } catch {
             // fall through to the challenge
         }
         setCheckFailed(true);
-        setEnrolled(true);
+        setFactors({ app: true, passkey: true, passkeyElsewhere: null });
     }, [apiUrl]);
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { void checkEnrollment(); }, [checkEnrollment]);
+
+    // The lockout is the SERVER's (#4926): it answers 429 with the wait,
+    // whatever a counter in this page would have said.
+    const showLockout = (data: { retryAfterMs?: unknown } | null) => {
+        const seconds = Math.max(1, Math.ceil(Number(data?.retryAfterMs ?? 0) / 1000));
+        setError(t('lockedOut', { seconds }));
+    };
+
+    // MFA challenge complete. Rewrite the session cookie first: the edge gate
+    // reads `mfaPending` from it, and nothing else re-signs it, so navigating
+    // straight on returns here.
+    const carryOn = async () => {
+        await refreshSessionCookie();
+        window.location.href = next;
+    };
+
+    const handlePasskey = async () => {
+        setSubmitting(true);
+        setError(null);
+        try {
+            const outcome = await answerWithPasskey(apiUrl);
+            if (outcome.ok) {
+                await carryOn();
+            } else if (outcome.why === 'refused' && outcome.status === 429) {
+                showLockout(outcome.body as { retryAfterMs?: unknown } | null);
+            } else {
+                setError(t(outcome.why === 'refused' ? 'passkeyFailed' : 'passkeyCancelled'));
+            }
+        } catch {
+            setError(t('verifyFailed'));
+        } finally {
+            setSubmitting(false);
+        }
+    };
 
     const handleVerify = async () => {
         if (code.length !== 6 || !/^\d{6}$/.test(code)) {
@@ -87,21 +141,14 @@ export default function MfaChallengePage() {
             });
             const data = await res.json();
 
-            // The lockout is the SERVER's (#4926): it answers 429 with the
-            // wait, whatever a counter in this page would have said.
             if (res.status === 429) {
                 setCode('');
-                const seconds = Math.max(1, Math.ceil(Number(data?.retryAfterMs ?? 0) / 1000));
-                setError(t('lockedOut', { seconds }));
+                showLockout(data);
                 return;
             }
 
             if (data.success) {
-                // MFA challenge complete. Rewrite the session cookie first:
-                // the edge gate reads `mfaPending` from it, and nothing else
-                // re-signs it, so navigating straight on returns here.
-                await refreshSessionCookie();
-                window.location.href = next;
+                await carryOn();
             } else {
                 setCode('');
                 setError(t('invalidCode'));
@@ -131,7 +178,7 @@ export default function MfaChallengePage() {
         </Button>
     );
 
-    if (enrolled === null) {
+    if (factors === null) {
         return (
             <div className="min-h-[60vh] flex items-center justify-center">
                 <div className="max-w-md w-full" role="status" aria-label={t('checking')}>
@@ -141,8 +188,30 @@ export default function MfaChallengePage() {
         );
     }
 
+    // A browser offers a passkey only on the address it was made on. Setting up
+    // another factor needs this one first, so point to where it works.
+    if (!factors.app && !factors.passkey && factors.passkeyElsewhere) {
+        const host = factors.passkeyElsewhere;
+        return (
+            <div className="min-h-[60vh] flex items-center justify-center">
+                <Card className="max-w-md w-full space-y-default text-center">
+                    <Heading level={1}>{t('passkeyElsewhereTitle')}</Heading>
+                    <p className="text-sm text-content-muted">{t('passkeyElsewhereBody', { host })}</p>
+                    <a
+                        href={`https://${host}/login`}
+                        className={buttonVariants({ variant: 'primary', className: 'w-full justify-center' })}
+                    >
+                        {t('passkeyElsewhereGo', { host })}
+                    </a>
+                    <p className="text-xs text-content-subtle">{t('cantAccess')}</p>
+                    {switchAccount}
+                </Card>
+            </div>
+        );
+    }
+
     // If not enrolled, show enrollment redirect
-    if (enrolled === false) {
+    if (!factors.app && !factors.passkey) {
         return (
             <div className="min-h-[60vh] flex items-center justify-center">
                 <Card className="max-w-md w-full space-y-default text-center">
@@ -181,7 +250,7 @@ export default function MfaChallengePage() {
                 <div className="text-center">
                     <Heading level={1}>{t('verifyTitle')}</Heading>
                     <p className="text-sm text-content-muted mt-2">
-                        {t('verifyBody')}
+                        {t(!factors.passkey ? 'verifyBody' : factors.app ? 'verifyBodyEither' : 'verifyBodyPasskey')}
                     </p>
                 </div>
 
@@ -203,33 +272,52 @@ export default function MfaChallengePage() {
                     </InlineNotice>
                 )}
 
-                <div className="flex flex-col items-center gap-default">
-                    <FormField label={t('codeLabel')} className="w-full sm:w-48">
-                        <Input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            placeholder="000000"
-                            value={code}
-                            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            onKeyDown={handleKeyDown}
-                            className="text-center text-2xl font-mono tracking-[0.4em] py-3"
-                            id="mfa-challenge-input"
-                            autoFocus
-                            autoComplete="one-time-code"
-                        />
-                    </FormField>
-
+                {factors.passkey && (
                     <Button
-                        variant="primary"
-                        onClick={handleVerify}
-                        disabled={submitting || code.length !== 6}
+                        variant={factors.app ? 'secondary' : 'primary'}
+                        onClick={handlePasskey}
+                        disabled={submitting}
                         className="w-full justify-center"
-                        id="mfa-challenge-submit"
+                        id="mfa-use-passkey"
+                        icon={<Fingerprint className="w-4 h-4" />}
                     >
-                        {submitting ? t('verifying') : t('continueBtn')}
+                        {t('usePasskey')}
                     </Button>
-                </div>
+                )}
+
+                {factors.passkey && factors.app && (
+                    <p className="text-xs text-content-subtle text-center">{t('orUseCode')}</p>
+                )}
+
+                {factors.app && (
+                    <div className="flex flex-col items-center gap-default">
+                        <FormField label={t('codeLabel')} className="w-full sm:w-48">
+                            <Input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                placeholder="000000"
+                                value={code}
+                                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                onKeyDown={handleKeyDown}
+                                className="text-center text-2xl font-mono tracking-[0.4em] py-3"
+                                id="mfa-challenge-input"
+                                autoFocus
+                                autoComplete="one-time-code"
+                            />
+                        </FormField>
+
+                        <Button
+                            variant="primary"
+                            onClick={handleVerify}
+                            disabled={submitting || code.length !== 6}
+                            className="w-full justify-center"
+                            id="mfa-challenge-submit"
+                        >
+                            {submitting ? t('verifying') : t('continueBtn')}
+                        </Button>
+                    </div>
+                )}
 
                 <p className="text-xs text-content-subtle text-center">
                     {t('cantAccess')}

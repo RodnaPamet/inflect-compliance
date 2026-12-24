@@ -860,6 +860,9 @@ describe('GitHubProvider.verifyWebhookSignature — which bytes get verified', (
 
 describe('GitHubProvider.handleWebhook — trigger matrix', () => {
     const provider = new GitHubProvider();
+    /** The repository the connection checks, and the one the deliveries name. */
+    const config = { owner: 'acme', repo: 'api' };
+    const repository = { full_name: 'acme/api' };
 
     /**
      * A delivery as the webhook processor builds it: event name in the header.
@@ -880,14 +883,14 @@ describe('GitHubProvider.handleWebhook — trigger matrix', () => {
             eventType: action,
             receivedAt: new Date(),
             headers: { 'x-github-event': eventName },
-            body: action ? { action } : {},
+            body: action ? { action, repository } : { repository },
         };
     }
 
     test.each(['created', 'edited', 'deleted'])(
         "a branch_protection_rule '%s' delivery triggers the check",
         async (action) => {
-            const result = await provider.handleWebhook(ctx, wh('branch_protection_rule', action), {});
+            const result = await provider.handleWebhook(ctx, wh('branch_protection_rule', action), config);
             expect(result).toEqual({ status: 'processed', triggeredKeys: ['github.branch_protection'] });
         },
     );
@@ -900,14 +903,14 @@ describe('GitHubProvider.handleWebhook — trigger matrix', () => {
     test.each(['created', 'edited', 'deleted'])(
         "a '%s' action on an unrelated event type does NOT trigger the check",
         async (action) => {
-            const result = await provider.handleWebhook(ctx, wh('repository', action), {});
+            const result = await provider.handleWebhook(ctx, wh('repository', action), config);
             expect(result).toEqual({ status: 'ignored' });
             expect(result.triggeredKeys).toBeUndefined();
         },
     );
 
     test('an issues.edited delivery does not raise a branch-protection signal', async () => {
-        const result = await provider.handleWebhook(ctx, wh('issues', 'edited'), {});
+        const result = await provider.handleWebhook(ctx, wh('issues', 'edited'), config);
         expect(result).toEqual({ status: 'ignored' });
     });
 
@@ -921,9 +924,9 @@ describe('GitHubProvider.handleWebhook — trigger matrix', () => {
             eventType: 'edited',
             receivedAt: new Date(),
             headers: { 'x-github-event': 'branch_protection_rule' },
-            body: { action: 'edited' },
+            body: { action: 'edited', repository },
         };
-        const result = await provider.handleWebhook(ctx, delivery, {});
+        const result = await provider.handleWebhook(ctx, delivery, config);
         expect(result).toEqual({ status: 'processed', triggeredKeys: ['github.branch_protection'] });
     });
 
@@ -935,9 +938,9 @@ describe('GitHubProvider.handleWebhook — trigger matrix', () => {
             eventType: 'branch_protection_rule',
             receivedAt: new Date(),
             headers: {},
-            body: { action: 'created' },
+            body: { action: 'created', repository },
         };
-        const result = await provider.handleWebhook(ctx, headerless, {});
+        const result = await provider.handleWebhook(ctx, headerless, config);
         expect(result).toEqual({ status: 'processed', triggeredKeys: ['github.branch_protection'] });
     });
 

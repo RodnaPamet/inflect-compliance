@@ -9,7 +9,7 @@
  * `control/test-plans.ts::linkEvidenceToRun` (which freezes FileRecord.sha256 on the
  * link). The previously-dead `linkEvidenceWithHash` here was removed — it
  * duplicated the linker and had a broken hash source (it passed a FileRecord id
- * where verifyFileIntegrity wants a storage pathKey).
+ * where readStoredFileIntegrity wants a storage pathKey).
  */
 import { RequestContext } from '../types';
 import { assertCanReadTests, assertCanExportTests } from '../policies/test.policies';
@@ -19,7 +19,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { localizeContentText } from '@/lib/content-i18n/dictionary';
 import type { Locale } from '@/lib/locale-constants';
 import { notFound, badRequest } from '@/lib/errors/types';
-import { verifyFileIntegrity } from './audit-hardening';
+import { readStoredFileIntegrity } from './audit-hardening';
 import { neutralizeCsvCell } from '@/lib/csv/format-csv';
 
 // ─── Evidence Integrity ───
@@ -52,7 +52,7 @@ export async function verifyRunEvidence(ctx: RequestContext, runId: string) {
 
         const results: VerificationResult[] = [];
 
-        // PR-R — verifyFileIntegrity reads storage by pathKey, so resolve the
+        // PR-R — readStoredFileIntegrity reads storage by pathKey, so resolve the
         // FileRecords up front in ONE query (the old code passed the FileRecord
         // id as a storage key → the read always threw → integrity was trivially
         // "ok"). Batched to avoid an N+1 read inside the loop below.
@@ -75,7 +75,7 @@ export async function verifyRunEvidence(ctx: RequestContext, runId: string) {
                     if (!pathKey) throw notFound('File record not found');
                     // Recompute the bytes from storage and compare to the hash
                     // frozen on the link at link time.
-                    const integrity = await verifyFileIntegrity(ctx, pathKey, ev.sha256Hash ?? undefined);
+                    const integrity = await readStoredFileIntegrity(ctx, pathKey, ev.sha256Hash ?? undefined);
                     results.push({
                         linkId: ev.id,
                         kind: ev.kind,
@@ -144,6 +144,8 @@ export async function verifyRunEvidence(ctx: RequestContext, runId: string) {
  */
 export async function snapshotTestRun(ctx: RequestContext, runId: string, packId: string) {
     assertCanManageAuditPacks(ctx);
+    // The pack takes a copy of the run, so the caller must be able to read it.
+    assertCanReadTests(ctx);
 
     return runInTenantContext(ctx, async (db: PrismaTx) => {
         // Verify pack exists and is not frozen

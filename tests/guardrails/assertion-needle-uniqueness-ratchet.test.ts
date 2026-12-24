@@ -688,12 +688,19 @@ const HIGH_MULTIPLICITY = 5;
 // 1094 -> 1093 on 2026-12-23. `epic55-user-combobox` no longer names the
 // people picker's own prefix check, which matched at its declaration and its
 // call; a rendered test asserts what the picker shows instead. Measured.
-// 1093 -> 1091 (2026-12-23, Islestone module A9c): -2. A third startup check in
+// 1093 -> 1091 on 2026-12-22. The asset and risk usecases ask their domain's own
+// assert, so `bulk-asset` and `risk-quantitative-analytics` read it in the named
+// function's body instead of anywhere in the file. Measured.
+// 1091 -> 1090 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
+// in the body of `computeReadiness` instead of anywhere in the file. Measured.
+// 1090 -> 1087 on 2026-12-22. The two integration sign-in suites name the calls the
+// callbacks make instead of the old cookie, which stood in each file many times. Measured.
+// 1087 -> 1085 (2026-12-24, Islestone module A9c): -2. A third startup check in
 // `src/instrumentation.ts` (inbound email's credentials) gave a bare
 // `/process\.exit\(1\)/` its fifth match there. The two tests that say the
 // process exits when REDIS_URL is unset now read that check's own block; with
 // the exit removed from it, both failed, which neither did before.
-const AMBIGUOUS_NEEDLE_BASELINE = 1091;
+const AMBIGUOUS_NEEDLE_BASELINE = 1085;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -837,7 +844,9 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1091;
 // 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
 // webhook route went from seven positions to three when the route began to
 // parse a notification with a schema. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
+// 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
+// positions. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
@@ -1350,7 +1359,10 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
 // sidebar's workspace switcher was replaced by the module switcher, and the
 // structural test's switcher block went with it, taking one un-analysable
 // whole-file read. Measured.
-const UNANALYSABLE_READ_BASELINE = 1364;
+// 1364 -> 1357 on 2026-12-22. Four un-analysable whole-file reads went with the
+// route that served a file by its storage key, and three in
+// `evidence-review-authz` became `functionBodyOf` reads. Measured.
+const UNANALYSABLE_READ_BASELINE = 1357;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.
@@ -1633,8 +1645,9 @@ describe('Class D — needles that match more than the thing they name', () => {
         // number grows — the needle names one model and matches every model
         // with that index — so a new model moving it is the guard working, not
         // drift. Re-derived against the schema, not incremented on faith.
-        it('entra-ei2-group-mapping.test.ts:30 — @@index([tenantId]) is satisfied by sixteen models', () => {
-            expect(at('entra-ei2-group-mapping.test.ts', 30)?.occurrences).toBe(16);
+        // 16 -> 17: `UserPasskey`, the same way.
+        it('entra-ei2-group-mapping.test.ts:30 — @@index([tenantId]) is satisfied by seventeen models', () => {
+            expect(at('entra-ei2-group-mapping.test.ts', 30)?.occurrences).toBe(17);
         });
 
         it('vendor-audit.test.ts:112 — a `.toContain`, the matcher the class hid behind', () => {

@@ -3,7 +3,8 @@
  * place both sides read.
  *
  * The audit-readiness policies (`src/app-layer/policies/audit-readiness.policies.ts`)
- * gate on the BUILT-IN role (`ctx.role`), not on a permission key. The pages
+ * gate on the BUILT-IN role (`ctx.role`) and on `audits.view`, not on the
+ * manage / share keys. The pages
  * used to gate on `audits.manage` / `audits.share`, which hold different
  * populations: `audits.manage` is OWNER + ADMIN, so an Editor could not see
  * controls the server allowed them, and `audits.share` was held by AUDITOR
@@ -56,12 +57,13 @@ export function auditReadinessAccess(viewer: {
 }): AuditReadinessAccess {
     const { role, appPermissions } = viewer;
     const adminManage = appPermissions.admin.manage === true;
+    const view = appPermissions.audits.view === true;
     return {
-        manageCycles: mayManageAuditCycles(role),
-        managePacks: mayManageAuditPacks(role),
-        freezePacks: mayFreezeAuditPacks(role),
-        sharePacks: mayShareAuditPacks(role),
+        manageCycles: view && mayManageAuditCycles(role),
+        managePacks: view && mayManageAuditPacks(role),
+        freezePacks: view && mayFreezeAuditPacks(role),
+        sharePacks: view && mayShareAuditPacks(role),
         assembleReliancePack:
-            mayFreezeAuditPacks(role) && appPermissions.audits.manage === true && adminManage,
+            view && mayFreezeAuditPacks(role) && appPermissions.audits.manage === true && adminManage,
     };
 }

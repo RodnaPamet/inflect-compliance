@@ -109,7 +109,7 @@ To delete the configuration, click **{{ui:admin.sso.delete}}**, then **{{ui:admi
 - **Members sign in from the Inflect sign-in page.** They click **{{ui:login.sso.continue}}**, type the workspace's short name in **{{ui:login.sso.workspaceLabel}}** and click **{{ui:login.sso.submit}}**. The short name is the part of the workspace's address after `/t/`. If both an OIDC and a SAML configuration are enabled, they then choose one by its {{ui:admin.sso.providerName}}.
 - **The first sign-in links the account.** The first time someone signs in through your identity provider, Inflect links that identity to their Inflect account. After that, they must sign in with the same account at the identity provider.
 - **A single sign-on sign-in opens this workspace only.** Someone who belongs to several workspaces signs in to the others separately.
-- **Multi-factor authentication still applies.** A sign-in through single sign-on is asked for a code from an authenticator app, as every sign-in is.
+- **Multi-factor authentication still applies.** A sign-in through single sign-on is asked for a code from an authenticator app or a passkey, as every sign-in is.
 - **While single sign-on is enforced,** members reach this workspace only by signing in through it. A password, Google or Microsoft sign-in no longer opens it, and anyone already signed in one of those ways loses access to it. The exception is break-glass access: an Owner or Admin who has a password and signs in with it. Someone who belongs to other workspaces as well can still open those after a password, Google or Microsoft sign-in, just not this one.
 
 ## Empty and error states

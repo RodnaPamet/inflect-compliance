@@ -12,8 +12,8 @@
  * workspace whose policy asks for a code goes in `mfaPendingTenantIds`. The
  * edge then holds that workspace's own paths, and org paths, until its own
  * challenge is passed (`pendingMfaWorkspaceSlug` in src/lib/auth/guard.ts).
- * Enrolment is per workspace (`UserMfaEnrollment` is keyed on user AND
- * tenant), so each workspace's code is its own.
+ * A second factor is per workspace, the authenticator app and the passkey
+ * alike (`second-factors.ts`), so each workspace's code is its own.
  *
  * A challenge counts for this session only when THIS session passed it: the
  * pass is recorded on the session's own `UserSession` row
@@ -26,9 +26,14 @@
  * workspace says, through `effectiveMfaPolicy`, whatever the sign-in method,
  * SSO included. Every reader of the policy asks it.
  */
+import type { NextRequest } from 'next/server';
 import type { MfaPolicy } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { ForbiddenError } from '@/lib/errors/types';
+import { ForbiddenError, forbidden } from '@/lib/errors/types';
+import { sessionOwesAnyCode, type SessionMfaClaims } from '@/lib/auth/session-mfa';
+import { isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
+import { membershipsEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-enforcement';
+import { workspacesWithSecondFactor } from './second-factors';
 
 /** The role whose membership always owes a code, whatever its workspace's policy. */
 const ALWAYS_ASKED_ROLE = 'CLIENT';
@@ -51,9 +56,9 @@ export function alwaysAskedTenantIds(memberships: ReadonlyArray<{ tenantId: stri
 }
 
 /** Whether a workspace's policy asks this person for a code at sign-in. */
-export function policyAsksForCode(policy: MfaPolicy, hasVerifiedEnrollment: boolean): boolean {
+export function policyAsksForCode(policy: MfaPolicy, hasFactor: boolean): boolean {
     if (policy === 'REQUIRED') return true;
-    if (policy === 'OPTIONAL') return hasVerifiedEnrollment;
+    if (policy === 'OPTIONAL') return hasFactor;
     return false;
 }
 
@@ -64,17 +69,13 @@ export async function workspacesAskingForCode(
 ): Promise<string[]> {
     if (tenantIds.length === 0) return [];
     const ids = [...tenantIds];
-    const [settings, enrollments, memberships] = await Promise.all([
+    const [settings, withFactor, memberships] = await Promise.all([
         prisma.tenantSecuritySettings.findMany({
             where: { tenantId: { in: ids } },
             select: { tenantId: true, mfaPolicy: true },
             take: ids.length,
         }),
-        prisma.userMfaEnrollment.findMany({
-            where: { userId, tenantId: { in: ids }, type: 'TOTP' },
-            select: { tenantId: true, isVerified: true },
-            take: ids.length,
-        }),
+        workspacesWithSecondFactor(userId, ids),
         // The membership's role: a Client's always owes a code (2d).
         prisma.tenantMembership.findMany({
             where: { userId, tenantId: { in: ids } },
@@ -84,9 +85,8 @@ export async function workspacesAskingForCode(
     ]);
     const policyOf = new Map(settings.map((s) => [s.tenantId, s.mfaPolicy]));
     const roleOf = new Map(memberships.map((m) => [m.tenantId, m.role]));
-    const verified = new Set(enrollments.filter((e) => e.isVerified).map((e) => e.tenantId));
     return ids.filter((id) =>
-        policyAsksForCode(effectiveMfaPolicy(policyOf.get(id) ?? 'DISABLED', roleOf.get(id)), verified.has(id)),
+        policyAsksForCode(effectiveMfaPolicy(policyOf.get(id) ?? 'DISABLED', roleOf.get(id)), withFactor.has(id)),
     );
 }
 
@@ -218,14 +218,33 @@ export async function workspaceStillAsksThisSession(args: {
  * out for another reason (it enforces SSO, or its Entra gate refused this
  * sign-in) included. A complete claim costs no query.
  */
-export async function workspacesPastTheClaimStillAsk(args: {
+export async function workspacesPastTheClaimStillAsk(args: PastTheClaim): Promise<boolean> {
+    return (await workspacePastTheClaimStillAsking(args)) !== null;
+}
+
+interface PastTheClaim {
     userId: string;
     /** The claim's own mark (`membershipsTruncated`). */
     claimTruncated: boolean | undefined;
     claimedTenantIds: readonly string[];
     sessionId: () => Promise<string | null>;
-}): Promise<boolean> {
-    if (!args.claimTruncated) return false;
+    /**
+     * How the session was opened. Given, a workspace sign-in left out of the
+     * claim because it does not admit this session (its own SSO is enforced, or
+     * its Entra gate refused) is not asked: the session could never pass there.
+     */
+    openedBy?: SessionOpening;
+}
+
+interface SessionOpening {
+    ssoTenantId?: string | null;
+    signInMethod?: SignInMethod | null;
+    entraGateDeniedTenantIds?: readonly string[] | null;
+}
+
+/** The slug of the first workspace, oldest membership first, that `workspacesPastTheClaimStillAsk` finds. */
+async function workspacePastTheClaimStillAsking(args: PastTheClaim): Promise<string | null> {
+    if (!args.claimTruncated) return null;
     const rows = await prisma.tenantMembership.findMany({
         where: {
             userId: args.userId,
@@ -233,10 +252,58 @@ export async function workspacesPastTheClaimStillAsk(args: {
             tenant: { deletedAt: null },
             tenantId: { notIn: [...args.claimedTenantIds] },
         },
-        select: { tenantId: true },
+        orderBy: { createdAt: 'asc' },
+        select: { tenantId: true, role: true, tenant: { select: { slug: true } } },
     });
-    const asking = await workspacesAskingForCode(args.userId, rows.map((m) => m.tenantId));
-    if (asking.length === 0) return false;
-    const still = await workspacesStillAskingForCode(args.userId, asking, await args.sessionId());
-    return still.length > 0;
+    const { openedBy } = args;
+    const reachable = openedBy
+        ? await membershipsEnforcementAdmits(
+              { userId: args.userId, ...openedBy },
+              rows.filter((m) => !isRefusedByEntraGate(openedBy.entraGateDeniedTenantIds, m.tenantId)),
+          )
+        : rows;
+    const asking = await workspacesAskingForCode(args.userId, reachable.map((m) => m.tenantId));
+    if (asking.length === 0) return null;
+    const still = new Set(await workspacesStillAskingForCode(args.userId, asking, await args.sessionId()));
+    return reachable.find((m) => still.has(m.tenantId))?.tenant.slug ?? null;
+}
+
+/** What an organization gate reads off a session, API or page. */
+export type OrganizationMfaClaims = SessionMfaClaims & SessionOpening & { membershipsTruncated?: boolean };
+
+/**
+ * Refuse an organization to a session that still owes ANY of its workspaces a
+ * code: an organization reads across all of them. The claim answers first; the
+ * workspaces past a cut-short claim are then asked in the database.
+ *
+ * `req` is the API request; a page has none, and its session is read from the
+ * cookies. A page's refusal names the workspace past the claim whose challenge
+ * is owed (`challengeSlugOf`), because its claim cannot.
+ */
+export async function assertOrganizationMfaSatisfied(
+    userId: string,
+    claims: OrganizationMfaClaims & { membershipTenantIds?: readonly string[] },
+    req?: NextRequest,
+): Promise<void> {
+    if (sessionOwesAnyCode(claims)) throw forbidden(WORKSPACE_MFA_REQUIRED);
+    const slug = await workspacePastTheClaimStillAsking({
+        userId,
+        claimTruncated: claims.membershipsTruncated,
+        claimedTenantIds: claims.membershipTenantIds ?? (claims.memberships ?? []).map((m) => m.tenantId),
+        openedBy: claims,
+        sessionId: async () => {
+            const { currentSessionIdOf, currentSessionIdFromCookies } = await import('@/lib/security/session-tracker');
+            return req ? currentSessionIdOf(req) : currentSessionIdFromCookies();
+        },
+    });
+    if (slug === null) return;
+    throw forbidden(WORKSPACE_MFA_REQUIRED, req ? undefined : { challengeSlug: slug });
+}
+
+/** The workspace a page's organization refusal names, when the claim does not name it. */
+export function challengeSlugOf(err: unknown): string | null {
+    if (!isWorkspaceMfaRefusal(err)) return null;
+    const details = (err as ForbiddenError).details;
+    if (typeof details !== 'object' || details === null || !('challengeSlug' in details)) return null;
+    return typeof details.challengeSlug === 'string' ? details.challengeSlug : null;
 }

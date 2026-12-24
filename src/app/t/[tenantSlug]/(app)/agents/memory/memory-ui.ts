@@ -23,6 +23,8 @@ export interface AgentMemoryWire {
     sourceRunId: string | null;
     subjectUserId: string | null;
     subjectName: string | null;
+    /** False once the person has left; a member may still have no name. */
+    subjectIsMember: boolean;
     supersededAt: string | null;
     expiresAt: string;
     createdAt: string;

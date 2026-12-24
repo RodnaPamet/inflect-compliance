@@ -155,11 +155,11 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/assets/[id]/purge',
-        why: 'Irreversible asset hard-delete — admin.manage, matching the usecase assertCanAdmin. Narrow leaf root so only the purge handler is in scope (its assets/[id] siblings are not).',
+        why: 'Irreversible asset hard-delete — admin.manage + assets.edit, the two the usecase asserts. Narrow leaf root so only the purge handler is in scope (its assets/[id] siblings are not).',
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/assets/[id]/restore',
-        why: 'Undo of an asset soft-delete — admin.manage, matching the assertCanAdmin reached via restoreEntity. It declared assets.edit until #4276, so an EDITOR was refused by the usecase with no AUTHZ_DENIED row.',
+        why: 'Undo of an asset soft-delete — admin.manage + assets.edit, the two restoreAsset asserts. It declared assets.edit alone until #4276, so an EDITOR was refused by the usecase with no AUTHZ_DENIED row.',
     },
     // The PLATFORM admin surface — create a tenant, transfer its ownership,
     // read process diagnostics. Its two tenant-lifecycle routes had carried
@@ -235,19 +235,19 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/policies/[id]/purge',
-        why: 'Irreversible policy hard-delete — admin.manage alone, because purgeEntity asserts the coarse canAdmin and never reaches assertCanAdminPolicies.',
+        why: 'Irreversible policy hard-delete — admin.manage + policies.edit, the two halves of assertCanAdminPolicies.',
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/policies/[id]/restore',
-        why: 'Undo of a policy soft-delete — admin.manage alone, for the same reason as its purge sibling.',
+        why: 'Undo of a policy soft-delete — the same two keys as its purge sibling.',
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/vendors/bulk',
-        why: 'Vendor bulk mutations. delete = admin.manage, matching the assertCanAdmin bulkDeleteVendor was raised to; status + assign = vendors.edit, the flag assertCanManageVendors reads. The two recoverable verbs had no route gate until #4462, so their refusals wrote no AUTHZ_DENIED row.',
+        why: 'Vendor bulk mutations. delete = admin.manage + vendors.edit, the two bulkDeleteVendor asserts; status + assign = vendors.edit, the flag assertCanManageVendors reads. The two recoverable verbs had no route gate until #4462, so their refusals wrote no AUTHZ_DENIED row.',
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/tests/plans/bulk/delete',
-        why: 'Bulk delete of the control test programme — admin.manage, the exact predicate assertCanBulkManageTestPlans reads.',
+        why: 'Bulk delete of the control test programme — admin.manage + tests.create, the exact predicate assertCanBulkManageTestPlans reads.',
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/tests/plans/bulk/restore',
@@ -255,7 +255,7 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/tasks/bulk/delete',
-        why: 'Bulk delete of the task register — admin.manage. This one already had a gate; it declared tasks.edit while the usecase asserted canAdmin, so the denial it existed to log was the one it let through.',
+        why: 'Bulk delete of the task register — admin.manage + tasks.edit. This one already had a gate; it declared tasks.edit alone while the usecase asserted canAdmin, so the denial it existed to log was the one it let through.',
     },
     // ── Destructive register verbs, second tranche (#2117) ──────────
     // The single-entity half: per-record destruction and credential
@@ -278,7 +278,7 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     {
         relPath: 'src/app/api/t/[tenantSlug]/loss-events/[id]',
-        why: 'Soft-delete of a recorded loss actual — admin.manage, matching the assertCanAdmin in deleteLossEvent (actuals are evidence). Narrow leaf root: the collection and aggregate routes are reads and are not in scope.',
+        why: 'Soft-delete of a recorded loss actual — admin.manage + risks.edit, the two deleteLossEvent asserts (actuals are evidence). Narrow leaf root: the collection and aggregate routes are reads and are not in scope.',
     },
     // ── Destructive register verbs, third tranche (#2117) ──────────
     // The subset where an ALREADY-EXISTING key admits exactly the
@@ -445,6 +445,26 @@ const EXCLUDED_ROUTES: ReadonlyArray<{ relPath: string; reason: string }> = [
     {
         relPath: 'api/t/[tenantSlug]/security/mfa/challenge/verify/route.ts',
         reason: 'Self-service: complete MY MFA challenge during sign-in.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/start/route.ts',
+        reason: 'Self-service: start adding a passkey of MY OWN.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/verify/route.ts',
+        reason: 'Self-service: add a passkey of MY OWN.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
+        reason: 'Self-service: remove one of MY OWN passkeys (scoped to ctx.userId).',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/start/route.ts',
+        reason: 'Self-service: ask for MY passkey during sign-in.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/verify/route.ts',
+        reason: 'Self-service: complete MY MFA challenge with a passkey during sign-in.',
     },
     // Epic 1, PR 2 — Platform-admin routes authenticated by PLATFORM_ADMIN_API_KEY
     // (X-Platform-Admin-Key header, constant-time verified). These routes operate

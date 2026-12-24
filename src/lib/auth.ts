@@ -57,6 +57,8 @@ export interface JwtPayload {
      * Absent only on a payload no real session produces.
      */
     membershipTenantIds?: string[];
+    /** The membership claim was cut short, so it does not name every workspace. */
+    membershipsTruncated?: boolean;
     mfaPendingTenantIds?: string[];
     /** The primary workspace still wants this session's code, which holds the whole session. */
     mfaPending?: boolean;
@@ -86,6 +88,7 @@ export async function getSession(): Promise<JwtPayload | null> {
             signInMethod: session.user.signInMethod ?? null,
             entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds ?? [],
             membershipTenantIds: (session.user.memberships ?? []).map((m) => m.tenantId),
+            membershipsTruncated: session.user.membershipsTruncated === true,
             mfaPendingTenantIds: session.user.mfaPendingTenantIds ?? [],
             mfaPending: session.user.mfaPending === true,
             mfaChallengeSlug: mfaChallengeSlug(session.user),

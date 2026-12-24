@@ -327,7 +327,11 @@ and on every webhook a body read through a stream that ends at
 integration delivery is stored only after a connection's secret verifies it, with
 an allow-list of headers; an unverified one leaves a hash, a size and an outcome,
 bounded per provider and hour (`webhook-processor.ts`). `data-lifecycle` deletes
-both by age (90 and 7 days).
+both by age (90 and 7 days). A delivery STARTS a check and is never its result:
+the processor queues the automation runner for the keys it concerns and writes no
+execution or evidence itself, and every reader of recent results leaves out a
+recorded delivery (`DELIVERY_ONLY_EXECUTION`,
+`src/app-layer/integrations/execution-rows.ts`).
 
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
 through `API_READ_LIMIT` (120/min) at the Edge middleware via
@@ -1296,6 +1300,19 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **What only an audit firm has** (4UH, decision 168): My Day, notes, template
+  files, tags, primary people, release dates, the per-request bell, the
+  restrictions and the Excel export. Each usecase asks `assertInEdition` in its
+  own file, after the caller's permission and before any input or row, and
+  refuses `NOT_IN_EDITION`; an answer in Inflect Compliance LEAVES THE KEY OUT
+  (`toView`), never null. The screens ask once (`useAuditRequestFeatures`) and
+  are never the gate. What a Compliance workspace already stores stays, hidden;
+  a stored bell choice is ignored there, and a stored release date still runs.
+  The list, page, form and CSV are both products'
+  (`evidence-requests-in-compliance.test.ts` holds the answers in both kinds of
+  Compliance workspace, `request-edition-surfaces.test.tsx` the screens in both
+  editions, each feature's own suite its answers in the audit edition). In Bulgarian a
+  request is „заявка“ (decision 170, `evidence-request-wording.test.ts`).
   **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
   the request page (`addClientRequestColleagues`, the seventh write template),
   only adding, ACTIVE Clients only, five at most; each one added gets the
@@ -1351,6 +1368,12 @@ new tenant-membership creation path).
   runs the whole exchange with two auditors and two client users, in a client
   workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
   has `canRead` false, as the real context builds it.
+  Since 4UH (#6460) every act the request modules export has a row in
+  `tests/integration/evidence-request-refusals.test.ts` saying who is refused it
+  (a client, a sibling workspace of the same firm, somebody not asked), and
+  every answer of the Client namespace is held to an exact list of keys in
+  `client-request-payloads.test.ts`. A new act or a new key fails there until
+  somebody decides who may see it.
   **Its dashboard** (4c, #6244; decisions 89-92): `getClientDashboard`
   (`usecases/client-dashboard.ts`) reads only through
   `clientEvidenceRequestWhere`, over planned and in-progress audits, and the
@@ -1501,6 +1524,44 @@ new tenant-membership creation path).
   the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
   own set, so there is no exception list; a new scope that is not would refuse
   ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
+- **A domain's own key is asked on every path to it.** `ctx.permissions`
+  (`canRead`, `canWrite`, …) comes from the role a custom role is BASED on; the
+  custom role's own choice is `ctx.appPermissions.<domain>.<action>`. So a
+  usecase of a domain that has keys asks the domain's assert in
+  `src/app-layer/policies/` (view for a read, create or edit for a write),
+  lists, detail, sub-reads, exports, bulk verbs and the flat routes alike,
+  never `assertCanRead` / `assertCanWrite` alone; the page renders
+  `<ForbiddenPage />`, and a delete, restore or purge route takes
+  `admin.manage` AND the domain's edit key, so the refusal is an
+  `AUTHZ_DENIED` row. Another domain's rows inside a record or a list (a risk's
+  controls, an audit's findings) are left out for a reader without that domain's
+  view key (`canViewDomain`), and a withheld count is `null`, never 0; the
+  composed dashboards' counts stay for every reader,
+  following the owner's decision for the coverage page (#5442). Audits writes ask
+  `audits.view` and framework progress `frameworks.view` beside the coarse
+  write tier, because the built-in Editor does that work without
+  `audits.manage` / `frameworks.install`. Business continuity, processes and AI
+  systems have no view key, by owner decision.
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it for
+  every keyed domain, evidence and its files included.
+- **Evidence answers to its own keys on every path.** Every evidence read asks
+  `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
+  file's bytes or a signed URL to a member also asks `evidence.download`
+  (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
+  `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
+  control, a risk or another record leaves it out (`canReadEvidence`). A task's
+  link list and an audit's evidence request still name a linked record by its
+  title, under their own keys. Publishing a file through the trust center asks
+  for what downloading it asks for. Deleting, restoring and purging evidence, and
+  its retention sweep, take `evidence.edit` beside the ADMIN tier; approving it
+  takes `evidence.view` beside that tier. No route
+  serves a file by its storage key, and the local storage provider has no signed
+  URL: a file is reached through the record that holds it. An access review's
+  own page serves its closing report under `access_reviews.view`.
+  An edit or a file replacement of APPROVED or SUBMITTED evidence writes a
+  `SUBMITTED` review row for whoever made it, in the same transaction, and
+  everybody who submitted since the last decision is refused its approval,
+  single and bulk.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -1613,6 +1674,20 @@ by their own policy, a verified first enrolment records this session's pass
 passed nowhere. `MFA_REQUIRED_FOR_EVERYONE=0` is the rollback; unset is ON except under
 `AUTH_TEST_MODE=1`, and that file is its only reader.
 
+**A passkey is the other second factor** (owner decision, 2026-12-22;
+`usecases/passkeys.ts`, `UserPasskey`), beside the authenticator app and never a sign-in on its
+own. Whether a person holds a factor is asked only through `src/lib/auth/second-factors.ts`, which
+counts both kinds: a reader of `UserMfaEnrollment` alone would treat a passkey holder as not
+enrolled and open the first set-up to a stolen password. It is per person AND workspace, as the
+app is, because a workspace's own SSO signs people in there. Its RP ID is the request's host, and
+only one the deployment names (`passkey-host.ts`): never build it from a header alone. Each
+challenge is single-use, five minutes, hashed in `VerificationToken` and bound to purpose, person,
+workspace, session and host; user verification is required on every check; attempts spend the
+codes' two budgets. Adding a factor while already holding one needs a session that gave it
+(`assertMayAddSecondFactor`), and so does removing one's own; under REQUIRED the last factor
+stays. An admin's reset removes the app and every passkey in that workspace. See
+`docs/mfa-session-security.md`, "Passkeys".
+
 **MFA is asked of every workspace a session can reach** (`src/lib/auth/workspace-mfa.ts`).
 `mfaPending` is the PRIMARY workspace's flag (the oldest membership): it holds the whole
 session at that workspace's challenge. Every OTHER workspace whose policy wants a code
@@ -1629,9 +1704,11 @@ The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacy
 `getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
 (`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
 builds no context asks for itself: the password change and `/api/org` refuse while any
-workspace's code is owed (`sessionOwesAnyCode`; the password change also reads the workspaces
-past a cut-short claim, `workspacesPastTheClaimStillAsk`), an account-wide name or photo write while the
-primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
+workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+primary's is (`assertAccountWideWriteInScope`). An act on every workspace at once also reads the ones past a
+cut-short claim: the password change (`workspacesPastTheClaimStillAsk`) and every organization
+gate, `/api/org` included (`assertOrganizationMfaSatisfied`, which leaves out a workspace whose
+enforced SSO or Entra gate does not admit the session, as the claim does). And a static file is public by WHERE it lives
 (the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
 in `.json`.
 
@@ -1665,6 +1742,24 @@ address until proved. It vouches only for the `email` claim it sent, so that cla
 stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the session already in
 the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
 created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
+
+**A sign-in started on a configured audit host ends on it** (Infleqt Audit 5a,
+owner decision 2026-12-22). NextAuth v4 has one origin, `NEXTAUTH_URL`, so the
+catch-all route calls `handleNextAuthRequest` (`src/lib/auth/next-auth-host-route.ts`),
+next-auth's public handler in its Pages Router form (`NextAuth(req, res,
+options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
+reading as `signInOrigin`'s choice while it computes its origin: the request's
+host when it is EXACTLY one
+of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+Microsoft are sent back to that host, and the four SSO routes build their
+callbacks from `signInBaseUrl`. Every await happens before the swap and the
+variable is restored as the call returns, because `AuthHandler` reads it in its
+synchronous prefix; `tests/unit/next-auth-host-route.test.ts` runs the real
+handler for both hosts at once, a whole OAuth sign-in included, and pins
+next-auth 4.24.15, so re-read that prefix before any next-auth bump. Never import
+next-auth by a `node_modules` path: its export map hides `core`, and a written
+path breaks in a worktree. Never widen the host test past the exact
+list: the origin becomes a redirect and an identity provider's callback.
 
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity
@@ -3127,6 +3222,12 @@ wrote nothing. Rules that are easy to undo:
   under `admin.agent_registry`, while every role holds `access_reviews.view`.
   Every read of them — detail, subject list, packs, the evidence read tool, the
   evidence file route — narrows to the campaign's reviewer or a register reader.
+  The rule follows the FILE, not the route: the closed campaign's Evidence row is
+  listed for every evidence reader, and whatever hands out its bytes (the
+  register's download, the External auditor's, the SharePoint pack bundle) asks
+  the same predicate (`services/agent-campaign-evidence-access.ts`); the
+  knowledge index never takes such a file. A new path that reads a stored
+  evidence file asks it too.
 
 **A2A peers** (`usecases/peer-agents.ts`, since #3673) are agents in another
 organisation, registered for identity and attribution and never for authority
@@ -4657,7 +4758,13 @@ that are each one careless edit from being undone:
     "Edited" is derived from it. Changing a persona's text or settings raises its
     `version` (a unit test pins each `key@version` to its hash).
   - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
-    functions ask first; false until Step 5 releases it in a change of its own.
+    functions ask first; `true` since the red team passed, and reverting that
+    one change is the rollback.
+  - **Each persona has an evaluation set** (`evals/personas/sets/`), tied to its
+    version and text, in the skills' format; a record comes only from
+    `npm run skills:evaluate -- --personas`. What a persona may CALL never rests
+    on a model: `tests/integration/agent-persona-red-team.test.ts` runs all eight
+    against one that obeys planted orders.
 
 **An agent profile is what the agent should DO, never what it may reach**
 (Step 1a, #4143; `usecases/agent-profiles.ts` is the only writer,
@@ -6246,7 +6353,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   encrypted columns apart). Within the workspace's limits
   (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
   approval; `approvalForCustomLines`; only a person changes either, a key is
-  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`) a SUBMIT goes straight to APPROVED;
+  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`, and only a person adds a product or
+  changes its price or currency, which the discount is measured against, a key
+  is 403 `CRM_PRODUCT_PRICE_NEEDS_A_PERSON`) a SUBMIT goes straight to APPROVED;
   otherwise to PENDING_APPROVAL, refused at a PRIVATE account
   (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
   (OWNER and ADMIN by default, no API-key scope) approves or returns, and
@@ -8123,6 +8232,15 @@ stands for that PR only — not as a precedent.
   so a compatibility shim cannot quietly restore the two-names state.
   The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
   alias set, listed there as a downward ratchet.
+- **A task that will change a record on completion is pointed at it with that
+  record's permission.** Completing a task closes its finding, stamps a
+  `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,
+  under the task keys alone (`completionTargetsOf`,
+  `src/app-layer/domain/task-completion-targets.ts`). So `createTask`,
+  `updateTask` and `addTaskLink` ask for the record's own write permission when
+  the pointer is SET, never at completion. A producer that raises the task from
+  the record calls `createSourceRemediationTask` instead, and
+  `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.

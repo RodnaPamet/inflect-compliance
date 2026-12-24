@@ -33,7 +33,7 @@ Measured on the finished module, each time without a type error:
 
 | Program | Ceiling | Checkers | Time here | Most memory in use |
 |---|---|---|---|---|
-| root | 14 GB | 3 | 9 min | 13.0 GB, much of it waiting to be collected |
+| root | 14 GB | 4 | 11 min | 13.0 GB, much of it waiting to be collected |
 | root | 9 GB | 9 | 11 min | 9.1 GB |
 | rendered suites | 8 GB | 5 | 6 min | 7.2 GB |
 
@@ -45,8 +45,9 @@ new checker for every file, and compares the reports.
 
 ## What to know
 
-- A type that many files share is made again by each checker, so fewer checkers
-  are faster: the root check keeps its ceiling of 14336 MB for that reason.
+- A type that many files share is made again by each checker: one checker makes 5.4
+  million types, four make 6.9 and nine 8.4. Four and nine took the same time here,
+  so a lower ceiling costs little. The root check keeps its 14336 MB.
 - No build record is written. For repeated runs on one's own machine
   `npx tsc --noEmit` still keeps one (`incremental`), and still needs the memory.
 - `npm run typecheck:ui-boundary` stays plain `tsc`: it is small.

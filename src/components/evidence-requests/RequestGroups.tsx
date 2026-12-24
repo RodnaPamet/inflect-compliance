@@ -30,7 +30,6 @@ import {
     type RequestListView,
 } from '@/lib/audit-evidence-requests/list-filter';
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -40,6 +39,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { DataTable, type ColumnDef, type DataTableProps, type Row } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 
 /** An act on rows chosen in one table, as `DataTable` takes it. */
 type BatchAction<T extends GroupableRequest> = NonNullable<DataTableProps<T>['batchActions']>[number];
@@ -105,7 +105,11 @@ export function useRequestListSwitches(defaultView: RequestListView) {
 
 // ─── Pieces ─────────────────────────────────────────────────────────
 
-/** "number - title" as one link, the description beneath it while details are shown. */
+/**
+ * "number - title" as one link, the description beneath it while details are
+ * shown. On a phone the row is a card that opens on a tap, so the title there
+ * is text and the card the one target (`TableTitleCell`).
+ */
 export function RequestTitleCell({
     href,
     label,
@@ -124,12 +128,9 @@ export function RequestTitleCell({
 }) {
     return (
         <div className="min-w-0 max-w-prose space-y-tight py-tight">
-            <Link
-                href={href}
-                className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
-            >
+            <TableTitleCell href={href} className="wrap-anywhere">
                 {`${label} - ${title}`}
-            </Link>
+            </TableTitleCell>
             {showDetails && description && (
                 <p className="line-clamp-3 whitespace-pre-line text-sm text-content-muted wrap-anywhere">{description}</p>
             )}
@@ -295,13 +296,14 @@ export function RequestGroups<T extends GroupableRequest>({
                                 aria-expanded={open}
                                 aria-controls={bodyId}
                                 onClick={() => toggle(g.auditId)}
-                                className="flex w-full min-w-0 items-center gap-compact rounded-sm px-tight py-tight text-left text-sm font-medium hover:bg-bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex w-full min-w-0 items-center gap-compact rounded-sm px-tight py-tight text-left text-sm font-medium pointer-coarse:min-h-11 hover:bg-bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <ChevronDown
                                     aria-hidden
                                     className={cn('size-4 shrink-0 text-content-muted transition-transform', !open && '-rotate-90')}
                                 />
-                                <span className="truncate text-content-emphasis">{g.auditTitle}</span>
+                                {/* Whole on a phone: two years of one audit differ only at the end of the title. */}
+                                <span className="min-w-0 text-content-emphasis max-md:wrap-anywhere md:truncate">{g.auditTitle}</span>
                                 <StatusBadge size="sm" icon={null} className="shrink-0 tabular-nums" data-group-count={g.rows.length}>
                                     {t('count', { count: g.rows.length })}
                                 </StatusBadge>

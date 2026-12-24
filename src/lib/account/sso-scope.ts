@@ -20,10 +20,14 @@
  *   - Reading a colleague's avatar is scoped to the session's own workspace,
  *     and a workspace the Entra gate refused this session counts for nothing.
  */
+import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { forbidden } from '@/lib/errors/types';
-import { sessionOwesAnyCode, type SessionMfaClaims } from '@/lib/auth/session-mfa';
-import { WORKSPACE_MFA_REQUIRED } from '@/lib/auth/workspace-mfa';
+import {
+    WORKSPACE_MFA_REQUIRED,
+    assertOrganizationMfaSatisfied,
+    type OrganizationMfaClaims,
+} from '@/lib/auth/workspace-mfa';
 import type { InviteRefusal } from '@/lib/invite-refusals';
 
 export interface AccountSessionScope {
@@ -59,17 +63,19 @@ export async function assertAccountWideWriteInScope(
 /**
  * Refuse the organization list and creation to a session that may reach no
  * organization: an SSO-scoped one, and one that still owes a workspace its MFA
- * code. `getOrgCtx` asks the same two for a named organization.
+ * code, past a cut-short membership claim too. `getOrgCtx` asks the same two for
+ * a named organization.
  */
-export function assertMayUseOrganizations(
-    session: SessionMfaClaims & { ssoTenantId?: string | null },
-): void {
+export async function assertMayUseOrganizations(
+    session: OrganizationMfaClaims & { userId: string; membershipTenantIds?: readonly string[] },
+    req: NextRequest,
+): Promise<void> {
     if (session.ssoTenantId != null) {
         throw forbidden(
             'This session was opened by one workspace’s single sign-on, so it reaches no organization. Sign in with your password or a Google or Microsoft account.',
         );
     }
-    if (sessionOwesAnyCode(session)) throw forbidden(WORKSPACE_MFA_REQUIRED);
+    await assertOrganizationMfaSatisfied(session.userId, session, req);
 }
 
 /**

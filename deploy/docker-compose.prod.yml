@@ -781,12 +781,14 @@ services:
   # Watchtower-enabled so it updates in lockstep with `app`.
   a2a-grpc:
     logging: *default-logging
-    # No measurement yet: a new service. Sized as the worker was before its
-    # recorder history, from what it loads (the app's Prisma client, the
-    # inbound core, the codec) and nothing it renders: about a third of
-    # `app`'s 1024m. Re-measure from the recorder once it has a week of history
-    # and tighten as the worker's was.
-    mem_limit: 384m
+    # Measured 2026-12-23 on Node 24.23 with the heap at 288, not on the VM:
+    # start plus the first database call takes about 360 to 390 MiB of anonymous
+    # memory, 396 to 466 MiB with the page cache, then 350 to 380 MiB with no
+    # growth over 300 calls. It was 384m, and one run in four was killed on that
+    # first call. The calls were refused at the credential check, so a call that
+    # starts a run is not in the figure: re-measure from the recorder once it
+    # has a week of history.
+    mem_limit: 512m
     # Request path, but a light one: decode, hand to the core, encode. Half a
     # core keeps a burst of host-consumer calls off `app`'s share.
     cpus: 0.5
@@ -815,8 +817,8 @@ services:
     environment:
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
-      # `mem_limit`. 288 under 384m is three quarters, leaving ~96 MiB for
-      # buffers, code and native memory.
+      # `mem_limit`. 288 under 512m leaves 224 MiB for buffers, code and
+      # native memory.
       NODE_OPTIONS: "--max-old-space-size=288"
       # The port the listener binds, and the one the healthcheck calls.
       A2A_GRPC_PORT: "50051"
