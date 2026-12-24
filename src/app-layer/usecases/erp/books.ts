@@ -40,6 +40,7 @@ import {
 import { readCloseScopeInTx } from './close/scope';
 import { readCloseSourcesInTx } from './close/sources';
 import { assertStockCostedInTx, leavingOpen } from './close/stock-costed';
+import { lockErpRehearsalMarkInTx } from './cutover/authority';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 const BOOK_CODE = /^[A-Z0-9]{2,12}$/;
@@ -125,6 +126,7 @@ export async function createErpBook(ctx: RequestContext, input: ErpBookInput) {
     const bounds = periodBounds(input.openingPeriod);
 
     return runInTenantContext(ctx, async (db) => {
+        await lockErpRehearsalMarkInTx(db, ctx.tenantId);
         await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book-code:${ctx.tenantId}:${code}`);
         const existing = await db.erpBook.findFirst({ where: { tenantId: ctx.tenantId, code }, select: { id: true } });
         if (existing) throw new ConflictError('A book with this code exists.', { reason: 'ERP_BOOK_CODE_TAKEN', bookId: existing.id });
