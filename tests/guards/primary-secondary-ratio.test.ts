@@ -755,7 +755,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 //
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
-const MAX_PRIMARY_COUNT = 244;
+//
+// 2026-12-22 (244 -> 247): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+const MAX_PRIMARY_COUNT = 247;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

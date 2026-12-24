@@ -293,6 +293,7 @@ describe('owners', () => {
             'schemaFiles.crm.prisma',
             'schemaFiles.erp-documents.prisma',
             'schemaFiles.erp-ledger.prisma',
+            'schemaFiles.erp-tax.prisma',
             'schemaFiles.erp.prisma',
             'schemaFiles.pm-analytics.prisma',
             'schemaFiles.pm-api.prisma',
