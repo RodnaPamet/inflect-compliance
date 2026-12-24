@@ -313,6 +313,14 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P22 — what HR typed: the name and numbers of a statutory record, the
+    // salary, the refusal a protocol gave, and an absence's certificate and
+    // note, each through sanitizePlainText before it is checked. A submission's
+    // register payload is built from those stored values.
+    ErpEmployeeStatutoryRecord: { usecases: ['src/app-layer/usecases/erp/hr/statutory.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
+    ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

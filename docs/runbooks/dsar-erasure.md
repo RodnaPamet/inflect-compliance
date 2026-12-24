@@ -16,8 +16,8 @@ the product calls it. What it erases and keeps is described in `docs/dsar.md`.
 
 ## Before you run it
 
-The command checks every step but steps 5 and 8 itself and refuses with a named
-reason. Steps 5 and 8 are yours to check.
+The command checks every step but steps 5, 8 and 9 itself and refuses with a named
+reason. Steps 5, 8 and 9 are yours to check.
 
 1. **The request is on the register as an ERASURE request.** A person who asked
    outside the product is recorded on `/admin/dsar-requests` first. Every
@@ -71,6 +71,13 @@ reason. Steps 5 and 8 are yours to check.
    - A fact the person **added** is not one about them. It stays, and afterwards
      the page no longer names who added it. Delete it only if its text mentions
      them.
+
+9. **Employment records with no account link.** Where the workspace uses ERP,
+   the erasure restricts the person's employment records instead of deleting
+   them, and it finds them by the linked account only. Ask the HR lead whether
+   the person has an employment that was never linked, and have them restrict it
+   by hand on the employment's page before you run the erasure. Afterwards there
+   is no account left to find it by.
 
 ## Run it in production
 
@@ -185,10 +192,13 @@ The DSAR register is not a blocker: its rows survive the erasure, unlinked
 
 ## After the erasure
 
-The command prints four things:
+The command prints:
 
 - **The receipt:** `user deleted`, audit rows pseudonymized, erasure records
   written.
+- **Employment records restricted:** how many of the person's ERP employments
+  were restricted. `0` also covers an employment that was never linked to the
+  account (step 9 above).
 - **The register line:** `register: request completed=<id> requests cleared=N`.
 - **The memory line:** `agent memories linked to the subject deleted=N`, across
   every workspace. It is a count, never a memory, and it says nothing about
