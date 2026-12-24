@@ -452,6 +452,7 @@
     "nis2-external-evaluate": {"owner": "GRC"},
     "nis2-external-extract": {"owner": "GRC"},
     "nis2-external-unpack": {"owner": "GRC"},
+    "notes-index": {"owner": "GRC"},
     "notification-dispatch": {"owner": "PLATFORM"},
     "notification-outbox-flush": {"owner": "PLATFORM"},
     "nvd-cve-sync": {"owner": "GRC"},

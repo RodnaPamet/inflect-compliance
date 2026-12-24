@@ -13,8 +13,10 @@
  * versions only), evidence file text (post-ClamAV, via the parser seam —
  * `FileRecord`, document parsing Phase 2.1), a control's own description
  * (`Control`), and the questionnaire answer library
- * (`QuestionnaireAnswerLibrary`). A source is added here, with its reader, in
- * the pull request that also enqueues the job for it.
+ * (`QuestionnaireAnswerLibrary`). And the workspace's notes vault
+ * (`KnowledgeNote`), which its own job walks (`jobs/notes-index.ts`). A source
+ * is added here, with its reader, in the pull request that also enqueues the
+ * job for it.
  *
  * Indexed is not searchable. `search_knowledge` searches a source only once a
  * committed evaluation record measured it (`measuredSources`,
@@ -25,12 +27,13 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
+import { noteSearchText, noteTitle } from '@/lib/knowledge/notes-vault';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { RequestContext } from '../types';
 import { agentCampaignFileIds } from './agent-campaign-evidence-access';
 
 /** Every model the index reads, by its Prisma model name. */
-export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary'] as const;
+export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'] as const;
 export type KnowledgeSourceModel = (typeof KNOWLEDGE_SOURCE_MODELS)[number];
 
 export function isKnowledgeSourceModel(value: string): value is KnowledgeSourceModel {
@@ -267,11 +270,25 @@ async function readLibraryAnswer(db: PrismaTx, ctx: RequestContext, sourceId: st
     return { indexable: true, text: `Question: ${sanitizePlainText(row.questionText).trim()}\n\nAnswer: ${answer}` };
 }
 
+/**
+ * A note of the workspace's vault: its folder and name as the first line, then
+ * its text. Both were cleaned and screened before they were stored.
+ */
+async function readKnowledgeNote(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
+    const note = await db.knowledgeNote.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId },
+        select: { vaultNotePath: true, vaultNoteText: true },
+    });
+    if (!note) return { indexable: false, reason: 'GONE' };
+    return { indexable: true, text: noteSearchText(note.vaultNotePath, note.vaultNoteText) };
+}
+
 export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceReader>> = {
     PolicyVersion: readPolicyVersion,
     FileRecord: readFileRecord,
     Control: readControl,
     QuestionnaireAnswerLibrary: readLibraryAnswer,
+    KnowledgeNote: readKnowledgeNote,
 };
 
 /**
@@ -282,9 +299,10 @@ export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceRead
 export interface KnowledgeCitation {
     /**
      * The citable parent: the policy a version belongs to, the evidence record
-     * a file is held by, the control itself, the saved questionnaire answer.
+     * a file is held by, the control itself, the saved questionnaire answer,
+     * the note.
      */
-    readonly kind: 'policy' | 'evidence' | 'control' | 'questionnaire-answer';
+    readonly kind: 'policy' | 'evidence' | 'control' | 'questionnaire-answer' | 'note';
     readonly id: string;
     readonly title: string;
     /** The version of the parent the passage was cut from, when the source is versioned. */
@@ -410,9 +428,29 @@ async function citeLibraryAnswers(
     );
 }
 
+/**
+ * A note is cited by its folder and name, while the index covers its text as it
+ * is now. A note changed by a later import is not cited until it is indexed
+ * again: the passage found is the older text.
+ */
+async function citeKnowledgeNotes(
+    db: PrismaTx,
+    ctx: RequestContext,
+    sourceIds: readonly string[],
+): Promise<Map<string, KnowledgeCitation>> {
+    if (sourceIds.length === 0) return new Map();
+    const rows = await db.knowledgeNote.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, indexedDigest: { not: null } },
+        select: { id: true, vaultNotePath: true },
+        take: sourceIds.length,
+    });
+    return new Map(rows.map((r) => [r.id, { kind: 'note' as const, id: r.id, title: noteTitle(r.vaultNotePath), version: null }]));
+}
+
 export const KNOWLEDGE_CITATIONS: Readonly<Record<KnowledgeSourceModel, CitationReader>> = {
     PolicyVersion: citePolicyVersions,
     FileRecord: citeFileRecords,
     Control: citeControls,
     QuestionnaireAnswerLibrary: citeLibraryAnswers,
+    KnowledgeNote: citeKnowledgeNotes,
 };

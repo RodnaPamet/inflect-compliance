@@ -2832,6 +2832,37 @@ executorRegistry.register('knowledge-index', async (payload) => {
     );
 });
 
+// notes-index: the changed notes of one workspace's vault, a few a run. On
+// demand, and queued by itself while notes remain. A run that could not do its
+// work is an ERROR naming its outcome and how many notes are not covered.
+executorRegistry.register('notes-index', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runNotesIndexJob, isNotesIndexRetryable, isNotesIndexSuccess } = await import('./notes-index');
+    const forwarded: NamesEveryField<JobPayload<'notes-index'>> = {
+        tenantId: payload.tenantId,
+        requestId: payload.requestId,
+        walk: payload.walk,
+    };
+    const r = await runNotesIndexJob(forwarded);
+    return makeResult(
+        'notes-index',
+        startedAt,
+        startMs,
+        r.read,
+        r.indexed,
+        r.read - r.indexed,
+        { ...r, status: r.outcome },
+        isNotesIndexSuccess(r.outcome)
+            ? undefined
+            : {
+                  status: 'ERROR',
+                  errorMessage: `notes-index: ${r.outcome} (${r.remaining} notes not covered)`,
+                  noRetry: !isNotesIndexRetryable(r.outcome),
+              },
+    );
+});
+
 // nis2-external-extract (#6287): one file uploaded into an external NIS2
 // assessment, read into text chunks. On demand — enqueued after the file's row
 // commits — and worker only. Every ending but READY is an ERROR naming its

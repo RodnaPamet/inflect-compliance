@@ -264,6 +264,8 @@ model Tenant {
   probeRunOutcomes                     ProbeRunOutcome[]
   knowledgeChunks                      KnowledgeChunk[]
   knowledgeChunkEmbeddings             KnowledgeChunkEmbedding[]
+  knowledgeVault                       KnowledgeVault?
+  knowledgeNotes                       KnowledgeNote[]
   discoveredAgents                     DiscoveredAgent[]
   agentHarnessAcceptances              AgentHarnessAcceptance[]
   agentHarnessEstates                  AgentHarnessEstate[]
