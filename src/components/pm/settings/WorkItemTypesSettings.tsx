@@ -13,7 +13,6 @@
  * licensor.
  */
 import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -24,6 +23,8 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -53,9 +54,9 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
         };
         return createColumns<SettingsType>([
             { id: 'name', header: t('types.col.name'), cell: ({ row }) => (
-                    <Link href={tenantHref(PM_SETTINGS_PAGES.type(row.original.id))} className="text-content-emphasis hover:underline">
+                    <TableTitleCell href={tenantHref(PM_SETTINGS_PAGES.type(row.original.id))}>
                         {row.original.name}
-                    </Link>
+                    </TableTitleCell>
                 ) },
             { id: 'status', header: t('types.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
             {
@@ -63,13 +64,9 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
                 header: t('types.col.review'),
                 cell: ({ row }) => (
                     <div className="flex flex-wrap items-baseline gap-tight">
-                        <Link
-                            href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(row.original.id))}
-                            aria-label={t('types.reviewStepsFor', { name: row.original.name })}
-                            className="text-content-emphasis hover:underline"
-                        >
+                        <TextLink href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(row.original.id))} aria-label={t('types.reviewStepsFor', { name: row.original.name })}>
                             {t('types.reviewSteps')}
-                        </Link>
+                        </TextLink>
                         {row.original.reviewRequiredForDone && <span className="text-xs text-content-muted">{t('types.reviewRequired')}</span>}
                     </div>
                 ),
