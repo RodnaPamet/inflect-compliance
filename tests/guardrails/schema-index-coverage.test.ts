@@ -1145,6 +1145,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeclarationAttempt:
         'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
         'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpCutover:
+        'usecases/erp/release-gate.ts reads the cutovers of one company (equality on tenantId and bookId, ORDER BY cutoverNo, bounded), ' +
+        'which the unique [tenantId, bookId, cutoverNo] serves in order.',
     ErpCutoverDomain:
         'usecases/erp/cutover/authority-check.ts and effect-watch.ts read the areas of one company or of the workspace (equality on ' +
         'tenantId, optional bookId and state), which [tenantId, bookId, domain, domainState] leads; a company has five areas per cutover, and every read is capped.',
