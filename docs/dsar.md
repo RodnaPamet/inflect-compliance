@@ -413,3 +413,17 @@ it (a run never replaces a fact a person added), or it expires (at most 365 days
 after it was kept).
 So the operator has each workspace look for such mentions before the erasure:
 `docs/runbooks/dsar-erasure.md`, step 8.
+
+## Employment records kept by law
+
+An employer keeps payroll and employment records for fifty years, so Art.
+17(3)(b) applies to ERP's employment records (Inflect Business P22): the erasure
+**restricts** them instead of deleting them. Every `ErpEmployment` whose
+`accountUserId` is the subject is stamped `restrictedAt` with the basis
+`DSAR_ERASURE` and loses the account id, inside the erasure's own transaction
+and in every workspace, through `src/lib/modules/erp/erasure.ts`. A restricted
+employment is read only by a person holding `erp.payroll_view`, and a database
+trigger refuses lifting the restriction. The receipt and the operator command
+report the count (`employmentRecordsRestricted`), never whose records they are.
+An employment that was never linked to an account is not found by the erasure:
+the HR lead restricts it by hand (basis `HR_REQUEST`).

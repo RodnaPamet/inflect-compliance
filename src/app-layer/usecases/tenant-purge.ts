@@ -153,6 +153,19 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpJournalLine',
     'ErpSourceEvent',
     'ErpOpenItem',
+    // P22 (U21): employment, attendance and leave are payroll records, kept
+    // fifty years. Their only foreign keys are to the Tenant tombstone, the
+    // retained book and НАП authority, and each other; people are plain ids.
+    'ErpAbsence',
+    'ErpEmployeeStatutoryRecord',
+    'ErpEmployment',
+    'ErpEmploymentContractVersion',
+    'ErpEmploymentEvent',
+    'ErpEmploymentSubmission',
+    'ErpLeaveEntry',
+    'ErpShift',
+    'ErpTimeMonthApproval',
+    'ErpTimeMonthLine',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an

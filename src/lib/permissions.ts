@@ -261,8 +261,9 @@ type InflectPermissionSet = {
     agent_memory: { recall: boolean; view: boolean; manage: boolean };
     /**
      * ERP's RESTRICTED keys (Inflect Business P02.1c; U20, owner decision
-     * 2026-12-13): salaries and personal identifiers, bank details, and
-     * treasury (cash, payment batches). Every built-in role holds none of
+     * 2026-12-13): salaries and personal identifiers, bank details,
+     * treasury (cash, payment batches) and medical details of an absence
+     * (P22). Every built-in role holds none of
      * them, OWNER and ADMIN included, and no custom role and no API key can
      * carry one (`RESTRICTED_PERMISSION_KEYS`). A person gets one only by an
      * OWNER's grant on their membership (`TenantMembership.restrictedAccess`,
@@ -270,7 +271,7 @@ type InflectPermissionSet = {
      * audit row; the request context lays the grant over the role's set
      * (`withRestrictedAccess`).
      */
-    erp: { payroll_view: boolean; bank_view: boolean; treasury_view: boolean };
+    erp: { payroll_view: boolean; bank_view: boolean; treasury_view: boolean; medical_view: boolean };
     /**
      * ERP's books (Inflect Business P14; the accountant and approver keys
      * decided in P02). Switched off with the module where the workspace does
@@ -296,6 +297,19 @@ type InflectPermissionSet = {
         accounting_approve: boolean;
         filings_manage: boolean;
     };
+    /**
+     * ERP's employment records (Inflect Business P22), a person's alone: no
+     * API-key scope carries any of them. `view` reads the HR register, the
+     * contracts' terms, the register records' states and approved time;
+     * `manage` keeps them (employments, contract versions, events, register
+     * records, time and absences); `approve` approves a register record
+     * somebody else prepared, approves time and leave, and approves or
+     * reopens a month; `team_view` reads the absence dates of the people
+     * reporting to the caller and the caller's own leave, never a reason.
+     * Salary and personal identifiers need `erp.payroll_view` besides,
+     * medical details `erp.medical_view`, the bank account `erp.bank_view`.
+     */
+    erp_hr: { view: boolean; manage: boolean; approve: boolean; team_view: boolean };
     /**
      * CRM (Inflect Business P03). Switched off with the module where the
      * workspace does not hold CRM (`withHeldModules`). `view` reads the team's
@@ -724,8 +738,9 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view', 'fieldwork'],
     reports: ['view', 'export', 'schedule_external'],
     agent_memory: ['recall', 'view', 'manage'],
-    erp: ['payroll_view', 'bank_view', 'treasury_view'],
+    erp: ['payroll_view', 'bank_view', 'treasury_view', 'medical_view'],
     erp_accounting: ['view', 'records_manage', 'accounting_manage', 'accounting_approve', 'filings_manage'],
+    erp_hr: ['view', 'manage', 'approve', 'team_view'],
     crm: ['view', 'leads_manage', 'accounts_manage', 'team_manage', 'import', 'forms_manage', 'deals_manage', 'quotes_approve', 'finance_review', 'mail_review', 'campaigns_manage', 'campaigns_approve', 'fulfilment'],
     admin: [
         'view', 'manage', 'members', 'sso', 'scim',
@@ -791,7 +806,7 @@ export const AGENT_ADMIN_KEYS = [
  * (`TenantMembership.restrictedAccess`), laid over the role's set by
  * `withRestrictedAccess` wherever a membership is resolved.
  */
-export const RESTRICTED_PERMISSION_KEYS = ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'] as const;
+export const RESTRICTED_PERMISSION_KEYS = ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view', 'erp.medical_view'] as const;
 
 export type RestrictedPermissionKey = (typeof RESTRICTED_PERMISSION_KEYS)[number];
 
@@ -944,8 +959,9 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 agent_memory: { recall: true, view: true, manage: true },
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
-                erp: { payroll_view: false, bank_view: false, treasury_view: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: true, filings_manage: true },
+                erp_hr: { view: true, manage: true, approve: true, team_view: true },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true, campaigns_manage: true, campaigns_approve: true, fulfilment: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -987,8 +1003,9 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 agent_memory: { recall: true, view: true, manage: true },
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
-                erp: { payroll_view: false, bank_view: false, treasury_view: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: true, filings_manage: true },
+                erp_hr: { view: true, manage: true, approve: true, team_view: true },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true, campaigns_manage: true, campaigns_approve: true, fulfilment: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -1059,8 +1076,9 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // Recall only: a run this person starts keeps its agent's
                 // memory; reading memories is the register's (owner decision).
                 agent_memory: { recall: true, view: false, manage: false },
-                erp: { payroll_view: false, bank_view: false, treasury_view: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: false, filings_manage: false },
+                erp_hr: { view: false, manage: false, approve: false, team_view: true },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: false, import: false, forms_manage: false, deals_manage: true, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -1095,9 +1113,10 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // Recall only: a run this person starts keeps its agent's
                 // memory; reading memories is the register's (owner decision).
                 agent_memory: { recall: true, view: false, manage: false },
-                erp: { payroll_view: false, bank_view: false, treasury_view: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 // Reads the accounting books, read only (owner decision, 2026-12-22).
                 erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
+                erp_hr: { view: false, manage: false, approve: false, team_view: false },
                 crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -1212,8 +1231,9 @@ function readerPermissions(): InflectPermissionSet {
         audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
         reports: { view: true, export: false, schedule_external: false },
         agent_memory: { recall: true, view: false, manage: false },
-        erp: { payroll_view: false, bank_view: false, treasury_view: false },
+        erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
         erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
+        erp_hr: { view: false, manage: false, approve: false, team_view: true },
         crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
     };

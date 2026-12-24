@@ -165,6 +165,14 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
         'person decides the revision, so it must be plaintext.',
+    'ErpEmploymentContractVersion.contentHash':
+        'A KEYED digest (HMAC under the lookup-hash key) of a contract version\'s terms, salary included ' +
+        '(Inflect Business P22.1): keyed because a salary is guessable from a plain hash. Written once, and ' +
+        'recomputed by equality, so it must be plaintext.',
+    'ErpTimeMonthApproval.contentHash':
+        'The hex SHA-256 of an approved month\'s time lines (Inflect Business P22.3): employment ids, pay ' +
+        'codes, minutes and days, never a salary or a medical fact. Payroll binds to it by equality, so it ' +
+        'must be plaintext.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +

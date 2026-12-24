@@ -75,8 +75,16 @@ describe('railGroups', () => {
         ]);
     });
 
-    it('keeps CRM and ERP rails, which name no headings or keys, as one group', () => {
+    it('keeps the CRM rail, which names no headings or keys, as one group', () => {
         expect(railGroups(CRM_MANIFEST.navigation, () => false)).toEqual([{ sectionKey: null, items: CRM_MANIFEST.navigation }]);
+    });
+
+    it('draws the employment entries of the ERP rail only for a person who may open them', () => {
+        const hrefs = (keys: string[]) => railGroups(ERP_MANIFEST.navigation, (key) => keys.includes(key)).flatMap((g) => g.items.map((i) => i.href));
+        const books = ['erp', 'erp/accounting', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/financial-statements'];
+        expect(hrefs([])).toEqual(books);
+        expect(hrefs(['erp_hr.team_view'])).toEqual([...books, 'erp/hr/team']);
+        expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...books, 'erp/hr', 'erp/hr/attendance', 'erp/hr/team']);
     });
 });
 

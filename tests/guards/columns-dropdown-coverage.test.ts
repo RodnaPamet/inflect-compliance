@@ -114,6 +114,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the changes in equity of one statement set (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
     'erp/financial-statements/[setId]/StatementTable.tsx':
         '(a) sub-component — the lines of one statement (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/hr/attendance/MonthLinesTable.tsx':
+        "(a) sub-component — the lines of one month's payroll preview (Inflect Business P22.3), read whole before approval, fixed columns; EntityListPage owns the page's chrome.",
     'crm/quotes/QuoteLinesTable.tsx':
         '(a) sub-component — the stored lines of one CRM quote revision (Inflect Business P06.3c), fixed columns in the order they were priced; EntityDetailLayout owns chrome.',
     'controls/[controlId]/page.tsx':

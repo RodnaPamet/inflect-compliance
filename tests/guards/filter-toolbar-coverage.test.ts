@@ -154,6 +154,8 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page sub-table (Inflect Business P18) — fixed scope (the lines of one ERP statement, in the layout's order, which a filter would break); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/quotes/QuoteLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/MonthLinesTable.tsx":
+        "Attendance month sub-table (Inflect Business P22.3) — fixed scope (the lines of one month's payroll preview, read whole before approval); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —
     // the legacy 'Control tasks' sub-table was removed when the Tasks tab
     // was aligned to Asset/Risk (a single LinkedTasksPanel). It's no longer

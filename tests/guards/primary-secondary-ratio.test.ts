@@ -773,7 +773,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Prior year" on the statements page); "Entry" on a close's entries; and the
 // one next step of a statement set's page. Approve and reject are secondary
 // and open their dialog.
-const MAX_PRIMARY_COUNT = 261;
+// 2026-12-22 — Inflect Business P22 employment records: 261 -> 271. Ten are
+// earned. The commits: the shared employment dialog's submit (HrDialog, which
+// every contract, statutory and register act uses), and the record-absence,
+// record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
+// The one act of a page: "Employment" on the register, "Leave" on the team
+// page, "Record start" on an employment ready to start, and "Approve month" on
+// a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
+// triggers, every row act and every step are secondary or ghost.
+const MAX_PRIMARY_COUNT = 271;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
