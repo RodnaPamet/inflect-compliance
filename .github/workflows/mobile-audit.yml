@@ -72,6 +72,13 @@ jobs:
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_ENABLED: "0"
       DATA_ENCRYPTION_KEY: ci-test-data-encryption-key-32-chars-or-more-deterministic-x
+      # The PM module's pages are measured in the seed's `acme-projects`: its
+      # release flag names that workspace (for the seed and the app), and the
+      # two pages behind a switch of their own, a public form and an import,
+      # are open.
+      MODULE_PREVIEW_PM_TENANTS: acme-projects
+      PM_INTAKE_PUBLIC_FORMS: "1"
+      PM_IMPORTS: "1"
       # The E2E build: distDir `.next-test`, the onboarding tour and the
       # sidebar's background polling off (next.config.js, ci.yml e2e-bundle).
       NEXT_TEST_MODE: "1"
