@@ -421,13 +421,27 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
     // PM A20b — billable rates.
     BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A21a — capacity and time off.
+    TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
+    MemberCapacity: 'tests/integration/pm-time-off.test.ts',
+    TimeOff: 'tests/integration/pm-time-off.test.ts',
+    // PM A23b — dashboards and their widgets.
+    Dashboard: 'tests/integration/pm-dashboards.test.ts',
+    DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM A13e — the recipient lists a review step names.
+    WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
     // PM A13b — a type's default review steps and whom each names.
     WorkItemTypeReviewStep: 'tests/integration/pm-review-defaults.test.ts',
     WorkItemTypeReviewStepReviewer: 'tests/integration/pm-review-defaults.test.ts',
+    // PM A26a — the work items a page names, and who watches a page.
+    PageItemMention: 'tests/integration/pm-page-mentions.test.ts',
+    PageWatcher: 'tests/integration/pm-page-mentions.test.ts',
+    // PM A27a — a page's versions.
+    PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.

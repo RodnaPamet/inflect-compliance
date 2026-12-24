@@ -6,7 +6,11 @@
  */
 import { z } from 'zod';
 
+import { COMMENT_ANCHOR_MAX, COMMENT_ANCHOR_PATTERN } from '@/lib/pm/pages/comments';
 import { PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
+import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
+
+import { itemTextInputSchema } from './work-item.schemas';
 
 const Id = z.string().min(1).max(64);
 
@@ -61,3 +65,28 @@ export const MovePageSchema = z
         ...placement,
     })
     .strict();
+
+// ── A26b: comments ──
+
+const AnchorHalf = z.string().max(COMMENT_ANCHOR_MAX).regex(COMMENT_ANCHOR_PATTERN);
+
+/** A new comment or reply; a reply names its root and carries no anchor. */
+export const CreatePageCommentSchema = z
+    .object({
+        body: itemTextInputSchema(20_000),
+        parentCommentId: Id.nullish(),
+        anchor: z.object({ from: AnchorHalf, to: AnchorHalf }).strict().nullish(),
+    })
+    .strict()
+    .refine((b) => !(b.parentCommentId && b.anchor), 'A reply takes no anchor.');
+
+export const EditPageCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
+
+export const ResolvePageCommentSchema = z.object({ resolved: z.boolean() }).strict();
+
+// ── A27a: versions ──
+
+export const SavePageVersionSchema = z.object({ name: z.string().max(PAGE_VERSION_NAME_MAX * 2).nullish() }).strict();
+
+/** `GET /pm/pages/:id/export` (A27c; Islestone's decision 365): Markdown alone; the print view is the browser's PDF. */
+export const PageExportQuerySchema = z.object({ format: z.literal('md') }).strict();

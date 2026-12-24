@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, an intake request, or a person's week of time (A20a). */
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), or a person whose time off it is (A21a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -22,6 +22,10 @@ export const bellKeys = {
     named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
     /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
     mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** Mentioned on a page (A26a): once a day per source and person, as on an item. `source` is the comment's id (A26b), or `text`. */
+    pageMentioned: (tenantId: string, pageId: string, source: string, userId: string, day: string) => `${tenantId}:PM_PAGE_MENTIONED:${pageId}:${source}:${userId}:${day}`,
+    /** A watched page's comment (A26b): once per comment and person. */
+    pageCommented: (tenantId: string, pageId: string, commentId: string, userId: string) => `${tenantId}:PM_PAGE_COMMENTED:${pageId}:${commentId}:${userId}`,
     /** A watched item changed: `event` is the comment's id, or the item's version. */
     watched: (tenantId: string, itemId: string, userId: string, activity: string, event: string) => `${tenantId}:PM_WORK_ITEM_WATCH:${itemId}:${userId}:${activity}:${event}`,
     /** Due: once per window, item, person and day. */
@@ -41,6 +45,8 @@ export const bellKeys = {
     timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,
     /** The Monday reminder of a week not submitted: once per person and week, whatever happens to the week's row. */
     timesheetReminder: (tenantId: string, weekStart: string, userId: string) => `${tenantId}:PM_TIMESHEET_REMINDER:${weekStart}:${userId}`,
+    /** Somebody else changed the person's time off (A21a): once per request, so a retried one rings once. `userId` is both whom it rings and whose it is. */
+    timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 

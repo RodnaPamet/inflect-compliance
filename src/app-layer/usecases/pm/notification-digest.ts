@@ -12,7 +12,8 @@
  *
  * Everything is asked again when the digest is built, never trusted from the
  * bell: the person is an ACTIVE member with a role in the module; each item is
- * live, in a live, unarchived project their role sees; a bell about a request
+ * live, in a live, unarchived project their role sees; a bell about a page goes
+ * only to somebody who still reads it (A26a); a bell about a request
  * goes only to somebody who still reads intake, one about a submitted
  * timesheet to whoever still approves weeks, one about the reader's own week
  * while they still record time (A20a), and a bell whose record is gone is
@@ -32,6 +33,7 @@ import { readPreferenceCeiling } from '@/app-layer/notifications/pm/deliveries';
 import { pmHomeLink, pmPreferencesLink } from '@/app-layer/notifications/pm/mail';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmInboxRepository } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PmNotificationPreferenceRepository } from '@/app-layer/repositories/pm/PmNotificationPreferenceRepository';
@@ -57,7 +59,7 @@ interface Reader {
     due: boolean;
     bellTypes: ReadonlySet<PreferenceType>;
     visibility: ProjectVisibility;
-    /** Whether they may still read what a bell not about an item is about. */
+    /** Whether they may still read what a bell not about an item is about (a page: any, before its project is asked). */
     reads: Readonly<Record<Exclude<BellAbout, 'workItem'>, boolean>>;
 }
 
@@ -92,7 +94,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
                         visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
-                        reads: { intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track },
+                        reads: { page: p.permissions.pm_pages.view, intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view },
                     },
                 ];
             });
@@ -121,8 +123,10 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
         until: now,
         take: take(ringing.length),
     });
-    const itemIds = [...new Set(bells.flatMap((b) => { const s = bellSubject(b); return s?.about === 'workItem' ? [s.id] : []; }))];
-    const projectOf = await WorkItemRepository.projectsOfLiveItems(db, ctx, itemIds);
+    const idsAbout = (about: BellAbout) => [...new Set(bells.flatMap((b) => { const s = bellSubject(b); return s?.about === about ? [s.id] : []; }))];
+    const projectOf = await WorkItemRepository.projectsOfLiveItems(db, ctx, idsAbout('workItem'));
+    // Live pages of the workspace's tree and of live projects; whether each reader sees the project is asked below.
+    const pageOf = new Map((await PageRepository.refsByIds(db, ctx, { kind: 'ALL' }, idsAbout('page'))).map((p) => [p.id, p]));
     const dueReaders = readers.filter((r) => r.due).map((r) => r.userId);
     const items = await WorkItemRepository.digestDueItems(db, ctx, dueReaders, new Date(today.getTime() + DUE_SOON_DAYS * DAY_MS), take(dueReaders.length));
 
@@ -131,6 +135,10 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
         const mine = bells.filter((b) => {
             const subject = b.userId === reader.userId && reader.bellTypes.has(b.type as PreferenceType) ? bellSubject(b) : null;
             if (!subject) return false;
+            if (subject.about === 'page') {
+                const page = pageOf.get(subject.id);
+                return page !== undefined && reader.reads.page && (page.projectId === null || sees(reader, page.projectId));
+            }
             if (subject.about !== 'workItem') return reader.reads[subject.about];
             const projectId = projectOf.get(subject.id);
             return projectId !== undefined && sees(reader, projectId);

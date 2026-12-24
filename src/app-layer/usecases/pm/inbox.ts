@@ -7,7 +7,7 @@
  *
  * A row is shown, and counted, only while the caller may still see what it is
  * about. The row names it in its key (`bellSubject`), so the record is asked
- * again on every read: a deleted item, an item in a project out of the
+ * again on every read: a deleted item or page, one in a project out of the
  * caller's reach, a request once they no longer read intake, a submitted
  * timesheet once they no longer approve weeks, and one's own once they no longer
  * record time are left out.
@@ -21,9 +21,12 @@
 import { bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
+import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { mayViewWorkload } from '@/app-layer/policies/pm/workload';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { INBOX_ORDER, PmInboxRepository, type InboxChange } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { InboxQuery } from '@/app-layer/schemas/pm/notification.schemas';
@@ -46,14 +49,17 @@ const MAX_HIDDEN_PAGES = 5;
 
 type Keyed = { type: string; dedupeKey: string | null };
 
-/** The rows whose record the caller may see now, in one read however many rows. */
+/** The rows whose record the caller may see now, in one read per kind of record however many rows. */
 async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<T[]> {
     const named = rows.map((row) => ({ row, subject: bellSubject(row) }));
-    const itemIds = mayReadWorkItems(ctx) ? [...new Set(named.flatMap(({ subject }) => (subject?.about === 'workItem' ? [subject.id] : [])))] : [];
-    const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, resolveProjectVisibility(ctx), itemIds) : [];
-    const seen = new Set(items.map((i) => i.id));
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx) };
-    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' ? seen.has(subject.id) : reads[subject.about])).map(({ row }) => row);
+    const idsAbout = (about: 'workItem' | 'page') => [...new Set(named.flatMap(({ subject }) => (subject?.about === about ? [subject.id] : [])))];
+    const v = resolveProjectVisibility(ctx);
+    const itemIds = mayReadWorkItems(ctx) ? idsAbout('workItem') : [];
+    const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
+    const pages = mayReadPages(ctx) ? await PageRepository.refsByIds(db, ctx, v, idsAbout('page')) : [];
+    const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx) };
+    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
 const unreadIn = async (db: PrismaTx, ctx: RequestContext) => (await visibleOf(db, ctx, await PmInboxRepository.unreadKeys(db, ctx, INBOX_COUNT_CAP))).length;

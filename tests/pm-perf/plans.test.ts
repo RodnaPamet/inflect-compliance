@@ -17,41 +17,56 @@
  * Each feature area adds its queries and their runners here (A2b the work
  * items, with Islestone's runners of the same names).
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+
 import { capturePlans } from './plan-env';
 
 import type { RequestContext } from '@/app-layer/types';
-import { resolveMemberContext } from '@/app-layer/context-system';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { prisma } from '@/lib/prisma';
 
-import { memberEmail, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
+import { projectPrefix, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
 import { verifyShape } from '../../scripts/pm-seed-scale/seed';
-import { hashForLookup } from '@/lib/security/encryption';
 
-import { conditionMisses, judgePlans } from './plan-capture';
+import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
+import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
-import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
+import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
+import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
+import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
+import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
 import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
+import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
+import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
+import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
+import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
 import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { dueDatesRemindedOn } from '@/app-layer/domain/pm/work-item-due';
+import type { ForecastResponse } from '@/lib/pm/analytics/types';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
+import { seededOwner } from './seeded-owner';
 
 jest.setTimeout(300_000);
 
@@ -59,7 +74,7 @@ type Runner = (db: PrismaTx, ctx: RequestContext) => Promise<unknown>;
 
 /** The seeded rows a runner names (`scripts/pm-seed-scale/work.ts`), read once. */
 interface PerfWorld {
-    /** A project of an eighth of the items; `bigProjectId` holds half. */
+    /** The second project; `bigProjectId` is the largest (at 100k, 20,000 items beside its 4,211). */
     projectId: string;
     bigProjectId: string;
     labelId: string;
@@ -74,12 +89,10 @@ interface PerfWorld {
     /** `projectId`'s Stage field (a select, A5b) and its first option. */
     selectFieldId: string;
     optionId: string;
-    /** The big project's team's cycles (A6a): an open one with items, and all of them. */
+    /** The big project's team's running cycle (A6a). */
     cycleId: string;
-    cycleIds: string[];
-    /** The big project's milestones (A7a). */
+    /** `projectId`'s first milestone (A7a), as Islestone's checks name it. */
     milestoneId: string;
-    milestoneIds: string[];
     /** The big project's team, which has its own working calendar (A14). */
     teamId: string;
     /** An item that blocks others, and a hundred items of its project (A15). */
@@ -88,6 +101,11 @@ interface PerfWorld {
     /** `projectId`'s first top-level page with subpages, and one of its deepest pages (A24). */
     pageParentId: string;
     pageLeafId: string;
+    /** The item the most pages name, and a hundred items pages name (A26a). */
+    mentionedItemId: string;
+    /** A26b: the page with the most comments. */
+    commentedPageId: string;
+    namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
     timeItemId: string;
@@ -105,6 +123,23 @@ function monthGrid(): { from: Date; to: Date } {
     const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
     return { from: new Date(today - 14 * 86_400_000), to: new Date(today + 27 * 86_400_000) };
 }
+
+const DAY_MS = 86_400_000;
+/** The Analytics page's default window (A22): the twelve weeks ending today, in UTC days, read now. */
+const analyticsWindow = () => {
+    const to = new Date((Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS);
+    return { from: new Date(to.getTime() - 84 * DAY_MS), to, asOf: new Date(), tz: 'UTC' };
+};
+/** An analytics read's scope: recorded filters as given, no filter on current values. */
+const recordScope = async (db: PrismaTx, c: RequestContext, over: Partial<RecordScope> = {}): Promise<RecordScope> => ({
+    visibility: await visibleProjects(c, db),
+    projectIds: null,
+    teamIds: null,
+    cycle: null,
+    milestone: null,
+    itemIds: null,
+    ...over,
+});
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
@@ -151,20 +186,18 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.prevSortKeyBefore(db, c, w.projectId, { sortKey: last ?? row!.sortKey, id: row!.id });
     },
     'deletion: a deletion group': (db, c) => WorkItemRepository.idsOfDeletion(db, c, w.deletionId),
+    // One cycle here and one milestone below, as in Islestone's checks, which its budgets were measured on.
     'counts: cycles': async (db, c) => {
-        await WorkItemRepository.cycleIdsInUse(db, c, w.cycleIds);
-        return WorkItemRepository.countsByCycle(db, c, await visibleProjects(c, db), w.cycleIds);
+        await WorkItemRepository.cycleIdsInUse(db, c, [w.cycleId]);
+        return WorkItemRepository.countsByCycle(db, c, await visibleProjects(c, db), [w.cycleId]);
     },
     "cycle delete: its items": async (db, c) => {
         await WorkItemRepository.rolloverCandidates(db, c, w.cycleId, 500);
         return WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001);
     },
-    'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
+    'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), [w.milestoneId]),
     "job: the goal purge's unlinked items": (db, c) => WorkItemRepository.lockItemsNamingGoals(db, c, ['no-such-goal']),
-    // At 10k the big project holds 5,000 of the 10,000 items, where the two projects Islestone's budget was measured on
-    // held 2,000 together (15 buffers here for both, nearly all index pages): one of 1,250 is asked for there.
-    'counts: progress, the project path': async (db, c) =>
-        WorkItemRepository.countsByProjects(db, c, await visibleProjects(c, db), shape.name === '10k' ? [w.projectId] : [w.projectId, w.bigProjectId]),
+    'counts: progress, the project path': async (db, c) => WorkItemRepository.countsByProjects(db, c, await visibleProjects(c, db), [w.projectId, w.bigProjectId]),
     'counts: progress, the direct goal path': async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), ['no-such-goal']),
     // Every visible project as `getRoadmap` reads them; the direct path names a goal no item names (the seed holds none).
     'roadmap: the aggregate (every project, both paths)': async (db, c) => {
@@ -195,10 +228,7 @@ const RUNNERS: Record<string, Runner> = {
         const v = await visibleProjects(c, db);
         const rows = await WorkItemRepository.listForTimeline(db, c, v, { projectId: w.projectId }, { take: TIMELINE_ITEM_LIMIT + 1 });
         await WorkItemRepository.countForTimeline(db, c, v, { projectId: w.projectId });
-        // At 10k the full 500 context rows are one item in twenty: reading the table whole (510 buffers measured) is
-        // rightly cheaper than 500 look-ups, so a hundred are asked for there.
-        const context = shape.name === '10k' ? 100 : TIMELINE_CONTEXT_LIMIT;
-        return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, context).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
+        return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, TIMELINE_CONTEXT_LIMIT).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
     },
     'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
     // A17: a month grid around today (42 days), as the calendar view first reads it.
@@ -213,6 +243,43 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.listForCalendar(db, c, v, { projectId: w.projectId }, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
         return WorkItemRepository.countWithoutDueDate(db, c, v, { projectId: w.projectId });
     },
+    // A22a: twelve weeks of the record, as the Analytics page first reads it.
+    'analytics: completions in a window, workspace': async (db, c) => {
+        await WorkItemTransitionRepository.completionsPerDay(db, c, await recordScope(db, c), analyticsWindow());
+        return WorkItemTransitionRepository.windowCounts(db, c, await recordScope(db, c), analyticsWindow());
+    },
+    'analytics: completions in a window, one project': async (db, c) => WorkItemTransitionRepository.completionsPerDay(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), analyticsWindow()),
+    'analytics: the first start of completed items': async (db, c) =>
+        WorkItemTransitionRepository.completionDurations(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), analyticsWindow(), 50_001),
+    'analytics: flow over a project': async (db, c) => {
+        const window = analyticsWindow();
+        const scope = await recordScope(db, c, { projectIds: [w.projectId] });
+        const ids = await WorkItemTransitionRepository.flowItemIds(db, c, scope, window.asOf, 20_001);
+        return WorkItemTransitionRepository.flowDeltas(db, c, scope, ids, { fromDay: Math.floor(window.from.getTime() / DAY_MS), end: window.to, asOf: window.asOf, tz: 'UTC', doneSince: window.from, measure: 'items' });
+    },
+    'analytics: the age of started items': async (db, c) =>
+        WorkItemTransitionRepository.startedItemsByFirstStart(db, c, { ...(await recordScope(db, c, { projectIds: [w.projectId] })), includeArchived: false, initiativeProjectIds: null }, 2_000),
+    'analytics: counts now and a filter on current values': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.countsByCategory(db, c, v, { projectId: w.projectId }, null);
+        return WorkItemRepository.idsMatchingCurrentValues(db, c, v, { labelId: w.labelId }, { take: 50_001 });
+    },
+    'analytics: waits over a project': async (db, c) => {
+        const window = analyticsWindow();
+        const spans = await ReviewRepository.reviewSpans(db, c, { start: window.from, asOf: window.asOf, itemIds: null, take: 50_001 });
+        const reviewItemIds = [...new Set(spans.map((sp) => sp.workItemId))];
+        const openReviewItemIds = [...new Set(spans.filter((sp) => sp.end === null).map((sp) => sp.workItemId))];
+        return WorkItemTransitionRepository.waitSpans(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { start: window.from, asOf: window.asOf, itemLimit: 20_000, reviewItemIds, openReviewItemIds });
+    },
+    // A23a: the forecast's own reads: the workspace's history, the largest project's items, and 64 weeks' record of a
+    // project of an eighth of the items (Islestone's largest, which its budget is for, is a tenth at 10k).
+    "forecast: the history's first recorded row, the workspace": async (db, c) => WorkItemTransitionRepository.firstRecordedAt(db, c, { visibility: await visibleProjects(c, db), projectIds: null, teamId: null }),
+    'forecast: the open items per project': async (db, c) => WorkItemRepository.openCountsByProject(db, c, await visibleProjects(c, db), { projectId: w.bigProjectId }, null),
+    "forecast: the record's completions of a project": async (db, c) => {
+        const asOf = new Date();
+        return WorkItemTransitionRepository.completionSpanRows(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { from: new Date(asOf.getTime() - 64 * 7 * DAY_MS), asOf }, 20_001);
+    },
+    "dashboards: a person's list": async (db, c) => DashboardRepository.list(db, c),
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
@@ -236,6 +303,10 @@ const RUNNERS: Record<string, Runner> = {
         const top = (await PageRepository.chainUp(db, c, w.pageLeafId)).at(-1)!;
         return PageRepository.subtree(db, c, top.id, PAGE_SUBTREE_CAP + 1);
     },
+    'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
+        PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
+    "pages: a page's comments": (db, c) => PageCommentRepository.listForPage(db, c, w.commentedPageId, PAGE_COMMENTS_MAX + 1),
+    'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
     "time: a day's total and the running timer": async (db, c) => {
@@ -262,13 +333,33 @@ const RUNNERS: Record<string, Runner> = {
         return TimeEntryRepository.whoRecordedIn(db, c, members.map((m) => m.userId), dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6)));
     },
     // Fifty weeks of the member with the most entries: more than any page of real people holds.
+    // A21b: the counted work and the counts beside it, for every member (overdue work included) and for the heavy
+    // member alone; the time on the counted items; the default, the capacity rows and the time-off dates.
+    'workload: open assigned items of every member over 12 weeks': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.workloadUnplacedCounts(db, c, v, { take: 50_000 });
+        return WorkItemRepository.listForWorkload(db, c, v, { take: 20_001 });
+    },
+    'workload: one person, two weeks': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.workloadUnplacedCounts(db, c, v, { assigneeIds: [w.heavyUserId], take: 50_000 });
+        return WorkItemRepository.listForWorkload(db, c, v, { assigneeIds: [w.heavyUserId], take: 20_001 });
+    },
+    'workload: the time on the counted items': async (db, c) => {
+        const items = await WorkItemRepository.listForWorkload(db, c, await visibleProjects(c, db), { take: 20_001 });
+        return TimeEntryRepository.totalsForItems(db, c, items.map((i) => i.id));
+    },
+    'workload: capacity and time-off dates in a window': async (db, c) => {
+        const people = await PmMemberRepository.workloadPeople(db, c, { active: 'all' }, 501);
+        const from = new Date().toISOString().slice(0, 10);
+        return WorkloadRepository.capacityInputs(db, c, { userIds: people.map((p) => p.userId), from, to: addDays(from, 83), rowsTake: 20_000, timeOffTake: 100_000 });
+    },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
 async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWorld> {
-    const prefix = (i: number) => SEEDED.PROJECTS[i]!.keyPrefix;
-    const project = (i: number) => prisma.project.findFirstOrThrow({ where: { tenantId, keyPrefix: prefix(i) }, select: { id: true, teamId: true } });
+    const project = async (i: number) => withTeam(await prisma.project.findFirstOrThrow({ where: { tenantId, keyPrefix: projectPrefix(i) }, select: { id: true, teamId: true } }));
     const small = await project(1);
     const big = await project(0);
     const item = (number: number) => prisma.workItem.findFirstOrThrow({ where: { tenantId, projectId: big.id, number }, select: { id: true } });
@@ -279,9 +370,9 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         where: { tenantId, projectId: small.id, name: 'Stage' },
         select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
     });
-    const milestones = await prisma.milestone.findMany({ where: { tenantId, projectId: big.id }, orderBy: { sortKey: 'asc' }, select: { id: true }, take: 50 });
+    const milestone = await prisma.milestone.findFirstOrThrow({ where: { tenantId, projectId: small.id }, orderBy: { sortKey: 'asc' }, select: { id: true } });
     const [timed] = await prisma.timeEntry.groupBy({ by: ['workItemId'], where: { tenantId, workItemId: { not: null } }, _count: { _all: true }, orderBy: [{ _count: { workItemId: 'desc' } }, { workItemId: 'asc' }], take: 1 });
-    const cycles = await prisma.cycle.findMany({ where: { tenantId, teamId: big.teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: 50 });
+    const cycle = await prisma.cycle.findFirstOrThrow({ where: { tenantId, teamId: big.teamId, completedAt: null }, orderBy: { number: 'asc' }, select: { id: true } });
     return {
         projectId: small.id,
         bigProjectId: big.id,
@@ -293,13 +384,12 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         deletionId: deleted.deletionId!,
         selectFieldId: stage.id,
         optionId: stage.options[0]!.id,
-        cycleId: cycles.find((x) => x.completedAt === null)!.id,
-        cycleIds: cycles.map((x) => x.id),
-        milestoneId: milestones[0]!.id,
-        milestoneIds: milestones.map((x) => x.id),
+        cycleId: cycle.id,
+        milestoneId: milestone.id,
         teamId: big.teamId,
         ...(await blocksOf(tenantId, small.id)),
         ...(await pagesOf(tenantId, small.id)),
+        ...(await referencesOf(tenantId)),
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
     };
@@ -333,22 +423,58 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId'>> {
+    const hot = await mostNamedItem(tenantId);
+    if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
+    const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
+    const busy = await busiestPage(tenantId);
+    if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
+    return { commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+}
+
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
 let ctx: RequestContext;
 
 beforeAll(async () => {
-    const tenant = await prisma.tenant.findUnique({ where: { slug: shape.slug }, select: { id: true } });
-    if (!tenant) throw new Error(`pm-perf: ${shape.slug} is not seeded (run scripts/pm-seed-scale/seed.ts --shape ${shape.name})`);
-    const owner = await prisma.user.findUnique({ where: { emailHash: hashForLookup(memberEmail(shape.slug, 0)) }, select: { id: true } });
-    if (!owner) throw new Error(`pm-perf: ${shape.slug} has no owner`);
-    const resolved = await resolveMemberContext({ tenantId: tenant.id, userId: owner.id, job: 'pm-perf' });
-    if (!resolved) throw new Error(`pm-perf: the owner of ${shape.slug} does not resolve`);
-    ctx = resolved;
-    w = await loadWorld(tenant.id, owner.id);
-});
+    const seeded = await seededOwner(shape);
+    ctx = seeded.ctx;
+    w = await loadWorld(ctx.tenantId, seeded.ownerId);
+    // Islestone's deterministic statistics, so a plan does not flip between runs: the visibility map set (an index-only
+    // scan fetches no heap page at random), and ANALYZE sampling every row at 10k (300 x 1,000 rows), where the default
+    // target samples 30,000 at random and the same query could take another plan the next night.
+    await prisma.$executeRawUnsafe('VACUUM (INDEX_CLEANUP ON, PARALLEL 0)');
+    await prisma.$transaction(
+        async (tx) => {
+            await tx.$executeRawUnsafe('SET LOCAL default_statistics_target = 1000');
+            await tx.$executeRawUnsafe('ANALYZE');
+        },
+        { timeout: 600_000 },
+    );
+}, 900_000);
+
+/** Every query's verdict and its plans, for the table a run ends with. */
+const verdicts: Array<{ name: string; verdict: PlanVerdict; budget: number | null }> = [];
+const trees: Record<string, CapturedPlan[]> = {};
 
 afterAll(async () => {
     await prisma.$disconnect();
+    // Islestone's table (its issue #166): a check that fails on its plan never reaches its buffers, so the job's log is
+    // where a failing night's figures live.
+    const lines = [
+        `### PM plan checks (${shape.name})`,
+        '',
+        '| Query | Statements | Buffers / budget | Indexes | Seq scans |',
+        '|---|---:|---:|---|---|',
+        ...verdicts.map(({ name, verdict, budget }) => `| ${name} | ${verdict.statements} | ${verdict.buffers} / ${budget} | ${verdict.indexes.join(', ')} | ${verdict.seqScans.join(', ') || 'none'} |`),
+        '',
+    ];
+    process.stdout.write(`${lines.join('\n')}\n`);
+    // Every statement's full plan, for reading a failure.
+    if (process.env.PM_PERF_REPORT_DIR) {
+        mkdirSync(process.env.PM_PERF_REPORT_DIR, { recursive: true });
+        writeFileSync(`${process.env.PM_PERF_REPORT_DIR}/plan-trees.json`, JSON.stringify(trees, null, 2));
+    }
 });
 
 describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, () => {
@@ -396,16 +522,70 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
         expect(statements).toBeLessThanOrEqual(8);
     });
 
+    // Islestone counts the workload's statements the same way (its 3.5b and 3.5c).
+    it('the workload read and an over-capacity cell ask the module\'s tables at most 8 statements each', async () => {
+        const count = async (read: () => Promise<unknown>) => (await capturePlans(async () => void (await read()))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        let people = 0;
+        const page = await count(async () => (people = (await getWorkload(ctx, { weeks: 12 })).people.length));
+        // The heavy member's first week over capacity: the read that also works out the ways to rebalance.
+        const mine = (await getWorkload(ctx, { userId: w.heavyUserId, weeks: 12 })).people[0]!;
+        const week = addDays(weekStartOf(new Date().toISOString().slice(0, 10)), 7 * mine.over.findIndex((minutes) => minutes > 0));
+        let offered = 0;
+        const cell = await count(async () => (offered = (await getWorkloadCell(ctx, { userId: w.heavyUserId, week })).rebalance?.items.length ?? 0));
+        expect(people).toBe(shape.members);
+        expect(offered).toBeGreaterThan(0);
+        expect(Math.min(page, cell)).toBeGreaterThanOrEqual(4);
+        expect(Math.max(page, cell)).toBeLessThanOrEqual(8);
+    });
+
+    // Islestone counts each analytics read's statements, at most 7 (its 3.6a): one project's twelve weeks.
+    it('each analytics read asks the module\'s tables at most 7 statements', async () => {
+        const window = analyticsWindow();
+        const query = { projectId: w.projectId, from: window.from.toISOString().slice(0, 10), to: window.asOf.toISOString().slice(0, 10) };
+        const statementsOf = async (read: () => Promise<unknown>) => (await capturePlans(read)).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        let done = 0;
+        const counted = {
+            counts: await statementsOf(async () => {
+                done = (await getAnalyticsCounts(ctx, query)).doneInWindow;
+            }),
+            throughput: await statementsOf(() => getThroughput(ctx, query)),
+            durations: await statementsOf(() => getDurations(ctx, query)),
+            flow: await statementsOf(() => getFlow(ctx, { ...query, burnUp: true })),
+            waiting: await statementsOf(() => getTimeWaiting(ctx, query)),
+        };
+        expect(done).toBeGreaterThan(0);
+        expect(Object.entries(counted).filter(([, n]) => n < 3 || n > 7)).toEqual([]);
+    });
+
+    // Islestone's budgets (its 3.6c): a forecast at most 8 statements, a cycle's at most 9.
+    it("a forecast asks the module's tables at most 8 statements, a cycle's at most 9", async () => {
+        const answers: ForecastResponse[] = [];
+        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, query)))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        const counted = {
+            project: await statementsOf({ projectId: w.bigProjectId, priority: 'URGENT' }),
+            workspace: await statementsOf({ basedOn: 'workspace' }),
+            cycle: await statementsOf({ teamId: w.teamId, cycleId: w.cycleId }),
+        };
+        // The project's forecast gave dates and its own record, so every read was asked.
+        expect(answers[0]!.refused).toBeNull();
+        expect(answers[0]!.record.status).toBe('SHOWN');
+        expect(Math.min(...Object.values(counted))).toBeGreaterThanOrEqual(5);
+        expect(Math.max(counted.project, counted.workspace)).toBeLessThanOrEqual(8);
+        expect(counted.cycle).toBeLessThanOrEqual(9);
+    });
+
     for (const q of PM_PLAN_CHECKED_QUERIES) {
         it(`${q.name}: no sequential scan of a guarded table, its indexes, within its budget`, async () => {
             const run = RUNNERS[q.name]!;
             const plans = await capturePlans(() => (q.locks ? runInPmContext : runInPmReadContext)(ctx, (db) => run(db, ctx)));
             const verdict = judgePlans(plans, q.indexes);
+            const budget = bufferBudgetAt(q, shape.name);
+            trees[q.name] = plans;
+            verdicts.push({ name: q.name, verdict, budget });
             expect(verdict.statements).toBeGreaterThan(0);
             expect(verdict.seqScans).toEqual([]);
             expect(verdict.missingIndexes).toEqual([]);
             expect(conditionMisses(plans, q.conditions ?? [])).toEqual([]);
-            const budget = bufferBudgetAt(q, shape.name);
             if (budget !== null) expect(verdict.buffers).toBeLessThanOrEqual(budget);
         });
     }

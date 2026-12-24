@@ -23,16 +23,19 @@ export interface PreferenceChoice {
 }
 
 /**
- * What a bell is about. A submitted timesheet is somebody else's week, for
- * whoever approves weeks; `ownWeek` is the reader's own (A20a).
+ * What a bell is about, a page's body or a comment on it both `page` (A26a). A submitted timesheet is somebody else's week, for
+ * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
+ * `ownTimeOff` (A21a).
  */
-export type BellAbout = 'workItem' | 'intakeRequest' | 'timesheet' | 'ownWeek';
+export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
     readonly default: PreferenceChoice;
     /** Whether "at once" is offered. The CHECK `PmNotificationPreference_immediate_types` holds the same list. */
     readonly immediate: boolean;
+    /** Rung in the bell alone: no email is offered. The CHECK `PmNotificationPreference_in_app_only_types` holds the same list. */
+    readonly inAppOnly?: true;
     /** What the digest lists for a DAILY choice: the type's unread bells, or the work items themselves. */
     readonly digest: 'bells' | 'items';
     /** What its bell is about, which decides who may still read it (`bellSubject`). */
@@ -46,10 +49,11 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * a type adds its line (`tests/unit/pm/notification-preferences.test.ts`
  * holds the list equal to the sentences'). Islestone's defaults: the bell on
  * for all; email at once for what is asked of the person, in the digest for
- * due dates and watched items, none for intake. Of a review (its owner decision
+ * due dates, watched items and comments on watched pages, none for intake. Of a review (its owner decision
  * 161): a request and a return at once, the reminders in the digest, a
  * completion in the bell only. A returned timesheet is mailed
- * at once, the other timesheet bells are not (its owner decision 276).
+ * at once, the other timesheet bells are not (its owner decision 276). Time off
+ * another person changed is told in the bell alone (its owner decision 300).
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -61,12 +65,15 @@ export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_REVIEW_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_WATCH_UPDATE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
+    PM_PAGE_MENTIONED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'page' },
+    PM_PAGE_COMMENTED: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'page' },
     PM_INTAKE_REQUEST_RECEIVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
     PM_INTAKE_REQUEST_WOKEN: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
     PM_TIMESHEET_SUBMITTED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'timesheet' },
     PM_TIMESHEET_RETURNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'ownWeek' },
     PM_TIMESHEET_APPROVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
     PM_TIMESHEET_REMINDER: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
+    PM_TIME_OFF_CHANGED_BY_OTHER: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownTimeOff' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;
@@ -82,7 +89,10 @@ export const isPreferenceType = (type: string): type is PreferenceType => Object
 export const EMAIL_DELIVERIES = ['OFF', 'IMMEDIATE', 'DAILY'] as const satisfies readonly EmailDelivery[];
 
 /** The email choices a type offers. */
-export const emailChoicesFor = (type: PreferenceType): EmailDelivery[] => EMAIL_DELIVERIES.filter((d) => d !== 'IMMEDIATE' || PREFERENCE_RULES[type].immediate);
+export function emailChoicesFor(type: PreferenceType): EmailDelivery[] {
+    const rule: PreferenceRule = PREFERENCE_RULES[type];
+    return EMAIL_DELIVERIES.filter((d) => d === 'OFF' || (!rule.inAppOnly && (d !== 'IMMEDIATE' || rule.immediate)));
+}
 
 /** What the workspace's settings allow (`TenantNotificationSettings`). */
 export interface PreferenceCeiling {
@@ -108,10 +118,11 @@ export interface ResolvedDelivery {
 
 /** The one resolution: the member's choice, or the default, under the workspace's ceiling. */
 export function resolveDelivery(type: PreferenceType, stored: { inApp: boolean; emailDelivery: EmailDelivery } | null, ceiling: PreferenceCeiling): ResolvedDelivery {
-    const rule = PREFERENCE_RULES[type];
+    const rule: PreferenceRule = PREFERENCE_RULES[type];
     const chosen: PreferenceChoice = stored ? { inApp: stored.inApp, email: stored.emailDelivery } : { ...rule.default };
     // A type that stopped offering "at once" would leave such a row: never louder than the type allows, never silently off.
     if (chosen.email === 'IMMEDIATE' && !rule.immediate) chosen.email = 'DAILY';
+    if (rule.inAppOnly) chosen.email = 'OFF';
 
     const muted = ceiling.mutedInAppTypes.includes(type);
     const inApp = chosen.inApp && !muted;
@@ -128,10 +139,12 @@ export function resolveDelivery(type: PreferenceType, stored: { inApp: boolean; 
     return { chosen, isDefault: !stored, inApp, email, inAppCap: chosen.inApp && muted ? 'WORKSPACE_MUTED' : null, emailCap };
 }
 
-/** Why a choice cannot be saved, or null: "at once" where the type does not offer it, a digest of a type whose bell is off. */
-export function choiceRefusal(type: PreferenceType, choice: PreferenceChoice): 'IMMEDIATE_NOT_OFFERED' | 'DAILY_NEEDS_IN_APP' | null {
-    if (choice.email === 'IMMEDIATE' && !PREFERENCE_RULES[type].immediate) return 'IMMEDIATE_NOT_OFFERED';
-    if (choice.email === 'DAILY' && !choice.inApp && PREFERENCE_RULES[type].digest === 'bells') return 'DAILY_NEEDS_IN_APP';
+/** Why a choice cannot be saved, or null: an email of a type told in the bell alone, "at once" where the type does not offer it, a digest of a type whose bell is off. */
+export function choiceRefusal(type: PreferenceType, choice: PreferenceChoice): 'EMAIL_NOT_OFFERED' | 'IMMEDIATE_NOT_OFFERED' | 'DAILY_NEEDS_IN_APP' | null {
+    const rule: PreferenceRule = PREFERENCE_RULES[type];
+    if (choice.email !== 'OFF' && rule.inAppOnly) return 'EMAIL_NOT_OFFERED';
+    if (choice.email === 'IMMEDIATE' && !rule.immediate) return 'IMMEDIATE_NOT_OFFERED';
+    if (choice.email === 'DAILY' && !choice.inApp && rule.digest === 'bells') return 'DAILY_NEEDS_IN_APP';
     return null;
 }
 

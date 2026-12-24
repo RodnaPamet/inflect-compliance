@@ -41,6 +41,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { runTenantDekRotation } from '@/app-layer/jobs/tenant-dek-rotation';
 import type { RequestContext } from '@/app-layer/types';
 import { createProject } from '@/app-layer/usecases/pm/project';
+import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, deleteWorkItem, restoreWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import {
@@ -82,6 +83,7 @@ interface Model {
 describeFn('an earlier round is never rewritten, whatever the sequence', () => {
     let projectId = '';
     let typeId = '';
+    let listId = '';
     const states: Record<'STARTED' | 'DONE' | 'CANCELLED', string> = { STARTED: '', DONE: '', CANCELLED: '' };
     const users: Record<'OWNER' | 'ANN' | Reviewer, string> = { OWNER: '', ANN: '', R1: '', R2: '', R3: '', R4: '' };
     const as = (who: keyof typeof users): RequestContext => {
@@ -113,6 +115,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         for (const cat of Object.keys(states) as (keyof typeof states)[]) states[cat] = live.find((s) => s.category === cat)!.id;
         projectId = (await createProject(owner, { teamId: team.id, name: 'History', keyPrefix: 'HIS' })).id;
         typeId = (await listWorkItemTypes(owner))[0]!.id;
+        listId = (await createRecipientList(owner, null, { name: 'History reviewers', userIds: [users.R3, users.R4] })).id;
     });
 
     afterAll(async () => {
@@ -155,6 +158,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         const raw = {
             round: await prisma.workItemReviewRound.findUniqueOrThrow({ where: { id: roundId } }),
             steps: await prisma.workItemReviewStep.findMany({ where: { roundId }, orderBy: { position: 'asc' } }),
+            lists: await prisma.workItemReviewStepList.findMany({ where: { step: { roundId } }, orderBy: [{ stepId: 'asc' }, { recipientListId: 'asc' }] }),
             reviewers: (await prisma.workItemReviewer.findMany({ where: { roundId }, orderBy: { id: 'asc' } })).map(({ responseText, ...rest }) => ({ ...rest, hasText: responseText !== null })),
         };
         const texts = await runInPmContext(as('OWNER'), (db) => db.workItemReviewer.findMany({ where: { roundId }, orderBy: { id: 'asc' }, select: { id: true, responseText: true } }));
@@ -175,8 +179,8 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
 
     /** The commands, each a real usecase as a real person. */
     const C = {
-        edit: (a: Reviewer) =>
-            cmd(`edit steps naming ${a}`, (m) =>
+        edit: (a: Reviewer, useList: boolean) =>
+            cmd(`edit steps naming ${a}${useList ? ' and a list' : ''}`, (m) =>
                 attempt(async () => {
                     const planned = await prisma.workItemReviewRound.findFirst({ where: { workItemId: m.item, status: { in: ['PLANNED', 'OPEN'] } }, select: { version: true } });
                     return setWorkItemReviewSteps(
@@ -184,8 +188,8 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
                         m.item,
                         {
                             steps: [
-                                { name: 'First', mode: 'ALL', dueInWorkingDays: 2, memberIds: [users[a]] },
-                                { name: 'Second', mode: 'ANY', dueInWorkingDays: 3, memberIds: [users[a === 'R1' ? 'R2' : 'R1'], users.R3] },
+                                { name: 'First', mode: 'ALL', dueInWorkingDays: 2, memberIds: [users[a]], recipientListIds: [] },
+                                { name: 'Second', mode: 'ANY', dueInWorkingDays: 3, memberIds: useList ? [] : [users[a === 'R1' ? 'R2' : 'R1'], users.R3], recipientListIds: useList ? [listId] : [] },
                             ],
                         },
                         planned?.version,
@@ -195,7 +199,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         send: (a: Reviewer) =>
             cmd(`send (planning one step naming ${a} first if nothing is planned)`, async (m) => {
                 const { planned, open } = await live(m.item);
-                if (!planned && !open) await attempt(() => setWorkItemReviewSteps(as('OWNER'), m.item, { steps: [{ name: 'Only', mode: 'ALL', dueInWorkingDays: 1, memberIds: [...new Set([users[a], users.R4])] }] }));
+                if (!planned && !open) await attempt(() => setWorkItemReviewSteps(as('OWNER'), m.item, { steps: [{ name: 'Only', mode: 'ALL', dueInWorkingDays: 1, memberIds: [users[a]], recipientListIds: [listId] }] }));
                 await attempt(() => sendWorkItemReview(as('OWNER'), m.item));
             }),
         respond: (k: number, outcome: 'SIGNED_OFF' | 'RETURNED', text: string) =>
@@ -249,7 +253,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
     const reviewer = fc.constantFrom(...REVIEWERS);
     const outcome = fc.constantFrom('SIGNED_OFF', 'SIGNED_OFF', 'RETURNED') as fc.Arbitrary<'SIGNED_OFF' | 'RETURNED'>;
     const commands = [
-        reviewer.map(C.edit),
+        fc.tuple(reviewer, fc.boolean()).map(([a, useList]) => C.edit(a, useList)),
         reviewer.map(C.send),
         fc.tuple(fc.nat(7), outcome, fc.string({ minLength: 1, maxLength: 20 })).map(([k, o, text]) => C.respond(k, o, text)),
         fc.constant(C.skip()),
@@ -285,7 +289,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
 
     it('a scripted sequence ends rounds of every kind, rotates the key and keeps each as it ended (the property is not vacuous)', async () => {
         const ended = await freshRun([
-            C.edit('R1'),
+            C.edit('R1', false),
             C.send('R1'),
             C.respond(0, 'RETURNED', 'not yet'),
             C.send('R1'),

@@ -12,12 +12,22 @@ import { PREFERENCE_RULES, PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, res
 
 const OPEN: PreferenceCeiling = { emailEnabled: true, mutedInAppTypes: [] };
 
+/** The migration that left the CHECK `name` as it is: the newest that adds it. */
+const newestCheck = (name: string) =>
+    readdirSync('prisma/migrations', { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort()
+        .map((dir) => readFileSync(`prisma/migrations/${dir}/migration.sql`, 'utf8'))
+        .filter((text) => text.includes(`ADD CONSTRAINT "${name}"`))
+        .at(-1)!;
+
 describe('the PM notification preferences', () => {
     it('hold one row for each type the module writes, and no other', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due and watched, none for intake or a completed review or a week to approve', () => {
+    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due, watched and page comments, none for intake or a completed review or a week to approve', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
         expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
         expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
@@ -30,28 +40,31 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_REVIEW_DUE: 'DAILY',
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
             PM_WORK_ITEM_DUE: 'DAILY',
+            PM_PAGE_MENTIONED: 'IMMEDIATE',
+            PM_PAGE_COMMENTED: 'DAILY',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
             PM_INTAKE_REQUEST_WOKEN: 'OFF',
             PM_TIMESHEET_SUBMITTED: 'OFF',
             PM_TIMESHEET_RETURNED: 'IMMEDIATE',
             PM_TIMESHEET_APPROVED: 'OFF',
             PM_TIMESHEET_REMINDER: 'OFF',
+            PM_TIME_OFF_CHANGED_BY_OTHER: 'OFF',
         });
     });
 
     it('offer "at once" for the types the CHECK allows, and no other', () => {
-        // The CHECK as the newest migration that writes it left it.
-        const sql = readdirSync('prisma/migrations', { withFileTypes: true })
-            .filter((d) => d.isDirectory())
-            .map((d) => d.name)
-            .sort()
-            .map((name) => readFileSync(`prisma/migrations/${name}/migration.sql`, 'utf8'))
-            .filter((text) => text.includes('ADD CONSTRAINT "PmNotificationPreference_immediate_types"'))
-            .at(-1)!;
-        const allowed = /"emailDelivery" <> 'IMMEDIATE' OR "type" IN \(([^)]*)\)/.exec(sql)![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+        const allowed = /"emailDelivery" <> 'IMMEDIATE' OR "type" IN \(([^)]*)\)/.exec(newestCheck('PmNotificationPreference_immediate_types'))![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
         expect(PREFERENCE_TYPES.filter((t) => PREFERENCE_RULES[t].immediate).sort()).toEqual(allowed.sort());
         expect(emailChoicesFor('PM_WORK_ITEM_ASSIGNED')).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
         expect(emailChoicesFor('PM_WORK_ITEM_DUE')).toEqual(['OFF', 'DAILY']);
+    });
+
+    it('offer no email for the types the CHECK keeps in the bell alone, and no other', () => {
+        const kept = /"type" <> '([A-Z_]+)' OR "emailDelivery" = 'OFF'/.exec(newestCheck('PmNotificationPreference_in_app_only_types'))![1]!;
+        expect(PREFERENCE_TYPES.filter((t) => emailChoicesFor(t).join() === 'OFF')).toEqual([kept]);
+        expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, email: 'DAILY' })).toBe('EMAIL_NOT_OFFERED');
+        expect(choiceRefusal('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: false, email: 'OFF' })).toBeNull();
+        expect(resolveDelivery('PM_TIME_OFF_CHANGED_BY_OTHER', { inApp: true, emailDelivery: 'DAILY' }, OPEN)).toMatchObject({ inApp: true, email: 'OFF', emailCap: null });
     });
 
     it('are capped by the workspace: a muted type rings nobody and its digest is empty, but due dates are read from the items', () => {
@@ -104,6 +117,7 @@ describe("a bell's key", () => {
             expect(about(type, bellKeys.timesheet('t', type, 'sheet-1', 3, 'u'))).toEqual({ about: type === 'PM_TIMESHEET_SUBMITTED' ? 'timesheet' : 'ownWeek', id: 'sheet-1' });
         }
         expect(about('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'))).toEqual({ about: 'ownWeek', id: DAY });
+        expect(about('PM_TIME_OFF_CHANGED_BY_OTHER', bellKeys.timeOffChanged('t', 'u', 'set', 'req-1'))).toEqual({ about: 'ownTimeOff', id: 'u' });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

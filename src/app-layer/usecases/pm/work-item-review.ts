@@ -1,5 +1,5 @@
 /**
- * Review steps on a work item (Islestone module A13a; Islestone's
+ * Review steps on a work item (Islestone modules A13a and A13e; Islestone's
  * `usecases/review.ts`, its ADR 0009 and owner decisions 148 to 165, same
  * licensor): read an item's rounds, edit the steps not yet opened, send a
  * round, respond (and change a response while its step is open), skip a step,
@@ -18,9 +18,9 @@
  * member skipping without standing) writes the same `AUTHZ_DENIED` entry
  * (`refusePm`), then a 403.
  *
- * Steps name members. The recipient lists a step may name in Islestone, the
- * rule that appends a step (its 5.1d) and the automation events wait for
- * their areas.
+ * A step names members, recipient lists or both; a list's people are asked
+ * when the step opens. The rule that appends a step (Islestone's 5.1d) and the
+ * automation events wait for their areas.
  */
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-steps';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
@@ -28,6 +28,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { isOwnWork, reviewAffordances, reviewStandingBasis, type ReviewAffordances } from '@/app-layer/policies/pm/review';
 import { assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { ReviewRepository, type NewStep, type ReviewRoundRow, type ReviewStepRow } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
@@ -44,9 +45,9 @@ import { refusePm } from './policy';
 import {
     clearWaitingOnForRound,
     eligibleReviewers,
-    namedMemberIds,
     openStepInTx,
     planRoundAfterWithdrawal,
+    reviewersToAsk,
     settleStepInTx,
     skipStepInTx,
     withdrawRoundsInTx,
@@ -59,6 +60,7 @@ import { assertProjectWritable, dateOnly, keyOf, loadVisibleItem, loadWritableIt
 function reviewerDto(r: ReviewStepRow['reviewers'][number]) {
     return {
         userId: r.userId,
+        viaRecipientListId: r.viaRecipientListId,
         outcome: r.outcome,
         respondedAt: r.respondedAt?.toISOString() ?? null,
         responseText: r.responseText,
@@ -82,6 +84,7 @@ function stepDto(s: ReviewStepRow) {
         endedAt: s.endedAt?.toISOString() ?? null,
         skippedByUserId: s.skippedByUserId,
         skipReason: s.skipReason,
+        lists: s.lists.map((l) => ({ id: l.recipientListId, name: l.list.name, archived: l.list.archivedAt !== null })),
         reviewers: s.reviewers.map(reviewerDto),
         pendingUserIds: asked.filter((r) => r.outcome === null).map((r) => r.userId),
         /** Open with nobody still asked: flagged, never completed. */
@@ -189,14 +192,15 @@ async function stepOf(db: PrismaTx, ctx: RequestContext, workItemId: string, rou
 
 // ─── Edit the steps not yet opened ──────────────────────────────────────────
 
-/** Check and clean the steps a person sends: names, and people who may be asked. */
+/** Check and clean the steps a person sends: names, people who may be asked, and live lists of the workspace or the item's project. */
 async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, input: readonly WorkItemReviewStepInput[], firstPosition: number): Promise<NewStep[]> {
     const out: NewStep[] = [];
+    const lists = await RecipientListRepository.byIds(db, ctx, [...new Set(input.flatMap((s) => s.recipientListIds))]);
     const allMembers = [...new Set(input.flatMap((s) => s.memberIds))];
     if (item.assigneeId && allMembers.includes(item.assigneeId)) {
         throw badRequest("The work item's assignee cannot review it: a person does not review their own work.", { reason: 'REVIEWER_IS_ASSIGNEE', userId: item.assigneeId });
     }
-    const eligible = await eligibleReviewers(db, ctx, item, allMembers);
+    const eligible = await eligibleReviewers(db, ctx, item, { memberIds: allMembers, listIds: [] });
     const notEligible = eligible.dropped.map((d) => d.userId);
     if (notEligible.length > 0) {
         throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: notEligible });
@@ -207,10 +211,18 @@ async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, i
             throw badRequest(`A review step needs a name of 1 to ${REVIEW_LIMITS.stepNameMax} characters.`, { reason: 'STEP_NAME_INVALID', index: i });
         }
         const memberIds = [...new Set(s.memberIds)];
-        if (memberIds.length === 0) {
-            throw badRequest(`The step "${name}" names nobody: name a member.`, { reason: 'STEP_HAS_NO_REVIEWERS', index: i });
+        const recipientListIds = [...new Set(s.recipientListIds)];
+        const unusable = recipientListIds.find((id) => {
+            const list = lists.get(id);
+            return !list || list.archivedAt !== null || (list.projectId !== null && list.projectId !== item.projectId);
+        });
+        if (unusable !== undefined) {
+            throw badRequest("A recipient list must be live, and the workspace's or this project's.", { reason: 'RECIPIENT_LIST_NOT_USABLE', recipientListId: unusable, index: i });
         }
-        out.push({ position: firstPosition + i, name, mode: s.mode, dueInWorkingDays: s.dueInWorkingDays, memberIds });
+        if (memberIds.length === 0 && recipientListIds.length === 0) {
+            throw badRequest(`The step "${name}" names nobody: name a member or a recipient list.`, { reason: 'STEP_HAS_NO_REVIEWERS', index: i });
+        }
+        out.push({ position: firstPosition + i, name, mode: s.mode, dueInWorkingDays: s.dueInWorkingDays, memberIds, recipientListIds });
     });
     return out;
 }
@@ -262,6 +274,7 @@ export async function setWorkItemReviewSteps(ctx: RequestContext, workItemId: st
                 removedStepIds: pending,
                 stepCount: steps.length,
                 memberIds: [...new Set(steps.flatMap((s) => s.memberIds))],
+                recipientListIds: [...new Set(steps.flatMap((s) => s.recipientListIds))],
             },
             metadata: { roundId: target.id, stepCount: steps.length },
         });
@@ -291,7 +304,7 @@ export async function sendWorkItemReview(ctx: RequestContext, workItemId: string
         // Every step must have somebody to ask now; the first is opened below.
         for (const step of round.steps.slice(1)) {
             // guardrail-allow: n+1 — at most maxSteps steps, each resolved once.
-            const e = await eligibleReviewers(db, ctx, item, namedMemberIds(step));
+            const e = await reviewersToAsk(db, ctx, item, step);
             if (e.userIds.length === 0) {
                 throw new ConflictError(`Nobody can be asked to review at the step "${step.name}".`, { reason: 'NO_REVIEWERS', stepId: step.id });
             }
@@ -456,11 +469,11 @@ export async function addReviewStepReviewer(ctx: RequestContext, workItemId: str
         const existing = step.reviewers.find((r) => r.userId === input.userId);
         if (existing?.withdrawnAt) throw new ConflictError('This person was withdrawn from this step.', { reason: 'REVIEWER_WITHDRAWN' });
         if (existing) throw new ConflictError('This person is already a reviewer of this step.', { reason: 'ALREADY_REVIEWER' });
-        const eligible = await eligibleReviewers(db, ctx, item, [input.userId]);
+        const eligible = await eligibleReviewers(db, ctx, item, { memberIds: [input.userId], listIds: [] });
         if (eligible.userIds.length === 0) {
             throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: [input.userId] });
         }
-        await ReviewRepository.addReviewers(db, ctx, step, [input.userId]);
+        await ReviewRepository.addReviewers(db, ctx, step, [{ userId: input.userId, viaRecipientListId: null }]);
         await ReviewRepository.updateRound(db, ctx, round!.id, undefined, {});
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_REVIEWERS_CHANGED',
