@@ -255,6 +255,8 @@ model ChecklistRecord {
   recipientList    RecipientList?     @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   results          CheckResult[]
   signOffs         ChecklistSignOff[]
+  /// Its filed PDF (A32f).
+  pdfs             Attachment[]
 
   @@unique([id, tenantId])
   /// A project's records by status, newest first; the Records tab.

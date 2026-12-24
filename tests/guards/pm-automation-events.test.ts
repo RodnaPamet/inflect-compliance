@@ -31,7 +31,7 @@ import { AUTOMATION_EVENT_NAMES, RESERVED_AUTOMATION_EVENTS } from '@/lib/pm/aut
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 /** The recorders, and the two functions that write an entry and its event for their callers. */
-const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist)Event$|^recordPageEdited$/;
+const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist|Rule)Event$|^recordPageEdited$/;
 const RECORDING_HELPERS = new Set(['applyStateAudit', 'auditLabels', 'auditTriage']);
 
 /** Which event an audited change is. */
@@ -118,6 +118,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     INTAKE_REQUEST_REQUESTER_CONFIRMED: NOT_OFFERED,
     CHECKLIST_RECORD_UPDATED: "The record's own name or recipient list, as in Islestone.",
     CHECKLIST_RECORD_PDF_EXPORTED: 'A read.',
+    CHECKLIST_RECORD_PDF_FILED: "The module's own copy of a completion that was an event already (A32f).",
     CHECKLIST_SIGNER_NAMED: 'Who is asked to sign; the section signed off is the event.',
     // `auditCycle(…, action, …)`: a cycle created, changed or deleted by a person.
     action: 'A cycle made, changed or deleted by a person; its completion is the event (decision 618).',
@@ -139,6 +140,7 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
 const AUDITED_WITHOUT_EVENT: Readonly<Record<string, string>> = {
     'import-run.ts writeRows WORK_ITEM_RESTORED': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
     'work-item-collab.ts addImportedCommentInTx COMMENT_ADDED': "A comment an import brought: no rule runs on it, as in Islestone (its decision 734).",
+    'work-item-relations.ts addImportedRelationInTx WORK_ITEM_RELATION_ADDED': 'A relation an import brought: no rule runs on it, as in Islestone (its decision 734).',
 };
 
 interface Source {

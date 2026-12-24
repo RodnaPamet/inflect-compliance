@@ -12,6 +12,6 @@ export const dynamic = 'force-dynamic';
 export default async function PmPagesPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const t = await getTranslations('modules.pm.pages');
-    const { scope, children, affordances, trees } = await pageTreePageContext(tenantSlug, null, t('workspaceTitle'));
-    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} />;
+    const { scope, children, affordances, trees, electricalDesign } = await pageTreePageContext(tenantSlug, null, t('workspaceTitle'));
+    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} electricalDesign={electricalDesign} />;
 }

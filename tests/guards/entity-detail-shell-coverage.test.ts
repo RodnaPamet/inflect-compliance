@@ -79,7 +79,7 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // Islestone module A16d — a PM goal and a PM initiative.
   { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
   { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
-  // Islestone module A39b — one PM import.
+  // Islestone module A39b and A39e — one PM import, from a file or from Jira.
   { page: "src/components/pm/import/ImportView.tsx", entity: "PM import" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },

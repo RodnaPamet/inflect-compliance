@@ -177,6 +177,16 @@ export class CycleRepository {
         });
     }
 
+    /** Open cycles of every team starting on a day of the window, the latest first (a rule on a cycle's start, A36a). */
+    static async startingIn(db: PrismaTx, ctx: Ctx, window: { from: Date; to: Date }, take: number): Promise<Array<{ id: string; teamId: string; startsOn: Date }>> {
+        return db.cycle.findMany({
+            where: { tenantId: ctx.tenantId, completedAt: null, startsOn: { gte: window.from, lte: window.to } },
+            orderBy: [{ startsOn: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, teamId: true, startsOn: true },
+        });
+    }
+
     // ── Schedules ────────────────────────────────────────────────────
 
     static async getSchedule(db: PrismaTx, ctx: Ctx, teamId: string): Promise<CycleScheduleRow | null> {

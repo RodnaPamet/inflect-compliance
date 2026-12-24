@@ -1182,6 +1182,23 @@ export class WorkItemRepository {
         });
     }
 
+    /** Open items of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). Ids and dates only. */
+    static async dueForAutomation(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { gte: window.from, lte: window.to },
+                ...(projectId ? { projectId } : {}),
+                project: { deletedAt: null, archivedAt: null },
+            },
+            orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, teamId: true, version: true, dueDate: true },
+        });
+    }
+
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
     static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
         return db.workItem.findMany({
