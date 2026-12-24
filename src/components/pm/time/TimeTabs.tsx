@@ -28,7 +28,7 @@ export function TimeTabs({ affordances }: { affordances: TimeAffordances }) {
     const tabs = TABS.filter((tab) => affordances[tab.needs]);
     if (tabs.length < 2) return null;
     return (
-        <nav aria-label={tTabs('label')} className="flex flex-wrap gap-tight border-b border-border-subtle" data-testid="pm-time-tabs">
+        <nav aria-label={tTabs('label')} className="flex gap-tight border-b border-border-subtle" data-testid="pm-time-tabs">
             {tabs.map((tab) => {
                 const href = tenantHref(tab.href);
                 const current = pathname === href;

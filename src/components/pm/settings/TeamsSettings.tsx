@@ -11,7 +11,6 @@
  * Islestone module A4a: Islestone's `TeamsSettings.tsx`, same licensor.
  */
 import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -24,6 +23,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsTeam, useSettingsApi, useTeams } from './settings-data';
@@ -59,9 +60,9 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                     id: 'name',
                     header: t('teams.col.name'),
                     cell: ({ row }) => (
-                        <Link href={tenantHref(PM_SETTINGS_PAGES.team(row.original.id))} className="text-content-emphasis hover:underline">
+                        <TableTitleCell href={tenantHref(PM_SETTINGS_PAGES.team(row.original.id))}>
                             {row.original.name}
-                        </Link>
+                        </TableTitleCell>
                     ),
                 },
                 {
@@ -74,13 +75,13 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                     header: t('common.actions'),
                     cell: ({ row }) => (
                         <div className="flex flex-wrap items-center gap-tight">
-                            <Link
+                            <TextLink
                                 href={tenantHref(PM_SETTINGS_PAGES.team(row.original.id))}
                                 aria-label={t('teams.editWorkflowNamed', { name: row.original.name })}
-                                className="text-sm text-content-emphasis hover:underline"
+                                className="text-sm"
                             >
                                 {t('teams.editWorkflow')}
-                            </Link>
+                            </TextLink>
                             {canManage && (
                                 <>
                                     <Button
