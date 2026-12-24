@@ -22,11 +22,19 @@ export const TRACEABILITY_FINDING_CAP = 500;
 /** How many of the compared framework's requirements one comparison reports on. */
 export const COMPARISON_REQUIREMENT_CAP = 2000;
 
+/**
+ * How many mapping edges one report reads for its walk. The shipped sets hold
+ * about 1,700 in all, so this only bounds a catalogue somebody has grown well
+ * past them; a report built from a cut read says so.
+ */
+export const MAPPING_WALK_EDGE_CAP = 10_000;
+
 /** The cuts each report can carry, in the order the page words them. */
-export const MAPPING_REPORT_CUTS = ['FINDINGS', 'REQUIREMENTS'] as const;
+export const MAPPING_REPORT_CUTS = ['FINDINGS', 'REQUIREMENTS', 'MAPPING_EDGES'] as const;
 export type MappingReportCut = (typeof MAPPING_REPORT_CUTS)[number];
 
 export const MAPPING_REPORT_CUT_CAP: Readonly<Record<MappingReportCut, number>> = {
     FINDINGS: TRACEABILITY_FINDING_CAP,
     REQUIREMENTS: COMPARISON_REQUIREMENT_CAP,
+    MAPPING_EDGES: MAPPING_WALK_EDGE_CAP,
 };

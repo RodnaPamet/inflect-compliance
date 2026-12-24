@@ -190,6 +190,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/notifications/', reason: 'Notifications and the outbox, owned by Platform.' },
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
+    { path: 'src/app-layer/services/written-file', reason: 'The transaction that records an upload, dropping the stored bytes when it refuses them.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
     // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's
     // work items are Tasks, attached through TaskLink. A module calls these;

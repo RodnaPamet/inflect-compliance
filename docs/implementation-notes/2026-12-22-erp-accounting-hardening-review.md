@@ -100,9 +100,10 @@ removing the check fails the recovery test.
 - A held EXTERNAL source that a reviewer CONFIRMS can never record its
   external document reference afterwards, because REVIEWED is final. This is
   a tracking gap, put to the owner.
-- A reviewer may still confirm a later revision on NATIVE after the earlier
-  one was EXTERNAL_CONFIRMED. That is a deliberate correction document. Whether
-  it needs a second approver is put to the owner.
+- One reviewer may confirm a later revision on NATIVE after the earlier one
+  was EXTERNAL_CONFIRMED. That is a deliberate correction document. A workspace
+  may ask for a second approver; see
+  `2026-12-22-erp-correction-approval.md`.
 - Other Platform surfaces in EXPLICIT mode were not reviewed for GRC records:
   tasks linked to GRC entities, the calendar and the audit log.
 - The purge of posted journals and payroll runs, production proof, and direct

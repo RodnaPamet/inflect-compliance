@@ -1096,7 +1096,8 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // memory; reading memories is the register's (owner decision).
                 agent_memory: { recall: true, view: false, manage: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                erp_accounting: { view: false, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
+                // Reads the accounting books, read only (owner decision, 2026-12-22).
+                erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
                 crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };

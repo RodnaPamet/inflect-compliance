@@ -38,6 +38,8 @@ import {
     recordErpExternalResult,
     reviewErpRoutedSource,
 } from '@/app-layer/usecases/erp/routing';
+import { getErpCorrectionApproval, turnOnErpCorrectionApproval } from '@/app-layer/usecases/erp/correction-approval';
+import { issueErpSalesInvoice } from '@/app-layer/usecases/erp/sales-documents';
 import type { ErpSourceInput } from '@/app-layer/usecases/erp/routing';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -148,6 +150,7 @@ afterAll(async () => {
     const inTenants = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.erpRoutedSource.deleteMany(inTenants);
+    await prisma.erpCorrectionApprovalRule.deleteMany(inTenants);
     await prisma.erpIssuerRoute.deleteMany(inTenants);
     await prisma.erpAccountingPolicy.deleteMany(inTenants);
     await prisma.erpFiscalPeriod.deleteMany(inTenants);
@@ -269,6 +272,89 @@ describe('ERP issuer routing', () => {
         expect(await reasonOf(bindErpSource(clerk, source(bookId, { sourceRef: 'SO-5', lines: [] })))).toBe('ERP_FIELD_INVALID');
         expect(await reasonOf(bindErpSource(clerk, source(bookId, { sourceRef: 'SO-5', lines: [{ label: 'x', netMinor: 1, vatRateBp: 500 }] })))).toBe('ERP_FIELD_INVALID');
         expect(await reasonOf(bindErpSource(reader, source(bookId, { sourceRef: 'SO-5' })))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+    });
+
+    test('the second approver starts off, is turned on once by a person, and is never turned off', async () => {
+        const clerk = await ctxOf(T1, user.clerk);
+        const admin = await ctxOf(T1, user.admin);
+        const owner = await ctxOf(T1, user.owner);
+        // OWNER and ADMIN hold the approver's key; EDITOR and READER do not.
+        expect(await getErpCorrectionApproval(owner)).toMatchObject({ required: false, turnedOnAt: null, turnedOnByUserId: null, approvers: 2, approversWanted: 3 });
+        expect(await reasonOf(turnOnErpCorrectionApproval(clerk))).toBe('ERP_ACCOUNTING_APPROVE_REQUIRED');
+        expect(await reasonOf(turnOnErpCorrectionApproval({ ...owner, apiKeyId: 'key-1' }))).not.toBe('resolved');
+        expect((await getErpCorrectionApproval(owner)).required).toBe(false);
+
+        const both = await Promise.all([turnOnErpCorrectionApproval(admin), turnOnErpCorrectionApproval(admin)]);
+        expect(both.map((r) => r.replayed).sort()).toEqual([false, true]);
+        const on = await turnOnErpCorrectionApproval(owner);
+        expect(on).toMatchObject({ required: true, turnedOnByUserId: user.admin, replayed: true });
+        expect(await prisma.auditLog.count({ where: { tenantId: T1, action: 'ERP_CORRECTION_APPROVAL_TURNED_ON' } })).toBe(1);
+
+        await expect(prisma.erpCorrectionApprovalRule.update({ where: { tenantId: T1 }, data: { turnedOnByUserId: user.owner } })).rejects.toThrow(/ERP_CORRECTION_APPROVAL_PERMANENT/);
+        await expect(runInTenantContext(owner, (db) => db.erpCorrectionApprovalRule.deleteMany({ where: { tenantId: T1 } }))).rejects.toThrow(/permission denied/);
+        // Another workspace has its own setting, still off.
+        expect((await getErpCorrectionApproval(await ctxOf(T2, user.owner2))).required).toBe(false);
+    });
+
+    test('with the second approver on, correcting an external document takes two people besides the preparer', async () => {
+        const clerk = await ctxOf(T1, user.clerk);
+        const admin = await ctxOf(T1, user.admin);
+        const owner = await ctxOf(T1, user.owner);
+        const issuedOutside = async (sourceRef: string, ref: string) => {
+            const b = await bindErpSource(clerk, source(bookId, { sourceRef, documentDay: '2026-02-12' }));
+            await recordErpExternalResult(clerk, b.id, { outcome: 'ISSUED', externalDocumentRef: ref, expectedVersion: b.version });
+        };
+        await issuedOutside('SO-20', 'INV-20');
+        const held = await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-20', sourceRevision: 2, documentDay: '2026-03-08' }));
+        expect(held).toMatchObject({ issuer: 'NATIVE_ERP', status: 'HELD_FOR_REVIEW', firstApprovedByUserId: null });
+
+        const first = await reviewErpRoutedSource(owner, held.id, { decision: 'CONFIRMED', expectedVersion: held.version });
+        expect(first).toMatchObject({ status: 'HELD_FOR_REVIEW', reviewCode: null, firstApprovedByUserId: user.owner, version: held.version + 1, awaitsSecondApproval: true, replayed: false });
+        expect(await reviewErpRoutedSource(owner, held.id, { decision: 'CONFIRMED', expectedVersion: held.version })).toMatchObject({ awaitsSecondApproval: true, replayed: true });
+        expect(await reasonOf(reviewErpRoutedSource(owner, held.id, { decision: 'CONFIRMED', expectedVersion: first.version }))).toBe('ERP_ROUTING_SECOND_APPROVER');
+        expect(await reasonOf(reviewErpRoutedSource(admin, held.id, { decision: 'CONFIRMED', expectedVersion: held.version }))).toBe('ERP_STALE_VERSION');
+        // Nothing is issued on one approval.
+        expect(await reasonOf(issueErpSalesInvoice(clerk, {
+            commandId: randomUUID(), routedSourceId: held.id, customerId: 'none', lines: LINES, issueDay: '2026-03-08', dueDay: '2026-03-20', paymentChannel: 'BANK_TRANSFER',
+        }))).toBe('ERP_SOURCE_NOT_ISSUABLE');
+        // The database holds the same line, and keeps the first approval as given.
+        const stamp = { status: 'REVIEWED' as const, reviewCode: 'CONFIRMED', reviewedAt: new Date(), version: first.version + 1 };
+        await expect(prisma.erpRoutedSource.update({ where: { id: held.id }, data: { ...stamp, reviewedByUserId: user.owner } })).rejects.toThrow(/ERP_ROUTING_SECOND_APPROVER|ErpRoutedSource_first_approval/);
+        await expect(prisma.erpRoutedSource.update({ where: { id: held.id }, data: { firstApprovedByUserId: user.admin, version: first.version + 1 } })).rejects.toThrow(/ERP_SOURCE_FIXED/);
+        const second = await reviewErpRoutedSource(admin, held.id, { decision: 'CONFIRMED', expectedVersion: first.version });
+        expect(second).toMatchObject({ status: 'REVIEWED', reviewCode: 'CONFIRMED', firstApprovedByUserId: user.owner, reviewedByUserId: user.admin, awaitsSecondApproval: false });
+
+        // One approval alone is refused by the database too, whoever gives it.
+        await issuedOutside('SO-21', 'INV-21');
+        const alone = await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-21', sourceRevision: 2, documentDay: '2026-03-08' }));
+        await expect(prisma.erpRoutedSource.update({ where: { id: alone.id }, data: { ...stamp, reviewedByUserId: user.admin, version: alone.version + 1 } })).rejects.toThrow(/ERP_ROUTING_SECOND_APPROVER/);
+        // Voiding issues nothing, so one person voids it, and the next revision still corrects the external document.
+        expect((await reviewErpRoutedSource(owner, alone.id, { decision: 'VOIDED', expectedVersion: alone.version })).reviewCode).toBe('VOIDED');
+        const next = await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-21', sourceRevision: 3, documentDay: '2026-03-09' }));
+        expect(next).toMatchObject({ status: 'HELD_FOR_REVIEW', holdCode: 'CROSSES_CUTOVER' });
+        expect((await reviewErpRoutedSource(owner, next.id, { decision: 'CONFIRMED', expectedVersion: next.version })).awaitsSecondApproval).toBe(true);
+
+        // ERP's correction of its own document takes one reviewer, as before.
+        const own = await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-20', sourceRevision: 3, documentDay: '2026-03-09' }));
+        expect(own).toMatchObject({ issuer: 'NATIVE_ERP', status: 'ROUTED' });
+    });
+
+    test('a correction held for a closed period still waits for the other issuer', async () => {
+        const clerk = await ctxOf(T1, user.clerk);
+        const owner = await ctxOf(T1, user.owner);
+        const book = await createErpBook(clerk, { code: 'LATE', entityLabel: 'Synthetic Ltd', taxpayerId: '123456789', openingPeriod: '2026-01' });
+        await openErpFiscalPeriod(clerk, book.id, { periodCode: '2026-02' });
+        await createErpIssuerRoute(owner, book.id, { issuer: 'EXTERNAL_HANDOFF', effectiveFrom: '2026-01-01' });
+        const earlier = await bindErpSource(clerk, source(book.id, { sourceRef: 'SO-30', documentDay: '2026-01-13' }));
+        await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-02-01' });
+        for (const p of (await getErpBook(clerk, book.id)).periods.sort((x, y) => x.periodCode.localeCompare(y.periodCode))) {
+            await closeErpFiscalPeriod(owner, p.id, { expectedVersion: p.version });
+        }
+        const late = await bindErpSource(clerk, source(book.id, { sourceRef: 'SO-30', sourceRevision: 2, documentDay: '2026-02-02' }));
+        expect(late).toMatchObject({ issuer: 'NATIVE_ERP', holdCode: 'LATE_PRIOR_PERIOD' });
+        expect(await reasonOf(reviewErpRoutedSource(owner, late.id, { decision: 'CONFIRMED', expectedVersion: late.version }))).toBe('ERP_EARLIER_REVISION_IN_FLIGHT');
+        await recordErpExternalResult(clerk, earlier.id, { outcome: 'ISSUED', externalDocumentRef: 'INV-30', expectedVersion: earlier.version });
+        expect((await reviewErpRoutedSource(owner, late.id, { decision: 'CONFIRMED', expectedVersion: late.version })).awaitsSecondApproval).toBe(true);
     });
 
     test('a late entry in a closed period is held, and an authority never lands in one', async () => {
