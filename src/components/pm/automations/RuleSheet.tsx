@@ -11,13 +11,13 @@
  * Loaded when a rule is opened.
  */
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
+import { TextButton, TextLink } from '@/components/ui/text-link';
 import { apiGet } from '@/lib/api-client';
 import { parseActionConfig } from '@/lib/pm/automation/action-config';
 import { actionKeysFor } from '@/lib/pm/automation/action-keys';
@@ -108,9 +108,9 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
         }
     };
     const ruleLink = (id: string) => (
-        <button type="button" className="text-left text-content-emphasis hover:underline" onClick={() => onOpenRule(id)}>
+        <TextButton className="max-w-full text-left wrap-anywhere" onClick={() => onOpenRule(id)}>
             {names.rule(id) ?? t('words.unknown')}
-        </button>
+        </TextButton>
     );
     const byAt = (userId: string, at: string) => t('sheet.byAt', { name: names.person(userId) ?? t('formerMember'), at: formatDateTime(at) });
 
@@ -288,9 +288,9 @@ function RecentExecutions({ ruleId }: { ruleId: string }) {
                 <ul className="divide-y divide-border-subtle text-sm" aria-labelledby="pm-automation-recent">
                     {data.items.map((e) => (
                         <li key={e.id} className="flex flex-wrap items-center justify-between gap-tight py-2">
-                            <Link href={tenantHref(AUTOMATION_PAGES.execution(e.id))} className="text-content-emphasis hover:underline">
+                            <TextLink href={tenantHref(AUTOMATION_PAGES.execution(e.id))}>
                                 {formatDateTime(e.createdAt)}
-                            </Link>
+                            </TextLink>
                             <span className="flex items-center gap-tight">
                                 {e.failureReason && <span className="text-xs text-content-muted">{reasonWords(e.failureReason)}</span>}
                                 <ExecutionStatusBadge status={e.status} />
