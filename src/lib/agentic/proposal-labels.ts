@@ -111,6 +111,13 @@ export const PROPOSAL_FIELD_NAMES = [
     'account',
     'deal',
     'due',
+    // An ERP bank match proposal (P20.2b): the book, the transaction's id, the
+    // open items it paid and the total. Nothing the bank said is a field.
+    'book',
+    'movementId',
+    'openItems',
+    'total',
+    'currency',
     // A PM proposal (Islestone module 6.2b): a new work item, a change of one,
     // who it is assigned to, or a comment on it. `title`, `description`,
     // `type`, `status` and `dueDate` are above.

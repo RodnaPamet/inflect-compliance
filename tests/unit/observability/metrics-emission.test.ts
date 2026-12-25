@@ -93,6 +93,8 @@ import {
     recordAgenticFanOutHalt,
     recordAgentRunCapHalt,
     recordAgentRunCapUtilisation,
+    recordEvidenceGapReport,
+    EVIDENCE_GAP_REPORT_OUTCOMES,
     recordHostedSessionUsage,
     recordAgentInvokeDepth,
 } from '@/lib/observability/metrics';
@@ -974,6 +976,19 @@ describe('recordHostedSessionUsage', () => {
     it('reuses its histogram on the next metered session', () => {
         recordHostedSessionUsage({ outcome: 'METERED', activeSeconds: 7 });
         expect(recordsTo('agent.hosted.session.seconds').map((e) => e.value)).toEqual([7]);
+    });
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// Evidence-gap panel
+// ══════════════════════════════════════════════════════════════════════
+
+describe('recordEvidenceGapReport', () => {
+    it('counts and times each outcome under that label alone', () => {
+        for (const outcome of EVIDENCE_GAP_REPORT_OUTCOMES) recordEvidenceGapReport({ outcome, durationMs: 12 });
+        const labels = EVIDENCE_GAP_REPORT_OUTCOMES.map((outcome) => ({ outcome }));
+        expect(addsTo('evidence_gap.report.count').map((e) => [e.value, e.attrs])).toEqual(labels.map((l) => [1, l]));
+        expect(recordsTo('evidence_gap.report.duration').map((e) => [e.value, e.attrs])).toEqual(labels.map((l) => [12, l]));
     });
 });
 

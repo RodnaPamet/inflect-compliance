@@ -44,7 +44,13 @@ export function MappingReportCuts({
         <div className="space-y-tight">
             {cuts.map((cut) => (
                 <div key={cut} data-testid={`${idPrefix}-cut-${cut}`}>
-                    <TruncationBanner truncated cap={MAPPING_REPORT_CUT_CAP[cut]} hint={t(MAPPING_REPORT_CUT_HINT[cut])} />
+                    {/* Only FINDINGS counts rows the report lists. */}
+                    <TruncationBanner
+                        truncated
+                        cap={MAPPING_REPORT_CUT_CAP[cut]}
+                        lead={cut === 'FINDINGS' ? 'results' : 'limit'}
+                        hint={t(MAPPING_REPORT_CUT_HINT[cut])}
+                    />
                 </div>
             ))}
             {depthLimited && (

@@ -571,12 +571,17 @@ opened.
 
 Open, the knowledge store may hold the module's work items, pages and comments as
 passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
-In this release nothing searches them yet, so an open switch only spends the
-embedding service's time. Leave it unset until the release notes say what it is for.
+The search page then shows what is related in meaning below what it found by words,
+and a work item shows the same at the end of its Links tab. How similar a text must be is
+a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`) that nobody measured on real
+texts, so leave the switch unset until the release notes give the measured number.
 
 It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
 and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
-is missing. The texts are embedded inside the deployment and sent to nobody.
+is missing, and a search answers with what its words find. The texts and what people
+search for are embedded inside the deployment and sent to nobody. A search waits at most
+1.5 seconds for its query's vector; `module_knowledge.search_unanswered` in the log of
+`app` says why one was not answered, without the query.
 
 To open it, set `PM_KNOWLEDGE=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`,
 since each of them writes the module's texts. The next night finds everything written
@@ -665,6 +670,29 @@ address is "not found", Slack is never called, and a rule that posts only to a c
 fails.
 
 ---
+
+### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+
+Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
+compliance product. Open, it is also for a workspace that holds the PM module and
+not the compliance product, and for everyone whose role in the module may write
+(Member and above), whatever their role in Inflect. Those people ask about projects
+alone: they are offered the module's tools and nothing of the compliance product
+([`docs/assistant.md`](assistant.md)).
+
+1. **The cost.** More people ask, and what they ask goes to the same model on the
+   same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by
+   default) for each workspace, shared by all its AI features, and
+   `AI_RISK_USER_RPM` a minute for each person. A workspace with many project
+   members reaches its day's number sooner, and then its Editors have none left
+   either. Raise the first if the budget allows it; it is one number for every
+   workspace.
+2. Set `AI_ASSISTANT_MODULE_ACCESS=1` and recreate `app`. No other service reads it.
+3. A workspace's Owner turns the assistant off, or on again, under Admin, AI
+   features, which also says who has it there.
+
+Closed again, the next question of a person who had it this way is refused, and they
+are no longer offered it. Nothing they asked for before is undone.
 
 ## The production VM's Compose file is repo-canonical
 
@@ -1636,7 +1664,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session

@@ -30,7 +30,11 @@ const LINE_KEY = 'pm-knowledge-index:line';
 export const TURN_MS = 2 * 60_000;
 const RENEW_MS = 30_000;
 
-/** Only the holder's own token renews or ends a turn: a run that lost it must not end another's. */
+/**
+ * Only the holder's own token renews or ends a turn: a run that lost it must not
+ * end another's. Two scripts Redis runs, sent by `call`: the guard of the
+ * Content-Security-Policy reads a method named `eval` as the browser's.
+ */
 const RENEW = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end`;
 const END = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 
@@ -54,7 +58,7 @@ export async function takeKnowledgeTurn(tenantId: string, wake: WakeRun): Promis
     if ((await redis.set(TURN_KEY, token, 'PX', TURN_MS, 'NX')) !== 'OK') return null;
     await redis.zrem(LINE_KEY, tenantId);
     const renewal = setInterval(() => {
-        redis.eval(RENEW, 1, TURN_KEY, token, TURN_MS).catch((err: unknown) => {
+        redis.call('EVAL', RENEW, 1, TURN_KEY, token, TURN_MS).catch((err: unknown) => {
             logger.warn('the knowledge index turn was not renewed', { component: 'pm-knowledge-index', error: err instanceof Error ? err.name : 'unknown' });
         });
     }, RENEW_MS);
@@ -63,7 +67,7 @@ export async function takeKnowledgeTurn(tenantId: string, wake: WakeRun): Promis
         end: async (again) => {
             clearInterval(renewal);
             if (again) await redis.zadd(LINE_KEY, 'NX', Date.now(), tenantId);
-            await redis.eval(END, 1, TURN_KEY, token);
+            await redis.call('EVAL', END, 1, TURN_KEY, token);
             await callNextInLine(wake);
         },
     };

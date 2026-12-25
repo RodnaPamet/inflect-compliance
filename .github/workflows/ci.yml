@@ -254,7 +254,7 @@ permissions:
 env:
   NODE_VERSION: "24"
   SKIP_ENV_VALIDATION: "1"
-  # The Jest test job runs ~1/14 of ~4450 test files per shard with
+  # The Jest test job runs ~1/10 of ~4300 test files per shard with
   # `jest --runInBand`, which holds every file's module graph in ONE
   # process for the whole shard (no worker recycling —
   # `workerIdleMemoryLimit` is inert in-band), and the coverage job runs
@@ -724,12 +724,12 @@ jobs:
   test:
     name: "Test (shard ${{ matrix.shard }}/${{ matrix.total }})"
     runs-on: ${{ vars.LARGE_RUNNER || 'ubuntu-latest' }}
-    # 35-minute budget. Pre-shard, the unit + integration + guards
-    # + contracts suite ran ~24-25m and bumped this to 35m for
-    # variance headroom. Each shard now does ~1/N of the work, but
-    # we keep the 35m cap as a safety net — the cluster of shards
-    # finishes well under that.
-    timeout-minutes: 35
+    # A safety net for a run that is stuck, so it stands well above the
+    # slowest healthy shard. At 35 it was not: on 2026-12-25 the longest shard
+    # of a run took 31 to 34 minutes, and two merge-queue runs were cancelled
+    # at the limit with every finished test green (#6788, #6791). The hosted
+    # machines differ in speed by about 1.6 times.
+    timeout-minutes: 50
 
     strategy:
       fail-fast: false
@@ -811,18 +811,11 @@ jobs:
         # with Jest's own split by hash the ten did 14 to 23 minutes of tests in the
         # first merge-queue run.
         #
-        # FOURTEEN since 2026-12-25, for time once more. Shard 4/10 of #6793 was
-        # stopped at 35 minutes with 390 of its 445 files done and no red one,
-        # and #6768 lost its fourth shard the same way that hour. Of the 130
-        # shards of that morning's 13 full runs, seven took 34 minutes or more.
-        # A shard now does 20 to 25 minutes of tests on an ordinary machine: a
-        # file under `tests/integration` takes about 8 seconds, where it took
-        # 6.5 the day before. On the slowest machines everything takes 1.5 to
-        # 1.6 times as long, so a shard may do at most 20 minutes of tests. The
-        # longest of twelve would do just that; the longest of fourteen does 18,
-        # which leaves room for the suite to grow.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
-        total: [14]
+        # TWELVE since 2026-12-25, with the job's limit at 50 minutes. Over five
+        # full runs that morning the ten shards took 18 to 35 minutes, 26 on
+        # average, so a slow machine alone was enough to pass the limit of 35.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        total: [12]
 
     env:
       DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
@@ -1367,7 +1360,7 @@ jobs:
       # make the gate stricter-looking while measuring less.
       # Semantics are pinned by tests/unit/scripts/check-merged-coverage.test.ts.
       - name: "Gate: test coverage thresholds"
-        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 16
+        run: npx tsx scripts/check-merged-coverage.ts coverage-shards jest.thresholds.json 14
 
       # Only kept for post-mortem on a RED run.
       - name: Upload merged coverage inputs

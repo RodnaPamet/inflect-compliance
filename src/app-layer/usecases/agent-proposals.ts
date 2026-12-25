@@ -80,6 +80,7 @@ import {
     prepareEvidenceApproval,
     type PreparedEvidence,
 } from '@/app-layer/usecases/evidence-proposal';
+import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
 import { MODULE_PROPOSALS_KEY, moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
@@ -1091,7 +1092,9 @@ async function prepareProposalState(
         }
         sanitized = canonicaliseProposedProcessMap(reparsed.data);
     }
-    const rationale = input.rationale ? sanitizePlainText(input.rationale) : null;
+    // A module action whose agent reads data the queue's readers may not keeps
+    // no rationale: it is free text written from that data.
+    const rationale = input.rationale && !moduleAction?.withholdsRationale ? sanitizePlainText(input.rationale) : null;
 
     // 2b. AI Guard — external-agent output is the highest-risk untrusted
     // content entering IC. Scan the proposed content for prompt-injection and
@@ -2225,7 +2228,7 @@ export async function approveAgentProposal(
     // reject, rather than by the write, which would spend the approval on
     // nothing (6.2b).
     if (preparedModule) {
-        await assertMayApproveModuleProposal(ctx, proposal.id, preparedModule.action.permissionKey);
+        await assertMayApproveModuleProposal(ctx, proposal.id, moduleProposalKeys(preparedModule.action));
         await preparedModule.action.check(ctx, preparedModule.stored);
     }
     // ═══ AN EVIDENCE FILE'S APPROVER UPLOADS IT, AND CAN OPEN IT (Step 5) ═══

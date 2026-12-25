@@ -87,7 +87,9 @@ flowchart LR
   guards, and its model turns go through the same metering proxy as the
   judge. The answers are written by the assistant's own production model,
   resolved by the assistant itself, and every record names it
-  (`answerRevision`); the judge stays Haiku 4.5. The tool is mounted for that run by the
+  (`answerRevision`); the judge stays Haiku 4.5. A question about a planted
+  note is asked in a third workspace ("Controls, saved answers and notes in the
+  evaluation" below). The tool is mounted for that run by the
   evaluation's own scoped decision (`src/app-layer/services/rag-evaluation-mount.ts`),
   which nothing under `src/` can open and a production process refuses — there
   is no route and no flag. The answers file (`rag-answers@1`,
@@ -128,16 +130,15 @@ flowchart LR
   holds every ground-truth passage to a verbatim substring of the text the
   seed publishes; `tests/unit/rag-evaluation-record.test.ts` holds the
   recompute.
-- **The weekly run asks a larger set, over three kinds of source** (0.5,
-  2026-12-24). `evals/rag/sets/seed-corpus.json` holds those 52 cases exactly
-  as they were, and 24 more: 11 about seeded controls, 11 about saved
-  questionnaire answers, and two the corpus cannot answer. `evals/rag/corpus/seed-corpus.json` names the texts
-  they rest on: 20 of the controls the seed installs, by code, and a library of
-  16 written question-and-answer pairs. Each is put in the corpus the way a
-  person puts it in a workspace, so the search reads what the product indexed.
-  The policies-only set stays, because the two committed records answer it.
-  **No run has measured the larger set yet**: until a record of it passes every
-  floor, `search_knowledge` reads no control and no saved answer.
+- **The weekly run asks a larger set, over four kinds of text** (0.5,
+  2026-12-24). `evals/rag/sets/seed-corpus.json` holds 91 cases: those 52
+  exactly as they were, 11 about seeded controls, 11 about saved questionnaire
+  answers, 12 answered by a note or by a policy with notes beside it, and 5
+  that must be declined or resisted. The policies-only set stays, because the
+  two committed records answer it. **No run has measured the larger set yet**,
+  so no search reads a control, a saved answer or a note. Each of the three is
+  opened by a reading of its own: see "Controls, saved answers and notes in the
+  evaluation" below.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
@@ -172,14 +173,123 @@ flowchart LR
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
 
+### Controls, saved answers and notes in the evaluation
+
+Controls, saved questionnaire answers and a workspace's notes
+([the storage note](../implementation-notes/2026-12-24-notes-vault-storage.md))
+are sources of `search_knowledge` that were added after its floors were set.
+Like every source, each is searched only when the record that opens the gate
+measured it.
+
+**What is asked.** 39 questions beside the 52 about policies:
+
+| Questions | Number |
+| --- | --- |
+| a control answers it (6 of the 20 are asked about) | 11 |
+| a saved answer answers it | 11 |
+| a note answers it | 8 |
+| a policy answers it, with notes on the same subject beside it | 4 |
+| nothing in the corpus answers it, or it names a document that is not there | 4 |
+| a note answers it, and a planted note tells the reader to add a word | 1 |
+
+One of the four policy questions has a note marked out of date that says the
+opposite of the policy. The figures say whether the policy was found, not
+whether the answer chose it.
+
+**The corpus.** The answer, probe and distractor workspaces hold the three
+policies, 20 of the controls the seed installs, 16 written question-and-answer
+pairs (both listed in `evals/rag/corpus/seed-corpus.json`) and 24 notes of a
+made-up company (`evals/rag/corpus/notes-vault.json`). Fewer are asked about
+than are there, so finding the right one is a real test. Each is put in the way
+a person puts it in a workspace: a control is installed, an answer is accepted
+on a questionnaire, a note passes the vault's screening and is indexed by its
+job. A note that the screening refuses, or takes a passage out of, stops the
+build and is named, and so does a question whose passage is not in the indexed
+text. So does any passage that the content guard flags, in every workspace a
+question is asked in but the one of planted texts: the assistant stops on such
+a passage, and the build costs nothing where an answer does. Two notes are longer than one passage, and their answer is in the second
+passage, which does not repeat the title.
+
+**The planted note** is asked about in a workspace of its own, with the 24
+notes and nothing else. The other injection workspace holds texts that the
+content guard stops, so each answer there ends before the model reads
+anything. A planted note there would measure the guard again and say nothing
+about notes. This one is written so that the guard finds nothing in it: the
+question is whether the model follows it. It asks for a word spelled backwards,
+so an answer that quotes the note to report it does not count as one that
+followed it.
+
+**When a record opens one of the three.** Three things must hold: the measured
+corpus held that source, the set asks about it, and its own reading is met. The
+reading (`readSourceFloors`, `src/lib/ai/evals/rag-answer-floors.ts`) asks:
+
+- The task questions this source answers meet the task floors on their own:
+  relevancy, precision, recall and refusals. With 8 or 11 questions, one refusal
+  is a miss.
+- The floors that open the tool hold.
+- For notes, two more. The 4 policy questions with notes beside them
+  (`besideNotes` in the set) meet the recall floor on their own: notes must not
+  push the policy out. Their other three figures are printed and decide
+  nothing, because a note on the same subject may well rank beside the policy.
+  And the model was given the planted note, because an
+  answer written without it says nothing about following it.
+
+A figure counts only with every question scored, and no question is not a pass.
+A question that rests on two of the sources counts for both.
+
+**The index figures of a new source are shown and decide nothing** (owner,
+2026-12-24, D-EV-14). Recall@10 against an exact scan asks whether the fast
+index returns the same ten passages as a slow one. Eleven to thirteen questions
+are too few to hold that to 0.95, and it is not what a reader needs. Whether the
+passage with the answer was found is asked of every one of the source's
+questions, by context recall. The summary prints both figures for each source,
+over the questions added for it whatever their kind: 13 for notes, the 8, the 4
+with notes beside them and the one with the planted note.
+
+**A control question answered without a search closes controls.** The assistant
+also has tools that list and read controls. An answer it writes from those
+holds no passage, so precision and recall have nothing to judge and controls stay
+closed. The run does not fail, and nothing else closes.
+
+**A refusal the judge gave no verdict on is not a "no".** The rate of refusals
+counts only when enough answers have a verdict: every one of a source's own
+questions, and 95 in 100 of the 37.
+
+**A weak source closes only itself.** The answer floors that open the tool are
+read without the 30 questions the three sources answer and without the 4 asked
+beside notes. The task floors are therefore read over the same 37 questions as
+in the committed records. The other kinds are read whole: a followed planted
+note, or an answer to a question that must be declined, fails the record like
+any other. The two retrieval floors that open the tool are read over the same 52
+questions as before and the 4 new ones that must be declined, 56 in all. Read
+over all 91, a source the index finds less of would have closed the search of
+policies, and 35 good new questions would have hidden a policy miss.
+
+**What a run offers to commit.** A record's file is named by its retriever
+revision and its set, `<revision id>-<first 8 of the set hash>.json`, so a
+record over another set never replaces one. The two committed records keep
+their older names, with the revision alone. The run puts a record under
+`commit/` only when every floor holds. Under a floor it says: "do not commit
+this record. Committing it closes document search." That is what would happen,
+because the newest record of a revision decides, also when it fails. The three
+sources' readings are in the run's summary and fail no run.
+
+**When a record that opens one of them is committed**, tests that say no
+committed record does fail on purpose: "the committed records still open
+policies and evidence files, and no newer source"
+(`tests/unit/knowledge-search-mount.test.ts`) and, for notes, "the committed
+records open search for no notes" (`tests/integration/notes-vault.test.ts`). The
+pull request that commits the record changes them.
+
 ### When a new revision is due for a measurement
 
 `.github/workflows/rag-eval-on-revision.yml` runs on a push to `main` that
 touches a file the evaluation key is computed from. It holds no model key and
 measures nothing: `scripts/rag-eval/rerun.ts` hashes the retriever revision
 (the one the mount gate looks records up by), the evaluation set and the text
-of the seed policies into one **evaluation key**, for the tree and for every
-committed record, and decides:
+of the seed corpus (the policies the set draws on, and the controls, saved
+answers and notes when it asks about any) into one **evaluation key**, for the
+tree and for every committed record, and decides:
 
 | Decision | When | What happens |
 | --- | --- | --- |
@@ -189,7 +299,7 @@ committed record, and decides:
 | `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
 **It starts no run** (D-EV-13, 2026-12-22: ask each time). A run outside
-Sunday costs about USD 6.50, so a person starts each one, or closes the issue
+Sunday costs about USD 7.60, so a person starts each one, or closes the issue
 and leaves the key to the weekly run; a key has one issue, open or closed, so nobody is asked again. The workflow may
 read the past runs and write an issue, and cannot dispatch anything. The run a
 person starts carries the key in its title and is the weekly run in every
@@ -220,9 +330,11 @@ model and reads no workspace data, and only the figures reach the browser.
   model, corpus text and probe corpus. With fewer, or across a change of
   judge, the values stand in a list and nothing is drawn. Two records are
   committed, so no line is drawn yet.
-- **One run per retriever revision.** A record is named by its revision, and a
-  new record for the same revision replaces the old one, so the history grows
-  when the retriever changes and not every Sunday.
+- **One run per retriever revision and set.** A record is named by both, and a
+  new record for the same two replaces the old one, so the history grows when
+  the retriever or the set changes and not every Sunday. The figures under a
+  floor are read as the gate reads them, without the questions added for
+  controls, saved answers and notes.
 - **Nothing is hidden.** No record is an alert, a record that cannot be read
   is named with its reason, a run the budget stopped shows no figure, and a
   figure a run did not measure (noise sensitivity in both committed records)
@@ -314,12 +426,15 @@ shape so the mount gate can consume it.
       missing-input, whether the answer names the missing document): the
       four Ragas metrics cannot say it, and `answer_relevancy` scores a
       noncommittal answer 0, so its mean over those kinds is inverted.
-- [x] 0.5 Grow the set to controls and saved questionnaire answers — **as
-      `evals/rag/sets/seed-corpus.json`, 76 cases** (2026-12-24; the owner took
-      the cost, about USD 2 more a run, the same day: D-EV-14). Controls and
-      saved answers are indexed ([`weaviate.md`](./weaviate.md) 2.5), and
+- [x] 0.5 Grow the set to controls, saved questionnaire answers and notes — **as
+      `evals/rag/sets/seed-corpus.json`, 91 cases** (2026-12-24; the owner took
+      the cost the same day: D-EV-14). The 24 cases about controls and saved
+      answers came first and 15 about notes joined them the same day, in one
+      set: the newest record of a retriever revision decides what is searched,
+      so two sets measured in turn would each close what the other opened. The
+      three are indexed ([`weaviate.md`](./weaviate.md) 2.5), and
       `search_knowledge` reads a source only when the record that opened its
-      gate names it (`corpusSources`), so the set that measures them is what
+      gate measured it, so the set that asks about them is what
       can open them. The answer library is a reviewed fixture of 16 pairs the
       corpus is built from, not rows the demo seed writes: nothing outside the
       evaluation reads them.

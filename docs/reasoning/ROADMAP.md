@@ -30,7 +30,14 @@
 - **Each cut is named where it is shown.** The Frameworks list and a framework's Coverage tab panel ("Coverage from
   your other frameworks") both read `truncatedBy` and show one banner per bound that fired, with that bound's own
   limit; the cause → sentence tables for both live in `src/lib/inherited-reach-cut-hints.ts`. A panel report that is
-  cut but names no cause keeps the plain lower-bound notice, which states no limit.
+  cut but names no cause keeps the plain lower-bound notice, which states no limit. A banner over a count says that a
+  read stopped at its limit, never "showing the first N results": the number is of mappings, requirements or
+  frameworks read, not of anything listed. Each of the three bounds is tested over real rows
+  (`tests/integration/inherited-coverage-edge-cap.test.ts`).
+- **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
+  requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
+  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
+  decision; the mapping reports, which count nothing, already join the two.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
@@ -49,6 +56,19 @@
   strict (`retentionUntil < now`), so the projection's rule is "not swept by B", not "`retentionUntil` after B". A
   second correction, 24 December 2026: retention is not the only sweep. The stale-review sweep takes an approved item
   out of coverage once its review date passes, so the projection carries those controls as a second class, `reviewDue`.
+- **What the panel lists, and in which order.** A requirement with a control of its own that keeps its evidence is not
+  listed as reached through a mapping; one whose own control loses evidence is, with how many others keep theirs or
+  only until a review. `impact` is FULL when no other linked control that holds evidence keeps it, and never for a
+  mapped requirement. FULL comes before PARTIAL, linked before mapped, the soonest lapse first, then the code. The
+  mapping named is the strongest that reaches the requirement, then the lowest id. Requirements of packs the workspace
+  did not choose are left out, as the coverage figure leaves them out.
+- **No source revision is carried, and here is why.** The original plan asked for one on each result, to be checked
+  before use. Nothing here is stored: each request works the answer out from the rows as they stand, asks permission
+  afresh, and carries the instant it was worked out (`now`), which the panel shows. The links open the control and the
+  evidence themselves, which authorize again. A page left open can still show an older answer until its next refresh,
+  under its date. A marker would be needed the day an answer is stored or acted on by a job.
+- **Each answer is counted and timed**: `evidence_gap.report.count` and `evidence_gap.report.duration`, by outcome
+  alone (`src/lib/observability/metrics.ts`). No tenant or framework is a label.
 
 ## Review and hardening (24 December 2026)
 
@@ -126,6 +146,27 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *Prevalence:* the share of fixture tenants with any last-support loss in the window (development statistic only).
 - No timed gate.
 
+**Measured again, 24 December 2026** ·
+- *Correctness over varied tenants:* `tests/integration/evidence-gap-random-tenants.test.ts` builds seeded random
+  tenants, with dates drawn from the exact edges as often as from the days between, and compares the projection with
+  the two real sweeps and the readiness report, and with one SQL statement written without `reach`. 20 development
+  seeds: 123 controls, 20 losses, 6 due for review, 0 mismatches. 40 held-out seeds, fixed before their first run: 306
+  controls, 64 losses, 22 due for review, 0 mismatches.
+- *The 60 development and 120 held-out review questions of the original plan are dropped.* No such set was ever
+  written. A question answered by hand tests one author's reading of the rule; the sweeps and the readiness report
+  are the rule. The seeded tenants above take their place, with a held-out range of their own. This was a decision
+  of the engineering side; the owner has not been asked to accept it.
+- *`reach` against a plain semi-join:* the SQL statement gives the same classes and the same requirements. On cost it
+  is ahead: one read a tenant against about four, and 428 rows against 1,829 over the 60 tenants. (An earlier count
+  took in every framework in the test database, which varies with what other suites leave there. The projection does read the whole framework
+  catalogue when a control is affected; only the four frameworks each set creates are counted here.) `reach` is kept
+  because that statement carries no witness, no cause, no choice of the strongest mapping and no named cut, which is
+  what the panel shows, and because the code spellings of a framework's two representations are reconciled in
+  TypeScript, by the same functions coverage uses. The panel is one admin-only read. If the evidence-gap metrics show
+  it slow, or INCOMPLETE on a real tenant, the semi-join is the first thing to try.
+- *Prevalence on production is not known.* The `VM check` workflow has a counts-only check for it,
+  `evidence-gap-prevalence`; it had not been run when this was written.
+
 **Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
 ### Done
@@ -164,9 +205,14 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   evidence in the workspace, or none on an applicable control of this framework), NO_GAPS, GAPS with witnesses, or
   REVIEW_DUE. No coverage figure changes. Hardened on 24 December 2026 (owner decisions of the same day): evidence
   the stale-review sweep will take out of coverage inside the window is a list of its own, `reviewDue`, which NO_GAPS
-  needs empty, and a control marked not applicable is left out, per framework.
+  needs empty, and a control marked not applicable is left out, per framework. Completed later the same day: direct
+  precedence, the order and `impact`, the strongest mapping, pack scope, the assessed date, links to each evidence
+  item, the metrics, and the scenarios the first two passes left out (a retired requirement, a revoked evidence link,
+  access or a mapping changed while the page is open, the switch turned off and on again, a person in two
+  organizations, every module profile, an API key).
   (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`,
-  `docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md`.)
+  `docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md`,
+  `docs/implementation-notes/2026-12-24-evidence-gap-completion.md`.)
 
 - **Show the depth bound** (done 18 December 2026; owner decision of the same day: expose both reports that carry
   the marker). Two actions on the framework route, each behind the framework read policy: `?action=traceability

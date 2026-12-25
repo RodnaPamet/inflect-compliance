@@ -254,6 +254,16 @@ async function newestAnswerIds(db: PrismaTx, ctx: RequestContext, questions: rea
 }
 
 /**
+ * A saved answer's text: the question, then the answer, with no labels. A line
+ * that begins with the word "Answer" and a colon is what the content guard
+ * reads as an order to the model (`inj.answer_steering.option_directive`), so a
+ * labelled one stopped every assistant turn whose search returned it.
+ */
+export function libraryAnswerIndexText(question: string, answer: string): string {
+    return `${question}\n\n${answer}`;
+}
+
+/**
  * A row of the questionnaire answer library: an answer a person accepted
  * (`acceptQuestionnaireItem`), with the question it answered, since the answer
  * alone often reads "Yes, annually". Accepting the same question again adds a
@@ -269,7 +279,7 @@ async function readLibraryAnswer(db: PrismaTx, ctx: RequestContext, sourceId: st
     if (!(await newestAnswerIds(db, ctx, [row.questionText])).has(sourceId)) return { indexable: false, reason: 'REPLACED' };
     const answer = sanitizePlainText(row.answerText).trim();
     if (!answer) return { indexable: false, reason: 'NO_INLINE_TEXT' };
-    return { indexable: true, text: `Question: ${sanitizePlainText(row.questionText).trim()}\n\nAnswer: ${answer}` };
+    return { indexable: true, text: libraryAnswerIndexText(sanitizePlainText(row.questionText).trim(), answer) };
 }
 
 /**

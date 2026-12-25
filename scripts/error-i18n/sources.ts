@@ -39,7 +39,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
  * factories of `src/lib/errors/types.ts`, and the PM module's audited refusal
  * (`refusePm(ctx, entity, entityId, reason, message)`,
  * `src/app-layer/usecases/pm/policy.ts`), which hands its message to
- * `forbidden` in a variable.
+ * `forbidden` in a variable, and the ERP usecases' refused field
+ * (`invalid(field, message, …)`), which hands its own to `badRequest` the same
+ * way.
  */
 export const ERROR_FACTORIES: ReadonlyMap<string, number> = new Map([
     ['badRequest', 0],
@@ -50,6 +52,7 @@ export const ERROR_FACTORIES: ReadonlyMap<string, number> = new Map([
     ['rateLimited', 0],
     ['gone', 0],
     ['refusePm', 4],
+    ['invalid', 1],
 ]);
 
 /** The error classes whose first constructor argument is the message. */

@@ -482,6 +482,21 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'createdAt'],
         justification: "ChatRepository.channels reads a workspace's Slack channels, oldest first (equality on tenantId, ORDER BY createdAt and id, take 50), and countChannels counts them (A38e).",
     },
+    // ── ERP's payroll (Inflect Business P23) ────────────────────────
+    {
+        model: 'ErpPayrollRuleReview',
+        fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
+        justification:
+            "usecases/erp/hr/payroll/rule-reviews.ts reads a book's reviews of the shipped rule sets, the latest first "
+            + '(equality on tenantId and bookId, rulesetHash one or the shipped few).',
+    },
+    {
+        model: 'ErpPayrollEmployerProfile',
+        fields: ['tenantId', 'bookId', 'profileStatus', 'effectiveFrom'],
+        justification:
+            "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
+            + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1006,6 +1021,33 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
+    ErpBankAccount:
+        'usecases/erp/bank-accounts.ts lists one book\'s bank accounts (equality on tenantId and bookId, optionally status, ' +
+        'take 200), served by [tenantId, bookId, accountStatus]: a book keeps at most 50 live ones.',
+    ErpBankStatementProfile:
+        'usecases/erp/bank-accounts.ts lists one book\'s live mapping profiles (equality on tenantId, bookId and status, ' +
+        'take 50), served by [tenantId, bookId, profileStatus].',
+    ErpBankStatement:
+        'usecases/erp/bank-statements.ts lists one account\'s statements (equality on tenantId and bankAccountId, ORDER BY ' +
+        'periodTo DESC, paged), served by [tenantId, bankAccountId, periodTo].',
+    ErpBankStatementLine:
+        'usecases/erp/bank-statements.ts reads one statement\'s lines (statementId, ORDER BY lineNo), served by the unique ' +
+        '[statementId, lineNo], and one account\'s lines in review, served by [tenantId, bankAccountId, lineState].',
+    ErpBankMovement:
+        'usecases/erp/bank-statements.ts reads one account\'s transactions around a statement\'s days (equality on tenantId ' +
+        'and bankAccountId, a bookingDay range), served by [tenantId, bankAccountId, bookingDay].',
+    ErpBankFeedConnection:
+        'usecases/erp/bank-feeds.ts lists one book\'s feeds (equality on tenantId and bookId, take 100), served by ' +
+        '[tenantId, bookId, createdAt].',
+    ErpBankFeedCheckpoint:
+        'usecases/erp/bank-feeds.ts reads one feed\'s newest checkpoints (connectionId, ORDER BY sequence DESC, take 50), ' +
+        'served by the unique [connectionId, sequence].',
+    ErpBankMatch:
+        'usecases/erp/bank-matches.ts lists one book\'s matches (equality on tenantId and bookId, optionally matchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, matchStatus, createdAt].',
+    ErpBankMatchMovement:
+        'usecases/erp/bank-matches.ts reads what matches took of a set of transactions (equality on tenantId, movementId IN), ' +
+        'served by [tenantId, movementId].',
     ErpTaxRulesetReview:
         'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
     ErpTaxApproverSetting:
@@ -1104,6 +1146,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpTimeMonthLine:
         'usecases/erp/hr/months.ts reads one approval\'s lines (equality on tenantId and approvalId, bounded), ' +
         'served by the unique [approvalId, employmentId, payCode].',
+    ErpPayComponent:
+        'usecases/erp/hr/payroll/components.ts reads named employments\' pay components (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY recordedAt, bounded), served by [tenantId, employmentId].',
+    ErpPayTerms:
+        'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpPayRun:
+        'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
+        'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
+    ErpPayslip:
+        'usecases/erp/hr/payroll reads one run\'s payslips (equality on tenantId and runId, bounded), served by the unique ' +
+        '[runId, employmentId], and named employments\' payslips by [tenantId, employmentId].',
+    ErpSalaryInstruction:
+        'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
+        'served by the unique [runId, employmentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

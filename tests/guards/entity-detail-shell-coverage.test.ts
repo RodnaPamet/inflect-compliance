@@ -89,6 +89,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportDetailClient.tsx", entity: "CRM import" },
   // Inflect Business P06.3c — one CRM quote.
   { page: "src/app/t/[tenantSlug]/(app)/crm/quotes/[quoteId]/QuoteClient.tsx", entity: "CRM quote" },
+  // Inflect Business P20.3c — one ERP bank account.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/bank/accounts/[bankAccountId]/BankAccountClient.tsx", entity: "ERP bank account" },
   // Inflect Business P15.3b — one ERP journal; one ERP account's ledger.
   { page: "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalClient.tsx", entity: "ERP journal" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx", entity: "ERP account ledger" },
@@ -96,6 +98,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // Inflect Business P22.1 — one employment. Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
+  // Inflect Business P23 — one pay run.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/SetClient.tsx", entity: "ERP financial statements" },
   // Inflect Business P09.1b — one CRM marketing list.

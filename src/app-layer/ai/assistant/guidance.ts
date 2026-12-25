@@ -59,6 +59,8 @@ export function pathTokensInResult(raw: string): string[] {
 
 /** What an answer may hold beside the product's own nav routes (Islestone module 6.4a). */
 export interface AllowedPaths {
+    /** `false` where the assistant is about a module alone (6.4d): a page of the product is then as unknown as an invented one. */
+    readonly product?: boolean;
     /** The rail entries of the held modules this person may open. */
     readonly routes?: readonly string[];
     /**
@@ -78,7 +80,7 @@ export interface AllowedPaths {
  */
 export function unknownRoutesIn(text: string, allowed: AllowedPaths = {}): string[] {
     return pathTokensIn(text).filter(
-        (p) => !isKnownAssistantRoute(p) && !allowed.routes?.includes(p) && !allowed.quoted?.has(p),
+        (p) => !(allowed.product !== false && isKnownAssistantRoute(p)) && !allowed.routes?.includes(p) && !allowed.quoted?.has(p),
     );
 }
 

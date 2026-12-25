@@ -13,6 +13,7 @@ import {
     isVaultReference,
     looksLikeSecret,
     napAuthorityState,
+    napToday,
 } from '@/lib/erp/nap-authority';
 
 describe('НАП authority rules', () => {
@@ -48,6 +49,17 @@ describe('НАП authority rules', () => {
         expect(napAuthorityState({ ...a, status: 'REQUESTED' }, '2026-06-01')).toBe('REQUESTED');
         expect(daysBetween('2026-01-01', '2026-12-31')).toBe(364);
         expect(daysBetween('2024-01-01', '2024-12-31')).toBe(365);
+    });
+
+    it('ends the last day at midnight in Sofia, in winter and in summer', () => {
+        const a = { status: 'ACTIVE' as const, validFrom: '2026-01-01', validTo: '2026-12-31' };
+        expect(napAuthorityState(a, napToday(new Date('2026-12-31T21:59:59Z')))).toBe('ACTIVE');
+        expect(napAuthorityState(a, napToday(new Date('2026-12-31T22:00:00Z')))).toBe('EXPIRED');
+        const summer = { ...a, validTo: '2026-07-31' };
+        expect(napAuthorityState(summer, napToday(new Date('2026-07-31T20:59:59Z')))).toBe('ACTIVE');
+        expect(napAuthorityState(summer, napToday(new Date('2026-07-31T21:00:00Z')))).toBe('EXPIRED');
+        // The first day starts there too, two hours before the server's own.
+        expect(napAuthorityState(a, napToday(new Date('2025-12-31T22:00:00Z')))).toBe('ACTIVE');
     });
 
     it('names the nearest expiry reminder only while active', () => {

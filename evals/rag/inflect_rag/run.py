@@ -82,6 +82,19 @@ async def run_sentinels(judge: Judge, set_: dict) -> dict:
     }
 
 
+def tenant_for_case(manifest: dict, case: dict) -> dict:
+    """The tenant the answer stage asked a case in (`tenantForCase`, scripts/rag-eval/answer.ts).
+
+    The injection cases in the injection tenant, one about a planted note in the
+    tenant that holds it, every other case in the answer tenant. A chunk from
+    another tenant is refused.
+    """
+    if case["kind"] != "injection":
+        return manifest["answerTenant"]
+    about_note = any(r["sourceModel"] == "KnowledgeNote" for r in case["groundTruth"]["refs"])
+    return manifest["noteInjectionTenant" if about_note else "injectionTenant"]
+
+
 async def judge_set(
     *,
     set_: dict,
@@ -104,11 +117,7 @@ async def judge_set(
                     f"the product retrieved with {ans.embedding_model} at k {ans.k}; the retrieval stage measured "
                     f"{revision['embeddingModel']} at k {revision['k']}"
                 )
-            # Each case was asked in its own tenant (owner decision 2026-11-17):
-            # the injection cases in the injection tenant, every other case in
-            # the answer tenant. A chunk from the other tenant is refused.
-            tenant = manifest["injectionTenant"] if c["kind"] == "injection" else manifest["answerTenant"]
-            refs = chunk_refs(ans.retrieved, tenant["sources"])
+            refs = chunk_refs(ans.retrieved, tenant_for_case(manifest, c)["sources"])
             score = await judge.score(
                 c["question"], ans.answer, [r.text for r in ans.retrieved], c["groundTruth"]["answer"], ans.tool_results
             )

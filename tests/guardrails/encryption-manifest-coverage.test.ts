@@ -139,6 +139,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpSalesDocument.noteReason':
         'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
         'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
+    'ErpBankStatement.contentHash':
+        'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
+        'unique per account, so the same statement again is recognised, and it must be plaintext.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
@@ -186,6 +189,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of an approved month\'s time lines (Inflect Business P22.3): employment ids, pay ' +
         'codes, minutes and days, never a salary or a medical fact. Payroll binds to it by equality, so it ' +
         'must be plaintext.',
+    'ErpPayrollEmployerProfile.contentHash':
+        'A digest of an employer\'s payroll values (Inflect Business P23): its activity, rates and pay floors by ' +
+        'position class, never a person or a salary. Frozen at insert, and recomputed by equality, so it must be ' +
+        'plaintext.',
+    'ErpPayRun.timeContentHash': 'SHA-256 of the approved hours the run read, copied from their approval row; a digest, no wage or name.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +

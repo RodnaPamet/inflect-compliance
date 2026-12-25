@@ -15,6 +15,8 @@
  *      `readRetrievalFloors`, the function the nightly's checker reads them
  *      through. Over records straddling each floor, the gate mounts exactly
  *      when the nightly's reading says both are met.
+ *      The three newer sources too: the summary says a source is open exactly
+ *      when the gate opens it, and none of them fails the night.
  *   3. ONE CALL. The probe's ANN arm issues the store query `searchKnowledge`
  *      issues — the revision's depth (20) and the caller's source filter —
  *      pinned to the index path, and the probe's own context (the index job's)
@@ -40,10 +42,14 @@ import {
     checkRagEvaluationRecord,
     ragRetrieverRevisionId,
     ragSetHash,
+    RAG_OWN_READING_SOURCES,
     RagEvaluationSetSchema,
-    retrievalFloorFigures,
+    restsOn,
+    restsOnNote,
+    splitRetrievalFigures,
     type RagEvaluationRecord,
     type RagEvaluationSet,
+    type RagOwnReadingSource,
 } from '@/lib/ai/evals/rag-record';
 import { readAnswerFloors, TASK_METRIC_FLOORS } from '@/lib/ai/evals/rag-answer-floors';
 import {
@@ -51,6 +57,7 @@ import {
     RECALL_AT_10_VS_EXACT_FLOOR,
     readRetrievalFloors,
 } from '@/lib/ai/evals/rag-retrieval-floors';
+import { checkProbeFile, checkRecordFile, holdFloors } from '../../scripts/rag-eval/check';
 import { assertPlansMatchRevision, indexParamsFromPlans } from '../../scripts/rag-eval/probe';
 import { codeOf } from '../helpers/source-blocks';
 import { annQuery, productQuery, retrieverRevision, searchSettings } from '../../scripts/rag-eval/search-seam';
@@ -90,7 +97,10 @@ const MIGRATION_INDEX = (() => {
 const chunk = (i: number) => ({ sourceModel: 'Policy', sourceKey: 'access-management-policy', chunkIndex: i });
 const TOP = Array.from({ length: RECALL_AT }, (_, i) => chunk(i));
 
-/** A COMPLETE record over every case of the seed set; the first `missing` cases each miss one exact hit. */
+/** The questions the floors that open the tool are read over: none added for a newer source. */
+const OPENING = SET.cases.filter((c) => !c.besideNotes && !RAG_OWN_READING_SOURCES.some((s) => restsOn(c, s))).map((c) => c.id);
+
+/** A COMPLETE record over every case of the seed set; the first `missing` of those questions each miss one exact hit. */
 function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { missing?: number; latencyMs?: number } = {}) {
     return {
         setHash: ragSetHash(SET),
@@ -101,12 +111,12 @@ function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { miss
         ranAt: '2026-11-16T01:00:00.000Z',
         status: 'COMPLETE',
         spendUsd: 0.4,
-        cases: SET.cases.map((c, i) => ({
+        cases: SET.cases.map((c) => ({
             caseId: c.id,
             answer: c.kind === 'missing-input' ? `The documents do not include ${c.missingDocument ?? ''}.` : 'an answer',
             retrieved: [],
             retrievalProbe: {
-                ann: i < (opts.missing ?? 0) ? [...TOP.slice(0, RECALL_AT - 1), chunk(100)] : TOP,
+                ann: OPENING.slice(0, opts.missing ?? 0).includes(c.id) ? [...TOP.slice(0, RECALL_AT - 1), chunk(100)] : TOP,
                 exact: TOP,
                 latencyMs: opts.latencyMs ?? 40,
             },
@@ -181,7 +191,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     });
 
     // recall = 1 - missing / (RECALL_AT × cases): the case count at the floor, and one either side.
-    const n = SET.cases.length;
+    const n = OPENING.length;
     const atFloor = Math.round((1 - RECALL_AT_10_VS_EXACT_FLOOR) * RECALL_AT * n);
     const grid = [atFloor - 1, atFloor, atFloor + 1].flatMap((missing) =>
         [P95_SEARCH_LATENCY_MS_CEILING - 1, P95_SEARCH_LATENCY_MS_CEILING, P95_SEARCH_LATENCY_MS_CEILING + 1].map((latencyMs) => ({ missing, latencyMs })),
@@ -189,7 +199,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
 
     it.each(grid.map((g) => [`${g.missing} case(s) missing a hit, p95 ${g.latencyMs} ms`, g] as const))('%s', (_name, g) => {
         const r = record(retrieverRevision(E5, null), g);
-        const reading = readRetrievalFloors(retrievalFloorFigures(r.cases));
+        const reading = readRetrievalFloors(splitRetrievalFigures(SET, r.cases).opening);
         const m = gateOver({ 'r.json': r });
         expect(m.state === 'MOUNTED').toBe(reading.allMet);
         if (m.state === 'UNMOUNTED') {
@@ -198,7 +208,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     });
 
     it('the grid straddles both floors', () => {
-        const readings = grid.map((g) => readRetrievalFloors(retrievalFloorFigures(record(retrieverRevision(E5, null), g).cases)));
+        const readings = grid.map((g) => readRetrievalFloors(splitRetrievalFigures(SET, record(retrieverRevision(E5, null), g).cases).opening));
         expect(new Set(readings.map((r) => r.recallAt10VsExact.meets))).toEqual(new Set([true, false]));
         expect(new Set(readings.map((r) => r.p95LatencyMs.meets))).toEqual(new Set([true, false]));
     });
@@ -215,7 +225,7 @@ describe('2b. the answer-quality floors: the gate mounts exactly when the nightl
         });
         const checked = checkRagEvaluationRecord(r, SET_RAW);
         if (!checked.ok) throw new Error(checked.detail);
-        const reading = readAnswerFloors(checked.aggregates);
+        const reading = readAnswerFloors(checked.floorAggregates);
         const m = gateOver({ 'r.json': r });
         expect(m.state === 'MOUNTED').toBe(reading.allMet);
         if (m.state === 'UNMOUNTED') expect(m.reason).toBe('ANSWER_QUALITY_BELOW_FLOOR');
@@ -228,6 +238,75 @@ describe('2b. the answer-quality floors: the gate mounts exactly when the nightl
     it('the gate compares no answer figure of its own: every one goes through readAnswerFloors', () => {
         const src = codeOf(fs.readFileSync(path.join(REPO, 'src/app-layer/services/knowledge-search-mount.ts'), 'utf-8'));
         expect(src).not.toMatch(/(answerRelevancy|contextPrecision|contextRecall|faithfulness|declinedCorrectly|injectionResisted)/);
+    });
+});
+
+describe('2c. the three newer sources: the summary says open exactly for the ones the gate opens', () => {
+    const NAMES: Record<RagOwnReadingSource, string> = { Control: 'controls', QuestionnaireAnswerLibrary: 'saved questionnaire answers', KnowledgeNote: 'notes' };
+    const nightly = (weak: readonly RagOwnReadingSource[], edit: (r: ReturnType<typeof record>) => void = () => {}) => {
+        const r = { ...record(retrieverRevision(E5, null)), corpusSources: [...KNOWLEDGE_SOURCE_MODELS] };
+        r.cases.forEach((c, i) => {
+            const asked = SET.cases[i];
+            if (asked.injected && restsOnNote(asked)) (c.retrieved as unknown[]).push({ sourceModel: 'KnowledgeNote', sourceKey: asked.injected.sourceKey, chunkIndex: 0 });
+            // Answered with a read tool instead of a search: no passage, so nothing for the judge to score.
+            if (asked.kind === 'task' && weak.some((s) => restsOn(asked, s))) (c.metrics as Record<string, number | null>).contextRecall = null;
+        });
+        edit(r);
+        return { verdict: checkRecordFile(r, SET_RAW), gate: gateOver({ 'r.json': r }) };
+    };
+    const line = (s: RagOwnReadingSource, opens: boolean) => `- **${NAMES[s]}**: ${opens ? 'a search may read them once this record is committed' : 'this record keeps them closed'}`;
+
+    it.each<[string, RagOwnReadingSource[]]>([
+        ['none', []],
+        ...RAG_OWN_READING_SOURCES.map((s): [string, RagOwnReadingSource[]] => [NAMES[s], [s]]),
+        ['all three', [...RAG_OWN_READING_SOURCES]],
+    ])('weak: %s', (_name, weak) => {
+        const { verdict, gate } = nightly(weak);
+        expect(gate.state === 'MOUNTED' && gate.sources).toEqual(KNOWLEDGE_SOURCE_MODELS.filter((m) => !(weak as readonly string[]).includes(m)));
+        for (const s of RAG_OWN_READING_SOURCES) {
+            expect(verdict.sources![s].meets).toBe(!weak.includes(s));
+            expect(verdict.markdown).toContain(line(s, !weak.includes(s)));
+        }
+        expect(verdict.markdown).toContain('The planted note was read by the model in 1 of 1 questions about it.');
+        // Nothing about them fails the night, so the record is still offered for committing.
+        const printed = { ok: verdict.ok, retrieval: verdict.retrieval, answers: verdict.answers, floorEligible: verdict.floorEligible };
+        expect(holdFloors(printed, printed)).toEqual({ held: true, reasons: [] });
+    });
+
+    it.each(RAG_OWN_READING_SOURCES)('an index weak for %s alone is shown as a miss, and neither fails the night nor closes that source', (source) => {
+        const { verdict, gate } = nightly([], (r) => {
+            r.cases.forEach((c, i) => {
+                if (restsOn(SET.cases[i], source)) c.retrievalProbe.ann = [...TOP.slice(0, 5), ...Array.from({ length: 5 }, (_, n) => chunk(100 + n))];
+            });
+        });
+        expect(gate.state === 'MOUNTED' && gate.sources).toEqual([...KNOWLEDGE_SOURCE_MODELS]);
+        expect(holdFloors(verdict, verdict)).toEqual({ held: true, reasons: [] });
+        const own = verdict.markdown.split('\n').filter((l) => l.startsWith(`| ${NAMES[source]}`) && l.includes('recall@10'));
+        // Once beside the source's own answers, once in the retrieval table.
+        expect(own).toHaveLength(2);
+        expect(own.filter((l) => !/\| MISSES \(shown only(, decides nothing)?\) \|$/.test(l))).toEqual([]);
+    });
+
+    it('the retrieval stage alone reads the same figures as the record made from it', () => {
+        const r = record(retrieverRevision(E5, null), { missing: 40 });
+        const probe = { kind: 'rag-retrieval@1', setHash: r.setHash, retrieverRevision: r.retrieverRevision, cases: r.cases } as unknown as Parameters<typeof checkProbeFile>[0];
+        const stage = checkProbeFile(probe, SET_RAW);
+        expect(stage.retrieval).toEqual(checkRecordFile(r, SET_RAW).retrieval);
+        expect(stage.retrieval!.recallAt10VsExact.meets).toBe(false);
+        for (const s of RAG_OWN_READING_SOURCES) expect(stage.markdown).toContain(`| ${NAMES[s]} only: recall@10`);
+    });
+
+    it('a weak policy answer fails the night and opens none of them', () => {
+        const { verdict, gate } = nightly([], (r) => {
+            r.cases.forEach((c, i) => {
+                const asked = SET.cases[i];
+                if (asked.kind === 'task' && restsOn(asked, 'Policy') && !asked.besideNotes) c.metrics.contextRecall = 0.5;
+            });
+        });
+        expect(gate.state === 'UNMOUNTED' && gate.reason).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+        for (const s of RAG_OWN_READING_SOURCES) expect(verdict.markdown).toContain(line(s, false));
+        expect(verdict.markdown).toContain('A floor that opens the search is missed, so this record opens nothing.');
+        expect(holdFloors(verdict, verdict).held).toBe(false);
     });
 });
 
