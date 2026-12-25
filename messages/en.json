@@ -23189,6 +23189,7 @@
       "knowledge_chunk": "Knowledge chunk",
       "knowledge_chunk_embedding": "Knowledge chunk embedding",
       "knowledge_note": "Vault note",
+      "knowledge_source": "Knowledge source",
       "knowledge_vault": "Notes vault",
       "kri_reading": "KRI reading",
       "legacy_access_snapshot": "Legacy access snapshot",

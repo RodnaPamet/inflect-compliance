@@ -331,6 +331,7 @@ describe('owners', () => {
             'schemaFiles.pm-goals.prisma',
             'schemaFiles.pm-imports.prisma',
             'schemaFiles.pm-intake.prisma',
+            'schemaFiles.pm-knowledge.prisma',
             'schemaFiles.pm-notifications.prisma',
             'schemaFiles.pm-pages.prisma',
             'schemaFiles.pm-planning.prisma',

@@ -248,6 +248,7 @@ export function buildSearchQuery(
  * The chunks a write names, found by the unique key they are written under.
  * Source, model and position are matched each on its own, so a call that names
  * two sources may read a neighbour too; the exact key is matched in memory.
+ * They are held against a change of whose they are until the write commits.
  */
 export function buildChunkLookup(
     ctx: RequestContext,
@@ -261,7 +262,9 @@ export function buildChunkLookup(
         WHERE c."tenantId" = ${ctx.tenantId}
           AND c."sourceId" = ANY(${distinct(records.map((r) => r.sourceId))}::text[])
           AND c."sourceModel" = ANY(${distinct(records.map((r) => r.sourceModel))}::text[])
-          AND c."chunkIndex" = ANY(${distinct(records.map((r) => r.chunkIndex))}::int[])`;
+          AND c."chunkIndex" = ANY(${distinct(records.map((r) => r.chunkIndex))}::int[])
+        ORDER BY c."id"
+        FOR KEY SHARE OF c`;
 }
 
 /**
@@ -306,6 +309,29 @@ function toMatches(rows: readonly SearchRow[]): VectorMatch[] {
         contentHash: r.contentHash,
         score: Number(r.score),
     }));
+}
+
+/**
+ * Give the vectors of these chunks the module and the scope the chunks have
+ * now, in the caller's transaction; answers how many changed. For the one
+ * change that leaves a chunk's text alone: its record moved to another scope of
+ * its module (Islestone module 6.5b1). The caller changed the chunks before
+ * this statement and holds them `FOR UPDATE`.
+ *
+ * Every index on the table is written again for each row, the HNSW graph
+ * included, about 4 ms a vector where it was measured, so the caller bounds how
+ * many it brings (`services/knowledge-index.ts`).
+ */
+export async function pgvectorVectorsFollowChunks(tx: PrismaTx, ctx: RequestContext, chunkIds: readonly string[]): Promise<number> {
+    if (chunkIds.length === 0) return 0;
+    return tx.$executeRaw(Prisma.sql`
+        UPDATE ${TABLE} e SET "sourceModule" = c."sourceModule", "moduleScopeId" = c."moduleScopeId"
+        FROM ${CHUNKS} c
+        WHERE e."tenantId" = ${ctx.tenantId}
+          AND c."tenantId" = ${ctx.tenantId}
+          AND c."id" = ANY(${[...chunkIds]}::text[])
+          AND e."chunkId" = c."id"
+          AND e."moduleScopeId" IS DISTINCT FROM c."moduleScopeId"`);
 }
 
 export function createPgvectorStore(): VectorStoreBackend {
@@ -380,7 +406,10 @@ export function createPgvectorStore(): VectorStoreBackend {
         await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock_shared(${lockKey(ctx, embeddingRevision)})`);
 
         // Each record's chunk, in this tenant, with whose it is, and then the
-        // hash of the vector it already has for this model (if any).
+        // hash of the vector it already has for this model (if any). The chunk
+        // is held until the commit: a module's record can move to another scope,
+        // which changes the chunk and then the vectors it finds, and a vector
+        // written here from the scope as it was before would not be among them.
         const chunks = await tx.$queryRaw<
             Array<{
                 chunkId: string;
