@@ -123,6 +123,13 @@ export function useDelegateWrites(itemId: string) {
                 return failure;
             },
 
+            /** After a comment that named an agent was posted (6.3d), or refused since the item changed meanwhile. */
+            async askedInComment(): Promise<void> {
+                void cache.revalidatePath(path);
+                void cache.revalidatePath(DELEGATES_IN_USE_PATH);
+                await readAgain();
+            },
+
             /** Write to the agent at work. */
             send(text: string): Promise<DelegateWriteResult> {
                 return write(() => pmSend<WorkItemDelegateDto>('POST', url('/messages'), { text }));
