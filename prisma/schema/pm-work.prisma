@@ -126,6 +126,11 @@ model Project {
   /// A20b: new time entries on the project are billable unless the person
   /// unticks one (Islestone's decision 271). Written with `pm_time.rates`.
   timeBillableByDefault Boolean @default(false)
+  /// Module 6.3f: the most tokens the agent runs started on the project's
+  /// items may use in a calendar month (UTC). NULL is no budget of its own, 0
+  /// is no runs. Handed to the Platform with each request for a run, which
+  /// counts and refuses there.
+  agentMonthlyTokenBudget Int?
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?

@@ -26,6 +26,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { StoredAiRiskTier } from '@/lib/eu-ai-act/classification';
 
 import { AutonomyScale } from '../AutonomyScale';
+import { AgentTokensCard, type AgentMonthlyTokens } from './AgentTokensCard';
 import type { RegistryWritableTabProps } from './types';
 
 /**
@@ -128,6 +129,8 @@ interface AgentDetail {
      * so a client fetch would 403 for exactly the operators who live here.
      */
     registrationEnforced: boolean;
+    /** Its runs of the month against its own budget. Absent from a payload an older release answered. */
+    monthlyTokens?: AgentMonthlyTokens;
 }
 
 /** The only two moves `POST ./status` accepts — RETIRED lives on DELETE. */
@@ -554,6 +557,8 @@ export function OverviewTab({
                     </Fact>
                 </dl>
             </Card>
+
+            {agent.monthlyTokens && <AgentTokensCard tokens={agent.monthlyTokens} />}
 
             <Card as="section" className="space-y-default">
                 <Heading level={2}>{t('agentDetail.overview.availabilityHeading')}</Heading>

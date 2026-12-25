@@ -82,6 +82,7 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     earlierEntries: 0,
     runsHere: true,
     run: null,
+    tokensUsed: null,
     startRefusal: null,
     ...over,
 });
