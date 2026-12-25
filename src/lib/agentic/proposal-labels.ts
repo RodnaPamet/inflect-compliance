@@ -160,6 +160,18 @@ export function proposalFieldLabelKey(field: string): string | null {
 }
 
 /**
+ * The priorities a PM proposal names, as stored. A reviewer reads the word the
+ * work item's own page shows. No other proposal has a `priority`.
+ */
+export const PROPOSAL_PRIORITIES = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
+const PRIORITIES: ReadonlySet<string | null> = new Set(PROPOSAL_PRIORITIES);
+
+/** The `agents` message key naming a field's stored code, or null for a value shown as stored. */
+export function proposalFieldValueKey(field: string, value: string | null): string | null {
+    return field === 'priority' && PRIORITIES.has(value) ? `proposals.priority.${value}` : null;
+}
+
+/**
  * The English noun for a proposal kind, for sentences written on the server:
  * the propose tools' result message and the assistant's outcome line. A
  * `Record` over the kind list, so a kind added without a noun fails `tsc`;
