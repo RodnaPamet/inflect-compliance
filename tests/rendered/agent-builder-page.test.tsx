@@ -14,6 +14,9 @@
  *   5. A Test run shows the run's status and its error.
  *   6. AI features links the builder only while the builder has something to
  *      offer.
+ *   7. "Handed a work item" (Islestone module 6.3c2) is offered with that
+ *      module's tools, says when the tool that reads the item is not ticked, and
+ *      is kept by a new version of an agent that names it.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -115,7 +118,7 @@ import {
 
 const EN = jest.requireActual('../../messages/en.json') as {
     admin: { agentBuilder: Record<string, unknown> };
-    agents: { behaviour: { testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
+    agents: { behaviour: { trigger: Record<string, string>; editor: Record<string, string>; testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
 };
 const B = EN.admin.agentBuilder as {
     form: Record<string, string>;
@@ -281,6 +284,31 @@ describe('the builder list', () => {
         expect(screen.getByText(B.formError.NAME_LENGTH)).toBeTruthy();
         expect(screen.getByText(B.formError.INSTRUCTIONS_REQUIRED)).toBeTruthy();
         expect(document.getElementById('agent-builder-tools-error')!.textContent).toBe(B.formError.TOOLS_REQUIRED);
+    });
+
+    it('offers the start by a work item with the tools of the module that has them, and says which tool it needs', async () => {
+        const { trigger, editor } = EN.agents.behaviour;
+        const first = render(<AgentBuilderClient initial={builder()} />);
+        fireEvent.click(document.getElementById('agent-builder-describe')!);
+        expect(document.getElementById('agent-builder-trigger-ASK')).toBeTruthy();
+        expect(document.getElementById('agent-builder-trigger-DELEGATION')).toBeNull();
+        first.unmount();
+
+        const pm = [...TOOLS, { name: 'pm_get_work_item', module: 'PM' as const, capability: 'read' as const }];
+        answers.push({ ok: true, status: 201, body: { agentId: 'agent-9' } });
+        render(<AgentBuilderClient initial={builder({ tools: pm })} />);
+        fireEvent.click(document.getElementById('agent-builder-use-CRM-pipelineReview')!);
+        const box = screen.getByRole('checkbox', { name: trigger.DELEGATION });
+        expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe(editor.delegationHint);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')).toBeNull();
+        fireEvent.click(box);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')!.textContent).toBe(editor.delegationLacksTool.replace('{tool}', 'pm_get_work_item'));
+        fireEvent.click(document.getElementById('agent-builder-tool-pm_get_work_item')!);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')).toBeNull();
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-save')!);
+        });
+        expect(sent[0].body).toMatchObject({ behaviour: { toolNames: ['crm_list_deals', 'pm_get_work_item'], allowedTriggers: ['ASK', 'TEST_RUN', 'DELEGATION'] } });
     });
 
     it('shows the server sentence when the build is refused', async () => {
