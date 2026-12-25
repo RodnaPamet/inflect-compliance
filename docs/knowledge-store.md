@@ -41,8 +41,8 @@ Postgres in the deployment runs the `postgres-pgvector` image.
 
 Both tables carry `sourceModule` and `moduleScopeId` (migration
 `20270224110000_knowledge_module_rows`). NULL in the first is a chunk of no
-module, which is every row today: nothing writes a module's chunk yet. A later
-release of the PM module will name itself there, and a project in `moduleScopeId`.
+module, which is every row of GRC's sources. A chunk of the PM module's names it
+there, and its project in `moduleScopeId` ("A module's sources" below).
 
 - **The database hides a module's rows** from a transaction that does not hold the
   module (the restrictive policy `module_visibility`, as on `Task`), so a
@@ -55,11 +55,12 @@ release of the PM module will name itself there, and a project in `moduleScopeId
   counts only those rows.
 - **Each kind has its own HNSW graph**, `…_no_module_idx` and `…_module_idx`, because
   pgvector filters after the approximate scan and a module's many rows would
-  use up what one scan may read. The first index, over both kinds, stays while a
-  container of the release before may still run.
+  use up what one scan may read. No graph holds both kinds, so a query of one's
+  own that names neither reads every vector of the workspace.
 - **The vector takes both values from its chunk** at each write; a caller of the
   store cannot name them. A move to another scope therefore changes the chunk and
-  its vectors together.
+  its vectors together, in one transaction that holds the chunk, and a write of a
+  vector holds its chunk too.
 
 ## Indexing
 
@@ -122,6 +123,50 @@ workspace has one such job at a time.
   starting an import is refused while that is so. The weekly evaluation asks
   about notes ([ragas.md](ai-architecture/ragas.md), "Controls, saved answers
   and notes in the evaluation").
+
+### A module's sources
+
+A granted module may offer texts of its own to the store. It declares them in
+`src/lib/modules/<module>/knowledge-sources.ts`
+(the contract is `src/lib/modules/knowledge-source-types.ts`); the registry
+`src/lib/modules/knowledge-sources.ts` names every declaration. A source has a
+name, unique among every module's and GRC's, and three functions: `read` gives the
+index a record's text and scope, `cite` gives a caller the title and link of the
+records they may see now, and `mayRead` says whether they may read the kind at
+all. `cite` decides what a search shows. What the store files is only used to
+narrow the search before it.
+
+The PM module declares four (`src/app-layer/usecases/pm/knowledge-sources.ts`):
+
+| Source | Text | Scope |
+|---|---|---|
+| `WorkItem` | title and description | its project |
+| `WorkItemComment` | the comment, of at least four words | the item's project |
+| `Page` | title and body, a canvas's shapes included | its project, or none |
+| `PageComment` | the comment, of at least four words | the page's |
+
+`src/app-layer/usecases/module-knowledge.ts` is what a module calls:
+
+- **`indexModuleSources`** indexes a list of records with the same code as every
+  other source, embedding two passages at a time so that a search waits less for
+  the service. It needs the deployment's switch for the module (`PM_KNOWLEDGE` for
+  PM), the module held by the workspace, the store and an embedding route, and
+  names the one that is missing. It stops after a number of passages, or when
+  three records in a row met a dead service, and says for each record whether the
+  index now covers it.
+- **`moveModuleSources`** takes the passages of a moved record to its new scope in
+  the move's own transaction. Changing one vector writes the HNSW graph again
+  (about 4 ms), so more than 50 passages stay, and the next run moves them
+  without embedding.
+- **`deleteModuleSources`** deletes the passages of purged records, by record or by
+  scope. No foreign key does it.
+
+The last two ask no switch: what is stored stays true while the index is closed.
+`pm."KnowledgeSource"` keeps, per record, whether the index has its text as it is
+now or is due to read it again.
+
+**Nothing in the product calls these yet**, and no search asks for a module's
+passages. Marking a record when it changes, and the jobs, come next.
 
 ### Rebuild and backfill
 
