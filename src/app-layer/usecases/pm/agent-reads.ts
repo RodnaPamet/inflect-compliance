@@ -17,7 +17,8 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { serializeComment, serializePageInfo, serializeRelations, serializeWorkItem, serializeWorkItemSummary } from '@/lib/pm/api/v1/serialize';
+import { serializeComment, serializeRelations, serializeWorkItem, serializeWorkItemSummary } from '@/lib/pm/api/v1/serialize';
+import { toolPageInfo } from '@/lib/pm/tool-cursor';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 
 import { resolveApiWorkItemId } from './api-v1';
@@ -72,7 +73,7 @@ export async function getAgentWorkItem(ctx: RequestContext, idOrKey: string) {
     ]);
     return {
         ...item,
-        subItems: { items: subItems.items.map(serializeWorkItemSummary), pageInfo: serializePageInfo(subItems.pageInfo) },
+        subItems: { items: subItems.items.map(serializeWorkItemSummary), pageInfo: toolPageInfo(subItems.pageInfo) },
         relations: serializeRelations(relations),
     };
 }
@@ -86,6 +87,6 @@ export async function listAgentWorkItemComments(ctx: RequestContext, idOrKey: st
             const { body: _document, ...comment } = serializeComment(c, id);
             return comment;
         }),
-        pageInfo: serializePageInfo(comments.pageInfo),
+        pageInfo: toolPageInfo(comments.pageInfo),
     };
 }

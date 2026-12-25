@@ -31,13 +31,14 @@ import { listProjects } from '@/app-layer/usecases/pm/project';
 import { searchWorkspace } from '@/app-layer/usecases/pm/search';
 import { listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import type { McpReadTool } from '@/lib/mcp/tools/types';
-import { serializeCycle, serializeMilestone, serializePageInfo, serializeProject, serializeWorkItemSummary, toListQuery } from '@/lib/pm/api/v1/serialize';
+import { serializeCycle, serializeMilestone, serializeProject, serializeWorkItemSummary, toListQuery } from '@/lib/pm/api/v1/serialize';
 import { MAX_PER_TYPE_LIMIT } from '@/lib/pm/search/types';
+import { listCursorOf, toolPageInfo } from '@/lib/pm/tool-cursor';
 
 const id = z.string().min(1).max(64);
 /** One id or several, comma-joined, as the list's filters take them. */
 const ids = z.string().min(1).max(2000);
-const cursor = z.string().min(1).max(1000);
+const cursor = z.string().min(1).max(2000);
 
 const CYCLE_STATUSES = ['upcoming', 'current', 'ended', 'completed'] as const;
 
@@ -198,9 +199,9 @@ export const pmListWorkItemsTool: McpReadTool<z.infer<typeof workItemsArgs>> = {
     argsSchema: workItemsArgs,
     resourceScope: WORK_ITEMS,
     authorize: { keys: ['pm_work_items.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/v1/work-items' },
-    run: async (ctx, { includeArchived, ...filters }) => {
-        const page = await listWorkItems(ctx, toListQuery({ ...filters, includeArchived: includeArchived ? 'true' : 'false' }));
-        return { items: page.items.map(serializeWorkItemSummary), pageInfo: serializePageInfo(page.pageInfo) };
+    run: async (ctx, { includeArchived, cursor: after, ...filters }) => {
+        const page = await listWorkItems(ctx, toListQuery({ ...filters, ...(after && { cursor: listCursorOf(after) }), includeArchived: includeArchived ? 'true' : 'false' }));
+        return { items: page.items.map(serializeWorkItemSummary), pageInfo: toolPageInfo(page.pageInfo) };
     },
 };
 
@@ -245,7 +246,7 @@ export const pmListWorkItemCommentsTool: McpReadTool<z.infer<typeof commentsArgs
     argsSchema: commentsArgs,
     resourceScope: WORK_ITEMS,
     authorize: { keys: ['pm_work_items.view'], basis: 'effective', mirrors: 'GET /api/t/:slug/pm/v1/work-items/:id/comments' },
-    run: async (ctx, { workItem, ...page }) => listAgentWorkItemComments(ctx, workItem, page),
+    run: async (ctx, { workItem, cursor: after, limit }) => listAgentWorkItemComments(ctx, workItem, { limit, ...(after && { cursor: listCursorOf(after) }) }),
 };
 
 export const PM_AGENT_TOOLS: ReadonlyArray<McpReadTool<unknown>> = [
