@@ -689,6 +689,9 @@ model Tenant {
   pmAutomationReviewSteps   AutomationReviewStepAddition[]
   // 6.2b: what approving an agent's proposal made.
   pmProposalResults         PmProposalResult[]
+  // 7.1a: what approving an agent's plan made.
+  pmPlanResults             PmPlanResult[]
+  pmPlanResultRecords       PmPlanResultRecord[]
   pmDelegateSessions        DelegateSession[]
   pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
