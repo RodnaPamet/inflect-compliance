@@ -92,6 +92,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
     'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace still holds it (Infleqt Audit 1c); reads only',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/erp/cash-boxes.ts': 'a cash box custodian is never one: assertCustodian refuses it (P21); reads only',
     'src/app-layer/usecases/tenant-invites.ts': 'THE writer: an External auditor invitation, redeemed only with its grant',
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',

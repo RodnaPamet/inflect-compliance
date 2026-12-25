@@ -351,6 +351,16 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
+    // person typed goes through sanitizePlainText in its one writer, before it is
+    // checked. An account number is reduced to capitals and digits after that.
+    ErpPayee: { usecases: ['src/app-layer/usecases/erp/payment-payees.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentObligation: { usecases: ['src/app-layer/usecases/erp/payment-obligations.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentInstruction: { usecases: ['src/app-layer/usecases/erp/payment-batches.ts'], sanitizer: 'sanitizePlainText' },
+    // A voucher's memo and references and a count's note go through `cashText`
+    // in cash-boxes.ts, the one helper cash-vouchers.ts and cash-counts.ts use.
+    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

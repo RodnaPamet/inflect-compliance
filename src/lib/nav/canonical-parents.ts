@@ -71,6 +71,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
+    'parentLabels.erpPayments',
+    'parentLabels.erpCash',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
@@ -448,6 +450,13 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
     '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
     '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
+    '/erp/payments/[batchId]': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/amounts': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/limits': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/payees': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

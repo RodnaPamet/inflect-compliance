@@ -515,6 +515,7 @@
     "erp-assets.prisma": "ERP",
     "erp-bank.prisma": "ERP",
     "erp-close.prisma": "ERP",
+    "erp-treasury.prisma": "ERP",
     "erp-documents.prisma": "ERP",
     "erp-hr.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
