@@ -49,7 +49,7 @@ import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { isEvalOperatorOrg } from '@/lib/evals/eval-switch-access';
 import { makeRequestContext } from '../helpers/make-context';
 
-const HISTORY = { runs: [], olderRuns: 0, unreadable: [], figures: [], minTrendRuns: 3 };
+const HISTORY = { runs: [], olderRuns: 0, moduleRuns: 0, unreadable: [], figures: [], minTrendRuns: 3 };
 const ORIGINAL = process.env.EVALS_SWITCH_ORG_SLUGS;
 
 /** The workspace's organization, by slug; null for a workspace with none. */

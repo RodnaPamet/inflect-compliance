@@ -16,7 +16,7 @@ import type { ModuleKnowledgeTool } from '../knowledge-tools';
 export const pmKnowledgeTool = {
     name: 'pm_find_related',
     keys: ['pm_work_items.view'],
-    chunker: KNOWLEDGE_REVISION,
+    chunker: `pm:${KNOWLEDGE_REVISION}`,
     minSimilarity: MIN_SIMILARITY,
     openWith: 'PM_KNOWLEDGE',
 } as const satisfies ModuleKnowledgeTool;

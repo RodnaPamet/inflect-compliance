@@ -155,6 +155,10 @@ describe('5. with AGENT_PROFILES unset, the workspace\'s organization decides (#
 
 describe('2. the Tool Runner engine runs a profile (Step 2c), and the Managed Agents engine is built to (Step 5b)', () => {
     it('answers for each driver there is', () => {
+        // `keepsItsAiInside` (usecases/module-agent-runs.ts) refuses a workspace
+        // whose AI stays inside the deployment, because both engines named true
+        // here do (`TOOL_RUNNER_` and `MANAGED_AGENTS_LOCAL_ONLY_UNSERVED`). A
+        // third that serves one has to be asked there instead.
         expect(Object.fromEntries(AGENT_DRIVERS.map((d) => [d, runsProfiles(d)]))).toEqual({ static: false, flue: false, 'tool-runner': true, 'managed-agents': true });
     });
 });

@@ -354,7 +354,9 @@ function fitToContent(el: HTMLTextAreaElement | null): void {
  * first line.
  *
  * A person who has scrolled since is left where they are, and so is one whose
- * press made the turn shorter (a suggestion that was decided).
+ * press made the turn shorter (a suggestion that was decided). A shorter turn or
+ * a taller view can leave nothing to show below, and the browser then moves back
+ * to the end by itself: that is nobody's scroll, so the reply is still followed.
  */
 function followNewestReply(turns: HTMLOListElement | null): (() => void) | undefined {
     const turn = turns?.lastElementChild;
@@ -370,11 +372,16 @@ function followNewestReply(turns: HTMLOListElement | null): (() => void) | undef
     };
     place();
     const follow = new ResizeObserver(() => {
+        if (view.scrollTop < placed && view.scrollTop + view.clientHeight >= view.scrollHeight - 1) {
+            placed = view.scrollTop;
+            height = turn.scrollHeight;
+        }
         // A browser rounds the place it scrolled to.
         if (Math.abs(view.scrollTop - placed) > 1) follow.disconnect();
         else if (turn.scrollHeight > height) place();
     });
     follow.observe(turn);
+    follow.observe(view);
     return () => follow.disconnect();
 }
 

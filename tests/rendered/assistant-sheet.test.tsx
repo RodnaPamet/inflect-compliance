@@ -747,7 +747,7 @@ describe('the reply is kept in view while it grows, until the person scrolls', (
     };
 
     async function answered() {
-        stubStream([{ type: 'answer', text: 'Three controls are missing evidence.' }, { type: 'done', turns: 1, toolCalls: 0, truncatedAny: false }]);
+        stubStream([{ type: 'answer', text: 'Three controls are missing evidence.' }, { type: 'done', truncatedAny: false }]);
         mount();
         await ask();
         await screen.findByText('Three controls are missing evidence.');
@@ -774,6 +774,22 @@ describe('the reply is kept in view while it grows, until the person scrolls', (
         turnIs(700);
         turnIs(900);
         expect(scrolledTo).toEqual([]);
+    });
+
+    it('still follows after the browser itself moved back to the end, as it does when the turn gets shorter', async () => {
+        await answered();
+        turnIs(700);
+        // Nothing is left to show below, so the browser stands at the new end; a person who goes up does not.
+        const view = document.querySelector('[data-sheet-body]')!;
+        view.scrollTop = 500;
+        turnIs(500);
+        expect(scrolledTo).toHaveLength(1);
+        turnIs(600);
+        expect(scrolledTo).toHaveLength(2);
+        view.scrollTop = 100;
+        turnIs(800);
+        turnIs(900);
+        expect(scrolledTo).toHaveLength(2);
     });
 });
 

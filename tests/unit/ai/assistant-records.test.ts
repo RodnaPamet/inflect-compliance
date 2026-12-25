@@ -99,6 +99,21 @@ describe('the records of an answer', () => {
     });
 });
 
+describe('a page that was read (6.4e)', () => {
+    it('is linked however many records the answer names', () => {
+        const read: ModuleSeenRecord = { kind: 'page', id: id(200), ref: id(200), name: 'Release notes', read: true };
+        const seen = Array.from({ length: MAX_ANSWER_RECORDS + 5 }, (_, i) => item(i + 1));
+        const answer = seen.map((r) => r.ref).join(', ');
+        const [records] = recordsNamedIn(answer, pm([...seen, read]));
+        expect(records!.items).toHaveLength(MAX_ANSWER_RECORDS);
+        expect(records!.items.at(-1)).toEqual({ kind: 'page', id: id(200), ref: id(200) });
+        // Named too, it stands where the answer names it, and leaves its room to nobody.
+        const [named] = recordsNamedIn(`Release notes, ${answer}`, pm([...seen, read]));
+        expect(named!.items).toHaveLength(MAX_ANSWER_RECORDS);
+        expect(named!.items[0]).toMatchObject({ id: id(200) });
+    });
+});
+
 describe('what the tools returned', () => {
     /** A result as the funnel hands it to the model. */
     const raw = (tool: string, data: unknown): string => `${JSON.stringify(data, null, 2)}\n${provenanceContentBlock(tool).text}`;

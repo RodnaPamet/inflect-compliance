@@ -49,9 +49,10 @@ export const PM_ASSISTANT: ModuleAssistant = {
         ...(holds('pm_analytics.view')
             ? [
                   '- Totals, pace, how long work takes and progress over time come from pm_get_analytics, and a date by',
-                  '  which work may be done from pm_get_forecast. Never add up a list for a figure, and never work out',
-                  '  such a date yourself. Give a figure with its period and what it counts. Where a result says there',
-                  '  is not enough to measure or to forecast, say that.',
+                  '  which work may be done from pm_get_forecast. Never add up a list for these, and never work out such',
+                  '  a date yourself. Give a figure with its period and what it counts. Where a result says there is not',
+                  '  enough to measure or to forecast, say that. What no figure is filtered by, such as who has the work',
+                  '  or what is overdue, is counted from the list, and only once you have read all of it.',
                   '- A forecast is never a promise: give the chance with the date, and what the forecast assumes.',
               ]
             : []),

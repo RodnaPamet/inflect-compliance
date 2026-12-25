@@ -21,8 +21,12 @@ export interface ModuleKnowledgeTool {
     readonly name: string;
     /** What the funnel asks of the acting context: the tool's own `authorize.keys`. */
     readonly keys: readonly PermissionKey[];
-    /** How the module's texts are made into passages, by a name that moves when it does. Like the next, part of the revision a record is about. */
-    readonly chunker: string;
+    /**
+     * How the module's texts are made into passages, by a name that begins with the module's and moves
+     * when it does. Like the next, part of the revision a record is about, so a record of one module's
+     * search is never another's.
+     */
+    readonly chunker: `${string}:${string}`;
     /** A passage less similar than this is no answer. */
     readonly minSimilarity: number;
     /** The switch of the module's texts. While it is not `1`, the deployment has no such tool. */

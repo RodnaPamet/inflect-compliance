@@ -127,7 +127,9 @@ export type KnowledgeSearchMountRefusal =
     | 'LATENCY_NOT_MEASURED'
     | 'LATENCY_ABOVE_CEILING'
     | 'ANSWER_QUALITY_NOT_MEASURED'
-    | 'ANSWER_QUALITY_BELOW_FLOOR';
+    | 'ANSWER_QUALITY_BELOW_FLOOR'
+    /** Of a module's search alone: the record vouches for none of its sources, so the tool could read nothing. */
+    | 'NO_SOURCE_MEASURED';
 
 export type KnowledgeSearchMount =
     | { readonly state: 'ABSENT'; readonly reason: 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED' }
@@ -439,7 +441,9 @@ export function resolveModuleKnowledgeMount(module: GrantedModuleId, opts: Resol
     const revision = moduleRetrieverRevision(route, tool);
     const newest = newestRecordFor(revision, opts.root);
     if (!newest.passes) return { state: 'UNMOUNTED', reason: newest.reason, detail: newest.detail, revision };
-    return { state: 'MOUNTED', revision, record: newest.record, sources: measuredModuleSources(newest.check.record, newest.set) };
+    const sources = measuredModuleSources(newest.check.record, newest.set);
+    if (sources.length === 0) return { state: 'UNMOUNTED', reason: 'NO_SOURCE_MEASURED', detail: `${newest.record.file}: measured none of the module's sources`, revision };
+    return { state: 'MOUNTED', revision, record: newest.record, sources };
 }
 
 let cached: KnowledgeSearchMount | null = null;

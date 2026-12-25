@@ -3,8 +3,10 @@
  * (Islestone module 6.4e): finding one, and the text of one.
  *
  *   - **The text is the export's** (`page-export.ts`, A27c): the stored
- *     content as Markdown, a canvas as its shapes' texts, everything it names
- *     resolved for this reader at this moment ("No access" for the rest). It
+ *     content with its headings, lists and tables, a canvas as its shapes' texts,
+ *     everything it names resolved for this reader at this moment ("No access"
+ *     for the rest). Only the words stand as they were written, with no escapes
+ *     (`pageToReadingText`): an escaped secret or order passes the guard. It
  *     is not recorded as an export, because nobody is handed a copy of the
  *     page; the tool call is in the audit trail as every one is.
  *   - **References carry no address.** The assistant is not told to write
@@ -24,7 +26,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { badRequest } from '@/lib/errors/types';
 import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmReadContext } from '@/lib/pm/db-context';
-import { pageToMarkdown, referenceIdsOf, type PageJsonNode, type PageReferenceResolver } from '@/lib/pm/pages/markdown';
+import { pageToReadingText, referenceIdsOf, type PageJsonNode, type PageReferenceResolver } from '@/lib/pm/pages/markdown';
 
 import { loadReadablePage } from './page';
 import { pageTextLabels, resolvePageReferences } from './page-references';
@@ -34,6 +36,8 @@ import { searchPages } from './page-search';
 export const PAGE_ANSWER_BYTES = 22_000;
 /** The items, and the pages, named in a page that are listed with their ids. */
 export const PAGE_MENTIONS = 30;
+/** As much of a listed page's title as is given: thirty long ones would leave the text no room. */
+const LISTED_TITLE = 80;
 
 const MORE_TEXT = 'Only a part of the page is here. The rest begins at next.';
 
@@ -81,7 +85,7 @@ export async function readPageText(ctx: RequestContext, pageId: string, from = 0
         return { page, scope, doc, refs: unlinked(await resolvePageReferences(db, ctx, doc)) };
     });
     const { page, scope, doc, refs } = read;
-    const text = pageToMarkdown(doc, refs, labels);
+    const text = pageToReadingText(doc, refs, labels);
     if (from > 0 && from >= text.length) throw badRequest('This page has no text from there on.', { reason: 'PAGE_TEXT_END', length: text.length });
 
     const ids = referenceIdsOf(doc);
@@ -92,7 +96,7 @@ export async function readPageText(ctx: RequestContext, pageId: string, from = 0
         }),
         pages: ids.pages.flatMap((id) => {
             const linked = refs.page(id);
-            return linked ? [{ id, title: linked.title }] : [];
+            return linked ? [{ id, title: [...linked.title].slice(0, LISTED_TITLE).join('') }] : [];
         }),
     };
     const notListed = Math.max(0, named.workItems.length - PAGE_MENTIONS) + Math.max(0, named.pages.length - PAGE_MENTIONS);
@@ -131,6 +135,6 @@ export async function findPages(ctx: RequestContext, query: string, limit?: numb
     return {
         pages: hits.map((h) => ({ id: h.id, title: h.title, foundIn: h.matchedIn, ...(h.snippet ? { excerpt: h.snippet } : {}) })),
         ...(meta.truncated || meta.contentMatchesBounded ? { note: 'More pages match than are listed.' } : {}),
-        about: 'The pages of archived projects are not searched. An excerpt is a few words of the page, not its text.',
+        about: 'The pages of archived projects are not searched. An excerpt is a few words, not the text; one found in a comment is of a comment, which pm_get_page does not give.',
     };
 }

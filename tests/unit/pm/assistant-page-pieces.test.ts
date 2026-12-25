@@ -31,7 +31,7 @@ describe('a piece of a text', () => {
         expect(pieces.join('')).toBe(text);
         for (const piece of pieces) {
             expect(bytes(piece)).toBeLessThanOrEqual(101);
-            expect(piece).not.toMatch(/[\uD800-\uDBFF]$/);
+            expect(/[\uD800-\uDBFF]$/.test(piece)).toBe(false);
         }
     });
 

@@ -66,8 +66,12 @@ export function recordsNamedIn(answer: string, reads: readonly ModuleReads[]): A
     }
     const named = new Set<ModuleSeenRecord>();
     const items = new Map<ModuleReads, ModuleAnswerRecord[]>(reads.map((read) => [read, []]));
+    // Kept room for, however many the answer names.
+    const rested = reads.flatMap((read) => read.seen.filter((record) => record.read));
     const link = (read: ModuleReads, record: ModuleSeenRecord): void => {
-        if (named.has(record) || named.size === MAX_ANSWER_RECORDS) return;
+        if (named.has(record)) return;
+        const waiting = record.read ? 0 : rested.filter((r) => !named.has(r)).length;
+        if (named.size + waiting >= MAX_ANSWER_RECORDS) return;
         named.add(record);
         items.get(read)!.push({ kind: record.kind, id: record.id, ref: record.ref });
     };

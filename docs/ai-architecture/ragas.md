@@ -383,7 +383,9 @@ against its floor. `src/lib/ai/evals/rag-history.ts` reads
 `evals/rag/records` and `evals/rag/sets`, which the runtime image already
 carries for the mount gate, recomputes every figure with
 `checkRagEvaluationRecord` and holds it to the gate's own floors. It calls no
-model and reads no workspace data, and only the figures reach the browser.
+model and reads no workspace data, and only the figures reach the browser. They
+are the figures of `search_knowledge`: a record of a module's own search (one
+with a similarity floor) is counted under the list and not shown in it.
 
 - **Who sees it.** The figures are about the deployment, not the workspace, so
   the tab is offered to a workspace of an operator organization

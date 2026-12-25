@@ -35,6 +35,7 @@ import { MilestoneRepository } from '@/app-layer/repositories/pm/MilestoneReposi
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
+import { parseForecastQuery } from '@/app-layer/schemas/pm/analytics.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import type { ForecastHistoryWeeks } from '@/app-layer/domain/pm/forecast/sample';
 import { notFound } from '@/lib/errors/types';
@@ -72,10 +73,11 @@ interface Named {
 /** What an answer is about, by name. `everything`: no filter, so all the work the person may see. */
 export interface AnswerScope {
     everything: boolean;
-    projects?: Array<Named & { key: string }>;
+    /** `archived`: the pages count none of its open work, and neither does an answer. */
+    projects?: Array<Named & { key: string; archived?: true }>;
     teams?: Named[];
     cycles?: Named[];
-    milestones?: Array<Named & { projectKey: string }>;
+    milestones?: Array<Named & { projectKey: string; archived?: true }>;
     goals?: Named[];
     initiatives?: Named[];
     types?: Named[];
@@ -98,9 +100,10 @@ function named<T extends { id: string }, R>(filter: keyof AssistantScopeFilters,
 }
 
 /**
- * The scope by name, and the filters as the pages set them: a cycle's page asks
- * with its team and a milestone's with its project, and a forecast's draws
- * follow from its filters, so the same question gives the same dates.
+ * The scope by name, and the filters as the page that shows it sets them, since a
+ * forecast's draws follow from its filters. A cycle's page asks with its team and a
+ * milestone's with its project. Narrowed by anything else, the page is the list
+ * with exactly these filters (`forecastView` in `lib/modules/pm/assistant-records.ts`).
  */
 async function scopeOf(ctx: RequestContext, filters: AssistantScopeFilters): Promise<{ over: AnswerScope; filters: AssistantScopeFilters }> {
     await assertCanViewAnalytics(ctx);
@@ -116,12 +119,12 @@ async function scopeOf(ctx: RequestContext, filters: AssistantScopeFilters): Pro
         const projectOf = new Map(projects.map((p) => [p.id, p]));
         const over: AnswerScope = {
             everything: Object.values(ids).every((list) => list.length === 0),
-            projects: named('projectId', ids.projectId, projects, (p) => ({ id: p.id, key: p.keyPrefix, name: p.name })),
+            projects: named('projectId', ids.projectId, projects, (p) => ({ id: p.id, key: p.keyPrefix, name: p.name, ...(p.archivedAt ? { archived: true } : {}) })),
             teams: named('teamId', ids.teamId, ids.teamId.length === 0 ? [] : await TeamRepository.list(db, ctx), (t) => ({ id: t.id, name: t.name })),
             cycles: named('cycleId', ids.cycleId, cycles, (c) => ({ id: c.id, name: cycleLabel(c) })),
             milestones: named('milestoneId', ids.milestoneId, milestones, (m) => {
                 const project = projectOf.get(m.projectId);
-                return project ? { id: m.id, name: m.name, projectKey: project.keyPrefix } : null;
+                return project ? { id: m.id, name: m.name, projectKey: project.keyPrefix, ...(project.archivedAt ? { archived: true } : {}) } : null;
             }),
             goals: named('goalId', ids.goalId, await GoalRepository.getManyLite(db, ctx, ids.goalId), (g) => (g.deletedAt ? null : { id: g.id, name: g.title })),
             initiatives: named('initiativeId', ids.initiativeId, initiatives, (i) => (i.deletedAt ? null : { id: i.id, name: i.name })),
@@ -130,8 +133,10 @@ async function scopeOf(ctx: RequestContext, filters: AssistantScopeFilters): Pro
             priorities: ids.priority.length === 0 ? undefined : ids.priority,
         };
         const asked: AssistantScopeFilters = Object.fromEntries(Object.entries(ids).flatMap(([f, list]) => (list.length === 0 ? [] : [[f, list.join(',')]])));
-        if (cycles.length === 1 && ids.teamId.length === 0) asked.teamId = cycles[0]!.teamId;
-        if (milestones.length === 1 && ids.projectId.length === 0) asked.projectId = milestones[0]!.projectId;
+        if (Object.keys(asked).length === 1) {
+            if (cycles.length === 1) asked.teamId = cycles[0]!.teamId;
+            if (milestones.length === 1) asked.projectId = milestones[0]!.projectId;
+        }
         return { over, filters: asked };
     });
 }
@@ -148,8 +153,8 @@ const headOf = (over: AnswerScope, frame: AnalyticsFrame) => ({
 });
 
 /** The rows of a daily series an answer holds: every day of a short one, else the last day of each week and the last of all. */
-function weekEnds<T extends { date: string }>(rows: readonly T[]): { rows: readonly T[]; note?: string } {
-    if (rows.length <= ANSWER_DAYS) return { rows };
+function weekEnds<T extends { date: string }>(rows: readonly T[], resolution: 'day' | 'week'): { rows: readonly T[]; note?: string } {
+    if (rows.length <= ANSWER_DAYS) return resolution === 'week' ? { rows, note: 'The last day of each week.' } : { rows };
     return {
         rows: rows.filter((r, i) => i === rows.length - 1 || isoWeekday(toEpochDay(r.date)) === 7),
         note: 'The last day of each week and the latest day; the days between are left out.',
@@ -162,8 +167,8 @@ const inUnit = (measure: AnalyticsMeasure, value: number): number => (measure ==
 const UNIT: Readonly<Record<AnalyticsMeasure, string>> = { items: 'work items', points: 'estimate points', hours: 'estimated hours' };
 
 /** A burn-up's days, a cycle's or a scope's. */
-function burnUpDays(measure: AnalyticsMeasure, points: ReadonlyArray<{ date: string; scope: number; started: number; completed: number; unestimated?: number }>) {
-    const { rows, note } = weekEnds(points);
+function burnUpDays(measure: AnalyticsMeasure, points: ReadonlyArray<{ date: string; scope: number; started: number; completed: number; unestimated?: number }>, resolution: 'day' | 'week' = 'day') {
+    const { rows, note } = weekEnds(points, resolution);
     return {
         unit: UNIT[measure],
         columns: {
@@ -254,19 +259,19 @@ export async function answerAnalytics(ctx: RequestContext, { measure, from, to, 
         }
         case 'flow': {
             const f = await getFlow(ctx, query, now);
-            const { rows, note } = weekEnds(f.days);
+            const { rows, note } = weekEnds(f.days, f.resolution);
             return {
                 measure,
                 ...headOf(over, f),
                 unit: 'work items at the end of each day',
                 columns: { backlog: 'In a backlog status.', notStarted: 'Planned and not started.', inProgress: 'Started.', done: "Done since the period's first day." },
-                ...(f.resolution === 'week' && note === undefined ? { note: 'The last day of each week.' } : note === undefined ? {} : { note }),
+                ...(note === undefined ? {} : { note }),
                 rows: rows.map((r) => ({ date: r.date, backlog: r.backlog, notStarted: r.unstarted, inProgress: r.started, done: r.done })),
             };
         }
         case 'burn_up': {
             const f = await getFlow(ctx, { ...query, burnUp: true, measure: unit }, now);
-            return { measure, ...headOf(over, f), unitsOffered: f.burnUp?.measures ?? [], days: burnUpDays(unit, f.burnUp?.points ?? []) };
+            return { measure, ...headOf(over, f), unitsOffered: f.burnUp?.measures ?? [], days: burnUpDays(unit, f.burnUp?.points ?? [], f.resolution) };
         }
     }
 }
@@ -310,25 +315,33 @@ export async function answerForecast(
     now: Date = new Date(),
 ) {
     const { over, filters } = await scopeOf(ctx, asked);
-    const f = await getForecast(ctx, { ...filters, historyWeeks, share }, now);
+    // Read as the page's own address is: what the filters are written as is part of what the draws follow from.
+    const f = await getForecast(ctx, { ...parseForecastQuery(new URLSearchParams(filters)), historyWeeks, share }, now);
     const words = await workspaceTranslator('en', 'modules.pm.analytics.forecast');
     const { projects, team, kind } = f.basedOn;
     const names = projects.slice(0, ANSWER_OLDEST_ITEMS).map((p) => p.name);
     const more = projects.length - names.length;
     const counted = { completions: f.history.completions, weeks: f.history.weeks };
     const likely = f.likely;
+    const archived = [...(over.projects ?? []), ...(over.milestones ?? [])].some((r) => r.archived);
     return {
         over,
         today: f.asOf,
         timeZone: f.timeZone,
         openWorkItems: f.remaining,
-        basedOn:
-            kind === 'team'
-                ? words('basedOn.team', { team: team?.name ?? '', ...counted })
-                : kind === 'workspace'
-                  ? words('basedOn.workspace', counted)
-                  : words('basedOn.projects', { names: more > 0 ? `${names.join(', ')} (+${more})` : names.join(', '), ...counted }),
-        assumes: f.share === 100 ? words('assumesAll') : words('assumes', { share: f.share }),
+        // With nothing open the read counts no history, and its nought would be told as a figure.
+        ...(f.remaining === 0
+            ? {}
+            : {
+                  basedOn:
+                      kind === 'team'
+                          ? words('basedOn.team', { team: team?.name ?? '', ...counted })
+                          : kind === 'workspace'
+                            ? words('basedOn.workspace', counted)
+                            : words('basedOn.projects', { names: more > 0 ? `${names.join(', ')} (+${more})` : names.join(', '), ...counted }),
+                  assumes: f.share === 100 ? words('assumesAll') : words('assumes', { share: f.share }),
+              }),
+        ...(archived ? { archivedWork: 'Open work of an archived project is not counted here and gets no forecast. It may still have some.' } : {}),
         ...(likely === null
             ? { noForecast: refusalOf(f, words) }
             : {

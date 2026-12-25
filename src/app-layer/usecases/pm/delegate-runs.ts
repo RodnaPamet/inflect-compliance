@@ -18,7 +18,8 @@
  *     finishes the session (`src/lib/pm/delegate/run-text.ts`). It is an agent's
  *     word, untrusted: plain text, cut to an entry's length, and withheld when it
  *     carries a secret, since everybody who sees the item reads it. In no audit
- *     entry, notification or log.
+ *     entry, notification or log, and of an error the log keeps its code: the
+ *     message of one the engine or the database threw is not ours to vouch for.
  *   - An ended session keeps its run's request until the run has been told to
  *     stop (`stopEndedRuns`): at once where a person ended it, by the job where
  *     the item or a member's removal did.
@@ -32,6 +33,7 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import { readModuleAgentRuns, startModuleAgentRun, stopModuleAgentRuns } from '@/app-layer/usecases/module-agent-runs';
 import type { PrismaTx } from '@/lib/db-context';
+import { failureCode } from '@/lib/errors/failure-code';
 import type { ModuleRunGroup, ModuleRunOutcome, ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
@@ -43,8 +45,6 @@ import { ringDelegateQuestion } from './bells';
 import { followAgentEnd, starterContext } from './delegate-shared';
 import { keyOf } from './work-item-shared';
 
-const COMPONENT = 'pm-delegate-runs';
-const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
 /** How a run that brought no text to show ends its session. */
 const RUN_ENDS: Readonly<Record<Exclude<ModuleRunOutcome, 'ANSWERED'>, DelegateEnding>> = {
@@ -135,7 +135,8 @@ export async function startDelegateRun(ctx: RequestContext, asked: AskedRun): Pr
     try {
         return await start(ctx, asked);
     } catch (err) {
-        logger.error('a work item’s agent run could not be started; the job asks again', { component: COMPONENT, delegateSessionId: asked.sessionId, runRequestId: asked.requestId, err: asError(err) });
+        const error = failureCode(err);
+        logger.error('a work item’s agent run could not be started; the job asks again', { component: 'pm-delegate-runs', delegateSessionId: asked.sessionId, runRequestId: asked.requestId, error });
         return 'UNKNOWN';
     }
 }
@@ -155,7 +156,8 @@ export async function stopEndedRuns(ctx: RequestContext, sessionId?: string): Pr
         await stopModuleAgentRuns(ctx, runs.map((r) => r.runRequestId));
         await runInPmContext(ctx, (db) => DelegateRepository.letGoOfRuns(db, ctx, runs));
     } catch (err) {
-        logger.error('the runs of ended agent sessions could not be stopped; the job tries again', { component: COMPONENT, delegateSessionId: sessionId ?? null, err: asError(err) });
+        const error = failureCode(err);
+        logger.error('the runs of ended agent sessions could not be stopped; the job tries again', { component: 'pm-delegate-runs', delegateSessionId: sessionId ?? null, error });
     }
 }
 

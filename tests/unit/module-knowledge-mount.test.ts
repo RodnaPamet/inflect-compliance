@@ -87,6 +87,9 @@ describe('a record of this very search opens it, and nothing else does', () => {
         const asked = { cases: PROJECTS_SET.cases.map((c) => ({ ...c, groundTruth: { ...c.groundTruth, refs: c.groundTruth.refs.filter((r) => r.sourceModel !== 'Page') } })) };
         expect(measuredModuleSources({ corpusSources: PROJECT_SOURCES }, asked)).toEqual(['WorkItem', 'WorkItemComment', 'PageComment']);
         expect(measuredModuleSources({}, PROJECTS_SET)).toEqual([]);
+        // It vouches for nothing the tool could read, so the tool is not offered at all.
+        const { corpusSources: _measured, ...states } = projectsRecord();
+        expect(resolve({ 'r.json': states })).toMatchObject({ state: 'UNMOUNTED', reason: 'NO_SOURCE_MEASURED' });
     });
 
     const revision = moduleRetrieverRevision(ROUTE, pmKnowledgeTool);
@@ -188,7 +191,9 @@ describe('what the gate knows of the tool is the tool’s own', () => {
         expect(MODULE_KNOWLEDGE_TOOLS.PM).toBe(pmKnowledgeTool);
         expect(pmFindRelatedTool.name).toBe(pmKnowledgeTool.name);
         expect(pmFindRelatedTool.authorize.keys).toEqual(pmKnowledgeTool.keys);
-        expect(pmKnowledgeTool).toMatchObject({ chunker: KNOWLEDGE_REVISION, minSimilarity: MIN_SIMILARITY });
+        expect(pmKnowledgeTool).toMatchObject({ chunker: `pm:${KNOWLEDGE_REVISION}`, minSimilarity: MIN_SIMILARITY });
+        // Named after its module, so no record of one module's search is another's.
+        for (const [module, tool] of Object.entries(MODULE_KNOWLEDGE_TOOLS)) if (tool) expect(tool.chunker.split(':')[0]).toBe(module.toLowerCase());
         // Both switches are one: a tool open while the module's texts are not would search nothing.
         expect(pmKnowledgeTool.openWith).toBe(MODULE_KNOWLEDGE.PM!.openWith);
         expect(pmKnowledgeTool.name).not.toBe(SEARCH_KNOWLEDGE_TOOL);

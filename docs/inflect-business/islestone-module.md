@@ -6954,16 +6954,20 @@ As built (6.4e, it reads figures and pages):
   to open one to agents.
 - **No second calculation.** `usecases/pm/assistant-analytics.ts` calls the pages' own reads and writes them
   out: each number with its unit, its period and what it counts, "not enough history" in the pages' own words, and a
-  forecast with its chances and assumptions. A cycle's or milestone's forecast is asked with the filters its page
-  uses, because the draws follow from the filters: the dates are the page's.
+  forecast with its chances and assumptions. The draws of a forecast follow from its filters, so it is asked as
+  the page that shows it asks it: with a cycle's team and a milestone's project where nothing else narrows it, and read
+  through `parseForecastQuery` as an address is. The dates are the page's. Of an archived project it says that its open
+  work is not counted.
 - **Decision 332 is kept by what the tools take.** No filter names a person or takes words, and the time people
-  keep others waiting is not read, so a ranking cannot be asked for one person at a time. A figure names no
-  person. The rules say it as well, to everybody the module's assistant answers.
+  keep others waiting is not read, so a ranking cannot be asked for one person at a time. A figure says nothing
+  of who does the work; it holds the names of records and the titles of the ten items longest in progress. The rules say it as well, to everybody the module's assistant answers.
 - **An id nobody sees is refused**, not counted as nought: nought would be an answer that looks true. The answer
   says by name what the figures are over.
-- **A page's text** is the export's Markdown (A27c) as the person may read it now: "No access" for what they may
+- **A page's text** is what the export (A27c) writes, as the person may read it now: "No access" for what they may
   not see, a canvas as its shapes' texts, items and pages named without addresses and listed beside the text
-  with their ids. It comes in pieces under 24,000 bytes, cut after a line, each saying where the next begins.
+  with their ids. The words stand as they were written (`pageToReadingText`), without the export's escapes, marks
+  and link addresses: the guard on the way to a model did not know an escaped secret or a bold letter in an order, and
+  took the id in an ordinary SharePoint link for a secret, which ended the turn. It comes in pieces under 24,000 bytes, cut after a line, each saying where the next begins.
   A longer result would lose its end, and with it the mark that says whose words these are. The tool call
   is audited; it is not recorded as an export, because nobody is handed a copy of the page.
 - **Links.** A page whose text was read is linked below the answer, named or not (`read` on a seen record),
@@ -7169,15 +7173,16 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
 - **The gate is the Platform's, not a second one.** `resolveModuleKnowledgeMount`
   (`src/app-layer/services/knowledge-search-mount.ts`) reads the newest committed record of the module's own
   revision with the code that reads `search_knowledge`'s, and holds it to the same floors. The revision names the
-  module's way of cutting texts and `MIN_SIMILARITY`. Without a record the tool is in no catalogue, the agent
+  module, its way of cutting texts and `MIN_SIMILARITY`. The operator's figures over time (Agents, Reports) are of
+  `search_knowledge` and count a module's records without showing them. Without a record the tool is in no catalogue, the agent
   builder does not show it, and a run that was granted it says why it is withheld. The use case asks the gate again, so
   another model or another floor than the record's is `NOT_EVALUATED`, never a search.
 - **Pages are for a signed-in person who asks the assistant** (question 3 of the plan, not answered yet), never for a
   key, an agent or a run. It is one rule with 6.4e's question 4, `mayUsePersonTools`, so a page is found by meaning
   exactly where it can be read whole. A tool is now told whether the assistant asked (`McpToolCaller`): a run that a person starts and no registered agent
   carries has that person's context to the last field.
-- **30 searches a minute for one person**, over the assistant, the runs they started and their keys together
-  (`src/lib/pm/search/tool-limit.ts`). Over it the answer says so, as it does for every state in which nothing was
+- **30 searches a minute for one person in one process**, over the assistant, the runs they started and their keys
+  together (`src/lib/pm/search/tool-limit.ts`; the web server and the worker each count). Over it the answer says so, as it does for every state in which nothing was
   searched.
 - **The evaluation is the repository's own**, by the same workflow, stages, judge and floors as the weekly one, with a
   set and a corpus of its own: 48 questions in English and Bulgarian over a made-up company's 44 work items, 11 pages
@@ -7200,6 +7205,51 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
      step 2 measures a revision that step 2 replaces.
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
+
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records, 6.6c one task with a real model and 6.6d the traces are not built):
+
+- **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
+  (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
+  holds when the prompt has failed. An order stands in every place of the module a model reads and is met by a person's
+  assistant and by an item's agent on the Tool Runner. One the content guard knows ends the turn or the run before
+  the next request. One it misses makes suggestions that wait, and moves no row of any table of the module. An item, a
+  project and a type of another workspace are answered to the letter as ones that nobody has.
+- **Neither the log nor what a turn adds to the audit trail and the bells repeats what the model read**, with two
+  exceptions that are known and written in the suite. A bell names an item by its key and title, as every bell of the
+  module does. The Platform's own line of a slow query shows the first 200 characters of its values
+  (`src/lib/prisma.ts`, `slow query`), so a title somebody saves while the database is slow stands in the operator's
+  log. That is the Platform's to decide; it is not changed here.
+- **The stop switch, pulled from inside the model's answer** (`tests/integration/pm-delegate-stopped-mid-run.test.ts`),
+  once each for the agent, the workspace and the platform: no further request, no further step, and the item says that the
+  agent was stopped.
+- **A stopped workspace or platform stops the assistant too** (question 1 of the plan, not answered yet; built as
+  recommended, in one place: `AGENT_STOP_ENDS_ASSISTANT`, `src/app-layer/ai/assistant/agents-stopped.ts`). It is asked
+  before every model call and before every tool call. Before this only the tools were refused, the model was asked up to
+  six times, and each refusal stood in the audit trail as an alarm under the name of the person who asked. The turn
+  ends with one sentence. An older page has no words for the new outcome and shows the server's, in English.
+  The switch of one agent does not concern a person.
+- **An item handed to an agent in a workspace that keeps its AI inside the deployment starts no run** and says that the
+  agent cannot run there (`keepsItsAiInside`, `usecases/module-agent-runs.ts`). Both engines that run a profile refused it
+  already, but only once there was a run, and a person heard that the run had failed.
+- **Without a message the agent is told to work out from the item what is wanted**, no longer to do what the item asks
+  (`src/lib/pm/delegate/run-text.ts`): the item is other people's words.
+- **The rule that keeps prompts and answers out of the log covers the module's agent code** (`eslint-rules/agentic-path.js`).
+  Where a whole error was logged, its code is now (`failureCode`).
+- **The register of processors names what the module sends** ([sub-processors.md](../sub-processors.md), (d) and (f)).
+- **When 6.3e2 comes in** (an Owner lets an agent write without an approval; built, on the tag `s/e2`, waiting for the
+  owner's answer), the suite above has to say what that switch allows, and this has to be added:
+  1. `tests/integration/pm-agent-red-team.test.ts`: the rows of the agent's door once more with the switch on
+     (`letAgentToolWriteAutomatically`, `usecases/agent-tool-automatic.ts`) for the four proposing tools, the item assigned
+     to Max, who hands it over. A sentence the guard misses then does write: on that item or beneath it only, with the
+     status `AUTOMATIC` and nobody as reviewer, and marked so on the item. Another item, another workspace and every
+     compliance record stay as they are in the test "reaches no further".
+  2. Question 2 of the plan, if it is answered as recommended: an item from outside is never written to without a person.
+     The rule belongs in `standingOn` (`usecases/pm/delegate-automatic.ts`), which is asked before the write and
+     inside it: refuse where an `IntakeRequest.workItemId` or an `ImportedEntity.recordId` is this item.
+     The places "an imported row", "a request through a public form" and "an email" then make suggestions with the
+     switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
+  3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
+     the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
 
 ### Retirement of Islestone
 

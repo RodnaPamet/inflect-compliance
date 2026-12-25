@@ -90,6 +90,7 @@ describeFn('the PM module’s search by meaning as a tool', () => {
     /** The records, by a name for each; for a comment, what it is on. */
     const ids: Record<string, string> = {};
     const agent = { id: '', key: '' };
+    let theirProject = '';
 
     const names = (hits: ReadonlyArray<{ id: string }>) => [...new Set(hits.map((h) => Object.keys(ids).find((name) => ids[name] === h.id) ?? h.id))].sort();
     const ASSISTANT = { askedInAssistant: true } as const;
@@ -133,6 +134,7 @@ describeFn('the PM module’s search by meaning as a tool', () => {
         const there = world.owner(world.other);
         const teamId = (await createTeam(there, { name: 'Core' })).id;
         const projectId = (await createProject(there, { teamId, name: 'Theirs', keyPrefix: 'THR' })).id;
+        theirProject = projectId;
         const typeId = (await listWorkItemTypes(there))[0]!.id;
         ids.theirs = (await createWorkItem(there, { projectId, typeId, title: 'Customers pay twice', description: 'Every invoice of March went out two times.' })).id;
         ids.theirPage = (await createPage(there, { projectId: null, title: 'Every invoice of March went out two times.' })).id;
@@ -279,12 +281,15 @@ describeFn('the PM module’s search by meaning as a tool', () => {
         it('nor through a context that names the other’s projects and rows', async () => {
             // The other workspace's vectors are the nearest there are to their own text.
             const query = 'Every invoice of March went out two times.';
-            const answer = await findRelatedPassages(olive(), { query, limit: 20 }, ASSISTANT);
-            if (!answer.available) throw new Error(answer.reason);
             const theirs = await prisma.knowledgeChunk.findMany({ where: { tenantId: world.other }, select: { sourceId: true } });
             expect(theirs.length).toBeGreaterThan(1);
-            const sources = answer.hits.map((h) => h.sourceId);
-            for (const { sourceId } of theirs) expect(sources).not.toContain(sourceId);
+            const named: RequestContext = { ...olive(), apiKeyModuleLimits: { PM: { projectIds: [theirProject] } } };
+            for (const ctx of [olive(), named]) {
+                const answer = await findRelatedPassages(ctx, { query, limit: 20 }, ASSISTANT);
+                if (!answer.available) throw new Error(answer.reason);
+                const sources = answer.hits.map((h) => h.sourceId);
+                for (const { sourceId } of theirs) expect(sources).not.toContain(sourceId);
+            }
         });
 
         it('and the store hands none over, whatever it is asked', async () => {
