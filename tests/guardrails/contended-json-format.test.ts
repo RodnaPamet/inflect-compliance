@@ -465,7 +465,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/runbooks/calendar-vendor-verification.md` and before
         // `docs/runbooks/dsar-erasure.md` ('ca' < 'cr' < 'ds'), +3/-0,
         // recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: '4306fd69e7fa910443917f7f1cef06182e02bd487872ed731527ffb9ef288330',
+        // Moved again 2026-12-25 by four sorted ADDITIONS, one block after
+        // `docs/reasoning/ROADMAP.md`: docs/reasoning/f2-study/ README.md,
+        // cases.md, expected-answers.md and moderator-script.md (the F2 study
+        // kit), 'RO' < 'f2' < 'req', +12/-0; the previous digest matched main's
+        // file before the insert.
+        keyOrderSha: '4dd86993c3df15bd4be04e9e8ac142b2559d6f666948aff8361bb4d28980068f',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
