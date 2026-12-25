@@ -122,6 +122,7 @@ function toolSetReturning(result: string) {
         externalConnections: [],
         proposals: () => outcomes,
         quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     };
 }
 
@@ -328,6 +329,7 @@ async function systemPromptFor(toolNames: string[], question = 'what can you do?
         externalConnections: [],
         proposals: () => [],
         quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {
