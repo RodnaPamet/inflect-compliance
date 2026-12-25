@@ -356,6 +356,8 @@ jest.mock('@/lib/agentic/managed-agents/store', () => ({
     })),
 }));
 
+import { SpanStatusCode } from '@opentelemetry/api';
+import { SpansInMemory } from '../../helpers/spans-in-memory';
 import type { RequestContext } from '@/app-layer/types';
 import { computeInputDigest } from '@/app-layer/ai/decision-log';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
@@ -381,7 +383,15 @@ const TENANT_INSTRUCTIONS = 'TENANT-INSTRUCTIONS-7c1e: review the open risks and
 
 let faux: ManagedAgentsFaux;
 
+/**
+ * The spans of every run below (6.6d): after each test none of ours may be left
+ * open, whatever the case was about. The SDK's own are not held to it: it never
+ * ends the span of an event stream the engine aborts, so that one is not sent.
+ */
+const traced = new SpansInMemory();
+
 beforeEach(() => {
+    traced.start();
     faux = new ManagedAgentsFaux();
     faux.onModelCall = () => {
         mockState.modelCalls += 1;
@@ -391,6 +401,9 @@ beforeEach(() => {
 
 afterEach(() => {
     faux.uninstall();
+    const leftOpen = traced.leftOpen().filter((name) => !name.startsWith('anthropic.'));
+    traced.stop();
+    expect(leftOpen).toEqual([]);
 });
 
 function definitionFor(toolNames: readonly string[], skills: boolean): WorkflowDefinition {
@@ -1615,5 +1628,71 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         );
         expect(mockState.settlement?.status).toBe('COMPLETED');
         expect(remember.mock.calls[0][1]).toEqual({ messages: [], finalText: '', unreadable: 'MATERIAL_TRUNCATED' });
+    });
+});
+
+describe('6.6d: a run on this engine is one trace, which holds none of its words', () => {
+    const CHAT = 'chat claude-sonnet-5-5';
+    const WORD = 'Velmora';
+    const wordy = { name: 'list_risks', result: `{"risks":[{"id":"r1","title":"${WORD} leaves in June"}]}` };
+    const asks: ScriptedTurn = { toolCalls: [{ name: 'list_risks', args: { query: `${WORD} contract` } }] };
+    /** The trace without the SDK's spans of its own HTTP calls to the session. */
+    const names = (nodes: ReturnType<SpansInMemory['trees']>): unknown[] =>
+        nodes
+            .filter((n) => n.span.instrumentationScope.name === 'inflect.agentic')
+            .map((n) => (n.children.length === 0 ? n.span.name : [n.span.name, names(n.children)]));
+
+    it('the model calls Anthropic made and the tool calls Inflect ran are the spans under the run', async () => {
+        await drive({ tools: [wordy], turns: [asks, { text: `${WORD} leaves in June.` }] });
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+        expect(names(traced.trees())).toEqual([['invoke_agent', [CHAT, 'execute_tool list_risks', CHAT]]]);
+        const [agent] = traced.of('invoke_agent');
+        const runId = agent.attributes['gen_ai.conversation.id'];
+        expect(runId).toMatch(/^run-/);
+        expect(agent.attributes['gen_ai.agent.id']).toBe('agent-conformance');
+        const calls = traced.of('chat');
+        expect(calls.map((s) => s.attributes)).toEqual(
+            Array(2).fill({
+                'gen_ai.operation.name': 'chat',
+                'gen_ai.provider.name': 'anthropic',
+                'gen_ai.request.model': 'claude-sonnet-5-5',
+                'gen_ai.conversation.id': runId,
+                'gen_ai.usage.input_tokens': 10,
+                'gen_ai.usage.output_tokens': 5,
+            }),
+        );
+        // Timed from the session's own start and end of the request, so the
+        // faux's time in flight is in it.
+        for (const c of calls) expect(c.duration[0] * 1e3 + c.duration[1] / 1e6).toBeGreaterThan(1);
+        // The words went both ways, and are in no span, the SDK's own included.
+        expect(JSON.stringify(faux.requests)).toContain(WORD);
+        expect(traced.all().length).toBeGreaterThan(4);
+        expect(traced.said()).not.toContain(WORD);
+        expect(traced.said()).not.toContain('TENANT-INSTRUCTIONS-7c1e');
+    });
+
+    it('a run killed during a model call ends that call, and itself, as stopped', async () => {
+        await drive({ tools: [LIST_RISKS], turns: [asks, { text: 'never' }], killAfterModelCalls: 1 });
+        expect(mockState.settlement?.status).toBe('ABORTED');
+        expect(traced.of('execute_tool')).toEqual([]);
+        const [agent] = traced.of('invoke_agent');
+        expect(agent.status).toEqual({ code: SpanStatusCode.UNSET });
+        expect(traced.of('chat').length).toBeGreaterThan(0);
+        for (const c of traced.of('chat')) expect(c.attributes).not.toHaveProperty('error.type');
+    });
+
+    it('a request whose end is never heard is ended with the run', async () => {
+        // An event nobody can read, between the start of the request and its
+        // end: the run fails there, with the call still open.
+        const inside = faux as unknown as { emit(session: unknown, event: { type: string; content?: unknown }): { id: string } };
+        const emit = inside.emit.bind(faux);
+        inside.emit = (session, event) => emit(session, event.type === 'agent.message' ? { ...event, content: null } : event);
+        await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] });
+        expect(mockState.settlement?.status).toBe('FAILED');
+        expect(mockState.ledger.filter((s) => s.kind === 'MODEL_CALL')).toEqual([]);
+        const [call] = traced.of('chat');
+        expect(call.status).toEqual({ code: SpanStatusCode.UNSET });
+        expect(call.attributes).not.toHaveProperty('gen_ai.usage.input_tokens');
+        expect(traced.of('invoke_agent')[0].attributes['error.type']).toBe('_OTHER');
     });
 });

@@ -105,6 +105,8 @@ export interface FlueRunBinding {
     skills: readonly FlueSkillDocument[];
     /** `<provider-id>/<model-id>`, already resolved against the tenant's residency. */
     modelSpecifier: string;
+    /** The registered agent's id, for the run's span (6.6d). Its id and not its name, which a workspace writes. */
+    agentId?: string;
     /**
      * The WORKER role's specifier (D-L3-1) — what the run's subagents ask for —
      * resolved by the driver under the SAME residency terms as
