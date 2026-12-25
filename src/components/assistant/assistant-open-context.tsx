@@ -40,12 +40,21 @@ import {
     type MutableRefObject,
 } from 'react';
 
+/** A question brought to the assistant from elsewhere. The object is what makes it new: the same words can be brought twice. */
+export interface AssistantDraft {
+    readonly text: string;
+}
+
 interface AssistantOpenValue {
     open: boolean;
     setOpen: (next: boolean) => void;
     /** True while a launcher is mounted — see the header. */
     available: boolean;
     setAvailable: (next: boolean) => void;
+    /** The last question brought by `openWith`, for the sheet to put in its box. */
+    draft: AssistantDraft | null;
+    /** Open with `text` in the question box. Never sent: the person reads it, and presses Ask. */
+    openWith: (text: string) => void;
     /**
      * Where focus returns when the sheet closes, when that is not the
      * floating launcher (#5813).
@@ -64,12 +73,23 @@ interface AssistantOpenValue {
 const AssistantOpenCtx = createContext<AssistantOpenValue | null>(null);
 
 export function AssistantOpenProvider({ children }: { children: React.ReactNode }) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpenState] = useState(false);
     const [available, setAvailable] = useState(false);
+    const [draft, setDraft] = useState<AssistantDraft | null>(null);
+    // A draft lives while the assistant is open: this provider outlives a change
+    // of workspace, and what was typed in one is not brought to the next.
+    const setOpen = useCallback((next: boolean) => {
+        setOpenState(next);
+        if (!next) setDraft(null);
+    }, []);
+    const openWith = useCallback((text: string) => {
+        setDraft({ text });
+        setOpenState(true);
+    }, []);
     const returnFocusRef = useRef<HTMLElement | null>(null);
     const value = useMemo<AssistantOpenValue>(
-        () => ({ open, setOpen, available, setAvailable, returnFocusRef }),
-        [open, available],
+        () => ({ open, setOpen, available, setAvailable, draft, openWith, returnFocusRef }),
+        [open, setOpen, available, draft, openWith],
     );
     return <AssistantOpenCtx.Provider value={value}>{children}</AssistantOpenCtx.Provider>;
 }
@@ -95,6 +115,8 @@ export function useAssistantOpen(): AssistantOpenValue {
             setOpen: noopSet,
             available: false,
             setAvailable: noopSet,
+            draft: null,
+            openWith: noopSet,
             returnFocusRef: inertRef,
         }),
         [noopSet],

@@ -179,10 +179,6 @@ export default async function AgentDetailPage({
                 canManageRegistry: registry.canManage,
                 canEditPolicyCard: ctx.appPermissions.admin.agent_policy_card,
                 canGrantTools: ctx.appPermissions.admin.agent_tool_exposure,
-                // The Owner alone, by the key and the built-in role alike, as
-                // `letAgentToolWriteAutomatically` asserts it; the route sits
-                // behind the edge's admin gate.
-                canWaiveApproval: ctx.appPermissions.admin.owner_management === true && ctx.role === 'OWNER' && edgeAdmits,
                 // The engage and lift routes sit under `/api/t/:slug/admin/`,
                 // so the edge's role gate applies as it does to the history
                 // read below (#5153).

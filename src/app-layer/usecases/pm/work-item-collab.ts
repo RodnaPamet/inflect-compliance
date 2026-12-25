@@ -206,14 +206,13 @@ export async function addComment(
     ctx: RequestContext,
     workItemId: string,
     input: { body: ItemTextInput; uploadIds?: readonly string[] },
-    { first, inTx }: { first?: (db: PrismaTx) => Promise<void>; inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
+    { inTx }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
 ) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     // An agent is picked, never spelled: its token in a plain string stays text.
     const text = cleanBody(ctx, input.body, () => typeof input.body !== 'string' && writesByHand(ctx));
     const agentId = await agentAskedBy(ctx, workItemId, text);
     const { created, mentions, attachments, ask } = await runInPmContext(ctx, async (db) => {
-        await first?.(db);
         const v = await visibleProjects(ctx, db);
         if (agentId) {
             // The item's row, as handing it over takes it: of two comments that ask, one follows the other.

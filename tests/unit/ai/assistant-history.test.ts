@@ -131,6 +131,8 @@ function readToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
@@ -344,7 +346,7 @@ describe('history passes the same input guard as the question', () => {
         );
 
         expect(events).toEqual([
-            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE },
+            { type: 'refusal', reason: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } },
             { type: 'done', truncatedAny: false },
         ]);
         expect(complete).not.toHaveBeenCalled();
@@ -498,6 +500,8 @@ function quarantiningToolSet() {
         omitted: [],
         externalConnections: [],
         proposals: () => outcomes,
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 

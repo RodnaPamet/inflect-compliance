@@ -1194,6 +1194,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
     PmProposalResult:
         "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+    KnowledgeSource:
+        'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
+        + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
@@ -2041,7 +2044,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'sourceId, chunkIndex]) is exactly that shape, read in order, and is also what makes a '
         + 'position one row. listForTenant (the rebuild, scripts/knowledge-reindex.ts): tenantId '
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
-        + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
+        + 'tenantId]) is that order with the tenant and sourceModule (whose rows the rebuild is '
+        + 'of) as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
     // The notes vault — at most 1,000 notes a workspace.
     KnowledgeNote:

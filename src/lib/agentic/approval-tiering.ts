@@ -215,31 +215,7 @@ export function approvalsRequiredFor(rung: ApprovalRung): number {
  * asks.
  */
 export function resolveApprovalRequirement(inputs: ApprovalTierInputs): ApprovalRequirement {
-    const winner = approvalTerms(inputs).reduce((a, b) => (rungIndex(b.rung) < rungIndex(a.rung) ? b : a));
-    const requiredApprovals = approvalsRequiredFor(winner.rung);
-
-    return {
-        rung: winner.rung,
-        requiredApprovals,
-        decidedBy: winner.name,
-        ownerMayApprove: requiredApprovals < 2,
-    };
-}
-
-/** One declaration that speaks for a proposal, and the rung it asks for. */
-export interface ApprovalTerm {
-    readonly name: ApprovalTermName;
-    readonly rung: ApprovalRung;
-}
-
-/**
- * Every term that applies, never empty: what `resolveApprovalRequirement` takes
- * the strictest of. Read whole by the switch that lets an agent use a tool
- * without an approval (Islestone module 6.3e), which names each one that asks for
- * a person, so that somebody who answers one is not told of the next only then.
- */
-export function approvalTerms(inputs: ApprovalTierInputs): readonly ApprovalTerm[] {
-    const terms: ApprovalTerm[] = [];
+    const terms: { name: ApprovalTermName; rung: ApprovalRung }[] = [];
 
     if (inputs.agent === null) {
         // No agent resolved. WHICH absence it is decides the answer — see the
@@ -290,5 +266,13 @@ export function approvalTerms(inputs: ApprovalTierInputs): readonly ApprovalTerm
         });
     }
 
-    return terms;
+    const winner = terms.reduce((a, b) => (rungIndex(b.rung) < rungIndex(a.rung) ? b : a));
+    const requiredApprovals = approvalsRequiredFor(winner.rung);
+
+    return {
+        rung: winner.rung,
+        requiredApprovals,
+        decidedBy: winner.name,
+        ownerMayApprove: requiredApprovals < 2,
+    };
 }

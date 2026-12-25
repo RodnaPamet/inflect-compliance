@@ -27,7 +27,12 @@
  *     empty read" and "the source is broken" look the same and only one of
  *     them should erase the index.
  *  5. BOUNDED. `k ≤ MAX_SEARCH_K`, a write batch ≤ `MAX_UPSERT_BATCH`, a key
- *     listing ≤ `MAX_LIST_KEYS`.
+ *     listing ≤ `MAX_LIST_KEYS`, a module's search ≤ `MAX_SEARCH_SCOPES` scopes.
+ *  6. A MODULE'S ROWS ONLY BY NAME (Islestone module 6.5a). A search or a
+ *     rebuild that names no module means the rows of none. One that names a
+ *     module (`moduleRows`, `options.module`) means that module's alone, and a
+ *     search only in the scopes it lists. Whether the request holds the module
+ *     is the database's to decide (the row policy `module_visibility`).
  *
  * ── Off by default ───────────────────────────────────────────────────
  *
@@ -45,8 +50,10 @@
 import { metrics } from '@opentelemetry/api';
 import { z } from 'zod';
 import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability';
-import { createPgvectorStore } from './vector/pgvector-store';
+import { createPgvectorStore, pgvectorVectorsFollowChunks } from './vector/pgvector-store';
 import { vectorStoreEnabled } from './vector-store-switch';
 import {
     EXACT_SCAN_MAX_ROWS,
@@ -56,6 +63,7 @@ import {
     MAX_DIMENSIONS,
     MAX_LIST_KEYS,
     MAX_SEARCH_K,
+    MAX_SEARCH_SCOPES,
     MAX_UPSERT_BATCH,
     VECTOR_SEARCH_STRATEGIES,
     VectorStoreError,
@@ -64,6 +72,7 @@ import {
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
+    type VectorModuleRows,
     type VectorRecord,
     type VectorSearchQuery,
     type VectorSearchStrategy,
@@ -76,12 +85,14 @@ export {
     HNSW_SEARCH,
     MAX_LIST_KEYS,
     MAX_SEARCH_K,
+    MAX_SEARCH_SCOPES,
     MAX_UPSERT_BATCH,
     VectorStoreError,
     type RebuildOutcome,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
+    type VectorModuleRows,
     type VectorRecord,
     type VectorSearchQuery,
     type VectorSearchStrategy,
@@ -112,12 +123,24 @@ const RECORD = z
     })
     .strict();
 
+const GRANTED_MODULE = z.custom<GrantedModuleId>((v) => (GRANTED_MODULES as readonly unknown[]).includes(v));
+
+const MODULE_ROWS = z
+    .object({
+        module: GRANTED_MODULE,
+        // The module's own ids, which it read from its own tables.
+        scopes: z.array(SOURCE_ID).max(MAX_SEARCH_SCOPES),
+        unscoped: z.boolean(),
+    })
+    .strict();
+
 const QUERY = z
     .object({
         embeddingRevision: EMBEDDING_REVISION,
         embedding: EMBEDDING,
         k: z.number().int().min(1).max(MAX_SEARCH_K),
         sourceModels: z.array(SOURCE_MODEL).min(1).max(32).optional(),
+        moduleRows: MODULE_ROWS.optional(),
         strategy: z.enum(VECTOR_SEARCH_STRATEGIES).optional(),
     })
     .strict();
@@ -233,7 +256,8 @@ export interface VectorRepository {
         ctx: RequestContext,
         embeddingRevision: string,
         source: AsyncIterable<readonly VectorRecord[]> | Iterable<readonly VectorRecord[]>,
-        options?: { allowEmpty?: boolean },
+        /** `module`: whose rows the source yields and the rebuild may delete; absent = those of no module. */
+        options?: { allowEmpty?: boolean; module?: GrantedModuleId | null },
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
@@ -315,6 +339,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
         rebuildRevision(ctx, embeddingRevision, source, options) {
             return observed('rebuild', ctx, async () => {
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
+                const ofModule = must(GRANTED_MODULE.nullable(), options?.module ?? null, 'module');
                 // Validate every batch as it passes, and refuse an empty source
                 // INSIDE the iteration — before it completes — so the backend's
                 // delete-what-was-not-seen step is never reached on a read that
@@ -339,10 +364,22 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                         );
                     }
                 }
-                return store.rebuildRevision(ctx, embeddingRevision, checked());
+                return store.rebuildRevision(ctx, embeddingRevision, checked(), ofModule);
             });
         },
     };
+}
+
+/**
+ * After a module's record moved to another of its scopes: give the stored
+ * vectors of its chunks the scope the chunks have now, in the caller's
+ * transaction (Islestone module 6.5b1). Not a method of the repository, because
+ * it asks no switch and opens no transaction of its own: vectors stored before
+ * the store was switched off go on belonging somewhere, and a scope changed
+ * apart from its chunk could be left half changed.
+ */
+export function vectorsFollowChunks(db: PrismaTx, ctx: RequestContext, chunkIds: readonly string[]): Promise<number> {
+    return pgvectorVectorsFollowChunks(db, ctx, chunkIds);
 }
 
 let configured: VectorRepository | null | undefined;

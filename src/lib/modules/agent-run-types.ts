@@ -101,11 +101,8 @@ export interface ModuleRunResult {
     outcome: ModuleRunOutcome;
     /** The run's answer, for ANSWERED alone. An agent's words: untrusted. */
     text: string | null;
-    /**
-     * What the run asked for, in order, with the agent's own reason for each: a
-     * person decides it, or, where `automatic`, it was made with nobody deciding.
-     */
-    proposals: readonly { id: string; rationale: string | null; automatic: boolean }[];
+    /** What the run queued for a person to approve, in order, with the agent's own reason for each. */
+    proposals: readonly { id: string; rationale: string | null }[];
 }
 
 /**

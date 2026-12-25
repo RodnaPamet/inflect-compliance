@@ -7317,28 +7317,7 @@
           "PROVENANCE_WIDENED": "It now depends on a third-party supplier.",
           "MODEL_CHANGED": "The model behind it changed."
         },
-        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}",
-        "withoutApproval": {
-          "asks": "A person approves what the agent asks for with this tool.",
-          "on": "Since {when}, what the agent asks for with this tool is made without an approval: on a work item it was handed, for the assignee who handed it over.",
-          "onlyOwner": "Only the workspace’s Owner can let it do without.",
-          "cannot": "It cannot do without yet:",
-          "stillAsks": "A person approves it all the same:",
-          "obstacle": {
-            "NO_POLICY_CARD": "the agent has no policy card",
-            "POLICY_CARD": "its policy card asks for an approval",
-            "NOT_ASSESSED": "its risk has not been assessed",
-            "RISK_TIER": "its risk tier asks for two approvers",
-            "AUTONOMY_LEVEL": "it is registered to run unattended, which asks for two approvers"
-          },
-          "turnOn": "Do without an approval",
-          "turnOff": "Ask for an approval again",
-          "confirmTitle": "Let the agent write without an approval?",
-          "confirmBody": "When the assignee of a work item hands it to this agent, what the agent asks for with {toolName} on that item, or on a new one beneath it, is made at once in the assignee’s name. Nobody sees it first. The item’s activity and the audit log say that the agent did it and that nobody approved it.",
-          "done": "{toolName} no longer asks for an approval",
-          "undone": "{toolName} asks for an approval again",
-          "failed": "This could not be changed. Try again."
-        }
+        "aboveCeilingBadge": "Above ceiling · needs {required}, capped at {ceiling}"
       },
       "coverage": {
         "summaryHeading": "Agentic risk coverage",
@@ -10154,7 +10133,7 @@
       },
       "assistant": {
         "name": "Assistant",
-        "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's compliance data and can raise proposals for review."
+        "description": "The in-product assistant in the corner of every page. It answers questions about this workspace's data and can raise proposals for review."
       },
       "risk": {
         "name": "Risk suggestions",
@@ -14417,7 +14396,7 @@
       "accessMessage": "You do not have permission to review agent proposals. Contact your workspace administrator to request access.",
       "crumb": "Agent proposals",
       "title": "Agent proposals",
-      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing listed here is written until a person approves.",
+      "description": "Proposals waiting for a person to decide: from an agent's propose tools, from Inflect's own workflow runs, from a request somebody composed, and finding proposals raised when internal audit dissents from a sampled workpaper. Approve to make the change; reject to discard it. Nothing is written until a person approves.",
       "descriptionModules": "Changes your agents proposed, waiting for a person to decide. Approve to make the change; reject to discard it.",
       "approveFailed": "Failed to approve",
       "rejectFailed": "Failed to reject",
@@ -14699,7 +14678,7 @@
       "accessMessage": "You do not have permission to view agent runs. Contact your workspace administrator to request access.",
       "crumb": "Agent runs",
       "title": "Agent runs",
-      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied, unless an Owner lets the agent use that tool without an approval. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
+      "description": "Multi-step agentic workflows. A change a run makes to this workspace is a proposal a person approves before it is applied. A write to a connected external system follows that connection's write mode, and at Automatic it is sent without a per-write approval.",
       "startWorkflow": "Start a workflow",
       "startFailed": "Failed to start",
       "resumeFailed": "Failed to resume",
@@ -16638,7 +16617,7 @@
         "effortHint": "How much the model reasons before it answers.",
         "maxTurnsHint": "The most model turns a run may take, from 1 to {max}.",
         "compactionHint": "When a run's next request would pass the threshold, the model summarises the earlier turns and the run carries on from the summary. The instructions, the skills it activated, refused calls, proposals and the last turn's results are always kept word for word. By default this happens at about {tokens} tokens. A version can turn it off or lower the threshold, never raise it.",
-        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. What is made without an approval stops no run. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
+        "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
         "compactionThresholdLabel": "Threshold, in tokens",
         "compactionThresholdHint": "From {min} to {max} tokens.",
         "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone. A version that uses memory also ticks recall_memory under Tools, which the agent must be granted.",
@@ -16646,7 +16625,7 @@
         "memoryRetentionHint": "A memory is deleted when this time has passed.",
         "memoryCategoriesLabel": "Kinds of memory",
         "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
-        "outputKindHint": "A person decides each proposal, unless an Owner lets the agent use that tool without an approval.",
+        "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
         "delegationHint": "Somebody hands it a work item in Islestone, and it starts at once.",
         "delegationLacksTool": "Without the tool {tool} the agent cannot read the work item, so nobody can hand it one.",
@@ -20156,7 +20135,8 @@
       "body": "In the page",
       "attachment": "In a file's name"
     },
-    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
+    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full.",
+    "askAssistantAbout": "Ask the assistant: {question}"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -21151,11 +21131,11 @@
   },
   "assistant": {
     "title": "Assistant",
-    "description": "Ask about this tenant's compliance data. The assistant reads live data and can queue an action for approval — it never changes anything itself.",
+    "description": "Ask about this workspace's data. The assistant reads only what you may read, and can queue a proposal for approval. It never changes anything itself.",
     "openLauncher": "Ask the assistant",
     "closeLauncher": "Close the assistant",
     "questionLabel": "Your question",
-    "questionPlaceholder": "Which controls are missing evidence?",
+    "questionPlaceholder": "Ask a question",
     "send": "Ask",
     "cancel": "Stop",
     "questionHint": "Enter sends your question. Shift+Enter starts a new line.",
@@ -21169,7 +21149,7 @@
     "youAsked": "You asked",
     "conversationLabel": "This conversation",
     "emptyTitle": "Ask about what you are looking at",
-    "emptyDescription": "The assistant can read this tenant's live data — controls, risks, evidence, vendors — and point you at the page that shows it. It can propose an action, which goes to the approval queue for a person to review.",
+    "emptyDescription": "The assistant reads this workspace's live data and names the page that shows it. What it proposes goes to the approval queue, where a person decides.",
     "phaseThinking": "Thinking…",
     "phaseCalling": "Reading {tool}…",
     "phaseAnswering": "Writing the answer…",
@@ -21182,12 +21162,71 @@
     "errorTitle": "Something went wrong",
     "retry": "Try again",
     "openPage": "Open {page}",
+    "openList": "Open this list",
     "proposalQueued": "Queued for approval",
     "proposalQueuedDescription": "Nothing has changed yet. A person reviews this before it takes effect.",
     "proposalQuarantined": "Not queued",
     "proposalQuarantinedDescription": "This did not enter the review queue and nothing was created.",
     "openReviewQueue": "Open the approval queue",
-    "shortcutDescription": "Open the assistant"
+    "shortcutDescription": "Open the assistant",
+    "startersLabel": "Questions to start with",
+    "starters": {
+      "controlsWithoutEvidence": "Which controls are missing evidence?",
+      "highestRisks": "What are our highest risks, and who owns them?",
+      "evidenceExpiring": "Which evidence expires soon?"
+    },
+    "tools": {
+      "get_compliance_posture": "Reading the compliance summary",
+      "get_tenant_context": "Reading the workspace profile",
+      "list_risks": "Looking up risks",
+      "list_controls": "Looking up controls",
+      "search_controls": "Searching the controls",
+      "find_coverage_gaps": "Looking for coverage gaps",
+      "get_framework_status": "Reading a framework's status",
+      "list_evidence_expiring": "Looking up expiring evidence",
+      "list_findings": "Looking up findings",
+      "list_tasks": "Looking up compliance tasks",
+      "get_discovered_agent": "Reading a discovered agent",
+      "get_harness_register": "Reading the agent register",
+      "get_agent_recertification_evidence": "Reading an agent's recertification evidence",
+      "list_audit_workpapers": "Looking up audit workpapers",
+      "search_knowledge": "Searching the documents",
+      "propose_risks": "Proposing risks",
+      "propose_controls": "Proposing controls",
+      "draft_policy": "Drafting a policy",
+      "propose_finding": "Proposing a finding",
+      "propose_process_map": "Proposing a process map"
+    },
+    "itemNoun": "Item",
+    "untitled": "Untitled",
+    "sentence": {
+      "PROPOSAL_QUEUED": "I've queued a proposal for review. {what}: “{title}”. Nothing changes until a person approves it.",
+      "PROPOSAL_WITHHELD": "I could not queue this proposal. {what}: “{title}”. The content guard withheld its text, because it reads as an instruction rather than as a record. Nothing was created. Reword it, or ask an administrator to look at the withheld proposal.",
+      "PROPOSALS_QUEUED": "I've queued {count, number} proposals for review. Nothing changes until a person approves them.",
+      "PROPOSALS_WITHHELD": "I could not queue {count, number} proposals. The content guard withheld them, because they read as instructions rather than as records. Nothing was created and nothing is waiting for review. Reword them, or ask an administrator to look at the withheld proposals.",
+      "PROPOSALS_MIXED": "Proposals queued for review: {queued, number}. Withheld by the content guard: {withheld, number}. Nothing was created for the withheld ones, and no reviewer will see them.",
+      "PROPOSAL_UNREADABLE": "I sent a proposal but could not read back what happened to it. Check the approval queue before you ask again: it may already be there, and asking twice would queue it twice.",
+      "SCREEN_NOT_VERIFIED": "My answer named a page I cannot confirm exists, so I left it out rather than send you looking for it. The pages I can name are in the sidebar.",
+      "GUARD": "The content guard withheld this request, because it reads as an instruction rather than as a record. If you asked for something to be proposed, check the approval queue before you ask again.",
+      "HISTORY": "The content guard withheld something earlier in this conversation, because it reads as an instruction rather than as a record. This question was not sent, and nothing was read or created. Start a new conversation to continue.",
+      "EXTERNAL_TRANSFER": "This question was not sent. Answering it would send data marked as third-party business or personal data to an external model provider, and nobody has acknowledged that for this workspace. Connections: {connections}. Nothing was read or created. An administrator can record the acknowledgement in the security settings.",
+      "NOT_COMPLETED": "The assistant could not finish this answer. If you asked for something to be proposed, check the approval queue before you ask again: it may already be there.",
+      "DAILY_LIMIT": "This workspace has used its {limit, number} AI requests for the day. The limit resets in about {minutes, plural, one {# minute} other {# minutes}}. This question was not sent.",
+      "MINUTE_LIMIT": "You asked several questions within a minute. This one was not sent. Wait a moment and ask it again.",
+      "ACCESS_CHANGED": "Your access to this workspace has changed, so the assistant stopped.",
+      "ACCESS_UNCONFIRMED": "Your access could not be confirmed just now, so the assistant stopped. Try again shortly.",
+      "SHUTDOWN": "The service is restarting, so this answer was cut short. Ask again in a moment. If you asked for something to be proposed, check the approval queue first.",
+      "TENANT_AT_CAPACITY": "Too many assistant conversations are open in this workspace right now. Close one and try again.",
+      "PROCESS_AT_CAPACITY": "The assistant is busy right now. Try again shortly."
+    },
+    "halted": {
+      "iterations": "It took {limit, plural, one {# step} other {# steps}}, the most it may take for one question, so this answer may be incomplete. Ask a narrower question to get a full one.",
+      "toolCalls": "It looked things up {limit, plural, one {# time} other {# times}}, the most it may for one question, so this answer may be incomplete. Ask a narrower question to continue.",
+      "wallClock": "It ran for {limit, plural, one {# second} other {# seconds}}, the most it may for one question, so this answer may be incomplete.",
+      "outputLimit": "The reply reached its length limit and was cut off, so this answer may be incomplete. Ask a narrower question to get a full one.",
+      "providerUnavailable": "The language model was unavailable, so this question has no answer yet. Try again shortly.",
+      "guardReview": "The content guard flagged something in what it read, and a person needs to look at it. The answer does not use the flagged material."
+    }
   },
   "agentCanvas": {
     "openOnCanvas": "Open on canvas",
@@ -21703,7 +21742,6 @@
       "AGENT_PROPOSAL_APPROVAL_FAILED": "Agent proposal approval failed",
       "AGENT_PROPOSAL_APPROVAL_RECORDED": "Agent proposal approval recorded",
       "AGENT_PROPOSAL_APPROVED": "Agent proposal approved",
-      "AGENT_PROPOSAL_AUTOMATIC": "Agent proposal made without an approval",
       "AGENT_PROPOSAL_CREATED": "Agent proposal created",
       "AGENT_PROPOSAL_EXPIRED": "Agent proposal expired",
       "AGENT_PROPOSAL_QUARANTINED": "Agent proposal quarantined",
@@ -21738,8 +21776,6 @@
       "AGENT_STARTING_FACTS_ADDED": "Agent starting facts added",
       "AGENT_SUSPENDED": "Agent suspended",
       "AGENT_TOKEN_BUDGET_SET": "Agent's own monthly token budget set",
-      "AGENT_TOOL_AUTOMATIC_OFF": "Agent tool approval required again",
-      "AGENT_TOOL_AUTOMATIC_ON": "Agent tool approval waived",
       "AGENT_TOOL_GRANTED": "Agent tool granted",
       "AGENT_TOOL_REVOKED": "Agent tool revoked",
       "AGENT_TURN_CAPS_CHANGED": "Agent turn caps changed",
@@ -23084,6 +23120,7 @@
       "knowledge_chunk": "Knowledge chunk",
       "knowledge_chunk_embedding": "Knowledge chunk embedding",
       "knowledge_note": "Vault note",
+      "knowledge_source": "Knowledge source",
       "knowledge_vault": "Notes vault",
       "kri_reading": "KRI reading",
       "legacy_access_snapshot": "Legacy access snapshot",
@@ -33509,6 +33546,41 @@
         "workload": "Workload",
         "search": "Search"
       },
+      "assistant": {
+        "starters": {
+          "itemBlocked": "What is blocking this work item?",
+          "itemDiscussed": "Sum up the discussion on this work item.",
+          "itemLeft": "What is left to do here?",
+          "projectOverdue": "What is overdue in this project?",
+          "projectUnassigned": "Which work in this project has nobody assigned?",
+          "projectMilestones": "How are this project's milestones doing?",
+          "cycleLeft": "What is left in this cycle?",
+          "cycleAtRisk": "Which work may not be finished by the end of this cycle?",
+          "myFirst": "What should I work on first?",
+          "myWaiting": "Which of my work items are blocked, and by what?",
+          "anyOverdue": "Which work items are overdue?",
+          "anyUnassigned": "Which open work items have nobody assigned?",
+          "anyCycle": "How is the current cycle going?"
+        },
+        "tools": {
+          "pm_get_setup": "Reading how work is set up",
+          "pm_list_projects": "Looking up projects",
+          "pm_list_milestones": "Looking up milestones",
+          "pm_list_cycles": "Looking up cycles",
+          "pm_search": "Searching projects and work items",
+          "pm_list_work_items": "Looking up work items",
+          "pm_get_work_item": "Reading a work item",
+          "pm_list_work_item_comments": "Reading comments",
+          "pm_propose_work_item": "Proposing a work item",
+          "pm_propose_work_item_change": "Proposing a change to a work item",
+          "pm_propose_assignment": "Proposing an assignee",
+          "pm_propose_comment": "Proposing a comment"
+        },
+        "records": {
+          "items": "Work items in this answer",
+          "projects": "Projects in this answer"
+        }
+      },
       "home": {
         "title": "Islestone",
         "description": "Projects, work items and the work around them.",
@@ -33693,7 +33765,7 @@
           "nobody": "No agent",
           "search": "Search agents…",
           "handOverTitle": "Hand this work item to {agent}",
-          "handOverDescription": "The agent reads the item, works on it and writes back here. A person approves each change it asks for, unless the workspace’s Owner lets this agent make it at once. You can write to it and stop it at any time.",
+          "handOverDescription": "The agent reads the item, works on it and writes back here. It changes the item only by a proposal that a person approves. You can write to it and stop it at any time.",
           "replaces": "{agent} is working on this item now and will stop.",
           "becomesAssignee": "Nobody is assigned to this item, so it will be assigned to you: a person always answers for the work.",
           "ask": "What the agent should do",

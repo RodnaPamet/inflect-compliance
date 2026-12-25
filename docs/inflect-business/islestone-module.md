@@ -6786,44 +6786,165 @@ As built (6.3f2, setting both budgets):
 - **A new budget decides about the next start.** A start that read the budget a moment before it was
   changed is held to the one it read.
 
-As built (6.3e2, the Owner's switch, and the write):
+Plan (6.4, the assistant and projects), written 2026-12-25. The module gets no assistant of its own.
+The product's one learns the module, which declares what it needs as data; the engine, its guards and
+its limits stay one:
 
-- **The switch** stands on the grant's row of the agent's Tools tab, only for a tool whose module lets an agent
-  write by itself: PM's four, and none of CRM's. Only the workspace's Owner turns it on, by the
-  key and the built-in role alike and never a credential, after reading what it means. Whoever may
-  give the agent its tools turns it off, at once. A tool taken back and granted again starts off.
-- **It loosens nothing.** It cannot be turned on while the agent's own rules ask for a person, and
-  the row names each of them: no policy card, a card that asks for an approval, no risk
-  assessment, a tier or an autonomy level that asks for two. Rules made stricter afterwards leave
-  the switch on and without effect, and the row says that too. An agent made with the agent builder
-  in a workspace without GRC has no policy card, so it stays with proposals.
-- **A proposal first, always.** The row is written, guarded and pinned as every other; only then is it
-  asked whether nobody has to decide it (`usecases/agent-proposal-automatic.ts`, which lists the
-  rules). Any "no" leaves it waiting, so nothing an agent asked for is lost and its call never
-  fails for this. The agent is told what was made and what waits, not which rule it met.
-- **The write is the approval's**: the same second scan, the same claim, the same `apply`, with the
-  assignee's own keys as they are now. What differs is what is said of it: status `AUTOMATIC`, no signature,
-  "no human review" in the decision log, an audit entry with the agent, the person and the Owner
-  who allowed it. A bell and its email name "Helper (Ada)" where they named Ada alone.
-- **For whom and on what is the module's to say** (`ModuleProposalAction.automatic`): the live
-  session of this agent on this item, begun by handing over or by a mention, by the person who is
-  the item's assignee now; and only in that session's own run, or through the agent's own key where
-  it works elsewhere. What somebody asks the same agent in the assistant is not that work and waits.
-  All of it is asked again inside the write, so an item reassigned or an agent stopped in between is refused.
-- **Once.** The same thing asked again in one session waits for a person, whatever became of the
-  first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
-  grant's row. After a hundred proposals of one kind in a session, the rest wait.
-- **A write that fails is tried once more and then handed back**, which an approval never is: the
-  module knows a proposal by its id and makes nothing twice. The nightly expiry sweep does the same
-  for a process that died in between, after a quarter of an hour.
-- **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
-  text, and a changed one stops every agent that has it until somebody approves it again. The answer
-  to the call says what was made, and a run here is told to read it.
-- **Left as it is:** a change and an assignment are held to the item's version and not to the session, so one
-  may land in the instant after the agent was stopped. The recertification pack lists a grant without
-  saying that it writes without an approval.
-- Nothing turns itself on. The owner's sixth choice above is still open; a "never here" takes this
-  part out and leaves 6.3e1 as it is.
+| Part | Contents |
+|---|---|
+| **6.4a** It understands projects | The declaration; scope and nameable pages; the page with its filters and the item open beside it; quoted paths; proposing tools by key; words, first questions, coded sentences; the palette's question |
+| **6.4b** It shows and links | Item cards and links to the records an answer names, "open this list" |
+| **6.4c** Its suggestions can be decided | All proposals of a turn, decided in the conversation by whoever may |
+| **6.4d** Everyone who should have it | Workspaces that hold only this module, the module's role in the gate, the answer without a model |
+| **6.4e** It reads analytics and pages | Read tools for counts, throughput, flow and forecast, and one for a page's text |
+
+6.4d follows 6.4c: a workspace with only this module has no page where a suggestion could be decided.
+
+As built (6.4a, the assistant understands projects):
+
+- **The declaration** is `src/lib/modules/pm/assistant.ts`, read through `src/lib/modules/assistant.ts`:
+  the module's subject, eight fixed rules, the records its pages' addresses name, its filters' names in
+  the list tool, first questions with their keys, and where its words are. Pages and nameable routes are
+  the manifest's, never repeated. CRM and ERP declare nothing yet, and nothing changes for them.
+- **For whom.** A module speaks to a person when the workspace holds it and they hold its opening key
+  (`pm.view`). For everybody else the prompt is what it was, to the byte: two fixtures captured from the
+  code before this part hold it so.
+- **Who is asking** stands in the rules as a member id. No read tool says it, and "my work" had no "my".
+- **Where the person stands** (`module-scope.ts`) is said in keys and ids alone, in the form the module
+  writes them. An address with words where a key belongs, or of another workspace, says nothing.
+- **The item in the side sheet** reaches the assistant through the page context, with no new request
+  field. The hook for that had no caller, and called from an effect it would have reported without end.
+  The launcher and its shortcut are out of reach under an open sheet, so today the palette is the way.
+- **Filters**: several values are sent together, and one that cannot be sent is named without its value.
+  Both used to be left out without a word, on every list of the product, and the assistant then
+  answered about a longer list than the one on screen.
+- **Paths.** The check that replaces an answer naming an invented page let no path through that is not a
+  page. An answer about an item called "Fix /api/login" was thrown away whole. A path that stands in the
+  person's words or in what a tool returned this turn is a quotation: it stays, and is never a link.
+- **Proposing tools** are offered to a person only with the key each asks (`assistantTools`). Before, the
+  model was told it could, tried, and left a denial in the audit log under the name of someone who had
+  only asked. An agent or a key is offered what it was: its refusal is a signal worth a row.
+- **The server's own sentences** (what became of a proposal, a refusal, an early stop) carry a code beside
+  the English text (`sentences.ts`), and the sheet words them. The text stays the record: it is sealed,
+  logged and sent back as history. A code the sheet does not know shows the text. The two request limits
+  are now said as limits; both read "could not complete this" and sent people to the review queue.
+- **The palette** offers "Ask the assistant: ..." as its last row once every search has answered, so it
+  never takes the Enter meant for a record. It fills the question box and sends nothing.
+- **Left for 6.4d**: the answers without a model, which are English and about compliance.
+
+As built (6.4b, it shows and links):
+
+- **What may be linked** is what the module's read tools returned in the same turn, to the person who
+  asked. The declaration reads it from the fields that carry an id with its key
+  (`src/lib/modules/pm/assistant-records.ts`), never from a text: an item called "Do WEB-7 first" does not
+  make WEB-7 a link. A refused, failed or flagged call leaves nothing, and so does a comment read, whose
+  result names its item by id alone.
+- **What goes to the browser** is one `records` event after the answer, and the same field on the JSON
+  answer: kind, id and key of the records the answer names, at most 20, in its order. A project is found
+  by its key or by its name of three letters or more; the name stays on the server.
+- **One scanner** (`src/app-layer/ai/assistant/records.ts`) finds the words on the server and in the sheet.
+  The plan named `segmentKeys`. That is the module's own code, which the Platform's sheet may not import,
+  and it knows keys but no names; two scanners could also have linked a word the server never chose.
+- **The cards** are the module's (`components/pm/assistant/AnswerRecords.tsx`), loaded with the first
+  answer that has one, through `components/assistant/module-records.tsx` and its seam. They read the routes
+  that exist (`GET pm/work-items/refs`, `GET pm/projects`, `GET pm/members`); no route changed. An item
+  that is gone and one the reader may not see are word for word the same row.
+- **Following a link** to a record closes the sheet and stays in the workspace's shell, so the
+  conversation is there when the assistant is opened again.
+- **"Open this list"** is the last list that was read, on the page that shows exactly that list. There is
+  none where an argument has no filter there: a team, a parent, a creator, archived projects, `due=soon`.
+  A search by words has none either, since the event carries no words. One status opens on its
+  project's own page, the only one with that filter, when the turn has read the project. The link loads
+  the page in full: a list takes its filters from the address when it loads, and a person who is on that
+  list already would see no change from less. The conversation ends there, as with the links to pages.
+- **None of this** for a sentence the server composed: what became of a proposal, an answer replaced for
+  naming an invented page, a turn the guard stopped, a model that was not to be had.
+
+Plan (6.5, the knowledge index), written 2026-12-25:
+
+- **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
+  comments, and a page and its comments, say. The same embedder, chunker, encryption and rebuild.
+- **The module says whose a passage is and who may read it.** The Platform keeps a module's name and
+  an opaque scope on each row, admits the scopes the module hands it, and gives each hit back to the
+  module, which reads the live record again before anything is shown.
+- **Two releases before a row.** A container that searches every vector as GRC's must be gone before
+  a module writes one, so the readers go out first and the writers with the next release. A switch
+  of the module's own, off, is the second barrier.
+
+| Part | Contents |
+|---|---|
+| 6.5a | The two columns, their policy, two graphs; search, count and rebuild say whose rows. Nothing writes a module's row |
+| 6.5b1 | The sources a module declares, the Platform's index, move and delete functions, the switch; the first index goes. Only after 6.5a is released |
+| 6.5b2 | Marking at every write, delete, restore, purge and move; the jobs and the first fill |
+| 6.5c | Search by meaning, "Related by meaning" on the item, the measurements at scale |
+| 6.5d | The evaluation, the similarity floor and the agent's tool |
+
+As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
+
+- **The columns** `sourceModule` and `moduleScopeId` stand on `KnowledgeChunk` and
+  `KnowledgeChunkEmbedding`. The plan called the second one `scopeId`, a name the schema may not hold
+  since the certification scopes were removed (`tests/unit/scope-guardrails.test.ts`). The vector's
+  row repeats its chunk's two values, because a partial index and a filter inside the vector scan
+  read only their own table. The store copies them from the chunk at every write, so no caller can
+  name them. A CHECK refuses a scope without a module.
+- **Saying nothing means "no module"**, in a search, in the count behind it and in a rebuild. So a
+  caller that forgets misses a module's rows and never reads them, and GRC's search did not change.
+  The policy `module_visibility` holds the rest: a request without the module reads, writes and
+  deletes none of its rows, whatever it asks for.
+- **Two graphs.** One vector scan reads at most 20,000 rows and filters afterwards, so 100,000
+  comments in one graph with 100 policy passages would hide the passages. Measured with 40,000 rows
+  of the module beside 5,000 of GRC's in one workspace: GRC's search is planned on its own graph, and
+  with few rows of its own it stays on the exact scan.
+- **Few rows are read exactly**, whatever stands beside them: the count takes the module and the
+  scopes, so a person or a key with one small project gets the exact answer.
+- **An enum is no index condition under row-level security**, so the statements spell out `IS NULL`
+  and `IS NOT NULL`, which are the graphs' own conditions, and the B-tree reaches a project's rows by
+  its scope.
+- **The dimension check reads one row.** It asked for every distinct count, which read each vector's
+  row of the workspace at every search and every write of eight.
+- **The rebuild takes a module** (`scripts/knowledge-reindex.ts --module=pm`) and never deletes the
+  other kind's rows. A workspace that does not hold the module is refused.
+- **For 6.5b.** A move changes the chunk and then its vectors, in one transaction; an index run at
+  the same moment can leave the vector the old scope until its next write, so the live read decides
+  what is shown. `reconcileSource` does not take a module yet.
+
+As built (6.5b1, declaring and storing; nothing in the product calls it yet, and `PM_KNOWLEDGE` is off):
+
+- **A module declares its sources** (`src/lib/modules/knowledge-source-types.ts`, registry
+  `knowledge-sources.ts`): a name, `mayRead`, `read` for the index and `cite` for a caller. PM's four
+  are in `src/app-layer/usecases/pm/knowledge-sources.ts`: `WorkItem`, `WorkItemComment`, `Page` and
+  `PageComment`. CRM and ERP declare none.
+- **`cite` has no rule of its own.** It goes through the reads A11's search answers from
+  (`findSearchRows` under `visibleProjects`), so a guest, a narrowed key, an archived project and a
+  deleted record are decided where they always were. A comment cites the item or page it is on, so
+  an answer can show that record once.
+- **The Platform's three functions** (`src/app-layer/usecases/module-knowledge.ts`): index, move, delete.
+  Indexing is the code every other source goes through, two passages to a batch. It asks for the switch, the
+  module, the store and the embedder, and names the one that is missing. Moving and deleting ask no
+  switch, or a purge made while the index is closed would leave the text behind. Both refuse a
+  context that does not hold the module: the policy would hide the rows, and nothing found would
+  read as done.
+- **A move takes at most 50 passages with it.** The plan had all of them in the move's transaction.
+  Changing the scope of a vector writes every index of the table again, 4.2 ms each where it was
+  measured (500 vectors: 2.1 s; their chunks alone: 18 ms), and a transaction has five seconds and
+  holds the moved items' locks. The rest are left, and the next run brings them without embedding.
+  Until then a search narrowed to a project misses them, and `cite` still decides what is shown.
+- **A move and an index run at the same moment** agree now, which 6.5a left open. The run holds the
+  item or page `FOR KEY SHARE` while it reads the project, and the store holds the passage while it writes
+  its vector. Each was taken out once, and a test failed.
+- **`pm."KnowledgeSource"`** says per source whether the index has it as it is or since when it is due.
+  Its keys are real, a comment's names the comment's own item or page, and it goes with them. A change
+  while a source waits does not push it back. `settle` holds only for the text the run read.
+- **Comments under four words** get no passage. Words are counted as the snippet counts them
+  (`src/lib/pm/search/words.ts`), after a mention's token is taken out.
+- **The first graph is dropped** (`20270225110000`). A search that names neither kind would now read
+  every vector of a workspace; none does, and `vector-tenant-isolation.test.ts` holds that by `EXPLAIN`.
+- **For 6.5b2.** Mark a source due whatever a move answers. Lock the records `FOR UPDATE` before a
+  move or a delete by id. Delete by scope after a project's rows are gone, in the same transaction.
+  An edit made while the switch is closed must be marked too, or found by its change time. The run
+  takes the newest first, so a record that always fails has to be put off, or it stands first for ever.
+- **For 6.5c.** Whether a changed text still says a passage is asked by cutting it again and comparing
+  `contentHash`.
 
 ### Retirement of Islestone
 

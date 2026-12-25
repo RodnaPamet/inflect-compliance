@@ -20,6 +20,7 @@
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { RequestContext } from '../types';
 
 /** A chunk as the indexer wants it to be. */
@@ -37,6 +38,20 @@ export interface DesiredChunk {
 export interface StoredChunk extends DesiredChunk {
     readonly id: string;
     readonly chunkerRevision: string;
+}
+
+/** Whose a source is, when it is a module's: stored on every chunk of it. */
+export interface ChunkOwner {
+    readonly module: GrantedModuleId;
+    /** The module's own scope of the record now; null = in none. */
+    readonly moduleScopeId: string | null;
+}
+
+/** Some of a module's sources of one name. */
+export interface ModuleSources {
+    readonly module: GrantedModuleId;
+    readonly sourceModel: string;
+    readonly sourceIds: readonly string[];
 }
 
 export interface ChunkReconcileOutcome {
@@ -87,6 +102,10 @@ export class KnowledgeChunkRepository {
      * `chunkerRevision`: keep a position whose hash and chunker match, replace
      * one whose do not, insert new positions, delete positions past the end.
      * `existing` is the caller's read of the source's rows in this transaction.
+     *
+     * `owner`: whose the source is, for a module's; every row written carries
+     * it. A row that is KEPT keeps the scope it has, so the caller asks
+     * `takeOutOfScope` for those as well.
      */
     static async reconcileSource(
         db: PrismaTx,
@@ -96,6 +115,7 @@ export class KnowledgeChunkRepository {
         chunkerRevision: string,
         desired: readonly DesiredChunk[],
         existing: readonly StoredChunk[],
+        owner: ChunkOwner | null = null,
     ): Promise<ChunkReconcileOutcome> {
         const want = new Map(desired.map((c) => [c.chunkIndex, c]));
         const stale: string[] = [];
@@ -125,28 +145,31 @@ export class KnowledgeChunkRepository {
                     kind: c.kind ?? 'text',
                     page: c.page ?? null,
                     sectionPath: c.sectionPath ?? null,
+                    sourceModule: owner?.module ?? null,
+                    moduleScopeId: owner?.moduleScopeId ?? null,
                 })),
             });
         }
         return { kept: keptIndexes.size, written: fresh.length, deleted: stale.length };
     }
 
-    /** How many chunks the tenant holds, every source. */
-    static async countForTenant(db: PrismaTx, ctx: RequestContext): Promise<number> {
-        return db.knowledgeChunk.count({ where: { tenantId: ctx.tenantId } });
+    /** How many chunks the tenant holds of `module`'s sources, or, for null, of every source of no module. */
+    static async countForTenant(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId | null): Promise<number> {
+        return db.knowledgeChunk.count({ where: { tenantId: ctx.tenantId, sourceModule: module } });
     }
 
     /**
-     * One page of the tenant's chunks, every source, in id order after
-     * `afterId` — what the rebuild reads, text decrypted.
+     * One page of the tenant's chunks of `module`'s sources (null = of every
+     * source of no module), in id order after `afterId` — what the rebuild
+     * reads, text decrypted.
      */
     static async listForTenant(
         db: PrismaTx,
         ctx: RequestContext,
-        page: { afterId?: string; take: number },
+        page: { module: GrantedModuleId | null; afterId?: string; take: number },
     ): Promise<Array<StoredChunk & { sourceModel: string; sourceId: string }>> {
         return db.knowledgeChunk.findMany({
-            where: { tenantId: ctx.tenantId, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
+            where: { tenantId: ctx.tenantId, sourceModule: page.module, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
             select: {
                 id: true,
                 sourceModel: true,
@@ -216,4 +239,61 @@ export class KnowledgeChunkRepository {
         });
         return count;
     }
+
+    // ── A module's sources (Islestone module 6.5b1) ────────────────────────
+
+    /** How many chunks of these sources stand in another scope than `moduleScopeId`, counted no further than `atMost`. */
+    static async countOutOfScope(db: PrismaTx, ctx: RequestContext, of: ModuleSources, moduleScopeId: string | null, atMost: number): Promise<number> {
+        if (of.sourceIds.length === 0) return 0;
+        const rows = await db.$queryRaw<Array<{ n: number | bigint }>>(Prisma.sql`
+            SELECT count(*)::int AS n FROM (SELECT 1 FROM "KnowledgeChunk" c WHERE ${ofSources(ctx, of)} AND ${outOfScope(moduleScopeId)} LIMIT ${atMost}) s`);
+        return Number(rows[0]?.n ?? 0);
+    }
+
+    /**
+     * Bring these sources' chunks to `moduleScopeId` and answer the ids of those that
+     * stood in another. Each is locked `FOR UPDATE` first, in id order: a run
+     * storing a vector reads the scope off the chunk under `FOR KEY SHARE`
+     * (`vector/pgvector-store.ts`), so it either committed before this and its
+     * vector is there to be changed, or waits and reads the new scope. The
+     * UPDATE's own lock would not stop it.
+     */
+    static async takeOutOfScope(db: PrismaTx, ctx: RequestContext, of: ModuleSources, moduleScopeId: string | null): Promise<string[]> {
+        if (of.sourceIds.length === 0) return [];
+        const locked = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT c."id" FROM "KnowledgeChunk" c
+             WHERE ${ofSources(ctx, of)} AND ${outOfScope(moduleScopeId)}
+             ORDER BY c."id"
+               FOR UPDATE`);
+        const ids = locked.map((r) => r.id);
+        if (ids.length > 0) {
+            await db.$executeRaw(Prisma.sql`
+                UPDATE "KnowledgeChunk" SET "moduleScopeId" = ${moduleScopeId}, "updatedAt" = now()
+                 WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${ids}::text[])`);
+        }
+        return ids;
+    }
+
+    /** Delete the chunks of these sources, and by cascade every vector of them. Answers how many. */
+    static async deleteForSources(db: PrismaTx, ctx: RequestContext, of: ModuleSources): Promise<number> {
+        if (of.sourceIds.length === 0) return 0;
+        return db.$executeRaw(Prisma.sql`DELETE FROM "KnowledgeChunk" c WHERE ${ofSources(ctx, of)}`);
+    }
+
+    /** Delete every chunk of the module in one scope, whatever its source. Answers how many. */
+    static async deleteForScope(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId, moduleScopeId: string): Promise<number> {
+        const { count } = await db.knowledgeChunk.deleteMany({ where: { tenantId: ctx.tenantId, sourceModule: module, moduleScopeId } });
+        return count;
+    }
+}
+
+/** The chunks of these sources, as a condition on `c`. */
+function ofSources(ctx: RequestContext, of: ModuleSources): Prisma.Sql {
+    return Prisma.sql`c."tenantId" = ${ctx.tenantId} AND c."sourceModel" = ${of.sourceModel} AND c."sourceId" = ANY(${[...of.sourceIds]}::text[])
+        AND c."sourceModule" = ${of.module}::"GrantedModule"`;
+}
+
+/** A chunk of `c` that stands in another scope than this one. */
+function outOfScope(moduleScopeId: string | null): Prisma.Sql {
+    return Prisma.sql`c."moduleScopeId" IS DISTINCT FROM ${moduleScopeId}::text`;
 }

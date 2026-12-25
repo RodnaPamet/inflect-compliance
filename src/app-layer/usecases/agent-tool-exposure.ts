@@ -72,7 +72,6 @@ import { assertAgentGovernanceWrite } from '../policies/agent-governance.policie
 import { logEvent } from '../events/audit';
 import { RegisteredAgentToolRepository } from '../repositories/RegisteredAgentToolRepository';
 import { reassessAgentAfterChangeInTx } from './agent-risk-assessment';
-import { automaticObstacles, automaticToolNames } from './agent-tool-automatic';
 import { assertGrantWithinAuditorRemit } from './auditor-remit';
 // PURE DATA, and that is why this import is safe here: `runtime-tools.ts`
 // holds no value import of `@flue/runtime`, which is ESM-only and would not
@@ -254,16 +253,9 @@ export async function listAgentTools(ctx: RequestContext, agentId: string) {
             keyMax: null,
         });
 
-        // Which of these an Owner may let the agent use without an approval
-        // (Islestone module 6.3e), and which of its own rules ask for one all the
-        // same. Asked only of an agent that holds such a tool.
-        const automaticTools = automaticToolNames(ctx);
-        const holdsOne = tools.some((grant) => automaticTools.includes(grant.toolName));
-
         return {
             agentId,
             granted: tools,
-            automatic: { tools: automaticTools, obstacles: holdsOne ? await automaticObstacles(db, ctx, agentId) : [] },
             /** The full catalogue, so a UI can offer what is not yet granted. */
             available,
             /**

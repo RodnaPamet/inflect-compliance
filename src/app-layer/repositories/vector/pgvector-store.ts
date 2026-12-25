@@ -45,12 +45,32 @@
  *
  * The `embedding` column is the untyped `vector`, so one table holds every
  * model; a search casts to `vector(<dimensions>)`, which is the expression
- * each model's partial HNSW index is built on
+ * each model's partial HNSW indexes are built on
  * (`… USING hnsw (("embedding"::vector(384)) vector_cosine_ops) WHERE
- * "embeddingModel" = 'intfloat/multilingual-e5-small'`). The model is a bind
- * parameter: the adapter sends unnamed statements, which Postgres plans with
- * the parameter values, so the partial index's predicate is provable
- * (tests/integration/vector-tenant-isolation.test.ts reads the plan).
+ * "embeddingModel" = 'intfloat/multilingual-e5-small' AND "sourceModule" IS
+ * NULL`). The model is a bind parameter: the adapter sends unnamed statements,
+ * which Postgres plans with the parameter values, so the partial index's
+ * predicate is provable (tests/integration/vector-tenant-isolation.test.ts
+ * reads the plan).
+ *
+ * ── A module's rows, and everybody else's ──────────────────────────
+ *
+ * A row whose chunk belongs to a granted module carries the chunk's
+ * `sourceModule` and `moduleScopeId`, copied by `writeBatch` (Islestone module
+ * 6.5a). Every search says whose rows it means: a module's, in the scopes the caller
+ * may see, or, by default, those of no module. That one predicate is in the
+ * search, in the count that picks its path and in the dimension check, for two
+ * reasons:
+ *
+ *   - each kind has its own HNSW index, `"sourceModule" IS NULL` and `IS NOT
+ *     NULL`, and Postgres uses a partial index only for a query that states its
+ *     predicate. So a workspace's hundred policy passages are never looked for
+ *     among a module's hundred thousand comments, or the other way round;
+ *   - a caller who may see one small project counts that project's rows, and so
+ *     keeps the exact scan, whatever else the workspace holds.
+ *
+ * The module's name is a parameter, not a constant: the index asks only for
+ * `IS NOT NULL`, which the statement writes out.
  *
  * ── Filtered search over a shared index ────────────────────────────
  *
@@ -60,20 +80,20 @@
  * filters, so a tenant holding 2% of a model's rows would get about one hit.
  * Three measures, in the order a search meets them (vector store Phase 3.2):
  *
- *   1. A tenant holding at most `EXACT_SCAN_MAX_ROWS` vectors of the revision
- *      is searched EXACTLY — a sequential read of its own rows through the
- *      `(tenantId, embeddingModel)` btree, ordered by an expression the HNSW
- *      index does not match (`buildSearchQuery(…, 'exact')`). Recall is 1.
+ *   1. A search that may read at most `EXACT_SCAN_MAX_ROWS` vectors of the
+ *      revision runs EXACTLY — a sequential read of those rows through a
+ *      tenant-leading btree, ordered by an expression the HNSW index does not
+ *      match (`buildSearchQuery(…, 'exact')`). Recall is 1.
  *   2. Above it, the index, with iterative scans on for the transaction
  *      (`hnsw.iterative_scan = relaxed_order`, pgvector 0.8.0+), which keeps
  *      reading until `k` rows survive the tenant filter or the bounded
  *      `hnsw.max_scan_tuples` is reached; the probe refuses an older
  *      extension. Relaxed order may hand rows back slightly out of distance
  *      order; the outer query sorts the `k` it kept.
- *   3. If the index still returned fewer than `k` rows of a tenant holding
- *      more (it hit `max_scan_tuples` first), the search is repeated exactly,
- *      for a tenant of at most `EXACT_FALLBACK_MAX_ROWS` rows; a larger tenant
- *      keeps what the index found, and the shortfall is logged.
+ *   3. If the index still returned fewer than `k` rows of more that the search
+ *      may read (it hit `max_scan_tuples` first), the search is repeated
+ *      exactly, over at most `EXACT_FALLBACK_MAX_ROWS` such rows; a larger
+ *      search keeps what the index found, and the shortfall is logged.
  *
  * A caller may pin the path (`strategy: 'index' | 'exact'`); the floor probe
  * does, to measure the index against exact search on the same rows.
@@ -93,17 +113,20 @@ import { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import type { PrismaTx } from '@/lib/db-context';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { logger } from '@/lib/observability';
 import {
     EXACT_SCAN_MAX_ROWS,
     HNSW_SEARCH,
     MAX_DIMENSIONS,
     VectorStoreError,
+    admitsNoRow,
     keyOf,
     type RebuildOutcome,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
+    type VectorModuleRows,
     type VectorRecord,
     type VectorSearchQuery,
     type VectorStoreBackend,
@@ -143,6 +166,28 @@ function dimensionSql(dimensions: number): Prisma.Sql {
 /** pgvector's text input form, `[1,2,3]`. The numbers are validated finite upstream. */
 function vectorLiteral(embedding: readonly number[]): string {
     return `[${embedding.join(',')}]`;
+}
+
+/**
+ * The rows of `module`, or of no module, as a condition on `e`: the embedding
+ * table's own columns. `IS NULL` and `IS NOT NULL` are written out because they
+ * are the partial indexes' predicates; the comparison with the module's name
+ * cannot be an index condition under row-level security (an enum's equality is
+ * not leakproof), and is a filter on what the index returned.
+ */
+function rowsOfModule(module: GrantedModuleId | null): Prisma.Sql {
+    return module === null
+        ? Prisma.sql`AND e."sourceModule" IS NULL`
+        : Prisma.sql`AND e."sourceModule" IS NOT NULL AND e."sourceModule" = ${module}::"GrantedModule"`;
+}
+
+/** The rows a search may read: of no module, or a module's in the scopes the caller sees. */
+function admittedRows(rows: VectorModuleRows | undefined): Prisma.Sql {
+    if (!rows) return rowsOfModule(null);
+    const ofModule = rowsOfModule(rows.module);
+    if (rows.scopes.length === 0) return Prisma.sql`${ofModule} AND e."moduleScopeId" IS NULL`;
+    const scoped = Prisma.sql`e."moduleScopeId" = ANY(${[...rows.scopes]}::text[])`;
+    return rows.unscoped ? Prisma.sql`${ofModule} AND (${scoped} OR e."moduleScopeId" IS NULL)` : Prisma.sql`${ofModule} AND ${scoped}`;
 }
 
 /**
@@ -190,6 +235,7 @@ export function buildSearchQuery(
             FROM ${TABLE} e
             WHERE e."tenantId" = ${ctx.tenantId}
               AND e."embeddingModel" = ${query.embeddingRevision}
+              ${admittedRows(query.moduleRows)}
               ${models}
             ORDER BY ${distance}
             LIMIT ${query.k}
@@ -199,10 +245,10 @@ export function buildSearchQuery(
 }
 
 /**
- * Past this many vectors of a revision, a tenant whose indexed search came back
- * short is NOT searched exactly: the index's answer stands and the shortfall is
- * logged. Bounds the fallback's cost by the tenant's own size, so one search
- * can never become a full read of a very large tenant.
+ * Past this many vectors that a search may read, one whose indexed answer came
+ * back short is NOT repeated exactly: the index's answer stands and the
+ * shortfall is logged. Bounds the fallback's cost, so one search can never
+ * become a full read of a very large tenant.
  */
 export const EXACT_FALLBACK_MAX_ROWS = 50_000;
 
@@ -221,6 +267,29 @@ function toMatches(rows: readonly SearchRow[]): VectorMatch[] {
         contentHash: r.contentHash,
         score: Number(r.score),
     }));
+}
+
+/**
+ * Give the vectors of these chunks the module and the scope the chunks have
+ * now, in the caller's transaction; answers how many changed. For the one
+ * change that leaves a chunk's text alone: its record moved to another scope of
+ * its module (Islestone module 6.5b1). The caller changed the chunks before
+ * this statement and holds them `FOR UPDATE`.
+ *
+ * Every index on the table is written again for each row, the HNSW graph
+ * included, about 4 ms a vector where it was measured, so the caller bounds how
+ * many it brings (`services/knowledge-index.ts`).
+ */
+export async function pgvectorVectorsFollowChunks(tx: PrismaTx, ctx: RequestContext, chunkIds: readonly string[]): Promise<number> {
+    if (chunkIds.length === 0) return 0;
+    return tx.$executeRaw(Prisma.sql`
+        UPDATE ${TABLE} e SET "sourceModule" = c."sourceModule", "moduleScopeId" = c."moduleScopeId"
+        FROM ${CHUNKS} c
+        WHERE e."tenantId" = ${ctx.tenantId}
+          AND c."tenantId" = ${ctx.tenantId}
+          AND c."id" = ANY(${[...chunkIds]}::text[])
+          AND e."chunkId" = c."id"
+          AND e."moduleScopeId" IS DISTINCT FROM c."moduleScopeId"`);
 }
 
 export function createPgvectorStore(): VectorStoreBackend {
@@ -258,22 +327,24 @@ export function createPgvectorStore(): VectorStoreBackend {
         });
     }
 
-    /** The dimension count the tenant's rows of a model hold, or null when it has none. */
+    /**
+     * The dimension count the tenant's rows of a model hold, those `admitted`
+     * names, or null when it has none. ONE row answers it: every write is held
+     * to the count of a stored row (`writeBatch`), so they all agree. It used to
+     * read them all, which a module's hundred thousand rows would have made the
+     * slowest part of every search and of every eight-chunk write.
+     */
     async function revisionDimensions(
         tx: PrismaTx,
         ctx: RequestContext,
         embeddingRevision: string,
+        admitted: Prisma.Sql,
     ): Promise<number | null> {
         const rows = await tx.$queryRaw<Array<{ dimensions: number }>>(Prisma.sql`
-            SELECT DISTINCT "dimensions" FROM ${TABLE}
-            WHERE "tenantId" = ${ctx.tenantId} AND "embeddingModel" = ${embeddingRevision}
-            LIMIT 2`);
-        if (rows.length > 1) {
-            throw new VectorStoreError(
-                'REVISION_DIMENSION_MISMATCH',
-                `revision ${embeddingRevision} holds vectors of more than one dimension count`,
-            );
-        }
+            SELECT e."dimensions" FROM ${TABLE} e
+            WHERE e."tenantId" = ${ctx.tenantId} AND e."embeddingModel" = ${embeddingRevision}
+              ${admitted}
+            LIMIT 1`);
         return rows.length === 0 ? null : Number(rows[0].dimensions);
     }
 
@@ -291,17 +362,13 @@ export function createPgvectorStore(): VectorStoreBackend {
         // so no write's writeSeq can fall below a startSeq drawn while it is in flight.
         // `void` cannot be deserialised by $queryRaw, hence $executeRaw.
         await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock_shared(${lockKey(ctx, embeddingRevision)})`);
-        const stored = await revisionDimensions(tx, ctx, embeddingRevision);
-        if (stored !== null && stored !== embedding.length) {
-            throw new VectorStoreError(
-                'REVISION_DIMENSION_MISMATCH',
-                `revision ${embeddingRevision} holds ${stored}-dimensional vectors`,
-            );
-        }
 
-        // Each record's chunk, in this tenant, with the hash of the vector it
-        // already has for this model (if any). Narrowed by source id and model
-        // first; the exact key is matched in memory.
+        // Each record's chunk, in this tenant, with whose it is and the hash of
+        // the vector it already has for this model (if any). Narrowed by source
+        // id and model first; the exact key is matched in memory. The chunk is
+        // held until the commit: a module's record can move to another scope,
+        // which changes the chunk and then the vectors it finds, and a vector
+        // written here from the scope as it was before would not be among them.
         const sourceIds = [...new Set(records.map((r) => r.sourceId))];
         const sourceModels = [...new Set(records.map((r) => r.sourceModel))];
         const chunks = await tx.$queryRaw<
@@ -311,17 +378,21 @@ export function createPgvectorStore(): VectorStoreBackend {
                 sourceId: string;
                 chunkIndex: number;
                 chunkHash: string;
+                sourceModule: GrantedModuleId | null;
+                moduleScopeId: string | null;
                 prior: string | null;
             }>
         >(Prisma.sql`
             SELECT c."id" AS "chunkId", c."sourceModel", c."sourceId", c."chunkIndex",
-                   c."contentHash" AS "chunkHash", e."contentHash" AS prior
+                   c."contentHash" AS "chunkHash", c."sourceModule", c."moduleScopeId", e."contentHash" AS prior
             FROM ${CHUNKS} c
             LEFT JOIN ${TABLE} e
               ON e."tenantId" = c."tenantId" AND e."chunkId" = c."id" AND e."embeddingModel" = ${embeddingRevision}
             WHERE c."tenantId" = ${ctx.tenantId}
               AND c."sourceId" = ANY(${sourceIds}::text[])
-              AND c."sourceModel" = ANY(${sourceModels}::text[])`);
+              AND c."sourceModel" = ANY(${sourceModels}::text[])
+            ORDER BY c."id"
+            FOR KEY SHARE OF c`);
         const byKey = new Map(chunks.map((c) => [chunkKeyOf({ ...c, chunkIndex: Number(c.chunkIndex) }), c]));
         const resolved = records.map((r) => {
             const chunk = byKey.get(chunkKeyOf(r));
@@ -346,18 +417,33 @@ export function createPgvectorStore(): VectorStoreBackend {
             if (chunk.prior === null) outcome.inserted++;
             else if (chunk.prior === r.contentHash) outcome.unchanged++;
             else outcome.updated++;
-            return { record: r, chunkId: chunk.chunkId };
+            return { record: r, chunk };
         });
 
+        // One vector space per revision, asked of the rows of the same module:
+        // a search compares a query with no others.
+        for (const owner of new Set(resolved.map(({ chunk }) => chunk.sourceModule ?? null))) {
+            const stored = await revisionDimensions(tx, ctx, embeddingRevision, rowsOfModule(owner));
+            if (stored !== null && stored !== embedding.length) {
+                throw new VectorStoreError(
+                    'REVISION_DIMENSION_MISMATCH',
+                    `revision ${embeddingRevision} holds ${stored}-dimensional vectors`,
+                );
+            }
+        }
+
+        // The module and the scope are the CHUNK's, never the caller's to name:
+        // the row that says what a passage is also says whose it is.
         const values = resolved.map(
-            ({ record: r, chunkId }) => Prisma.sql`(
-                ${randomUUID()}, ${ctx.tenantId}, ${chunkId}, ${r.embeddingRevision}, ${r.contentHash},
-                ${r.embedding.length}, ${vectorLiteral(r.embedding)}::vector, ${generation}, now())`,
+            ({ record: r, chunk }) => Prisma.sql`(
+                ${randomUUID()}, ${ctx.tenantId}, ${chunk.chunkId}, ${r.embeddingRevision}, ${r.contentHash},
+                ${r.embedding.length}, ${vectorLiteral(r.embedding)}::vector, ${generation},
+                ${chunk.sourceModule ?? null}::"GrantedModule", ${chunk.moduleScopeId ?? null}, now())`,
         );
         await tx.$executeRaw(Prisma.sql`
             INSERT INTO ${TABLE} (
                 "id", "tenantId", "chunkId", "embeddingModel", "contentHash", "dimensions",
-                "embedding", "rebuildGeneration", "updatedAt")
+                "embedding", "rebuildGeneration", "sourceModule", "moduleScopeId", "updatedAt")
             VALUES ${Prisma.join(values)}
             ON CONFLICT ("tenantId", "chunkId", "embeddingModel")
             DO UPDATE SET
@@ -367,6 +453,8 @@ export function createPgvectorStore(): VectorStoreBackend {
                 "contentHash" = EXCLUDED."contentHash",
                 "rebuildGeneration" = COALESCE(EXCLUDED."rebuildGeneration", ${TABLE}."rebuildGeneration"),
                 "writeSeq" = EXCLUDED."writeSeq",
+                "sourceModule" = EXCLUDED."sourceModule",
+                "moduleScopeId" = EXCLUDED."moduleScopeId",
                 "updatedAt" = CASE WHEN ${TABLE}."contentHash" = EXCLUDED."contentHash"
                                    THEN ${TABLE}."updatedAt" ELSE now() END`);
     }
@@ -381,8 +469,11 @@ export function createPgvectorStore(): VectorStoreBackend {
         },
 
         async search(ctx, query): Promise<VectorMatch[]> {
+            // A caller who may see no scope is answered without a statement.
+            if (admitsNoRow(query.moduleRows)) return [];
+            const admitted = admittedRows(query.moduleRows);
             return withTenant(ctx, async (tx) => {
-                const stored = await revisionDimensions(tx, ctx, query.embeddingRevision);
+                const stored = await revisionDimensions(tx, ctx, query.embeddingRevision, admitted);
                 if (stored === null) return [];
                 if (stored !== query.embedding.length) {
                     throw new VectorStoreError(
@@ -394,21 +485,22 @@ export function createPgvectorStore(): VectorStoreBackend {
                 const exact = () => tx.$queryRaw<SearchRow[]>(buildSearchQuery(ctx, query, stored, 'exact'));
                 if (strategy === 'exact') return toMatches(await exact());
 
-                // How many vectors of this revision the tenant holds, counted no
+                // How many vectors of this revision the search may read, counted no
                 // further than the fallback's ceiling (the btree answers it).
-                const tenantRows =
+                const admittedCount =
                     strategy === 'auto'
                         ? Number(
                               (
                                   await tx.$queryRaw<Array<{ n: number | bigint }>>(Prisma.sql`
                                       SELECT count(*)::int AS n FROM (
-                                          SELECT 1 FROM ${TABLE}
-                                          WHERE "tenantId" = ${ctx.tenantId} AND "embeddingModel" = ${query.embeddingRevision}
+                                          SELECT 1 FROM ${TABLE} e
+                                          WHERE e."tenantId" = ${ctx.tenantId} AND e."embeddingModel" = ${query.embeddingRevision}
+                                            ${admitted}
                                           LIMIT ${EXACT_FALLBACK_MAX_ROWS + 1}) s`)
                               )[0]?.n ?? 0,
                           )
                         : null;
-                if (tenantRows !== null && tenantRows <= EXACT_SCAN_MAX_ROWS) return toMatches(await exact());
+                if (admittedCount !== null && admittedCount <= EXACT_SCAN_MAX_ROWS) return toMatches(await exact());
 
                 // Transaction-local: keep reading the shared index until k of
                 // THIS tenant's rows survive the filter, within a bounded number
@@ -418,18 +510,18 @@ export function createPgvectorStore(): VectorStoreBackend {
                            set_config('hnsw.max_scan_tuples', ${String(HNSW_SEARCH.maxScanTuples)}, true),
                            set_config('hnsw.ef_search', ${String(Math.max(HNSW_SEARCH.efSearch, query.k))}, true)`);
                 const indexed = await tx.$queryRaw<SearchRow[]>(buildSearchQuery(ctx, query, stored, 'index'));
-                if (tenantRows === null || indexed.length >= query.k) return toMatches(indexed);
-                if (tenantRows <= EXACT_FALLBACK_MAX_ROWS) return toMatches(await exact());
+                if (admittedCount === null || indexed.length >= query.k) return toMatches(indexed);
+                if (admittedCount <= EXACT_FALLBACK_MAX_ROWS) return toMatches(await exact());
                 logger.warn('vector_index.search_short', {
                     component: 'vector-index',
                     tenantId: ctx.tenantId,
+                    module: query.moduleRows?.module ?? null,
                     k: query.k,
                     returned: indexed.length,
                 });
                 return toMatches(indexed);
             });
         },
-
 
         async listKeys(ctx, embeddingRevision, limit): Promise<StoredVectorKey[]> {
             return withTenant(ctx, async (tx) => {
@@ -500,12 +592,14 @@ export function createPgvectorStore(): VectorStoreBackend {
             );
         },
 
-        async rebuildRevision(ctx, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {
+        async rebuildRevision(ctx, embeddingRevision, batches, module): Promise<RebuildOutcome & { seen: number }> {
             // One transaction per batch, so a large tenant never holds one
             // long transaction. Rows are stamped with this rebuild's
             // generation; only after the LAST batch are the model's rows with
-            // any other generation, written before this rebuild began,
-            // deleted. A source that throws first leaves a superset, which the
+            // any other generation, written before this rebuild began, deleted,
+            // and of those only the kind it rebuilds: a context that holds a
+            // module sees the rows of no module too, which these batches never
+            // name. A source that throws first leaves a superset, which the
             // query path's hydration under RLS already tolerates.
             const generation = randomUUID();
             // Drawn under the exclusive lock BEFORE the source is read: every
@@ -526,11 +620,12 @@ export function createPgvectorStore(): VectorStoreBackend {
             }
             outcome.deleted = await withTenant(ctx, (tx) =>
                 tx.$executeRaw(Prisma.sql`
-                    DELETE FROM ${TABLE}
-                    WHERE "tenantId" = ${ctx.tenantId}
-                      AND "embeddingModel" = ${embeddingRevision}
-                      AND "rebuildGeneration" IS DISTINCT FROM ${generation}
-                      AND "writeSeq" < ${startSeq}`),
+                    DELETE FROM ${TABLE} e
+                    WHERE e."tenantId" = ${ctx.tenantId}
+                      AND e."embeddingModel" = ${embeddingRevision}
+                      ${rowsOfModule(module)}
+                      AND e."rebuildGeneration" IS DISTINCT FROM ${generation}
+                      AND e."writeSeq" < ${startSeq}`),
             );
             return { ...outcome, seen };
         },

@@ -11,6 +11,7 @@
  *     wait to the person watching. A bare spinner does not;
  *   · `tool_result` — the lookup returned, and whether it was TRUNCATED;
  *   · `answer` — the text, in one or more chunks;
+ *   · `records` — what the sheet may link in that text, and draw below it;
  *   · `refusal` — a guard said no, WITH its reason. An empty stream that ends
  *     is indistinguishable from a crash, so the user retries, which spends
  *     again and teaches them the feature is unreliable;
@@ -25,6 +26,8 @@
  * for — the provider being unavailable — is already a `halt` outcome that says
  * the data was not read and nothing was created.
  */
+import type { AnswerRecords } from './records';
+import type { AssistantSentence } from './sentences';
 import type { LoopOutcome } from './tool-loop';
 
 export type AssistantStreamEvent =
@@ -40,6 +43,10 @@ export type AssistantStreamEvent =
            * person's. Grants nothing. See `answer-seal.ts`.
            */
           readonly seal?: string;
+          /** Present when the server composed `text`: what the sheet words it from, in its own language. */
+          readonly sentence?: AssistantSentence;
+          /** The held modules' pages `text` names, for the sheet to link. */
+          readonly pages?: readonly string[];
           /**
            * Present only when the turn QUEUED or QUARANTINED a proposal.
            *
@@ -54,8 +61,14 @@ export type AssistantStreamEvent =
               readonly status: string;
           };
       }
-    | { readonly type: 'refusal'; readonly reason: string }
-    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string }
+    /**
+     * After the `answer` it is about, and only when there is something to link
+     * (Islestone module 6.4b): keys, ids and a filtered page, never a title.
+     */
+    | { readonly type: 'records'; readonly records: readonly AnswerRecords[] }
+    | { readonly type: 'refusal'; readonly reason: string; readonly sentence?: AssistantSentence }
+    /** `limit` is the number `notice` names, where it names one. */
+    | { readonly type: 'halt'; readonly outcome: LoopOutcome; readonly notice: string; readonly limit?: number }
     | { readonly type: 'done'; readonly truncatedAny: boolean };
 
 /**

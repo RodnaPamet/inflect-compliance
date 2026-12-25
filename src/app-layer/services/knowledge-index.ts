@@ -1,8 +1,9 @@
 /**
  * Index one source row into the knowledge store (vector store Phase 2.1,
- * `docs/ai-architecture/weaviate.md`). The body of the `knowledge-index` job
- * and, note by note, of `notes-index`, the only callers outside tests: chunks and their vectors are written
- * by the worker and by nothing else.
+ * `docs/ai-architecture/weaviate.md`). The body of the `knowledge-index` job,
+ * note by note of `notes-index`, and record by record of a module's own run
+ * (`src/app-layer/usecases/module-knowledge.ts`), the only callers outside tests:
+ * chunks and their vectors are written by the worker and by nothing else.
  *
  *   (tenantId, sourceModel, sourceId)
  *     │  OFF unless BOTH switches are on — the store (`VECTOR_STORE_BACKEND`)
@@ -34,6 +35,16 @@
  * that is no longer indexable — gone, unapproved, soft-deleted — loses all its
  * chunks (`SOURCE_NOT_INDEXABLE`).
  *
+ * ── A module's source ──────────────────────────────────────────────────
+ *
+ * It takes the same path (Islestone module 6.5b1), with three differences. The
+ * module's declaration reads it (`IndexedSource.read`), and names the scope the
+ * record is in, which its chunks and their vectors carry. A record that moved to
+ * another scope since its last run keeps both, brought to the new one without
+ * an embedding call. And its passages go to the embedding service two at a time
+ * (`MODULE_EMBED_BATCH`): a module has far more of them than GRC, and a search
+ * waits for the batch before it.
+ *
  * ── Fails closed, never silently ───────────────────────────────────────
  *
  * Every run returns one `KnowledgeIndexOutcome` and records it on
@@ -43,8 +54,14 @@
  * @module app-layer/services/knowledge-index
  */
 import { buildSystemContext } from '@/app-layer/context-system';
-import { getVectorRepository, VectorStoreError, type VectorRecord, type VectorRepository } from '@/app-layer/repositories/VectorRepository';
-import { KnowledgeChunkRepository, type StoredChunk } from '@/app-layer/repositories/KnowledgeChunkRepository';
+import {
+    getVectorRepository,
+    vectorsFollowChunks,
+    VectorStoreError,
+    type VectorRecord,
+    type VectorRepository,
+} from '@/app-layer/repositories/VectorRepository';
+import { KnowledgeChunkRepository, type ModuleSources, type StoredChunk } from '@/app-layer/repositories/KnowledgeChunkRepository';
 import type { RequestContext } from '@/app-layer/types';
 import {
     getEmbeddingProvider,
@@ -54,16 +71,18 @@ import {
     type EmbeddingProviderChoice,
     type EmbeddingSelection,
 } from '@/lib/ai/embeddings';
-import { runInTenantContext } from '@/lib/db/rls-middleware';
+import { runInTenantContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { chunkParagraphs, PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/paragraph-chunker';
 import type { KnowledgeIndexOutcome } from '@/lib/knowledge/index-outcome';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModuleKnowledgeSource } from '@/lib/modules/knowledge-source-types';
 import { logger } from '@/lib/observability/logger';
 import { recordKnowledgeIndexRun } from '@/lib/observability/integration-metrics';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { recordKnowledgeIndexParse } from '@/lib/observability/integration-metrics';
 import type { DesiredChunk } from '@/app-layer/repositories/KnowledgeChunkRepository';
 import { chunkStoredFile, type FileChunkDeps, type FileParseLabel } from './knowledge-file-chunks';
-import { isKnowledgeSourceModel, KNOWLEDGE_SOURCES, type IndexableFile, type NotIndexableReason } from './knowledge-sources';
+import { isKnowledgeSourceModel, KNOWLEDGE_SOURCES, type IndexableFile, type NotIndexableReason, type SourceText } from './knowledge-sources';
 
 /**
  * The most chunks one source may hold. A source that cuts into more is
@@ -75,6 +94,9 @@ import { isKnowledgeSourceModel, KNOWLEDGE_SOURCES, type IndexableFile, type Not
  * past any policy; a document that size belongs to the parsing service.
  */
 export const MAX_CHUNKS_PER_SOURCE = 2000;
+
+/** Passages per `embed` call for a module's sources; GRC's go `INDEX_EMBED_BATCH` at a time. */
+export const MODULE_EMBED_BATCH = 2;
 
 export interface KnowledgeIndexInput {
     readonly tenantId: string;
@@ -88,6 +110,8 @@ export interface KnowledgeIndexResult {
     readonly chunks: number;
     readonly chunksWritten: number;
     readonly chunksDeleted: number;
+    /** Kept chunks brought to the scope a module's record is in now, their vectors with them. */
+    readonly chunksMoved?: number;
     /** Chunks given a vector this run. */
     readonly embedded: number;
     /** `embed` calls made this run. */
@@ -127,13 +151,28 @@ function empty(outcome: KnowledgeIndexOutcome, extra: Partial<KnowledgeIndexResu
  * The job's context: the tenant's, as a JOB, reading and writing index rows.
  * No admin or audit authority: the job calls no usecase and writes no row a
  * permission gates — chunks are a derivative of rows the tenant already holds.
+ *
+ * With no `module` it holds none, so a module's chunks and vectors are hidden
+ * from it by the row policy. Whoever names one has asked first whether the
+ * workspace holds it (`readHeldModulesById`); this function does not.
  */
-export function indexContext(tenantId: string): RequestContext {
+export function indexContext(tenantId: string, module?: GrantedModuleId | null): RequestContext {
     return buildSystemContext({
         tenantId,
         job: 'knowledge-index',
         permissions: { canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: false },
+        ...(module ? { heldModules: [module] } : {}),
     });
+}
+
+/** A source the run works on: a row GRC's list reads, or a record a module declares. */
+interface IndexedSource {
+    readonly model: string;
+    readonly id: string;
+    /** Whose it is; null = no module's. */
+    readonly module: GrantedModuleId | null;
+    /** The record as it is now, in the run's transaction; a module's also says in which scope. */
+    read(db: PrismaTx, ctx: RequestContext): Promise<{ readonly now: SourceText; readonly moduleScopeId: string | null }>;
 }
 
 /** A file's chunks, cut outside the transaction from bytes that hashed to `sha256`. */
@@ -155,18 +194,26 @@ type ChunkPhase =
           readonly stored: readonly StoredChunk[];
           readonly written: number;
           readonly deleted: number;
+          readonly moved: number;
       };
 
+/**
+ * Bring the stored chunks of these sources to the scope their records are in
+ * now, and the chunks' vectors after them, in the caller's transaction. Answers
+ * how many chunks stood in another.
+ */
+export async function moveStoredSources(db: PrismaTx, ctx: RequestContext, of: ModuleSources, moduleScopeId: string | null): Promise<number> {
+    const moved = await KnowledgeChunkRepository.takeOutOfScope(db, ctx, of, moduleScopeId);
+    await vectorsFollowChunks(db, ctx, moved);
+    return moved.length;
+}
+
 /** Read the source and make its stored chunks match it, in ONE transaction under the source's lock. */
-async function cutAndStoreChunks(
-    ctx: RequestContext,
-    sourceModel: keyof typeof KNOWLEDGE_SOURCES,
-    sourceId: string,
-    prepared?: PreparedFile,
-): Promise<ChunkPhase> {
+async function cutAndStoreChunks(ctx: RequestContext, of: IndexedSource, prepared?: PreparedFile): Promise<ChunkPhase> {
+    const { model: sourceModel, id: sourceId, module } = of;
     return runInTenantContext(ctx, async (db) => {
         await KnowledgeChunkRepository.lockSource(db, ctx, sourceModel, sourceId);
-        const source = await KNOWLEDGE_SOURCES[sourceModel](db, ctx, sourceId);
+        const { now: source, moduleScopeId } = await of.read(db, ctx);
         let chunks: readonly DesiredChunk[];
         let revision = PARAGRAPH_CHUNKER_REVISION;
         if (!source.indexable) {
@@ -198,11 +245,39 @@ async function cutAndStoreChunks(
             db, ctx, sourceModel, sourceId, MAX_CHUNKS_PER_SOURCE + 1,
         );
         const outcome = await KnowledgeChunkRepository.reconcileSource(
-            db, ctx, sourceModel, sourceId, revision, chunks, existing,
+            db, ctx, sourceModel, sourceId, revision, chunks, existing, module ? { module, moduleScopeId } : null,
         );
+        const moved = module ? await moveStoredSources(db, ctx, { module, sourceModel, sourceIds: [sourceId] }, moduleScopeId) : 0;
         const stored = await KnowledgeChunkRepository.listForSource(db, ctx, sourceModel, sourceId, MAX_CHUNKS_PER_SOURCE);
-        return { kind: 'chunked', stored, written: outcome.written, deleted: outcome.deleted } as const;
+        return { kind: 'chunked', stored, written: outcome.written, deleted: outcome.deleted, moved } as const;
     });
+}
+
+/** Where one workspace's runs read and write: the job's context, the store, and the embedder of its residency. */
+export interface OpenIndex {
+    readonly ctx: RequestContext;
+    readonly vectors: VectorRepository;
+    readonly provider: EmbeddingProvider;
+}
+
+/**
+ * Both of the deployment's switches, asked before any record is read: the store
+ * and an embedding route for the workspace's residency.
+ */
+export async function openIndex(
+    tenantId: string,
+    module: GrantedModuleId | null,
+    deps: KnowledgeIndexDeps = {},
+): Promise<
+    | { readonly open: true; readonly index: OpenIndex }
+    | { readonly open: false; readonly outcome: 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED'; readonly embedFailure?: string }
+> {
+    const vectors = deps.vectors === undefined ? getVectorRepository() : deps.vectors;
+    if (!vectors) return { open: false, outcome: 'VECTOR_STORE_DISABLED' };
+    const ctx = indexContext(tenantId, module);
+    const choice = (deps.embedder ?? getEmbeddingProvider)(await readResidency(ctx));
+    if (!choice.ok) return { open: false, outcome: 'EMBEDDING_NOT_CONFIGURED', embedFailure: choice.reason };
+    return { open: true, index: { ctx, vectors, provider: choice.provider } };
 }
 
 /** The tenant's AI residency, which decides the embedding route (`getEmbeddingProvider`). */
@@ -213,19 +288,17 @@ export async function readResidency(ctx: RequestContext): Promise<EmbeddingSelec
     return { residency: settings?.aiResidency ?? null };
 }
 
-/** Embed `pending` in batches of INDEX_EMBED_BATCH and store each batch's vectors as it returns. */
+/** Embed `pending` a batch at a time and store each batch's vectors as it returns. */
 async function embedAndStore(
-    ctx: RequestContext,
-    vectors: VectorRepository,
-    provider: EmbeddingProvider,
-    sourceModel: string,
-    sourceId: string,
+    { ctx, vectors, provider }: OpenIndex,
+    { model: sourceModel, id: sourceId, module }: IndexedSource,
     pending: readonly StoredChunk[],
 ): Promise<{ embedded: number; calls: number; stop?: Partial<KnowledgeIndexResult> & { outcome: KnowledgeIndexOutcome } }> {
     let embedded = 0;
     let calls = 0;
-    for (let start = 0; start < pending.length; start += INDEX_EMBED_BATCH) {
-        const batch = pending.slice(start, start + INDEX_EMBED_BATCH);
+    const size = module ? MODULE_EMBED_BATCH : INDEX_EMBED_BATCH;
+    for (let start = 0; start < pending.length; start += size) {
+        const batch = pending.slice(start, start + size);
         calls += 1;
         const result = await provider.embed(
             batch.map((c) => c.text),
@@ -271,25 +344,56 @@ async function embedAndStore(
     return { embedded, calls };
 }
 
-/** Index one source. Never throws for a reason it can name; an unexpected fault propagates. */
+/** Index one source of GRC's list. Never throws for a reason it can name; an unexpected fault propagates. */
 export async function indexKnowledgeSource(
     input: KnowledgeIndexInput,
     deps: KnowledgeIndexDeps = {},
 ): Promise<KnowledgeIndexResult> {
     const { sourceModel, sourceId } = input;
     if (!isKnowledgeSourceModel(sourceModel)) return empty('UNKNOWN_SOURCE_MODEL');
+    const opened = await openIndex(input.tenantId, null, deps);
+    if (!opened.open) return empty(opened.outcome, opened.embedFailure ? { embedFailure: opened.embedFailure } : {});
+    const source: IndexedSource = {
+        model: sourceModel,
+        id: sourceId,
+        module: null,
+        read: async (db, ctx) => ({ now: await KNOWLEDGE_SOURCES[sourceModel](db, ctx, sourceId), moduleScopeId: null }),
+    };
+    return indexSource(opened.index, source, deps.files);
+}
 
-    // ── Both switches, before anything is read ─────────────────────────────
-    const vectors = deps.vectors === undefined ? getVectorRepository() : deps.vectors;
-    if (!vectors) return empty('VECTOR_STORE_DISABLED');
-    const ctx = indexContext(input.tenantId);
-    const choice = (deps.embedder ?? getEmbeddingProvider)(await readResidency(ctx));
-    if (!choice.ok) return empty('EMBEDDING_NOT_CONFIGURED', { embedFailure: choice.reason });
-    const provider = choice.provider;
+/**
+ * Index one record of a source a module declares, in an index opened for that
+ * module; timed, logged and counted like GRC's. The declaration holds the scope
+ * it read until the chunks that carry it are committed.
+ */
+export async function indexModuleSourceObserved(
+    index: OpenIndex,
+    module: GrantedModuleId,
+    declared: ModuleKnowledgeSource,
+    id: string,
+): Promise<KnowledgeIndexResult> {
+    const source: IndexedSource = {
+        model: declared.name,
+        id,
+        module,
+        read: async (db, ctx) => {
+            const offered = (await declared.read(db, ctx, [id], { hold: true })).get(id);
+            return offered
+                ? { now: { indexable: true, text: offered.text }, moduleScopeId: offered.moduleScopeId }
+                : { now: { indexable: false, reason: 'NOTHING_OFFERED' }, moduleScopeId: null };
+        },
+    };
+    return observed({ tenantId: index.ctx.tenantId, sourceModel: declared.name, sourceId: id }, () => indexSource(index, source));
+}
+
+async function indexSource(index: OpenIndex, source: IndexedSource, files?: FileChunkDeps): Promise<KnowledgeIndexResult> {
+    const { ctx, vectors, provider } = index;
+    const { model: sourceModel, id: sourceId } = source;
     const embeddingModel = provider.model;
 
     // ── The chunks, in one transaction (a file: parsed between two) ─────────
-    let phase = await cutAndStoreChunks(ctx, sourceModel, sourceId);
+    let phase = await cutAndStoreChunks(ctx, source);
     let parse: FileParseLabel | undefined;
     if (phase.kind === 'needs-file') {
         const parserRevision = deploymentParserRevision();
@@ -298,7 +402,7 @@ export async function indexKnowledgeSource(
         if (parserRevision === null) {
             return empty('SOURCE_NOT_INDEXABLE', { notIndexable: 'PARSER_NOT_CONFIGURED', embeddingModel });
         }
-        const cut = await chunkStoredFile(ctx, phase.file, parserRevision, deps.files);
+        const cut = await chunkStoredFile(ctx, phase.file, parserRevision, files);
         parse = cut.parse;
         recordKnowledgeIndexParse({ backend: cut.parse.backend, result: cut.parse.result, reason: cut.parse.reason });
         if (!cut.ok) {
@@ -311,7 +415,7 @@ export async function indexKnowledgeSource(
             }
             return empty(cut.outcome, { chunksDeleted: deleted, transient: cut.transient, parse, embeddingModel });
         }
-        phase = await cutAndStoreChunks(ctx, sourceModel, sourceId, {
+        phase = await cutAndStoreChunks(ctx, source, {
             sha256: phase.file.sha256,
             chunks: cut.chunks,
             revision: cut.revision,
@@ -326,6 +430,13 @@ export async function indexKnowledgeSource(
         return empty('SOURCE_NOT_INDEXABLE', { chunksDeleted: phase.deleted, notIndexable: phase.reason, parse, embeddingModel });
     }
 
+    const counts = {
+        chunks: phase.stored.length,
+        chunksWritten: phase.written,
+        chunksDeleted: phase.deleted,
+        ...(source.module ? { chunksMoved: phase.moved } : {}),
+    };
+
     // ── The vectors the chunks still need ───────────────────────────────────
     let stored: Awaited<ReturnType<VectorRepository['listSourceKeys']>>;
     try {
@@ -334,28 +445,21 @@ export async function indexKnowledgeSource(
         });
     } catch (err) {
         if (!(err instanceof VectorStoreError)) throw err;
-        return {
-            ...empty('STORE_REFUSED', { storeRefusal: err.reason, embeddingModel }),
-            chunks: phase.stored.length,
-            chunksWritten: phase.written,
-            chunksDeleted: phase.deleted,
-        };
+        return { ...empty('STORE_REFUSED', { storeRefusal: err.reason, embeddingModel }), ...counts };
     }
     const hashAt = new Map(stored.map((k) => [k.chunkIndex, k.contentHash]));
     const pending = phase.stored.filter((c) => hashAt.get(c.chunkIndex) !== c.contentHash);
 
-    const run = await embedAndStore(ctx, vectors, provider, sourceModel, sourceId, pending);
+    const run = await embedAndStore(index, source, pending);
     const base = {
-        chunks: phase.stored.length,
-        chunksWritten: phase.written,
-        chunksDeleted: phase.deleted,
+        ...counts,
         embedded: run.embedded,
         embedCalls: run.calls,
         embeddingModel,
         ...(parse ? { parse } : {}),
     };
     if (run.stop) return { ...base, ...run.stop };
-    const changed = phase.written + phase.deleted + run.embedded > 0;
+    const changed = phase.written + phase.deleted + phase.moved + run.embedded > 0;
     return { ...base, outcome: changed ? 'INDEXED' : 'UNCHANGED' };
 }
 
@@ -364,10 +468,16 @@ export async function indexKnowledgeSourceObserved(
     input: KnowledgeIndexInput,
     deps: KnowledgeIndexDeps = {},
 ): Promise<KnowledgeIndexResult> {
-    const started = performance.now();
     const sourceModel = isKnowledgeSourceModel(input.sourceModel) ? input.sourceModel : 'unknown';
+    return observed({ ...input, sourceModel }, () => indexKnowledgeSource(input, deps));
+}
+
+/** One run, timed, logged and counted. `sourceModel` is a label of the metric: a name of a closed list. */
+async function observed(input: KnowledgeIndexInput, run: () => Promise<KnowledgeIndexResult>): Promise<KnowledgeIndexResult> {
+    const { tenantId, sourceModel, sourceId } = input;
+    const started = performance.now();
     try {
-        const result = await indexKnowledgeSource(input, deps);
+        const result = await run();
         recordKnowledgeIndexRun({
             sourceModel,
             outcome: result.outcome.toLowerCase() as Lowercase<KnowledgeIndexOutcome>,
@@ -375,13 +485,7 @@ export async function indexKnowledgeSourceObserved(
             embedded: result.embedded,
         });
         // Ids and counts only: never chunk text, never a vector.
-        logger.info('knowledge_index.run', {
-            component: 'knowledge-index',
-            tenantId: input.tenantId,
-            sourceModel,
-            sourceId: input.sourceId,
-            ...result,
-        });
+        logger.info('knowledge_index.run', { component: 'knowledge-index', tenantId, sourceModel, sourceId, ...result });
         return result;
     } catch (err) {
         recordKnowledgeIndexRun({ sourceModel, outcome: 'error', durationMs: performance.now() - started });

@@ -65,13 +65,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  */
 export const EXPIRY_BATCH_LIMIT = 500;
 
-/**
- * How long after it was made a proposal may stand claimed for an agent's own
- * write (Islestone module 6.3e) without naming what it made. The write follows
- * the proposal in the same call, so one this old belongs to a process that died.
- */
-const AUTOMATIC_UNFINISHED_MS = 15 * 60 * 1000;
-
 export interface AgentProposalExpiryOptions {
     /** Scope to one tenant. Omitted = system-wide, which is how it is scheduled. */
     tenantId?: string;
@@ -86,8 +79,6 @@ export interface AgentProposalExpiryResult {
     expired: number;
     /** Pre-existing rows this pass gave a deadline to for the first time. */
     backfilled: number;
-    /** Claims for an agent's own write that never named what they made, given back to a person (6.3e). */
-    handedBack: number;
     /**
      * Rows that were due but lost the conditional claim — somebody approved or
      * rejected them between the read and the write. Reported rather than
@@ -121,14 +112,6 @@ export async function runAgentProposalExpiry(
         // here is a field bag this repo's own census counts as a hole — and
         // the hole is the shape a prompt would hide in.
         tenantId: tenantId ?? null,
-    });
-
-    // ── 0. What an agent was making by itself when its process died waits for a
-    // person again (6.3e). Whoever approves it makes nothing twice: the module
-    // knows the proposal by its id. One whose window has closed goes on below.
-    const { count: handedBack } = await db.agentProposal.updateMany({
-        where: { ...tenantScope, status: 'AUTOMATIC', createdEntityId: null, createdAt: { lt: new Date(now.getTime() - AUTOMATIC_UNFINISHED_MS) } },
-        data: { status: 'PENDING', automaticForUserId: null },
     });
 
     // ── 1. Backfill. One statement, no loop, no per-row decision. ──
@@ -224,11 +207,10 @@ export async function runAgentProposalExpiry(
         scanned: due.length,
         expired,
         backfilled: backfill.count,
-        handedBack,
         raced,
     });
 
-    return { scanned: due.length, expired, backfilled: backfill.count, handedBack, raced, runsSettled, deferralsSettled };
+    return { scanned: due.length, expired, backfilled: backfill.count, raced, runsSettled, deferralsSettled };
 }
 
 /**

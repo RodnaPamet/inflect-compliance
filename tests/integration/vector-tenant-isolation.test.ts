@@ -17,8 +17,9 @@
  *      tenant's chunk even for a superuser, and RLS refuses one filed under
  *      another tenant.
  *   4. The text is ciphertext at rest; the embedding row has no text column.
- *   5. The migration's partial HNSW index exists, the backend's own search
- *      query is planned through it, and a wrong-sized vector cannot enter it.
+ *   5. The migrations' partial HNSW indexes exist, the backend's own search
+ *      query is planned through the one of no module's rows, and a wrong-sized
+ *      vector cannot enter it. (A module's rows: knowledge-module-rows.test.ts.)
  *   6. Purging tenant A leaves no row of either table, and B's are untouched.
  */
 
@@ -27,7 +28,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { createHash, randomUUID } from 'crypto';
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
-import { createVectorRepository, type VectorRecord } from '@/app-layer/repositories/VectorRepository';
+import { createVectorRepository, HNSW_BUILD, type VectorRecord, type VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 // Constructed directly, as getVectorRepository() would with VECTOR_STORE_BACKEND=pgvector;
 // the ESLint seam rule governs src/, not the suite that proves the seam.
 import { buildSearchQuery, createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
@@ -256,26 +257,40 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
             expect(texts.map((t) => t.text)).toEqual(TEXTS[A]);
         });
 
-        it('the embedding table has no text column at all', async () => {
+        it('the embedding table has no text column at all, only ids, the model, the hash and the build', async () => {
             const cols = await prisma.$queryRaw<Array<{ column_name: string; data_type: string }>>`
                 SELECT column_name, data_type FROM information_schema.columns
-                WHERE table_name = 'KnowledgeChunkEmbedding' AND column_name NOT IN ('id', 'tenantId', 'chunkId', 'embeddingModel', 'contentHash', 'rebuildGeneration')`;
+                WHERE table_name = 'KnowledgeChunkEmbedding' AND column_name NOT IN ('id', 'tenantId', 'chunkId', 'moduleScopeId', 'embeddingModel', 'contentHash', 'rebuildGeneration')`;
             expect(cols.filter((c) => c.data_type === 'text')).toEqual([]);
         });
     });
 
     describe('5. The model’s partial HNSW index exists and the search is planned through it', () => {
-        it('is the expression and predicate the backend queries by', async () => {
-            const [ix] = await prisma.$queryRaw<Array<{ indexdef: string }>>`
-                SELECT indexdef FROM pg_indexes WHERE indexname = 'KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx'`;
+        it.each([
+            // Whose rows each graph holds.
+            ['KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx', `WHERE (("embeddingModel" = '${MODEL}'::text) AND ("sourceModule" IS NULL))`],
+            ['KnowledgeChunkEmbedding_hnsw_e5_small_module_idx', `WHERE (("embeddingModel" = '${MODEL}'::text) AND ("sourceModule" IS NOT NULL))`],
+        ])('%s is the expression and predicate the backend queries by, built as the revision states', async (name, where) => {
+            const [ix] = await prisma.$queryRaw<Array<{ indexdef: string }>>`SELECT indexdef FROM pg_indexes WHERE indexname = ${name}`;
             expect(ix?.indexdef).toContain('USING hnsw (((embedding)::vector(384)) vector_cosine_ops)');
-            expect(ix?.indexdef).toContain(`WHERE ("embeddingModel" = '${MODEL}'::text)`);
+            expect(ix?.indexdef).toMatch(new RegExp(`WITH \\(m='${HNSW_BUILD.m}', ef_construction='${HNSW_BUILD.efConstruction}'\\)`));
+            expect(ix?.indexdef).toContain(where);
         });
 
-        it.each([
-            ['every source model', undefined],
-            ['a sourceModels filter', ['PolicyVersion']],
-        ])('the backend’s own search query, with %s, is planned through it', async (_label, sourceModels) => {
+        it('the first graph, which held both kinds, is gone, and no other index of the model holds them', async () => {
+            const graphs = await prisma.$queryRaw<Array<{ indexname: string }>>`
+                SELECT indexname FROM pg_indexes WHERE tablename = 'KnowledgeChunkEmbedding' AND indexdef LIKE '%USING hnsw%' ORDER BY indexname`;
+            expect(graphs.map((g) => g.indexname)).toEqual(['KnowledgeChunkEmbedding_hnsw_e5_small_module_idx', 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx']);
+        });
+
+        const NO_MODULE = 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx';
+        const OF_MODULE = 'KnowledgeChunkEmbedding_hnsw_e5_small_module_idx';
+        it.each<[string, Pick<VectorSearchQuery, 'sourceModels' | 'moduleRows'>, string]>([
+            ['every source model', {}, NO_MODULE],
+            ['a sourceModels filter', { sourceModels: ['PolicyVersion'] }, NO_MODULE],
+            ['a module’s rows', { moduleRows: { module: 'PM', scopes: ['project-1'], unscoped: true } }, OF_MODULE],
+            ['a module’s rows and a sourceModels filter', { sourceModels: ['WorkItem'], moduleRows: { module: 'PM', scopes: ['project-1'], unscoped: false } }, OF_MODULE],
+        ])('the backend’s own search query, with %s, is planned through it', async (_label, rows, graph) => {
             // EXPLAIN of exactly the bytes the backend sends, model as a bind
             // parameter. Sequential scans are switched off for this transaction
             // only, because on a handful of rows the planner rightly prefers
@@ -287,7 +302,7 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
             // wrote and deleted rows) the planner rightly prefers the
             // (tenantId, embeddingModel) btree and a sort of a handful of rows,
             // which says nothing about whether HNSW can serve the ORDER BY.
-            const query = { embeddingRevision: MODEL, embedding: along(0), k: 10, sourceModels };
+            const query = { embeddingRevision: MODEL, embedding: along(0), k: 10, ...rows };
             const plan = await runInTenantContext(ctxA, async (tx) => {
                 await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
                 await tx.$executeRaw`SET LOCAL enable_sort = off`;
@@ -296,9 +311,7 @@ describeFn('the vector store keeps two tenants apart (pgvector, RLS live)', () =
                     Prisma.sql`EXPLAIN ${buildSearchQuery(ctxA, query, DIMS)}`,
                 );
             });
-            expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toContain(
-                'Index Scan using "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"',
-            );
+            expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toContain(`Index Scan using "${graph}"`);
         });
 
         it('the search through it with a sourceModels filter still returns A’s rows', async () => {
