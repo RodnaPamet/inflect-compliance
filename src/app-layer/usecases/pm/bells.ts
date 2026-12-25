@@ -46,6 +46,7 @@ import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { ChecklistRecordRepository, type SignOffFacts } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import type { DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
@@ -96,7 +97,7 @@ interface ReviewEvent {
 }
 
 /** What a bell reads of an agent session. */
-type DelegateSessionRef = Pick<DelegateSessionRow, 'id' | 'workItemId' | 'agentId' | 'startedByUserId'>;
+type DelegateSessionRef = Pick<DelegateSessionRow, 'id' | 'workItemId' | 'agentId' | 'startedByUserId' | 'startedByRuleId'>;
 
 /**
  * What an agent session's end is told as, by its reason. Null rings nobody: the
@@ -128,7 +129,7 @@ interface DelegateEvent {
     kind: 'PM_DELEGATE';
     workItemId: string;
     type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED';
-    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
+    sentence: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_STARTED_RULE' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED_ASKER' | NonNullable<(typeof DELEGATE_ENDS)[DelegateEndReason]>;
     session: DelegateSessionRef;
     /** The session's id, and a question's number after it: what each bell is written once for. */
     event: string;
@@ -231,9 +232,14 @@ function gatherReview(db: PrismaTx, ctx: RequestContext, event: Omit<ReviewEvent
     if (event.userIds.length > 0) gather(db, ctx, { kind: 'PM_WORK_ITEM_REVIEW', ...event });
 }
 
-/** A person handed the item to an agent (6.3b): its assignee hears who, and to which agent, unless they did it themselves. */
+/**
+ * The item was handed to an agent (6.3b): its assignee hears who did it, and to which
+ * agent, unless they did it themselves. Where a rule did (6.3d) they hear which, also
+ * when the agent works with their own rights: the rule acted, not they.
+ */
 export function ringDelegateStarted(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef): void {
-    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_STARTED', sentence: 'PM_DELEGATE_STARTED', event: session.id, byUserId: ctx.userId });
+    const byRule = session.startedByRuleId !== null;
+    gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_STARTED', sentence: byRule ? 'PM_DELEGATE_STARTED_RULE' : 'PM_DELEGATE_STARTED', event: session.id, byUserId: byRule ? null : ctx.userId });
 }
 
 /** The agent asks something (6.3b) and waits for the answer: whoever handed the item over and its assignee hear that it does, never what it asks. `seq`: the question's number. */
@@ -246,7 +252,8 @@ export function ringDelegateQuestion(db: PrismaTx, ctx: RequestContext, session:
  * how. A person who stopped the agent is named, and hears nothing of their own act.
  */
 export function ringDelegateEnded(db: PrismaTx, ctx: RequestContext, session: DelegateSessionRef, reason: DelegateEndReason): void {
-    const sentence = DELEGATE_ENDS[reason];
+    // A rule handed it over, so whose rights those were is said, not that they did it (6.3d).
+    const sentence = reason === 'STARTER_NOT_AUTHORISED' && session.startedByRuleId ? 'PM_DELEGATE_ENDED_ASKER' : DELEGATE_ENDS[reason];
     if (sentence) gatherDelegate(db, ctx, session, { type: 'PM_DELEGATE_ENDED', sentence, event: session.id, byUserId: reason === 'ENDED_BY_PERSON' ? ctx.userId : null });
 }
 
@@ -257,10 +264,14 @@ function gatherDelegate(db: PrismaTx, ctx: RequestContext, session: DelegateSess
 /**
  * Whom an agent session's event is told, each once: whoever handed the item over
  * and its assignee as the bell is written, never the person who did it. Where it
- * ended because the first may no longer hand work over, the assignee alone.
+ * ended because the first may no longer hand work over, the assignee alone. So too
+ * where a rule handed it over: whoever the rule asks as is told what the agent asks
+ * and how it ends, not each time the rule runs.
  */
+const ASSIGNEE_ALONE: ReadonlySet<DelegateEvent['sentence']> = new Set(['PM_DELEGATE_STARTED_RULE', 'PM_DELEGATE_ENDED_STARTER', 'PM_DELEGATE_ENDED_ASKER']);
+
 function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId'>): string[] {
-    const people = [e.sentence === 'PM_DELEGATE_ENDED_STARTER' ? null : e.session.startedByUserId, item.assigneeId];
+    const people = [ASSIGNEE_ALONE.has(e.sentence) ? null : e.session.startedByUserId, item.assigneeId];
     return [...new Set(people)].filter((id): id is string => id !== null && id !== e.byUserId);
 }
 
@@ -272,7 +283,10 @@ function delegatePeople(e: DelegateEvent, item: Pick<DueReminderRow, 'assigneeId
  * is told apart by the item's version. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
  * people the same write mentions, who hear that instead; a person the same
- * write tells about the item's review hears that instead too.
+ * write tells about the item's review hears that instead too. So does one told
+ * that a comment handed their item to an agent (6.3d): one act, one bell. Who
+ * asked to hear of comments as themselves is still told of that one, which the
+ * other bell says nothing of.
  */
 export function ringWatchers(
     db: PrismaTx,
@@ -311,6 +325,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
+        const rules = await AutomationRuleRepository.namesByIds(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -344,7 +359,9 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             if (e.kind === 'PM_DELEGATE') {
                 const agent = agents.get(e.session.agentId)?.name.trim();
                 const kind: PmBellKind = agent ? e.sentence : `${e.sentence}_UNNAMED`;
-                const params = { ...(agent ? { agent } : {}), ...(e.byUserId ? { who: by ?? SOMEBODY } : {}) };
+                const params: Record<string, string> = { ...(agent ? { agent } : {}), ...(e.byUserId ? { who: by ?? SOMEBODY } : {}) };
+                // A rule is archived and never deleted, so it has its name.
+                if (e.sentence === 'PM_DELEGATE_STARTED_RULE') params.rule = rules.get(e.session.startedByRuleId ?? '') ?? '-';
                 // The email names the item apart, with its type, as every other does.
                 const session = { event: e.event, title: PM_BELLS[kind].title, message: fillSentence(PM_BELLS[kind].body, { ...params, label: A_WORK_ITEM }) };
                 for (const userId of delegatePeople(e, item)) {
@@ -361,12 +378,13 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 continue;
             }
             const comment = e.activity === 'commented' && e.eventId ? { id: e.eventId, told: comments.get(e.eventId) } : null;
+            const handedOver = events.flatMap((x) => (x.kind === 'PM_DELEGATE' && x.type === 'PM_DELEGATE_STARTED' && x.workItemId === item.id ? delegatePeople(x, item) : []));
             for (const userId of watchersOf(e)) {
-                bells.push(
-                    comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp
-                        ? { kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) }
-                        : { kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) },
-                );
+                if (comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp) {
+                    bells.push({ kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) });
+                } else if (!comment || !handedOver.includes(userId)) {
+                    bells.push({ kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) });
+                }
                 if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
             }
         }
@@ -998,10 +1016,16 @@ async function tellRuleManagers(db: PrismaTx, ctx: RequestContext, ruleId: strin
     return (await writePmBells(db, ctx.tenantId, told.map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: key(userId) })))).count;
 }
 
-/** The engine put a rule on hold (A35c; Islestone's decision 623): why, in the bell alone. `version` is the rule's before the hold. */
-export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string; version: number }, reason: AutomationRuleHold): void {
+/**
+ * The engine put a rule on hold (A35c; Islestone's decision 623): why, in the bell alone.
+ * `version` is the rule's before the hold, `failure` the code of the execution that held
+ * it: of what a rule needs that is gone, a person's right to hand work over is no
+ * setting, so it is said as itself (6.3d).
+ */
+export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: { id: string; name: string; version: number }, reason: AutomationRuleHold, failure: string | null): void {
+    const kind = reason === 'SETTING_GONE' && failure === 'DELEGATE_ASKER_GONE' ? 'PM_AUTOMATION_RULE_HELD_ASKER' : RULE_HELD_KINDS[reason];
     deferAfterCommit(db, ctx.tenantId, () =>
-        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule.id, RULE_HELD_KINDS[reason], { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule.id, kind, { rule: rule.name }, (userId) => bellKeys.ruleHeld(ctx.tenantId, rule.id, rule.version, userId))).then(() => undefined),
     );
 }
 

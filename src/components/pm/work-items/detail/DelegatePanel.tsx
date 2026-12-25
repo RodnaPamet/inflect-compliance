@@ -53,7 +53,7 @@ function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateS
     return (
         <ShadedRow as="li" padding="sm" className="space-y-1">
             <p className="flex flex-wrap gap-tight text-xs text-content-muted">
-                <span className="font-medium text-content-default">{entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
+                <span className="font-medium text-content-default">{entry.seq === 1 && session.startedByRule ? tEntry('byRule') : entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
                 {entry.kind !== 'PROMPT' && <span>{tEntry(`kind.${entry.kind}`)}</span>}
                 <span>{formatDateTime(entry.createdAt)}</span>
             </p>
@@ -122,6 +122,14 @@ function MessageForm({ asked, session, onSend }: { asked: boolean; session: Dele
     );
 }
 
+/** Who handed the item over, and when: a person, or a rule (6.3d) and with whose rights, since that person did nothing then. */
+function HandedOver({ session }: { session: DelegateSessionDto }) {
+    const tHanded = useTranslations('modules.pm.workItems.delegate');
+    const by = { who: useNames().person(session.startedByUserId), date: formatDateTime(session.createdAt) };
+    const rule = session.startedByRule;
+    return <p className="text-xs text-content-muted">{!rule ? tHanded('handedOver', by) : rule.name ? tHanded('handedOverByRule', { rule: rule.name, ...by }) : tHanded('handedOverByARule', by)}</p>;
+}
+
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
 const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
 
@@ -163,7 +171,7 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
                 <div className="text-sm">
                     <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} doing={doing} />
                 </div>
-                <p className="text-xs text-content-muted">{tPanel('handedOver', { who: names.person(latest.startedByUserId), date: formatDateTime(latest.createdAt) })}</p>
+                <HandedOver session={latest} />
                 {!live && <p className="text-sm text-content-muted">{endLine(latest)}</p>}
                 {!live && delegate && !delegate.ready && <p className="text-sm text-content-muted">{tPanel('notReady')}</p>}
                 {asks && (
