@@ -335,7 +335,7 @@ describe('a manager sees medical details (P22.H)', () => {
         expect(await prisma.notification.count({ where: { tenantId: ws.tenantId } })).toBe(0);
         // ERP's agent tools read the bank (P20). None is about people or takes a
         // key of the people domain, so an agent reaches no employment record.
-        expect(ERP_AGENT_TOOLS.filter((t) => t.authorize.keys.some((k) => k.startsWith('erp_hr'))).map((t) => t.name)).toEqual([]);
+        expect(ERP_AGENT_TOOLS.filter((t) => !t.authorize.keys || t.authorize.keys.some((k) => k.startsWith('erp_hr'))).map((t) => t.name)).toEqual([]);
         expect([...READ_TOOLS, ...ERP_AGENT_TOOLS].filter((t) => /hr|absence|employ|leave|payroll|statutory/i.test(t.name)).map((t) => t.name)).toEqual([]);
     });
 });
