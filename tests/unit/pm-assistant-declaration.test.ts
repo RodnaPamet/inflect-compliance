@@ -214,6 +214,18 @@ describe('a page it read, or found (6.4e)', () => {
         ]);
     });
 
+    it('is one that a search by meaning found a passage in, not marked as read (6.5d)', () => {
+        const hits = [
+            { type: 'page', id: A, key: null, title: 'Release notes', sourceModel: 'PageComment', text: 'ENG-9' },
+            { type: 'workItem', id: B, key: 'ENG-12', title: 'Pay by card', sourceModel: 'WorkItem', text: 'x' },
+        ];
+        expect(PM_ASSISTANT.recordsIn('pm_find_related', { available: true, hits })).toEqual([
+            { kind: 'page', id: A, ref: A, name: 'Release notes' },
+            { kind: 'work-item', id: B, ref: 'ENG-12' },
+        ]);
+        expect(PM_ASSISTANT.recordsIn('pm_find_related', { available: false, reason: 'OFF' })).toEqual([]);
+    });
+
     it('stays apart from the item figures name', () => {
         expect(PM_ASSISTANT.recordsIn('pm_get_analytics', { inProgressNow: { longest: [{ id: A, key: 'ENG-7' }] } })).toEqual([{ kind: 'work-item', id: A, ref: 'ENG-7' }]);
     });

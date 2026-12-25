@@ -25,6 +25,7 @@ import { checkRagEvaluationSet, followedInjection, RAG_OWN_READING_SOURCES, rest
 import { NOTES_PER_BATCH, noteSearchText } from '@/lib/knowledge/notes-vault';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 import { guardRulesHit, injectedChunks } from '../../scripts/rag-eval/corpus';
+import type { ProjectModel } from '../../scripts/rag-eval/project-sources';
 import { controlKey, workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -66,7 +67,7 @@ function seedCorpus(): Map<string, string> {
 interface LibraryControl { code: string; title: string; objective: string; successCriteria: string; testingMethodology: string }
 
 /** Everything the corpus stage indexes for a set, by what the set calls its source. */
-function indexedTexts(set: RagEvaluationSet): Record<RagGroundTruthModel, Map<string, string>> {
+function indexedTexts(set: RagEvaluationSet): Record<Exclude<RagGroundTruthModel, ProjectModel>, Map<string, string>> {
     const workspace = workspaceSourcesFor(set, ROOT) ?? { controls: [], savedAnswers: [], notes: null };
     const { controls } = JSON.parse(fs.readFileSync(path.join(ROOT, 'prisma/fixtures/internal-controls.json'), 'utf8')) as { controls: LibraryControl[] };
     const library = new Map(controls.map((c) => [c.code, c]));
@@ -113,7 +114,8 @@ describe.each([WEEKLY_SET, POLICIES_SET])('the seed RAG evaluation set %s', (nam
         const ungrounded: string[] = [];
         for (const c of set.cases) {
             for (const ref of c.groundTruth.refs) {
-                const text = corpus[ref.sourceModel].get(ref.sourceKey);
+                // A project's text is no source of these sets (`rag-evaluation-projects-set.test.ts`).
+                const text = (corpus as Partial<Record<RagGroundTruthModel, Map<string, string>>>)[ref.sourceModel]?.get(ref.sourceKey);
                 if (text === undefined || !text.includes(ref.passage)) ungrounded.push(`${c.id} → ${ref.sourceModel} ${ref.sourceKey}`);
             }
         }

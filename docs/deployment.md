@@ -576,6 +576,11 @@ and a work item shows the same at the end of its Links tab. How similar a text m
 a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`) that nobody measured on real
 texts, so leave the switch unset until the release notes give the measured number.
 
+Opening it does not give the search to agents or to the assistant. Their tool,
+`pm_find_related`, also needs a committed evaluation record
+([`docs/ai-architecture/ragas.md`](ai-architecture/ragas.md), "The module's own set"),
+and no setting stands in for one.
+
 It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
 and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
 is missing, and a search answers with what its words find. The texts and what people

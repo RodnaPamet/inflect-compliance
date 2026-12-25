@@ -166,10 +166,10 @@ export function loadableReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool
  */
 function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
     const mounted = [
-        ...READ_TOOLS.filter((t) => readToolMounted(t.name)),
+        ...READ_TOOLS,
         ...moduleReadToolsFor(inv.ctx.heldModules).filter((t) => !t.ownRecord || inv.ownRecordTools === true),
         ...(mayUsePersonTools(inv) ? (inv.ctx.heldModules ?? []).flatMap((id) => MODULE_PERSON_TOOLS[id] ?? []) : []),
-    ];
+    ].filter((t) => readToolMounted(t.name));
     // A run's `run_code` tool (agent code execution, Step 3) rides the read
     // surface, like an external tool, and only on an invocation whose engine
     // bound it. Loadable only where the manifest and the register say so.
@@ -295,7 +295,7 @@ export async function runReadTool(
     //    A read of a person's own data is recorded before its result is
     //    released (`personal-reads.ts`).
     if (readsPersonalData(tool)) await recordPersonalRead(ctx, inv.personalReads);
-    const data = await tool.run(ctx, parsed.data);
+    const data = await tool.run(ctx, parsed.data, inv.askedInAssistant ? { askedInAssistant: true } : {});
     if (await tool.personalResult?.(ctx, data)) await recordPersonalRead(ctx, inv.personalReads);
 
     // 4. Redact what the principal may not see. Sections first, then rows —

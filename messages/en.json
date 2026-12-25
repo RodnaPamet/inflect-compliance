@@ -35114,6 +35114,7 @@
           "pm_list_milestones": "Looking up milestones",
           "pm_list_cycles": "Looking up cycles",
           "pm_search": "Searching projects and work items",
+          "pm_find_related": "Searching project texts by meaning",
           "pm_list_work_items": "Looking up work items",
           "pm_get_work_item": "Reading a work item",
           "pm_list_work_item_comments": "Reading comments",
