@@ -6728,6 +6728,44 @@ As built (6.3e1, the assignee decides; and what a write nobody decided will be r
 - Nothing of this release writes such a row or turns anything on. An item page that is open while
   somebody decides in the queue shows that at its next read.
 
+As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet):
+
+- **What a run is counted at.** `WorkflowRun.tokenCap` is the most it may use, from its agent's card
+  under the engine's ceiling, written when it starts. A live run counts at that and an ended one at
+  what it used. Every engine holds each part of the run to it, so a card widened while a run waits
+  for a person lets the run use no more than was reserved; a card narrowed meanwhile binds at once,
+  as before. A run an older release started has none and counts at the engine's ceiling.
+- **The check** (`src/lib/agentic/run-budgets-policy.ts`) runs in the transaction that creates the
+  run, after its row, so the run counts itself: first the agent's, then the group's, each under a
+  lock of its own that is taken only where a budget is set. A refusal rolls the run back. The
+  workspace's check is untouched and comes first.
+- **The seam.** The module hands over a group's id and its budget with each request
+  (`ModuleRunRequest.group`); the Platform writes the id on the request in the transaction that
+  gives it its run, and never learns that it is a project. The id goes along without a budget too,
+  so one set in the middle of a month counts the runs since its first day.
+- **What each run means for its agent's budget:**
+
+| Run | Counts |
+|---|---|
+| Waits for an approval, or is paused | at the most it may use, until somebody decides or stops it or its time runs out; that may be days |
+| Closed by the reaper | what it had recorded; what a dead worker spent and did not record counts nowhere |
+| Started by a rule, a schedule, a question, a message, an A2A peer, a test run or a key | as every other: each start that names an agent passes the one place that creates runs |
+| A sub-agent's work | in its run's own tokens |
+| Started by a person without an agent, and the in-product assistant | not to an agent; the first to the workspace's alone |
+| Started last month and still at work | wholly in last month |
+
+- **How far a month can end above a budget**: by the one model call that was at work when a run
+  reached its cap, since a call is charged when it returns. The next start sees it.
+- **Cost.** A run of an agent without a budget asks nothing more: the budget comes with the read of
+  the agent's row that admits the run, or, on the static engine, with one read by the key. The sums
+  read one agent's or one group's month by an index. Neither index names the module: under row-level
+  security a comparison of an enum is no index condition, which a test on 20,000 rows holds.
+- **Shown.** The agent's page has "Tokens this month": used, and what open runs may still use, since
+  that is why a budget can refuse before it is spent. The item's page says what a session's runs
+  used, and nothing of a session older than the 90 days the Platform keeps their requests. Both
+  refusals have their sentence on the session, in both languages, and in a rule's execution, whose
+  details are in English as all of them are.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
