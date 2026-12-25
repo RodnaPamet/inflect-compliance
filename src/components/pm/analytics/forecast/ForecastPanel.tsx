@@ -24,9 +24,9 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { WorkItemListFilters } from '@/components/pm/work-items/data/list-filters';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { ToggleGroup } from '@/components/ui/toggle-group';
+import { chancePercent, LIKELY } from '@/lib/pm/analytics/chance';
 import type { ForecastLikelyDate, ForecastResponse } from '@/lib/pm/analytics/types';
 
-import { chancePercent, LIKELY } from './chance';
 import { useForecast, type ForecastChoices } from './use-forecast';
 
 const ForecastCharts = dynamic(() => import('./ForecastCharts').then((m) => m.ForecastCharts), { ssr: false });

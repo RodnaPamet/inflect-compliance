@@ -5,7 +5,7 @@
  * external, to a scope in `VALID_SCOPES`.
  */
 import { VALID_SCOPES } from '@/lib/auth/api-key-auth';
-import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_PERSON_TOOLS, MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { EXTERNAL_TOOL_RESOURCE_SCOPE } from '@/lib/mcp/tools/external-tools';
 
@@ -23,6 +23,13 @@ describe('every MCP tool checks a scope a key can carry', () => {
             expect(VALID_SCOPES).toContain(scope);
         },
     );
+
+    // Islestone module 6.4e: they are not on `/api/mcp`, and no key may name them.
+    it('the tools for a person alone check scopes no key can carry', () => {
+        const scopes = Object.values(MODULE_PERSON_TOOLS).flat().map((t) => scopeOf(t.resourceScope));
+        expect(scopes.length).toBeGreaterThan(0);
+        for (const scope of scopes) expect(VALID_SCOPES).not.toContain(scope);
+    });
 
     it('an external tool checks admin:external_tools, the scope that also carries its permission', () => {
         expect(scopeOf(EXTERNAL_TOOL_RESOURCE_SCOPE)).toBe('admin:external_tools');
