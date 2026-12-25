@@ -69,20 +69,22 @@ const SET: RagEvaluationSet = RagEvaluationSetSchema.parse(SET_RAW);
 const PRICE_HASH = `sha256:${createHash('sha256').update(fs.readFileSync(path.join(REPO, 'evals/cost-meter/prices.json'))).digest('hex')}`;
 
 /** The deployment's HNSW index as its migration creates it: what the probe reads the build parameters from. */
-// The index as the LAST migration to create it builds it: a later migration
-// that rebuilds it with other parameters (20261205120000_knowledge_hnsw_ef_construction)
-// is the definition a deployed database holds.
+// The graph GRC's search is planned on, over the rows of no module
+// (20270224110000_knowledge_module_rows), as the LAST migration to create it
+// builds it: one that rebuilds it with other parameters is the definition a
+// deployed database holds.
+const SEARCHED_INDEX = 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx';
 const MIGRATION_INDEX = (() => {
     const dir = path.join(REPO, 'prisma/migrations');
     let stmt: string | undefined;
     for (const m of fs.readdirSync(dir).filter((d) => /^\d{14}_/.test(d)).sort()) {
         const file = path.join(dir, m, 'migration.sql');
         if (!fs.existsSync(file)) continue;
-        const found = /CREATE INDEX "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"[^;]*;/.exec(fs.readFileSync(file, 'utf-8'))?.[0];
+        const found = new RegExp(`CREATE INDEX (?:IF NOT EXISTS )?"${SEARCHED_INDEX}"[^;]*;`).exec(fs.readFileSync(file, 'utf-8'))?.[0];
         if (found) stmt = found;
     }
     if (!stmt) throw new Error('no migration creates the e5-small HNSW index');
-    return { indexname: 'KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx', indexdef: stmt };
+    return { indexname: SEARCHED_INDEX, indexdef: stmt };
 })();
 
 const chunk = (i: number) => ({ sourceModel: 'Policy', sourceKey: 'access-management-policy', chunkIndex: i });
