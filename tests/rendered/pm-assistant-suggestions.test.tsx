@@ -65,6 +65,7 @@ const tenant = (role: 'EDITOR' | 'ADMIN'): TenantContextValue => ({
     permissions: { canRead: true, canWrite: true, canAdmin: role === 'ADMIN', canAudit: false, canExport: true },
     appPermissions: withModuleRoles(getPermissionsForRole(role), { PM: 'MEMBER' }),
     modules: { processCanvas: true, pm: true },
+    assistant: { compliance: true, modules: ['PM'], proposes: true },
 });
 
 const review = (over: Partial<ModuleProposalReview> = {}): ModuleProposalReview => ({
@@ -317,12 +318,15 @@ describe('a decision', () => {
         const first = await ask();
         const shown = await card();
         expect(shown).toHaveTextContent('seems to contain a password');
+        // And is told who can, rather than left with a queue that will not open (6.4d).
+        expect(shown).toHaveTextContent(en.agents.proposals.onPage.askAdministrator);
         expect(within(shown).queryByRole('button')).toBeNull();
         expect(within(shown).queryByRole('link')).toBeNull();
         first.unmount();
         withheld();
         await ask('ADMIN');
         expect(within(await card()).getByRole('link')).toHaveAttribute('href', '/t/acme/agents/proposals?proposal=pr-1');
+        expect(await card()).not.toHaveTextContent(en.agents.proposals.onPage.askAdministrator);
     });
 });
 
@@ -335,9 +339,16 @@ describe('the review queue’s note', () => {
         ['a module this build does not know', { proposals: [{ ...queued('pr-1'), module: 'HR' as never }] }],
     ])('stands for %s', async (_what, proposed) => {
         answers(proposed);
-        await ask();
+        await ask('ADMIN');
         expect(within(await note()).getByRole('link')).toHaveAttribute('href', '/t/acme/agents/proposals');
         expect(requested('/pm/')).toEqual([]);
+    });
+
+    it('sends nobody to a queue that would refuse them, and says who decides (6.4d)', async () => {
+        answers({ proposals: [{ id: 'pr-1', kind: 'RISK', status: 'PENDING' }] });
+        await ask('EDITOR');
+        expect(await note()).toHaveTextContent(en.assistant.proposalQueuedElsewhere);
+        expect(within(await note()).queryByRole('link')).toBeNull();
     });
 
     it('stands where the module’s read is refused, or is not there yet', async () => {

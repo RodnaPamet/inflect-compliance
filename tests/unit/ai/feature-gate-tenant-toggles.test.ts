@@ -45,6 +45,8 @@ const baseCtx = {
     requestId: 'r1',
     role: 'ADMIN',
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
+    // The assistant asks for the key to the controls beside the write tier (6.4d).
+    appPermissions: { controls: { view: true } },
 } as unknown as RequestContext;
 
 /** Load a fresh gate under an env snapshot — the flags are module constants. */
