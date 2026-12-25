@@ -35,6 +35,7 @@ import { asToolArgs } from '@/lib/agentic/engine-tools';
 import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
 import type { MountedSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
 import type { ResolvedSkillDocument } from '@/lib/agentic/flue/skills/resolve';
+import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 
 import { ACTIVATE_SKILL_TOOL_NAME } from './supplied-tools';
 import { refuseOverTurnCap, stoppedMessage, subagentOf, type SerialQueue, type ToolRunBinding } from './tools';
@@ -198,6 +199,12 @@ export function activateSkillTool(
         },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => activate(binding, skills, args), context?.toolUse.id),
+            queue.run(
+                () =>
+                    inSpan(startToolCallSpan({ runId: binding.runId, tool: ACTIVATE_SKILL_TOOL_NAME }), () =>
+                        activate(binding, skills, args),
+                    ),
+                context?.toolUse.id,
+            ),
     };
 }
