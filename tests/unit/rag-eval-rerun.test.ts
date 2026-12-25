@@ -183,6 +183,11 @@ describe('2. the decision', () => {
         expect(decide({ runs: [{ displayTitle: title(), createdAt: '2026-12-21T00:10:00Z' }] })).toBe('DAY_SPENT');
         expect(decide({ runs: [{ displayTitle: title('e'.repeat(16)), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('DAY_SPENT');
     });
+
+    it('a run about the projects’ texts spends the day only where it asked a paid model', () => {
+        expect(decide({ runs: [{ displayTitle: title('projects'), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('STALE');
+        expect(decide({ runs: [{ displayTitle: title('projects-judged'), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('DAY_SPENT');
+    });
 });
 
 describe('3. the workflow', () => {
@@ -288,9 +293,12 @@ describe('3. the workflow', () => {
     it('every step of the evaluation is given the set the key is computed from, on the runner and in the judge’s image', () => {
         const script = evaluation.jobs['rag-eval'].steps.map((s) => s.run ?? '').join('\n');
         const given = [...script.matchAll(/--set (\S+)/g)].map((m) => m[1]);
-        // corpus, probe, its check, answer twice, judge, noise, check twice.
-        expect(given).toHaveLength(9);
-        expect(new Set(given)).toEqual(new Set([SET_FILE, `/sets/${path.basename(SET_FILE)}`]));
+        // corpus, probe, its check, answer twice, judge, noise, check twice; and of the projects' texts their similarities and their corpus.
+        expect(given).toHaveLength(11);
+        // One name for the job, which is this set's except in a dispatch that asks for the projects' (its guard works the choice out).
+        const name = path.basename(SET_FILE, '.json');
+        expect(evaluation.jobs['rag-eval'].env.RAG_EVAL_SET).toBe(`\${{ startsWith(inputs.measure, 'projects') && 'projects' || '${name}' }}`);
+        expect(new Set(given.map((g) => g.replace('${RAG_EVAL_SET}', name)))).toEqual(new Set([`"${SET_FILE}"`, `"/sets/${path.basename(SET_FILE)}"`]));
         expect(script.match(/evals\/rag\/sets:\/sets:ro/g)).toHaveLength(2);
     });
 
@@ -383,7 +391,7 @@ describe('3. the workflow', () => {
         const body = runStep(say.run!).body!;
         expect(body.split('\n')).toContain(`gh workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}`);
         expect(Object.keys(evaluation.on.workflow_dispatch!.inputs)).toContain('evaluation_key');
-        const titled = evaluation['run-name']!.replace('${{ inputs.evaluation_key }}', KEY);
+        const titled = evaluation['run-name']!.replace("${{ startsWith(inputs.measure, 'projects') && inputs.measure || inputs.evaluation_key }}", KEY);
         expect(titled).not.toBe(evaluation['run-name']);
         const { runs } = runStep(job.steps.find((s) => s.id === 'decide')!.run!, { runs: [{ displayTitle: titled, createdAt: '2026-12-15T09:00:00Z' }] });
         expect(decideRerun({ key: KEY, records: [], runs: runs!, now: later })).toBe('ALREADY_RUN');
@@ -394,7 +402,8 @@ describe('3. the workflow', () => {
         const subject = evalSteps.find((s) => s.id === 'subject')!;
         expect(subject.run).toBe('npx tsx scripts/rag-eval/rerun.ts --key');
         const upload = evalSteps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ''))!;
-        const name = upload.with!.name.replace(/\$\{\{ steps\.subject\.outputs\.key \|\| '[a-z-]+' \}\}/, KEY);
+        const name = upload.with!.name.replace(/\$\{\{ steps\.subject\.outputs\.key \|\| .+ \}\}/, KEY);
+        expect(name).toBe(`rag-eval-nightly-${KEY}`);
         const { calls, runs } = runStep(job.steps.find((s) => s.id === 'decide')!.run!, {
             runs: [{ displayTitle: 'RAG eval (Ragas, weekly)', createdAt: '2026-12-13T00:41:00Z' }],
             artifacts: { artifacts: [{ name, created_at: '2026-12-13T02:00:00Z' }] },

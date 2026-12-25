@@ -708,6 +708,91 @@ describe('the over-limit alert is announced once, not on every keystroke', () =>
     });
 });
 
+describe('the reply is kept in view while it grows, until the person scrolls', () => {
+    // jsdom lays nothing out: how tall the turn is and where it was scrolled to are the test's to say.
+    let height = 0;
+    let grown: (() => void)[] = [];
+    const Real = window.ResizeObserver;
+    const scrolledTo: Element[] = [];
+
+    beforeEach(() => {
+        height = 100;
+        grown = [];
+        scrolledTo.length = 0;
+        window.ResizeObserver = class {
+            private readonly run: () => void;
+            constructor(run: ResizeObserverCallback) {
+                this.run = () => run([], this);
+            }
+            observe() {
+                grown.push(this.run);
+            }
+            unobserve() {}
+            disconnect() {
+                grown = grown.filter((run) => run !== this.run);
+            }
+        };
+        jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
+        jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            scrolledTo.push(this);
+            this.closest('[data-sheet-body]')!.scrollTop = height;
+        });
+    });
+    afterEach(() => {
+        window.ResizeObserver = Real;
+    });
+    const turnIs = (now: number) => {
+        height = now;
+        grown.forEach((run) => run());
+    };
+
+    async function answered() {
+        stubStream([{ type: 'answer', text: 'Three controls are missing evidence.' }, { type: 'done', truncatedAny: false }]);
+        mount();
+        await ask();
+        await screen.findByText('Three controls are missing evidence.');
+        scrolledTo.length = 0;
+    }
+
+    it('brings what follows the question to the top each time the turn grows', async () => {
+        await answered();
+        turnIs(700);
+        turnIs(900);
+        expect(scrolledTo).toEqual([screen.getByTestId('assistant-answer'), screen.getByTestId('assistant-answer')]);
+    });
+
+    it('stays where it is when the turn gets shorter: a suggestion was decided', async () => {
+        await answered();
+        turnIs(700);
+        turnIs(500);
+        expect(scrolledTo).toHaveLength(1);
+    });
+
+    it('leaves a person who scrolled where they are', async () => {
+        await answered();
+        document.querySelector('[data-sheet-body]')!.scrollTop = 20;
+        turnIs(700);
+        turnIs(900);
+        expect(scrolledTo).toEqual([]);
+    });
+
+    it('still follows after the browser itself moved back to the end, as it does when the turn gets shorter', async () => {
+        await answered();
+        turnIs(700);
+        // Nothing is left to show below, so the browser stands at the new end; a person who goes up does not.
+        const view = document.querySelector('[data-sheet-body]')!;
+        view.scrollTop = 500;
+        turnIs(500);
+        expect(scrolledTo).toHaveLength(1);
+        turnIs(600);
+        expect(scrolledTo).toHaveLength(2);
+        view.scrollTop = 100;
+        turnIs(800);
+        turnIs(900);
+        expect(scrolledTo).toHaveLength(2);
+    });
+});
+
 describe('focus', () => {
     it('"New conversation" puts focus in the input, not on the page body', async () => {
         stubStreams(ANSWER('first answer'));

@@ -38,6 +38,15 @@
  *                      is meant to open. The probe no longer states a `k` of
  *                      its own: the revision's is `KNOWLEDGE_RETRIEVAL_K`.
  *
+ * WHICH search a run measures follows from its set (`searchMeasuredBy`): the
+ * product's `search_knowledge`, or for a set about the texts of projects the PM
+ * module's search by meaning (Islestone module 6.5d), whose tool
+ * `pm_find_related` the same gate opens. The four facts are then the module's:
+ * its own query (`moduleVectorQuery`: 50 deep, over all its sources, narrowed to
+ * the caller's projects), asked as the tenant's owner because those projects are
+ * the caller's; and its own revision (`moduleRetrieverRevision`: no reranker,
+ * no parser, and the similarity floor). Below them everything is one stage.
+ *
  * `tests/unit/rag-eval-gate-agreement.test.ts` builds this revision and the
  * gate's for the same route and holds them equal, holds the settings the
  * probe reads its plans under to the ones the revision states, and holds the
@@ -47,13 +56,25 @@
  * says `hnsw` can never be carried by exact plans.
  */
 import { deploymentParserRevision } from '@/lib/ai/parsing';
+import { mayReadPagesByTool } from '@/app-layer/policies/pm/page';
 import { HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
-import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
+import { indexContext } from '@/app-layer/services/knowledge-index';
+import { knowledgeRetrievalDepth, knowledgeRetrieverRevision, MODULE_RETRIEVAL_K, moduleRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
 import { KNOWLEDGE_SOURCE_MODELS } from '@/app-layer/services/knowledge-sources';
 import type { RequestContext } from '@/app-layer/types';
 import { knowledgeVectorQuery } from '@/app-layer/usecases/knowledge-search';
-import type { RagEvaluationRecord } from '@/lib/ai/evals/rag-record';
+import { moduleVectorQuery } from '@/app-layer/usecases/module-knowledge-search';
+import { searchableProjects } from '@/app-layer/usecases/pm/related';
+import { deploymentRerankModel } from '@/lib/ai/embeddings';
+import type { RagEvaluationRecord, RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { MODULE_KNOWLEDGE } from '@/lib/modules/knowledge-sources';
+import { pmKnowledgeTool } from '@/lib/modules/pm/knowledge-tool';
+
+import { corpusOwnerContext } from './asker';
+import { asksAboutProjects } from './project-sources';
 
 type RetrieverRevision = RagEvaluationRecord['retrieverRevision'];
 
@@ -97,4 +118,59 @@ export function searchSettings(k: number): SearchSettings {
 /** The revision a record is keyed by: the one the mount gate compares, for the embedding route the probe ran. */
 export function retrieverRevision(route: EmbeddingRouteFacts, rerankModel: string | null): RetrieverRevision {
     return knowledgeRetrieverRevision(route, deploymentParserRevision(), rerankModel);
+}
+
+/** The search a run measures: its tool, its sources, its revision, and its store query for one tenant. */
+export interface MeasuredSearch {
+    /** The tool a passing record of the run opens. */
+    readonly tool: string;
+    /** The module whose search it is; undefined: `search_knowledge`. */
+    readonly module?: GrantedModuleId;
+    /** The index sources it may read, in the order a record lists them. */
+    readonly sources: readonly string[];
+    /** How many passages the product asks the store for. */
+    readonly depth: number;
+    revision(route: EmbeddingRouteFacts): RetrieverRevision;
+    /** The caller the tenant is searched as, and the product's store query for them. */
+    open(tenant: { readonly id: string; readonly slug: string }): Promise<{
+        readonly ctx: RequestContext;
+        query(embeddingRevision: string, embedding: readonly number[]): VectorSearchQuery;
+    }>;
+}
+
+/** `search_knowledge`, with the reranker this deployment has. */
+function knowledgeSearch(): MeasuredSearch {
+    const rerankModel = deploymentRerankModel();
+    return {
+        tool: SEARCH_KNOWLEDGE_TOOL,
+        sources: KNOWLEDGE_SOURCE_MODELS,
+        depth: knowledgeRetrievalDepth(rerankModel),
+        revision: (route) => retrieverRevision(route, rerankModel),
+        async open(tenant) {
+            const ctx = indexContext(tenant.id);
+            return { ctx, query: (embeddingRevision, embedding) => productQuery(ctx, embeddingRevision, embedding, rerankModel) };
+        },
+    };
+}
+
+/** The PM module's search by meaning, as `pm_find_related` asks it for a person who asks the assistant. */
+const projectsSearch: MeasuredSearch = {
+    tool: pmKnowledgeTool.name,
+    module: 'PM',
+    sources: MODULE_KNOWLEDGE.PM!.sources.map((s) => s.name),
+    depth: MODULE_RETRIEVAL_K,
+    revision: (route) => moduleRetrieverRevision(route, pmKnowledgeTool),
+    async open(tenant) {
+        const owner = await corpusOwnerContext(tenant, 'rag-eval-probe', 'search');
+        if (!owner.ok) throw new Error(`rag-eval: ${owner.detail}`);
+        const { ctx } = owner;
+        const rows = { module: 'PM' as const, scopes: await searchableProjects(ctx), unscoped: mayReadPagesByTool(ctx, { askedInAssistant: true }) };
+        const sources = MODULE_KNOWLEDGE.PM!.sources.filter((s) => s.mayRead(ctx)).map((s) => s.name);
+        return { ctx, query: (embeddingRevision, embedding) => moduleVectorQuery(embeddingRevision, embedding, sources, rows) };
+    },
+};
+
+/** Which search this set is about (the header). */
+export function searchMeasuredBy(set: RagEvaluationSet): MeasuredSearch {
+    return asksAboutProjects(set) ? projectsSearch : knowledgeSearch();
 }

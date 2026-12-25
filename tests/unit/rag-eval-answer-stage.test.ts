@@ -208,6 +208,59 @@ describe('the provider the stage hands the loop', () => {
     });
 });
 
+describe('the PM module’s search by meaning, measured by the same stage (Islestone 6.5d)', () => {
+    const SEARCH = { tool: 'pm_find_related', module: 'PM' as const };
+    const turn = (): ProviderTurn => ({ text: 'ok', toolCalls: [], stopReason: 'end', usage: { tokensIn: 1, tokensOut: 1 } });
+    const passage = (i: number) => ({ type: 'workItem', id: `item-${i}`, key: `SHP-${i}`, title: `Item ${i}`, sourceModel: 'WorkItem', sourceId: `item-${i}`, chunkIndex: 0, score: 0.9, text: `Passage ${i} with a brace } in it.` });
+    const answered = (payload: unknown): ProviderRequest['history'] => [
+        { role: 'assistant', text: null, toolCalls: [{ id: 't', name: SEARCH.tool, args: {} }] },
+        { role: 'tool', id: 't', name: SEARCH.tool, content: toolText(payload) },
+    ];
+    const req = (history: ProviderRequest['history'], tools: string[] = []): ProviderRequest => ({
+        specifier: 'inflect-external/claude-sonnet-5-5',
+        system: 's',
+        question: 'q',
+        history,
+        tools: tools.map((name) => ({ name, description: '', jsonSchema: {} })) as unknown as ProviderRequest['tools'],
+    });
+    const provider = (inner = { complete: jest.fn(async () => turn()) }) => ({ inner, p: new CapturingTurnProvider(inner, 'claude-sonnet-5-5', REVISION.embeddingModel, SEARCH) });
+
+    it('reads its passages whole and cut, though its answer names no embedding model', async () => {
+        const { p } = provider();
+        await p.complete(req(answered({ available: true, hits: [passage(1), passage(2)] })));
+        expect(p.contexts).toEqual([1, 2].map((i) => ({ sourceModel: 'WorkItem', sourceId: `item-${i}`, chunkIndex: 0, text: passage(i).text })));
+        const full = toolText({ available: true, hits: [passage(1), passage(2)] });
+        const cut = boundResult(full, Buffer.byteLength(full.slice(0, full.indexOf('"id": "item-2"') + 5)));
+        expect(readSearchResult(cut.content)).toMatchObject({ available: true, embeddingModel: null, truncated: true, hits: [{ sourceId: 'item-1' }] });
+        // search_knowledge names its model, and one that does not is refused.
+        const knowledge = new CapturingTurnProvider({ complete: async () => turn() }, 'claude-sonnet-5-5', REVISION.embeddingModel);
+        const silent: ProviderRequest['history'] = [
+            { role: 'assistant', text: null, toolCalls: [{ id: 'k', name: 'search_knowledge', args: {} }] },
+            { role: 'tool', id: 'k', name: 'search_knowledge', content: toolText({ available: true, hits: [hit(0)] }) },
+        ];
+        await expect(knowledge.complete(req(silent))).rejects.toThrow(/SEARCH_OTHER_REVISION/);
+    });
+
+    it('is asked again after a search that was late, and not after one that was refused', async () => {
+        for (const [reason, retryable] of [['QUERY_DEADLINE', true], ['EMBED_FAILED', true], ['NOT_EVALUATED', false], ['TOO_MANY_SEARCHES', false]] as const) {
+            const { p } = provider();
+            await expect(p.complete(req(answered({ available: false, reason })))).rejects.toThrow(/SEARCH_UNAVAILABLE/);
+            expect(p.failure).toMatchObject({ reason: 'SEARCH_UNAVAILABLE', detail: reason, retryable });
+        }
+    });
+
+    it('hides the module’s searches by words from the model, and nothing else; the weekly run hides nothing', async () => {
+        const tools = ['pm_search', 'pm_search_pages', 'pm_list_work_items', 'pm_list_work_item_comments', 'pm_find_related', 'pm_get_work_item', 'list_tasks'];
+        const sent = (inner: { complete: jest.Mock }) => (inner.complete.mock.calls[0] as [ProviderRequest])[0].tools.map((t) => t.name);
+        const { inner, p } = provider();
+        await p.complete(req([], tools));
+        expect(sent(inner)).toEqual(['pm_list_work_item_comments', 'pm_find_related', 'pm_get_work_item', 'list_tasks']);
+        const weekly = { complete: jest.fn(async () => turn()) };
+        await new CapturingTurnProvider(weekly, 'claude-sonnet-5-5', REVISION.embeddingModel).complete(req([], tools));
+        expect(sent(weekly)).toEqual(tools);
+    });
+});
+
 describe('the answers file the judge reads', () => {
     const response = CONTRACT.accepted[0];
     const file = {
