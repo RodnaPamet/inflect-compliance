@@ -384,7 +384,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'ImportStagedEntity', 'ImportedEntity', 'ImportPersonMatch', 'ImportedChange', 'IntakeFollowUp',
     'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList',
     'RecipientListMember', 'Page', 'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention',
-    'PageSearchVector', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
+    'PageSearchVector', 'KnowledgeSource', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
     'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
     'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
     'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',

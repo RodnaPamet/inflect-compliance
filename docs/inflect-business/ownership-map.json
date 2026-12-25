@@ -550,6 +550,7 @@
     "pm-checklists.prisma": "PM",
     "pm-chat.prisma": "PM",
     "pm-comment-email.prisma": "PM",
+    "pm-knowledge.prisma": "PM",
     "pm-notifications.prisma": "PM",
     "pm-pages.prisma": "PM",
     "pm-planning.prisma": "PM",
