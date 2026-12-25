@@ -14,6 +14,7 @@ export type DelegateSessionStatusName = (typeof DELEGATE_SESSION_STATUSES)[numbe
 
 /** A session holds its item while it is one of these (the partial unique index `DelegateSession_live_item`). */
 export const LIVE_DELEGATE_STATUSES = ['PENDING', 'ACTIVE', 'AWAITING_INPUT'] as const satisfies readonly DelegateSessionStatusName[];
+export type LiveDelegateStatus = (typeof LIVE_DELEGATE_STATUSES)[number];
 
 export function isLiveDelegateStatus(status: DelegateSessionStatusName): boolean {
     return (LIVE_DELEGATE_STATUSES as readonly string[]).includes(status);
@@ -71,6 +72,22 @@ export interface DelegateOption {
     name: string;
     /** The person who answers for the agent itself. */
     ownerUserId: string;
+}
+
+/** An item's agent as a list shows it (6.3b): on every list row and on the item's own read. */
+export interface DelegateGlance {
+    agentId: string;
+    /** `null` once the agent has left the register. */
+    name: string | null;
+    /** Where its live session stands; `null` when none is live. */
+    status: LiveDelegateStatus | null;
+}
+
+/** An agent that items the reader sees name, as the lists' filter offers it (`GET pm/delegates/in-use`, 6.3b). */
+export interface DelegateInUse {
+    id: string;
+    /** `null` once the agent has left the register. */
+    name: string | null;
 }
 
 export interface DelegateEntryDto {

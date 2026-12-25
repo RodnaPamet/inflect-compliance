@@ -353,6 +353,8 @@ model WorkItem {
   /// section 2), the Platform's `RegisteredAgent`; no FK (see
   /// `DelegateSession.agentId`). Never without an assignee: a CHECK, and the
   /// trigger `work_item_delegate_needs_assignee` clears it with the assignee.
+  /// 6.3b: the partial index `WorkItem_delegated`, only in SQL, holds the items
+  /// that have one.
   delegateAgentId String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)

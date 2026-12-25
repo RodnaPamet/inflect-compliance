@@ -6411,6 +6411,40 @@ As built (6.3a, a delegate and its agent sessions):
 - **Not here yet**: the item's page, lists, My Work and the notices (6.3b). Their three
   notification types ship here unwritten, a release before their writer (decisions 812, 842).
 
+As built (6.3b, the delegate where people work):
+
+- **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
+  an agent, is told what will follow (the agent at work stops; an item nobody is assigned to
+  becomes theirs) and says what it should do. Both writes name the item's version, so nobody
+  replaces an agent somebody else has just put there. A workspace with no agent to hand work to
+  sees no row. The Overview shows the session: who handed it over, every entry with its writer,
+  the agent's words as text and never as markup, the question that waits and the box to answer it,
+  Stop, "Hand over again" and the earlier sessions with how each ended. The item's assignee, who
+  may not hand work over, stops the agent and takes it off there. An action that names a proposal
+  leads whoever may read the proposals to it.
+- **In lists.** Rows, the item's own read and the read by key carry `delegate {agentId, name,
+  status}`, in two queries for a page, none when no row has an agent. A "Delegate" column (off by
+  default) and filter (agents, any, none) in lists, boards, timelines, calendars, saved views,
+  automation conditions and dashboard widgets; its options are the agents that items the reader
+  sees name (`GET pm/delegates/in-use`), since the agents that can take work now are for those who
+  may hand it over. A board card says where a live session stands. The public API and an agent's
+  own reads carry none of it.
+- **"An agent asks you"** heads My Work while it holds something: open items whose agent waits for
+  their assignee or for whoever handed them over, the oldest question first
+  (`agentAsks=me&order=asked`). `DelegateSession.waitsSince`, kept by a trigger, carries that
+  order. A partial index of sessions names a time and not the status: Prisma binds an enum as a
+  cast of a text parameter, from which the planner cannot prove a predicate on it.
+- **Notices.** The assignee hears that somebody else handed their item to an agent (the bell; an
+  email if they choose it). Whoever handed it over and the assignee hear that the agent asks
+  something (an email at once) and how the session ended (the daily digest): finished, failed,
+  silent, stopped, or stopped by a named person, who hears nothing of it. That the starter may no
+  longer hand work over is told to the assignee alone. A question asked while another waits rings
+  nobody, so an agent rings again only after somebody wrote to it. An end the item itself causes,
+  and a member's removal, ring nobody. A bell names the agent, the item and who did it, never what
+  either side wrote, and reaches only members who still see the item.
+- **Not here yet**: nothing starts an agent that runs here (6.3c), and no mention, rule or
+  schedule asks one (6.3d).
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

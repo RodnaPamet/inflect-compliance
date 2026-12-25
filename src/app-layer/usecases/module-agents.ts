@@ -72,6 +72,18 @@ export async function readModuleAgents(db: PrismaTx, ctx: RequestContext, agentI
     return new Map((await withStanding(db, ctx, rows)).map((a) => [a.id, a]));
 }
 
+/** The names alone of the agents of these ids, for a list's rows: one read, where `readModuleAgents` also asks whether each may work. */
+export async function readModuleAgentNames(db: PrismaTx, ctx: RequestContext, agentIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(agentIds)].slice(0, MODULE_AGENTS_MAX);
+    if (ids.length === 0) return new Map();
+    const rows = await db.registeredAgent.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: ids }, deletedAt: null },
+        select: { id: true, name: true },
+        take: ids.length,
+    });
+    return new Map(rows.map((a) => [a.id, a.name]));
+}
+
 /**
  * The agents that may take work of a module now, by name: ACTIVE, not stopped,
  * granted every tool the work takes (`toolNames`), and holding a live key of

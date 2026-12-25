@@ -98,6 +98,10 @@ export interface WorkItemFilters {
      * reviewers were joined to every live project before an item was read.
      */
     reviewItemIds?: readonly string[];
+    /** Agent ids, `any` (some agent) and `none` (no agent), comma-joined (6.3b). */
+    delegate?: string;
+    /** `me`: items whose agent waits for an answer from the CALLER, their assignee or whoever handed them over (6.3b). */
+    agentAsks?: 'me';
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -275,6 +279,9 @@ export function listSortSpec(sort: ListSort, direction?: SortDirection): SortSpe
     }
 }
 
+/** The sort of the waiting sessions (`listByQuestion`, 6.3b): the oldest question first. */
+export const QUESTION_SORT: SortSpec = { columns: [{ path: ['waitsSince'], direction: 'asc', kind: 'date' }] };
+
 /** The sort of a custom field's value rows (phase 0 of `listByCustomField`). */
 export function customFieldValueSortSpec(type: CustomFieldType, direction: SortDirection): SortSpec {
     const column = CUSTOM_FIELD_TYPE_SPECS[type].column;
@@ -348,6 +355,8 @@ export const workItemListSelect = {
     goalId: true,
     /** A10a: the person a waiting item waits on. */
     waitingOnUserId: true,
+    /** 6.3b: the agent it is handed to. `withDelegates` reads it; `toWorkItemDto` answers no bare id. */
+    delegateAgentId: true,
     /** A10c: the comment marked as the item's answer. */
     answerCommentId: true,
     /** A19a: the two estimate columns; a page shows the one the item's team's unit counts. */
@@ -685,6 +694,19 @@ export class WorkItemRepository {
             // An OPEN step is only ever in an OPEN round: the engine ends steps before rounds.
             and.push({ reviewers: { some: { tenantId: ctx.tenantId, userId: { in: reviewersOfFilter(ctx, filters.reviewerId) }, outcome: null, withdrawnAt: null, step: { status: 'OPEN' } } } });
         }
+        if (filters.delegate !== undefined) {
+            const members = [...new Set(filters.delegate.split(',').map((m) => m.trim()).filter(Boolean))];
+            const ids = members.filter((m) => m !== 'any' && m !== 'none');
+            const or: Prisma.WorkItemWhereInput[] = [];
+            if (members.includes('none')) or.push({ delegateAgentId: null });
+            if (members.includes('any')) or.push({ delegateAgentId: { not: null } });
+            else if (ids.length > 0 || or.length === 0) or.push({ delegateAgentId: { in: ids } });
+            and.push(or.length === 1 ? or[0]! : { OR: or });
+        }
+        if (filters.agentAsks) {
+            const asking = { tenantId: ctx.tenantId, waitsSince: { not: null } };
+            and.push({ OR: [{ assigneeId: ctx.userId, delegateSessions: { some: asking } }, { delegateSessions: { some: { ...asking, startedByUserId: ctx.userId } } }] });
+        }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
             and.push({ watchers: { some: { tenantId: ctx.tenantId, userId: ctx.userId } } });
@@ -805,18 +827,70 @@ export class WorkItemRepository {
         }
 
         const kept = picked.slice(0, want);
-        const ids = kept.map((p) => p.itemId);
-        const rows = ids.length
-            ? await db.workItem.findMany({
-                  where: { tenantId: ctx.tenantId, id: { in: ids }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-                  take: ids.length,
-                  select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
-              })
-            : [];
-        const byId = new Map<string, WorkItemListRow>((await withReviewRounds(db, ctx, rows)).map((r) => [r.id, r]));
-        const ordered = ids.map((id) => byId.get(id)).filter((r): r is WorkItemListRow => r !== undefined);
         const next = kept.length > page.limit ? kept[page.limit - 1]!.cursor : null;
-        return { rows: ordered, next };
+        return { rows: await WorkItemRepository._rowsInOrder(db, ctx, v, filters, kept.map((p) => p.itemId)), next };
+    }
+
+    /**
+     * One page of the items whose agent waits for an answer (6.3b), the oldest
+     * question first (`QUESTION_SORT`): the waiting sessions are read in that
+     * order, `filters` applied to their item, then the rows once by id. A
+     * session waits exactly while it has a `waitsSince` (a CHECK), and only
+     * that finds the partial index: a bound status does not. Returns
+     * at most `limit + 1` rows, and the cursor of the row at `limit` when there
+     * is one more; its `id` is the session's.
+     */
+    static async listByQuestion(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { limit: number; cursor?: SortCursor; keyHit?: KeyHit | null },
+    ): Promise<{ rows: WorkItemListRow[]; next: SortCursor | null }> {
+        const { agentAsks, ...ofItem } = filters;
+        const and: Prisma.DelegateSessionWhereInput[] = [];
+        // Asked of the session at hand: through the item, each one would read every session its item ever had.
+        if (agentAsks) and.push({ OR: [{ startedByUserId: ctx.userId }, { workItem: { assigneeId: ctx.userId } }] });
+        if (page.cursor) and.push(buildSortWhere(QUESTION_SORT, page.cursor) as Prisma.DelegateSessionWhereInput);
+        const waiting = await db.delegateSession.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                waitsSince: { not: null },
+                workItem: WorkItemRepository._buildWhere(ctx, v, ofItem, page.keyHit ?? null),
+                AND: and,
+            },
+            orderBy: sortOrderBy(QUESTION_SORT) as Prisma.DelegateSessionOrderByWithRelationInput[],
+            take: page.limit + 1,
+            select: { id: true, workItemId: true, waitsSince: true },
+        });
+        const last = waiting.length > page.limit ? waiting[page.limit - 1]! : null;
+        return {
+            rows: await WorkItemRepository._rowsInOrder(db, ctx, v, filters, waiting.map((s) => s.workItemId)),
+            next: last ? { v: sortValuesOf(QUESTION_SORT, last), id: last.id } : null,
+        };
+    }
+
+    /** The agents that live, visible items of projects not archived are handed to, by id, at most `take` (6.3b: the filter's options). */
+    static async delegateIdsInUse(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, take: number): Promise<string[]> {
+        const rows = await db.workItem.groupBy({
+            by: ['delegateAgentId'],
+            where: { tenantId: ctx.tenantId, deletedAt: null, delegateAgentId: { not: null }, AND: [projectVisibilityWhere(v)] },
+            orderBy: { delegateAgentId: 'asc' },
+            take,
+        });
+        return rows.map((r) => r.delegateAgentId).filter((id): id is string => id !== null);
+    }
+
+    /** The list rows of a page whose order another table gave, once by id, in the order of `ids`. */
+    private static async _rowsInOrder(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, ids: readonly string[]): Promise<WorkItemListRow[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
+        });
+        const byId = new Map<string, WorkItemListRow>((await withReviewRounds(db, ctx, rows)).map((r) => [r.id, r]));
+        return ids.map((id) => byId.get(id)).filter((r): r is WorkItemListRow => r !== undefined);
     }
 
     // ── The timeline (A15) ───────────────────────────────────────────

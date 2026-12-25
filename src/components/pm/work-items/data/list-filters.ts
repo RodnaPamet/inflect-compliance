@@ -8,7 +8,7 @@
  * The server owns filtering: a list is always what the API answered for its
  * query. `rowBelongs` only decides where an optimistic row goes until the
  * server's answer replaces it, and answers `unknown` for the facets it cannot
- * decide on the client (free text, due windows, watching, reviewers), in which case the
+ * decide on the client (free text, due windows, watching, reviewers, an agent's question), in which case the
  * row keeps its place and the next revalidation settles it.
  */
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
@@ -36,12 +36,16 @@ export interface WorkItemListFilters {
     waitingOnId?: string;
     /** Member ids and `me` (A13d): items whose open review step still asks them. Reviewers are not on the row, so the client never decides it. */
     reviewerId?: string;
+    /** Agent ids, `any` (some agent) and `none` (no agent) (6.3b). */
+    delegate?: string;
+    /** `me` only (6.3b): items whose agent waits for the caller's answer. Who asks whom is not on the row, so the client never decides it. */
+    agentAsks?: 'me';
     /** `me` only: the server reads the caller from the request context. */
     watching?: 'me';
     parentId?: string;
     due?: string;
     q?: string;
-    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b); with `agentAsks`, `asked` (6.3b). */
     order?: string;
     dir?: 'asc' | 'desc';
     /** Custom-field conditions (A5c): field id → `<op>[:<operand>]`, sent as `cf.<id>`. */
@@ -64,6 +68,8 @@ export const LIST_FILTER_KEYS = [
     'initiativeId',
     'waitingOnId',
     'reviewerId',
+    'delegate',
+    'agentAsks',
     'watching',
     'parentId',
     'due',
@@ -104,6 +110,13 @@ function inList(raw: string | undefined, value: string | null): boolean | undefi
     return values.includes(value);
 }
 
+/** The `delegate` filter against a row; undecided for a row that came without its agent (a refused write's). */
+function delegateMatches(raw: string | undefined, delegate: WorkItemRow['delegate']): boolean | undefined {
+    if (!raw || delegate === undefined) return undefined;
+    const values = raw.split(',').filter(Boolean);
+    return delegate === null ? values.includes('none') : values.includes('any') || values.includes(delegate.agentId);
+}
+
 /** Does the list name the caller as the person items wait on (`waitingOnId=me`, A12a)? */
 export function waitsOnMe(filters: WorkItemListFilters): boolean {
     return !!filters.waitingOnId?.split(',').some((v) => v.trim() === 'me');
@@ -131,16 +144,18 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
         inList(f.milestoneId, row.milestoneId ?? null),
         f.waitingOnId && !waitsOnMe(f) ? inList(f.waitingOnId, row.waitingOnUserId ?? null) : undefined,
+        delegateMatches(f.delegate, row.delegate),
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
     if (checks.some((c) => c === false)) return 'no';
     // The watcher set is not on the row: a watch or unwatch revalidates the lists.
     // `waitingOnId=me` names the caller only the server knows: a waiting-on write revalidates those lists.
     // `reviewerId` reads reviewer rows the row does not carry: a review write revalidates those lists.
+    // `agentAsks` reads the item's session and who started it (6.3b): the list route answers it.
     // A field condition is the server's to decide (A5c).
     // `goalId` and `initiativeId` resolve through the goal tree and projects only the server reads (A16c).
-    if (f.q || f.due || f.watching || f.reviewerId || f.goalId || f.initiativeId || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
-    return 'yes';
+    if (f.q || f.due || f.watching || f.reviewerId || f.agentAsks || f.goalId || f.initiativeId || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
+    return f.delegate && row.delegate === undefined ? 'unknown' : 'yes';
 }
 
 /** Byte-wise key order (`COLLATE "C"`): never `localeCompare`. */
