@@ -48,10 +48,10 @@ export type CalloutToneLabel = 'info' | 'success' | 'warning' | 'danger';
 
 /** What the caller resolved for the references, under the reader's visibility. */
 export interface PageReferenceResolver {
-    /** A work item's key and link, or `null` when the reader cannot see it. */
-    item(id: string): { key: string; href: string } | null;
-    /** A page's current title and link, or `null`. */
-    page(id: string): { title: string; href: string } | null;
+    /** A work item's key and link (`null` for the key alone), or `null` when the reader cannot see it. */
+    item(id: string): { key: string; href: string | null } | null;
+    /** A page's current title and link (`null` for the title alone), or `null`. */
+    page(id: string): { title: string; href: string | null } | null;
     /** A person's current name, or `null`. */
     person(id: string): string | null;
 }
@@ -84,6 +84,9 @@ export function markdownHref(raw: unknown): string | null {
     if (!isAllowedPageUri(raw)) return null;
     return (raw as string).trim().replace(/[\s()<>[\]\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
+
+/** A reference: its text, linked where it has an address. */
+const linked = (text: string, href: string | null): string => (href === null ? escapeMarkdownText(text) : `[${escapeMarkdownText(text)}](${markdownHref(href) ?? ''})`);
 
 function headingIdOf(node: PageJsonNode): string | null {
     const id = node.attrs?.id ?? node.attrs?.['data-toc-id'];
@@ -177,11 +180,11 @@ class Writer {
         }
         if (node.type === 'workItemMention' || node.type === 'workItemEmbed') {
             const item = id ? this.refs.item(id) : null;
-            return item ? `[${escapeMarkdownText(item.key)}](${markdownHref(item.href) ?? ''})` : escapeMarkdownText(this.labels.noAccess);
+            return item ? linked(item.key, item.href) : escapeMarkdownText(this.labels.noAccess);
         }
         if (node.type === 'pageLink') {
             const page = id ? this.refs.page(id) : null;
-            return page ? `[${escapeMarkdownText(page.title)}](${markdownHref(page.href) ?? ''})` : escapeMarkdownText(this.labels.noAccess);
+            return page ? linked(page.title, page.href) : escapeMarkdownText(this.labels.noAccess);
         }
         return '';
     }
