@@ -6930,6 +6930,14 @@
         "descriptionLabel": "Description",
         "descriptionEmpty": "Not recorded",
         "availabilityHeading": "Availability",
+        "tokens": {
+          "heading": "Tokens this month",
+          "used": "{used, plural, one {# token} other {# tokens}} used by this agent's runs this month (UTC).",
+          "held": "Runs that are still open may use up to {held, plural, one {# token} other {# tokens}} more.",
+          "withoutBudget": "This agent has no token budget of its own. The workspace's monthly budget, where one is set, covers its runs.",
+          "budget": "Its own budget for the month is {budget, plural, one {# token} other {# tokens}}. A run is refused when it could take the month past that.",
+          "elsewhere": "Only runs in this workspace are counted. What an agent that runs elsewhere spends there is not known here; the action limits on its policy card hold it."
+        },
         "stateBody": {
           "DRAFT": "This agent has never been put into service. Its credentials are refused at registration until someone activates it.",
           "ACTIVE": "This agent's credentials are accepted at registration. Suspending it refuses them from the next request onward.",
@@ -39861,9 +39869,12 @@
             "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
+            "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
+            "GROUP_BUDGET": "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open.",
             "BUSY": "As many agents were working as this workspace allows.",
             "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
           },
+          "tokensUsed": "Used so far: {tokens, plural, one {# token} other {# tokens}}.",
           "kind": {
             "THOUGHT": "Note",
             "ACTION": "Action",
