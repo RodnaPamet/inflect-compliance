@@ -15,9 +15,9 @@
  *                      equal to rag-eval.yml's by a test)
  *   setHash            the evaluation set, the gate's other term
  *   corpusHash         the text of the seed policies the answers are drawn
- *                      from, and of the seed controls and saved answers the
- *                      set's corpus file lists (`workspace-sources.ts`). NOT a
- *                      term of the gate: a reworded seed policy
+ *                      from, and of the seed controls, saved answers and
+ *                      notes beside them (`workspace-sources.ts`). NOT a term
+ *                      of the gate: a reworded seed policy
  *                      leaves every record valid about the text it measured,
  *                      but nothing has measured the new text
  *
@@ -59,7 +59,8 @@ import { groundTruthKeys, workspaceSourcesFor, type WorkspaceSources } from './w
 
 const ROOT = path.resolve(__dirname, '../..');
 const RECORDS_DIR = 'evals/rag/records';
-const SET_FILE = 'evals/rag/sets/seed-corpus.json';
+/** The set the weekly run asks. `rag-eval.yml` names the same file (`tests/unit/rag-eval-rerun.test.ts`). */
+export const SET_FILE = 'evals/rag/sets/seed-corpus.json';
 /** The reviewed fixture the seed writes the template library from; the corpus stage chooses the seed policies out of it. */
 const TEMPLATES_FILE = 'prisma/fixtures/policy-templates-imported.json';
 /** The fixture the seed writes the control library from; the set's corpus file names its controls by code. */
@@ -93,7 +94,7 @@ const ControlText = z.object({
 
 const ControlsFixture = z.object({ controls: z.array(ControlText) });
 
-/** What a set asks about beside policies: its corpus file, and the control library its codes are read from. */
+/** What a set asks about beside policies: its corpus files, and the control library its codes are read from. */
 export interface WorkspaceText {
     readonly workspace: WorkspaceSources;
     readonly controlsRaw: unknown;
@@ -101,8 +102,8 @@ export interface WorkspaceText {
 
 /**
  * `sha256:` over the text of every library template a policy key of the set
- * names, then of every control and saved answer its corpus file lists, asked
- * about or not: each is a candidate for every question. A key or a code that
+ * names, then of every control, saved answer and note beside them, asked about
+ * or not: each is a candidate for every question. A key or a code that
  * names none is refused. A set over policies alone hashes exactly as it did
  * before a set could ask about anything else, so records over one stay valid.
  */
@@ -121,6 +122,7 @@ export function seedCorpusHash(templatesRaw: unknown, set: RagEvaluationSet, bes
             texts.push({ control });
         }
         texts.push({ savedAnswers: [...beside.workspace.savedAnswers].sort((x, y) => (x.key < y.key ? -1 : 1)) });
+        if (beside.workspace.notes) texts.push({ notes: beside.workspace.notes });
     }
     return `sha256:${createHash('sha256').update(canonicalJson(texts), 'utf8').digest('hex')}`;
 }

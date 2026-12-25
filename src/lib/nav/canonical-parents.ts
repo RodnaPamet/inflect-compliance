@@ -259,6 +259,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // admin console's AI section (U25), so Back returns there.
     '/admin/agent-builder': { href: '/admin/ai-features', labelKey: 'parentLabels.aiFeatures' },
     '/admin/modules': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/notes-vault': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/[connectionId]': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },

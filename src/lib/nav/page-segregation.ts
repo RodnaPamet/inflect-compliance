@@ -156,7 +156,6 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/tasks',
     '/dashboard',
     '/erp',
-    '/erp/accounting',
     // P18: fixed assets, the month close and the annual statements.
     '/erp/assets',
     '/erp/close',
@@ -252,6 +251,7 @@ export const SUBPAGES: readonly string[] = [
     // P11.3c2b: the agent builder, reached from AI features (U25).
     '/admin/agent-builder',
     '/admin/modules',
+    '/admin/notes-vault',
     '/admin/integrations',
     '/admin/integrations/sharepoint-health',
     '/admin/integrations/[connectionId]',

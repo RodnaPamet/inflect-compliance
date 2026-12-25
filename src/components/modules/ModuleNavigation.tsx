@@ -90,7 +90,6 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/bookings': Calendar6,
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
-    'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,

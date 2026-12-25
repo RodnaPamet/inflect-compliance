@@ -139,7 +139,7 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 
 function assertRunning(vault: NotesVaultRow | null, importId: string): asserts vault is NotesVaultRow {
     if (vault === null || vault.currentImportId !== importId) {
-        throw new ConflictError('This import is no longer running. Another import has replaced it, or the vault was deleted. Start again.', {
+        throw new ConflictError('This import is no longer running. It was cancelled, another import has replaced it, or the vault was deleted. Start again.', {
             reason: 'IMPORT_REPLACED',
         });
     }
@@ -158,10 +158,10 @@ function isRepeat(vault: NotesVaultRow, sentBefore: number, size: number): boole
     });
 }
 
-const pathDigestOf = (ctx: RequestContext, path: string): string =>
+export const pathDigestOf = (ctx: RequestContext, path: string): string =>
     keyedChangeDigest('knowledge-note-path', `${ctx.tenantId}\u0000${path}`);
 /** Over path and text, so a note whose name changes is indexed again. */
-const contentDigestOf = (ctx: RequestContext, path: string, text: string): string =>
+export const contentDigestOf = (ctx: RequestContext, path: string, text: string): string =>
     keyedChangeDigest('knowledge-note-text', `${ctx.tenantId}\u0000${path}\u0000${text}`);
 
 // ─── Start ───────────────────────────────────────────────────────────

@@ -49,6 +49,7 @@ page	admin/mcp/agent-receipts	-	ADMIT	ADMIT	REFUSE
 page	admin/mcp/quarantine	-	ADMIT	ADMIT	REFUSE
 page	admin/members	-	ADMIT	ADMIT	ADMIT
 page	admin/modules	-	ADMIT	ADMIT	REFUSE
+page	admin/notes-vault	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
@@ -176,7 +177,6 @@ page	crm/tasks	-	REFUSE	REFUSE	REFUSE
 page	dashboard	-	ADMIT	ADMIT	ADMIT
 page	erp	-	REFUSE	REFUSE	REFUSE
 page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
-page	erp/accounting	-	REFUSE	REFUSE	REFUSE
 page	erp/assets	-	REFUSE	REFUSE	REFUSE
 page	erp/assets/[assetId]	-	REFUSE	REFUSE	REFUSE
 page	erp/bank	-	REFUSE	REFUSE	REFUSE
@@ -652,6 +652,12 @@ api	admin/members/[membershipId]/module-roles	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/batches	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/cancel	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/finish	POST	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	GET	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	POST	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys/[keyId]	DELETE	ADMIT	ADMIT	REFUSE
@@ -1141,7 +1147,6 @@ api	devices/report	POST	ADMIT	ADMIT	REFUSE
 api	erp/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	erp/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	erp/access	GET	REFUSE	REFUSE	REFUSE
-api	erp/accounting	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]/ledger	GET	REFUSE	REFUSE	REFUSE

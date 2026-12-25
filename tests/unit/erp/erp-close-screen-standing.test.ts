@@ -1,6 +1,6 @@
 /** What the month-close pages say about a month, a line of its checklist and what holds it back. */
 import {
-    adjustmentKindsOf, balancesToRemeasure, closeAmountInput, closeBlockerKey, closeBlockerPlace, closeCodeKey, closeFigureKey, closeHoldsOf, closeItemStanding, closeMoney,
+    accountsReadFromBank, adjustmentKindsOf, balancesToRemeasure, closeAmountInput, closeBlockerKey, closeBlockerPlace, closeCodeKey, closeFigureKey, closeHoldsOf, closeItemStanding, closeMoney,
     closeMonthsOf, closeRefusalKey, closeRefusalNames, closeReopeningsPath, closeRunHref, closeRunsPath, closeSourceStated, closeVariant, closeViewOf, closeWaitOf,
     CLOSE_CLOSED_CODES, CLOSE_IMPORT_VARIANT, dayAfterMonth, groupBlockers, hasDueReversals, isCloseBalance, isCloseRef, isReversingKind, isWorkingClose, mayFreeze,
     maySignItem, mayStartClose, type CloseBlockerWire, type CloseItemWire, type ClosePeriod, type CloseRights, type CloseRunRow, type CloseRunWire,
@@ -83,6 +83,15 @@ describe('a line of the checklist', () => {
         const figure = { figure: 'ACCOUNT_BALANCE', currency: 'EUR', ledgerMinor: '5', sourceMinor, differenceMinor: '5' };
         expect(closeSourceStated({ figures: [figure], blockers: codes.map((code) => ({ code })) })).toBe(stated);
     });
+
+    it('knows which accounts are read from the bank, with a statement or waiting for one', () => {
+        const figure = (code: string, accountCode?: string) => ({ figure: code, accountCode, currency: 'EUR', ledgerMinor: '0', sourceMinor: '0', differenceMinor: '0' });
+        expect(accountsReadFromBank({
+            figures: [figure('BANK_STATEMENT_BALANCE', '505'), figure('BANK_STATEMENT_BALANCE', '503'), figure('BANK_STATEMENT_BALANCE', '503'), figure('BANK_STATEMENT_BALANCE'), figure('ACCOUNT_BALANCE', '504')],
+            blockers: [{ code: 'BANK_STATEMENT_MISSING', ref: '506' }, { code: 'BANK_STATEMENT_MISSING' }, { code: 'BANK_STATEMENT_GAP', ref: '507' }],
+        })).toEqual(['503', '505', '506']);
+        expect(accountsReadFromBank(null)).toEqual([]);
+    });
 });
 
 describe('what a close waits for', () => {
@@ -114,6 +123,7 @@ describe('blockers', () => {
     it.each([
         ['IMPORT_MISSING', 'balances'], ['ITEM_PENDING', 'balances'], ['REVERSAL_DUE', 'entries'], ['RESULT_NOT_TRANSFERRED', 'entries'], ['DRAFT_JOURNAL', 'journals'],
         ['VAT_RETURN_MISSING', 'vat'], ['VAT_NOT_REGISTERED', null], ['ASSET_CHANGES_UNDECIDED', 'assets'], ['DEPRECIATION_NOT_POSTED', 'assets'], ['BILL_NOT_POSTED', null],
+        ['BANK_MATCH_NOT_APPROVED', 'bankMatches'], ['BANK_UNMATCH_NOT_APPROVED', 'bankMatches'], ['BANK_STATEMENT_GAP', 'bank'], ['BANK_OTHER_CURRENCY', null],
     ])('sends a person who clears %s to %p', (code, place) => {
         expect(closeBlockerPlace(code)).toBe(place);
     });

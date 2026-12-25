@@ -54,8 +54,13 @@
  * record says the corpus it searched held it (`corpusSources`) and the set it
  * answers asks about it. So a source added to the index is indexed at once and
  * searched by nobody until a run has measured the search with it in, and the
- * record that is already committed keeps the sources it was measured with. It
- * is not part of the revision key: a new source changes no vector already
+ * record that is already committed keeps the sources it was measured with.
+ * Controls, saved questionnaire answers and notes are each held to a reading of
+ * their own as well (`readSourceFloors`), against the same answer floors over
+ * their own questions, and the floors that open the tool are read without those:
+ * a record in which one of them is weak opens the other sources and leaves that
+ * one closed. The sources are not part
+ * of the revision key: a new source changes no vector already
  * stored, so it must not close the gate on the sources that passed.
  *
  * Both figures are RECOMPUTED by `checkRagEvaluationRecord` from each case's
@@ -72,14 +77,16 @@ import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisio
 import {
     checkRagEvaluationRecord,
     checkRagEvaluationSet,
+    RAG_OWN_READING_SOURCES,
     RagEvaluationRecordSchema,
     type RagEvaluationRecord,
     type RagEvaluationRefusal,
     type RagEvaluationSet,
     type RagGroundTruthModel,
+    type RagOwnReadingSource,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
-import { describeAnswerFloorReading, readAnswerFloors } from '@/lib/ai/evals/rag-answer-floors';
+import { describeAnswerFloorReading, readAnswerFloors, readSourceFloors } from '@/lib/ai/evals/rag-answer-floors';
 import { readRetrievalFloors } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import { deploymentParserRevision } from '@/lib/ai/parsing';
@@ -142,6 +149,7 @@ const SOURCES_ASKED_ABOUT: Readonly<Record<RagGroundTruthModel, readonly Knowled
     Policy: ['PolicyVersion', 'FileRecord'],
     Control: ['Control'],
     QuestionnaireAnswerLibrary: ['QuestionnaireAnswerLibrary'],
+    KnowledgeNote: ['KnowledgeNote'],
 };
 
 /**
@@ -151,14 +159,20 @@ const SOURCES_ASKED_ABOUT: Readonly<Record<RagGroundTruthModel, readonly Knowled
  */
 const SOURCES_BEFORE_THEY_WERE_STATED: readonly KnowledgeSourceModel[] = ['PolicyVersion', 'FileRecord'];
 
-/** The sources a record measured: held by its corpus AND asked about by its set. Pure. */
+/**
+ * The sources a record measured: held by its corpus AND asked about by its set,
+ * and, for one that has a reading of its own, only when that reading is met
+ * (`met`; none is by default). Pure.
+ */
 export function measuredSources(
     record: Pick<RagEvaluationRecord, 'corpusSources'>,
     set: Pick<RagEvaluationSet, 'cases'>,
+    met: readonly RagOwnReadingSource[] = [],
 ): KnowledgeSourceModel[] {
     const held = new Set<string>(record.corpusSources ?? SOURCES_BEFORE_THEY_WERE_STATED);
     const asked = new Set<string>(set.cases.flatMap((c) => c.groundTruth.refs.flatMap((g) => SOURCES_ASKED_ABOUT[g.sourceModel])));
-    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m) && asked.has(m));
+    const closed = new Set<string>(RAG_OWN_READING_SOURCES.filter((s) => !met.includes(s)));
+    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m) && asked.has(m) && !closed.has(m));
 }
 
 /**
@@ -335,13 +349,14 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     }
     // The answer-quality floors (Ragas 2.1, D-EV-12), read through the one
     // function the nightly reads them through. Not measured is under floor.
-    const answers = readAnswerFloors(check.aggregates);
+    const answers = readAnswerFloors(check.floorAggregates);
     if (!answers.allMet) {
         const detail = `${newest.file}: ${answers.underFloor.map(describeAnswerFloorReading).join('; ')} (D-EV-12)`;
         const missed = answers.underFloor.some((x) => x.meets === false);
         return unmounted(missed ? 'ANSWER_QUALITY_BELOW_FLOOR' : 'ANSWER_QUALITY_NOT_MEASURED', detail);
     }
-    const sources = measuredSources(check.record, set.check.set);
+    const readings = readSourceFloors(check);
+    const sources = measuredSources(check.record, set.check.set, RAG_OWN_READING_SOURCES.filter((s) => readings[s].meets));
     return { state: 'MOUNTED', revision, record: { file: newest.file, ranAt: newest.ranAt }, figures, sources };
 }
 

@@ -40,7 +40,7 @@ export function GapList({ tenantSlug, gaps, onGo }: { tenantSlug: string; gaps: 
                 </Button>
             );
         }
-        const pages = { close: `/t/${tenantSlug}/erp/close`, tax: `/t/${tenantSlug}/erp/tax`, accounting: `/t/${tenantSlug}/erp/accounting` };
+        const pages = { close: `/t/${tenantSlug}/erp/close`, tax: `/t/${tenantSlug}/erp/tax`, ledger: `/t/${tenantSlug}/erp/ledger` };
         return (
             <Link href={pages[goal.page]} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id={id}>
                 {words}

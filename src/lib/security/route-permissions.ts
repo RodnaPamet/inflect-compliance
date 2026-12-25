@@ -1232,6 +1232,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'permission grants the power to change them from here.',
     },
 
+    // ── The notes vault ─────────────────────────────────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/notes-vault(\\/.*)?$`),
+        permission: 'admin.manage',
+        note:
+            'Import, read about and delete the workspace\'s notes vault: the ' +
+            'Markdown notes a document search finds for every member and agent. ' +
+            'The usecase asks the key again and refuses an API key, an agent ' +
+            'and a job, because choosing which notes to hand over is a ' +
+            'person\'s decision.',
+    },
+
     // ── Lightweight agent builder (Inflect Business P11.3c; U25) ────
     {
         path: new RegExp(`^${T}\\/admin\\/agent-builder(\\/.*)?$`),

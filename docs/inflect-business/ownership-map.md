@@ -258,9 +258,10 @@ P01.3 put real routes under both roots. The root page rows (`page:crm`,
 `page:erp`) are now the real pages' rows, a probe is computed only for a
 template no route holds, and the six new rows (`page:crm/accounts`,
 `page:erp/accounting`, `api:crm/access`, `api:crm/accounts`, `api:erp/access`,
-`api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The baseline test holds the
-invariant for every module phase after it: every row under a reserved root,
-real or probe, refuses every legacy profile.
+`api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The two `erp/accounting`
+rows left the archive when that sample page and its API were removed. The
+baseline test holds the invariant for every module phase after it: every row
+under a reserved root, real or probe, refuses every legacy profile.
 
 P03.1b added the one CRM route outside a reserved root, the public intake
 endpoint (`flat:crm-intake/[publicId]`, GET and POST). A flat route builds no

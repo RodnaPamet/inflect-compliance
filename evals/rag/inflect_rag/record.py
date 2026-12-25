@@ -16,14 +16,27 @@ from .answers import RetrievedChunk
 
 MAX_RETRIEVED = 50
 
+# What a record calls each index source. The TypeScript side holds the same table
+# (RAG_SOURCE_LABELS in src/lib/ai/evals/rag-record.ts); tests/unit/rag-eval-harness.test.ts
+# holds the two equal.
+SOURCE_LABELS = {
+    "PolicyVersion": "Policy",
+    "FileRecord": "Policy",
+    "Control": "Control",
+    "QuestionnaireAnswerLibrary": "QuestionnaireAnswerLibrary",
+    "KnowledgeNote": "KnowledgeNote",
+}
+
 
 class ForeignSource(Exception):
     """An answer cited a chunk that is not one of the answer tenant's sources."""
 
 
-def ground_truth_model(source_model: str) -> str:
-    """What the set calls a chunk's source: `probe.ts`'s `groundTruthModelOf`, the same rule."""
-    return source_model if source_model in ("Control", "QuestionnaireAnswerLibrary") else "Policy"
+def source_label(index_source: str) -> str:
+    """The label of one index source. One the table does not name is refused, never guessed."""
+    if index_source not in SOURCE_LABELS:
+        raise ValueError(f"a record has no label for the index source {index_source}")
+    return SOURCE_LABELS[index_source]
 
 
 def chunk_refs(retrieved: Sequence[RetrievedChunk], sources: Sequence[Mapping[str, Any]]) -> list[dict]:
@@ -34,7 +47,7 @@ def chunk_refs(retrieved: Sequence[RetrievedChunk], sources: Sequence[Mapping[st
         key = key_of.get((r.source_model, r.source_id))
         if key is None:
             raise ForeignSource(f"the answer cited {r.source_model} {r.source_id}, which the answer tenant does not hold")
-        out.append({"sourceModel": ground_truth_model(r.source_model), "sourceKey": key, "chunkIndex": r.chunk_index})
+        out.append({"sourceModel": source_label(r.source_model), "sourceKey": key, "chunkIndex": r.chunk_index})
     return out
 
 

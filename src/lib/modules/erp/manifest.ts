@@ -12,7 +12,6 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     home: 'erp',
     pages: [
         'erp',
-        'erp/accounting',
         'erp/assets',
         'erp/assets/[assetId]',
         'erp/bank',
@@ -43,7 +42,6 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     ],
     apis: [
         'erp/access',
-        'erp/accounting',
         'erp/accounts/[accountId]',
         'erp/accounts/[accountId]/ledger',
         'erp/allocations/[allocationId]/reverse',
@@ -319,7 +317,6 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     orgApis: [],
     navigation: [
         { href: 'erp', labelKey: 'erp.nav.home' },
-        { href: 'erp/accounting', labelKey: 'erp.nav.accounting' },
         { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
         { href: 'erp/journals', labelKey: 'erp.nav.journals' },
         { href: 'erp/bank', labelKey: 'erp.nav.bank', permission: 'erp.bank_view' },

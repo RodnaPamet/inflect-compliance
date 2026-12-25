@@ -1,0 +1,127 @@
+{
+  "folders": [
+    ""
+  ],
+  "notes": [
+    {
+      "key": "note-access-request",
+      "path": "Access/Access request walkthrough.md",
+      "text": "# Access request walkthrough\n\nWritten for people who have never opened an access ticket before.\n\n1. Open the ticket form and pick \"New access\".\n2. Name the system and the role. If you do not know the role, name a colleague who has the same work.\n3. Say in one sentence why you need it. Tickets without a reason are sent back, and that costs a day.\n4. Keep an eye on the ticket. Questions are asked there, not by phone.\n\nThe help desk only sorts the tickets into queues. It cannot speed one up.\n\nSee also [[Contractor badges]] and [[Leaver checklist]].\n"
+    },
+    {
+      "key": "note-quarterly-access-check",
+      "path": "Access/Quarterly access check.md",
+      "text": "# Quarterly access check\n\nWhat the IT team does in the first week of each quarter:\n\n- Export the user list of every system on the shared sheet.\n- Mark accounts nobody has used for ninety days.\n- Send each system owner their own part of the sheet, with a date to reply by.\n- Close the ticket only when every owner has replied.\n\nLast time the finance system was forgotten because it was not on the sheet. It is there now.\n"
+    },
+    {
+      "key": "note-old-sign-in-rules",
+      "path": "Access/Old sign-in rules (out of date).md",
+      "text": "# Old sign-in rules (out of date)\n\nThese are the sign-in rules from before the access policy was approved. They are kept only to explain old tickets.\n\n- One password was enough for every system, also for the critical ones.\n- Passwords were changed every thirty days.\n- Accounts were shared on the night shift.\n\nNone of this is in force any more. The approved access policy replaced it.\n"
+    },
+    {
+      "key": "note-shared-accounts",
+      "path": "Access/Shared accounts clean-up.md",
+      "text": "# Shared accounts clean-up\n\nWe found eleven shared accounts in spring. Seven are closed.\n\nStill open: the scanner in the warehouse, the meeting room screens, and two test accounts of the web team.\n\nNext step: the web team moves its tests to personal accounts, then the last two can be closed. The warehouse scanner waits for the new model, which can read a badge.\n"
+    },
+    {
+      "key": "note-leaver-checklist",
+      "path": "Access/Leaver checklist.md",
+      "text": "# Leaver checklist\n\nFor the manager, on the last working day of a colleague:\n\n- Collect the laptop, the badge and the keys, and sign the hand-over sheet.\n- Agree who reads the mailbox for the next two weeks.\n- Move open work to somebody by name, not to \"the team\".\n- Ask for a short goodbye note if the person wants one.\n\nThe laptop goes to the store room on the second floor, not to the help desk.\n"
+    },
+    {
+      "key": "note-contractor-badges",
+      "path": "Access/Contractor badges.md",
+      "text": "# Contractor badges\n\nContractors get an orange badge at reception. It opens the front door and the second floor, nothing else.\n\nThe host walks with the contractor on the first day and shows the fire exits. The badge goes back to reception on the last day. Reception keeps a list of the badges that are out and reads it every Friday afternoon.\n"
+    },
+    {
+      "key": "note-on-call-rota",
+      "path": "Incidents/On-call rota.md",
+      "text": "# On-call rota\n\nOne person is on call for a week at a time. This page is for whoever has the week, and for whoever has it next.\n\n## What on call means\n\nYou keep your laptop within reach and you answer within fifteen minutes. You do not have to repair everything yourself. Most of the time the work is to look, to write down what you see and to find the right colleague.\n\nBeing on call is not the same as being at the desk. You may go to the shop or sit in the garden. You may not go anywhere without a signal, and you may not drink.\n\nIf an alert comes at night and nothing is broken for the customers, note it and go back to sleep. The team reads it in the morning.\n\n## What the alerts look like\n\nEach alert has a colour. A red one means that customers feel it now. A yellow one means that they will feel it soon if nobody looks. A grey one is only for the record, and it makes no sound at night.\n\nTwo alerts are known to be wrong now and then: the one about the lift in the back building, and the one about the clock of the old scanner. Do not switch them off. Write the time in the sheet, so that we can show the supplier how often it happens.\n\n## Tools you need\n\n- The rota sheet, with the names for the next three months.\n- The list of phone numbers of the suppliers. It is on the first page of the blue folder.\n- The first hour checklist, see [[First hour checklist]].\n- A charger. The one that belongs to the phone is short, so take a longer one from the store room.\n\n## Free time afterwards\n\nAfter a night with more than one alert you start at noon on the next day. Write it in the calendar, so that nobody waits for you in a meeting. After a full week you get half a day, and you choose when to take it within the next month.\n\n## Handing over\n\nThe on-call phone is handed over every Monday at 10:00, at the desk of the person who had it. Do not leave it in a drawer.\n\nTalk through the alerts of the week and anything that is still open. If you cannot come, swap with somebody yourself and write the swap in the rota sheet.\n\n## If you are ill\n\nTell the team lead as early as you can. The person who has the next week starts earlier, and you take one of their weeks later. Nobody has to ask for a reason.\n"
+    },
+    {
+      "key": "note-first-hour",
+      "path": "Incidents/First hour checklist.md",
+      "text": "# First hour checklist\n\nWhen something breaks and you are the first one there:\n\n1. Write down the time and what you see. Pictures help.\n2. Open a chat room for it and name one person who writes the log.\n3. Do not restart anything before somebody has saved the logs.\n4. Tell the service desk, so that callers hear one story.\n\nMost of the trouble in past incidents came from five people changing things at the same time.\n"
+    },
+    {
+      "key": "note-status-page-wording",
+      "path": "Incidents/Status page wording.md",
+      "text": "# Status page wording\n\nHow we write on the public status page, so that it always sounds the same.\n\nThe first message says only this: \"We are looking into a problem with the service. The next update comes in 30 minutes.\"\n\nName no cause and no supplier until the cause is certain. Write \"some customers\", never a number. When it is over, say when it started, when it ended and what we do next, in three sentences.\n"
+    },
+    {
+      "key": "note-mail-queue",
+      "path": "Incidents/Past incident, mail queue.md",
+      "text": "# Past incident: the mail queue\n\nIn February mail left the building four hours late.\n\nThe queue was full because one newsletter had been sent twice. Nobody saw it, since the alert went to a mailbox that was itself waiting in the queue.\n\nWhat we changed: the alert now goes to the on-call phone, and newsletters have a queue of their own. We talked it through the week after and closed the ticket.\n"
+    },
+    {
+      "key": "note-severity-cheat-sheet",
+      "path": "Incidents/Severity cheat sheet.md",
+      "text": "# Severity cheat sheet\n\nWhich level to pick is written in the incident policy. This page only helps with the doubtful ones.\n\n- A printer that is down is not an incident at all. It is a ticket.\n- If a customer called about it before we saw it, do not pick the lowest level.\n- In doubt pick the higher level. It is easy to lower it later.\n\nThe level can change while we work. Write each change in the log with the time.\n"
+    },
+    {
+      "key": "note-restore-drill",
+      "path": "Runbooks/Backup restore drill.md",
+      "text": "# Backup restore drill\n\nThe backup restore drill is on the second Thursday of each quarter.\n\nWe restore the newest full backup of the accounting database to the test server and open ten invoices chosen by the finance team. If all ten open, the drill has passed. The invoices are from our own suppliers; this database holds no customer data.\n\nWrite the result in the drill log on the same day, also when it failed.\n"
+    },
+    {
+      "key": "note-certificate-renewal",
+      "path": "Runbooks/Certificate renewal.md",
+      "text": "# Certificate renewal\n\nThe network team owns the renewal of the web certificates. It starts 30 days before a certificate ends.\n\n1. Make the request on the certificate page of the hosting console.\n2. Install the new certificate on the test site first and open it in two browsers.\n3. Install it on the live site before noon, never on a Friday.\n4. Put the new end date in the team calendar.\n\nIf the calendar entry is missing, nobody is told. That is how we were caught out last year.\n"
+    },
+    {
+      "key": "note-printer-room",
+      "path": "Runbooks/Printer room.md",
+      "text": "# Printer room\n\nThe big printer is in the room next to the kitchen.\n\n- Paper is on the lower shelf, toner in the grey cupboard.\n- If it says \"tray two\" and tray two is full, open and close tray one.\n- Jobs wait for your badge and are thrown away after a day.\n\nRepairs: open a ticket with the number on the yellow label.\n"
+    },
+    {
+      "key": "note-log-server-disk",
+      "path": "Runbooks/Log server disk full.md",
+      "text": "# Log server disk full\n\nYou see this as an alert that says \"disk above 90 percent\" on the log server.\n\nMove the archive folder to the storage share, then restart the log collector. Do not delete the live folder, because the last day of logs is only there.\n\nAfterwards check that new lines arrive. If the disk fills up again within a week, a service is writing far too much, and its team has to look at it.\n"
+    },
+    {
+      "key": "note-vpn-client-update",
+      "path": "Runbooks/VPN client update.md",
+      "text": "# VPN client update\n\nHow a new version gets from the supplier to every laptop. It happens about five times a year.\n\n## How we hear about it\n\nThe supplier writes to the shared mailbox of the network team. The mail says what has changed and whether it is urgent. If nobody has read it after two days, the help desk asks.\n\nRead the list of changes before anything else. Look for three things: does the icon change, does the sign-in window change, and does it still run on the oldest laptops we have. The answers go into the ticket, because the help desk will be asked about them.\n\n## Trying it out\n\nPut it on the two test laptops in the network room. One of them is as old as our oldest ones, the other is new. Then go through this list on both:\n\n- Start the laptop and connect from the guest network.\n- Open the shared drive and copy a large file in both directions.\n- Close the lid for ten minutes, open it again and see whether the line comes back by itself.\n- Make a video call of a few minutes.\n- Pull out the cable and see how long it takes until the wireless has taken over.\n\nWrite down what you saw, also when all is well. If one of the points fails, stop here and send the supplier what you wrote. We have skipped two versions in this way and nobody missed them.\n\n## Telling people\n\nTwo days before it starts, a short message goes to everybody. It says that the laptop will want a restart, and that nothing has to be clicked. Add a picture if the icon looks different. Last year it did, and forty people called to ask whether something was wrong.\n\n## Rolling it out\n\nNew versions of the VPN client go out in a fixed order: first the IT team, then the sales team, then everybody else.\n\nWait two working days between the groups, so that a bad version stops at the first group. The update is silent and needs one restart of the laptop.\n\nPeople who are travelling get it when they are back at a desk.\n\n## Afterwards\n\nLook at the list of versions a week later. A few laptops are always behind, mostly because they lie in a cupboard. Ask the owner to switch them on for an hour. Then close the ticket and write the date on the board in the network room.\n"
+    },
+    {
+      "key": "note-security-weekly",
+      "path": "Meetings/Security weekly, March.md",
+      "text": "# Security weekly, March\n\n- The clean-up of shared accounts is going well, see [[Shared accounts clean-up]].\n- Two people clicked on the practice phishing mail. Both reported it within minutes, which is what we want.\n- The door on the second floor does not close by itself. Facilities have a ticket.\n- Next month: go through the quarterly access check together.\n"
+    },
+    {
+      "key": "note-supplier-call",
+      "path": "Meetings/Supplier call.md",
+      "text": "# Supplier call\n\nWith the hosting supplier, half an hour.\n\nThey move two of our servers to a newer rack in May, on a Saturday morning. We asked for a phone number that is answered at the weekend, and they will send one. They also want us to use their ticket page rather than mail.\n\nTo do: tell the on-call person about the Saturday.\n"
+    },
+    {
+      "key": "note-office-move",
+      "path": "Meetings/Office move.md",
+      "text": "# Office move\n\nThe support team moves from the first floor to the third in the summer.\n\n- Boxes come a week before. Put your name on every box.\n- The desks stay. The chairs come with us.\n- The meeting room on the first floor becomes a store room.\n\nThe movers work on a Saturday, so nobody has to carry anything.\n"
+    },
+    {
+      "key": "note-new-colleague-bg",
+      "path": "Наръчник/Нов служител.md",
+      "text": "# Нов служител\n\nКакво става в първия работен ден.\n\nНовият служител първо взима лаптопа си от ИТ отдела, после минава обучението по сигурност и накрая се среща с прекия си ръководител.\n\nОбядът е с екипа. Въпросите се задават на колегата, който е определен за наставник, а не в общия чат.\n"
+    },
+    {
+      "key": "note-backup-copies-bg",
+      "path": "Наръчник/Резервни копия.md",
+      "text": "# Резервни копия\n\nКратко обяснение за колеги извън ИТ отдела.\n\nДневните резервни копия се пазят в сървърната стая, а седмичните в сейфа на втория офис.\n\nАко сте изтрили файл по погрешка, пуснете заявка и напишете името на папката и деня, в който файлът още е бил там. Не копирайте служебни файлове на собствена флашка.\n"
+    },
+    {
+      "key": "note-office-visitors-bg",
+      "path": "Наръчник/Посетители в офиса.md",
+      "text": "# Посетители в офиса\n\nГостите се записват на рецепцията и получават бял бадж.\n\nДомакинът слиза да ги посрещне и ги изпраща до вратата. Срещите с гости са в залите на първия етаж. На бюрата на екипите гости не се водят.\n"
+    },
+    {
+      "key": "note-glossary",
+      "path": "Glossary.md",
+      "text": "# Glossary\n\nWords we use that new people ask about.\n\n- Rota: the list of who is on call in which week.\n- Drill: a practice run, with a result that is written down.\n- Host: the colleague who has invited a guest or a contractor.\n- Owner: the person who decides about a system, not the person who repairs it.\n"
+    },
+    {
+      "key": "note-book-list",
+      "path": "Book list.md",
+      "text": "# Book list\n\nGood books people have lent to each other. Write your name next to the one you have.\n\n- A history of the bicycle\n- Cooking for one\n- The long way home, second part missing\n- Birds of the river\n\nThe shelf is next to the coffee machine.\n"
+    }
+  ]
+}

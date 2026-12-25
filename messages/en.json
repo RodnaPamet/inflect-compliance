@@ -9622,7 +9622,8 @@
       "dsarRequests": "Data subject requests",
       "agentCredentials": "Agent credentials",
       "sandboxRuntime": "Sandbox runtime",
-      "externalAuditors": "External auditors"
+      "externalAuditors": "External auditors",
+      "notesVault": "Notes vault"
     },
     "resourceLabels": {
       "controls": "Controls",
@@ -11093,6 +11094,167 @@
         "notEligible": "Your Microsoft tenant is not eligible for Agent 365 observability, so Microsoft did not keep the runs.",
         "token": "Entra did not issue the agent identity's token. Check the Microsoft Agent 365 connection on Admin → Integrations.",
         "other": "Microsoft did not accept a run (code {code})."
+      }
+    },
+    "notesVault": {
+      "title": "Notes vault",
+      "description": "Keep Markdown notes here, so that document search can find them.",
+      "mainFolder": "The vault's main folder",
+      "count": "{count, plural, one {# note} other {# notes}}",
+      "countAndSize": "{count, plural, one {# note} other {# notes}}, {size}",
+      "again": "Try again",
+      "stale": "What the vault holds could not be read again, so this page may be out of date.",
+      "signedOut": "You are signed out. Sign in in another window, then go on here.",
+      "closed": {
+        "title": "Notes cannot be imported yet",
+        "notSetUp": "Document search is not set up on this installation, so nobody could find them.",
+        "searchNotTested": "Document search is off, because it has not been tested as it works now.",
+        "notesNotTested": "Document search works, but it has not been tested with notes yet."
+      },
+      "held": {
+        "title": "What the vault holds",
+        "none": "There are no notes here.",
+        "notes": "{count, plural, one {# note} other {# notes}}, {size}.",
+        "found": "Search can find {indexed, number} of {count, number}.",
+        "notFound": "Search does not find them now.",
+        "reading": "Search is still reading the notes. This page updates by itself.",
+        "slow": "This takes longer than usual. It goes on without this page, so you can come back later.",
+        "finished": "The last import finished on {date}.",
+        "startedBy": "Started by {name}.",
+        "unnamedMember": "a member without a name",
+        "formerMember": "somebody who has left the workspace",
+        "passages": "{count, plural, one {# passage was left out of the notes, because it reads like an instruction to an AI.} other {# passages were left out of the notes, because they read like an instruction to an AI.}}",
+        "refused": "{count, plural, one {# of the notes that were sent was} other {# of the notes that were sent were}} not accepted.",
+        "folders": "Folders the notes came from:",
+        "laterImport": "Another import was started later. Some of these notes may already have its newer text."
+      },
+      "open": {
+        "title": "An import has not finished",
+        "progress": "{received, number} of {expected, number} notes arrived.",
+        "startedAt": "It was started on {date}.",
+        "stored": "{count, plural, one {# new note is stored, and search does not find it.} other {# new notes are stored, and search does not find them.}}",
+        "cannotContinue": "If it is still running in another window, leave it alone. If not, it cannot go on, because the ZIP file was never kept here.",
+        "cancelOrReplace": "Cancel it, or start a new import, which takes its place.",
+        "cancelOnly": "Cancel it."
+      },
+      "cancel": {
+        "button": "Cancel the import",
+        "title": "Cancel the import?",
+        "body": "The new notes it brought are deleted. Notes the vault already had stay, and may have their new text.",
+        "keep": "Go back",
+        "done": "The import was cancelled and the new notes it brought were deleted. Notes the vault already had may have their new text.",
+        "notRunning": "This import was no longer running. Below is what the vault holds now.",
+        "failed": "The import could not be cancelled. Try again."
+      },
+      "delete": {
+        "button": "Delete vault",
+        "title": "Delete the notes vault?",
+        "body": "The vault holds {count, plural, one {# note} other {# notes}}. All of it is deleted, and search no longer finds it. The files on your computer stay. This cannot be undone.",
+        "type": "Type {word} to confirm",
+        "done": "The notes vault was deleted.",
+        "failed": "The vault could not be deleted. Try again."
+      },
+      "choose": {
+        "title": "Import notes",
+        "intro": "Choose a ZIP file of Markdown notes, for example your Obsidian vault. The file is opened in this browser and is not sent to Inflect. Next you choose the folders. Only the notes in them are sent.",
+        "file": "ZIP file",
+        "hint": "Up to 200 MB, 20,000 files and 5,000 folders.",
+        "opening": "Opening the ZIP file…"
+      },
+      "zip": {
+        "tooLarge": "This ZIP file is larger than 200 MB. Make one with only the folders you need.",
+        "tooManyFiles": "This ZIP file holds more than 20,000 files. Make one with only the folders you need.",
+        "tooManyFolders": "This ZIP file holds more than 5,000 folders. Make one with only the folders you need.",
+        "encrypted": "This ZIP file has a password. Make one without a password.",
+        "damaged": "This ZIP file cannot be opened. Make it again with the ZIP tool of your computer.",
+        "withoutNotes": "This ZIP file holds no Markdown notes (.md files).",
+        "gone": "This file can no longer be read. Choose it again."
+      },
+      "folders": {
+        "title": "Choose the folders",
+        "intro": "Tick the folders whose notes may be sent. A folder takes its subfolders with it, and you can untick those.",
+        "leaveOutOuter": "Leave out the outer folder “{name}”",
+        "leaveOutOuterHint": "Notes are matched by folder and name, so choose the same as last time.",
+        "expand": "Subfolders of {name}",
+        "chosen": "{count, plural, one {# note chosen} other {# notes chosen}}",
+        "leftOut": "Left out of this list:",
+        "notNotes": "{count, plural, one {# file that is not a Markdown note} other {# files that are not Markdown notes}}",
+        "hidden": "{count, plural, one {# file in a hidden folder} other {# files in hidden folders}}",
+        "badNames": "{count, plural, one {# note whose name or folder cannot be used} other {# notes whose names or folders cannot be used}}",
+        "sameName": "{count, plural, one {# note with the same name as another} other {# notes with the same name as another}}",
+        "noneUsable": "None of the notes in this ZIP file can be used. Choose another file.",
+        "tooMany": "A vault holds at most {max, number} notes, and a new import replaces the notes of the last one. Untick some folders. These hold the most:",
+        "tooManyFolders": "{count, number} separate folders are chosen, and an import takes at most {max, number}. Tick a whole folder instead of its subfolders, or untick some.",
+        "otherFile": "Choose another file",
+        "next": "Check the notes",
+        "checking": "Checked {done, number} of {count, number} notes. Nothing is sent yet."
+      },
+      "review": {
+        "title": "Before you send",
+        "summary": "{count, plural, one {# note will be sent. The vault keeps at most {size} of text from it. It comes from:} other {# notes will be sent. The vault keeps at most {size} of text from them. They come from:}}",
+        "without": "{folder}, without: {folders}",
+        "nothing": "None of the chosen notes can be sent.",
+        "tooLarge": "A vault holds at most {max} of text. Go back and untick some folders. These hold the most:",
+        "notSent": "{count, plural, one {# note cannot be sent} other {# notes cannot be sent}}",
+        "replaces": "When the import finishes, notes that are not in this import, or are not accepted, are removed from the vault.",
+        "back": "Back to the folders",
+        "start": "Start the import",
+        "startFailed": "The import could not be started. Try again."
+      },
+      "limits": {
+        "title": "Know this first",
+        "sentWhole": "A note is sent whole, with its hidden comments and its properties. The vault does not keep those, except the title and the tags.",
+        "passwords": "Notes with something that looks like a password or a key are refused. A plain password written as words is not recognised, so take such notes out yourself.",
+        "instructions": "Passages that read like an instruction to an AI are left out. This can happen to an ordinary sentence.",
+        "personalData": "Inflect cannot find later which notes are about a person. If somebody asks for their data to be deleted, you must look through the notes yourself.",
+        "provider": "The passages a search finds go to the AI provider, unless this workspace keeps AI local.",
+        "readers": "Owners, Admins and Editors can find these notes, and so can AI agents that work for them.",
+        "agree": "I have read this, and these notes may be kept here."
+      },
+      "sending": {
+        "title": "Sending the notes",
+        "sent": "{sent, number} of {count, number} notes sent",
+        "finishing": "All notes are sent. Finishing…",
+        "stay": "Keep this page open until the import has finished.",
+        "waiting": "Waiting for the server. The import goes on by itself in a moment.",
+        "leave": "The import has not finished. If you leave, it stops. Leave this page?"
+      },
+      "removal": {
+        "title": "Many notes would be removed",
+        "body": "{removing, plural, one {# note the vault held would be removed, because this import does not bring it.} other {# notes the vault held would be removed, because this import does not bring them.}} {staying, plural, one {# would stay} other {# would stay}}. If this is the wrong file, or a folder was left out, cancel the import.",
+        "type": "Type {number} to confirm",
+        "button": "Remove {count, plural, one {# note} other {# notes}} and finish"
+      },
+      "stopped": {
+        "title": "The import has stopped",
+        "paused": "Nothing more is being sent. Cancel the import, or go on with it.",
+        "checkUnavailable": "The check for passwords and instructions does not answer. The notes sent so far are kept. Go on in a few minutes.",
+        "unanswered": "The server does not answer. The notes sent so far are kept. Check your connection and go on.",
+        "refused": "The import cannot go on.",
+        "goOn": "Go on",
+        "startAgain": "Start again"
+      },
+      "result": {
+        "title": "The import has finished",
+        "kept": "{count, plural, one {# note is kept.} other {# notes are kept.}}",
+        "onlyHere": "These lists are only on this page. Copy them if you need them later.",
+        "copy": "Copy the lists",
+        "refusedTitle": "{count, plural, one {# note was not kept} other {# notes were not kept}}",
+        "shortenedTitle": "{count, plural, one {# note was kept without some of its text} other {# notes were kept without some of their text}}",
+        "passages": "{count, plural, one {# passage left out because it reads} other {# passages left out because they read}} like an instruction to an AI",
+        "another": "Import another ZIP file"
+      },
+      "reason": {
+        "notMarkdown": "Not a Markdown note",
+        "badName": "The name or the folder cannot be used",
+        "outsideFolders": "Not in a chosen folder",
+        "tooLarge": "Larger than 100 KB",
+        "empty": "No text",
+        "instruction": "Reads like an instruction to an AI",
+        "secret": "Holds something that looks like a password or a key",
+        "vaultFull": "The vault is full",
+        "notUtf8": "Not saved as UTF-8 text",
+        "damaged": "Damaged in the ZIP file"
       }
     }
   },
@@ -19346,8 +19508,8 @@
         "saveFailed": "The switch could not be saved. Try again.",
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
-          "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a run, once a week, and once more when the platform's search or the seeded policies change: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
+          "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, controls, saved questionnaire answers and notes, scored by a judge model.",
+          "budget": "USD {amount} a run, once a week, and once more when the platform's search or the example texts change: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant and an agent",
@@ -25432,8 +25594,7 @@
       "PM": "Islestone"
     },
     "preview": {
-      "badge": "Preview",
-      "notice": "Preview with synthetic data. Nothing here is a real record, and nothing is sent anywhere."
+      "badge": "Preview"
     },
     "guard": {
       "checking": "Checking access to this module…",
@@ -29749,7 +29910,6 @@
     "erp": {
       "nav": {
         "home": "Overview",
-        "accounting": "Accounting",
         "ledger": "Ledger",
         "journals": "Journals",
         "employment": "Employment",
@@ -29766,41 +29926,19 @@
       },
       "overview": {
         "title": "ERP",
-        "description": "Accounting from synthetic entries, as a preview.",
-        "kpiAccounts": "Ledger accounts",
+        "description": "What is posted in the company’s books.",
+        "descriptionOf": "What is posted in the book {book}.",
+        "period": "Posted journals, {from} to {to}.",
+        "otherBooks": "{count, plural, one {# more book is in the ledger.} other {# more books are in the ledger.}}",
+        "noPostingsDesc": "The figures appear here once a journal is posted in this book.",
+        "forbidden": "You need access to ERP accounting to see the figures from the books.",
+        "kpiAccounts": "Accounts with postings",
         "kpiDebit": "Total debit",
         "kpiCredit": "Total credit",
         "kpiBalance": "Trial balance",
         "balanced": "Balanced",
         "unbalanced": "Out of balance",
-        "openAccounting": "Open accounting"
-      },
-      "accounting": {
-        "title": "Accounting",
-        "description": "Trial balance of {total, plural, one {# ledger account} other {# ledger accounts}}, from synthetic entries. Nothing is posted.",
-        "searchPlaceholder": "Search ledger accounts…",
-        "colCode": "Code",
-        "colName": "Account",
-        "colClass": "Class",
-        "colDebit": "Debit",
-        "colCredit": "Credit",
-        "resourceSingular": "ledger account",
-        "resourcePlural": "ledger accounts",
-        "emptyTitle": "No ledger accounts",
-        "emptyDesc": "This preview holds no ledger accounts.",
-        "emptyMatchingTitle": "No matching ledger accounts",
-        "emptyMatchingDesc": "Try a different search or filter.",
-        "filters": {
-          "class": "Class",
-          "classDesc": "Section of the chart of accounts"
-        },
-        "class": {
-          "ASSET": "Assets",
-          "LIABILITY": "Liabilities",
-          "EQUITY": "Equity",
-          "INCOME": "Income",
-          "EXPENSE": "Expenses"
-        }
+        "openLedger": "Open ledger"
       },
       "ledger": {
         "title": "General ledger",
@@ -35377,7 +35515,8 @@
           "PAYROLL_NET_DEDUCTIONS": "Deductions owed to others",
           "PAYROLL_SEVERAL": "Several payroll liabilities on one account",
           "PAYROLL_OTHER": "Payroll account that no pay run explains",
-          "generic": "Compared figure"
+          "generic": "Compared figure",
+          "BANK_STATEMENT_BALANCE": "Bank balance of account"
         },
         "blocker": {
           "DRAFT_JOURNAL": "Some journal entries of the month are still drafts. Post them or discard them.",
@@ -35409,7 +35548,14 @@
           "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
-          "PAYROLL_MISSING": "People were employed this month, but no regular pay run for it is approved. Approve one in Payroll. If the company runs payroll outside ERP, enter its balances instead."
+          "PAYROLL_MISSING": "People were employed this month, but no regular pay run for it is approved. Approve one in Payroll. If the company runs payroll outside ERP, enter its balances instead.",
+          "BANK_MATCH_NOT_APPROVED": "Some bank matches wait for approval. Approve them or reject them.",
+          "BANK_UNMATCH_NOT_APPROVED": "Someone asked to undo a bank match. Approve it or reject it.",
+          "BANK_STATEMENT_MISSING": "The bank statements do not reach the end of this month. Import the missing statement.",
+          "BANK_STATEMENT_GAP": "A bank statement is missing between two others. Import it.",
+          "BANK_LINES_UNDECIDED": "Some statement lines may repeat a transaction. Decide which ones are new.",
+          "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
+          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
         },
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
@@ -35420,7 +35566,9 @@
           "journals": "Open the draft entries",
           "vat": "Open VAT for the month",
           "assets": "Open fixed assets",
-          "payroll": "Open payroll for the month"
+          "payroll": "Open payroll for the month",
+          "bank": "Open the bank accounts",
+          "bankMatches": "Open the bank matches"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -35507,7 +35655,8 @@
           "notNeeded": "The ledger holds nothing on these accounts this month, so no balances are needed.",
           "past": "{when}, {name}. {outcome}",
           "done": "The balances are entered and wait for approval.",
-          "fromPayRuns": "This month’s payroll is read from the pay runs in ERP, so nobody enters its balances."
+          "fromPayRuns": "This month’s payroll is read from the pay runs in ERP, so nobody enters its balances.",
+          "fromBank": "Accounts {accounts} are read from their bank statements. You do not enter a balance for them."
         },
         "importStatus": {
           "PENDING_REVIEW": "Waiting for approval",
@@ -35687,6 +35836,7 @@
           "ERP_CLOSE_NOT_CURRENT": "The month did not lock: something changed, is not signed or does not agree. Close this window to see what is left.",
           "ERP_CLOSE_TOO_LARGE": "The book has more balances than one close can read. Ask support for help.",
           "ERP_CLOSE_IMPORT_ACCOUNT": "Some of these accounts do not belong to this system. Close this window and start again.",
+          "ERP_CLOSE_IMPORT_RECONCILED": "These accounts are read from their bank statements now. Close this window and start again.",
           "ERP_CLOSE_IMPORT_DAY": "The balances have to be as of the last day of the month.",
           "ERP_CLOSE_IMPORT_STATE": "These balances were already decided or replaced. Reload the page.",
           "ERP_CLOSE_IMPORT_SELF_APPROVAL": "You entered these balances, so somebody else approves them.",

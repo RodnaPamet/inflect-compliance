@@ -88,6 +88,13 @@ const ADMIN_ONLY_ROUTES = [
     // docs/agent-code-execution-design.md). GET admin.view; PUT
     // admin.tenant_lifecycle, and the usecase refuses a key, an agent and a job.
     'admin/code-execution/route.ts',
+    // The notes vault. `admin.manage`: it decides which notes a document
+    // search finds, and the usecase refuses a key, an agent and a job.
+    'admin/notes-vault/route.ts',
+    'admin/notes-vault/import/route.ts',
+    'admin/notes-vault/import/batches/route.ts',
+    'admin/notes-vault/import/finish/route.ts',
+    'admin/notes-vault/import/cancel/route.ts',
     'admin/calendar/consent/route.ts',
     // Legacy access recertification (Step 2a). Both admin.manage: PUT decides
     // which legacy column means email and which means employeeNumber, and GET
