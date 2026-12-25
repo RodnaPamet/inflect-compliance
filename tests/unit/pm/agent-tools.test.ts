@@ -33,6 +33,7 @@ jest.mock('@/app-layer/usecases/pm/assistant-pages', () => ({
     findPages: (...a: unknown[]) => calls.findPages!(...a),
     readPageText: (...a: unknown[]) => calls.pageText!(...a),
 }));
+jest.mock('@/app-layer/usecases/pm/assistant-why-late', () => ({ answerWhyLate: (...a: unknown[]) => calls.whyLate!(...a) }));
 jest.mock('@/app-layer/usecases/pm/work-item', () => ({ listWorkItems: (...a: unknown[]) => calls.items!(...a) }));
 
 import { agentMayHoldModuleScope } from '@/lib/auth/api-key-modules';
@@ -71,7 +72,7 @@ beforeEach(() => {
     mocked('held', { items: [], hidden: 0 });
     mocked('session', { sessionId: 's1' });
     mocked('report', { seq: 1 });
-    for (const name of ['figures', 'progress', 'forecast', 'findPages', 'pageText']) mocked(name, {});
+    for (const name of ['figures', 'progress', 'forecast', 'findPages', 'pageText', 'whyLate']) mocked(name, {});
     mocked('items', { items: [], pageInfo: { hasNextPage: true, nextCursor: 'bjE' } });
 });
 
@@ -193,6 +194,7 @@ describe('the tools a person’s assistant alone has (6.4e)', () => {
         pm_get_forecast: {},
         pm_search_pages: { query: 'ledger' },
         pm_get_page: { pageId: 'p1' },
+        pm_explain_dates: { about: 'work_item', id: 'ENG-12' },
     };
     const person = (name: string) => PM_PERSON_TOOLS.find((t) => t.name === name)!;
     const properties = (name: string) => (person(name).inputSchema as { properties: Record<string, { enum?: string[] }> }).properties;
@@ -218,7 +220,7 @@ describe('the tools a person’s assistant alone has (6.4e)', () => {
     });
 
     it('take no person to measure, and say so', () => {
-        for (const name of ['pm_get_analytics', 'pm_get_forecast', 'pm_get_cycle_progress']) {
+        for (const name of ['pm_get_analytics', 'pm_get_forecast', 'pm_get_cycle_progress', 'pm_explain_dates']) {
             expect(Object.keys(properties(name)).filter((p) => /assignee|person|user|member|waiting|created/i.test(p))).toEqual([]);
         }
         expect(properties('pm_get_analytics').measure!.enum).toEqual(['counts', 'throughput', 'durations', 'flow', 'burn_up']);
@@ -246,6 +248,8 @@ describe('the tools a person’s assistant alone has (6.4e)', () => {
         expect(calls.findPages).toHaveBeenCalledWith(ctx, 'ledger', 3);
         await person('pm_get_page').run(ctx, { pageId: 'p1', from: 900 });
         expect(calls.pageText).toHaveBeenCalledWith(ctx, 'p1', 900);
+        await person('pm_explain_dates').run(ctx, { about: 'milestone', id: 'm1' });
+        expect(calls.whyLate).toHaveBeenCalledWith(ctx, { about: 'milestone', id: 'm1' });
     });
 
     it('are for somebody signed in who asks the assistant, by both terms', () => {
