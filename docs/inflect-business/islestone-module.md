@@ -6285,6 +6285,10 @@ narrows), 2026-12-25:
   found nothing in such a run. A rule's run still holds no module.
 - **Two starting points** in the agent builder: "Project status" and "Overdue work". They
   answer and change nothing.
+- **A list's cursor is written in hex for a tool** (`src/lib/pm/tool-cursor.ts`; issue #6805,
+  mended after the release). As the lists write it, it mixes upper case, lower case and digits,
+  which the guard on the way to a model takes for a secret: every answer with a further page
+  stopped the assistant and the run.
 - **Not built yet:** pages, dashboards and analytics as tools. No scope of the closed list
   (Islestone's decision 647) reads them, so a new one is the owner's choice.
 

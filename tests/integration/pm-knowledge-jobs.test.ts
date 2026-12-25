@@ -15,7 +15,14 @@
  *   6. The nightly upkeep: the first fill, what an older revision built, and
  *      passages of no record.
  */
-jest.mock('ioredis', () => require('ioredis-mock'));
+// The stand-in has every command as a method and no `call`, which sends one by its name.
+jest.mock('ioredis', () => {
+    const Redis = require('ioredis-mock');
+    Redis.prototype.call = function call(this: Record<string, (...args: unknown[]) => unknown>, command: string, ...args: unknown[]) {
+        return this[command.toLowerCase()]!(...args);
+    };
+    return Redis;
+});
 
 import type { PrismaClient } from '@prisma/client';
 
