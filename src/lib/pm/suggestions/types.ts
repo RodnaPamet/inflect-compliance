@@ -23,6 +23,13 @@ export interface SuggestedItem {
     readonly title: string;
 }
 
+/** The project a suggested plan is for, as its reader may see it now (7.1a). */
+export interface SuggestedProject {
+    readonly id: string;
+    readonly keyPrefix: string;
+    readonly name: string;
+}
+
 export interface SuggestionDto extends ModuleProposalView {
     /** Whether the reader may decide it at all; what the proposal itself asks of them is in its `review`. */
     readonly mayDecide: boolean;
@@ -30,6 +37,8 @@ export interface SuggestionDto extends ModuleProposalView {
     readonly made: boolean;
     /** Null before a new item is made, and for one the reader may not see. */
     readonly item: SuggestedItem | null;
+    /** Only of a plan, which is about a project and makes many items. Absent from a server of the release before. */
+    readonly project?: SuggestedProject | null;
 }
 
 /** The suggestions among those asked for that are the reader's own, oldest first. Any other is absent. */

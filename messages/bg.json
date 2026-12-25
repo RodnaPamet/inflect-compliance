@@ -14534,6 +14534,7 @@
         "PM_work_item_change": "Промяна на работен елемент",
         "PM_assignment": "Възлагане на работен елемент",
         "PM_comment": "Коментар към работен елемент",
+        "PM_plan": "План на проект",
         "ERP_bank_match": "Банково равнение"
       },
       "approvalNote": {
@@ -14619,6 +14620,16 @@
         "cycle": "Цикъл",
         "milestone": "Етап",
         "comment": "Коментар",
+        "finishDate": "Край",
+        "wishedStart": "Поискано начало",
+        "wishedFinish": "Поискан край",
+        "milestones": "Етапи",
+        "items": "Работни елементи",
+        "estimateUnit": "Оценки в",
+        "assumptions": "Приема се за дадено",
+        "questions": "Отворени въпроси",
+        "reliedOn": "Съществуваща работа, на която се опира",
+        "warnings": "Приключват след срок",
         "runId": "Изпълнение",
         "artefactId": "Файл от код",
         "fileName": "Име на файла",
@@ -22644,6 +22655,7 @@
       "WORK_ITEM_CYCLE_CHANGED": "Променен цикъл на работен елемент",
       "WORK_ITEMS_RESCHEDULED": "Заедно променени дати на работни елементи",
       "WORK_ITEMS_CREATED_FROM_CANVAS": "Създадени работни елементи от платно",
+      "PROJECT_PLAN_APPLIED": "Създаден одобрен план в проект",
       "WORK_ITEM_ESTIMATE_CHANGED": "Променена оценка на работен елемент",
       "RECIPIENT_LIST_CREATED": "Създаден списък с получатели",
       "RECIPIENT_LIST_UPDATED": "Променен списък с получатели",
@@ -23673,6 +23685,8 @@
       "automation_event": "Промяна, чакаща правилата за автоматизация",
       "automation_created_work_item": "Работен елемент, създаден от правило",
       "pm_proposal_result": "Създаденото от одобрено предложение",
+      "pm_plan_result": "Създаденото от одобрен план",
+      "pm_plan_result_record": "Работен елемент или етап от одобрен план",
       "automation_review_step_addition": "Етап от преглед, добавен от правило",
       "tenant_automation_settings": "Ограничения на автоматизацията",
       "tenant_automation_usage": "Изпълнения на автоматизация за час"
@@ -37582,6 +37596,33 @@
           "saved": "Етапът е запазен.",
           "created": "Етапът е създаден."
         }
+      },
+      "planProposal": {
+        "label": "Предложен план",
+        "inProject": "За проекта {project}.",
+        "wishedStart": "Поискано е да започне на {date}.",
+        "wishedFinish": "Поискано е да приключи до {date}.",
+        "figures": {
+          "items": "Работни елементи",
+          "milestones": "Етапи",
+          "estimate": "Оценка",
+          "starts": "Начало",
+          "finishes": "Край"
+        },
+        "warnings": {
+          "AFTER_WISHED_FINISH": "Елементи, които приключват след поискания край, {date}: {items}.",
+          "AFTER_PROJECT_DUE": "Елементи, които приключват след срока на проекта, {date}: {items}.",
+          "AFTER_MILESTONE_DUE": "Елементи, които приключват след срока на етапа „{milestone}“, {date}: {items}."
+        },
+        "questions": "Отворени въпроси",
+        "assumptions": "Приема се за дадено",
+        "reliedOn": "Съществуваща работа, на която се опира",
+        "milestoneDue": "Срок {date}",
+        "alreadyThere": "Вече е в проекта",
+        "withoutMilestone": "Без етап",
+        "days": "{days, plural, one {# работен ден} other {# работни дни}}",
+        "after": "След: {items}",
+        "approving": "Одобрението създава всичко наведнъж, от ваше име и без изпълнители. За да промените нещо, отхвърлете плана и поискайте нов."
       },
       "checklists": {
         "title": "Контролни списъци",

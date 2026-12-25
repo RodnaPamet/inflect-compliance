@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ModuleProposalReview, useModuleProposalKind, type ProposalDecisionRefusal } from '@/components/agentic/ModuleProposalReview';
 import { useProposalQueueHref } from '@/components/agentic/use-proposal-queue-href';
 import { AnswerLink, type ModuleSuggestionsProps } from '@/components/assistant/answer-links';
+import { MILESTONE_PATHS } from '@/components/pm/milestones/use-milestones';
 import { useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { itemPaths } from '@/components/pm/work-items/data/use-work-item-collab';
@@ -71,6 +72,8 @@ export function AnswerSuggestions({ ids, onFollow, fallback }: ModuleSuggestions
                     void cache.revalidatePath(itemPaths(item.id).comments);
                     void cache.revalidatePath(itemPaths(item.id).activity);
                 }
+                const project = now[0]?.project;
+                if (project) void cache.revalidatePath(MILESTONE_PATHS.list(project.id));
             }
             return null;
         } catch (err) {
@@ -110,12 +113,12 @@ export function AnswerSuggestions({ ids, onFollow, fallback }: ModuleSuggestions
     );
 }
 
-/** How one that waits no longer was decided, and the item it made or changed. */
+/** How one that waits no longer was decided, and the item it made or changed, or the project of a plan. */
 function Outcome({ suggestion, refused, takesFocus, onFollow }: { suggestion: SuggestionDto; refused?: string; takesFocus: boolean; onFollow: () => void }) {
     const tOutcome = useTranslations('modules.pm.assistant.suggestions');
     const tItem = useTranslations('modules.pm.workItems.detail');
     const tenantHref = useTenantHref();
-    const { state, decidedByUserId, decidedAt, made, item } = suggestion;
+    const { state, decidedByUserId, decidedAt, made, item, project } = suggestion;
     const yours = useTenantContext().userId === decidedByUserId;
     const { byId, isLoading } = useMembers(decidedByUserId !== null && !yours);
     const box = useRef<HTMLDivElement>(null);
@@ -149,6 +152,11 @@ function Outcome({ suggestion, refused, takesFocus, onFollow }: { suggestion: Su
             {state === 'APPROVED' && item && (
                 <AnswerLink href={tenantHref(`/pm/work-items/${encodeURIComponent(item.key)}`)} onFollow={onFollow} className={`block ${TEXT_LINK_HIT_AREA}`}>
                     <span className="font-mono text-xs">{item.key}</span> {item.title}
+                </AnswerLink>
+            )}
+            {state === 'APPROVED' && project && (
+                <AnswerLink href={tenantHref(`/pm/projects/${encodeURIComponent(project.keyPrefix)}`)} onFollow={onFollow} className={`block ${TEXT_LINK_HIT_AREA}`}>
+                    <span className="font-mono text-xs">{project.keyPrefix}</span> {project.name}
                 </AnswerLink>
             )}
         </div>
