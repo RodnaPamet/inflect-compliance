@@ -14776,6 +14776,7 @@
           "tool_runner_run_failed": "The engine running this agent failed.",
           "monthly_token_budget_exceeded": "This workspace has used its monthly token budget, so the run stopped.",
           "run_agent_killed": "The run was stopped because a kill switch was engaged for this agent.",
+          "run_stopped_by_module": "The run was stopped because the record it worked on no longer needs it.",
           "detailLabel": "Technical detail"
         },
         "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
@@ -14871,7 +14872,8 @@
       "profileRun": {
         "run": "Behaviour v{version}",
         "testRun": "Behaviour v{version} — Test run",
-        "message": "Behaviour v{version} — message in Teams or Outlook"
+        "message": "Behaviour v{version} — message in Teams or Outlook",
+        "delegation": "Behaviour v{version} — delegated work"
       },
       "replayOnCanvas": "Replay on canvas"
     },
@@ -16472,7 +16474,8 @@
         "ASK": "Asked by a person",
         "AUTOMATION": "Started by an automation",
         "TEST_RUN": "Test run",
-        "MESSAGE": "Message in Teams or Outlook"
+        "MESSAGE": "Message in Teams or Outlook",
+        "DELEGATION": "Delegated work"
       },
       "compaction": {
         "default": "Engine default",
@@ -23023,6 +23026,7 @@
       "mcp_tool_manifest_pin": "Pinned agent tool definition",
       "module_dispatch_hold": "Module dispatch hold",
       "module_outbox_event": "Module outbox event",
+      "module_agent_run": "Agent run asked for by a module",
       "nis2_gap_assignment": "NIS2 gap assignment",
       "nis2_gap_domain": "NIS2 gap domain",
       "nis2_gap_question": "NIS2 gap question",

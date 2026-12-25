@@ -297,6 +297,8 @@ export function assertNoReviewRequired(outcome: GuardOutcome): void {
         throw forbidden(
             `ai_guard_review_required: ${outcome.direction} ${outcome.verdict} ` +
                 `[${outcome.ruleIds.join(',')}]`,
+            // As above: a code beside the prefix, for a caller that acts on it.
+            { reason: 'AI_GUARD_REVIEW_REQUIRED' },
         );
     }
 }
