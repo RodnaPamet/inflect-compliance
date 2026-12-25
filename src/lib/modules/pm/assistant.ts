@@ -20,6 +20,7 @@ const CYCLE = /^\/pm\/cycles\/[^/]+$/;
 const MY_WORK = /^\/pm$/;
 /** The Analytics page and its dashboards. */
 const ANALYTICS = /^\/pm\/analytics(?:\/|$)/;
+const MILESTONE = /^\/pm\/projects\/[^/]+\/milestones\/[^/]+$/;
 const PAGE = /^\/pm\/pages\/[^/]+$/;
 /** Every other page of the module. */
 const ELSEWHERE = /^\/pm\/(?!(?:work-items|projects|cycles)\/[^/]+$)/;
@@ -54,6 +55,13 @@ export const PM_ASSISTANT: ModuleAssistant = {
                   '  enough to measure or to forecast, say that. What no figure is filtered by, such as who has the work',
                   '  or what is overdue, is counted from the list, and only once you have read all of it.',
                   '- A forecast is never a promise: give the chance with the date, and what the forecast assumes.',
+              ]
+            : []),
+        ...(holds('pm_work_items.view')
+            ? [
+                  '- Why a work item or a milestone is late, or will be, is what pm_explain_dates returns: give its first',
+                  '  cause first, with the keys and dates as they stand there. Its days are what the plan comes to, not a',
+                  '  forecast. Never work such a day out from start and due dates yourself.',
               ]
             : []),
         ...(holds('pm_cycles.view') ? ['- How one cycle is going is what pm_get_cycle_progress returns.'] : []),
@@ -116,6 +124,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
         { key: 'myWaiting', permission: 'pm_work_items.view', on: MY_WORK },
         { key: 'analyticsPace', permission: 'pm_analytics.view', on: ANALYTICS },
         { key: 'pageSummary', permission: 'pm_pages.view', on: PAGE },
+        { key: 'milestoneLate', permission: 'pm_work_items.view', on: MILESTONE },
         { key: 'anyOverdue', permission: 'pm_work_items.view', on: ELSEWHERE },
         { key: 'anyUnassigned', permission: 'pm_work_items.view', on: ELSEWHERE },
         { key: 'anyCycle', permission: 'pm_cycles.view', on: ELSEWHERE },

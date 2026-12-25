@@ -84,7 +84,7 @@ export const PART_SECTIONS: Readonly<Record<WorkItemPart, readonly string[]>> = 
     activity: ['/activity'],
     watchers: ['/watchers', '/activity'],
     links: ['/links', '/activity'],
-    relations: ['/relations', '/activity'],
+    relations: ['/relations', '/why-late', '/activity'],
     labels: ['', '/activity'],
     review: ['/review', '', '/activity'],
     fields: ['', '/activity'],

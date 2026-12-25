@@ -35121,6 +35121,7 @@
           "myWaiting": "Which of my work items are blocked, and by what?",
           "analyticsPace": "How has our pace changed in the last weeks?",
           "pageSummary": "Sum up this page.",
+          "milestoneLate": "Will this milestone be late, and why?",
           "anyOverdue": "Which work items are overdue?",
           "anyUnassigned": "Which open work items have nobody assigned?",
           "anyCycle": "How is the current cycle going?"
@@ -35140,6 +35141,7 @@
           "pm_get_forecast": "Working out a forecast",
           "pm_search_pages": "Searching the pages",
           "pm_get_page": "Reading a page",
+          "pm_explain_dates": "Working out what holds it up",
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
@@ -39689,6 +39691,113 @@
           "byNamed": "What blocks {key}",
           "moreBlockers": "{count, plural, one {# more item} other {# more items}}",
           "hiddenBlockers": "{count, plural, one {# item} other {# items}} in projects you do not see"
+        }
+      },
+      "whyLate": {
+        "title": {
+          "late": "Why is this late?",
+          "willBeLate": "Why will this be late?",
+          "holdsUp": "What does this make late?"
+        },
+        "chainLabel": "What holds it, the first cause first",
+        "leftOut": "{count, plural, one {# more item in between} other {# more items in between}}",
+        "span": "{start} to {finish}",
+        "days": "{days, plural, one {# working day} other {# working days}}",
+        "andMore": "{list} and {count, number} more",
+        "head": {
+          "item": "By the plan it ends on {finish}:",
+          "milestone": "By the plan the last of its items ends on {finish}:",
+          "stillOpen": "It is still open today, {today}:",
+          "milestoneStillOpen": "An item of it is still open today, {today}:",
+          "holdsUp": "It is on time itself, but {key} after it ends on {finish}:",
+          "subItemLate": "It is on time itself, but its sub-item {key} ends on {finish}:",
+          "onTime": "Nothing makes it late: by the plan it ends on {finish}.",
+          "noDeadline": "It has no due date, and neither a milestone nor its project gives it one, so there is nothing to be late for.",
+          "milestoneNoDate": "The milestone has no due date, so there is nothing to be late for.",
+          "noDates": "It has no dates, so the timeline does not know when it ends.",
+          "milestoneNoDates": "None of its open items has dates, so the timeline does not know when it ends.",
+          "closed": "It is closed, so nothing holds it any more.",
+          "milestoneClosed": "It has no open items, so nothing holds it any more.",
+          "loop": "These items block each other in a loop, so no dates can be computed: {items}. Remove one of the blocks relations.",
+          "tooLarge": {
+            "items": "The project has {count, number} items and a timeline holds at most {limit, number}, so no dates can be computed.",
+            "relations": "The project has {count, number} blocks relations and a timeline reads at most {limit, number}, so no dates can be computed."
+          }
+        },
+        "missed": {
+          "DUE_DATE": "Past its due date, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}",
+          "MILESTONE": "Past the date of the milestone {name}, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}",
+          "PROJECT": "Past the due date of the project {name}, {date}{days, plural, =0 {} one {, by # working day} other {, by # working days}}"
+        },
+        "why": {
+          "blocked": "It waits for {key}, which ends on {finish}.",
+          "subItem": "It ends with the last of its sub-items, {key}, on {finish}.",
+          "subItemsDone": "All its sub-items are done; it only has to be closed.",
+          "finished": "It was finished on {finish}.",
+          "inProgress": "It started on {start} and takes {days, plural, one {# working day} other {# working days}}.",
+          "overrun": "It started on {start}, and its {days, plural, one {# working day} other {# working days}} ran out on {ended}. It is still open, so it can end on {finish} at the earliest.",
+          "startDate": "Its start date is {start}. Without that date it could start on {free}.",
+          "notStarted": "It has not started. The first day it can is {first}.",
+          "notStartedInTime": "It was to start on {planned} and has not. The first day it can now is {first}.",
+          "relation": "The relation is {from} blocks {to}.",
+          "startedLate": "It started {days, plural, one {# working day} other {# working days}} after its start date.",
+          "tied": "{count, plural, one {{items} holds it just as long.} other {{items} hold it just as long.}}",
+          "tiedSubItems": "{count, plural, one {{items} ends on the same day.} other {{items} end on the same day.}}",
+          "startDateToo": "Its start date, {start}, holds it just as long.",
+          "holidaysInside": "{count, plural, one {# holiday falls} other {# holidays fall}} between its first day and its last.",
+          "undated": "It has no dates, so it counts as taking no time.",
+          "undatedBlockers": "{count, plural, one {{items} blocks it too and has no dates, so it counts as taking no time: the real end can be later.} other {{items} block it too and have no dates, so they count as taking no time: the real end can be later.}}",
+          "hidden": "{count, plural, one {# item you may not see blocks it too. Its dates are not counted here.} other {# items you may not see block it too. Their dates are not counted here.}}",
+          "otherProject": "It belongs to another project. What holds it up there is not looked at."
+        },
+        "gap": {
+          "span": "{from} to {to}",
+          "weekend": "In between is a weekend, {span}.",
+          "dayOff": "In between nobody works, {span}.",
+          "holidays": "In between nobody works, {span}: {holidays, plural, one {# holiday} other {# holidays}}.",
+          "both": "In between nobody works, {span}: {holidays, plural, one {# holiday} other {# holidays}} beside the usual days off."
+        },
+        "note": {
+          "undatedItems": "{count, plural, one {# open item of the milestone has no dates, so nothing is known of its end.} other {# open items of the milestone have no dates, so nothing is known of their end.}}"
+        },
+        "lateItems": {
+          "title": "Items that end after the milestone",
+          "line": "{finish}{days, plural, =0 {} one {, # working day late} other {, # working days late}}",
+          "more": "{count, plural, one {# more item} other {# more items}}"
+        },
+        "whatIf": {
+          "open": "What if…",
+          "title": "What if",
+          "description": "Change one item and see what the timeline would say. Nothing is saved.",
+          "item": "Item",
+          "change": "Change",
+          "field": {
+            "days": "Length",
+            "startDate": "Start date",
+            "dueDate": "Due date"
+          },
+          "daysLabel": "Working days",
+          "daysInvalid": "A whole number from 1 to {max, number}.",
+          "submit": "See what changes",
+          "working": "Working it out…",
+          "failed": "It could not be worked out. Try again.",
+          "result": {
+            "label": "What would change",
+            "days": "If {key} took {days, plural, one {# working day} other {# working days}}:",
+            "startDate": "If {key} had the start date {date}:",
+            "dueDate": "If {key} had the due date {date}:"
+          },
+          "of": {
+            "ITEM": "{name}",
+            "MILESTONE": "Milestone {name}",
+            "PROJECT": "Project {name}"
+          },
+          "same": "still ends on {finish}",
+          "moved": "ends on {finish} instead of {was}",
+          "earlier": "{days, plural, one {# working day earlier} other {# working days earlier}}",
+          "later": "{days, plural, one {# working day later} other {# working days later}}",
+          "noLongerLate": "no longer late",
+          "nothingSaved": "Nothing was saved."
         }
       },
       "calendarSync": {

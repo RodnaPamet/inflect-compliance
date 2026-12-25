@@ -139,9 +139,9 @@ otherwise. A sentence the server composed itself, such as the outcome of a
 proposal, names no records.
 
 A module may give a signed-in person's assistant read tools that agents do not
-have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's five: the figures of its
-Analytics page, the progress of a cycle, a forecast, and the search and the text
-of written pages). They are ordinary read tools, with the same funnel, the same
+have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's six: the figures of its
+Analytics page, the progress of a cycle, a forecast, the search and the text of
+written pages, and why a work item or a milestone is late). They are ordinary read tools, with the same funnel, the same
 permission keys as the pages and the same guards. One function,
 `mayUsePersonTools` in `src/lib/mcp/person-tools.ts`, says whose they are: the
 assistant's own call, for a person. An API key, a registered agent, a run, a
