@@ -192,6 +192,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     },
     // `GET /personnel` and `listEmployees` are `personnel.view`.
     '/admin/personnel': { keys: ['admin.view', 'personnel.view'] },
+    // `readNotesVault` and every route of the notes vault take `admin.manage`.
+    '/admin/notes-vault': { keys: ['admin.view', 'admin.manage'] },
     // `getPrivacyPosture` asserts `canAdmin`.
     '/admin/privacy': { keys: ['admin.view'], tier: 'canAdmin' },
     // Every membership with its email and role; `GET /admin/members` is `admin.members`.

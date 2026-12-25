@@ -25,7 +25,7 @@ const at = (rel: string) => path.join(process.cwd(), rel);
 
 const CRM_PAGE = 'src/app/t/[tenantSlug]/(app)/crm/accounts/page.tsx';
 const CRM_USECASE = 'src/app-layer/usecases/crm/leads.ts';
-const ERP_ROUTE = 'src/app/api/t/[tenantSlug]/erp/accounting/route.ts';
+const ERP_ROUTE = 'src/app/api/t/[tenantSlug]/erp/books/route.ts';
 const ERP_USECASE = 'src/app-layer/usecases/erp/journal.ts';
 const LEGACY_USECASE = 'src/app-layer/usecases/risk.ts';
 const REGISTRY = 'src/lib/modules/registry.ts';

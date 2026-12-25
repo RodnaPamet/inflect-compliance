@@ -24,12 +24,13 @@ import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { POST } from '@/app/api/mcp/route';
 import { GET as listProjectsRoute } from '@/app/api/t/[tenantSlug]/pm/v1/projects/route';
+import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { createProject, listProjects } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
@@ -302,5 +303,41 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         // A rule's run holds no module, as its starting context held none.
         const rule = await rebuildRunContext({ ...run, agentInvokeDepth: 1 });
         await expect(listProjects(rule!)).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('pages through a list, with nothing an engine’s guard stops a run for', async () => {
+        // An engine scans what a tool answers and what the model hands back, and a finding ends the run (#6805).
+        const flagged = (sent: unknown) => [...scanEgress(sent).ruleIds, ...scanInjection(JSON.stringify(sent)).ruleIds];
+        type Page = { items: Array<{ id: string }>; pageInfo: { hasNextPage: boolean; nextCursor?: string } };
+        const olive = as('olive');
+        const typeId = (await listWorkItemTypes(olive))[0]!.id;
+        for (const title of ['Sort the receipts', 'Ask for the missing ones']) await createWorkItem(olive, { projectId: project.one!, typeId, title });
+        await addComment(olive, item.one!.id, { body: 'Two are still missing' });
+        const { plaintext } = await mint(olive, READS);
+
+        const walk = async (tool: string, args: Record<string, unknown>) => {
+            const seen: string[] = [];
+            for (let next: string | undefined, pages = 0; pages < 10; pages++) {
+                const asked = { ...args, limit: 1, ...(next && { cursor: next }) };
+                const page = await read<Page>(plaintext, tool, asked);
+                expect(flagged(asked)).toEqual([]);
+                expect(flagged(page)).toEqual([]);
+                seen.push(...page.items.map((i) => i.id));
+                next = page.pageInfo.nextCursor;
+                if (!next) break;
+            }
+            return seen;
+        };
+        const all = async (tool: string, args: Record<string, unknown>) => (await read<Page>(plaintext, tool, args)).items.map((i) => i.id);
+        for (const [tool, args, count] of [
+            ['pm_list_work_items', { projectId: project.one }, 3],
+            ['pm_list_work_item_comments', { workItem: item.one!.id }, 2],
+        ] as const) {
+            const whole = await all(tool, args);
+            expect(whole).toHaveLength(count);
+            expect(await walk(tool, args)).toEqual(whole);
+        }
+
+        for (const forged of ['abcd', 'not a cursor']) await expect(read(plaintext, 'pm_list_work_items', { cursor: forged })).rejects.toThrow();
     });
 });

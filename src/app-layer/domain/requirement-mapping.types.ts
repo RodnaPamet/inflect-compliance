@@ -170,14 +170,6 @@ export interface CreateMappingInput {
     readonly metadataJson?: string | null;
 }
 
-export interface MappingsBySourceQuery {
-    readonly sourceRequirementId: string;
-    /** Optional: filter to mappings targeting a specific framework */
-    readonly targetFrameworkId?: string;
-    /** Optional: minimum strength threshold */
-    readonly minStrength?: MappingStrengthValue;
-}
-
 export interface MappingsByFrameworkPairQuery {
     readonly sourceFrameworkId: string;
     readonly targetFrameworkId: string;

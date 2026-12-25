@@ -841,6 +841,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpTaxFilerProfile: ['taxFilerJson'],
     ErpTaxPackageFile: ['taxFileBase64'],
     ErpTaxBridgeSignoff: ['signoffNote'],
+    // P19 — why a corporate tax adjustment was made, in the preparer's words; the
+    // people, addresses and accounts a SAF-T file names; and the exact file bytes.
+    ErpCitEntry: ['citExplanation'],
+    ErpSaftProfile: ['saftProfileJson'],
+    ErpSaftParty: ['saftPartyJson'],
+    ErpFilingPacketPart: ['filingPartBase64'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
@@ -985,6 +991,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM A34b — what a person remarked about a product of the equipment library.
     ElectricalEquipment: ['remark'],
     ChecklistRecord: ['cancelReasonText'],
+    // PM 6.3a — what a person asked an agent, and what the agent wrote back.
+    DelegateEntry: ['entryText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

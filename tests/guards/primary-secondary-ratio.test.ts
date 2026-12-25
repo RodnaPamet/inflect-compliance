@@ -795,8 +795,19 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // match" in the match-by-hand dialog, and the step dialog's confirm, its one
 // commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
 // unmatch decisions are secondary; each opens its dialog.
+// 2026-12-22 (283 -> 286): Inflect Business P19 SAF-T page. Three primaries are
+// earned, one per view and never two together: the confirm button of the one
+// dialog frame its forms share, entering or changing the company's details,
+// and applying the suggested codes. Everything else on the page is secondary.
+// 2026-12-22 (286 -> 288): Inflect Business P19 corporate tax page. Two primaries
+// are earned and never on one surface: the header's one next step of the year,
+// and the confirm button of the one dialog frame its forms share.
+// 2026-12-22 (288 -> 291): Inflect Business P19 filings page and packet page. Three
+// primaries are earned and never on one surface: stating whether a filing is
+// owed (the Decisions view), the one next step of a period's packet panel, and
+// the one next step in the packet page's header. Every other step is secondary.
 //
-// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 283 -> 302.
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 291 -> 310.
 // Nineteen primaries are earned. Seven are the one create of their page:
 // "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
 // "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
@@ -805,7 +816,7 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // amount and a limit share, and a cash box's; a voucher's decision and a
 // count's review. Every step a sheet offers is secondary and opens its dialog;
 // a batch page's next step is the shared ActionCluster's, not counted here.
-const MAX_PRIMARY_COUNT = 302;
+const MAX_PRIMARY_COUNT = 310;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -80,6 +80,7 @@ export const HOLDERS: Readonly<Record<string, readonly string[]>> = {
     'pm_work_items.assign': DOERS,
     'pm_work_items.comment': DOERS,
     'pm_work_items.create': DOERS,
+    'pm_work_items.delegate': DOERS,
     'pm_work_items.delete': ADMINS,
     'pm_work_items.edit': DOERS,
     'pm_work_items.view': EVERYONE,
@@ -462,6 +463,10 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST work-items',
         'PUT work-items/[workItemId]/recurrence',
     ],
+    'pm_work_items.delegate': [
+        'GET delegates',
+        'PUT work-items/[workItemId]/delegate',
+    ],
     'pm_work_items.delete': [
         'DELETE v1/work-items/[workItemId]',
         'POST v1/work-items/[workItemId]/restore',
@@ -535,6 +540,9 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET work-items/[workItemId]/attachments',
         'GET work-items/[workItemId]/checklist-records',
         'GET work-items/[workItemId]/comments',
+        'GET DELETE work-items/[workItemId]/delegate',
+        'POST work-items/[workItemId]/delegate/messages',
+        'POST work-items/[workItemId]/delegate/stop',
         'GET work-items/[workItemId]/imported-changes',
         'GET work-items/[workItemId]/links',
         'GET work-items/[workItemId]/pages',

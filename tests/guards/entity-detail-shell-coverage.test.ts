@@ -104,6 +104,7 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/SetClient.tsx", entity: "ERP financial statements" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/filings/packets/[packetId]/PacketClient.tsx", entity: "ERP filing packet" },
   // Inflect Business P09.1b — one CRM marketing list.
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient.tsx", entity: "CRM marketing list" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient.tsx", entity: "CRM marketing campaign" },

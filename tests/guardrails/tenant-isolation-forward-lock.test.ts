@@ -113,6 +113,18 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpStatementSet: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpStatementSignature: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpPublicationPackage: 'tests/integration/erp-close-tables-isolation.test.ts',
+    // Inflect Business P19: the eleven tables of the tax filings, tested as P18's are.
+    ErpFilingScope: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingApproverSetting: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpCitYear: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpCitEntry: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftProfile: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftParty: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftMapping: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingPacket: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingPacketPart: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingAttempt: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingAttemptEvent: 'tests/integration/erp-filing-tables-isolation.test.ts',
     // Inflect Business P23 — payroll.
     ErpPayrollRuleReview: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayrollEmployerProfile: 'tests/integration/erp-payroll-schema.test.ts',
@@ -599,6 +611,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM 6.3a — an agent's sessions on a work item and their entries.
+    DelegateSession: 'tests/integration/pm-delegates.test.ts',
+    DelegateEntry: 'tests/integration/pm-delegates.test.ts',
     // PM A13e — the recipient lists a review step names.
     WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
     // PM A13b — a type's default review steps and whom each names.

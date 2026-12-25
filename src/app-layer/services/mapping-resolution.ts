@@ -181,7 +181,9 @@ export interface TraceabilityQuery {
  * Function that loads outgoing mapping edges for a given requirement ID.
  * This abstraction decouples the resolution engine from the data source.
  *
- * For production: wraps RequirementMappingRepository.findBySourceRequirement
+ * For production: `preloadMappingEdges` (`usecases/gap-analysis.ts`), which reads
+ * the edges a level at a time and answers from memory. Never one read per call:
+ * a walk calls this once per requirement it visits.
  * For testing: can return canned data directly
  */
 export type MappingEdgeLoader = (

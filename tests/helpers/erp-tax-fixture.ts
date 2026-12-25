@@ -118,16 +118,17 @@ export function taxWorld(prisma: PrismaClient, w: LedgerWorld) {
     const money = (minor: number) => `${Math.trunc(minor / 100)}.${String(minor % 100).padStart(2, '0')}`;
 
     /** A captured, approved and posted bill. */
-    async function bill(book: TaxBook, supplierId: string, number: string, day: string, netMinor: number, vatRateBp = 2000, opts: { post?: boolean } = {}) {
+    async function bill(book: TaxBook, supplierId: string, number: string, day: string, netMinor: number, vatRateBp = 2000, opts: { post?: boolean; currency?: string; rate?: string } = {}) {
+        const currency = opts.currency ?? 'EUR';
         const vatMinor = Math.round((netMinor * vatRateBp) / 10000);
-        const text = [`NUMBER: ${number} @9900`, `DATE: ${day} @9700`, 'CURRENCY: EUR @9900', `TOTAL: ${money(netMinor + vatMinor)} @9600`, `LINE: ${vatRateBp} ${money(netMinor)} @9400`, randomUUID()].join('\n');
+        const text = [`NUMBER: ${number} @9900`, `DATE: ${day} @9700`, `CURRENCY: ${currency} @9900`, `TOTAL: ${money(netMinor + vatMinor)} @9600`, `LINE: ${vatRateBp} ${money(netMinor)} @9400`, randomUUID()].join('\n');
         const captured = await captureErpSupplierBill(await as('clerk'), { bookId: book.bookId, supplierId, commandId: cmd(), mimeType: 'text/plain', bytes: Buffer.from(text, 'utf8') });
         const approved = await approveErpSupplierBill(await as('controller'), captured.bill.id, {
-            expectedVersion: captured.bill.version, billNumber: number, documentDay: day, dueDay: '2027-01-31', currency: 'EUR',
+            expectedVersion: captured.bill.version, billNumber: number, documentDay: day, dueDay: '2027-01-31', currency,
             lines: [{ vatRateBp, net: money(netMinor) }], total: money(netMinor + vatMinor), expenseAccountCode: '602',
             acknowledgedFlags: [...ERP_BILL_FLAGS],
         } as Parameters<typeof approveErpSupplierBill>[2]);
-        if (opts.post !== false) await postErpSupplierBill(await as('clerk'), approved.id, { ...PURCHASES, expectedVersion: approved.version });
+        if (opts.post !== false) await postErpSupplierBill(await as('clerk'), approved.id, { ...PURCHASES, ...(opts.rate ? { rate: opts.rate } : {}), expectedVersion: approved.version });
         return approved;
     }
 

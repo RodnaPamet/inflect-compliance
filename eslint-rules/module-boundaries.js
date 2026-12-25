@@ -24,7 +24,7 @@
  * without extension) is `crm` or starts with `crm-`, and ERP's likewise. So:
  *
  *   src/app/t/[tenantSlug]/(app)/crm/accounts/page.tsx   CRM
- *   src/app/api/t/[tenantSlug]/erp/accounting/route.ts   ERP
+ *   src/app/api/t/[tenantSlug]/erp/books/route.ts   ERP
  *   src/app-layer/usecases/crm/leads.ts                  CRM
  *   src/lib/modules/erp/manifest.ts                      ERP
  *   src/app/t/[tenantSlug]/(app)/reports/crm-pipeline/   CRM (a route under a shared root)
@@ -229,6 +229,14 @@ const FOREIGN_APP_LAYER = {
     // calendar plumbing, never on a second OAuth client, egress guard or
     // Microsoft consent of its own.
     PM: [
+        {
+            path: 'src/app-layer/usecases/module-agents',
+            reason: "6.3a: a work item's delegate is the Platform's agent, kept by id. This answers its name, its owner and whether it may work now, never its risk, its card or its credentials.",
+        },
+        {
+            path: 'src/app-layer/ai/guard/egress-scanner',
+            reason: "6.3a: what an agent writes on a work item is read by everybody who sees the item, so a secret in it is refused with the egress scanner's own rules (pure pattern scan, no model call), as CRM's rule templates are.",
+        },
         {
             path: 'src/app-layer/integrations/http-resilience',
             reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",

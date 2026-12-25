@@ -6487,8 +6487,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
-  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
-  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
+  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
   missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
@@ -6792,8 +6792,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
   invoice, refused, unsent or reconciled as not issued, and none open: the
   issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
-  (at once) and `IN_REVIEW_OPEN`; an empty population is NOT_ASSESSED
-  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  accepted current revision at a TEAM account, on a deal not lost, with no
+  intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
+  WHATEVER stops it. The queue's own exclusion (`exclusionOf`,
+  `orderExclusionOf`) only chooses the next step and never hides the row; left
+  out is only what somebody ended (a lost deal, a revision whose only order was
+  cancelled) or finance may not see. Both populations empty is NOT_ASSESSED
+  (counted, never read row by row; accepted quotes may still wait in the queue,
+  so the sheet never says none does, and names what it does not list), a read past its cap INCOMPLETE listing
   nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
@@ -6802,9 +6809,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
   `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
   INCOMPLETE: that read feeds this code alone, so every other gap stays listed
-  beside the warning, and a PARTIAL answer never reads "no gaps"), their
+  beside the warning, and a PARTIAL answer never reads "no gaps"; the accepted
+  quotes' cap, `CRM_EVIDENCE_OFFERS_MAX`, is the same kind of cut), their
   revisions and stored documents read in batched statements; it carries the
-  time of the reading, never an age. The sheet prints when its answer was read,
+  time of the reading, never an age. Each row names the customer, the issuer,
+  the last thing confirmed and ONE next step from a closed list
+  (`CRM_EVIDENCE_NEXT_STEPS`). The sheet prints when its answer was read,
   says when a refresh failed, and is dropped from the cache by any change to an
   entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
@@ -8008,6 +8018,46 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     recorded answer changes that. Nothing is sent to the Registry Agency;
     `ERP_PUBLICATION_ACTIVE` stops new packages, and `ERP_POSTING_ACTIVE` stops
     these journals with every other. No table has a DELETE for `app_user`.
+- **ERP's tax and SAF-T filings (P19)** (`erp-filing.prisma`,
+  `src/app-layer/usecases/erp/{filing,cit,saft}`, pure rules in
+  `src/lib/erp/{filing,cit,saft}`). The annual corporate tax return and the
+  SAF-T files. Every write is a person's and takes the book's lock first
+  (`lockTaxBook`). Nothing is sent to НАП.
+  - A PACKET is frozen once built and bound to hashes: `contentHash` over every
+    file, `packetHash` over that, the sources, the rules' version and hash and
+    the accepted warnings. Approval names the hash and every warning. The
+    sources are read again at each step, at submit, approval, attempt and
+    handoff; a change commits INVALIDATED and the 409 is thrown AFTER the
+    transaction.
+  - The frozen close (`readProvisionalCloseInTx`) is the only source of
+    figures, classified from its own account lines, never the live ledger or
+    chart. A packet needs it LOCKED.
+  - An ATTEMPT is committed DISPATCHING before anything leaves. UNKNOWN is
+    never repeated and blocks the filing until a person records, with
+    evidence, what the official channel shows. A receipt is a number, never
+    acceptance: ACCEPTED comes only from RECEIVED, on НАП's notice.
+  - `ERP_FILING_DISPATCH_ACTIVE` is false and `approvedTransportFor` answers
+    `null` for every service: U17 is open. `SAFT_VALIDATOR_STATUS` is
+    UNRESOLVED: U11 is open. A SAF-T handoff, one of a tax form НАП has not
+    published and an on-demand file without a stock source are refused by
+    name. Never turn one of these to make a step pass.
+  - Each НАП service has its own adapter (`adapters.ts`); proof of one channel
+    is never proof of another. No signing key, PIN or portal password is ever
+    asked for or stored, only hashes of what a person signed.
+  - The SAF-T validator shares no code with the exporter. The published schema
+    is pinned by SHA-256 and its bytes are never edited; the one repair is in
+    memory, after the hash check. A finding stores a code and a place, never
+    the text it found. VALID is not НАП's acceptance.
+  - Whether a filing applies is an `ErpFilingScope`: the rules propose, one
+    person states it with proof, another decides. No packet without one.
+  - The one-person setting is `ErpFilingApproverSetting`, separate from P17's
+    and P18's, the workspace OWNER's alone. Without it nobody approves what
+    they prepared, submitted, built a step of or stated a fact for.
+  - The rulesets are NOT_REVIEWED: approval, attempt and handoff need the
+    LATEST review of the exact version and hash to be an approval. Changing a
+    rule changes its hash, and so asks for a new review.
+  - A correction is a new revision on a basis worked out again at every step.
+    A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
 - **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
   `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
   held by a person and never by an API key; salary names, accounts and single
@@ -8208,6 +8258,15 @@ trips D1 — hoist it to one `findMany({ where: { id: { in: [...] } } })`
 plus an in-memory map, or (for an intentional bounded-loop
 idempotency check) add `// guardrail-allow: n+1` or a
 `KNOWN_N_PLUS_ONE` entry with a reason.
+
+**A `take:` whose cut nobody reports is a wrong answer.** The bounded
+read is one rule: ask for one past the cap; order by something that
+says which rows a cut drops, ending in a unique column; when it cuts,
+name the read and its limit, and never show, count or conclude from
+the result as if it were whole (a loss, "none" and "not reached" are
+conclusions); and check the order in the SQL Prisma sends, not in the
+source. `usecases/framework/inherited-coverage.ts` (`truncated`,
+`truncatedBy`) is the worked example.
 
 All exempt/baseline maps carry a written reason per entry and a
 "no stale entries" test — when a real index lands or an N+1 is

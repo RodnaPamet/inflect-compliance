@@ -156,11 +156,12 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/tasks',
     '/dashboard',
     '/erp',
-    '/erp/accounting',
     // P18: fixed assets, the month close and the annual statements.
     '/erp/assets',
     '/erp/close',
     '/erp/financial-statements',
+    // P19: the tax filing calendar, its decisions and its submissions.
+    '/erp/filings',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
     // P15.3b: the general ledger and its journals, rail destinations.
@@ -253,6 +254,7 @@ export const SUBPAGES: readonly string[] = [
     // P11.3c2b: the agent builder, reached from AI features (U25).
     '/admin/agent-builder',
     '/admin/modules',
+    '/admin/notes-vault',
     '/admin/integrations',
     '/admin/integrations/sharepoint-health',
     '/admin/integrations/[connectionId]',
@@ -426,6 +428,10 @@ export const SUBPAGES: readonly string[] = [
     '/erp/assets/[assetId]',
     '/erp/close/[runId]',
     '/erp/financial-statements/[setId]',
+    '/erp/filings/packets/[packetId]',
+    '/erp/filings/saft',
+    // P19: the year's corporate tax opens from the filing register's own tabs.
+    '/erp/filings/corporate-tax',
     // P21: a batch opens from the payment list, the payees, amounts and limits
     // beside it; the boxes, vouchers and counts open from the cash forecast.
     '/erp/payments/[batchId]',

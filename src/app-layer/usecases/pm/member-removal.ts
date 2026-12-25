@@ -19,8 +19,7 @@
  * items that wait on the member. Since A13a it also withdraws the member from
  * every review that still asks them, never deleting a row, and decides each
  * open step they were on again: a step left with nobody stays open, flagged,
- * never completed. A removal's transaction is Platform's, not the module's, so
- * the people that decision would ring are not rung. Since A16 it also takes the
+ * never completed. Since A16 it also takes the
  * member off the goals and initiatives they lead (RESTRICT keys), deleted ones
  * included, each audited and its version increased. Later areas add the other
  * columns that name a member to these passes, as Islestone's
@@ -33,11 +32,19 @@
  * connections: torn down where a teardown can still run, deleted with their
  * tokens where it cannot. Since A33b it also takes their name off the checklist
  * sign-offs they have not given; one they gave stays. Since A39d it also removes
- * the import sources they connected, their credentials destroyed.
+ * the import sources they connected, their credentials destroyed. Since 6.3a it
+ * also ends the agent sessions they started: an agent works under the authority
+ * of whoever handed it the item.
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
  * system user and go on, so somebody should look at them.
+ *
+ * The removal's transaction is Platform's, so each pass binds the module's
+ * collector to it for its own part (`runPmPartOfTransaction`): a round that
+ * leaving completes is recorded for the automation rules, as any round is, and
+ * the next step's reviewers, or the owners of a finished round or of a step
+ * nobody is left to answer, are rung once the removal has committed.
  *
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
@@ -53,11 +60,12 @@ import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepo
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runPmPartOfTransaction } from '@/lib/pm/db-context';
 
 import { tellRuleAuthorLeft, tellSignOffsWithoutSigner } from './bells';
 import { clearSignOffsOfRemovedMemberInTx } from './checklist-record';
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
+import { endDelegateSessionsOfRemovedMemberInTx } from './delegate';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { removeImportSourcesOfRemovedMemberInTx } from './import-source';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
@@ -213,19 +221,23 @@ export async function clearPmRowsNamingMember(
 }
 
 export const pmMemberRemovalHook: MemberRemovalHook = {
-    beforeMembershipLock: async (db, ctx, member) => {
-        await clearPmRowsNamingMember(db, ctx, member, 1);
-    },
-    afterMembershipLock: async (db, ctx, member) => {
-        await clearPmRowsNamingMember(db, ctx, member, 2);
-        await withPmRowsVisible(db, async () => {
-            await stopTimerOfRemovedMemberInTx(db, ctx, member.userId);
-            await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
-            await endCalendarOfRemovedMemberInTx(db, ctx, member);
-            await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
-            await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
-        });
-    },
+    beforeMembershipLock: (db, ctx, member) =>
+        runPmPartOfTransaction(db, ctx, async () => {
+            await clearPmRowsNamingMember(db, ctx, member, 1);
+        }),
+    afterMembershipLock: (db, ctx, member) =>
+        runPmPartOfTransaction(db, ctx, async () => {
+            await clearPmRowsNamingMember(db, ctx, member, 2);
+            await withPmRowsVisible(db, async () => {
+                await stopTimerOfRemovedMemberInTx(db, ctx, member.userId);
+                await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
+                await endCalendarOfRemovedMemberInTx(db, ctx, member);
+                await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
+                await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
+                // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
+                await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
+            });
+        }),
     // A workspace that no longer holds the module reads no rule and no sign-off here, and tells nobody.
     afterCommit: async (ctx, member) => {
         await runInPmContext(ctx, async (db) => {

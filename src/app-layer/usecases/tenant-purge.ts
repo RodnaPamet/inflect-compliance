@@ -255,6 +255,19 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpStatementSet',
     'ErpStatementSignature',
     'ErpPublicationPackage',
+    // Inflect Business P19: what was filed for corporate tax and SAF-T, on what
+    // decision, and what НАП answered. Kept with its book.
+    'ErpFilingScope',
+    'ErpFilingApproverSetting',
+    'ErpCitYear',
+    'ErpCitEntry',
+    'ErpSaftProfile',
+    'ErpSaftParty',
+    'ErpSaftMapping',
+    'ErpFilingPacket',
+    'ErpFilingPacketPart',
+    'ErpFilingAttempt',
+    'ErpFilingAttemptEvent',
     // The payment and cash records (P21): who was paid, who approved it, what
     // left, what the bank said, and what a drawer held.
     'ErpPayee',

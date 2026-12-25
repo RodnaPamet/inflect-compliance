@@ -28,20 +28,25 @@
  *     request;
  *   - the real routes with a workspace key where CRM is held alone, and every
  *     P07 route, usecase, export and job refused where it is not, a
- *     workspace that switches CRM off included.
+ *     workspace that switches CRM off included;
+ *   - an organization holding CRM and ERP that has ERP and then CRM withdrawn
+ *     while a request to the book is still unknown: it stays unknown, blocked
+ *     and listed, and a seller there reads no ledger, pay, evidence,
+ *     workpaper or evidence chain.
  */
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
-import { PrismaClient, Role } from '@prisma/client';
+import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { makeRequestContext } from '../helpers/make-context';
-import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import { MODULE_NOT_GRANTED } from '@/lib/modules/gate';
+import { getPermissionsForRole } from '@/lib/permissions';
 import type { RequestContext } from '@/app-layer/types';
 import type { FixtureFaults } from '@/lib/crm/accounting/fixture';
 
@@ -117,6 +122,12 @@ import {
     recordCrmInvoiceFact,
     refreshCrmInvoiceBalance,
 } from '@/app-layer/usecases/crm/invoice-status';
+import { getCrmInvoiceEvidenceChain } from '@/app-layer/usecases/crm/invoice-evidence-chain';
+import { getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
+import { readPay } from '@/app-layer/usecases/erp/hr/contracts';
+import { listEvidence } from '@/app-layer/usecases/evidence';
+import { listAuditWorkpaperPage } from '@/app-layer/usecases/audit-workpaper';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { CRM_INVOICE_BALANCE_STALE_MS } from '@/lib/crm/invoice-status';
 import * as connectionsRoute from '@/app/api/t/[tenantSlug]/admin/crm/accounting-connections/route';
 import * as connectionRoute from '@/app/api/t/[tenantSlug]/admin/crm/accounting-connections/[connectionId]/route';
@@ -132,6 +143,7 @@ import * as candidatesRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[
 import * as balanceChecksRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/balance/checks/route';
 import * as balanceRefreshRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/balance/refresh/route';
 import * as factsRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/facts/route';
+import * as evidenceChainRoute from '@/app/api/t/[tenantSlug]/crm/finance/evidence-chain/route';
 import * as issueRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/issue/route';
 import * as reconcileRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/reconcile/route';
 import * as referencesRoute from '@/app/api/t/[tenantSlug]/crm/finance/intents/[intentId]/references/route';
@@ -146,18 +158,22 @@ const SUITE = randomUUID().slice(0, 8);
 const ORG_X = `cirev-x-${SUITE}`;
 /** Legacy mode, nothing granted. */
 const ORG_L = `cirev-l-${SUITE}`;
+/** Legacy mode, CRM and ERP granted: every product beside each other. */
+const ORG_B = `cirev-b-${SUITE}`;
 /** CRM and the Platform; GRC, Audit and ERP off (flagged for ERP too, so the refusal is the grant's). */
 const ALONE = `cirev-1-${SUITE}`;
 /** A second workspace of that organization, which opts out of CRM part way through and back in. */
 const SWITCHED = `cirev-2-${SUITE}`;
 /** A legacy workspace flagged for CRM whose organization holds no grant. */
 const LEGACY = `cirev-3-${SUITE}`;
-const TENANTS = [ALONE, SWITCHED, LEGACY];
+/** Holds CRM and ERP beside GRC and Audit; its organization has them withdrawn part way through. */
+const BOTH = `cirev-4-${SUITE}`;
+const TENANTS = [ALONE, SWITCHED, LEGACY, BOTH];
 
 const saved = { crm: process.env.MODULE_PREVIEW_CRM_TENANTS, erp: process.env.MODULE_PREVIEW_ERP_TENANTS };
 const orgId: Record<string, string> = {};
 /** ALONE's people: the owner and the manager are finance reviewers, the seller is not. */
-const user = { owner: '', manager: '', seller: '', lateFinance: '' };
+const user = { owner: '', manager: '', seller: '', lateFinance: '', crmOnly: '' };
 /** Each workspace's owner (ALONE's is `user.owner`) and workspace key. */
 const owner: Record<string, string> = {};
 const key: Record<string, string> = {};
@@ -362,8 +378,15 @@ beforeAll(async () => {
     process.env.MODULE_PREVIEW_ERP_TENANTS = TENANTS.join(',');
     orgId[ORG_X] = (await prisma.organization.create({ data: { name: ORG_X, slug: ORG_X, modulePolicy: 'EXPLICIT' } })).id;
     orgId[ORG_L] = (await prisma.organization.create({ data: { name: ORG_L, slug: ORG_L } })).id;
-    await prisma.organizationModuleGrant.create({ data: { organizationId: orgId[ORG_X], module: 'CRM' } });
-    const orgOf: Record<string, string> = { [ALONE]: ORG_X, [SWITCHED]: ORG_X, [LEGACY]: ORG_L };
+    orgId[ORG_B] = (await prisma.organization.create({ data: { name: ORG_B, slug: ORG_B } })).id;
+    await prisma.organizationModuleGrant.createMany({
+        data: [
+            { organizationId: orgId[ORG_X], module: 'CRM' },
+            { organizationId: orgId[ORG_B], module: 'CRM' },
+            { organizationId: orgId[ORG_B], module: 'ERP' },
+        ],
+    });
+    const orgOf: Record<string, string> = { [ALONE]: ORG_X, [SWITCHED]: ORG_X, [LEGACY]: ORG_L, [BOTH]: ORG_B };
     for (const k of Object.keys(user) as (keyof typeof user)[]) {
         const email = `cirev-${k}-${SUITE}@example.test`;
         user[k] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: `CIREV ${k}` } })).id;
@@ -388,7 +411,20 @@ beforeAll(async () => {
         ],
     });
 
-    for (const tenantId of [ALONE, SWITCHED]) {
+    // A seller by role: CRM's selling keys, and no key of any other product.
+    const none = getPermissionsForRole('READER');
+    const sellerKeys = Object.fromEntries(
+        Object.entries(none).map(([domain, keys]) => [
+            domain,
+            Object.fromEntries(Object.keys(keys).map((k) => [k, domain === 'crm' && ['view', 'leads_manage', 'accounts_manage', 'deals_manage'].includes(k)])),
+        ]),
+    );
+    const sellerRole = await prisma.tenantCustomRole.create({
+        data: { tenantId: BOTH, name: `Seller ${SUITE}`, baseRole: Role.READER, permissionsJson: sellerKeys as unknown as Prisma.InputJsonValue },
+    });
+    await prisma.tenantMembership.create({ data: { tenantId: BOTH, userId: user.crmOnly, role: Role.READER, customRoleId: sellerRole.id } });
+
+    for (const tenantId of [ALONE, SWITCHED, BOTH]) {
         const manager = await ctxOf(tenantId, financeOf(tenantId));
         const settings = await getCrmQuoteSettings(manager);
         await updateCrmQuoteSettings(manager, {
@@ -453,8 +489,10 @@ afterAll(async () => {
     await prisma.tenantModuleOptOut.deleteMany(inTenants);
     await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
     await prisma.tenantMembership.deleteMany(inTenants);
+    await prisma.tenantCustomRole.deleteMany(inTenants);
     await prisma.user.deleteMany({ where: { id: { in: TENANTS.map((t) => `sys_${t}`) } } });
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
+    await deleteOrgAuditRowsForOrganizations(prisma, Object.values(orgId));
     await prisma.organization.deleteMany({ where: { id: { in: Object.values(orgId) } } });
     const userIds = [...new Set([...Object.values(user), ...Object.values(owner)])];
     await deleteAuditRowsForUsers(prisma, userIds);
@@ -901,6 +939,7 @@ function p07Routes(ids: { connectionId: string; batchId: string; intentId: strin
         [handoffPreviewRoute.POST, 'POST', 'crm/finance/handoffs/preview', {}, { intentIds: [intentId] }],
         [handoffRoute.GET, 'GET', `crm/finance/handoffs/${batchId}`, { batchId }],
         [handoffDownloadRoute.GET, 'GET', `crm/finance/handoffs/${batchId}/download`, { batchId }],
+        [evidenceChainRoute.GET, 'GET', 'crm/finance/evidence-chain', {}],
         [candidatesRoute.GET, 'GET', `${i}/attempts/${attemptId}/candidates`, { intentId, attemptId }],
         [balanceChecksRoute.POST, 'POST', `${i}/balance/checks`, { intentId }, { unpaid: '0', sourceTimestamp: minutesAgo(1), commandId: 'c3' }],
         [balanceRefreshRoute.POST, 'POST', `${i}/balance/refresh`, { intentId }, { commandId: 'c4' }],
@@ -928,7 +967,7 @@ describe('CRM held alone: the real routes', () => {
     it('refuses every P07 route to a workspace key, finance being a person’s; GRC answers 404; search carries no invoice', async () => {
         const { conn, issued, batch } = await finished(ALONE);
         const routes = p07Routes({ connectionId: conn.id, batchId: batch.batch.id, intentId: issued.intent.id, attemptId: issued.attempt.id });
-        expect(routes).toHaveLength(22);
+        expect(routes).toHaveLength(23);
         for (const [handler, method, path, params, body] of routes) {
             const res = await call(handler, method, `/api/t/${ALONE}/${path}`, { tenantSlug: ALONE, ...params }, { key: key[ALONE], body });
             expect({ path, method, status: res.status }).toEqual({ path, method, status: 403 });
@@ -965,6 +1004,9 @@ describe('CRM not held', () => {
 
     it('a workspace that switches CRM off refuses every route, usecase, export, search and job at the next request, and finds it all unchanged on its return', async () => {
         const { finance: before, conn, issued, reading, batch, csv } = await finished(SWITCHED);
+        const later = new Date(Date.now() + 30 * 24 * 3_600_000);
+        const chain = await getCrmInvoiceEvidenceChain(before, { now: later });
+        expect(chain).toMatchObject({ status: 'COMPLETE', gaps: [{ code: 'HANDED_OFF_NO_LINK' }] });
         const ids = { connectionId: conn.id, batchId: batch.batch.id, intentId: issued.intent.id, attemptId: issued.attempt.id };
 
         await prisma.tenantModuleOptOut.create({ data: { tenantId: SWITCHED, module: 'CRM' } });
@@ -986,9 +1028,89 @@ describe('CRM not held', () => {
         expect(detail.intent).toMatchObject({ status: 'LINKED', version: issued.intent.version });
         expect(detail.attempts.map((a) => [a.id, a.state])).toEqual([[issued.attempt.id, 'ACCEPTED']]);
         expect(detail.status.dimensions.payment).toMatchObject({ observationId: reading.observation!.id, unpaidMinor: 480_000 });
+        expect(await getCrmInvoiceEvidenceChain(back, { now: later })).toEqual(chain);
         expect((await downloadCrmInvoiceHandoff(back, batch.batch.id, { locale: 'en' })).csv).toBe(csv);
         expect(await bookOf(conn.id)).toHaveLength(1);
         expect(await readModuleJobAdmission('CRM', { tenantId: SWITCHED })).toMatchObject({ admitted: true });
+    });
+});
+
+describe('CRM beside ERP, GRC and Audit', () => {
+    const grant = (module: 'CRM' | 'ERP', granted: boolean) => setOrganizationModuleGrantAsPlatform({ organizationSlug: ORG_B, module, granted });
+
+    it('keeps an unknown request unknown, blocked and listed while ERP and then CRM are withdrawn, and after CRM is back', async () => {
+        const finance = await ctxOf(BOTH);
+        expect([...(finance.heldModules ?? [])].sort()).toEqual(['CRM', 'ERP']);
+        const conn = await issuingConnection(finance);
+        const entry = await queued(BOTH);
+        mockFaults.current = { afterIssue: 'DROP_REPLY' };
+        const lost = await issue(finance, entry, conn.id);
+        mockFaults.current = {};
+        expect(lost.attempt).toMatchObject({ state: 'UNKNOWN' });
+        const row = () => prisma.crmInvoiceAttempt.findUniqueOrThrow({ where: { id: lost.attempt.id } });
+        const before = await row();
+
+        /** Unknown in the entry, refused a second request, and the first line of the chain. */
+        const stillOpen = async () => {
+            const now = await ctxOf(BOTH);
+            const { intent, attempts } = await getCrmInvoiceIntent(now, entry.id);
+            expect(intent).toMatchObject({ status: 'ISSUING', issuerConnectionId: conn.id });
+            expect(attempts.map((a) => [a.id, a.effectiveState])).toEqual([[lost.attempt.id, 'UNKNOWN']]);
+            await expect(issue(now, intent, conn.id)).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_ATTEMPT_OPEN' } });
+            await expect(previewAndCommitHandoff(now, { intentIds: [entry.id], commandId: command() }))
+                .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY' } });
+            const chain = await getCrmInvoiceEvidenceChain(now);
+            expect(chain).toMatchObject({ status: 'COMPLETE', gaps: [{ intentId: entry.id, code: 'ATTEMPT_UNRESOLVED' }] });
+            return now;
+        };
+        await stillOpen();
+        try {
+            await grant('ERP', false);
+            expect((await stillOpen()).heldModules).toEqual(['CRM']);
+
+            await grant('CRM', false);
+            for (const c of [finance, await ctxOf(BOTH)]) {
+                await expect(getCrmInvoiceEvidenceChain(c)).rejects.toMatchObject(notGranted);
+                await expect(issue(c, lost.intent, conn.id)).rejects.toMatchObject(notGranted);
+            }
+            expect(await row()).toEqual(before);
+
+            await grant('CRM', true);
+            expect((await stillOpen()).heldModules).toEqual(['CRM']);
+        } finally {
+            await grant('CRM', true);
+            await grant('ERP', true);
+        }
+        // Never sent twice, and the untouched attempt is still the one finance reconciles.
+        expect(await row()).toEqual(before);
+        expect(await bookOf(conn.id)).toHaveLength(1);
+        await linkByProviderReference(await ctxOf(BOTH), entry.id, lost.attempt);
+    });
+
+    it('shows a seller no ledger, pay, compliance evidence, audit workpaper or evidence chain, though the workspace holds them all', async () => {
+        const seller = await ctxOf(BOTH, user.crmOnly);
+        expect([...(seller.heldModules ?? [])].sort()).toEqual(['CRM', 'ERP']);
+        // They do sell here.
+        await expect(createCrmAccount(seller, { name: `Клиент ${SUITE}` })).resolves.toMatchObject({ id: expect.any(String) });
+        const boss = await ctxOf(BOTH);
+        const surfaces: [string, (c: RequestContext) => Promise<unknown>][] = [
+            ['ledger', (c) => getErpTrialBalance(c, 'cmissingmissingmissing00')],
+            ['pay', (c) => readPay(c, 'cmissingmissingmissing00')],
+            ['compliance evidence', (c) => listEvidence(c)],
+            ['audit workpapers', (c) => listAuditWorkpaperPage(c)],
+            ['evidence chain', (c) => getCrmInvoiceEvidenceChain(c)],
+        ];
+        const statusOf = (work: Promise<unknown>) => work.then(() => 200, (err: { status?: number }) => err.status ?? 0);
+        const answers: Record<string, [number, number]> = {};
+        for (const [name, read] of surfaces) answers[name] = [await statusOf(read(seller)), await statusOf(read(boss))];
+        expect(answers).toEqual({
+            ledger: [403, 404],
+            // No role holds pay: it is a person's own grant, the owner's too.
+            pay: [403, 403],
+            'compliance evidence': [403, 200],
+            'audit workpapers': [403, 200],
+            'evidence chain': [403, 200],
+        });
     });
 });
 
@@ -1005,6 +1127,7 @@ async function refusesEveryP07Usecase(c: RequestContext, ids: { connectionId: st
         ['setLink', () => setCrmAccountingLink(c, connectionId, { kind: 'CUSTOMER', localId: 'x', externalId: '1', expectedLinkId: null, commandId: command() })],
         ['providerRecords', () => listCrmAccountingProviderRecords(c, connectionId, { kind: 'CUSTOMER' })],
         ['listIntents', () => listCrmInvoiceIntents(c)],
+        ['evidenceChain', () => getCrmInvoiceEvidenceChain(c)],
         ['getIntent', () => getCrmInvoiceIntent(c, intentId)],
         ['preview', () => previewCrmInvoiceHandoff(c, { intentIds: [intentId] })],
         ['commit', () => commitCrmInvoiceHandoff(c, { intentIds: [intentId], commandId: command(), expectedContentHash: '0'.repeat(64) })],

@@ -42,6 +42,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import {
     MCP_MODULE_PROPOSE_TOOL_NAMES,
     MCP_MODULE_READ_TOOL_NAMES,
+    MCP_OWN_RECORD_TOOL_NAMES,
     isModuleProposeTool,
     mcpToolCapabilityClass,
     moduleOfMcpTool,
@@ -120,6 +121,8 @@ export interface BuilderTool {
  * first. A module's propose tools join only while module proposals are
  * released: the brake that withdraws them from every engine's catalogue
  * withdraws them here too, so the builder never saves a tool no run is offered.
+ * For the same reason it leaves out the tools an agent works its own record with
+ * (`MCP_OWN_RECORD_TOOL_NAMES`): only an agent calling with its own key has them.
  */
 export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefined): BuilderTool[] {
     const holds = new Set(held ?? []);
@@ -127,7 +130,7 @@ export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefi
         .sort()
         .filter((m) => holds.has(m))
         .flatMap((m): BuilderTool[] => [
-            ...MCP_MODULE_READ_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'read' as const })),
+            ...MCP_MODULE_READ_TOOL_NAMES[m].filter((name) => !MCP_OWN_RECORD_TOOL_NAMES.includes(name)).map((name: string) => ({ name, module: m, capability: 'read' as const })),
             ...(MODULE_PROPOSALS_IMPLEMENTED
                 ? MCP_MODULE_PROPOSE_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'propose' as const }))
                 : []),
