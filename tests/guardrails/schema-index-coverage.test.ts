@@ -469,7 +469,7 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'DelegateSession',
         fields: ['tenantId', 'workItemId', 'createdAt'],
         justification:
-            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name.",
+            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name; so are the ended ones whose run here is still to be stopped, through DelegateSession_run_to_stop (6.3c).",
     },
     // ── The PM module's Slack (Islestone module A38b) ──
     {
@@ -1789,6 +1789,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // Agent 365 message reply outbox (#6341): swept across tenants by what is due.
     Agent365MessageReply:
         'sendDueAgent365Replies reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
+    // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
+    ModuleAgentRun:
+        'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',

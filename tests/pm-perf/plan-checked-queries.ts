@@ -140,6 +140,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // 6.3a: what an agent's tool lists and what the job walks, both by the partial index of the live sessions.
     { name: 'agent: the sessions it holds', methods: ['DelegateRepository.liveOfAgent'], indexes: ['DelegateSession_live_agent'], maxBuffers: 100, maxBuffers100k: 700 },
     { name: 'job: the live agent sessions', methods: ['DelegateRepository.livePage'], indexes: ['DelegateSession_live_agent'], maxBuffers: 100, maxBuffers100k: 700 },
+    // 6.3c: what the job stops each quarter of an hour. The seed has none, as nearly every workspace at nearly every moment: the index is empty then, and the read costs a page.
+    { name: 'job: the runs to stop', methods: ['DelegateRepository.runsToStop'], indexes: ['DelegateSession_run_to_stop'], maxBuffers: 20, maxBuffers100k: 20 },
     // A7c2: "Save as template" reads a project's open top-level items (Islestone's budgets).
     { name: 'templates: open items of a project', methods: ['WorkItemRepository.openItemsForTemplate'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3400 },
     // ── The timeline (A15): Islestone's entry of its 3.1b and its budgets; its relation reads and the walk of
@@ -639,6 +641,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'DelegateRepository.ofAgent': 'Not a list read: one session by primary key (6.3a).',
     'DelegateRepository.liveStatusOfItems': "Not a list read: the live sessions of one list page's items that name an agent, by item on `DelegateSession_tenantId_workItemId_createdAt_idx` (6.3b).",
     'DelegateRepository.entriesOf': "Not a list read: the last entries of at most DELEGATE_LIMITS.sessionsShown sessions, each a range of the unique (tenantId, sessionId, seq) (6.3a).",
+    'DelegateRepository.writtenForRun': "Not a list read: the last entries of one session, at most DELEGATE_LIMITS.entriesShown, and its newest message, each a range of the unique (tenantId, sessionId, seq) (6.3c).",
+    'DelegateRepository.personWroteSince': "Not a list read: one session's entries past the last one its run was given, on the unique (tenantId, sessionId, seq) (6.3c).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
     'AutomationEventRepository.insertHeard':
