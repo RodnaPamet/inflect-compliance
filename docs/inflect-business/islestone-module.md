@@ -6492,6 +6492,51 @@ As built (7.4a, a project's status: what happened and what puts it at risk), 202
   database. An API key limited to some projects meets it; people who may see analytics see every project.
 - No table, index, migration or permission key was added, and no assistant or agent tool reads it yet.
 
+As built (7.1a, a plan of a project can be read), 2026-12-25:
+
+- **What it is.** A fifth proposal of this module, `plan`: milestones, items in up to three levels,
+  lengths, estimates, labels, types, links, assumptions, open questions and the existing items it
+  relied on, for ONE existing project, approved or rejected as a whole.
+- **This release reads it and offers it to nobody.** A proposal is written by whichever container
+  answers and read by any, so the readers ship first. The action says `offered: false`
+  (`lib/modules/agent-proposal-types.ts`): no tool is built from it, no list, grant, template, engine
+  or key scope names `pm_propose_plan`, and the queue refuses to write one. **7.1b** takes the mark out
+  of the action and of its leaf entry and adds the name to `MCP_MODULE_PROPOSE_TOOL_NAMES`,
+  `MCP_TOOL_KEY_SCOPE` and the assistant's tool labels; unit tests name each list that is missing it.
+  An agent is not told a team's estimate unit by `pm_get_setup` yet, which 7.1b needs too.
+- **The agent gives no dates.** It sends its own keys, names, an order, lengths in working days and at
+  most one wished start or finish (`lib/pm/plan/request.ts`). `domain/pm/plan.ts` draws the tree and
+  asks the one schedule engine for the days, on the team's working calendar. A plan that names no start
+  begins on the next working day (`STARTS_AFTER_DAYS`, the owner's open question, in one place), and
+  the limits are one constant too (`PLAN_LIMITS`: 60 items, 10 milestones, 100 links).
+- **Every fault at once.** A refusal names each item at fault by the agent's key and what to do about
+  it, since sending a plan again costs its whole length. What a type requires is asked by the create's
+  own check (`checkCreate`), and a field no plan can fill is said to be one.
+- **Stored as it will be made**: ids beside names, positions in place of keys, the computed days, and
+  what the schedule says against it. Approving computes nothing again. What the project no longer
+  takes, a required or hidden field, a lost type, label or milestone, another estimate unit, an
+  archived project, or a day of the plan that has passed, is refused by name before the approval is
+  recorded (`PM_PLAN_OUTDATED`, `PM_PLAN_DATES_PASSED`), and the row waits.
+- **All of it or nothing.** `makeProposedPlan` runs the module's own creates for milestones, items and
+  relations in one transaction (60 seconds, as a project template has), in the graph's and the
+  project's turn and under the graph lock. `createMilestoneInTx` and `relateWorkItemsInTx` were taken
+  out of their use cases for it; labels by name are read as templates read them (`domain/pm/by-name.ts`).
+  The approver needs `pm_work_items.create`, `pm_work_items.edit` and `pm_projects.edit`; nobody is
+  assigned, and every row of the trail says `via: agent-proposal`.
+- **Once.** `PmPlanResult` (one row for the proposal) and `PmPlanResultRecord` (one for each item or
+  milestone it made) are written in that transaction, so a second approval finds the first one's.
+- **How long.** The largest plan, 60 items with 100 links and 10 milestones, took about 6 seconds
+  against a local database, and 13 while that machine was busy, in about 4,900 statements: its bound
+  holds up to 12 ms a statement.
+- **The review.** An action that says `drawsReview` hands its payload to its module's own drawing
+  through one seam (`components/agentic/module-proposal-previews.tsx`), which the diff panel mounts, so
+  the queue, an item's page and the assistant's card show the same tree (`PlanPreview`). The plain
+  fields hold every text of the plan; they stand in while the drawing loads or where it cannot read
+  what it was handed, and are what the queue searches for secrets before it shows anything. The
+  assistant's card leads to the project once the plan was made.
+- **Left out.** "From this plan" on an item's or a milestone's page: the rows are there to read it from,
+  but it needs a field in two reads and in both pages, and no plan can exist before 7.1b.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
