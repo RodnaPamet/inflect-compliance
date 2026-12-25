@@ -14,6 +14,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 
+import type { AnswerRecords } from '@/app-layer/ai/assistant/records';
 import { knownSentence, type AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
@@ -36,6 +37,8 @@ export interface AssistantTurnState {
     answerSentence: AssistantSentence | null;
     /** The held modules' pages `answer` names, as the server said them. */
     pages: readonly string[];
+    /** The held modules' records `answer` names: what may be linked in it, and drawn below it. */
+    records: readonly AnswerRecords[];
     /** A refusal and its reason (#3849). Distinct from an error. */
     refusal: string | null;
     /** The same for `refusal`, or for `error` where the server refused before a stream began. */
@@ -92,6 +95,7 @@ const IDLE: AssistantTurnState = {
     answerSeal: null,
     answerSentence: null,
     pages: [],
+    records: [],
     refusal: null,
     refusalSentence: null,
     halt: null,
@@ -177,6 +181,8 @@ export function applyAssistantEvent(
                 callingTool: null,
                 proposal: event.proposal ?? null,
             };
+        case 'records':
+            return { ...state, records: event.records };
         case 'refusal':
             return {
                 ...state,
