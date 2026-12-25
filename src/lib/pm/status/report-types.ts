@@ -82,6 +82,21 @@ export interface StatusReportSectionData {
     text: string | null;
 }
 
+/** A recipient list as a reader of the reports is shown it (7.4c): its name, never who is on it. */
+export interface StatusReportListRef {
+    id: string;
+    name: string;
+    archived: boolean;
+}
+
+/**
+ * Why a definition that starts its drafts by itself starts none now (7.4c): nobody is
+ * named to write it, the person named may not write the project's reports any more, or
+ * the last draft is not filed yet. Whether the deployment starts any is said once for
+ * all of them (`StatusReportDefinitionList.sending`).
+ */
+export type StatusReportAutoDraftHold = 'NO_WRITER' | 'WRITER_CANNOT' | 'DRAFT_WAITS';
+
 export interface StatusReportDefinitionData {
     id: string;
     projectId: string;
@@ -90,6 +105,11 @@ export interface StatusReportDefinitionData {
     sections: StatusReportSectionKey[];
     /** Who writes the reports; null when nobody is named. */
     owner: { userId: string; name: string | null } | null;
+    /** The list a report is sent to when it is filed (7.4c); null sends it to nobody. */
+    recipientList: StatusReportListRef | null;
+    /** Whether each period's draft starts by itself once the period has ended (7.4c). */
+    autoDraft: boolean;
+    autoDraftHeld: StatusReportAutoDraftHold | null;
     archived: boolean;
     version: number;
     /** The dates the next report is proposed for. */
@@ -102,10 +122,32 @@ export interface StatusReportDefinitionList {
     definitions: StatusReportDefinitionData[];
     /** Today in the project's calendar: no report starts later. */
     today: string;
+    /** Whether this deployment sends reports and starts drafts by itself (`PM_STATUS_REPORT_SENDING`, 7.4c). */
+    sending: boolean;
 }
 
 /** `FILED` is read-only; `REPLACED` was filed and a filed correction followed it. */
 export type StatusReportState = 'DRAFT' | 'FILED' | 'REPLACED';
+
+/** What filing a draft would send, for whoever may file it (7.4c): counts, nobody's name. */
+export interface StatusReportWillSend {
+    list: StatusReportListRef;
+    /** The people who would be told now. */
+    people: number;
+    /** The people on the list who would not: they may not read the project's reports, or turned these notices off. */
+    leftOut: number;
+    /** False while the deployment sends no reports: filing then tells nobody, and nothing makes up for it later. */
+    sending: boolean;
+}
+
+/** What became of a filed report's sending (7.4c). `NOT_SENT`: it was owed, and nothing sends it any more. */
+export interface StatusReportSent {
+    listName: string;
+    state: 'WAITING' | 'SENT' | 'NOT_SENT';
+    at: string | null;
+    /** How many people were told; who they are, and who read it, is not kept. */
+    people: number | null;
+}
 
 export interface StatusReportListRow {
     id: string;
@@ -118,6 +160,8 @@ export interface StatusReportListRow {
     filedAt: string | null;
     /** Who filed it, or who drafted it while it is a draft; null for somebody who left the workspace. */
     by: string | null;
+    /** A draft the schedule started (7.4c): nobody did, so `by` is null. */
+    startedByItself: boolean;
 }
 
 export interface StatusReportPage {
@@ -149,6 +193,8 @@ export interface StatusReportData {
     figuresOutOfDate: boolean;
     version: number;
     createdBy: string | null;
+    /** The schedule started it (7.4c), so `createdBy` is null. */
+    startedByItself: boolean;
     createdAt: string;
     filedBy: string | null;
     filedAt: string | null;
@@ -158,6 +204,10 @@ export interface StatusReportData {
     corrects: StatusReportRevisionRef | null;
     /** The correction of this one, drafted or filed. */
     correction: StatusReportRevisionRef | null;
+    /** Null for a filed report, for whoever may not file it, and while filing sends it to nobody. */
+    willSend: StatusReportWillSend | null;
+    /** Null for a draft, and for a report filed while nothing was to be sent. */
+    sent: StatusReportSent | null;
 }
 
 /** A project's reports page, under the workspace's own path. */

@@ -1,8 +1,8 @@
 /**
  * What a project reports on (Islestone module 7.4b): a status report's
  * definition, with its name, how often it is due, the sections a new draft
- * starts with and who writes it. Who receives the reports comes with their
- * sending (7.4c).
+ * starts with and who writes it; and, since 7.4c, the recipient list a filed
+ * report is sent to and whether each period's draft starts by itself.
  *
  * - A definition is one project's, its name unique there. It is archived and
  *   restored, never deleted: its filed reports stay readable. Nobody starts a
@@ -13,6 +13,11 @@
  * - Whoever is named to write it is an active member who may write the project's
  *   reports; the name is a pointer, never a permission (`policies/pm/status-report.ts`
  *   says who files). A member's removal takes their name off.
+ * - A recipient list and drafts that start by themselves are taken on only while the
+ *   deployment sends reports (`PM_STATUS_REPORT_SENDING`); either may be taken off
+ *   at any time. A draft starts by itself for a named person, whose rights it is read
+ *   with (`./status-report-schedule.ts`), so turning that on needs one. A removal
+ *   leaves it on and held: it goes on once somebody is named.
  * - `next` proposes the next report's dates (`lib/pm/status/report-period.ts`) in
  *   the project's own calendar.
  *
@@ -26,6 +31,7 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadStatusReports, assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { StatusReportRepository, type StatusReportDefinitionRow } from '@/app-layer/repositories/pm/StatusReportRepository';
 import type { StatusReportDefinitionInput } from '@/app-layer/schemas/pm/status-report.schemas';
 import type { RequestContext } from '@/app-layer/types';
@@ -34,7 +40,8 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { nextReportPeriod } from '@/lib/pm/status/report-period';
-import { STATUS_REPORT_DEFINITIONS_MAX, STATUS_REPORT_NAME_MAX, type StatusReportDefinitionData, type StatusReportDefinitionList } from '@/lib/pm/status/report-types';
+import { STATUS_REPORT_DEFINITIONS_MAX, STATUS_REPORT_NAME_MAX, type StatusReportAutoDraftHold, type StatusReportDefinitionData, type StatusReportDefinitionList, type StatusReportListRef } from '@/lib/pm/status/report-types';
+import { isStatusReportSendingOpen } from '@/lib/pm/status/sending-switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { dateOnly, assertProjectWritable, preconditionRequired } from './work-item-shared';
@@ -53,6 +60,15 @@ export async function projectToday(db: PrismaTx, ctx: RequestContext, project: {
     return { today: fromEpochDay(todayIn(timeZone, todayClock(timeZone, now))), timeZone };
 }
 
+/** The same for several projects, their teams' calendars read once (7.4c). Only a deleted project's remains have no team, and no caller reads those. */
+export async function projectsToday(db: PrismaTx, ctx: RequestContext, projects: ReadonlyArray<{ teamId: string | null }>, now: Date): Promise<(project: { teamId: string | null }) => string> {
+    const calendars = await resolveWorkingCalendars(db, ctx, projects.flatMap((p) => p.teamId ?? []));
+    return ({ teamId }) => {
+        const { timeZone } = calendars.forTeam(teamId);
+        return fromEpochDay(todayIn(timeZone, todayClock(timeZone, now)));
+    };
+}
+
 export function versionConflict(currentVersion: number): ConflictError {
     return new ConflictError('This was changed by someone else. Reload and try again.', { reason: 'VERSION_CONFLICT', currentVersion });
 }
@@ -63,9 +79,18 @@ export async function loadDefinition(db: PrismaTx, ctx: RequestContext, projectI
     return row;
 }
 
+/** A definition's list as its readers see it, or null: its name and whether it is archived. */
+export const listRefOf = (row: Pick<StatusReportDefinitionRow, 'recipientList'>): StatusReportListRef | null =>
+    row.recipientList && { id: row.recipientList.id, name: row.recipientList.name, archived: row.recipientList.archivedAt !== null };
+
 async function viewOf(db: PrismaTx, ctx: RequestContext, rows: readonly StatusReportDefinitionRow[], projectId: string, today: string): Promise<StatusReportDefinitionData[]> {
-    const lastDays = await StatusReportRepository.lastDays(db, ctx, projectId);
+    const lastDays = await StatusReportRepository.lastDays(db, ctx, rows.map((r) => r.id));
     const people = await PmMemberRepository.partiesOf(db, ctx, rows.flatMap((r) => r.ownerUserId ?? []));
+    const scheduled = rows.filter((r) => r.autoDraft);
+    const waiting = await StatusReportRepository.withOpenDraft(db, ctx, scheduled.map((r) => r.id));
+    const writers = await PmMemberRepository.statusReportWritersAmong(db, ctx, projectId, scheduled.flatMap((r) => r.ownerUserId ?? []), false);
+    const holdOf = (r: StatusReportDefinitionRow): StatusReportAutoDraftHold | null =>
+        !r.autoDraft ? null : r.ownerUserId === null ? 'NO_WRITER' : !writers.has(r.ownerUserId) ? 'WRITER_CANNOT' : waiting.has(r.id) ? 'DRAFT_WAITS' : null;
     return rows.map((r) => ({
         id: r.id,
         projectId: r.projectId,
@@ -73,6 +98,9 @@ async function viewOf(db: PrismaTx, ctx: RequestContext, rows: readonly StatusRe
         frequency: r.frequency,
         sections: orderedSections(r.sections),
         owner: r.ownerUserId ? { userId: r.ownerUserId, name: people.get(r.ownerUserId)?.name ?? null } : null,
+        recipientList: listRefOf(r),
+        autoDraft: r.autoDraft,
+        autoDraftHeld: holdOf(r),
         archived: r.archivedAt !== null,
         version: r.version,
         next: nextReportPeriod(r.frequency, today, dateOnly(lastDays.get(r.id))),
@@ -96,8 +124,37 @@ async function assertNameFree(db: PrismaTx, ctx: RequestContext, projectId: stri
 
 /** Their membership is read FOR KEY SHARE, so a removal in flight is waited for and seen. */
 async function assertWriter(db: PrismaTx, ctx: RequestContext, projectId: string, userId: string | null): Promise<void> {
-    if (userId === null || (await PmMemberRepository.lockStatusReportWriters(db, ctx, projectId, [userId])).has(userId)) return;
+    if (userId === null || (await PmMemberRepository.statusReportWritersAmong(db, ctx, projectId, [userId], true)).has(userId)) return;
     throw badRequest('Only an active member who may edit the project can be named to write its status report.', { reason: 'STATUS_REPORT_WRITER' });
+}
+
+/** What a definition says of its sending and its schedule. */
+interface Sending {
+    recipientListId: string | null;
+    autoDraft: boolean;
+    ownerUserId: string | null;
+}
+
+/**
+ * Whether a definition may go from `before` to `next` in its list and its schedule
+ * (7.4c). Only what the change brings is asked: a list archived since, or a writer who
+ * left, does not stop another field from being changed.
+ */
+async function assertSending(db: PrismaTx, ctx: RequestContext, projectId: string, before: Sending, next: Sending): Promise<void> {
+    const namesList = next.recipientListId !== null && next.recipientListId !== before.recipientListId;
+    const startsItself = next.autoDraft && !before.autoDraft;
+    if ((namesList || startsItself) && !isStatusReportSendingOpen()) {
+        throw new ConflictError('Status reports are not sent and no draft starts by itself here: this is switched off for the whole installation.', { reason: 'STATUS_REPORT_SENDING_OFF' });
+    }
+    if (namesList) {
+        const list = await RecipientListRepository.getById(db, ctx, next.recipientListId!);
+        if (!list || list.archivedAt !== null || (list.projectId !== null && list.projectId !== projectId)) {
+            throw badRequest('A status report names a live recipient list of the workspace or of its project.', { reason: 'RECIPIENT_LIST_NOT_USABLE' });
+        }
+    }
+    if (next.autoDraft && next.ownerUserId === null && (startsItself || before.ownerUserId !== null)) {
+        throw badRequest('Drafts start by themselves only for a named person. Choose who writes the report.', { reason: 'STATUS_REPORT_AUTO_DRAFT_WRITER' });
+    }
 }
 
 /** A project's definitions, archived ones included, with the dates each proposes next. */
@@ -106,7 +163,7 @@ export async function listStatusReportDefinitions(ctx: RequestContext, projectId
     return runInPmReadContext(ctx, async (db) => {
         const project = await loadReportProject(db, ctx, projectId);
         const { today } = await projectToday(db, ctx, project, now);
-        return { definitions: await viewOf(db, ctx, await StatusReportRepository.definitionsOf(db, ctx, project.id), project.id, today), today };
+        return { definitions: await viewOf(db, ctx, await StatusReportRepository.definitionsOf(db, ctx, project.id), project.id, today), today, sending: isStatusReportSendingOpen() };
     });
 }
 
@@ -131,15 +188,17 @@ export async function createStatusReportDefinition(ctx: RequestContext, projectI
         }
         await assertNameFree(db, ctx, project.id, name);
         await assertWriter(db, ctx, project.id, input.ownerUserId);
+        const sending = { recipientListId: input.recipientListId ?? null, autoDraft: input.autoDraft ?? false, ownerUserId: input.ownerUserId };
+        await assertSending(db, ctx, project.id, { recipientListId: null, autoDraft: false, ownerUserId: null }, sending);
         const sections = orderedSections(input.sections);
-        const { id } = await StatusReportRepository.createDefinition(db, ctx, project.id, { name, frequency: input.frequency, sections, ownerUserId: input.ownerUserId });
+        const { id } = await StatusReportRepository.createDefinition(db, ctx, project.id, { name, frequency: input.frequency, sections, ...sending });
         await logEvent(db, ctx, {
             action: 'STATUS_REPORT_DEFINITION_CREATED',
             entityType: 'StatusReportDefinition',
             entityId: id,
             details: `Set up status report ${name} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReportDefinition', operation: 'created', summary: 'STATUS_REPORT_DEFINITION_CREATED' },
-            metadata: { projectId: project.id, frequency: input.frequency, sections, ownerUserId: input.ownerUserId },
+            metadata: { projectId: project.id, frequency: input.frequency, sections, ...sending },
         });
         return id;
     });
@@ -153,11 +212,19 @@ export async function updateStatusReportDefinition(ctx: RequestContext, projectI
         const row = await loadDefinition(db, ctx, project.id, id);
         if (row.archivedAt) throw new ConflictError('The status report is archived; restore it to change it.', { reason: 'STATUS_REPORT_ARCHIVED' });
         if (row.version !== expectedVersion) throw versionConflict(row.version);
-        const next = { name: cleanName(input.name), frequency: input.frequency, sections: orderedSections(input.sections), ownerUserId: input.ownerUserId };
+        const next = {
+            name: cleanName(input.name),
+            frequency: input.frequency,
+            sections: orderedSections(input.sections),
+            ownerUserId: input.ownerUserId,
+            recipientListId: input.recipientListId === undefined ? row.recipientListId : input.recipientListId,
+            autoDraft: input.autoDraft ?? row.autoDraft,
+        };
         const changedFields = (Object.keys(next) as Array<keyof typeof next>).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(row[k]));
         if (changedFields.length === 0) return id;
         if (next.name !== row.name) await assertNameFree(db, ctx, project.id, next.name, id);
         if (next.ownerUserId !== row.ownerUserId) await assertWriter(db, ctx, project.id, next.ownerUserId);
+        await assertSending(db, ctx, project.id, row, next);
         await StatusReportRepository.updateDefinition(db, ctx, id, next);
         await logEvent(db, ctx, {
             action: 'STATUS_REPORT_DEFINITION_UPDATED',
@@ -165,7 +232,12 @@ export async function updateStatusReportDefinition(ctx: RequestContext, projectI
             entityId: id,
             details: `Changed status report ${next.name} in project ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'StatusReportDefinition', operation: 'updated', changedFields, summary: 'STATUS_REPORT_DEFINITION_UPDATED' },
-            metadata: { projectId: project.id, changedFields },
+            metadata: {
+                projectId: project.id,
+                changedFields,
+                ...(next.recipientListId !== row.recipientListId ? { recipientListId: next.recipientListId, previousRecipientListId: row.recipientListId } : {}),
+                ...(next.autoDraft !== row.autoDraft ? { autoDraft: next.autoDraft } : {}),
+            },
         });
         return id;
     });

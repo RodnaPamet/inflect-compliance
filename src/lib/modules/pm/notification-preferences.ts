@@ -17,6 +17,8 @@
  */
 import type { EmailDelivery, NotificationType } from '@prisma/client';
 
+import type { ModuleDeploymentSwitch } from '@/lib/modules/manifest-types';
+
 export interface PreferenceChoice {
     inApp: boolean;
     email: EmailDelivery;
@@ -27,9 +29,9 @@ export interface PreferenceChoice {
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
  * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b). `ownReply` is an email they sent (A38a).
  * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
- * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d), and so is `chatConnection` (A38b), which a channel of one is about too (A38e). An `import` (A39a) is read by whoever may import.
+ * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d), and so is `chatConnection` (A38b), which a channel of one is about too (A38e). An `import` (A39a) is read by whoever may import. A `statusReport` (7.4c) by whoever reads its project's Status page.
  */
-export type BellAbout = 'workItem' | 'page' | 'checklistRecord' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'ownReply' | 'automationRules' | 'ruleWords' | 'webhook' | 'chatConnection' | 'import';
+export type BellAbout = 'workItem' | 'page' | 'checklistRecord' | 'statusReport' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'ownReply' | 'automationRules' | 'ruleWords' | 'webhook' | 'chatConnection' | 'import';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -44,6 +46,11 @@ interface PreferenceRule {
     readonly digest: 'bells' | 'items';
     /** What its bell is about, which decides who may still read it (`bellSubject`); null where each bell's key says it. */
     readonly about: BellAbout | null;
+    /**
+     * The deployment's switch its writer waits on, for a type that came with its writer in one release
+     * (7.4c): closed, nobody chooses about it, so no row holds a value an older release cannot read.
+     */
+    readonly opensWith?: ModuleDeploymentSwitch;
 }
 
 const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readonly<Record<T, PreferenceRule>> => m;
@@ -70,7 +77,10 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * bell says so already. An emailed reply that was not posted is told in the bell
  * alone (757), so that no auto-responder can loop with it. Of an agent session on
  * a work item (6.3b), its question is mailed at once, since the agent waits for the
- * answer; its end is in the digest, and its start in the bell only.
+ * answer; its end is in the digest, and its start in the bell only. A status report's
+ * draft that waits for its writer and a filed one sent to its list are mailed at once
+ * (7.4c), as a completed checklist record is; the digest may carry them, since their
+ * email holds a link and no file.
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -101,6 +111,8 @@ export const PREFERENCE_RULES = rules({
     PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
     PM_CHECKLIST_SIGN_OFF_REQUESTED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'checklistRecord' },
     PM_CHECKLIST_RECORD_COMPLETED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, noDaily: true, digest: 'bells', about: 'checklistRecord' },
+    PM_STATUS_REPORT_DRAFTED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'statusReport', opensWith: 'PM_STATUS_REPORT_SENDING' },
+    PM_STATUS_REPORT_FILED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'statusReport', opensWith: 'PM_STATUS_REPORT_SENDING' },
     PM_AUTOMATION_NOTICE: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: null },
     PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
@@ -115,6 +127,12 @@ export const PREFERENCE_RULES = rules({
 export type PreferenceType = keyof typeof PREFERENCE_RULES;
 
 export const PREFERENCE_TYPES = Object.keys(PREFERENCE_RULES) as [PreferenceType, ...PreferenceType[]];
+
+/** The switch a type's writer waits on, or null when it waits on none. */
+export function switchOfType(type: PreferenceType): ModuleDeploymentSwitch | null {
+    const rule: PreferenceRule = PREFERENCE_RULES[type];
+    return rule.opensWith ?? null;
+}
 
 /** The type of the due dates, whose digest section is read from the items. */
 export const DUE_TYPE = 'PM_WORK_ITEM_DUE' satisfies PreferenceType;

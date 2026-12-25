@@ -20,6 +20,10 @@ export const StatusReportDefinitionInputSchema = z
         frequency: z.enum(STATUS_REPORT_FREQUENCIES),
         sections: z.array(Section).min(1).max(STATUS_REPORT_SECTIONS.length),
         ownerUserId: Id.nullable(),
+        // 7.4c. Left out, each stays as it is (off on a new definition), so a page opened
+        // before this release that sends the form without them takes nothing away.
+        recipientListId: Id.nullable().optional(),
+        autoDraft: z.boolean().optional(),
     })
     .strict();
 export type StatusReportDefinitionInput = z.infer<typeof StatusReportDefinitionInputSchema>;

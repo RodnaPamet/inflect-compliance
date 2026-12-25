@@ -109,6 +109,8 @@ describe('moduleOfJobName', () => {
             'pm-file-recheck',
             'pm-checklist-record-pdf',
             'pm-checklist-record-send',
+            'pm-status-report-draft',
+            'pm-status-report-send',
             'pm-electrical-pack-pdf',
             'pm-file-sweep',
             'pm-attachment-purge',
