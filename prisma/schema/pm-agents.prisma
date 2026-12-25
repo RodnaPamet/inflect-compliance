@@ -14,6 +14,10 @@ model PmProposalResult {
   proposalId String
   workItemId String
   commentId  String?
+  /// The agent that made this by itself, with nobody deciding (6.3e): the
+  /// comment or the item then names it beside the person it worked for. NULL
+  /// where a person approved it, whose own act it is.
+  automaticAgentId String?
   createdAt  DateTime @default(now())
 
   tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)

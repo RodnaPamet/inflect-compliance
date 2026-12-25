@@ -180,6 +180,16 @@ model AgentProposal {
   sourceModule GrantedModule?
   moduleAction String?
 
+  /// ─── A write no person decided (Islestone module 6.3e) ───
+  ///
+  /// The person whose agent session the write was made for, and as whom it was
+  /// made. Set exactly while `status` is AUTOMATIC (CHECK
+  /// `AgentProposal_automatic_shape`), and never in `reviewedByUserId`: they
+  /// asked the agent to work on their item, and decided nothing about this
+  /// proposal, so no approval of theirs is recorded anywhere. `createdAt` is
+  /// when it was made. A bare id, as `reviewedByUserId` is, for its reason.
+  automaticForUserId String?
+
   createdAt DateTime                @default(now())
   updatedAt DateTime                @updatedAt
   tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1117,6 +1127,15 @@ model RegisteredAgentTool {
   /// deletion while a `SET NULL` one would erase the accountability this column
   /// exists for.
   grantedByUserId String
+
+  /// The Owner who let this agent use this tool without an approval (Islestone
+  /// module 6.3e), and when; both NULL, as for every grant until an Owner says
+  /// otherwise, means that a person decides each proposal. It stands on the
+  /// grant because it is more of the same authority, and goes when the grant
+  /// does. It never loosens anything: what the policy card, the risk tier and
+  /// the autonomy level ask is asked first, each time.
+  automaticByUserId String?
+  automaticAt       DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -35,10 +35,12 @@ import { DelegateRepository, type DelegateEntryRow, type DelegateSessionRow } fr
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
+import { decideModuleAgentProposal } from '@/app-layer/usecases/module-agent-proposals';
 import { readModuleAgentRuns } from '@/app-layer/usecases/module-agent-runs';
 import { readModuleAgents, type ModuleAgent } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
-import { badRequest } from '@/lib/errors/types';
+import { badRequest, notFound } from '@/lib/errors/types';
+import type { ModuleProposalDecision } from '@/lib/modules/agent-proposal-view';
 import type { ModuleRunRefusal, ModuleRunStanding } from '@/lib/modules/agent-run-types';
 import { mayReadAgentActivity } from '@/lib/permissions';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
@@ -53,6 +55,7 @@ import {
 
 import { ringDelegateEnded } from './bells';
 import { agentsToHand, askAgentInTx, cleanPrompt, followAsk, nothingLive, writeToAgentInTx } from './delegate-ask';
+import { mayDecideProposals, proposalsOfSessions } from './delegate-proposals';
 import { startDelegateRun, stopEndedRuns } from './delegate-runs';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -118,18 +121,20 @@ function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rule
 async function readDelegate(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'id' | 'assigneeId' | 'delegateAgentId' | 'project'>): Promise<WorkItemDelegateDto> {
     const sessions = await DelegateRepository.listOfItem(db, ctx, item.id, DELEGATE_LIMITS.sessionsShown);
     const waitedOn = sessions.flatMap((s) => (s.endedAt === null && s.runRequestId ? [s.runRequestId] : []));
-    const [entries, agents, runs, rules] = await Promise.all([
+    const [entries, agents, runs, rules, proposals] = await Promise.all([
         entriesShown(db, ctx, item.id, sessions),
         readModuleAgents(db, ctx, [...sessions.map((s) => s.agentId), ...(item.delegateAgentId ? [item.delegateAgentId] : [])]),
         waitedOn.length > 0 ? readModuleAgentRuns(db, ctx, waitedOn) : new Map<string, ModuleRunStanding>(),
         AutomationRuleRepository.namesByIds(db, ctx, sessions.flatMap((s) => s.startedByRuleId ?? [])),
+        proposalsOfSessions(db, ctx, item.id, sessions),
     ]);
     const agent = item.delegateAgentId ? agents.get(item.delegateAgentId) : undefined;
     const open = item.project.archivedAt === null;
     return {
         delegate: item.delegateAgentId ? { id: item.delegateAgentId, name: agent?.name ?? null, ready: agent?.standing === 'READY' } : null,
         sessions: sessions.map((s) => toSessionDto(ctx, s, { agents, rules, runs }, entries.get(s.id) ?? [])),
-        affordances: { delegate: open && mayDelegateWorkItems(ctx), steer: open && maySteer(ctx, item) },
+        proposals,
+        affordances: { delegate: open && mayDelegateWorkItems(ctx), steer: open && maySteer(ctx, item), decide: open && mayDecideProposals(ctx, item) },
     };
 }
 
@@ -201,6 +206,30 @@ export async function promptDelegate(ctx: RequestContext, workItemId: string, in
     });
     if (asked) await startDelegateRun(ctx, asked);
     return given ?? getWorkItemDelegate(ctx, workItemId);
+}
+
+/**
+ * Approve or reject, on the item's page, what one of its agents proposed (6.3e;
+ * Islestone's ADR 0003, section 4: the assignee decides). The proposal is read
+ * again for the person first, so nobody decides what this page does not show
+ * them; the decision is the review queue's own, with everything it asks, and
+ * the change is made as the person, as if they had made it by hand.
+ */
+export async function decideDelegateProposal(ctx: RequestContext, workItemId: string, proposalId: string, decision: ModuleProposalDecision): Promise<WorkItemDelegateDto> {
+    await assertCanReadWorkItems(ctx, workItemId);
+    assertActingAsPerson(ctx, 'Deciding what an agent proposed');
+    const proposal = await runInPmReadContext(ctx, async (db) => {
+        const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        if (!mayDecideProposals(ctx, item)) {
+            return refusePm(ctx, 'WorkItem', workItemId, 'PM_PROPOSAL_ASSIGNEE_DECIDES', "Only the item's assignee, or a person who may open the review queue, decides what its agent proposes.");
+        }
+        const sessions = await DelegateRepository.listOfItem(db, ctx, item.id, DELEGATE_LIMITS.sessionsShown);
+        return (await proposalsOfSessions(db, ctx, item.id, sessions)).find((p) => p.id === proposalId);
+    });
+    if (!proposal) throw notFound('Proposal not found');
+    await decideModuleAgentProposal(ctx, proposal, decision);
+    await runInPmContext(ctx, async (db) => DelegateRepository.proposalDecided(db, ctx, workItemId));
+    return getWorkItemDelegate(ctx, workItemId);
 }
 
 async function auditEnded(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, live: DelegateSessionRow | null, changedFields: string[]) {
