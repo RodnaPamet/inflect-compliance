@@ -86,6 +86,7 @@ export default async function TenantLayout({
             appPermissions: serverCtx.appPermissions,
             modules: serverCtx.modules,
             edition: serverCtx.edition,
+            assistant: serverCtx.assistant,
         }}>
             <OfferedPagesProvider pages={serverCtx.offeredPages}>
                 <PaletteScopeBridge />
