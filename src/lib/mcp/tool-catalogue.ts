@@ -87,7 +87,7 @@ const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_R
 export const MCP_MODULE_PROPOSE_TOOL_NAMES = {
     CRM: ['crm_propose_task'],
     ERP: ['erp_propose_bank_match'],
-    PM: [],
+    PM: ['pm_propose_work_item', 'pm_propose_work_item_change', 'pm_propose_assignment', 'pm_propose_comment'],
 } as const satisfies Readonly<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>;
 
 type ModuleProposeToolName = (typeof MCP_MODULE_PROPOSE_TOOL_NAMES)[keyof typeof MCP_MODULE_PROPOSE_TOOL_NAMES][number];
@@ -256,6 +256,10 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     erp_list_unmatched_bank_transactions: 'erp_accounting:read',
     erp_suggest_bank_matches: 'erp_accounting:read',
     erp_propose_bank_match: 'erp_accounting:read',
+    pm_propose_work_item: 'pm_work_items:read',
+    pm_propose_work_item_change: 'pm_work_items:read',
+    pm_propose_assignment: 'pm_work_items:read',
+    pm_propose_comment: 'pm_work_items:read',
 };
 
 /**

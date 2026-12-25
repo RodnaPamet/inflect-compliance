@@ -1,0 +1,27 @@
+// Agents at work in the PM module (Islestone's Phase 6, ported from 6.2b on;
+// its ADR 0003). The agent, its keys, runs and proposals are Platform's; here
+// is only what the module keeps of them.
+
+/// What approving an agent's proposal made in the module (6.2b): one row per
+/// proposal, in the transaction that makes the work item or the comment, so an
+/// approval retried makes nothing twice. `commentId` is NULL where the item is
+/// what was made. A proposed change of an item needs no row: it is refused, or
+/// already done, by what the item reads. Goes with the item and the comment.
+model PmProposalResult {
+  id         String   @id @default(cuid())
+  tenantId   String
+  /// The platform's `AgentProposal`; no FK, since the queue keeps its own rows.
+  proposalId String
+  workItemId String
+  commentId  String?
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment  PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, proposalId])
+  @@index([workItemId, tenantId])
+  @@index([commentId, workItemId, tenantId])
+  @@schema("pm")
+}

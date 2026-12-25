@@ -105,7 +105,7 @@ const bankMatchProposal: ModuleProposalAction<ErpBankMatchProposalItem, ErpBankM
         ];
     },
 
-    async beforeApprove(ctx, stored) {
+    async check(ctx, stored) {
         const { assertErpBankMatchProposalHolds } = await import('@/app-layer/usecases/erp/bank-matches');
         await assertErpBankMatchProposalHolds(ctx, stored);
     },
