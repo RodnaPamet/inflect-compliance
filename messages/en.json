@@ -16475,7 +16475,7 @@
         "AUTOMATION": "Started by an automation",
         "TEST_RUN": "Test run",
         "MESSAGE": "Message in Teams or Outlook",
-        "DELEGATION": "Delegated work"
+        "DELEGATION": "Handed a work item"
       },
       "compaction": {
         "default": "Engine default",
@@ -16590,6 +16590,8 @@
         "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
         "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
+        "delegationHint": "Somebody hands it a work item in Islestone, and it starts at once.",
+        "delegationLacksTool": "Without the tool {tool} the agent cannot read the work item, so nobody can hand it one.",
         "cancel": "Cancel",
         "save": "Save draft",
         "saving": "Saving…",
@@ -33626,6 +33628,33 @@
           "earlierSessions": "Earlier agent sessions",
           "openProposal": "Open the proposal",
           "withProposal": "With a proposal that waits for approval or was decided",
+          "startsHere": "Starts at once",
+          "worksElsewhere": "Works elsewhere, picks the work up when it looks",
+          "startsAtOnce": "{agent} starts at once.",
+          "picksUpLater": "{agent} works elsewhere and picks the work up when it next looks for it.",
+          "textMax": "At most {max, number} characters.",
+          "openRun": "Open the run",
+          "readsLater": "The agent reads your message when its current run ends.",
+          "run": {
+            "STARTING": "Starting",
+            "WORKING": "Working",
+            "WAITING_FOR_APPROVAL": "Waits for approval",
+            "PAUSED": "Paused",
+            "BUSY": "Waits for a free place"
+          },
+          "runNote": {
+            "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
+            "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
+            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
+          },
+          "notStarted": {
+            "NOT_ALLOWED": "Whoever handed the item over has left the workspace or may not start agent runs.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, or it has no approved version that a work item may start.",
+            "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
+            "BUDGET": "The workspace's agent budget for this month is used up.",
+            "BUSY": "As many agents were working as this workspace allows.",
+            "OTHER": "Something went wrong on our side. Hand the item over again, and tell an administrator if it keeps happening."
+          },
           "kind": {
             "THOUGHT": "Note",
             "ACTION": "Action",
@@ -33646,7 +33675,11 @@
             "AGENT_NOT_ACTIVE": "Ended on {date}: the agent is no longer active",
             "STARTER_NOT_AUTHORISED": "Ended on {date}: whoever handed the item over may no longer hand work to agents",
             "NOT_PICKED_UP": "Ended on {date}: the agent never started",
-            "SILENT": "Ended on {date}: the agent showed no activity"
+            "SILENT": "Ended on {date}: the agent showed no activity",
+            "NOT_STARTED": "Ended on {date}: the agent could not start",
+            "RUN_FAILED": "Ended on {date}: the agent's run failed",
+            "RUN_STOPPED": "Ended on {date}: the agent's run was stopped",
+            "ANSWER_WITHHELD": "Ended on {date}: the workspace's AI safety check held back the agent's answer"
           }
         },
         "delegateList": {
