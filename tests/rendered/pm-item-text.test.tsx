@@ -5,17 +5,19 @@
  *      is a chip only for a person the source records, a name as text for any
  *      other member and "Unknown person" for nobody's; a known project's key
  *      links to its item, not inside code; a link whose target the module
- *      refuses is its text; a node outside the set shows nothing.
+ *      refuses is its text; a node outside the set shows nothing. An agent is
+ *      a chip only where the server says the comment asked it (6.3d).
  *   2. Written (`ItemTextEditor`, for real, in jsdom): `@` lists the members by
  *      the name typed so far, the text box names the selected one, arrows move,
  *      Enter puts the person in the text by id, Escape closes the list and it
- *      stays closed; not in a code block nor inside a word or an address.
+ *      stays closed; not in a code block nor inside a word or an address. An
+ *      agent pasted into a text that may not hold it is left out.
  *   3. The comments panel loads the editor only when a person starts writing,
  *      and sends its document.
  */
 import * as Dialog from '@radix-ui/react-dialog';
 import * as React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Editor } from '@tiptap/react';
 
 jest.mock('next-intl', () => {
@@ -86,6 +88,7 @@ const doc = (...content: ItemTextNode[]): ItemTextDocument => ({ type: 'doc', co
 const p = (...content: ItemTextNode[]): ItemTextNode => ({ type: 'paragraph', content });
 const text = (t: string, ...marks: Array<{ type: string; attrs?: Record<string, unknown> }>): ItemTextNode => ({ type: 'text', text: t, ...(marks.length ? { marks } : {}) });
 const at = (id: string): ItemTextNode => ({ type: 'personMention', attrs: { id } });
+const agent = (id: string): ItemTextNode => ({ type: 'agentMention', attrs: { id } });
 
 const inModule = (ui: React.ReactElement) => (
     <WorkConfigProvider config={CONFIG} affordances={ALL}>
@@ -121,6 +124,18 @@ describe('item text, shown', () => {
             ['@bob@example.test', 'text'],
             ['@Unknown person', 'text'],
         ]);
+    });
+
+    it('an agent is a chip by its name only where the server says the comment asked it', () => {
+        const said = (askedAgent?: { id: string; name: string | null; sessionId: string }) => {
+            const { container, unmount } = render(inModule(<ItemRichText document={doc(p(agent('ag-1'), text(' and '), agent('ag-2')))} askedAgent={askedAgent} />));
+            const chips = [...container.querySelectorAll('[data-agent-chip]')].map((el) => [el.textContent, el.getAttribute('data-agent-chip')]);
+            unmount();
+            return chips;
+        };
+        expect(said({ id: 'ag-1', name: 'Helper', sessionId: 's' })).toEqual([['@Helper', 'asked'], ['@Unknown agent', 'text']]);
+        expect(said({ id: 'ag-1', name: null, sessionId: 's' })[0]).toEqual(['@Removed agent', 'asked']);
+        expect(said()).toEqual([['@Unknown agent', 'text'], ['@Unknown agent', 'text']]);
     });
 
     it('a known project’s key links to its item; an unknown one, one in code and one in a longer word stay text', () => {
@@ -180,8 +195,8 @@ describe('item text, written', () => {
         onChange.mockReset();
         onSubmit.mockReset();
     });
-    const open = async (initial: ItemTextDocument | null = null) => {
-        render(<ItemTextEditor initial={initial} onChange={onChange} onSubmit={onSubmit} people={PEOPLE} label="Comment" />);
+    const open = async (initial: ItemTextDocument | null = null, agents?: Array<{ id: string; label: string }>) => {
+        render(<ItemTextEditor initial={initial} onChange={onChange} onSubmit={onSubmit} people={PEOPLE} agents={agents} label="Comment" />);
         return screen.findByRole('textbox', { name: 'Comment' });
     };
     const offered = () => screen.queryAllByRole('option').map((o) => [o.textContent, o.getAttribute('aria-selected')]);
@@ -249,6 +264,27 @@ describe('item text, written', () => {
         await act(async () => void editorOf(box).commands.setContent('<p></p>'));
         await write(box, '@zed');
         expect(offered()).toEqual([]);
+    });
+
+    it('the agent a comment asked stays in its edit by name; one pasted in is kept there alone, and the words around it everywhere', async () => {
+        const html = '<ul><li><p>Ask <span data-agent-mention="" data-id="ag-1"></span><span data-agent-mention="" data-id="ag-2"></span> now</p></li></ul>';
+        // jsdom has no ClipboardEvent, which the editor would make itself.
+        const paste = (box: HTMLElement, copied = html) => act(async () => void editorOf(box).view.pasteHTML(copied, new Event('paste') as ClipboardEvent));
+        const list = (...content: ItemTextNode[]) => doc({ type: 'bulletList', content: [{ type: 'listItem', content: [p(...content)] }] });
+        const box = await open(doc(p(agent('ag-1'))), [{ id: 'ag-1', label: 'Helper' }]);
+        expect(box).toHaveTextContent('@Helper');
+        await act(async () => void editorOf(box).commands.clearContent());
+        await paste(box);
+        expect(onChange.mock.lastCall[0]).toMatchObject({ content: list(text('Ask '), agent('ag-1'), text(' now')).content });
+        cleanup();
+        const plain = await open();
+        await paste(plain);
+        expect(JSON.stringify(onChange.mock.lastCall[0])).not.toContain('agentMention');
+        expect(plain).toHaveTextContent('Ask now');
+        // What a posted comment shows is copied as its words.
+        await act(async () => void editorOf(plain).commands.clearContent());
+        await paste(plain, '<p><span data-agent-chip="asked">@Helper</span> look</p>');
+        expect(onChange).toHaveBeenLastCalledWith(doc(p(text('@Helper look'))));
     });
 
     it('Mod-Enter submits; what it holds comes back as it was', async () => {

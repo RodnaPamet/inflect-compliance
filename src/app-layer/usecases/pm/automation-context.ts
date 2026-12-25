@@ -5,7 +5,11 @@
  *
  * Every execution acts as the workspace's system user, never as a person: a
  * rule goes on working when whoever made it leaves or loses a role, because
- * nothing in it depended on them. What it may do is held down instead:
+ * nothing in it depended on them. One action is the exception, and says so where
+ * it is saved: an agent needs somebody's rights, so a rule that hands its item to
+ * one names the person who last saved it (`asksAsUserId`, 6.3d), and is held once
+ * they may not ask it any more. Those rights are the agent's session's, never
+ * the execution's. What an execution may do is held down instead:
  *
  *   - its keys are its action's, the two reads every action needs and what its
  *     conditions name (`action-keys.ts`), and no other, never the whole set a
