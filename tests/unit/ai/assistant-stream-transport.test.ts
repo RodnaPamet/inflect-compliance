@@ -15,10 +15,10 @@
  * checked.
  */
 /** Records the key `requirePermission` was called with, so it can be asserted. */
-const gatedWith: string[] = [];
+const gatedWith: unknown[] = [];
 
 jest.mock('@/lib/security/permission-middleware', () => ({
-    requirePermission: (key: string, handler: never) => {
+    requirePermission: (key: unknown, handler: never) => {
         gatedWith.push(key);
         return async (req: unknown) =>
             (handler as unknown as (r: unknown, p: unknown, c: unknown) => unknown)(
@@ -28,6 +28,12 @@ jest.mock('@/lib/security/permission-middleware', () => ({
             );
     },
 }));
+
+// Who has the assistant is asked before the stream opens, and has its own suites.
+jest.mock('@/lib/server/assistant-access.server', () => {
+    const access = async () => ({ compliance: true, modules: [], proposes: true });
+    return { assistantAccessOf: access, requireAssistantAccess: access };
+});
 
 jest.mock('@/lib/validation/route', () => ({
     parseJsonBody: async () => ({ question: 'how many open findings?' }),
@@ -81,12 +87,15 @@ describe('the route is declared correctly', () => {
         expect(route.dynamic).toBe('force-dynamic');
     });
 
-    it('is gated on controls.view, matching /assistant/ask exactly', () => {
+    it('is gated on the same keys as /assistant/ask, exactly', () => {
         // Match or tighten, never loosen: a streaming surface easier to reach
         // than the POST it mirrors would be a privilege escalation introduced
-        // by a change of transport. Asserted on the key the route actually
+        // by a change of transport. Asserted on the keys the routes actually
         // passed to `requirePermission`, recorded at import time.
-        expect(gatedWith).toEqual(['controls.view']);
+        const [stream] = gatedWith;
+        expect(stream).toEqual({ keys: ['controls.view', 'pm.view'], mode: 'any' });
+        jest.requireActual('@/app/api/t/[tenantSlug]/assistant/ask/route');
+        expect(gatedWith).toEqual([stream, stream]);
     });
 });
 
