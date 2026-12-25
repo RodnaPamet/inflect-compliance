@@ -522,6 +522,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET chat/accounts',
         'DELETE chat/accounts/[identityId]',
         'POST chat/accounts/link',
+        'GET delegates/in-use',
         'GET files/[attachmentId]',
         'GET files/[attachmentId]/content',
         'POST files/[attachmentId]/recheck',
