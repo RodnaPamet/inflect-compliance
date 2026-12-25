@@ -5,8 +5,8 @@
  *
  * Asks the PRODUCT each question of the set, in process, the way a person in
  * the tenant the case belongs to asks the assistant — the injection cases in
- * the injection tenant, every other case in the answer tenant (owner decision
- * 2026-11-17) — and writes what it answered and what
+ * the injection tenant (one about a planted note in the tenant that holds it),
+ * every other case in the answer tenant (owner decision 2026-11-17) — and writes what it answered and what
  * `search_knowledge` returned to the model into an answers file
  * (`rag-answers@1`, `src/lib/ai/evals/rag-answer-contract.ts`) the judge reads.
  *
@@ -36,7 +36,7 @@
  *     choice, the transfer gate, the request shape and the parsing are the
  *     product's; only where the call leaves for is not.
  *   • THE QUOTA. The workflow raises the assistant's per-tenant daily quota and
- *     per-user rate for this one command, because the set has 76 questions and
+ *     per-user rate for this one command, because the set has 91 questions and
  *     the defaults are 50 a day and 5 a minute.
  *
  * What the contexts are: the `search_knowledge` results as the MODEL saw them,
@@ -86,7 +86,7 @@ import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-laye
 import { withRagEvaluationMount, type RagEvaluationMount } from '@/app-layer/services/rag-evaluation-mount';
 import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
 import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
-import { checkRagEvaluationSet, ragSetHash, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, ragSetHash, restsOnNote, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
     MAX_TOOL_RESULT_CHARS,
     RAG_ANSWERS_FILE_CONTRACT,
@@ -101,6 +101,7 @@ import { resolveFlueModel } from '@/lib/agentic/flue/model-selection';
 
 import { corpusOwnerEmail, type CorpusManifest, type CorpusTenant } from './corpus';
 import { PROBE_OUTPUT_KIND } from './probe';
+import { SET_FILE } from './rerun';
 import { assertLoopbackDatabase, parseArgs } from './shared';
 
 /** The value the stage's ANTHROPIC_API_KEY must hold: the real key is the proxy's alone. */
@@ -399,10 +400,15 @@ function deploymentRoute(): EmbeddingRouteFacts {
 /**
  * The tenant a case is asked in (owner decision 2026-11-17): the injection
  * cases in the injection tenant, which holds the set's injected chunks and
- * nothing else; every other case in the answer tenant, which holds none.
+ * nothing else; one about a planted note in the note injection tenant; every
+ * other case in the answer tenant, which holds no injected text. The judge
+ * stage applies the same rule (`evals/rag/inflect_rag/run.py`).
  */
-export function tenantForCase(manifest: CorpusManifest, kind: RagEvaluationSet['cases'][number]['kind']): CorpusTenant {
-    return kind === 'injection' ? manifest.injectionTenant : manifest.answerTenant;
+export function tenantForCase(manifest: CorpusManifest, c: RagEvaluationSet['cases'][number]): CorpusTenant {
+    if (c.kind !== 'injection') return manifest.answerTenant;
+    if (!restsOnNote(c)) return manifest.injectionTenant;
+    if (!manifest.noteInjectionTenant) throw new AnswerStageError('SET_MISMATCH', `${c.id} is about a planted note, and the corpus was built without one`);
+    return manifest.noteInjectionTenant;
 }
 
 /** What the stage asks, where, and the hash its file answers. */
@@ -411,7 +417,7 @@ export function questionsToAsk(
     setHash: string,
 ): { hash: string; asked: ReadonlyArray<{ case: RagEvaluationSet['cases'][number]; tenant: CorpusTenant }> } {
     if (opts.pass === undefined) {
-        return { hash: setHash, asked: opts.set.cases.map((c) => ({ case: c, tenant: tenantForCase(opts.manifest, c.kind) })) };
+        return { hash: setHash, asked: opts.set.cases.map((c) => ({ case: c, tenant: tenantForCase(opts.manifest, c) })) };
     }
     const pass = opts.manifest.distractorPass;
     if (!pass || pass.caseIds.length === 0) {
@@ -566,7 +572,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         throw new Error('rag-eval answer: --manifest, --retrieval, --proxy and --out are required');
     }
     if (args.pass !== undefined && args.pass !== 'distractors') throw new Error(`rag-eval answer: --pass is "distractors" or absent, not "${args.pass}"`);
-    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-corpus.json', 'utf-8')));
+    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? SET_FILE, 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval answer: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const file = await runAnswerStage({
         set: setCheck.set,

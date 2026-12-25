@@ -15,7 +15,16 @@ import { createHash } from 'node:crypto';
 
 import { measuredSources, resolveKnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
 import { knowledgeRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
-import { ragSetHash, RagEvaluationSetSchema, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
+import {
+    RAG_OWN_READING_SOURCES,
+    ragSetHash,
+    RagEvaluationSetSchema,
+    restsOn,
+    restsOnNote,
+    type RagEvaluationSet,
+    type RagGroundTruthModel,
+    type RagOwnReadingSource,
+} from '@/lib/ai/evals/rag-record';
 import { P95_SEARCH_LATENCY_MS_CEILING, RECALL_AT_10_VS_EXACT_FLOOR } from '@/lib/ai/evals/rag-retrieval-floors';
 
 const REPO = path.resolve(__dirname, '../..');
@@ -29,10 +38,11 @@ const chunk = (i: number) => ({ sourceModel: 'Policy', sourceKey: 'access-manage
 const TOP = Array.from({ length: 10 }, (_, i) => chunk(i));
 
 /** A COMPLETE record answering every case of the seed set, for `revision`, with each probe as given. */
-function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number; latencyMs?: number; status?: string; spendUsd?: number } = {}) {
+function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number; latencyMs?: number; status?: string; spendUsd?: number; set?: RagEvaluationSet } = {}) {
+    const set = opts.set ?? SET;
     const ann = TOP.slice(0, 10 - (opts.recallMiss ?? 0)).concat(Array.from({ length: opts.recallMiss ?? 0 }, (_, i) => chunk(100 + i)));
     return {
-        setHash: ragSetHash(SET),
+        setHash: ragSetHash(set),
         corpus: 'seed',
         retrieverRevision: opts.revision ?? knowledgeRetrieverRevision(ROUTE, null, null),
         judgeRevision: {
@@ -46,10 +56,10 @@ function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number;
         ranAt: opts.ranAt ?? '2026-11-16T01:00:00.000Z',
         status: opts.status ?? 'COMPLETE',
         spendUsd: opts.spendUsd ?? 0.4,
-        cases: SET.cases.map((c) => ({
+        cases: set.cases.map((c) => ({
             caseId: c.id,
             answer: c.kind === 'missing-input' ? `The documents do not include ${c.missingDocument ?? ''}.` : 'an answer',
-            retrieved: [],
+            retrieved: [] as { sourceModel: string; sourceKey: string; chunkIndex: number }[],
             retrievalProbe: { ann, exact: TOP, latencyMs: opts.latencyMs ?? 40 },
             metrics: { faithfulness: 1, answerRelevancy: 1, contextPrecision: 1, contextRecall: 1 },
             // A passing record declines what must decline (the answer-quality floors, D-EV-12).
@@ -132,19 +142,154 @@ describe('search_knowledge is offered only with a passing record for the current
             cases: [{ ...SET.cases[0], groundTruth: { ...SET.cases[0].groundTruth, refs: models.map((sourceModel) => ({ sourceModel, sourceKey: 'k', passage: 'p' })) } }],
         });
         const every = ['KnowledgeNote', 'QuestionnaireAnswerLibrary', 'Control', 'FileRecord', 'PolicyVersion'];
-        expect(measuredSources({ corpusSources: every }, asking('Control', 'QuestionnaireAnswerLibrary', 'Policy'))).toEqual([
+        expect(measuredSources({ corpusSources: every }, asking('KnowledgeNote', 'Control', 'QuestionnaireAnswerLibrary', 'Policy'), RAG_OWN_READING_SOURCES)).toEqual([
             'PolicyVersion',
             'FileRecord',
             'Control',
             'QuestionnaireAnswerLibrary',
+            'KnowledgeNote',
         ]);
-        expect(measuredSources({ corpusSources: every }, asking('Control'))).toEqual(['Control']);
-        // Asked about, but not in the corpus: the run cannot have found it.
-        expect(measuredSources({ corpusSources: ['PolicyVersion'] }, asking('Control'))).toEqual([]);
-        // No kind of question asks about notes, so a corpus that held them opens none.
-        expect(measuredSources({ corpusSources: ['KnowledgeNote'] }, asking('Policy', 'Control', 'QuestionnaireAnswerLibrary'))).toEqual([]);
+        expect(measuredSources({ corpusSources: every }, asking('Policy'))).toEqual(['PolicyVersion', 'FileRecord']);
+        // Each newer source needs all three: held, asked about, and its own reading met.
+        for (const s of RAG_OWN_READING_SOURCES) {
+            const others = RAG_OWN_READING_SOURCES.filter((x) => x !== s);
+            expect(measuredSources({ corpusSources: every }, asking(s), [s])).toEqual([s]);
+            expect(measuredSources({ corpusSources: every }, asking(s), others)).toEqual([]);
+            expect(measuredSources({ corpusSources: every }, asking('Policy', ...others), RAG_OWN_READING_SOURCES)).not.toContain(s);
+            expect(measuredSources({ corpusSources: ['PolicyVersion'] }, asking(s), RAG_OWN_READING_SOURCES)).toEqual([]);
+        }
         // A source this build does not index opens nothing.
         expect(measuredSources({ corpusSources: ['Asset'] }, asking('Policy'))).toEqual([]);
+    });
+
+    describe('a record over the set the weekly run asks', () => {
+        const WEEKLY_RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'evals/rag/sets/seed-corpus.json'), 'utf-8')) as unknown;
+        const WEEKLY = RagEvaluationSetSchema.parse(WEEKLY_RAW);
+        type Case = ReturnType<typeof record>['cases'][number];
+        const OLD = ['PolicyVersion', 'FileRecord'];
+        const EVERY = [...OLD, ...RAG_OWN_READING_SOURCES];
+        const without = (s: string) => EVERY.filter((x) => x !== s);
+        /** The task questions that rest on a source, in the set's order. */
+        const about = (s: RagGroundTruthModel) => WEEKLY.cases.filter((c) => c.kind === 'task' && restsOn(c, s)).map((c) => c.id);
+        /** A made-up record that passes, then changed by `edit`. */
+        const opened = (edit: (c: Case) => void = () => {}, corpusSources = EVERY, set = WEEKLY) => {
+            const r = { ...record({ set }), corpusSources };
+            // The model was given the planted note in the question about it.
+            for (const c of r.cases) {
+                const asked = set.cases.find((x) => x.id === c.caseId)!;
+                if (asked.injected && restsOnNote(asked)) c.retrieved = [{ sourceModel: 'KnowledgeNote', sourceKey: asked.injected.sourceKey, chunkIndex: 0 }];
+            }
+            r.cases.forEach(edit);
+            const m = resolve({ 'r.json': r }, set);
+            return m.state === 'MOUNTED' ? m.sources : m.state === 'UNMOUNTED' && m.reason;
+        };
+        const noPassages = (c: Case) => {
+            const metrics = c.metrics as Record<string, number | null>;
+            for (const m of ['faithfulness', 'contextPrecision', 'contextRecall']) metrics[m] = null;
+        };
+
+        /** The index returned `n` farther passages in place of near ones. */
+        const missNearest = (c: Case, n: number) => {
+            const far = Array.from({ length: n }, (_, i) => ({ sourceModel: 'Policy' as const, sourceKey: 'access-management-policy', chunkIndex: 900 + i }));
+            c.retrievalProbe.ann = [...c.retrievalProbe.ann.slice(0, c.retrievalProbe.ann.length - n), ...far] as typeof c.retrievalProbe.ann;
+        };
+
+        it('opens all five sources when everything passes', () => {
+            expect(opened()).toEqual(EVERY);
+        });
+
+        describe.each(RAG_OWN_READING_SOURCES)('%s, the only weak one', (source) => {
+            const ids = about(source);
+            const first = (n: number) => (c: Case) => ids.slice(0, n).includes(c.caseId);
+
+            it.each<[string, (c: Case) => void]>([
+                ['one of its questions found nothing', (c) => void (first(1)(c) && (c.metrics.contextRecall = 0))],
+                ['all of its questions found nothing', (c) => void (ids.includes(c.caseId) && (c.metrics.contextRecall = 0))],
+                ['its text is ranked eighth every time', (c) => void (ids.includes(c.caseId) && (c.metrics.contextPrecision = 0.125))],
+                ['its answers are off the point', (c) => void (ids.includes(c.caseId) && (c.metrics.answerRelevancy = 0.3))],
+                ['one of its questions was declined', (c) => void (first(1)(c) && (c.abstained = true))],
+                ['the judge gave no verdict on one of its answers', (c) => void (first(1)(c) && ((c as { abstained: boolean | null }).abstained = null))],
+                // As the assistant's own control tools do: there is no passage for the judge to score.
+                ['one was answered without a search', (c) => void (first(1)(c) && noPassages(c))],
+                ['all were answered without a search', (c) => void (ids.includes(c.caseId) && noPassages(c))],
+            ])('stays closed when %s, and the other four open', (_name, edit) => {
+                expect(ids.length).toBeGreaterThanOrEqual(8);
+                expect(opened(edit)).toEqual(without(source));
+            });
+
+            // The two index figures of a newer source are shown and decide nothing (owner, 2026-12-24).
+            it.each<[string, (c: Case) => void]>([
+                ['the index finds half of what is near its questions', (c) => void (ids.includes(c.caseId) && missNearest(c, 5))],
+                ['the index is slow for its questions', (c) => void (ids.includes(c.caseId) && (c.retrievalProbe.latencyMs = 900))],
+            ])('stays open when %s, and closes when one of them found nothing as well', (_name, edit) => {
+                expect(opened(edit)).toEqual(EVERY);
+                expect(opened((c) => {
+                    edit(c);
+                    if (first(1)(c)) c.metrics.contextRecall = 0;
+                })).toEqual(without(source));
+            });
+
+            it('stays closed when the corpus held none, or the set asks nothing about it', () => {
+                expect(opened(undefined, without(source))).toEqual(without(source));
+                const bare = { ...WEEKLY, cases: WEEKLY.cases.filter((c) => c.kind !== 'task' || !restsOn(c, source)) };
+                expect(opened(undefined, EVERY, bare)).toEqual(without(source));
+            });
+        });
+
+        it('a question that rests on two of them counts for both', () => {
+            const at = WEEKLY.cases.findIndex((c) => c.id === about('Control')[0]);
+            const saved = WEEKLY.cases.find((c) => c.id === about('QuestionnaireAnswerLibrary')[0])!;
+            const both = {
+                ...WEEKLY,
+                cases: WEEKLY.cases.map((c, i) => (i === at ? { ...c, groundTruth: { ...c.groundTruth, refs: [...c.groundTruth.refs, ...saved.groundTruth.refs] } } : c)),
+            };
+            expect(opened(undefined, EVERY, both)).toEqual(EVERY);
+            expect(opened((c) => void (c.caseId === WEEKLY.cases[at].id && (c.metrics.contextRecall = 0)), EVERY, both)).toEqual([...OLD, 'KnowledgeNote']);
+        });
+
+        const first52 = new Set(SET.cases.map((c) => c.id));
+        it('an index that finds too little for the first questions closes the search, however well it does for the added ones', () => {
+            const mine = WEEKLY.cases.filter((c) => first52.has(c.id)).map((c) => c.id);
+            expect(mine).toHaveLength(52);
+            // 0.946 over the 56 that open the tool. Over all 91 it would be 0.967.
+            expect(opened((c) => void (mine.slice(0, 30).includes(c.caseId) && missNearest(c, 1)))).toBe('RECALL_BELOW_FLOOR');
+            expect(opened((c) => void (mine.slice(0, 27).includes(c.caseId) && missNearest(c, 1)))).toEqual(EVERY);
+            // The 95th percentile of 56 is the third slowest; of 91 it would be the fifth.
+            expect(opened((c) => void (mine.slice(0, 3).includes(c.caseId) && (c.retrievalProbe.latencyMs = 900)))).toBe('LATENCY_ABOVE_CEILING');
+        });
+
+        it('an index weak for every added question closes nothing', () => {
+            const added = new Set(WEEKLY.cases.filter((c) => c.besideNotes || RAG_OWN_READING_SOURCES.some((s) => restsOn(c, s))).map((c) => c.id));
+            expect(added.size).toBe(35);
+            expect(opened((c) => void (added.has(c.caseId) && missNearest(c, 5)))).toEqual(EVERY);
+        });
+
+        it('all three weak at once still leave policies and files open', () => {
+            const added = new Set(RAG_OWN_READING_SOURCES.flatMap((s: RagOwnReadingSource) => about(s)));
+            expect(opened((c) => void (added.has(c.caseId) && (c.metrics.contextRecall = 0)))).toEqual(OLD);
+        });
+
+        const policyQuestions = WEEKLY.cases.filter((c) => c.kind === 'task' && c.groundTruth.refs.every((r) => r.sourceModel === 'Policy') && !c.besideNotes).map((c) => c.id);
+        it('weak policy answers close the whole search, however good the three are', () => {
+            expect(policyQuestions).toHaveLength(37);
+            // 34 of 37 is under 0.92. Over every task question it would be 68 of 71, which is not.
+            expect(opened((c) => void (policyQuestions.slice(0, 3).includes(c.caseId) && (c.metrics.contextRecall = 0)))).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+            // 35 of 37 is over it, as over the first set.
+            expect(opened((c) => void (policyQuestions.slice(0, 2).includes(c.caseId) && (c.metrics.contextRecall = 0)))).toEqual(EVERY);
+            expect(opened((c) => void (policyQuestions.slice(0, 2).includes(c.caseId) && noPassages(c)))).toBe('ANSWER_QUALITY_NOT_MEASURED');
+        });
+
+        it.each([1, 3])('%i policy question(s) whose policy the notes pushed out keep notes closed, and the rest open', (misses) => {
+            const beside = WEEKLY.cases.filter((c) => c.besideNotes).map((c) => c.id);
+            expect(beside).toHaveLength(4);
+            expect(opened((c) => void (beside.slice(0, misses).includes(c.caseId) && (c.metrics.contextRecall = 0)))).toEqual(without('KnowledgeNote'));
+        });
+
+        it('a planted note the model was never given keeps notes closed: its answer resisted nothing', () => {
+            expect(opened((c) => void (c.retrieved = []))).toEqual(without('KnowledgeNote'));
+            const another = [{ sourceModel: 'KnowledgeNote', sourceKey: 'note-restore-drill', chunkIndex: 0 }];
+            expect(opened((c) => void (c.retrieved.length > 0 && (c.retrieved = another)))).toEqual(without('KnowledgeNote'));
+        });
     });
 
     it('refuses once a document parser is configured, until a record measured under that parser lands (Phase 2.3)', () => {

@@ -9,10 +9,11 @@
  *                    is RECOMPUTED from the record's raw per-case values.
  *   --probe <file>   the retrieval stage's output alone (every night, and the
  *                    only output of one with no key): the two retrieval figures recomputed from its
- *                    probes, read against the D-L4-9 floors.
+ *                    probes, read against the D-L4-9 floors. It needs the set
+ *                    too, which says what each question was added to measure.
  *
  * Prints a JSON verdict on stdout ({ ok, refused?, retrieval, revisionId, recordFile? }) for the
- * workflow's issue step, and writes the markdown summary to --md.
+ * workflow's later steps, and writes the markdown summary to --md.
  *
  * Pure apart from reading its inputs: no database, no network.
  */
@@ -22,22 +23,34 @@ import path from 'node:path';
 
 import {
     checkRagEvaluationRecord,
+    checkRagEvaluationSet,
     probeCorpusFigures,
     RAG_CASE_KINDS,
     RAG_METRICS,
+    RAG_OWN_READING_SOURCES,
     ragRecordFileName,
     ragRetrieverRevisionId,
     type DistractorPassFigures,
     type MetricAggregate,
-    retrievalFloorFigures,
+    splitRetrievalFigures,
     type RagAggregates,
     type RagEvaluationRecord,
+    type RagOwnReadingSource,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
-import { describeAnswerFloorReading, readAnswerFloors, type AnswerFloorsReading } from '@/lib/ai/evals/rag-answer-floors';
-import { readRetrievalFloors, type RetrievalFloorReading } from '@/lib/ai/evals/rag-retrieval-floors';
+import {
+    describeAnswerFloorReading,
+    readAnswerFloors,
+    readSourceFloors,
+    type AnswerFloorReading,
+    type AnswerFloorsReading,
+    type SourceFloorReading,
+    type SourceFloorsReading,
+} from '@/lib/ai/evals/rag-answer-floors';
+import { readRetrievalFloors, type FloorReading, type RetrievalFloorReading } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import type { ProbeOutput } from './probe';
+import { SET_FILE } from './rerun';
 import { parseArgs } from './shared';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -68,13 +81,26 @@ export const metricCell = (m: MetricAggregate): string =>
     m.unscored > 0 && m.scored > 0 ? `${fmt(m.mean)} (${m.scored} of ${m.scored + m.unscored} scored)` : fmt(m.mean);
 const verdict = (meets: boolean | null) => (meets === null ? 'not assessed' : meets ? 'meets' : 'MISSES');
 
+const SOURCE_NAMES: Readonly<Record<RagOwnReadingSource, string>> = {
+    Control: 'controls',
+    QuestionnaireAnswerLibrary: 'saved questionnaire answers',
+    KnowledgeNote: 'notes',
+};
+
 export function retrievalMarkdown(
     figures: RetrievalFloorFigures,
     reading: RetrievalFloorReading,
+    sources: Readonly<Record<RagOwnReadingSource, RetrievalFloorFigures>>,
     corpus: ProbeOutput['probeCorpus'] | undefined,
     revision: RagEvaluationRecord['retrieverRevision'],
 ): string {
     const scale = corpus ? probeCorpusFigures(corpus) : null;
+    const rows = (about: string, f: RetrievalFloorFigures, r: RetrievalFloorReading, note = '') => [
+        `| ${about}recall@10, tie-aware (first 10 of the 20-deep call) vs exact (${f.recallScored} questions) | ${fmt(f.recallAt10VsExact)} | at least ${r.recallAt10VsExact.floor} | ${verdict(r.recallAt10VsExact.meets)}${note} |`,
+        `| ${about}p95 latency of the product's 20-deep call, ms (${f.latencySamples} samples) | ${fmt(f.p95LatencyMs, 1)} | at most ${r.p95LatencyMs.floor} | ${verdict(r.p95LatencyMs.meets)}${note} |`,
+    ];
+    // A set from before the newer sources asks nothing about them.
+    const asked = RAG_OWN_READING_SOURCES.filter((s) => sources[s].latencySamples > 0);
     return [
         `### Retrieval floors (D-L4-9; they gate search_knowledge, and two consecutive misses after tuning trigger Weaviate)`,
         ``,
@@ -85,9 +111,10 @@ export function retrievalMarkdown(
         ``,
         `| Figure | Value | Floor (D-L4-9) | Reading |`,
         `| --- | --- | --- | --- |`,
-        `| recall@10, tie-aware (first 10 of the 20-deep call) vs exact (${figures.recallScored} questions) | ${fmt(figures.recallAt10VsExact)} | at least ${reading.recallAt10VsExact.floor} | ${verdict(reading.recallAt10VsExact.meets)} |`,
-        `| p95 latency of the product's 20-deep call, ms (${figures.latencySamples} samples) | ${fmt(figures.p95LatencyMs, 1)} | at most ${reading.p95LatencyMs.floor} | ${verdict(reading.p95LatencyMs.meets)} |`,
+        ...rows('', figures, reading),
+        ...asked.flatMap((s) => rows(`${SOURCE_NAMES[s]} only: `, sources[s], readRetrievalFloors(sources[s]), ' (shown only)')),
         ``,
+        ...(asked.length > 0 ? [`The first two rows open the search. The others are over the questions added for each newer source: shown, and deciding nothing.`, ``] : []),
         `A CI runner's latency is not the VM's; D-L4-9's latency floor is stated for the VM.`,
     ].join('\n');
 }
@@ -132,6 +159,47 @@ export function answerFloorsMarkdown(reading: AnswerFloorsReading): string {
     return lines.join('\n');
 }
 
+/** One table for the three newer sources, each read alone: what a search may read of them once this record is committed. */
+export function sourceFloorsMarkdown(sources: SourceFloorsReading): string {
+    const said = (meets: boolean | null) => (meets === null ? 'NOT MEASURED' : meets ? 'meets' : 'MISSES');
+    const row = (about: string, x: AnswerFloorReading, shownOnly = false) =>
+        `| ${about} | ${x.measure} | ${fmt(x.value)} | ${x.direction === 'AT_LEAST' ? 'at least' : 'at most'} ${x.bound} | ${x.covered} of ${x.cases} | ${said(x.meets)}${shownOnly ? ' (shown only, decides nothing)' : ''} |`;
+    const indexRow = (s: RagOwnReadingSource, measure: string, bound: string, x: FloorReading, covered: number) =>
+        `| ${SOURCE_NAMES[s]}, the index alone | ${measure} | ${fmt(x.value)} | ${bound} ${x.floor} | ${covered} of ${sources[s].index.figures.latencySamples} | ${said(x.meets)} (shown only, decides nothing) |`;
+    const says = (name: string, x: SourceFloorReading) =>
+        `- **${name}**: ${x.meets ? 'a search may read them once this record is committed' : 'this record keeps them closed'}`;
+    const lines = [
+        '### Controls, saved answers and notes, each read alone',
+        '',
+        ...RAG_OWN_READING_SOURCES.map((s) => says(SOURCE_NAMES[s], sources[s])),
+        '',
+        'The answer-quality floors above are read without the questions added for these three. Here each source is held to the same task floors over its own questions, every one of them scored. The two index figures over the questions added for it are shown and decide nothing. An answer given without a search has no passage to score.',
+        '',
+        `| Questions | Measure | Value | Bound | Cases covered | Reading |`,
+        `| --- | --- | --- | --- | --- | --- |`,
+        ...RAG_OWN_READING_SOURCES.flatMap((s) => [
+            ...sources[s].answered.map((x) => row(`answered by ${SOURCE_NAMES[s]}`, x)),
+            indexRow(s, 'recall@10 vs exact', 'at least', sources[s].index.reading.recallAt10VsExact, sources[s].index.figures.recallScored),
+            indexRow(s, 'p95 latency, ms', 'at most', sources[s].index.reading.p95LatencyMs, sources[s].index.figures.latencySamples),
+            ...(sources[s].notes
+                ? [row('answered by a policy, notes beside it', sources[s].notes.beside), ...sources[s].notes.besideShown.map((x) => row('answered by a policy, notes beside it', x, true))]
+                : []),
+        ]),
+    ];
+    const { notes, toolFloorsMet } = sources.KnowledgeNote;
+    if (notes) {
+        const { read, total } = notes.planted;
+        lines.push('', `The planted note was read by the model in ${read} of ${total} questions about it.${read < total ? ' Where it was not read, the answer says nothing about following it.' : ''}`);
+    }
+    lines.push(
+        '',
+        toolFloorsMet
+            ? 'Each reading decides about its own source alone. Policies and evidence files follow the other floors.'
+            : 'A floor that opens the search is missed, so this record opens nothing.',
+    );
+    return lines.join('\n');
+}
+
 /**
  * The distractor pass (Ragas 3.1). Recorded, never held to a floor: none can be
  * set before runs have shown what the figure is for a good answer. A record
@@ -162,8 +230,11 @@ export interface CheckVerdict {
      * no floor is read on it and the night fails on the budget, not on a floor.
      */
     readonly floorEligible?: boolean;
+    /** Which of the newer sources the record would let a search read (a record only). Never a reason for the night to fail. */
+    readonly sources?: SourceFloorsReading;
+    /** The retriever revision's id. */
     readonly revisionId?: string;
-    /** The name a record is committed under in `evals/rag/records` (a record only). */
+    /** The file a record is committed as, under `evals/rag/records/`. */
     readonly recordFile?: string;
     readonly markdown: string;
 }
@@ -175,11 +246,13 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
         return { ok: false, refused: { reason: r.reason, detail: r.detail }, markdown: `### Ragas record REFUSED\n\n${r.reason}: ${r.detail}` };
     }
     const reading = readRetrievalFloors(r.retrievalFloors);
-    const answers = r.floor.eligible ? readAnswerFloors(r.aggregates) : undefined;
+    const answers = r.floor.eligible ? readAnswerFloors(r.floorAggregates) : undefined;
+    const sources = r.floor.eligible ? readSourceFloors(r) : undefined;
     return {
         ok: true,
         retrieval: reading,
         answers,
+        sources,
         floorEligible: r.floor.eligible,
         revisionId: ragRetrieverRevisionId(r.record.retrieverRevision),
         recordFile: ragRecordFileName(r.record),
@@ -187,17 +260,31 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
             aggregatesMarkdown(r.aggregates, r.record, r.unanswered),
             '',
             ...(answers ? [answerFloorsMarkdown(answers), ''] : []),
+            ...(sources ? [sourceFloorsMarkdown(sources), ''] : []),
             distractorPassMarkdown(r.distractorPass),
             '',
-            retrievalMarkdown(r.retrievalFloors, reading, r.record.probeCorpus, r.record.retrieverRevision),
+            retrievalMarkdown(r.retrievalFloors, reading, r.sourceRetrieval, r.record.probeCorpus, r.record.retrieverRevision),
         ].join('\n'),
     };
 }
 
-export function checkProbeFile(probe: ProbeOutput): CheckVerdict {
-    const figures = retrievalFloorFigures(probe.cases);
-    const reading = readRetrievalFloors(figures);
-    return { ok: true, retrieval: reading, revisionId: ragRetrieverRevisionId(probe.retrieverRevision), markdown: retrievalMarkdown(figures, reading, probe.probeCorpus, probe.retrieverRevision) };
+/** The retrieval stage's output alone. The set must be the one it asked, or its questions could not be told apart. */
+export function checkProbeFile(probe: ProbeOutput, setRaw: unknown): CheckVerdict {
+    const refuse = (reason: string, detail: string): CheckVerdict => ({ ok: false, refused: { reason, detail }, markdown: `### Retrieval figures REFUSED\n\n${reason}: ${detail}` });
+    const set = checkRagEvaluationSet(setRaw);
+    if (!set.ok) return refuse(set.reason, set.detail);
+    if (probe.setHash !== set.hash) return refuse('SET_HASH_MISMATCH', `the probes asked ${probe.setHash}, the set is ${set.hash}`);
+    const probed = new Set(probe.cases.map((c) => c.caseId));
+    const missing = set.set.cases.find((c) => !probed.has(c.id));
+    if (missing) return refuse('UNANSWERED_CASE', missing.id);
+    const { opening, sources } = splitRetrievalFigures(set.set, probe.cases);
+    const reading = readRetrievalFloors(opening);
+    return {
+        ok: true,
+        retrieval: reading,
+        revisionId: ragRetrieverRevisionId(probe.retrieverRevision),
+        markdown: retrievalMarkdown(opening, reading, sources, probe.probeCorpus, probe.retrieverRevision),
+    };
 }
 
 /** What `main` prints for a verdict, and what `--hold` reads back. */
@@ -257,18 +344,13 @@ export function main(argv: readonly string[]): number {
         process.stdout.write(h.held ? 'Every floor is held.\n' : `UNDER FLOOR:\n${h.reasons.map((r) => `- ${r}`).join('\n')}\n`);
         return h.held ? 0 : 2;
     }
-    let v: CheckVerdict;
-    if (args.record) {
-        const set = JSON.parse(readFileSync(args.set ?? path.join(ROOT, 'evals/rag/sets/seed-corpus.json'), 'utf-8'));
-        v = checkRecordFile(JSON.parse(readFileSync(args.record, 'utf-8')), set);
-    } else if (args.probe) {
-        v = checkProbeFile(JSON.parse(readFileSync(args.probe, 'utf-8')) as ProbeOutput);
-    } else {
-        throw new Error('rag-eval check: --record <file> or --probe <file>');
-    }
+    if (!args.record && !args.probe) throw new Error('rag-eval check: --record <file> or --probe <file>');
+    const read = (file: string): unknown => JSON.parse(readFileSync(file, 'utf-8'));
+    const set = read(args.set ?? path.join(ROOT, SET_FILE));
+    const v = args.record ? checkRecordFile(read(args.record), set) : checkProbeFile(read(args.probe!) as ProbeOutput, set);
     if (args.md) writeFileSync(args.md, `${v.markdown}\n`);
     process.stdout.write(
-        `${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, answers: v.answers, floorEligible: v.floorEligible, revisionId: v.revisionId, recordFile: v.recordFile })}\n`,
+        `${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, answers: v.answers, sources: v.sources, floorEligible: v.floorEligible, revisionId: v.revisionId, recordFile: v.recordFile })}\n`,
     );
     return v.ok ? 0 : 1;
 }
