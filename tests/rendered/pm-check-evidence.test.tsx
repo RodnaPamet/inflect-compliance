@@ -156,7 +156,7 @@ describe("a check's evidence", () => {
         fireEvent.click(screen.getByRole('button', { name: '2 evidence files of Photo of the lock' }));
         const [plan, bad] = within(await screen.findByRole('list', { name: 'Evidence of Photo of the lock' })).getAllByRole('listitem');
         expect(within(plan!).getByRole('link', { name: 'Download plan.pdf' })).toHaveAttribute('href', `${RECORD}/files/plan?as=download`);
-        fireEvent.click(await within(bad!).findByRole('button', { name: 'Check bad.exe again' }, { timeout: 5_000 }));
+        fireEvent.click(await within(bad!).findByRole('button', { name: 'Check again: bad.exe' }, { timeout: 5_000 }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', `${RECORD}/files/bad/recheck`, {}));
         fireEvent.click(within(plan!).getByRole('button', { name: 'Remove plan.pdf' }));
         await waitFor(() => expect(screen.queryByText('plan.pdf')).toBeNull());

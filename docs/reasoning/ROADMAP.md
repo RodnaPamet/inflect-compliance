@@ -50,6 +50,45 @@
   second correction, 24 December 2026: retention is not the only sweep. The stale-review sweep takes an approved item
   out of coverage once its review date passes, so the projection carries those controls as a second class, `reviewDue`.
 
+## Review and hardening (24 December 2026)
+
+Everything this roadmap shipped was reviewed on 24 December 2026, each finding checked by a second reviewer against
+the code. The findings were fixed in three packages: F1 the framework comparison, F2 the evidence-gap panel, F3 the
+invoice evidence chain. One row below is one defect; findings that described the same defect are merged. "Fixed"
+means the code changed and a test that failed before the change passes; for the two documentation rows, F2-9 and F3-5,
+that the text was corrected. The gate rows are in
+[Review.csv](Review.csv), and the reasons are in the package's note:
+`docs/implementation-notes/2026-12-24-framework-comparison-hardening.md`,
+`docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md` and
+`docs/implementation-notes/2026-12-24-invoice-evidence-chain-hardening.md`.
+
+| # | What was wrong | Status | Package |
+|---|---|---|---|
+| F1-1 | "Compare with another framework" reported nothing reached from ISO 27001, SOC 2 and twelve more, because it walked only from the row a user can open and the mappings hang off the library row. | Fixed | F1 |
+| F1-2 | NIS2's two rows share no code, so its Traceability sheet and any comparison with it said no mapping existed. | Fixed for the two reports; coverage unchanged | F1 |
+| F1-3 | A chain of overlapping mappings was reported as an overlap, so "Partially reached" was too high. | Fixed (owner decision: such a chain reads Related) | F1 |
+| F1-4 | One comparison made up to several hundred reads, more at once than the connection pool holds, and ran again on window focus. | Fixed: at most four reads | F1 |
+| F1-5 | The notice for a cut mapping read called every count a lower bound, though "Not reached" is then too high. | Fixed | F1 |
+| F1-6 | A failed inherited-coverage calculation on the Frameworks list left no log line and no notice. | Fixed | F1 |
+| F1-7 | "Broader" and "Narrower" on the Traceability sheet described the wrong requirement. | Fixed | F1 |
+| F1-8 | The framework picker span for ever when its list failed to load. | Fixed | F1 |
+| F1-9 | The NIS2 to ISO 27001 mapping read three codes against the library's meaning (found while fixing F1-2). | Fixed: mapping version 3 | F1 |
+| F2-1 | "No evidence gap" was claimed for controls whose last evidence the stale-review sweep would take out of coverage inside the 30 days. | Fixed (owner decision: a "Needs re-review" list) | F2 |
+| F2-2 | A requirement was listed and counted twice when its framework exists in two rows. | Fixed | F2 |
+| F2-3 | A cut read said "Showing the first 5,000 results" over an empty panel. | Fixed | F2 |
+| F2-4 | The Bulgarian text for a cut read could be read as "no gap was recorded". | Fixed | F2 |
+| F2-5 | Controls marked not applicable were reported as gaps, and could turn "Not assessed" into "No evidence gap". | Fixed (owner decision: left out per framework) | F2 |
+| F2-6 | With the switch off, admins still saw a loading card, or an error card; a failed refresh replaced good data. | Fixed | F2 |
+| F2-7 | A workspace with more than 5,000 approved evidence items never gets an answer, and nothing told an operator. | Partly: the log says so; the limit stands until it is met | F2 |
+| F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
+| F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
+| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
+| F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
+| F3-2 | An entry whose invoice was refused or never sent, and never tried again, was no gap. | Fixed (owner decision: a gap after 14 days) | F3 |
+| F3-3 | A failed refresh kept the earlier verdict on screen with no error and no time. | Fixed | F3 |
+| F3-4 | Reopening the sheet after settling an entry showed the earlier list, labelled "Read now". | Fixed | F3 |
+| F3-5 | The F6 text below said only the F2 slice had everything it reads, and left out the module release controls. | Fixed | F3 |
+
 ## Roadmap (future direction)
 
 ### Design
@@ -197,12 +236,19 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `REVISION_NOT_RECONCILED` for an entry still in flight (HANDED_OFF, ISSUING or IN_REVIEW) whose reconciliation
   reads NEEDS_REVIEW, judged by the finance queue's own `reconcileWith` over its revision (lines included) and stored
   PDFs. At most `EVIDENCE_RECONCILE_MAX` (200) in-flight entries are re-priced, read one past the cap; past it the
-  verdict is INCOMPLETE naming the read. Their revisions and documents are read in batched statements, as a handoff's
+  verdict was INCOMPLETE naming the read (PARTIAL since the hardening below). Their revisions and documents are read in batched statements, as a handoff's
   planning does, so the statement count does not grow with the entries (twelve reads; twenty-two statements per call
   in the integration test, the same at two population sizes). LINKED entries are never re-priced: their invoice is
   issued, so the set stays the work outstanding, and each entry's own sheet still shows its reconciliation. The gap is a
-  reading of the present ("read now"), not a clock. The oracle now includes it, with a handed-off entry and a linked
+  reading of the present, not a clock. The oracle now includes it, with a handed-off entry and a linked
   one each given an altered stored PDF: the first is a gap, the second is not.
+- **Hardened (24 December 2026, owner decision the same day).** Past 200 entries under way the verdict is PARTIAL, not
+  INCOMPLETE: every other gap is listed, with the mismatches found among the oldest 200, and the sheet says the rest
+  were not compared. Any other cut read still lists no entry, and a cut is now logged. A new gap, `ISSUING_NO_INVOICE`:
+  an entry whose latest issue attempt made no invoice (refused, never sent, or reconciled as not issued) and that
+  nobody has tried again for 14 days. One more read, thirteen in all. The sheet shows when its answer was read, says
+  when a refresh failed, and reads again after any change to an entry
+  (`docs/implementation-notes/2026-12-24-invoice-evidence-chain-hardening.md`).
 - **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
   ledger.
 
@@ -210,7 +256,14 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 
 - **Built.** `OrganizationModuleGrant`, `TenantModuleOptOut`, `ModuleOutboxEvent` and `TenantModuleRole`
   (`prisma/schema/modules.prisma`), the organization's module policy mode, the module gate and registry, the
-  `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`).
-- **Missing.** A release for anything but the GRC / F2 slice: that slice is the only one with everything it reads.
-  F3 and F4 have nothing to release, F5 waits on P13, and there is no generic feature-flag table.
-- **Re-plan trigger.** P13 lands (F5's first gate is built).
+  `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`). Since the
+  re-plan, Business P12 (19 to 23 December 2026) added the release controls: `OrganizationModuleSubscription`,
+  `ModuleBillingEvent` and `OrganizationModuleSeat`, a lapsed module that becomes read-only, seats by name, a daily
+  lifecycle pass, trials, the owner's export after a term ends, and the organization's "Modules and plans" page.
+- **Two slices have everything they read:** the GRC / F2 evidence-gap panel, and F5's evidence chain, which is live and
+  reads only CRM tables that exist.
+- **Can run now.** F6.H's rehearsal, on CRM: stop the module under load with a cached result and a delayed job in
+  flight, then open it again. It needs nothing from P13. It has not been run.
+- **Missing.** The CRM-only release itself, which waits for P13. F3 and F4 have nothing to release, and there is no
+  generic feature-flag table.
+- **Re-plan trigger.** For the CRM-only release, P13 lands. The rehearsal has no trigger to wait for.

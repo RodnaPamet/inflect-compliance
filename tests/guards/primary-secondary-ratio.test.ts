@@ -40,7 +40,6 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import * as ts from "typescript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCAN_DIR = "src/app";
@@ -92,11 +91,7 @@ function walk(dir: string): string[] {
  * every `<Button` the walker sees is the shared one and this default
  * applies to all of them (verified by grep when #2379 landed).
  */
-import {
-    possibleVariants,
-    tallyFile,
-    type Tally,
-} from "../helpers/button-variant-census";
+import { tallyFile, type Tally } from "../helpers/button-variant-census";
 
 // Counts come from parsing every scanned file as TSX and walking its
 // `<Button>` JSX open tags (an open tag can span several lines when props

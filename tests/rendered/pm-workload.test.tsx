@@ -190,16 +190,16 @@ describe('the Workload page', () => {
         const { calls } = installFetch(pageRoutes());
         const { container } = renderPage(page());
         const grid = await screen.findByRole('grid', { name: 'Workload by week, 23 Nov 2026 – 14 Feb 2027' });
-        const first = within(grid).getByRole('gridcell', { name: 'Ada, week of 23 Nov 2026: 34h allocated of 40h' });
+        const first = within(grid).getByRole('gridcell', { name: 'Ada, week of 23 Nov 2026, allocated: 34h of 40h' });
         expect(first).toHaveAttribute('tabindex', '0');
-        expect(first).toHaveTextContent('34h / 40h');
-        const over = within(grid).getByRole('gridcell', { name: 'Ada, week of 30 Nov 2026: 46h allocated of 32h, over by 14h; time off on 1 day, 8h' });
+        expect(first).toHaveTextContent('34h of 40h');
+        const over = within(grid).getByRole('gridcell', { name: 'Ada, week of 30 Nov 2026, allocated: 46h of 32h, over by 14h; time off 8h, on 1 day' });
         expect(over).toHaveTextContent('Over by 14h');
         expect(over).toHaveTextContent('Time off 8h');
         expect(over).toHaveAttribute('data-over', 'true');
         expect(first).not.toHaveAttribute('data-over');
         // Time off that takes no hours is not said to be of 0h.
-        expect(within(grid).getByRole('gridcell', { name: 'Bob, week of 23 Nov 2026: 0h allocated of 24h' })).not.toHaveTextContent('Time off');
+        expect(within(grid).getByRole('gridcell', { name: 'Bob, week of 23 Nov 2026, allocated: 0h of 24h' })).not.toHaveTextContent('Time off');
         // The row ends with what could not be placed.
         const figures = screen.getByTestId('pm-workload-figures-u-ada');
         expect(figures).toHaveTextContent('No dates: 2 · 3h');
@@ -207,19 +207,20 @@ describe('the Workload page', () => {
         expect(figures).toHaveTextContent('Points work: 1 · 5 points');
         expect(figures).toHaveTextContent('Later: 10h');
         // A deactivated member with work, and the work assigned to nobody.
-        expect(within(grid).getByRole('gridcell', { name: 'Cy, week of 23 Nov 2026: 1h allocated of 0h, over by 1h' })).toBeInTheDocument();
+        expect(within(grid).getByRole('gridcell', { name: 'Cy, week of 23 Nov 2026, allocated: 1h of 0h, over by 1h' })).toBeInTheDocument();
         expect(within(grid).getByTestId('pm-workload-row-u-cy')).toHaveTextContent('Deactivated');
-        expect(within(grid).getByRole('gridcell', { name: 'Unassigned, week of 23 Nov 2026: 5h allocated' })).toBeInTheDocument();
+        expect(within(grid).getByRole('gridcell', { name: 'Unassigned, week of 23 Nov 2026, allocated: 5h' })).toBeInTheDocument();
         act(() => first.focus());
         fireEvent.keyDown(first, { key: 'ArrowRight' });
         expect(over).toHaveFocus();
         fireEvent.keyDown(over, { key: 'ArrowDown' });
-        expect(within(grid).getByRole('gridcell', { name: 'Bob, week of 30 Nov 2026: 0h allocated of 24h' })).toHaveFocus();
+        expect(within(grid).getByRole('gridcell', { name: 'Bob, week of 30 Nov 2026, allocated: 0h of 24h' })).toHaveFocus();
         expect(await screen.findByTestId('pm-my-capacity')).toHaveTextContent("40h a week (the workspace's default)");
         // The first read names no week: the current one is the server's to work out.
         expect(calls.find((c) => c.path === '/workload')!.search.toString()).toBe('weeks=12');
         await screen.findByRole('gridcell', { name: 'Thu, 26 November 2026: time off, Whole day, Sick' });
-        expect(await axe(container)).toHaveNoViolations();
+        // The rule that a name holds the text a person sees is off by default.
+        expect(await axe(container, { rules: { 'label-content-name-mismatch': { enabled: true } } })).toHaveNoViolations();
     });
 
     it('moves by twelve weeks and never before the current one', async () => {
@@ -269,7 +270,7 @@ describe('the Workload page', () => {
         renderPage(page({ ...NO_ITEMS, projects: [{ id: 'p-web', name: 'Website' }] }, { projectId: 'p-web', over: 'true' }));
         const grid = await screen.findByRole('grid', { name: /Workload by week/ });
         expect(Object.fromEntries(calls.find((c) => c.path === '/workload')!.search)).toEqual({ weeks: '12', projectId: 'p-web', over: 'true' });
-        expect(within(grid).getByRole('gridcell', { name: 'Ada, week of 23 Nov 2026: 34h allocated of 40h; 10h in Website' })).toHaveTextContent('10h of 34h in Website');
+        expect(within(grid).getByRole('gridcell', { name: 'Ada, week of 23 Nov 2026, allocated: 34h of 40h; 10h of 34h in Website' })).toHaveTextContent('10h of 34h in Website');
         expect(within(grid).queryByTestId('pm-workload-row-unassigned')).toBeNull();
     });
 
@@ -546,14 +547,14 @@ describe('Settings → Workload', () => {
         const { calls } = installFetch(settingsRoutes);
         const { container } = renderPage(settings);
         const table = await screen.findByTestId('pm-workload-members');
-        const rowOf = (name: string) => within(table).getByRole('button', { name: `Change the capacity of ${name}` }).closest('tr')!;
+        const rowOf = (name: string) => within(table).getByRole('button', { name: `Change capacity: ${name}` }).closest('tr')!;
         expect(rowOf('Bob')).toHaveTextContent('24h');
         expect(rowOf('Bob')).toHaveTextContent('Ops');
         expect(rowOf('Bob')).toHaveTextContent('30h from 30 Nov 2026');
         expect(rowOf('Ada')).toHaveTextContent('Default (40h)');
         await screen.findByRole('grid', { name: 'Time off in November 2026' });
         expect(await axe(container)).toHaveNoViolations();
-        fireEvent.click(screen.getByRole('button', { name: 'Change the capacity of Bob' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Change capacity: Bob' }));
         const dialog = await screen.findByRole('dialog');
         fireEvent.change(within(dialog).getByRole('textbox', { name: 'Hours a week' }), { target: { value: '32h' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));

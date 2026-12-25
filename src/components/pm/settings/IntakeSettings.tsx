@@ -14,7 +14,6 @@
  * after an inline confirmation, and turned off at any time. Blocked senders are
  * listed below the projects (`IntakeBlockedSenders`).
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, useSyncExternalStore } from 'react';
 
@@ -26,6 +25,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { CopyButton } from '@/components/ui/copy-button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
+import { TextLink } from '@/components/ui/text-link';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
@@ -107,9 +107,9 @@ function ProjectIntakeCard({
                 </Heading>
                 <div className="flex items-center gap-tight">
                     {project.enabled && (
-                        <Link className="text-sm underline" href={tenantHref(projectIntakePath(project.keyPrefix))}>
+                        <TextLink href={tenantHref(projectIntakePath(project.keyPrefix))} tone="underline" className="text-sm">
                             {t('openIntake', { count: project.pendingCount })}
-                        </Link>
+                        </TextLink>
                     )}
                     <Switch
                         id={`pm-intake-enabled-${project.projectId}`}
@@ -206,9 +206,9 @@ function ProjectIntakeCard({
                                 <li key={f.id} className="flex flex-wrap items-center justify-between gap-tight py-tight">
                                     <span className="text-sm">
                                         {f.published && !f.archived && f.access === 'MEMBERS' ? (
-                                            <Link className="text-content-emphasis underline" href={tenantHref(intakeFormPath(f.id))}>
+                                            <TextLink href={tenantHref(intakeFormPath(f.id))} tone="underline" className="text-content-emphasis">
                                                 {f.name}
-                                            </Link>
+                                            </TextLink>
                                         ) : (
                                             <span className="text-content-emphasis">{f.name}</span>
                                         )}{' '}

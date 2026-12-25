@@ -14,7 +14,6 @@
 import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -22,6 +21,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { PM_SETTINGS_PAGES } from '@/components/pm/settings/settings-data';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { publicEventName } from '@/lib/pm/webhooks/events';
 import { WEBHOOK_LIMITS, type WebhookData, type WebhookWithSecret } from '@/lib/pm/webhooks/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -63,9 +63,9 @@ function WebhookCard({ webhook, writes, onEdit, onReplace }: { webhook: WebhookD
                     </Heading>
                     <WebhookStatus webhook={webhook} />
                 </span>
-                <Link href={tenantHref(PM_SETTINGS_PAGES.webhook(webhook.id))} className="text-sm text-content-emphasis underline" aria-label={t('openLogNamed', { name })}>
+                <TextLink href={tenantHref(PM_SETTINGS_PAGES.webhook(webhook.id))} tone="underline" className="text-sm text-content-emphasis" aria-label={t('openLogNamed', { name })}>
                     {t('openLog')}
-                </Link>
+                </TextLink>
             </div>
             {hold && (
                 <p className="text-sm text-content-warning" data-testid="pm-webhook-hold">

@@ -96,10 +96,9 @@ model WebhookDelivery {
   attempts WebhookDeliveryAttempt[]
 
   @@unique([id, tenantId])
-  /// A webhook's delivery log, newest first.
+  /// A webhook's delivery log, newest first, filtered by a status or not, and its
+  /// failed deliveries in a window ("Send again every failed delivery").
   @@index([tenantId, webhookId, createdAt(sort: Desc), id])
-  /// Failed deliveries in a window ("Send again every failed delivery").
-  @@index([tenantId, webhookId, status, createdAt])
   /// The purge's page.
   @@index([tenantId, createdAt])
   @@schema("pm")

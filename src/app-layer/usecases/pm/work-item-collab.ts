@@ -47,7 +47,7 @@ import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatch
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
-import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';

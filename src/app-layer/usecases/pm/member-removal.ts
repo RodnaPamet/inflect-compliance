@@ -55,7 +55,7 @@ import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMe
 import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext } from '@/lib/pm/db-context';
 
-import { tellRuleAuthorLeft } from './bells';
+import { tellRuleAuthorLeft, tellSignOffsWithoutSigner } from './bells';
 import { clearSignOffsOfRemovedMemberInTx } from './checklist-record';
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
@@ -226,8 +226,11 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
             await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
         });
     },
-    // A workspace that no longer holds the module reads no rule here, and tells nobody.
+    // A workspace that no longer holds the module reads no rule and no sign-off here, and tells nobody.
     afterCommit: async (ctx, member) => {
-        await runInPmContext(ctx, async (db) => tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveNamesMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ)));
+        await runInPmContext(ctx, async (db) => {
+            await tellRuleAuthorLeft(db, ctx, member.userId, await AutomationRuleRepository.liveNamesMadeBy(db, ctx, member.userId, AUTHOR_RULES_READ));
+            await tellSignOffsWithoutSigner(db, ctx);
+        });
     },
 };

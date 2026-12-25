@@ -1443,6 +1443,27 @@ executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
     return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
 });
 
+// Islestone module A33e: a completed checklist record's people, told once; with no record named, those nobody was told of.
+executorRegistry.register('pm-checklist-record-send', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, recordId } = payload;
+    const { runPmChecklistRecordSend } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmChecklistRecordSend({ tenantId, recordId });
+    // A record whose people were told already, or that is gone, needs nothing. One
+    // the quarter hour's run could not send is an error, so the run is tried again.
+    return makeResult(
+        'pm-checklist-record-send',
+        startedAt,
+        startMs,
+        r.due,
+        r.sent,
+        r.failed,
+        { tenantId, recordId, status: r.status, due: r.due, sent: r.sent, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `checklist records not sent: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
 // Islestone module A34j: an electrical design's documentation pack, drawn and filed on its canvas as the person who asked.
 executorRegistry.register('pm-electrical-pack-pdf', async (payload) => {
     const startedAt = new Date().toISOString();

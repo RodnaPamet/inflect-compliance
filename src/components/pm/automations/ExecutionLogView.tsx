@@ -19,6 +19,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { createFilterDefs, FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { AUTOMATION_EXECUTION_STATUSES, type AutomationExecutionData, type AutomationPageAffordances } from '@/lib/pm/automation/types';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
@@ -72,9 +73,9 @@ function ExecutionLog({ affordances, back, filterDefs }: Omit<ExecutionLogViewPr
                     id: 'when',
                     header: t('col.when'),
                     cell: ({ row }) => (
-                        <button type="button" className="text-left text-content-emphasis hover:underline" onClick={() => open(row.original.id)}>
+                        <TableTitleButton onClick={() => open(row.original.id)}>
                             {formatDateTime(row.original.createdAt)}
-                        </button>
+                        </TableTitleButton>
                     ),
                 },
                 { id: 'rule', header: t('col.rule'), cell: ({ row }) => row.original.ruleName },

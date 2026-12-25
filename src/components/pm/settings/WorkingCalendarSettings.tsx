@@ -19,7 +19,6 @@
  * usecases assert (asked on the server); refusals are shown as the server
  * words them. Changing a calendar changes no stored date.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -36,6 +35,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns, DataTable } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { copyHolidaysToYear } from '@/app-layer/domain/pm/schedule/calendar';
 import {
@@ -385,9 +385,9 @@ export function WorkingCalendarsSettings({ affordances, back }: { affordances: P
                             <ul className="space-y-tight text-sm" data-testid="pm-working-calendar-teams">
                                 {data.teams.map((team) => (
                                     <li key={team.teamId} className="flex flex-wrap items-center gap-default">
-                                        <Link href={tenantHref(PM_SETTINGS_PAGES.teamWorkingCalendar(team.teamId))} className="text-content-emphasis underline">
+                                        <TextLink href={tenantHref(PM_SETTINGS_PAGES.teamWorkingCalendar(team.teamId))} tone="underline" className="text-content-emphasis">
                                             {team.teamName}
-                                        </Link>
+                                        </TextLink>
                                         <span className="text-content-muted">{team.calendarId ? tPage('teamOwn') : tPage('teamUsesWorkspace')}</span>
                                     </li>
                                 ))}

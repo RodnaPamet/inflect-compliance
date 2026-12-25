@@ -26,8 +26,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 import type { ResolveContext } from './resolve';
-import { CLIENT_TENANT_SLUG } from './routes';
-import { CLIENT_FIRM_USER } from './users';
+import { CLIENT_TENANT_SLUG, PM_TENANT_SLUG } from './routes';
+import { CLIENT_FIRM_USER, PM_OWNER_USER } from './users';
 
 /** The tokens minted this run, raw. Only their hashes are stored. */
 export interface MintedTokens {
@@ -52,6 +52,8 @@ export interface FixtureApi {
     get: <T = unknown>(path: string) => Promise<T>;
     post: <T = { id: string }>(path: string, data?: unknown) => Promise<T>;
     put: <T = unknown>(path: string, data: unknown) => Promise<T>;
+    /** The request's body is `text` itself, as a file is sent. */
+    postText: <T = { id: string }>(path: string, text: string) => Promise<T>;
 }
 
 /**
@@ -128,6 +130,26 @@ async function firstVendorId({ db, tenantId }: ResolveContext): Promise<string> 
     const vendor = await db.vendor.findFirst({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } });
     if (!vendor) throw new Error('needs a vendor, and the database holds none');
     return vendor.id;
+}
+
+const PM_API = `/api/t/${PM_TENANT_SLUG}/pm`;
+
+/** The owner of the seed's PM workspace, signed in once for all the module's fixtures. */
+const pmOwners = new WeakMap<FixtureSessions, Promise<FixtureApi>>();
+async function pmOwner(sessions: FixtureSessions | undefined): Promise<FixtureApi> {
+    if (!sessions) throw new Error('needs the session of the PM workspace\'s owner');
+    const api = pmOwners.get(sessions) ?? sessions.signIn(PM_OWNER_USER);
+    pmOwners.set(sessions, api);
+    return api;
+}
+
+/** The seed's PM project. None: the seed ran without `MODULE_PREVIEW_PM_TENANTS` naming the workspace, or there is no workspace. */
+async function pmProject({ db, pmTenantId }: ResolveContext): Promise<{ id: string }> {
+    const project = pmTenantId
+        ? await db.project.findFirst({ where: { tenantId: pmTenantId, deletedAt: null, archivedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } })
+        : null;
+    if (!project) throw new Error(`the ${PM_TENANT_SLUG} workspace holds no PM project; the seed makes it while MODULE_PREVIEW_PM_TENANTS names that workspace`);
+    return project;
 }
 
 /**
@@ -627,6 +649,88 @@ export const FIXTURES: readonly Fixture[] = [
             });
         },
     },
+    /**
+     * What the PM module's seeded workspace lacks (`prisma/pm-workspace-seed.ts`
+     * makes one of most kinds): a form for members and one that anyone with
+     * its link opens, a request sent through the first, a checklist record, a
+     * webhook and an import. Its owner makes them, through the module's own API.
+     */
+    ...(['MEMBERS', 'PUBLIC'] as const).map((access): Fixture => ({
+        what: access === 'PUBLIC' ? 'PM public intake form' : 'PM intake form',
+        audience: 'tenant',
+        exists: async (c) => {
+            const { pmIntakeForm } = await import('./resolve');
+            return !!c.pmTenantId && (await pmIntakeForm({ db: c.db, tenantId: c.pmTenantId }, access)) !== null;
+        },
+        run: async ({ c, sessions }) => {
+            const project = await pmProject(c);
+            const owner = await pmOwner(sessions);
+            await owner.put(`${PM_API}/projects/${project.id}/intake`, { enabled: true });
+            await owner.post(`${PM_API}/intake/forms`, {
+                projectId: project.id,
+                name: access === 'PUBLIC' ? 'Ask for a change to the site' : 'Ask the web team',
+                access,
+                published: true,
+                definition: {
+                    intro: 'Tell us what should change and why. We answer within two working days.',
+                    fields: [
+                        { id: 'f1', kind: 'SELECT', label: 'Which part of the site is it about?', required: true, options: ['The shop', 'The help pages', 'Something else'] },
+                        { id: 'f2', kind: 'LONG_TEXT', label: 'What did you expect to see?', required: false },
+                        { id: 'f3', kind: 'DATE', label: 'When do you need it?', required: false },
+                    ],
+                },
+            });
+        },
+    })),
+    {
+        what: 'PM intake request',
+        audience: 'tenant',
+        exists: async ({ db, pmTenantId }) => !!pmTenantId && (await db.intakeRequest.findFirst({ where: { tenantId: pmTenantId }, select: { id: true } })) !== null,
+        run: async ({ c, sessions }) => {
+            const { pmIntakeForm } = await import('./resolve');
+            const form = await pmIntakeForm({ db: c.db, tenantId: c.pmTenantId ?? '' }, 'MEMBERS');
+            if (!form) throw new Error('needs a PM intake form, and the workspace holds none');
+            await (await pmOwner(sessions)).post(`${PM_API}/intake/forms/${form.id}/requests`, {
+                title: 'The delivery times are out of date',
+                body: 'The page still says five days.',
+                answers: { f1: 'The help pages' },
+            });
+        },
+    },
+    {
+        what: 'PM checklist record',
+        audience: 'tenant',
+        exists: async ({ db, pmTenantId }) => !!pmTenantId && (await db.checklistRecord.findFirst({ where: { tenantId: pmTenantId }, select: { id: true } })) !== null,
+        run: async ({ c, sessions }) => {
+            const project = await pmProject(c);
+            const checklist = await c.db.checklist.findFirst({ where: { tenantId: c.pmTenantId ?? '', archivedAt: null }, select: { id: true } });
+            if (!checklist) throw new Error('needs a PM checklist, and the workspace holds none');
+            await (await pmOwner(sessions)).post(`${PM_API}/checklist-records`, { checklistId: checklist.id, projectId: project.id });
+        },
+    },
+    {
+        what: 'PM webhook',
+        audience: 'tenant',
+        exists: async ({ db, pmTenantId }) => !!pmTenantId && (await db.webhook.findFirst({ where: { tenantId: pmTenantId, deletedAt: null }, select: { id: true } })) !== null,
+        run: async ({ sessions }) => {
+            // Off, so nothing is ever sent, and to a name that never resolves (RFC 2606).
+            await (await pmOwner(sessions)).post(`${PM_API}/webhooks`, {
+                name: 'Site deployments',
+                url: 'https://mobile-audit-webhook.example.invalid/islestone',
+                eventNames: ['WORK_ITEM_CREATED', 'WORK_ITEM_STATE_CHANGED'],
+                status: 'DISABLED',
+            });
+        },
+    },
+    {
+        what: 'PM import',
+        audience: 'tenant',
+        exists: async ({ db, pmTenantId }) => !!pmTenantId && (await db.workImport.findFirst({ where: { tenantId: pmTenantId }, select: { id: true } })) !== null,
+        run: async ({ sessions }) => {
+            const rows = ['What to do,What we want to show,Where it stands,Needed by', 'Photograph the new shop,Six pictures,Todo,2027-02-01', 'Write the opening hours,,Done,2027-02-08'];
+            await (await pmOwner(sessions)).postText(`${PM_API}/imports/csv?name=site-ideas.csv`, `${rows.join('\n')}\n`);
+        },
+    },
 ];
 
 export function apiFor(request: APIRequestContext): FixtureApi {
@@ -639,6 +743,7 @@ export function apiFor(request: APIRequestContext): FixtureApi {
         get: async <T>(path: string) => answer<T>('GET', path, await request.get(path)),
         post: async <T>(path: string, data: unknown = {}) => answer<T>('POST', path, await request.post(path, { data, headers: json })),
         put: async <T>(path: string, data: unknown) => answer<T>('PUT', path, await request.put(path, { data, headers: json })),
+        postText: async <T>(path: string, text: string) => answer<T>('POST', path, await request.post(path, { data: Buffer.from(text), headers: { 'Content-Type': 'text/csv' } })),
     };
 }
 
