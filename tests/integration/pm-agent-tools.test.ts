@@ -26,6 +26,7 @@ import { POST } from '@/app/api/mcp/route';
 import { GET as listProjectsRoute } from '@/app/api/t/[tenantSlug]/pm/v1/projects/route';
 import { scanEgress, scanInjection } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
+import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
 import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { createProject, listProjects } from '@/app-layer/usecases/pm/project';
@@ -36,7 +37,7 @@ import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 import { verifyApiKey } from '@/lib/auth/api-key-auth';
-import { MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PERSON_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -221,6 +222,22 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         expect(refused(await call(plaintext, 'pm_get_work_item', { workItem: item.theirs!.key }))).toBe(true);
         expect((await read<Items>(plaintext, 'pm_list_work_items', { projectId: project.theirs })).items).toEqual([]);
         expect(refused(await call(plaintext, 'pm_list_work_items', { tenantId: B }))).toBe(true);
+    });
+
+    it('has none of the tools a person’s assistant alone has, whatever the key and the register say (6.4e)', async () => {
+        const person = [...MCP_MODULE_PERSON_TOOL_NAMES.PM];
+        const { plaintext } = await mint(as('olive'), READS);
+        // Written past the register, which grants no such name.
+        const grants = person.map((toolName) => ({ tenantId: A, agentId: agents[A]!, toolName, grantedByUserId: users.olive! }));
+        await prisma.registeredAgentTool.createMany({ data: grants });
+        try {
+            expect((await offered(plaintext)).filter((n) => (person as string[]).includes(n))).toEqual([]);
+            for (const name of person) expect((await call(plaintext, name, { pageId: 'x', cycleId: 'x', query: 'x', measure: 'counts' })).error?.message).toBe(`Unknown MCP tool: ${name}`);
+        } finally {
+            await prisma.registeredAgentTool.deleteMany({ where: { tenantId: A, toolName: { in: person } } });
+        }
+        for (const toolName of person) await expect(grantAgentTool(as('olive'), agents[A]!, { toolName } as never)).rejects.toMatchObject({ status: 400 });
+        for (const scope of ['pm_analytics:read', 'pm_pages:read', 'pm_cycles:read']) await expect(mint(as('olive'), ['mcp:read', scope])).rejects.toMatchObject({ status: 400 });
     });
 
     it('follows the key’s scopes, the person’s role in the module, and the module', async () => {
