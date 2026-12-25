@@ -70,6 +70,8 @@ import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker,
 const WorkItemChecklistRecords = dynamic(() => import('@/components/pm/checklists/record/WorkItemChecklistRecords').then((m) => m.WorkItemChecklistRecords), { ssr: false });
 /** The review section, with its dialogs, loads apart from the page (A13d). */
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+/** What is near the item in meaning (6.5c); asked for only where the deployment opened that search. */
+const RelatedToItem = dynamic(() => import('@/components/pm/search/RelatedByMeaning').then((m) => m.RelatedToItem), { ssr: false });
 const ImportedChanges = dynamic(() => import('./detail/imported-changes').then((m) => m.ImportedChanges), { ssr: false });
 const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
 /** The agent's sessions on the item (6.3b); nothing where there never was one. */
@@ -395,6 +397,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         <RelationsPanel workItemId={item.id} canEdit={mayEdit} />
                         <LinksPanel workItemId={item.id} canEdit={mayEdit} />
                         <MentionedInPages workItemId={item.id} />
+                        {can.related && <RelatedToItem workItemId={item.id} />}
                     </div>
                 );
             case 'comments':
