@@ -568,6 +568,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/import-source.ts': {
+        sites: 1,
+        codes: ['IMPORT_SOURCE_CONNECTED', 'IMPORT_SOURCE_REMOVED'],
+        why: "auditSource(<action>), the connected sources' one audit helper (A39d)",
+    },
     'src/app-layer/usecases/pm/intake-form.ts': {
         sites: 1,
         codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
@@ -587,6 +592,14 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 1,
         codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
         why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
+    },
+    'src/app-layer/usecases/pm/work-import.ts': {
+        sites: 1,
+        codes: [
+            'WORK_IMPORT_MAPPING_SET', 'WORK_IMPORT_PEOPLE_SET', 'WORK_IMPORT_DRY_RUN_STARTED', 'WORK_IMPORT_STARTED', 'WORK_IMPORT_STOPPED',
+            'WORK_IMPORT_RESUMED', 'WORK_IMPORT_CANCELLED', 'WORK_IMPORT_UNDO_STARTED',
+        ],
+        why: "auditImport(<action>), the import acts' one audit helper (A39a)",
     },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },

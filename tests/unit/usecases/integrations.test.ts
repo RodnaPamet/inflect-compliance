@@ -64,11 +64,6 @@ jest.mock('@/lib/security/tenant-sealed', () => ({
         (jest.requireMock('@/lib/security/encryption') as typeof import('@/lib/security/encryption')).decryptField(ciphertext),
 }));
 
-// An ordinary (LEGACY) workspace; its module mode is not this suite's subject.
-jest.mock('@/lib/server/module-grants.server', () => ({
-    ...jest.requireActual('@/lib/server/module-grants.server'),
-    readTenantModulePolicy: async () => 'LEGACY',
-}));
 jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 jest.mock('../../../src/app-layer/events/audit', () => ({

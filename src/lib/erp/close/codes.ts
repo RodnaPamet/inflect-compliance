@@ -65,3 +65,14 @@ export function closeItemsOf(periodCode: string): Array<{ itemCode: ErpCloseItem
         ...ERP_CLOSE_STEPS.filter((s) => s !== 'CLOSING_TRANSFER' || isYearEndPeriod(periodCode)).map((itemCode) => ({ itemCode, itemKind: 'STEP' as const })),
     ];
 }
+
+const BALANCE = /^-?(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?$/;
+
+/** An outside balance as signed minor units; a balance may exceed what one journal holds. */
+export function parseBalanceMinor(text: unknown): bigint | null {
+    if (typeof text !== 'string' || !BALANCE.test(text)) return null;
+    const negative = text.startsWith('-');
+    const [whole, frac = ''] = (negative ? text.slice(1) : text).split('.');
+    const minor = BigInt(whole) * BigInt(100) + BigInt((frac + '00').slice(0, 2));
+    return negative ? -minor : minor;
+}

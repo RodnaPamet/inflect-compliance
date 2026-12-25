@@ -5,9 +5,10 @@
  * ADR 0017 "one mode, strict"): a file still being checked, quarantined or
  * unchecked is streamed or signed to nobody, whatever its route.
  *
- *   1. In the module, a stored object is read by the read usecase and by the
- *      thumbnail job, which reads a CLEAN image alone; a link is signed by the
- *      read usecase alone.
+ *   1. In the module, a stored object is read by the read usecase, by the
+ *      thumbnail job, which reads a CLEAN image alone, and by the re-check of a
+ *      held file (A32b), which hands the bytes to the scanner alone; a link is
+ *      signed by the read usecase alone.
  *   2. In the read usecase, every function that reads bytes or signs takes a
  *      file `assertServable` has passed: it asks it itself first, or is called
  *      after it with the row it narrowed.
@@ -18,7 +19,9 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const READS = 'src/app-layer/usecases/pm/attachment.ts';
+const RECHECK = 'src/app-layer/usecases/pm/file-allow.ts';
 const THUMBNAIL = 'src/app-layer/usecases/pm/file-thumbnail.ts';
+const RECORD_PDF = 'src/app-layer/usecases/pm/checklist-record-pdf-file.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -27,9 +30,9 @@ const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
 const callers = (call: RegExp) => sources.filter((f) => call.test(f.code)).map((f) => f.rel);
 
 describe("a stored file's bytes", () => {
-    it('are read by the read usecase and the thumbnail job, and signed by the read usecase alone', () => {
+    it('are read by the read usecase, the job of a checklist PDF, the re-check and the thumbnail job, and signed by the read usecase alone', () => {
         expect(sources.length).toBeGreaterThan(500);
-        expect(callers(/\.readStream\(/)).toEqual([READS, THUMBNAIL]);
+        expect(callers(/\.readStream\(/)).toEqual([READS, RECORD_PDF, RECHECK, THUMBNAIL]);
         expect(callers(/\.createSignedDownloadUrl\(/)).toEqual([READS]);
     });
 
@@ -52,6 +55,34 @@ describe("a stored file's bytes", () => {
         ]);
         expect(functions.filter((body) => /\bdownloadOf\(/.test(body)).map(nameOf)).toEqual(['readAttachmentFile', 'downloadOf']);
         expect(serving[1]).toContain('storageKey: string');
+    });
+
+    it('reach the re-check of a held file for the scanner alone', () => {
+        const code = codeOf(fs.readFileSync(RECHECK, 'utf8'));
+        const functions = code.split(/\n(?=(?:export )?(?:async )?function )/).slice(1);
+        const nameOf = (body: string) => /function (\w+)/.exec(body)![1]!;
+        const naming = (what: RegExp) => functions.filter((body) => what.test(body)).map(nameOf);
+        // One private function reads, one caller takes its bytes, and that caller names them only to test and to scan them.
+        expect([naming(/\.readStream\(/), naming(/= await heldBytesToScan\(/)]).toEqual([['heldBytesToScan'], ['recheckHeldFile']]);
+        expect(code).not.toContain('export async function heldBytesToScan');
+        const caller = functions.find((body) => nameOf(body) === 'recheckHeldFile')!;
+        expect(caller.match(/.*\bbytes\b.*/g)?.map((line) => line.trim())).toEqual(['const bytes = await heldBytesToScan(held);', 'if (!bytes) {', "logger.error('file re-check: the held bytes are not the bytes that were checked', { component: 'pm-files', storedFileId: held.id });", 'const verdict = await scanner.scan(bytes);']);
+        // Its answer is a status word: the outcome's type has no place for bytes.
+        expect(caller).toContain('Promise<FileRecheckOutcome>');
+    });
+
+    it("reach a checklist record's PDF only as the stripped copy of a clean picture", () => {
+        const code = codeOf(fs.readFileSync(RECORD_PDF, 'utf8'));
+        const functions = code.split(/\n(?=(?:export )?(?:async )?function )/).slice(1);
+        const nameOf = (body: string) => /function (\w+)/.exec(body)![1]!;
+        const naming = (what: RegExp) => functions.filter((body) => what.test(body)).map(nameOf);
+        // One private function reads, one caller names the key, and it is never the original's.
+        expect([naming(/\.readStream\(/), naming(/\breadCopy\(ctx\.tenantId, file, file\.previewKey\)/), naming(/\bstorageKey\b/)]).toEqual([['readCopy'], ['encodePictures'], []]);
+        // What it is given to draw was filtered to clean pictures with a copy.
+        const chosen = functions.find((body) => nameOf(body) === 'picturesOf')!;
+        expect(chosen).toContain("f.check === 'CLEAN' && f.previewKey !== null");
+        expect(naming(/= picturesOf\(record, read\.evidence\)/)).toEqual(['fileChecklistRecordPdf']);
+        expect(naming(/encodePictures\(ctx, recordId, draw\)/)).toEqual(['fileChecklistRecordPdf']);
     });
 
     it('reach the thumbnail job only for a clean image', () => {

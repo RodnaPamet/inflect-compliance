@@ -50,7 +50,7 @@ import { NextRequest } from 'next/server';
 import { CrmInvoiceIntentEventKind, CrmInvoiceIntentStatus } from '@prisma/client';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { isCrmFinanceReviewer } from '@/app-layer/usecases/crm/policy';
-import { CRM_INVOICE_ERP_HOLD_REASON, CRM_INVOICE_INTENT_HOLD_REASONS, CRM_INVOICE_INTENT_STATUSES } from '@/app-layer/usecases/crm/invoice-intents';
+import { CRM_INVOICE_INTENT_HOLD_REASONS, CRM_INVOICE_INTENT_STATUSES } from '@/app-layer/usecases/crm/invoice-intents';
 import {
     CRM_INVOICE_INTENT_HOLD_REASON_VALUES,
     CRM_INVOICE_INTENT_STATUS_VALUES,
@@ -63,12 +63,6 @@ import { makeRequestContext } from '../../helpers/make-context';
 
 const MIGRATION = readFileSync(
     join(process.cwd(), 'prisma/migrations/20261214040000_crm_invoice_intents/migration.sql'),
-    'utf8',
-);
-
-// The CHECKs in force, since ERP's answer added the hold CRM records itself.
-const ERP_MIGRATION = readFileSync(
-    join(process.cwd(), 'prisma/migrations/20261225120000_crm_invoice_issued_by_erp/migration.sql'),
     'utf8',
 );
 
@@ -89,16 +83,6 @@ describe('the closed vocabularies', () => {
         expect([...CRM_INVOICE_INTENT_HOLD_REASONS]).toEqual(listed);
         const event = /"reasonCode" IN \(([^)]*)\)/.exec(MIGRATION);
         expect(event![1].split(',').map((s) => s.trim().replace(/'/g, ''))).toEqual(listed);
-    });
-
-    it('CRM’s own hold reason is in the CHECKs in force and in no request', () => {
-        for (const column of ['holdReasonCode', 'reasonCode']) {
-            const list = new RegExp(`"${column}" IN \\(([^)]*)\\)`).exec(ERP_MIGRATION);
-            expect(list![1].split(',').map((s) => s.trim().replace(/'/g, ''))).toEqual([
-                ...CRM_INVOICE_INTENT_HOLD_REASONS, CRM_INVOICE_ERP_HOLD_REASON,
-            ]);
-        }
-        expect(CRM_INVOICE_INTENT_HOLD_REASON_VALUES as readonly string[]).not.toContain(CRM_INVOICE_ERP_HOLD_REASON);
     });
 });
 

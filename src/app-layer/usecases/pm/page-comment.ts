@@ -25,13 +25,19 @@
  *   - Audited with ids, never text: `PAGE_COMMENT_ADDED`, `_EDITED`,
  *     `_DELETED` (or `COMMENT_MODERATED`), `_RESOLVED`, `_REOPENED`.
  *
- * Files on a comment (A32), its search text (A27) and automation events (A35)
- * come with their areas.
+ *   - A comment takes the files its author sent while writing it, in its own
+ *     transaction, all of them or none; its delete takes them with it (A32a,
+ *     `./attachment.ts`).
+ *
+ * A new comment is an automation event (A35a).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { mayRemovePageCommentFile } from '@/app-layer/policies/pm/file';
 import { assertCanCommentOnPages, assertCanReadPages, mayCommentOnPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
+import { FileRepository, onPage } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
@@ -41,9 +47,12 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { CommentAnchor, PageCommentData, PageCommentsData } from '@/lib/pm/pages/comments';
 import type { PageKindValue } from '@/lib/pm/pages/types';
 
+import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { recordPageEvent } from './automation-events';
 import { ringPageCommented, ringPageMentioned } from './bells';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { planMentionChange, writesAsPerson } from './mention';
@@ -56,7 +65,7 @@ export const PAGE_COMMENT_REPLIES_MAX = 200;
 
 type CommentRow = NonNullable<Awaited<ReturnType<typeof PageCommentRepository.get>>>;
 
-function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[]): PageCommentData {
+function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[], attachments: AttachmentData[] = []): PageCommentData {
     return {
         id: row.id,
         pageId: row.pageId ?? '',
@@ -69,6 +78,7 @@ function toDto(ctx: RequestContext, row: CommentRow, mentions: readonly string[]
         resolvedByUserId: row.resolvedByUserId,
         editedAt: row.editedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
+        attachments,
         affordances: { edit: mayEditComment(ctx, row), deleteBasis: commentDeleteBasis(ctx, row) },
     };
 }
@@ -92,6 +102,10 @@ async function loadCommentablePage(db: PrismaTx, ctx: RequestContext, pageId: st
     }
     return { id: page.id, projectId: page.projectId, title: page.title, kind: page.kind };
 }
+
+/** The files of these comments, by comment, and which of them the caller may remove. */
+const filesOf = (db: PrismaTx, ctx: RequestContext, pageId: string, comments: ReadonlyArray<Pick<CommentRow, 'id' | 'authorUserId'>>, archived = false) =>
+    commentAttachmentsInTx(db, ctx, onPage(pageId), comments, (c) => mayRemovePageCommentFile(ctx, c, { archived }));
 
 const people = (n: number): string => (n === 1 ? 'a person' : `${n} people`);
 
@@ -156,10 +170,12 @@ export async function listPageComments(ctx: RequestContext, pageId: string): Pro
         const rows = await PageCommentRepository.listForPage(db, ctx, page.id, PAGE_COMMENTS_MAX + 1);
         const shown = rows.slice(0, PAGE_COMMENTS_MAX);
         const mentions = await MentionRepository.listForComments(db, ctx, shown.map((r) => r.id));
+        const archived = scope.kind === 'project' && scope.archived;
+        const files = await filesOf(db, ctx, page.id, shown, archived);
         return {
-            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [])),
+            comments: shown.map((r) => toDto(ctx, r, mentions.get(r.id) ?? [], files.get(r.id))),
             truncated: rows.length > PAGE_COMMENTS_MAX,
-            mayComment: !(scope.kind === 'project' && scope.archived) && mayCommentOnPages(ctx),
+            mayComment: !archived && mayCommentOnPages(ctx),
         };
     });
 }
@@ -172,6 +188,8 @@ export interface AddPageCommentInput {
     parentCommentId?: string | null;
     /** The text range a root is on; absent or null: the whole page. A reply takes none. */
     anchor?: CommentAnchor | null;
+    /** The author's own finished uploads for this comment (A32a). */
+    uploadIds?: readonly string[];
 }
 
 /** The root a reply answers, locked: its delete takes its replies, so the two meet in order. */
@@ -199,18 +217,21 @@ export async function addPageComment(ctx: RequestContext, pageId: string, input:
         const row = await PageCommentRepository.create(db, ctx, { pageId: page.id, parentCommentId, body: text.plainText, bodyJson: text.json, anchor });
         // Its search vector, in the comment's transaction (A11d).
         await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId: row.id }, text.plainText);
+        // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
+        const taken = await takeCommentUploadsInTx(db, ctx, onPage(page.id), row.id, input.uploadIds);
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_ADDED',
             entityType: 'PmComment',
             entityId: row.id,
             details: parentCommentId ? `Replied to a comment on the page ${page.title}` : `Commented on the page ${page.title}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created', summary: parentCommentId ? 'page reply' : 'page comment' },
-            metadata: { pageId: page.id, parentCommentId, anchored: anchor !== null },
+            metadata: { pageId: page.id, parentCommentId, anchored: anchor !== null, ...(taken > 0 ? { files: taken } : {}) },
         });
+        recordPageEvent(db, ctx, 'PAGE_COMMENT_ADDED', page, `${row.id}:added`, { commentId: row.id, authorUserId: ctx.userId });
         const { recorded, mentioned } = await recordCommentPeopleInTx(db, ctx, page, row.id, text.mentionIds, { authorWatches: true });
         ringPageMentioned(db, ctx, page.id, mentioned, row.id);
         ringPageCommented(db, ctx, page.id, { id: row.id, reply: parentCommentId !== null }, mentioned);
-        return toDto(ctx, row, recorded);
+        return toDto(ctx, row, recorded, taken > 0 ? (await filesOf(db, ctx, page.id, [row])).get(row.id) : []);
     });
 }
 
@@ -235,7 +256,8 @@ export async function editPageComment(ctx: RequestContext, pageId: string, comme
         });
         const { recorded, mentioned } = await recordCommentPeopleInTx(db, ctx, page, commentId, text.mentionIds, { authorWatches: false });
         ringPageMentioned(db, ctx, page.id, mentioned, commentId);
-        return toDto(ctx, (await PageCommentRepository.get(db, ctx, page.id, commentId)) ?? commentNotFound(), recorded);
+        const row = (await PageCommentRepository.get(db, ctx, page.id, commentId)) ?? commentNotFound();
+        return toDto(ctx, row, recorded, (await filesOf(db, ctx, page.id, [row])).get(row.id));
     });
 }
 
@@ -258,6 +280,8 @@ export async function deletePageComment(ctx: RequestContext, pageId: string, com
         await PageCommentRepository.softDelete(db, ctx, page.id, ids);
         await MentionRepository.removeForPageComments(db, ctx, page.id, ids);
         await PageSearchVectorRepository.removeForComments(db, ctx, page.id, ids);
+        await FileRepository.softDeleteAttachments(db, ctx, onPage(page.id), { commentIds: ids }, new Date());
+        await AttachmentSearchVectorRepository.removeForComments(db, ctx, { pageId: page.id }, ids);
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
             action: moderation ? 'COMMENT_MODERATED' : 'PAGE_COMMENT_DELETED',
@@ -290,6 +314,7 @@ export async function resolvePageComment(ctx: RequestContext, pageId: string, co
             });
         }
         const mentions = (await MentionRepository.listForComments(db, ctx, [commentId])).get(commentId) ?? [];
-        return toDto(ctx, (await PageCommentRepository.get(db, ctx, page.id, commentId)) ?? commentNotFound(), mentions);
+        const row = (await PageCommentRepository.get(db, ctx, page.id, commentId)) ?? commentNotFound();
+        return toDto(ctx, row, mentions, (await filesOf(db, ctx, page.id, [row])).get(row.id));
     });
 }

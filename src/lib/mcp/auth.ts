@@ -102,7 +102,6 @@ import { logger } from '@/lib/observability/logger';
 import { unauthorized, forbidden, badRequest } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
-import { readPolicyOf, withPolicyDomains } from '@/lib/server/module-policy-surface.server';
 import type { RequestContext } from '@/app-layer/types';
 
 import { denyToolCall, type McpInvocation } from './authorize';
@@ -501,17 +500,6 @@ export async function buildMcpInvocation(
             throw err;
         }
     }
-
-    // A workspace in EXPLICIT module mode reaches no GRC route, and this funnel
-    // is not a route: `/api/mcp` and every engine arrive here instead. So the
-    // GRC keys go off on both halves of the authority, and each GRC tool is
-    // withheld and refused by the key it already asks for.
-    const policy = await readPolicyOf(ctx);
-    ctx = policy === 'LEGACY' ? ctx : { ...ctx, appPermissions: withPolicyDomains(ctx.appPermissions, policy) };
-    principal =
-        policy === 'LEGACY'
-            ? principal
-            : { ...principal, appPermissions: withPolicyDomains(principal.appPermissions, policy) };
 
     // The agent the register VOUCHES for. Keys the grant list, the policy card's
     // identity, and every existing reader of `inv.agentId`.

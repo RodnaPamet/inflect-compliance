@@ -1,6 +1,6 @@
 """The DISTRACTOR PASS: noise sensitivity, added to a record the judge already wrote (Ragas 3.1).
 
-    python -m inflect_rag.noise --set seed-policies.json --manifest corpus.json \\
+    python -m inflect_rag.noise --set seed-corpus.json --manifest corpus.json \\
         --record record.json --answers distractor-answers.json \\
         --proxy http://127.0.0.1:8787 --out record-with-pass.json
 

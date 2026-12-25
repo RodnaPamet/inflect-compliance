@@ -20,6 +20,7 @@ import * as path from 'path';
 import {
     checkRagEvaluationRecord,
     probeCorpusFigures,
+    ragRecordFileName,
     ragRetrieverRevisionId,
     retrievalFloorFigures,
     RagEvaluationRecordSchema,
@@ -81,6 +82,22 @@ describe('the Python harness writes records the TypeScript schema accepts', () =
         // Key order does not move it: canonical JSON.
         const reordered = Object.fromEntries(Object.entries(GOLDEN.retrieverRevision).reverse());
         expect(ragRetrieverRevisionId(reordered as typeof GOLDEN.retrieverRevision)).toBe(id);
+    });
+
+    it('and by the questions, so a record over another set stands beside it', () => {
+        const id = ragRetrieverRevisionId(GOLDEN.retrieverRevision);
+        const file = ragRecordFileName(GOLDEN);
+        expect(file).toBe(`${id}-${GOLDEN.setHash.slice('sha256:'.length, 'sha256:'.length + 8)}.json`);
+        expect(checkRecordFile(GOLDEN, MINI_SET).recordFile).toBe(file);
+        const elsewhere = ragRecordFileName({ ...GOLDEN, setHash: `sha256:${'0'.repeat(64)}` });
+        expect(elsewhere).toBe(`${id}-00000000.json`);
+        // And never the name of a committed record it does not replace.
+        const committed = fs.readdirSync(path.join(ROOT, 'evals/rag/records')).filter((f) => f.endsWith('.json'));
+        expect(committed.length).toBeGreaterThan(0);
+        for (const f of committed) {
+            const record = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/records', f), 'utf-8'));
+            expect([ragRecordFileName(record), `${ragRetrieverRevisionId(record.retrieverRevision)}.json`]).toContain(f);
+        }
     });
 });
 
@@ -300,7 +317,7 @@ describe('the corpus stage', () => {
     });
 
     it('holds one of the set\'s own templates as the parsed PDF', () => {
-        const set = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/sets/seed-policies.json'), 'utf-8'));
+        const set = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/sets/seed-corpus.json'), 'utf-8'));
         expect([...passagesBySourceKey(set).keys()]).toContain(PDF_SOURCE_KEY);
     });
 

@@ -95,6 +95,18 @@ const MIGRATED_PAGES = [
     'admin/pm/time-tracking/page.tsx',
     // A31c: the storage used, the limits and the switch.
     'admin/pm/files/page.tsx',
+    // A37d: the webhooks and one webhook's delivery log.
+    'admin/pm/webhooks/page.tsx',
+    'admin/pm/webhooks/[webhookId]/page.tsx',
+    'admin/pm/webhooks/[webhookId]/loading.tsx',
+    // A39b: the imports, and one import's mapping, check, progress and outcome.
+    'admin/pm/import/page.tsx',
+    'admin/pm/import/[importId]/page.tsx',
+    'admin/pm/import/[importId]/loading.tsx',
+    // A34e: electrical design's one switch.
+    'admin/pm/electrical-design/page.tsx',
+    // A34c: the equipment library, its form and its CSV import.
+    'admin/pm/electrical-equipment/page.tsx',
     // A18c: calendar sync's switch.
     'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
@@ -137,6 +149,30 @@ const MIGRATED_PAGES = [
     'pm/pages/[pageId]/print/loading.tsx',
     'pm/pages/[pageId]/versions/page.tsx',
     'pm/pages/[pageId]/versions/loading.tsx',
+    // A35e: the automations (components in src/components/pm/automations/).
+    'pm/automations/page.tsx',
+    'pm/automations/loading.tsx',
+    'pm/automations/executions/page.tsx',
+    'pm/automations/executions/loading.tsx',
+    'pm/automations/analytics/page.tsx',
+    'pm/automations/analytics/loading.tsx',
+    // A33c: the checklists and their records (components in src/components/pm/checklists/).
+    'pm/checklists/page.tsx',
+    'pm/checklists/loading.tsx',
+    'pm/checklists/[checklistId]/page.tsx',
+    'pm/checklists/[checklistId]/loading.tsx',
+    'pm/checklists/new/page.tsx',
+    'pm/checklists/new/loading.tsx',
+    'pm/checklists/records/page.tsx',
+    'pm/checklists/records/loading.tsx',
+    'pm/checklists/records/[recordId]/page.tsx',
+    'pm/checklists/records/[recordId]/loading.tsx',
+    'pm/projects/[projectKey]/checklists/page.tsx',
+    'pm/projects/[projectKey]/checklists/loading.tsx',
+    'pm/projects/[projectKey]/checklists/new/page.tsx',
+    'pm/projects/[projectKey]/checklists/new/loading.tsx',
+    'pm/projects/[projectKey]/checklists/records/page.tsx',
+    'pm/projects/[projectKey]/checklists/records/loading.tsx',
     // Islestone module A12g2 — a project's recipient lists.
     'pm/projects/[projectKey]/recipient-lists/page.tsx',
     'pm/projects/[projectKey]/recipient-lists/loading.tsx',

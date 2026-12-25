@@ -48,7 +48,7 @@ export async function purgeWorkspaceAttachments(ctx: RequestContext, now: Date =
     const heldBefore = new Date(now.getTime() - HELD_FILE_DAYS * DAY_MS);
     const removedBefore = new Date(now.getTime() - ATTACHMENT_PURGE_DAYS * DAY_MS);
     let bytes = 0;
-    const heldAttachments = await inPages(() => runInPmContext(ctx, async (db) => FileRepository.deleteAttachmentsOfFiles(db, ctx, await FileRepository.heldFilesBefore(db, ctx, heldBefore))));
+    const heldAttachments = await inPages(() => runInPmContext(ctx, async (db) => FileRepository.deleteAttachmentsOfFiles(db, ctx, await FileRepository.lockHeldFilesBefore(db, ctx, heldBefore))));
     const removedAttachments = await inPages(() => runInPmContext(ctx, (db) => FileRepository.purgeRemovedAttachments(db, ctx, removedBefore)));
     const files = await inPages(() =>
         runInPmContext(ctx, async (db) => {

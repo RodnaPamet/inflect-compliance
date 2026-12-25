@@ -29,6 +29,15 @@
 //  (Phase 2) deletes a source's chunks, and the tenant purge removes both
 //  tables with everything else tenant-scoped. An embedding is removed with
 //  its chunk by `ON DELETE CASCADE`.
+//
+//  Two more tables hold a workspace's NOTES VAULT (migration
+//  20261224120000_knowledge_notes_vault), one source of chunks:
+//
+//    KnowledgeVault  the one vault a workspace may keep: the folders its
+//                    administrator chose, and where the import stands
+//    KnowledgeNote   one accepted note of it: its path and cleaned text
+//
+//  src/app-layer/repositories/NotesVaultRepository.ts is their only writer.
 // ─────────────────────────────────────────────────────────────────
 
 /// One chunk of one source row's text, cut by a named chunker revision.
@@ -104,5 +113,73 @@ model KnowledgeChunkEmbedding {
 
   @@unique([tenantId, chunkId, embeddingModel])
   @@index([tenantId, embeddingModel])
+  @@schema("public")
+}
+
+/// A workspace's notes vault, at most one: which folders its administrator
+/// chose, and where the current import stands. Nothing outside those folders is
+/// stored. `currentImportId` is set when an import starts and cleared when it
+/// finishes, so a batch of an older import is told apart by its id.
+model KnowledgeVault {
+  id               String    @id @default(cuid())
+  tenantId         String    @unique
+  /// Canonical JSON array of the chosen folder paths; `""` is the vault's
+  /// root. ENCRYPTED (Epic B): a folder is often named after a person.
+  vaultFolders     String
+  /// The import that is running; NULL when none is.
+  currentImportId  String?
+  /// How many notes the browser said the import would send.
+  expectedNotes    Int       @default(0)
+  /// Notes the checks refused in the current import, or the last one.
+  refusedNotes     Int       @default(0)
+  /// Notes received so far, accepted and refused, in the current import.
+  receivedNotes    Int       @default(0)
+  importStartedAt  DateTime?
+  /// When an import last COMPLETED.
+  importFinishedAt DateTime?
+  /// Who started the import. A plain id with no foreign key, so it never
+  /// blocks an erasure.
+  importedByUserId String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  notes  KnowledgeNote[]
+
+  @@unique([id, tenantId])
+  @@schema("public")
+}
+
+/// One accepted note of the vault. A refused note has no row. The digests are
+/// keyed (`keyedChangeDigest`), so neither one can be matched against a guessed
+/// path or text.
+model KnowledgeNote {
+  id            String   @id @default(cuid())
+  tenantId      String
+  vaultId       String
+  /// Folder and file name. ENCRYPTED (Epic B): both can name a person.
+  vaultNotePath String
+  /// The note's cleaned text. ENCRYPTED (Epic B).
+  vaultNoteText String
+  /// Keyed digest of the normalised path: how a later import finds the note.
+  pathDigest    String
+  /// Keyed digest of path and text together, so a rename is indexed again.
+  contentDigest String
+  /// The `contentDigest` the search index covers; NULL = not indexed. A CHECK
+  /// holds it equal to `contentDigest`, so a changed text clears it.
+  indexedDigest String?
+  /// UTF-8 bytes of the cleaned text.
+  noteBytes     Int
+  /// Passages the injection guard flagged. Their text is stored nowhere.
+  passagesLeftOut Int    @default(0)
+  /// The import that last named this note.
+  importId      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vault  KnowledgeVault @relation(fields: [vaultId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, vaultId, pathDigest])
   @@schema("public")
 }

@@ -10,7 +10,9 @@
  * again on every read: a deleted item or page, one in a project out of the
  * caller's reach, a request once they no longer read intake, a submitted
  * timesheet once they no longer approve weeks, and one's own once they no longer
- * record time are left out.
+ * record time are left out. A rule's notice is asked as the item or the page it is
+ * about, and what is told about rules is for whoever still manages them (A35c). A webhook on hold is told to whoever still manages
+ * webhooks (A37d).
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
@@ -20,13 +22,18 @@
  */
 import { bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
+import { mayManageAutomations } from '@/app-layer/policies/pm/automation';
 import { mayConnectCalendar } from '@/app-layer/policies/pm/calendar-sync';
+import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
+import { mayImport } from '@/app-layer/policies/pm/import';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
+import { mayManageWebhooks } from '@/app-layer/policies/pm/webhook';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { mayViewWorkload } from '@/app-layer/policies/pm/workload';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { INBOX_ORDER, PmInboxRepository, type InboxChange } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -53,14 +60,15 @@ type Keyed = { type: string; dedupeKey: string | null };
 /** The rows whose record the caller may see now, in one read per kind of record however many rows. */
 async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<T[]> {
     const named = rows.map((row) => ({ row, subject: bellSubject(row) }));
-    const idsAbout = (about: 'workItem' | 'page') => [...new Set(named.flatMap(({ subject }) => (subject?.about === about ? [subject.id] : [])))];
+    const idsAbout = (about: 'workItem' | 'page' | 'checklistRecord') => [...new Set(named.flatMap(({ subject }) => (subject?.about === about ? [subject.id] : [])))];
     const v = resolveProjectVisibility(ctx);
     const itemIds = mayReadWorkItems(ctx) ? idsAbout('workItem') : [];
     const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
     const pages = mayReadPages(ctx) ? await PageRepository.refsByIds(db, ctx, v, idsAbout('page')) : [];
-    const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)) };
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx) };
-    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
+    const records = mayReadChecklists(ctx) ? await ChecklistRecordRepository.refsByIds(db, ctx, v, idsAbout('checklistRecord')) : [];
+    const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)), checklistRecord: new Set(records.map((r) => r.id)) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), import: mayImport(ctx) };
+    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' || subject.about === 'checklistRecord' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
 const unreadIn = async (db: PrismaTx, ctx: RequestContext) => (await visibleOf(db, ctx, await PmInboxRepository.unreadKeys(db, ctx, INBOX_COUNT_CAP))).length;

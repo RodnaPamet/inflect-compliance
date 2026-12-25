@@ -56,8 +56,6 @@ import {
 import { Pen2, Xmark } from '@inflect/ui/components/ui/icons/glyphs';
 import { IconAction } from '@/components/ui/icon-action';
 import { Textarea } from '@/components/ui/textarea';
-import { LEGACY_RECORD_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
-import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { cn } from '@inflect/ui/lib/cn';
 import { apiErrorMessage } from '@/lib/api-error';
 // Shared with the list's Severity column and the Severity filter — this
@@ -286,13 +284,7 @@ export default function TaskDetailPage() {
     const SEVERITY_LABELS = taskSeverityLabels(t);
     // The link form's choices by name, not as stored codes (#5313): each has
     // a label at `tasks.linkEntity.<TYPE>` / `tasks.linkRelation.<RELATION>`.
-    // None in an EXPLICIT module workspace, which has no GRC record to link.
-    const offersPage = useOffersPage();
-    const ENTITY_TYPE_CB_OPTIONS: ComboboxOption[] = offeredValues(
-        ENTITY_TYPE_OPTIONS,
-        LEGACY_RECORD_PAGE,
-        offersPage,
-    ).map((v) => ({
+    const ENTITY_TYPE_CB_OPTIONS: ComboboxOption[] = ENTITY_TYPE_OPTIONS.map((v) => ({
         value: v,
         label: t(`linkEntity.${v}` as Parameters<typeof t>[0]),
     }));
@@ -1011,9 +1003,7 @@ export default function TaskDetailPage() {
 
     const tabs: { key: Tab; label: string; count?: number }[] = [
         { key: 'overview', label: t('detail.tabOverview') },
-        ...(offersPage(LEGACY_RECORD_PAGE.EVIDENCE)
-            ? [{ key: 'evidence' as const, label: t('detail.tabEvidence'), count: evidenceQuery.data?.evidence?.length ?? task._count?.evidence }]
-            : []),
+        { key: 'evidence', label: t('detail.tabEvidence'), count: evidenceQuery.data?.evidence?.length ?? task._count?.evidence },
         { key: 'links', label: t('detail.tabLinks'), count: task._count?.links ?? links.length },
         { key: 'comments', label: t('detail.tabComments'), count: task._count?.comments ?? comments.length },
         { key: 'activity', label: t('detail.tabActivity') },
@@ -1551,7 +1541,7 @@ export default function TaskDetailPage() {
             {/* Links Tab */}
             {tab === 'links' && (
                 <div className="space-y-default">
-                    {canEditTask && ENTITY_TYPE_CB_OPTIONS.length > 0 && (
+                    {canEditTask && (
                         <div className="flex justify-end">
                             {/* SECONDARY (#3712), as the vendor page's link
                                 toggle: a disclosure toggle on screen with the
@@ -1598,7 +1588,7 @@ export default function TaskDetailPage() {
                         onRemove={removeLink}
                         tenantHref={tenantHref}
                     />
-                    {offersPage(LEGACY_RECORD_PAGE.VENDOR) && <div className="border-t border-border-subtle pt-default">
+                    <div className="border-t border-border-subtle pt-default">
                         {/* entityType="ISSUE" is CORRECT here, not a bug: the
                             vendor-link system keys tasks under ISSUE (issue ids
                             ARE task ids — issues redirect to tasks), and
@@ -1606,7 +1596,7 @@ export default function TaskDetailPage() {
                             would 400 at the /vendors/linked route. Verified against
                             vendor.ts (type==='ISSUE' → db.task.findMany). */}
                         <LinkedVendorsPanel entityType="ISSUE" entityId={taskId} />
-                    </div>}
+                    </div>
                 </div>
             )}
 

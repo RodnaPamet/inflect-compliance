@@ -45,9 +45,16 @@ export interface MentionSource {
     commentId: string | null;
 }
 
-/** Is the caller a person writing their own text (decision 129)? Never an API key, an agent, a job or the workspace's system user. */
+/**
+ * Is the caller a person writing their own text (decision 129)? A person's own
+ * API key of the module is: what it writes through the public API is its
+ * person's, audited with the key's id (A37b; Islestone's ADR 0020, rule 7).
+ * Never an agent (nor a key bound to one, which holds nothing here), a job or
+ * the workspace's system user.
+ */
 export function writesAsPerson(ctx: RequestContext): boolean {
-    return isPersonContext(ctx) && !isTenantSystemUserId(ctx.userId);
+    const ownKey = ctx.apiKeyModuleLimits?.PM !== undefined && ctx.agentId === undefined;
+    return (isPersonContext(ctx) || ownKey) && !isTenantSystemUserId(ctx.userId);
 }
 
 /**

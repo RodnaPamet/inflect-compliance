@@ -19,7 +19,6 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
-import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import { Trash2, CheckCircle, XCircle, Loader2, Link2, Eye, EyeOff, RefreshCw, Activity, Pencil, KeyRound } from 'lucide-react';
 import Link from 'next/link';
@@ -119,7 +118,6 @@ const CONSENT_NOTICE_VARIANT: Record<ConsentOutcome, 'success' | 'warning' | 'er
 export default function AdminIntegrationsPage() {
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
-    const offersPage = useOffersPage();
     const t = useTranslations('admin');
     // Every request here passes the edge (an Owner or Admin MEMBERSHIP) and
     // the routes' `admin.manage`. Saving, enabling, disabling, removing and
@@ -756,7 +754,7 @@ export default function AdminIntegrationsPage() {
 
                 {/* SP-1 — SharePoint connection (delegated consent, separate
                     from the generic config-field connections below). */}
-                {offersPage('/evidence') && <SharePointCard />}
+                <SharePointCard />
 
                 {/* #5937 step 3 — the Microsoft organisation-wide
                     authorisation people need before they connect Outlook.
@@ -895,7 +893,7 @@ export default function AdminIntegrationsPage() {
                                 customer's people the product would have disabled.
                                 Gated at the LINK as well as at the page, so an
                                 ADMIN is never offered a door that closes on them. */}
-                            {offersPage('/admin/identity-leaver-passes') && <RequirePermission resource="admin" action="tenant_lifecycle">
+                            <RequirePermission resource="admin" action="tenant_lifecycle">
                                 <Link href={tenantHref('/admin/identity-leaver-passes')} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="leaver-passes-link">
                                     {t('leaverPasses.linkLabel')}
                                 </Link>
@@ -916,7 +914,7 @@ export default function AdminIntegrationsPage() {
                                 <Link href={tenantHref('/admin/identity-write-policy')} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="write-policy-link">
                                     {t('writeLadder.linkLabel')}
                                 </Link>
-                            </RequirePermission>}
+                            </RequirePermission>
                             {canConfigure && (
                                 <Button
                                     variant="primary"

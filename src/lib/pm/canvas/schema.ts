@@ -1,8 +1,9 @@
 /**
  * The canvas schema: the records a canvas may hold, shared by the browser and
- * the collaboration server (Islestone module A29a, A30a; Islestone's
- * `src/lib/canvas/schema.ts`, sub-phases 4.2b and 4.2c, same licensor; its ADR
- * 0016 §2 and §3, owner decisions 387 to 389, 392, 401 and 505).
+ * the collaboration server (Islestone module A29a, A30a, A32h, A34d; Islestone's
+ * `src/lib/canvas/schema.ts`, sub-phases 4.2b, 4.2c and 4.6a to 4.6h, same
+ * licensor; its ADR 0016 §2, §3 and §10, owner decisions 387 to 389, 392, 401,
+ * 413 and 505).
  *
  * The module's own allowlist, written with Zod: no tldraw code, so the
  * collaboration server and the worker image hold none
@@ -10,19 +11,23 @@
  * shapes tldraw 3.15.6 writes (`@tldraw/tlschema`), narrowed:
  *
  *   - Record types: the `document`, one `page` (tldraw's page record; a canvas
- *     has one, `maxPages: 1`), shapes of the whiteboard's kinds, and `binding`
- *     of type `arrow` (a connector's attachment). Never an asset, a camera, an
- *     instance, a pointer or a presence record: those stay in the person's own
- *     session (presence goes through awareness, decision 390).
+ *     has one, `maxPages: 1`), shapes, and `binding` of type `arrow` (a
+ *     connector's attachment) or `islestone-terminal` (a conductor's end on a
+ *     terminal) and, since revision 4 (A32h), an image's `asset`, which names
+ *     one embedded file of the canvas. Never a camera, an instance, a pointer or
+ *     a presence record: those stay in the person's own session (presence goes
+ *     through awareness, decision 390).
  *   - Shape kinds (decision 388): `text`, `note` (shown as Sticky), `geo`,
  *     `frame`, `arrow` (shown as Connector), `draw` (freehand), `line` and,
  *     since revision 2 (A30a), `workItem`: a work item's id and the shape's
- *     size, nothing else, so a canvas never holds what an item says. Not
- *     `image`, `video`, `embed`, `bookmark`, `highlight` or `group`: nothing on
- *     a canvas fetches from another host.
+ *     size, nothing else, so a canvas never holds what an item says; since
+ *     revision 4 (A32h) `image`, by its asset. Not `video`, `embed`,
+ *     `bookmark`, `highlight` or `group`: nothing on a canvas fetches from
+ *     another host.
  *   - Props: every kind's props by name, strict (an unknown prop refuses the
  *     record); positions and sizes finite within ±10,000,000; styles from
- *     tldraw's own closed lists; `meta` empty (the module writes none).
+ *     tldraw's own closed lists; `meta` empty but the document record's, which
+ *     may hold a drawing's own settings (below).
  *   - Text: tldraw's rich text (Tiptap JSON) restricted to paragraphs, hard
  *     breaks, bullet and ordered lists nested at most three deep (decision
  *     505), bold, italic, code, highlight and links whose target passes the
@@ -38,7 +43,14 @@
  *
  * Shape sets per canvas kind (decision 401): every shape stays registered
  * whatever the kind, so a canvas renders anywhere; a kind decides what the
- * toolbar offers and what the store path admits. Only the whiteboard exists.
+ * toolbar offers and what the store path and the browser's binding admit
+ * (`CANVAS_KIND_SHAPES`, `CANVAS_KIND_BINDINGS`). A canvas's kind is
+ * `Page.canvasKind` (`kind.ts`). An electrical design holds symbols, conductors
+ * and the terminal bindings that join them, title blocks and array layouts, with
+ * text, frames, work item shapes and images; their props come from one table
+ * (`src/lib/pm/electrical/spec.ts`, `array-layout-spec.ts`), as do the settings
+ * the document record's `meta` may hold: the design basis, the bill of
+ * materials' margin, the scale and the line style.
  *
  * `CANVAS_SCHEMA_REVISION` is `PageContent.schemaRevision` for a canvas, and
  * travels in the document's `meta` map beside tldraw's own store schema; a
@@ -47,14 +59,39 @@
  */
 import { z } from 'zod';
 
+import { ARRAY_LAYOUT_SHAPE_TYPE, arrayLayoutPropsSchema, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
+import {
+    canvasDocumentMetaSchema,
+    CONDUCTOR_SHAPE_TYPE,
+    conductorPropsSchema,
+    ELECTRICAL_SHAPE_TYPE,
+    electricalPropsSchema,
+    electricalText,
+    TERMINAL_BINDING_TYPE,
+    terminalBindingPropsSchema,
+    TITLE_BLOCK_SHAPE_TYPE,
+    titleBlockPropsSchema,
+    titleBlockText,
+    type ConductorShapeProps,
+    type ElectricalShapeProps,
+    type TitleBlockShapeProps,
+} from '@/lib/pm/electrical/spec';
+import { IMAGE_CONTENT_TYPES } from '@/lib/pm/files/attachments';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
+import { isRefId } from '@/lib/pm/ref-id';
+
+import type { CanvasKind } from './kind';
+
+export { CANVAS_KINDS, canvasKindOf, type CanvasKind } from './kind';
 
 /**
  * The canvas schema's revision (`PageContent.schemaRevision` of a canvas): 1,
- * the whiteboard's shapes; 2, the work item shape. The collaboration server
- * carries a stored document to it when it loads it (`schema-upgrade.ts`).
+ * the whiteboard's shapes; 2, the work item shape; 3, an electrical design's
+ * shapes, its terminal bindings and the document record's settings; 4, images. The
+ * collaboration server carries a stored document to it when it loads it
+ * (`schema-upgrade.ts`).
  */
-export const CANVAS_SCHEMA_REVISION = 2;
+export const CANVAS_SCHEMA_REVISION = 4;
 
 /** The Yjs document's two maps (Islestone's ADR 0016 §3): one entry per record, and the schema. */
 export const CANVAS_RECORDS_MAP = 'records';
@@ -74,21 +111,49 @@ export const CANVAS_LIMITS = {
 export const CANVAS_LIST_DEPTH = 3;
 export type CanvasCap = 'shapes' | 'bindings' | 'workItemShapes';
 
-/** The canvas kinds (decision 401). */
-export const CANVAS_KINDS = ['whiteboard'] as const;
-export type CanvasKind = (typeof CANVAS_KINDS)[number];
-
 /** The work item shape's tldraw type (A30a). */
 export const WORK_ITEM_SHAPE_TYPE = 'workItem';
+/** tldraw's own image shape (A32h): it draws one embedded file of the canvas. */
+export const IMAGE_SHAPE_TYPE = 'image';
+/**
+ * How an asset names its file in the stored document (A32h; Islestone's ADR 0005
+ * §6.7): `islestone-file:<attachment id>`, never a URL or a `data:` URI.
+ */
+export const CANVAS_FILE_SRC_PREFIX = 'islestone-file:';
+/**
+ * The same reference in tldraw's store, whose validator takes only `http:`,
+ * `https:`, `data:` and `asset:`. The last names no network address, so the
+ * binding writes that one there (`canvasRecordForStore`, `canvasRecordForDoc`).
+ */
+export const CANVAS_STORE_SRC_PREFIX = 'asset:';
 
 /** The tldraw shape types the schema knows (all registered whatever the kind, decision 401). */
-export const CANVAS_SHAPE_TYPES = ['text', 'note', 'geo', 'frame', 'arrow', 'draw', 'line', WORK_ITEM_SHAPE_TYPE] as const;
+export const CANVAS_SHAPE_TYPES = [
+    'text', 'note', 'geo', 'frame', 'arrow', 'draw', 'line', WORK_ITEM_SHAPE_TYPE,
+    ELECTRICAL_SHAPE_TYPE, CONDUCTOR_SHAPE_TYPE, TITLE_BLOCK_SHAPE_TYPE, ARRAY_LAYOUT_SHAPE_TYPE,
+    IMAGE_SHAPE_TYPE,
+] as const;
 export type CanvasShapeType = (typeof CANVAS_SHAPE_TYPES)[number];
+/** The binding types: a connector's, and a conductor end's (A34d). */
+export const CANVAS_BINDING_TYPES = ['arrow', TERMINAL_BINDING_TYPE] as const;
+export type CanvasBindingType = (typeof CANVAS_BINDING_TYPES)[number];
 
-/** The shapes each canvas kind admits on store and offers on its toolbar (decision 401). */
+/** The shapes each canvas kind admits on store and in the browser's binding, and offers on its toolbar (decision 401). */
 export const CANVAS_KIND_SHAPES: Record<CanvasKind, readonly CanvasShapeType[]> = {
-    whiteboard: CANVAS_SHAPE_TYPES,
+    whiteboard: ['text', 'note', 'geo', 'frame', 'arrow', 'draw', 'line', WORK_ITEM_SHAPE_TYPE, IMAGE_SHAPE_TYPE],
+    electricalDesign: ['text', 'frame', WORK_ITEM_SHAPE_TYPE, ELECTRICAL_SHAPE_TYPE, CONDUCTOR_SHAPE_TYPE, TITLE_BLOCK_SHAPE_TYPE, ARRAY_LAYOUT_SHAPE_TYPE, IMAGE_SHAPE_TYPE],
 };
+/** The bindings each kind admits: a whiteboard's connectors, an electrical design's conductor ends. */
+export const CANVAS_KIND_BINDINGS: Record<CanvasKind, readonly CanvasBindingType[]> = {
+    whiteboard: ['arrow'],
+    electricalDesign: [TERMINAL_BINDING_TYPE],
+};
+/** Whether `kind` admits a shape or binding record, by its `typeName` and `type`; other records are every kind's. */
+export function kindAdmits(kind: CanvasKind, record: { typeName?: unknown; type?: unknown }): boolean {
+    if (record.typeName === 'shape') return (CANVAS_KIND_SHAPES[kind] as readonly unknown[]).includes(record.type);
+    if (record.typeName === 'binding') return (CANVAS_KIND_BINDINGS[kind] as readonly unknown[]).includes(record.type);
+    return true;
+}
 
 // ─── Primitives ───────────────────────────────────────────────────────────
 
@@ -108,12 +173,13 @@ const idOf = (prefix: string) => z.string().regex(new RegExp(`^${prefix}:${ID_TA
 export const shapeId = idOf('shape');
 export const bindingId = idOf('binding');
 export const pageId = idOf('page');
+export const assetId = idOf('asset');
 const parentId = z.string().regex(new RegExp(`^(?:page|shape):${ID_TAIL}$`));
 /** A work item's id as a shape holds it: the form the refs read takes (`parseRefIds`). */
 const workItemId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** A fractional index key (tldraw's `IndexKey`): letters and digits, bounded. */
 const indexKey = z.string().regex(/^[A-Za-z][0-9A-Za-z]{0,127}$/);
-/** The module writes no `meta`; a record carrying any is refused. */
+/** A record carrying a `meta` the module does not write is refused; only the document record's holds anything. */
 const emptyMeta = z.object({}).strict();
 const vec = z.object({ x: coord, y: coord, z: coord.optional() }).strict();
 
@@ -306,6 +372,17 @@ const shapeProps = {
         scale,
     }).strict(),
     workItem: z.object({ workItemId, w: size, h: size }).strict(),
+    // An electrical design's own (A34d): each from the electrical spec's tables.
+    [ELECTRICAL_SHAPE_TYPE]: electricalPropsSchema,
+    [CONDUCTOR_SHAPE_TYPE]: conductorPropsSchema,
+    [TITLE_BLOCK_SHAPE_TYPE]: titleBlockPropsSchema,
+    [ARRAY_LAYOUT_SHAPE_TYPE]: arrayLayoutPropsSchema,
+    // tldraw's image shape (A32h): its asset by id, and no address of its own (`url` is tldraw's "open this link").
+    image: z.object({
+        w: size, h: size, playing: z.boolean(), url: z.literal(''), assetId,
+        crop: z.object({ topLeft: vec, bottomRight: vec, isCircle: z.boolean().optional() }).strict().nullable(),
+        flipX: z.boolean(), flipY: z.boolean(), altText: z.string().max(500),
+    }).strict(),
 } as const satisfies Record<CanvasShapeType, z.ZodType>;
 
 const shapeRecord = z.discriminatedUnion('type', [
@@ -317,30 +394,73 @@ const shapeRecord = z.discriminatedUnion('type', [
     z.object({ ...shapeBase, type: z.literal('draw'), props: shapeProps.draw }).strict(),
     z.object({ ...shapeBase, type: z.literal('line'), props: shapeProps.line }).strict(),
     z.object({ ...shapeBase, type: z.literal(WORK_ITEM_SHAPE_TYPE), props: shapeProps.workItem }).strict(),
+    z.object({ ...shapeBase, type: z.literal(ELECTRICAL_SHAPE_TYPE), props: shapeProps[ELECTRICAL_SHAPE_TYPE] }).strict(),
+    z.object({ ...shapeBase, type: z.literal(CONDUCTOR_SHAPE_TYPE), props: shapeProps[CONDUCTOR_SHAPE_TYPE] }).strict(),
+    z.object({ ...shapeBase, type: z.literal(TITLE_BLOCK_SHAPE_TYPE), props: shapeProps[TITLE_BLOCK_SHAPE_TYPE] }).strict(),
+    z.object({ ...shapeBase, type: z.literal(ARRAY_LAYOUT_SHAPE_TYPE), props: shapeProps[ARRAY_LAYOUT_SHAPE_TYPE] }).strict(),
+    z.object({ ...shapeBase, type: z.literal(IMAGE_SHAPE_TYPE), props: shapeProps.image }).strict(),
 ]);
 
-const bindingRecord = z.object({
-    id: bindingId,
-    typeName: z.literal('binding'),
-    type: z.literal('arrow'),
-    fromId: shapeId,
-    toId: shapeId,
+/** The embedded file a stored asset `src` names, or `null` for anything else (a URL, a `data:` URI, tldraw's own form). */
+export function canvasAttachmentIdOf(src: unknown): string | null {
+    if (typeof src !== 'string' || !src.startsWith(CANVAS_FILE_SRC_PREFIX)) return null;
+    const id = src.slice(CANVAS_FILE_SRC_PREFIX.length);
+    return isRefId(id) ? id : null;
+}
+
+/**
+ * An image's asset (A32h): the file it names and the picture's dimensions. No
+ * file name (the file's row holds it, encrypted), no URL and no bytes.
+ */
+const assetRecord = z.object({
+    id: assetId,
+    typeName: z.literal('asset'),
+    type: z.literal(IMAGE_SHAPE_TYPE),
     props: z.object({
-        terminal: z.enum(['start', 'end']),
-        normalizedAnchor: vec,
-        isExact: z.boolean(),
-        isPrecise: z.boolean(),
-        snap: z.enum(['center', 'edge-point', 'edge', 'none']),
+        w: size,
+        h: size,
+        name: z.literal(''),
+        isAnimated: z.boolean(),
+        mimeType: z.enum(IMAGE_CONTENT_TYPES).nullable(),
+        src: z.string().refine((src) => canvasAttachmentIdOf(src) !== null),
+        fileSize: nonNegative.optional(),
     }).strict(),
     meta: emptyMeta,
 }).strict();
+
+function withSrc<T>(record: T, from: string, to: string): T {
+    const asset = record as { typeName?: unknown; props?: { src?: unknown } } | null;
+    const src = asset?.typeName === 'asset' ? asset.props?.src : undefined;
+    return typeof src === 'string' && src.startsWith(from) ? ({ ...record, props: { ...asset!.props, src: to + src.slice(from.length) } } as T) : record;
+}
+/** A document record as tldraw's store takes it, and back: only an asset's `src` differs. */
+export const canvasRecordForStore = <T>(record: T): T => withSrc(record, CANVAS_FILE_SRC_PREFIX, CANVAS_STORE_SRC_PREFIX);
+export const canvasRecordForDoc = <T>(record: T): T => withSrc(record, CANVAS_STORE_SRC_PREFIX, CANVAS_FILE_SRC_PREFIX);
+
+const bindingBase = { id: bindingId, typeName: z.literal('binding'), fromId: shapeId, toId: shapeId, meta: emptyMeta };
+const bindingRecord = z.discriminatedUnion('type', [
+    z.object({
+        ...bindingBase,
+        type: z.literal('arrow'),
+        props: z.object({
+            terminal: z.enum(['start', 'end']),
+            normalizedAnchor: vec,
+            isExact: z.boolean(),
+            isPrecise: z.boolean(),
+            snap: z.enum(['center', 'edge-point', 'edge', 'none']),
+        }).strict(),
+    }).strict(),
+    // A conductor's end on a symbol's terminal (A34d): which end, which terminal, nothing else.
+    z.object({ ...bindingBase, type: z.literal(TERMINAL_BINDING_TYPE), props: terminalBindingPropsSchema }).strict(),
+]);
 
 const documentRecord = z.object({
     id: z.literal('document:document'),
     typeName: z.literal('document'),
     gridSize: z.number().gt(0).lte(1_000),
     name: z.string().max(200),
-    meta: emptyMeta,
+    // Empty, or an electrical design's settings (A34d): its design basis, margin, scale and line style.
+    meta: canvasDocumentMetaSchema,
 }).strict();
 
 const pageRecord = z.object({
@@ -355,13 +475,14 @@ export type CanvasShapeRecord = z.infer<typeof shapeRecord>;
 export type CanvasBindingRecord = z.infer<typeof bindingRecord>;
 export type CanvasDocumentRecord = z.infer<typeof documentRecord>;
 export type CanvasPageRecord = z.infer<typeof pageRecord>;
-export type CanvasRecord = CanvasShapeRecord | CanvasBindingRecord | CanvasDocumentRecord | CanvasPageRecord;
+export type CanvasAssetRecord = z.infer<typeof assetRecord>;
+export type CanvasRecord = CanvasShapeRecord | CanvasBindingRecord | CanvasDocumentRecord | CanvasPageRecord | CanvasAssetRecord;
 
 /** Why a record was refused, counted (`pm.canvas.records_refused`), never with its content. */
 export type CanvasRecordRefusal = 'type' | 'invalid';
 
 /** The record types the schema allows (`typeName`). */
-export const CANVAS_RECORD_TYPES = ['document', 'page', 'shape', 'binding'] as const;
+export const CANVAS_RECORD_TYPES = ['document', 'page', 'asset', 'shape', 'binding'] as const;
 
 /**
  * Parse one record through the allowlist: the record, or why it was refused
@@ -380,10 +501,17 @@ export function parseCanvasRecord(value: unknown): { ok: true; record: CanvasRec
         case 'page':
             parsed = pageRecord.safeParse(value);
             break;
-        case 'binding':
-            if ((value as { type?: unknown }).type !== 'arrow') return { ok: false, reason: 'type' };
+        case 'asset':
+            // Images only: a video or a bookmark is no asset here.
+            if ((value as { type?: unknown }).type !== IMAGE_SHAPE_TYPE) return { ok: false, reason: 'type' };
+            parsed = assetRecord.safeParse(value);
+            break;
+        case 'binding': {
+            const type = (value as { type?: unknown }).type;
+            if (typeof type !== 'string' || !(CANVAS_BINDING_TYPES as readonly string[]).includes(type)) return { ok: false, reason: 'type' };
             parsed = bindingRecord.safeParse(value);
             break;
+        }
         case 'shape': {
             const type = (value as { type?: unknown }).type;
             if (typeof type !== 'string' || !(CANVAS_SHAPE_TYPES as readonly string[]).includes(type)) return { ok: false, reason: 'type' };
@@ -396,7 +524,11 @@ export function parseCanvasRecord(value: unknown): { ok: true; record: CanvasRec
     return parsed.success ? { ok: true, record: parsed.data as CanvasRecord } : { ok: false, reason: 'invalid' };
 }
 
-/** A shape record's text: its rich text, a connector's label, a frame's name. */
+/**
+ * A shape record's text: its rich text, a connector's label, a frame's name, a
+ * symbol's designation and model, a conductor's or an array layout's designation,
+ * and a title block's project, site and revision, never its designer's name.
+ */
 export function shapeText(record: CanvasShapeRecord): string {
     switch (record.type) {
         case 'text':
@@ -407,6 +539,15 @@ export function shapeText(record: CanvasShapeRecord): string {
             return record.props.name;
         case 'arrow':
             return record.props.text;
+        case ELECTRICAL_SHAPE_TYPE:
+            return electricalText(record.props as ElectricalShapeProps);
+        case CONDUCTOR_SHAPE_TYPE:
+            return (record.props as ConductorShapeProps).designation;
+        case TITLE_BLOCK_SHAPE_TYPE:
+            return titleBlockText(record.props as TitleBlockShapeProps);
+        case ARRAY_LAYOUT_SHAPE_TYPE:
+            return (record.props as ArrayLayoutShapeProps).designation;
+        // A work item shape says nothing of its own: its title is the item's, read for each reader.
         default:
             return '';
     }
@@ -440,8 +581,10 @@ export const WORK_ITEM_SHAPE_PROPS = {
 } as const;
 export type WorkItemShapeProps = { workItemId: string; w: number; h: number };
 
-/** Are these the props of a work item shape? */
-export const isWorkItemShapeProps = (props: unknown): props is WorkItemShapeProps => shapeProps.workItem.safeParse(props).success;
+/** The shapes that are the module's own, not tldraw's. */
+const OWN_SHAPES: ReadonlySet<string> = new Set([WORK_ITEM_SHAPE_TYPE, ELECTRICAL_SHAPE_TYPE, CONDUCTOR_SHAPE_TYPE, TITLE_BLOCK_SHAPE_TYPE, ARRAY_LAYOUT_SHAPE_TYPE]);
+/** Whether a shape of one of the module's own types has that type's props; any other shape's are tldraw's to judge. */
+export const ownPropsHold = (type: string, props: unknown): boolean => !OWN_SHAPES.has(type) || shapeProps[type as CanvasShapeType].safeParse(props).success;
 
 // ─── tldraw's store schema, as the document's `meta` holds it ─────────────
 

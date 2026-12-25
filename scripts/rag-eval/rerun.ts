@@ -15,7 +15,9 @@
  *                      equal to rag-eval.yml's by a test)
  *   setHash            the evaluation set, the gate's other term
  *   corpusHash         the text of the seed policies the answers are drawn
- *                      from. NOT a term of the gate: a reworded seed policy
+ *                      from, and of the seed controls and saved answers the
+ *                      set's corpus file lists (`workspace-sources.ts`). NOT a
+ *                      term of the gate: a reworded seed policy
  *                      leaves every record valid about the text it measured,
  *                      but nothing has measured the new text
  *
@@ -53,11 +55,15 @@ import { checkRagEvaluationSet, RagEvaluationRecordSchema, type RagEvaluationRec
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { canonicalJson } from '@/lib/canonical-json';
 
+import { groundTruthKeys, workspaceSourcesFor, type WorkspaceSources } from './workspace-sources';
+
 const ROOT = path.resolve(__dirname, '../..');
 const RECORDS_DIR = 'evals/rag/records';
-const SET_FILE = 'evals/rag/sets/seed-policies.json';
+const SET_FILE = 'evals/rag/sets/seed-corpus.json';
 /** The reviewed fixture the seed writes the template library from; the corpus stage chooses the seed policies out of it. */
 const TEMPLATES_FILE = 'prisma/fixtures/policy-templates-imported.json';
+/** The fixture the seed writes the control library from; the set's corpus file names its controls by code. */
+const CONTROLS_FILE = 'prisma/fixtures/internal-controls.json';
 
 /**
  * The seed corpus of every record written before records stated it (Ragas 3.2):
@@ -77,15 +83,45 @@ export function slugOf(title: string): string {
 
 const TemplatesFixture = z.object({ templates: z.array(z.object({ title: z.string(), contentText: z.string() })) });
 
-/** `sha256:` over the text of every library template a source key of the set names. A key that names none is refused. */
-export function seedCorpusHash(templatesRaw: unknown, set: RagEvaluationSet): string {
+const ControlText = z.object({
+    code: z.string(),
+    title: z.string(),
+    objective: z.string(),
+    successCriteria: z.string(),
+    testingMethodology: z.string(),
+});
+
+const ControlsFixture = z.object({ controls: z.array(ControlText) });
+
+/** What a set asks about beside policies: its corpus file, and the control library its codes are read from. */
+export interface WorkspaceText {
+    readonly workspace: WorkspaceSources;
+    readonly controlsRaw: unknown;
+}
+
+/**
+ * `sha256:` over the text of every library template a policy key of the set
+ * names, then of every control and saved answer its corpus file lists, asked
+ * about or not: each is a candidate for every question. A key or a code that
+ * names none is refused. A set over policies alone hashes exactly as it did
+ * before a set could ask about anything else, so records over one stay valid.
+ */
+export function seedCorpusHash(templatesRaw: unknown, set: RagEvaluationSet, beside: WorkspaceText | null = null): string {
     const { templates } = TemplatesFixture.parse(templatesRaw);
-    const keys = [...new Set(set.cases.flatMap((c) => c.groundTruth.refs.map((r) => r.sourceKey)))].sort();
-    const texts = keys.map((key) => {
+    const texts: unknown[] = groundTruthKeys(set, 'Policy').map((key) => {
         const named = templates.filter((t) => slugOf(t.title) === key).map((t) => t.contentText);
         if (named.length === 0) throw new Error(`rag-eval: no library template is named by the source key "${key}"`);
         return { key, texts: named.sort() };
     });
+    if (beside) {
+        const library = new Map(ControlsFixture.parse(beside.controlsRaw).controls.map((c) => [c.code, c]));
+        for (const code of [...beside.workspace.controls].sort()) {
+            const control = library.get(code);
+            if (!control) throw new Error(`rag-eval: no seed control has the code "${code}"`);
+            texts.push({ control });
+        }
+        texts.push({ savedAnswers: [...beside.workspace.savedAnswers].sort((x, y) => (x.key < y.key ? -1 : 1)) });
+    }
     return `sha256:${createHash('sha256').update(canonicalJson(texts), 'utf8').digest('hex')}`;
 }
 
@@ -138,7 +174,8 @@ const readJson = (root: string, rel: string): unknown => JSON.parse(readFileSync
 
 /** The seed corpus of this tree: what the corpus stage states in its manifest, and so what a record carries. */
 export function currentCorpusHash(set: RagEvaluationSet, root = ROOT): string {
-    return seedCorpusHash(readJson(root, TEMPLATES_FILE), set);
+    const workspace = workspaceSourcesFor(set, root);
+    return seedCorpusHash(readJson(root, TEMPLATES_FILE), set, workspace && { workspace, controlsRaw: readJson(root, CONTROLS_FILE) });
 }
 
 /** What this tree would be measured as, under the configuration in the environment. */

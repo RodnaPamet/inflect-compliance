@@ -258,7 +258,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             agentic.prisma      — Agent-proposal queue + workflow engine
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
-                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1920,10 +1920,33 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.view`, never a key, may download one agent's
+memories in use (D-MEM-13, `exportAgentMemories`, audited
+`AGENT_MEMORIES_EXPORTED` with a count); no expiry or erasure reaches that copy.
 A person holding `agent_memory.manage` may give one agent starting facts
 (D-MEM-12, `addStartingFacts`): the same checks as a learned fact
 (`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
 one (`findCurrentByIds` leaves out `addedByUserId`).
+The notes vault (`usecases/notes-vault.ts`; one per workspace, a person holding
+`admin.manage`) stores only the notes an administrator chose. `startNotesImport`
+is refused while `searchableSources` does not hold `KnowledgeNote`: that is its
+brake, so never open it by another switch; deleting always works. An import
+removes nothing until `finishNotesImport`, which refuses while notes are missing,
+when none was accepted, or when more than half would go without the exact number.
+A cancel, and a new import that replaces an unfinished one, delete what that one
+created (`discardRunningImport`): kept, those notes count as held before and hide that
+loss. The index job leaves out what an open import created. The guards also read
+the passages the chunker cuts, which join what a line of dashes kept apart.
+Every write takes the vault's lock and re-reads `currentImportId`. A batch names
+`sentBefore` because a refused note leaves no row: without it a batch sent twice
+counts twice, the import looks complete, and the finish deletes the missing notes.
+The scan's verdict decides in every guard mode (`services/note-screening.ts`): an
+injection flag costs the flagged passages, counted in `passagesLeftOut` and stored
+nowhere, and what is left is scanned again as a whole; a secret, or an order in
+the path or across passages, refuses the note. A guard that does not answer fails
+the batch (503): a note refused for it would be deleted at the finish.
+No folder, path or text goes in an audit row, a log line or an error. An erasure
+does not search notes; each workspace does, by hand (runbook step 9).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -5885,10 +5908,6 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   builders and in the `(app)` layout. The allowlists in
   `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
   (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
-  A Platform surface that names a GRC record kind, permission domain, provider
-  or job asks `module-policy-surface.server.ts` (a screen, `useOffersPage`, over
-  the list the server computed), never a copied list; `legacy-surfaces.ts` maps
-  each kind to its page, and a new kind is classified there.
 - **A module's task is seen only where the module is held** (P02.2a, U23).
   `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
   creation and frozen by trigger; the RESTRICTIVE row policy
@@ -6455,12 +6474,6 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
-  ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
-  marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
-  (command id `erp-issued/<documentId>`, asked under the row lock); one handed
-  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
-  void is a VOIDED fact. It never overwrites a reference or replays an answer
-  missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -6688,12 +6701,6 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
   continue. Nothing issues a fiscal receipt or files a return, and no
   document is deleted or issued again by itself.
-  After a restore, an invoice the book holds under a tag no attempt records is
-  recorded again by finance (`usecases/crm/invoice-recovery.ts`, route
-  `crm/finance/book-recoveries`): only while CRM is held (usecase and trigger),
-  sending nothing, on the entry a person names, never by itself; the attempt
-  keeps the tag and settles ACCEPTED as `RECOVERED_FROM_BOOK`
-  (`recoveredFromBookAt`) with its link in one transaction.
 - **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
   `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
   `usecases/crm/invoice-status{,-view}.ts`, routes
@@ -7791,17 +7798,6 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
-- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
-  `erp_routed_source_guard`). A source revision is bound once to the issuer in
-  force on its day, and a settled binding is final with ONE exception: a held
-  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
-  afterwards, once, naming the version read, and stays REVIEWED
-  (`takesReferenceAfterReview`; a voided or native one never). It counts as
-  issued outside for the second-approver rule either way.
-  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
-  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
-  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
-  is held.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the

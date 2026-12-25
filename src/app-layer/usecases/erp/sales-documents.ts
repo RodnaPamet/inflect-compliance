@@ -60,7 +60,6 @@ import {
     type SalesContent,
 } from '@/lib/erp/sales';
 import { readPolicyInForceInTx } from './books';
-import { appendRequestAnswer } from './request-answers';
 import { cleanLines } from './routing';
 import { reportedInFrozenPackageInTx } from './tax-support';
 import {
@@ -398,7 +397,6 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
             taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
             lines, vatRegistered, channel, outletRef, commandId, commandHash, series,
         });
-        await appendRequestAnswer(db, ctx, row, binding.sourceKind);
         return { row, replayed: false };
     });
     return { ...salesDocumentView(outcome.row), replayed: outcome.replayed };
@@ -551,10 +549,6 @@ export async function voidErpSalesDocument(
             action: 'ERP_SALES_DOCUMENT_VOIDED', entityType: 'ErpSalesDocument', entityId: row.id,
             detailsJson: audit('erp_sales_document_voided', { bookId: row.bookId, documentNumber: row.documentNumber, voidCode: input.voidCode }),
         });
-        const source = row.routedSourceId
-            ? await db.erpRoutedSource.findFirst({ where: { tenantId: ctx.tenantId, id: row.routedSourceId }, select: { sourceKind: true } })
-            : null;
-        await appendRequestAnswer(db, ctx, row, source?.sourceKind);
         return { row, replayed: false };
     });
     return { ...salesDocumentView(outcome.row), replayed: outcome.replayed };

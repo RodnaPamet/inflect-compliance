@@ -191,6 +191,27 @@ describe('InheritedCoveragePanel', () => {
         },
     );
 
+    it('says "Not reached" may be too high when mappings were cut, and never calls it a lower bound', () => {
+        // An unread mapping can only move a requirement OUT of "Not reached".
+        payload = report({ truncated: true, truncatedBy: ['MAPPING_EDGES'] });
+        const { unmount } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+        const banner = screen.getByTestId('inherited-coverage-cut-MAPPING_EDGES');
+        expect(banner.textContent).toContain('“Not reached” may be too high');
+        expect(banner.textContent).not.toMatch(/lower bound/);
+        unmount();
+
+        // The unnamed cut could be that one, so it says no more.
+        payload = report({ truncated: true, truncatedBy: [] });
+        const unnamed = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+        expect(screen.getByTestId('inherited-coverage-truncated').textContent).not.toMatch(/lower bound/);
+        unnamed.unmount();
+
+        // Fewer requirements read makes every count a lower bound, that one included.
+        payload = report({ truncated: true, truncatedBy: ['REQUIREMENTS'] });
+        render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+        expect(screen.getByTestId('inherited-coverage-cut-REQUIREMENTS').textContent).toMatch(/lower bound/);
+    });
+
     it('shows one banner per cut when both reads stopped, in the bounds\' order', () => {
         payload = report({ truncated: true, truncatedBy: ['REQUIREMENTS', 'MAPPING_EDGES'] });
         render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
@@ -205,8 +226,9 @@ describe('InheritedCoveragePanel', () => {
         expect(screen.queryByTestId('inherited-coverage-truncated')).toBeNull();
     });
 
-    it('keeps the plain lower-bound notice when a cut report names no cause', () => {
+    it('keeps the plain notice when a cut report names no cause', () => {
         // An older response: `truncated` and no `truncatedBy`, or an empty one.
+        // Which read was cut is unknown, so it claims no more than MAPPING_EDGES does.
         for (const over of [{ truncated: true }, { truncated: true, truncatedBy: [] }]) {
             payload = report(over);
             const { unmount } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);

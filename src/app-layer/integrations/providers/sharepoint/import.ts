@@ -18,7 +18,6 @@ import { uploadEvidenceFile } from '../../../usecases/evidence';
 import { assertMayChangeEvidenceControlLinks } from '../../../usecases/evidence-control-links';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
-import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import { getSharePointClient } from './service';
 import { encodeRemoteId } from './client';
 import type { SharePointClient } from './client';
@@ -387,8 +386,6 @@ export async function importSharePointItems(
     if (input.items.length > SP_IMPORT_MAX_ITEMS) {
         throw new Error(`Too many items — import at most ${SP_IMPORT_MAX_ITEMS} at a time`);
     }
-    // The route is a shared one; the evidence it writes is not every workspace's.
-    await assertHoldsRecordKind(ctx, 'EVIDENCE');
     // A chosen control links every imported record to it, which takes the
     // control side's rule as well (#4326). `uploadEvidenceFile` asks it per
     // file; asking it once here refuses the whole import before anything is

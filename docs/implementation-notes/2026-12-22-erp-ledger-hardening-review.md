@@ -101,6 +101,18 @@ A third change makes the recovery rehearsal possible. `ERP_POSTING_ACTIVE`
 it refuses new postings with 409 `ERP_POSTING_PAUSED`. Replays, drafts,
 reversal drafts and every report go on.
 
+Raising the branch coverage of P14's files to the 85% floor found three
+defects in the master records, fixed here:
+
+- A supplier's matching vendor was looked up by an exact spelling, so an
+  accent or a doubled space hid it. The vendor names are now compared by the
+  same name key ERP uses for its own records (`readErpVendorNames`).
+- Two people writing one code, name or VAT number at once met the unique
+  index and got a generic error. Every master-record write takes one
+  advisory lock per workspace first, so the second is told who holds it.
+- Unlinking or replacing a CRM mapping that had ended meanwhile reported and
+  audited an act that did not happen. Both now read the row they changed.
+
 ## Residual risks
 
 - The revision rule lives in the usecase, under the book's advisory lock.
