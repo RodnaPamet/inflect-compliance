@@ -26,6 +26,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { askAssistant } from '@/app-layer/usecases/assistant';
 import { splitListQuery, WorkItemQuerySchema } from '@/app-layer/schemas/pm/work-item.schemas';
 import { createLabel } from '@/app-layer/usecases/pm/label';
+import { createCycle } from '@/app-layer/usecases/pm/cycle';
+import { createPage } from '@/app-layer/usecases/pm/page';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
@@ -221,6 +223,29 @@ describeFn('a person asks the assistant about their projects', () => {
             // The same key read here is the item of this workspace.
             const byKey = await ask(as('mia'), calls('pm_get_work_item', { workItem: foreign.key }), says(`${foreign.key} is ours.`));
             expect(byKey.records?.[0]?.items).toEqual([{ kind: 'work-item', id: expect.not.stringMatching(foreign.id), ref: foreign.key }]);
+        });
+
+        it('is a page it was read from, named or not, and of the pages found the ones it names (6.4e)', async () => {
+            const [handbook, minutes] = [await createPage(as('olive'), { title: 'Ferry handbook', projectId: null }), await createPage(as('olive'), { title: 'Ferry minutes', projectId: null })];
+            const linked = (id: string) => ({ kind: 'page', id, ref: id });
+            expect((await ask(as('mia'), calls('pm_get_page', { pageId: handbook.id }), says('It has no text yet.'))).records).toEqual([{ module: 'PM', items: [linked(handbook.id)] }]);
+            const found = calls('pm_search_pages', { query: 'ferry' });
+            expect((await ask(as('mia'), found, says('There is "Ferry minutes".'))).records).toEqual([{ module: 'PM', items: [linked(minutes.id)] }]);
+            expect((await ask(as('mia'), found, says('There are two.'))).records).toBeUndefined();
+        });
+
+        it('is the page its figures are on, with the filters that page takes, and none for a call that failed (6.4e)', async () => {
+            const cycle = await createCycle(as('olive'), { teamId, name: 'Spring', startsOn: '2031-03-10', endsOn: '2031-03-28' });
+            const views = async (...script: ProviderTurn[]) => (await ask(as('mia'), ...script, says('It goes well.'))).records?.[0]?.views;
+            const analytics = { key: 'analytics', path: '/pm/analytics' };
+            const project = { key: 'project', path: '/pm/projects/ASK' };
+            expect(await views(calls('pm_get_analytics', { measure: 'counts' }))).toEqual([analytics]);
+            expect(await views(calls('pm_get_analytics', { measure: 'throughput', projectId }), calls('pm_get_forecast', { projectId }))).toEqual([analytics, project]);
+            expect(await views(calls('pm_get_cycle_progress', { cycleId: cycle.id }))).toEqual([{ key: 'cycle', path: `/pm/cycles/${cycle.id}` }]);
+            expect(await views(calls('pm_get_forecast', { projectId, priority: 'HIGH,URGENT' }))).toEqual([{ key: 'forecastList', path: `/pm/work-items?projectId=${projectId}&priority=HIGH%2CURGENT` }]);
+            // The list's page has no filter by team, and one that shows something else is not where it came from.
+            expect(await views(calls('pm_get_forecast', { teamId, priority: 'HIGH' }))).toBeUndefined();
+            expect(await views(calls('pm_get_forecast', { projectId: cycle.id }))).toBeUndefined();
         });
 
         it('is nothing of a turn the content guard stopped', async () => {

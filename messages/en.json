@@ -35099,8 +35099,11 @@
           "projectMilestones": "How are this project's milestones doing?",
           "cycleLeft": "What is left in this cycle?",
           "cycleAtRisk": "Which work may not be finished by the end of this cycle?",
+          "cycleForecast": "When is the work of this cycle likely to be done?",
           "myFirst": "What should I work on first?",
           "myWaiting": "Which of my work items are blocked, and by what?",
+          "analyticsPace": "How has our pace changed in the last weeks?",
+          "pageSummary": "Sum up this page.",
           "anyOverdue": "Which work items are overdue?",
           "anyUnassigned": "Which open work items have nobody assigned?",
           "anyCycle": "How is the current cycle going?"
@@ -35114,6 +35117,11 @@
           "pm_list_work_items": "Looking up work items",
           "pm_get_work_item": "Reading a work item",
           "pm_list_work_item_comments": "Reading comments",
+          "pm_get_analytics": "Reading the figures",
+          "pm_get_cycle_progress": "Looking at how a cycle is going",
+          "pm_get_forecast": "Working out a forecast",
+          "pm_search_pages": "Searching the pages",
+          "pm_get_page": "Reading a page",
           "pm_propose_work_item": "Proposing a work item",
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
@@ -35121,7 +35129,17 @@
         },
         "records": {
           "items": "Work items in this answer",
-          "projects": "Projects in this answer"
+          "projects": "Projects in this answer",
+          "pages": "Pages in this answer"
+        },
+        "views": {
+          "analytics": "Open Analytics",
+          "cycle": "Open this cycle",
+          "milestone": "Open this milestone",
+          "project": "Open this project",
+          "goal": "Open this goal",
+          "initiative": "Open this initiative",
+          "forecastList": "Open these work items"
         },
         "suggestions": {
           "label": "Suggested changes",

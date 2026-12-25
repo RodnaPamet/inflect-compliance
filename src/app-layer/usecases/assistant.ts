@@ -1424,7 +1424,7 @@ function assistantSystemPrompt(
         '',
         offScopeRule(modules.map((m) => m.subject), scope.compliance),
         '',
-        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance), '']),
+        ...modules.flatMap((m) => [...m.guidance(me, scope.compliance, scope.holds), '']),
         'Use the provided tools to read live data. Rules you must follow:',
         '- If a tool returns an ERROR, say the data is unavailable. NEVER infer, estimate or recall a',
         `  ${scope.compliance ? 'control status, a count, or a posture' : 'status, a count or a date'} from anything but a successful tool result.`,
