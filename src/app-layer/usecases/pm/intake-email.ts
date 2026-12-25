@@ -40,10 +40,12 @@
  * name, subject or text.
  *
  * Not yet ported, each with its area: an email's files, only counted here in
- * `attachmentsDropped` (Islestone's 4.4d, with the files, A31); a comment by
- * reply email (5.4, A38). Unlike Islestone, the
- * acknowledgement names its reply address in its text and carries no
- * `Reply-To`: Platform's outbox has no column for one.
+ * `attachmentsDropped` (Islestone's 4.4d, with the files, A31). The
+ * acknowledgement names its reply address in its text, and in its `Reply-To`.
+ *
+ * The same webhook takes a member's emailed reply to a comment (A38a): a
+ * recipient that is a comment address goes to `./comment-email.ts`, while that
+ * is open, whether or not intake is.
  */
 import { z } from 'zod';
 
@@ -58,10 +60,11 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { runInPmContext } from '@/lib/pm/db-context';
-import { addressesIn, mailboxOf, mintReplyToken, parseIntakeAddress, replyAddress, type IntakeAddress } from '@/lib/pm/intake/email/address';
+import { addressesIn, mailboxOf, mintReplyToken, parseCommentAddress, parseIntakeAddress, replyAddress, type IntakeAddress } from '@/lib/pm/intake/email/address';
 import { NO_SUBJECT, type InboundContent } from '@/lib/pm/intake/email/content';
 import { readInboundContent } from '@/lib/pm/intake/email/read-content';
 import { ResendTerminalError } from '@/lib/pm/intake/email/resend-api';
+import { isPmEmailCommentsOpen } from '@/lib/pm/comment-email/switch';
 import { isPmInboundEmailOpen, pmIntakeEmailDomain } from '@/lib/pm/intake/email/switch';
 import { intakeReference } from '@/lib/pm/intake/reference';
 import { requesterAddressHash } from '@/lib/pm/intake/requester-address';
@@ -71,6 +74,7 @@ import { readHeldModules } from '@/lib/server/module-grants.server';
 
 import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
+import { receiveCommentEmailEvent, type CommentEmailReceiveOutcome } from './comment-email';
 import { cleanText, cleanTitle } from './intake-request';
 import { inIntakeWriteQueue } from './intake-write-queue';
 
@@ -192,12 +196,19 @@ async function dropReason(
  * Take one verified webhook delivery. The answer to the provider is the same
  * 200 whatever the outcome; the outcome is for logs and tests.
  */
-export async function receiveInboundEmailEvent(input: { svixId: string; payload: unknown }): Promise<InboundOutcome> {
-    if (!isPmInboundEmailOpen()) return 'CLOSED';
+export async function receiveInboundEmailEvent(input: { svixId: string; payload: unknown }): Promise<InboundOutcome | CommentEmailReceiveOutcome> {
+    if (!isPmInboundEmailOpen() && !isPmEmailCommentsOpen()) return 'CLOSED';
     const parsed = EventSchema.safeParse(input.payload);
     if (!parsed.success || parsed.data.type !== 'email.received') return 'IGNORED';
     const data = parsed.data.data;
-    const address = await resolveAddress(recipientsOf(data));
+    const recipients = recipientsOf(data);
+    if (isPmEmailCommentsOpen()) {
+        const domain = pmIntakeEmailDomain();
+        const token = recipients.map((r) => parseCommentAddress(r, domain)).find((t) => t !== null);
+        if (token) return receiveCommentEmailEvent({ svixId: input.svixId, emailId: data.email_id, token });
+    }
+    if (!isPmInboundEmailOpen()) return 'UNKNOWN_ADDRESS';
+    const address = await resolveAddress(recipients);
     if (!address) return 'UNKNOWN_ADDRESS';
 
     const sender = mailboxOf(data.from ?? '').address;
@@ -414,6 +425,7 @@ async function storeInbound(db: PrismaTx, ctx: RequestContext, row: InboundRow, 
             },
             sourceModules: ['PM'],
             requestId: ctx.requestId,
+            replyTo: replyAddress(intake.emailToken, replyToken, pmIntakeEmailDomain()),
         });
     }
     await IntakeEmailRepository.finishInbound(db, ctx, row.id, { status: 'PROCESSED', outcome: null, requestId: created.id });

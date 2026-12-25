@@ -1180,6 +1180,79 @@ executorRegistry.register('pm-intake-email-fetch', async (payload) => {
     return makeResult('pm-intake-email-fetch', startedAt, startMs, 1, stored, 1 - stored, { tenantId, inboundId, outcome });
 });
 
+// Islestone module A38a: one emailed reply, enqueued by the inbound webhook; the quarter-hourly sweep; the nightly purge.
+executorRegistry.register('pm-comment-email-fetch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, inboundId } = payload;
+    const { runPmCommentEmailFetch } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmCommentEmailFetch({ tenantId, inboundId });
+    const posted = outcome === 'POSTED' ? 1 : 0;
+    return makeResult('pm-comment-email-fetch', startedAt, startMs, 1, posted, 1 - posted, { tenantId, inboundId, outcome });
+});
+
+executorRegistry.register('pm-comment-email-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailSweep } = await import('@/lib/modules/pm/jobs');
+    const { requeued } = await runPmCommentEmailSweep({ tenantId });
+    return makeResult('pm-comment-email-sweep', startedAt, startMs, requeued, requeued, 0, { tenantId, requeued });
+});
+
+executorRegistry.register('pm-comment-email-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCommentEmailPurge({ tenantId });
+    const purged = r.replies + r.addresses;
+    return makeResult('pm-comment-email-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+// Islestone module A38b: a Slack connection Slack stopped, enqueued by the signed receiver; a disconnected one taken down.
+executorRegistry.register('pm-chat-event', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatEvent } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatEvent(payload);
+    const stopped = outcome === 'stopped' ? 1 : 0;
+    return makeResult('pm-chat-event', startedAt, startMs, 1, stopped, 1 - stopped, { tenantId, connectionId, outcome });
+});
+
+executorRegistry.register('pm-chat-teardown', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatTeardown } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatTeardown({ tenantId, connectionId });
+    const removed = outcome === 'removed' ? 1 : 0;
+    return makeResult('pm-chat-teardown', startedAt, startMs, 1, removed, 1 - removed, { tenantId, connectionId, outcome });
+});
+
+// Islestone module A38c: the work items a Slack message links to, previewed. One Slack refused is counted failed, never retried.
+executorRegistry.register('pm-chat-preview', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatPreview } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatPreview(payload);
+    const previewed = outcome === 'previewed' || outcome === 'prompted' ? 1 : 0;
+    return makeResult('pm-chat-preview', startedAt, startMs, 1, previewed, 1 - previewed, { tenantId, connectionId, outcome });
+});
+
+// Islestone module A38e: one rule's post to one Slack channel. One Slack refused is counted failed; one put off is a job of its own.
+executorRegistry.register('pm-chat-channel-post', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, channelId, executionId, attempt } = payload;
+    const { runPmChatChannelPost } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatChannelPost(payload);
+    const posted = outcome === 'posted' ? 1 : 0;
+    return makeResult('pm-chat-channel-post', startedAt, startMs, 1, posted, 1 - posted, { tenantId, channelId, executionId, attempt, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
@@ -1368,6 +1441,29 @@ executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
     // A record that has its PDF already, or is gone, needs none: the job did its
     // work. A store that does not answer throws, and is retried.
     return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
+});
+
+// Islestone module A34j: an electrical design's documentation pack, drawn and filed on its canvas as the person who asked.
+executorRegistry.register('pm-electrical-pack-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, pageId, requestedByUserId } = payload;
+    const { runPmElectricalPackPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmElectricalPackPdf({ tenantId, pageId, requestedByUserId }))?.outcome ?? 'CLOSED';
+    // Files nothing when the canvas went, was archived or is no longer an
+    // electrical design, or files closed: there is no pack to draw. Somebody
+    // who may no longer ask, and a missing store, are errors, not retried.
+    const failed = outcome === 'REFUSED' || outcome === 'NO_STORAGE';
+    return makeResult(
+        'pm-electrical-pack-pdf',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'FILED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, pageId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `documentation pack PDF: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
 });
 
 executorRegistry.register('pm-file-sweep', async (payload) => {

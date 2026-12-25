@@ -2,12 +2,14 @@
  * The import routes' inputs (Islestone module A39a; Islestone's
  * `src/lib/schemas/imports.ts`, sub-phase 5.5a, same licensor). The mapping's
  * own schema is `@/lib/pm/import/csv-mapping` (`CsvMappingSchema`), shared with
- * the browser; Jira's (A39d) is `@/lib/pm/import/jira-mapping`.
+ * the browser; Jira's (A39d) is `@/lib/pm/import/jira-mapping`, Linear's (A40a)
+ * `@/lib/pm/import/linear-mapping`.
  */
 import { z } from 'zod';
 
 import { CsvMappingSchema } from '@/lib/pm/import/csv-mapping';
 import { JiraMappingSchema } from '@/lib/pm/import/jira-mapping';
+import { LinearMappingSchema } from '@/lib/pm/import/linear-mapping';
 
 const id = z.string().min(1).max(64);
 
@@ -36,8 +38,8 @@ export const ImportEntitiesQuerySchema = z
     })
     .strict();
 
-/** A saved mapping: a file's columns, or a Jira project's statuses, types and link types. */
-export const ImportMappingSchema = z.union([JiraMappingSchema, CsvMappingSchema]);
+/** A saved mapping: a file's columns, a Jira project's statuses, types and link types, or a Linear team's statuses and links. */
+export const ImportMappingSchema = z.union([JiraMappingSchema, LinearMappingSchema, CsvMappingSchema]);
 
 /** Connect a Jira Cloud site (A39d): its address, an Atlassian account's email and an API token. */
 export const ConnectJiraSourceSchema = z
@@ -50,6 +52,18 @@ export const ConnectJiraSourceSchema = z
     })
     .strict();
 
+/** Connect a Linear workspace (A40a): a personal API key, which names its workspace. */
+export const ConnectLinearSourceSchema = z
+    .object({
+        kind: z.literal('LINEAR'),
+        // Sent as a header by itself: one word of plain characters.
+        token: z.string().trim().min(8).max(2_000).regex(/^[\x21-\x7e]+$/),
+        label: z.string().trim().max(100).nullable().optional(),
+    })
+    .strict();
+
+export const ConnectImportSourceSchema = z.discriminatedUnion('kind', [ConnectJiraSourceSchema, ConnectLinearSourceSchema]);
+
 /** A new Jira import: a connected source, one of its projects and a JQL filter. */
 export const CreateJiraImportSchema = z
     .object({
@@ -60,7 +74,19 @@ export const CreateJiraImportSchema = z
     })
     .strict();
 
-/** "Start a dry run", or "Start a new dry run" (`fresh`: a Jira import reads its source again). */
+/** A new Linear import: a connected workspace and one of its teams. */
+export const CreateLinearImportSchema = z
+    .object({
+        sourceId: id,
+        teamId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+        previousImportId: id.nullable().optional(),
+    })
+    .strict();
+
+/** A new import from a connected source: it names a Jira project by its key, or a Linear team by its id. */
+export const CreateSourceImportSchema = z.union([CreateJiraImportSchema, CreateLinearImportSchema]);
+
+/** "Start a dry run", or "Start a new dry run" (`fresh`: a tracker's import reads its source again). */
 export const ImportDryRunSchema = z.object({ fresh: z.boolean().optional() }).strict();
 
 export const ImportedChangesQuerySchema = z.object({ after: z.string().max(200).optional() }).strict();

@@ -3,8 +3,8 @@
  * A39a and A39d; from Islestone's `usecases/import/import-run.ts`, sub-phases
  * 5.5a and 5.5b, same licensor): the plan's catalogue, the people's decisions,
  * the staged copy's walk, what a page of rows will become, the chain's lock and
- * its next chunk. `import-run.ts` runs the jobs, `import-jira-run.ts` adds what a
- * Jira source needs; both write through here, so the import's counts equal the
+ * its next chunk. `import-run.ts` runs the jobs, `import-issue-run.ts` adds what a
+ * tracker's source needs; both write through here, so the import's counts equal the
  * dry run's for either.
  */
 import { createHash } from 'node:crypto';
@@ -33,7 +33,6 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { foldValue, type CsvMapping } from '@/lib/pm/import/csv-mapping';
-import type { JiraMapping } from '@/lib/pm/import/jira-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
 import { hasAsciiLookalike } from '@/lib/pm/intake/email/address';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -41,8 +40,8 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { loadFieldSets } from './field-set';
 import type { CsvRowIdentity, CsvRowPlan, CsvStagedPayload, PlanCustomField, PlannedItem, SourcePeople } from './import-csv-plan';
-import type { JiraPlanContext } from './import-jira-plan';
-import { parseAnyScope, parseCursor, projectEntityIdOf, type ImportCursor } from './work-import';
+import type { IssuePlanContext } from './import-issue-plan';
+import { parseAnyScope, parseCursor, projectEntityIdOf, type ImportCursor, type TargetMapping } from './work-import';
 
 /** A chunk's transaction: up to 100 creates with their comments (decision 735). */
 export const CHUNK_TX = { timeout: 120_000, maxWait: 20_000 };
@@ -92,7 +91,7 @@ export interface ImportJobResult {
 // ─── The plan's catalogue ──────────────────────────────────────────────────
 
 export interface Catalogue {
-    pctx: JiraPlanContext;
+    pctx: IssuePlanContext;
     teamId: string;
     /** The project the items go into, when it exists. */
     project: { id: string; keyPrefix: string } | null;
@@ -105,7 +104,7 @@ export interface Catalogue {
     headerCount: number;
 }
 
-export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping, people: SourcePeople): Promise<Catalogue> {
+export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, mapping: Pick<TargetMapping, 'target'>, people: SourcePeople): Promise<Catalogue> {
     const scope = parseAnyScope(row);
     let teamId: string;
     let project: Catalogue['project'] = null;
@@ -152,7 +151,7 @@ export async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: Work
             people,
             customFields,
             fieldSets,
-            cycleSprints: new Set(scope.kind === 'jira' ? (scope.planned?.cycles ?? []).map((c) => c.sprintId) : []),
+            cycleSprints: new Set(scope.kind !== 'csv' ? (scope.planned?.cycles ?? []).map((c) => c.sprintId) : []),
             projectKey: scope.kind === 'jira' ? scope.catalogue.project.key : null,
         },
         teamId,
@@ -291,7 +290,7 @@ export interface ChunkRow {
     sourceEntityId: string;
 }
 
-/** What the item chunk asks of a source: a staged row's identity and its plan. A CSV row's is the file's columns (`import-csv-plan.ts`), a Jira issue's its fields (`import-jira-plan.ts`); the chunk is the same for both. */
+/** What the item chunk asks of a source: a staged row's identity and its plan. A CSV row's is the file's columns (`import-csv-plan.ts`), a tracker's issue's its fields (`import-issue-plan.ts`); the chunk is the same for both. */
 export interface ItemAdapter {
     /** The source's name in an imported comment's marker ("Imported from CSV", decision 774). */
     label: string;

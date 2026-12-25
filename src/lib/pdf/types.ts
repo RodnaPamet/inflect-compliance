@@ -41,6 +41,8 @@ export interface TableRenderOptions {
     fontSize?: number;
     rowPadding?: number;
     startY?: number;
+    /** Headings wrap within their column, and the header row grows to hold them; otherwise each is one line. */
+    wrapHeader?: boolean;
 }
 
 export interface TotalsRow {

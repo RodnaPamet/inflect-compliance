@@ -100,6 +100,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/jobs/client-request-digest.ts': 'the Monday summary goes to ACTIVE Clients only (3e part 2); reads only',
     'src/app-layer/jobs/evidence-request-due-notification.ts': 'the due email goes to the Clients asked (3e part 2); reads only',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
+    'src/app-layer/usecases/erp/close/runs.ts': 'a Client is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     'src/app-layer/usecases/client-people.ts': 'the Client people section: lists Clients and changes a level, never the role (2c)',

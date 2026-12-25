@@ -765,6 +765,9 @@ const scanProject = {
 
 module.exports = {
     projects: [nodeProject, scanProject, jsdomProject, flueProject],
+    // How `--shard=K/N` divides the files. A global option, like the coverage
+    // scope below. The reason is in the file.
+    testSequencer: '<rootDir>/tests/setup/shard-sequencer.js',
     // Recycle a worker once its heap crosses this after a suite. Over a
     // ~1400-suite run a long-lived worker accumulates module + mock state
     // until GC stalls (or it OOMs), which surfaces as NON-deterministic

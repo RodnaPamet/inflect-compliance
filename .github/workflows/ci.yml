@@ -275,8 +275,8 @@ env:
   # against runner RAM is a category error (see #2126). But do not read this
   # value as bounding a job's total footprint.
   #
-  # Note what makes this fail confusingly. `--shard` is a deterministic hash
-  # over file paths, so ADDING a test file reshuffles which files land on
+  # Note what makes this fail confusingly. `--shard` is a function of the file
+  # list (tests/setup/shard-sequencer.js), so ADDING a test file reshuffles which files land on
   # which shard and tips whichever one was closest to the edge. The failure
   # therefore looks like "the new test broke CI" when the shard merely ran out
   # of room — the innocent test is the one that gets suspected.
@@ -807,6 +807,9 @@ jobs:
         # red one. Every file in it ran about 1.6 times slower, from the first to the
         # last, so the machine was slow and no test was stuck. The longest of ten
         # shards does 19 minutes of tests, and most do 16 to 18.
+        # That needs the files dealt out by folder (tests/setup/shard-sequencer.js):
+        # with Jest's own split by hash the ten did 14 to 23 minutes of tests in the
+        # first merge-queue run.
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         total: [10]
 
@@ -898,7 +901,8 @@ jobs:
 
       # ── Jest: unit + integration tests (sharded) ──
       # Each matrix worker runs Jest's deterministic 1-of-N hash split.
-      # `--shard` keeps each test file on exactly one shard, so per-DB-row
+      # `--shard` keeps each test file on exactly one shard
+      # (tests/setup/shard-sequencer.js decides which), so per-DB-row
       # fixtures never collide across shards.
       #
       # The ratchet directories are not in this run at all: they belong to
@@ -921,8 +925,8 @@ jobs:
       # database is safe from CONCURRENT interference — two suites writing the
       # same row at the same instant. It is NOT safe from ORDERING dependence: a
       # suite that reads a row a sibling created, or deletes one a sibling still
-      # needs, is decided by which sibling ran first. `--shard=K/N` hashes file
-      # paths, so adding any test file re-partitions every shard and changes
+      # needs, is decided by which sibling ran first. `--shard=K/N` depends on the
+      # file list, so adding any test file re-partitions every shard and changes
       # that ordering — which is how a PR touching none of this reddens suites it
       # has never heard of (#3336, measured on #3332).
       #

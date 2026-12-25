@@ -58,6 +58,15 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    ErpTaxRulesetReview: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxApproverSetting: 'tests/integration/erp-tax-approver.test.ts',
+    ErpTaxCoefficient: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxEntry: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxFilerProfile: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackage: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackageFile: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxPackageEvent: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
     // Inflect Business P22 — employment records and attendance.
     ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
     ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
@@ -69,6 +78,30 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpLeaveEntry: 'tests/integration/erp-hr-time.test.ts',
     ErpTimeMonthApproval: 'tests/integration/erp-hr-time.test.ts',
     ErpTimeMonthLine: 'tests/integration/erp-hr-time.test.ts',
+    // Inflect Business P18: all twenty tables of the close, one row each in A.
+    // Through B's own context with RLS live B sees none of them, changes none and
+    // writes none naming A; without the module A itself sees none.
+    ErpAssetClass: 'tests/integration/erp-close-tables-isolation.test.ts',
+    FixedAsset: 'tests/integration/erp-close-tables-isolation.test.ts',
+    FixedAssetComponent: 'tests/integration/erp-close-tables-isolation.test.ts',
+    FixedAssetSchedule: 'tests/integration/erp-close-tables-isolation.test.ts',
+    FixedAssetAllocation: 'tests/integration/erp-close-tables-isolation.test.ts',
+    FixedAssetEvent: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpDepreciationRun: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpDepreciationLine: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseApproverSetting: 'tests/integration/erp-close-approver.test.ts',
+    ErpCloseRun: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseSnapshot: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseItem: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseImport: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseAdjustment: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpPeriodReopening: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpReportingProfile: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpStatementMapping: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpStatementComparative: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpStatementSet: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpStatementSignature: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpPublicationPackage: 'tests/integration/erp-close-tables-isolation.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the
@@ -455,6 +488,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
     IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
     IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
+    EmailCommentAddress: 'tests/integration/pm-comment-email.test.ts',
+    InboundCommentEmail: 'tests/integration/pm-comment-email.test.ts',
+    // PM A38b — Slack: the connections and the members' own Slack users.
+    ChatChannel: 'tests/integration/pm-chat-channels.test.ts',
+    ChatConnection: 'tests/integration/pm-chat.test.ts',
+    ChatIdentity: 'tests/integration/pm-chat.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',

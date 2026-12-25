@@ -98,6 +98,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: an External auditor is left out; reads only',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
+    'src/app-layer/usecases/erp/close/runs.ts': 'an External auditor is never given a close’s tasks (P18.2); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     // Not the role: a task's finding-source value (a plain string, "an

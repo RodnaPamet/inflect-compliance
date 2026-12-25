@@ -455,6 +455,15 @@ model Tenant {
   erpAllocations                ErpAllocation[]
   erpOpenItemDisputes           ErpOpenItemDispute[]
   erpDueReminders               ErpDueReminder[]
+  erpTaxRulesetReviews          ErpTaxRulesetReview[]
+  erpTaxApproverSettings        ErpTaxApproverSetting[]
+  erpTaxCoefficients            ErpTaxCoefficient[]
+  erpTaxEntries                 ErpTaxEntry[]
+  erpTaxFilerProfiles           ErpTaxFilerProfile[]
+  erpTaxPackages                ErpTaxPackage[]
+  erpTaxPackageFiles            ErpTaxPackageFile[]
+  erpTaxPackageEvents           ErpTaxPackageEvent[]
+  erpTaxBridgeSignoffs          ErpTaxBridgeSignoff[]
   erpEmployments                ErpEmployment[]
   erpStatutoryRecords           ErpEmployeeStatutoryRecord[]
   erpContractVersions           ErpEmploymentContractVersion[]
@@ -465,6 +474,27 @@ model Tenant {
   erpLeaveEntries               ErpLeaveEntry[]
   erpTimeMonths                 ErpTimeMonthApproval[]
   erpTimeMonthLines             ErpTimeMonthLine[]
+  erpAssetClasses               ErpAssetClass[]
+  fixedAssets                   FixedAsset[]
+  fixedAssetComponents          FixedAssetComponent[]
+  fixedAssetSchedules           FixedAssetSchedule[]
+  fixedAssetAllocations         FixedAssetAllocation[]
+  fixedAssetEvents              FixedAssetEvent[]
+  erpDepreciationRuns           ErpDepreciationRun[]
+  erpDepreciationLines          ErpDepreciationLine[]
+  erpCloseApproverSettings      ErpCloseApproverSetting[]
+  erpCloseRuns                  ErpCloseRun[]
+  erpCloseSnapshots             ErpCloseSnapshot[]
+  erpCloseItems                 ErpCloseItem[]
+  erpCloseImports               ErpCloseImport[]
+  erpCloseAdjustments           ErpCloseAdjustment[]
+  erpPeriodReopenings           ErpPeriodReopening[]
+  erpReportingProfiles          ErpReportingProfile[]
+  erpStatementMappings          ErpStatementMapping[]
+  erpStatementComparatives      ErpStatementComparative[]
+  erpStatementSets              ErpStatementSet[]
+  erpStatementSignatures        ErpStatementSignature[]
+  erpPublicationPackages        ErpPublicationPackage[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]
@@ -655,6 +685,14 @@ model Tenant {
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // A38a: comment by email.
+  pmEmailCommentAddresses   EmailCommentAddress[]
+  pmInboundCommentEmails    InboundCommentEmail[]
+  // A38b: Slack.
+  pmChatConnections         ChatConnection[]
+  pmChatIdentities          ChatIdentity[]
+  // A38e: the Slack channels automation rules post to.
+  pmChatChannels            ChatChannel[]
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
@@ -1368,6 +1406,10 @@ model TenantMembership {
   pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A38a: the addresses this member replies to PM comments at.
+  pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
+  // A38b: this member's own Slack users.
+  pmChatIdentities          ChatIdentity[]             @relation("PmChatIdentityMember")
   // A21a: this member's hours a week and time off in the PM module.
   pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
   pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")

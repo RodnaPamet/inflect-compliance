@@ -310,6 +310,25 @@ describe('useKeyboardShortcut — overlay scope', () => {
         expect(spy).not.toHaveBeenCalled();
     });
 
+    it('leaves alone an Escape that a dialog closed on before the shortcut heard it', () => {
+        const spy = jest.fn();
+        const { unmount } = render(
+            <KeyboardShortcutProvider>
+                <Binding keys="Escape" onHit={spy} />
+            </KeyboardShortcutProvider>,
+        );
+        // What Radix does: it takes the key in the capture phase, closes the
+        // dialog and marks the event as handled. No overlay is left by then.
+        const taken = (event: KeyboardEvent) => event.preventDefault();
+        document.addEventListener('keydown', taken, { capture: true });
+        act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+        expect(spy).not.toHaveBeenCalled();
+        document.removeEventListener('keydown', taken, { capture: true });
+        act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+        expect(spy).toHaveBeenCalledTimes(1);
+        unmount();
+    });
+
     it('fires an overlay-scoped shortcut while an overlay is open', () => {
         const { spy } = withOverlay('overlay', true);
         dispatchKey('k');

@@ -7,8 +7,8 @@
  * and moves between modules by keys alone, offers "Apply tilt and azimuth to its
  * strings" and says what it changed; the plan places a layout, turns the
  * measuring tool on, sets the scale from the measured line's length, takes a
- * typed scale, and is read-only for a reader. The underlay waits for images on
- * canvases.
+ * typed scale, takes underlays and locks or unlocks them (A34i), and is
+ * read-only for a reader.
  */
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
 
@@ -165,8 +165,31 @@ describe('the plan', () => {
         expect(props.plan.onScaleChange).toHaveBeenCalledWith(40);
     });
 
+    it('takes underlays where the canvas takes images, and locks or unlocks them all (A34i)', () => {
+        const onAddUnderlay = jest.fn();
+        const props = panel({ selection: null, selectedCount: 0, plan: plan({ onAddUnderlay, underlays: 2 }) });
+        const chosen = [new File(['x'], 'roof.jpg', { type: 'image/jpeg' })];
+        const dialog = jest.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+        fireEvent.click(screen.getByRole('button', { name: 'Add underlay' }));
+        expect(dialog).toHaveBeenCalledTimes(1);
+        dialog.mockRestore();
+        const input = screen.getByTestId('electrical-underlay-input');
+        expect(input).toHaveAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp');
+        fireEvent.change(input, { target: { files: chosen } });
+        expect(onAddUnderlay).toHaveBeenCalledWith(chosen);
+        fireEvent.click(screen.getByRole('button', { name: 'Unlock 2 underlays' }));
+        expect(props.plan.onLockUnderlays).toHaveBeenCalledWith(false);
+    });
+
+    it('offers no underlay where the canvas takes no images, and locks the one it has', () => {
+        const props = panel({ selection: null, selectedCount: 0, plan: plan({ underlays: 1, underlaysLocked: false }) });
+        expect(screen.queryByTestId('electrical-add-underlay')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Lock 1 underlay' }));
+        expect(props.plan.onLockUnderlays).toHaveBeenCalledWith(true);
+    });
+
     it('offers nothing to change to a reader', () => {
-        panel({ editable: false, selection: null, selectedCount: 0, plan: plan({ scale: 20 }) });
+        panel({ editable: false, selection: null, selectedCount: 0, plan: plan({ scale: 20, underlays: 1, onAddUnderlay: jest.fn() }) });
         const region = screen.getByRole('region', { name: 'Plan' });
         expect(within(region).queryByRole('button')).toBeNull();
         expect(within(region).getByLabelText('Scale (canvas units per metre)')).toBeDisabled();

@@ -301,6 +301,11 @@ const RICH_TEXT_COVERAGE: Readonly<
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // P17 — the filer's names and addresses are one-line text, each through
+    // sanitizePlainText in cleanLine; the numbers beside them are digits only.
+    ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
+    // P17 — why the ledger and the return differ, in the signer's own words.
+    ErpTaxBridgeSignoff: { usecases: ['src/app-layer/usecases/erp/tax-packages.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
@@ -370,7 +375,7 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
     ImportSource:
-        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), sent to Jira as they are: no page shows either, and " +
+        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), or its key for Linear (A40a), sent there as they are: no page shows one, and " +
         "changing one would break the sign-in. The source's label is plain text, sanitised in usecases/pm/import-source.ts.",
     ImportStagedEntity:
         "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
@@ -384,6 +389,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     WebhookDelivery:
         'payloadJson is the JSON body a webhook delivery sends (Islestone module A37c), built from ids, enum values and a work item\'s already ' +
         'sanitised title; it is signed, so a changed byte would break the signature. A page shows it as text.',
+    ChatChannel:
+        "channelNameEncrypted is a Slack channel's name (Islestone module A38e), plain text, sanitised in usecases/pm/chat-channel.ts.",
+    ChatConnection:
+        "tokenEncrypted is Slack's bot token (Islestone module A38b), read by the teardown alone and carried by no response; workspaceNameEncrypted " +
+        "is the Slack workspace's name, plain text, sanitised in usecases/pm/chat-connection.ts.",
     CalendarConnection:
         "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
         'and read by the sync jobs alone; no response and no page carries it.',
@@ -400,6 +410,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
         'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
         'restore validates it against the page schema again (Islestone module A27a).',
+    ErpTaxPackageFile:
+        'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
+        'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
+        'would change the bytes that were approved. It is served only as a file download, never as markup.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

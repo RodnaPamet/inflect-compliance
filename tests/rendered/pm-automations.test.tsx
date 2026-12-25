@@ -58,8 +58,9 @@ import { TenantProvider } from '@/lib/tenant-context-provider';
 const MANAGE: AutomationPageAffordances = {
     manage: true,
     heldKeys: ['pm_work_items.view', 'pm_projects.view', 'pm_work_items.edit', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_goals.view'],
+    chatChannels: false,
 };
-const READ: AutomationPageAffordances = { manage: false, heldKeys: ['pm_work_items.view', 'pm_projects.view'] };
+const READ: AutomationPageAffordances = { manage: false, heldKeys: ['pm_work_items.view', 'pm_projects.view'], chatChannels: false };
 
 const RULE: AutomationRuleData = {
     id: 'rule-1',
@@ -392,15 +393,15 @@ describe("an execution's sheet", () => {
 });
 
 describe('templates and the builder', () => {
-    async function fromTemplate(name: string): Promise<RuleDraft> {
+    async function fromTemplate(name: string, channels = false): Promise<RuleDraft> {
         const onChoose = jest.fn();
-        const { unmount } = show(<TemplateLibrary onClose={jest.fn()} onChoose={onChoose} />);
+        const { unmount } = show(<TemplateLibrary channels={channels} onClose={jest.fn()} onChoose={onChoose} />);
         fireEvent.click(await screen.findByRole('button', { name: `Use ${name}` }));
         unmount();
         return (onChoose.mock.calls as [[RuleDraft]])[0][0];
     }
     const builder = (over: Partial<React.ComponentProps<typeof RuleBuilderModal>>) => (
-        <RuleBuilderModal target={{ mode: 'create' }} rules={[RULE]} heldKeys={MANAGE.heldKeys} onClose={jest.fn()} onSaved={jest.fn()} {...over} />
+        <RuleBuilderModal target={{ mode: 'create' }} rules={[RULE]} heldKeys={MANAGE.heldKeys} chatChannels={false} onClose={jest.fn()} onSaved={jest.fn()} {...over} />
     );
 
     it('fills the builder from a template and creates the rule it describes', async () => {
@@ -521,6 +522,40 @@ describe('templates and the builder', () => {
         expect(chosen).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(sent('PATCH').map((c) => (c.body as { actionConfig: unknown }).actionConfig)).toEqual([{ webhookId: 'w-1' }]));
+    });
+
+    it('offers the Slack channels that take posts to whoever may point a rule at one, and says to anybody else that it is not theirs to change (A38e)', async () => {
+        const channel = (id: string, name: string, postable = true) => ({ id, name, postable });
+        const channels = [channel('c-1', 'site'), channel('c-2', 'quiet'), channel('c-3', 'old', false), channel('c-4', 'gone', false)];
+        const { calls, sent } = server({ 'GET /pm/chat/channels': { mayManage: true, channels }, 'PATCH /pm/automation-rules/rule-1': RULE });
+        const rule: AutomationRuleData = { ...RULE, actionConfig: { words: 'New: {key}', userIds: [], recipientListIds: [], roles: [], chatChannelIds: ['c-3'] } };
+        const { unmount } = show(builder({ target: { mode: 'edit', rule } }));
+        expect(await screen.findByText(/Only someone who manages integrations can change it/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        expect(calls.filter((c) => c.path === '/pm/chat/channels')).toEqual([]);
+        unmount();
+
+        show(builder({ target: { mode: 'edit', rule }, chatChannels: true, heldKeys: [...MANAGE.heldKeys, 'pm_integrations.manage'] }));
+        fireEvent.click(await screen.findByText('#old (takes no posts)'));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered).toEqual(expect.arrayContaining(['#site', '#quiet', '#old (takes no posts)']));
+        expect(offered).not.toContain('#gone (takes no posts)');
+        fireEvent.click(screen.getByRole('option', { name: '#site' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(sent('PATCH').map((c) => (c.body as { actionConfig: { chatChannelIds: string[] } }).actionConfig.chatChannelIds.sort())).toEqual([['c-1', 'c-3']]));
+    });
+
+    it('a template that posts to a channel is offered only where a rule may, and asks for the channel (A38e)', async () => {
+        server({ 'GET /pm/chat/channels': { mayManage: true, channels: [] } });
+        const { unmount } = show(<TemplateLibrary channels={false} onClose={jest.fn()} onChoose={jest.fn()} />);
+        expect(await screen.findByRole('heading', { name: 'Notices' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Slack channels' })).toBeNull();
+        unmount();
+        const draft = await fromTemplate('Post finished work items to a channel', true);
+        expect(draft.notify.words).toBe('Done: {key} {title}');
+        show(builder({ target: { mode: 'create', draft }, chatChannels: true }));
+        const needed = await screen.findByRole('list', { name: 'Still needed' });
+        expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['A Slack channel to post to.']);
     });
 
     it("offers as Next and Otherwise the workspace's rules and the project's own, never the rule itself", () => {

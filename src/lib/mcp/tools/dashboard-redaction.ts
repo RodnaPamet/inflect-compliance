@@ -357,7 +357,8 @@ export const UNLISTED_ACTIVITY_KEY = 'admin.view' satisfies PermissionKey;
  * module key would admit too much, and the row is left out. The module's own
  * tools and pages are where its records are read, under its own rule.
  *
- * CRM and ERP models are named for their module; PM's are listed.
+ * CRM and ERP models are named for their module; PM's, and ERP's fixed asset
+ * register, are listed.
  * `tests/unit/mcp-activity-entity-domain.test.ts` holds every model of a
  * module's schema files to this rule.
  */
@@ -372,18 +373,21 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'Dashboard', 'DashboardWidget', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
     'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition',
     'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
-    'CalendarSyncedEvent', 'Checklist', 'ChecklistVersion', 'ChecklistSection', 'ChecklistCheck',
-    'ChecklistRecord', 'CheckResult', 'ChecklistSignOff', 'TenantElectricalDesignSettings',
-    'ElectricalEquipment', 'StoredFile', 'Attachment', 'AttachmentSearchVector', 'FileUpload',
-    'TenantFileUsage', 'TenantFileSettings', 'StoredFileRemoval', 'Goal', 'Initiative', 'ImportSource',
-    'WorkImport', 'ImportStagedEntity', 'ImportedEntity', 'ImportPersonMatch', 'ImportedChange',
-    'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference',
-    'RecipientList', 'RecipientListMember', 'Page', 'PageContent', 'PageVersion', 'PageWatcher',
-    'PageItemMention', 'PageSearchVector', 'WorkItemReviewRound', 'WorkItemReviewStep',
-    'WorkItemReviewStepList', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
-    'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet', 'TenantTimeSettings', 'BillableRate',
-    'Webhook', 'WebhookDelivery', 'WebhookDeliveryAttempt', 'Mention', 'SearchVector',
-    'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
+    'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
+    'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',
+    'EmailCommentAddress', 'InboundCommentEmail', 'TenantElectricalDesignSettings', 'ElectricalEquipment',
+    'StoredFile', 'Attachment', 'AttachmentSearchVector', 'FileUpload', 'TenantFileUsage',
+    'TenantFileSettings', 'StoredFileRemoval', 'Goal', 'Initiative', 'ImportSource', 'WorkImport',
+    'ImportStagedEntity', 'ImportedEntity', 'ImportPersonMatch', 'ImportedChange', 'IntakeFollowUp',
+    'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList',
+    'RecipientListMember', 'Page', 'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention',
+    'PageSearchVector', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
+    'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
+    'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
+    'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
+    'TimeOff',
+    // ERP's fixed asset register, the one part of ERP not named for it.
+    'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

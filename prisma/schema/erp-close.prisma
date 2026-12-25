@@ -1,0 +1,236 @@
+// The controlled close (Inflect Business P18.2): a month's close runs, their
+// checklist, the reviewed balances of outside systems, the closing adjustments
+// and the logged reopenings. A fiscal period is locked only through a run
+// whose every source is current.
+//
+// Statuses are text held by CHECKs. Every table is an accounting record kept
+// for ten years (U21), so it references only the workspace and other tables
+// here; the book, the period and the journals are named by plain id.
+
+/// Whether a book's assets, month closes and annual statements need a second
+/// person. Only the workspace's owner changes it. A change is a new revision;
+/// the newest counts, and none means a second person is needed. Written once.
+/// Where one person did both steps, the record's `approvedAlone` says so.
+model ErpCloseApproverSetting {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  revision        Int
+  secondApprover  Boolean
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}
+
+/// One attempt at closing a month. PROVISIONAL freezes the figures (P19 reads
+/// them); LOCKED closed the period; a reopening makes it REOPENED and the next
+/// run is a new revision.
+model ErpCloseRun {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  bookId              String
+  periodId            String
+  periodCode          String
+  revision            Int
+  currency            String
+  /// The last month of the fiscal year: the closing transfer is due.
+  yearEnd             Boolean
+  /// OPEN, PROVISIONAL, LOCKED or REOPENED.
+  closeStatus         String    @default("OPEN")
+  /// The number of the snapshot in force; its content is ErpCloseSnapshot's.
+  snapshotNo          Int?
+  frozenHash          String?
+  frozenAt            DateTime?
+  frozenByUserId      String?
+  startedByUserId     String
+  lockedByUserId      String?
+  approvedAlone       Boolean   @default(false)
+  lockedAt            DateTime?
+  /// The period's version this run closed it at.
+  lockedPeriodVersion Int?
+  supersedesRunId     String?
+  closedCode          String?
+  closedByUserId      String?
+  closedAt            DateTime?
+  commandId           String
+  commandHash         String
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items       ErpCloseItem[]
+  snapshots   ErpCloseSnapshot[]
+  adjustments ErpCloseAdjustment[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, periodCode, revision])
+  @@index([tenantId, periodId])
+  @@schema("public")
+}
+
+/// The month's figures as they were frozen: the trial balance, each source's
+/// reading and the result. Written once; freezing again keeps the earlier
+/// snapshot and states what changed.
+model ErpCloseSnapshot {
+  id              String   @id @default(cuid())
+  tenantId        String
+  closeRunId      String
+  snapshotNo      Int
+  frozenJson      Json
+  frozenHash      String
+  differencesJson Json
+  frozenByUserId  String
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+
+  @@unique([closeRunId, snapshotNo])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// One line of the checklist: a source to reconcile or a step to take. A
+/// signature names the source's watermark; a source that moved is STALE.
+model ErpCloseItem {
+  id                String    @id @default(cuid())
+  tenantId          String
+  closeRunId        String
+  /// RECEIVABLES, PAYABLES, VAT, FIXED_ASSETS, BANK, PAYROLL, INVENTORY,
+  /// UNPOSTED, TRIAL_BALANCE, or a step (ACCRUALS, FX, CLOSING_TRANSFER …).
+  itemCode          String
+  /// SOURCE or STEP.
+  itemKind          String
+  /// OPEN, SIGNED, STALE or NOT_APPLICABLE.
+  itemStatus        String    @default("OPEN")
+  signedWatermark   String?
+  signedReadingJson Json?
+  signedByUserId    String?
+  signedAt          DateTime?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+
+  @@unique([closeRunId, itemCode])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// The balances a system outside ERP states for a month, reviewed by a second
+/// person: the bank, payroll or stock while ERP does not keep them itself.
+model ErpCloseImport {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  periodCode        String
+  /// BANK, PAYROLL or INVENTORY.
+  sourceCode        String
+  revision          Int
+  currency          String
+  /// [{ accountCode, balanceMinor }] at the month's end, debit positive.
+  balancesJson      Json
+  /// Corrections the outside system still has to deliver, each with its
+  /// reference. Any of them holds the lock.
+  pendingJson       Json
+  pendingCount      Int
+  evidenceReference String
+  evidenceSha256    String?
+  contentHash       String
+  /// PENDING_REVIEW, APPROVED, REJECTED or SUPERSEDED.
+  importStatus      String    @default("PENDING_REVIEW")
+  preparedByUserId  String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, periodCode, sourceCode, revision])
+  @@schema("public")
+}
+
+/// A closing entry: proposed by one person, posted once another approves it.
+model ErpCloseAdjustment {
+  id                String    @id @default(cuid())
+  tenantId          String
+  closeRunId        String
+  bookId            String
+  periodCode        String
+  adjustmentNo      Int
+  /// ACCRUAL, PREPAYMENT, FX_REMEASUREMENT, CLOSING_TRANSFER, CORPORATE_TAX
+  /// or OTHER.
+  adjustmentKind    String
+  contentJson       Json
+  contentHash       String
+  /// The first day of the next month, for an entry that reverses itself.
+  reversesOn        DateTime? @db.Date
+  evidenceReference String
+  /// PROPOSED, POSTED, REJECTED or WITHDRAWN.
+  adjustmentStatus  String    @default("PROPOSED")
+  journalId         String?
+  reversalJournalId String?
+  proposedByUserId  String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([closeRunId, adjustmentNo])
+  @@index([tenantId, bookId, periodCode])
+  @@schema("public")
+}
+
+/// A closed month asked open again by one person and approved by another. Its
+/// approval records what it set aside: returns and statements to correct.
+model ErpPeriodReopening {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  periodId          String
+  periodCode        String
+  /// The closed version it reopens.
+  periodVersion     Int
+  closeRunId        String?
+  requestCode       String
+  evidenceReference String
+  /// REQUESTED, APPROVED, REJECTED or WITHDRAWN.
+  reopeningStatus   String    @default("REQUESTED")
+  effectsJson       Json?
+  requestedByUserId String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, periodCode, createdAt])
+  @@index([tenantId, periodId])
+  @@schema("public")
+}
