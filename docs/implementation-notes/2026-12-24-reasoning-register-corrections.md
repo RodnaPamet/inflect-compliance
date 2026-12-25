@@ -45,8 +45,12 @@ blocked by whom.
 - **Merged commits replace branch names.** The two completion packages were not merged when this was written, so their
   rows say "pending merge". Whoever merges them puts the commits in.
 - **No test reads the register.** This repository does not gate CI on prose (`CLAUDE.md`, "Never gate CI on prose"). Its
-  shape was checked once with a throwaway script: every row has every cell the decision needs, every cited file exists and
-  every commit is on main.
+  shape was checked once with a throwaway script: every row has every cell the decision needs, and every cited file
+  exists.
+- **A cited commit is one GitHub answers for.** A merge commit is on main; a repair made before the merge is named by the
+  commit its pull request holds. The first version of the F2 and F3 rows named four ids from before a rebase, which only
+  one machine had; every id was then asked of GitHub, not of the local clone, where they all looked real.
+- **No count of schema files.** The F4 correction said eight, and payroll had already made it nine. It says "several".
 - **The review stays a historical record**, corrected where it was wrong about its own subject on the day it was written.
   What changed since is a dated note beside the old text.
 

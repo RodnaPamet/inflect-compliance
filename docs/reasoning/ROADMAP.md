@@ -221,7 +221,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
   traceability report and the gap analysis; both now reach a page and show it (Done, below: "Show the depth
   bound").
-- **Name the bound** (done 18 December 2026, #6464). The Frameworks list's hint carries `truncatedBy` beside
+- **Name the bound** (done 18 December 2026, #6495). The Frameworks list's hint carries `truncatedBy` beside
   `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
   per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
   (`src/lib/inherited-reach-bounds.ts`). A payload without it still shows the general banner.
@@ -319,7 +319,7 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 
 #### F4 · ERP and Bulgarian filings — its trigger has fired, not re-planned yet
 
-- **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are eight now. The ledger,
+- **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are several now. The ledger,
   VAT and VIES returns, the monthly close, fixed assets, annual statements and employment records landed with Business
   P14–P18 and P22, and payroll with P23 (#6789): it is calculated, approved and posted, and gives the figures
   declarations 1 and 6 are made from. Filing them and paying salaries stay outside the product.
