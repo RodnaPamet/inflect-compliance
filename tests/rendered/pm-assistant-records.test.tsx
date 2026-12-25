@@ -2,7 +2,8 @@
  * What the assistant shows and links below and in an answer (Islestone module
  * 6.4b), in English and Bulgarian over the real catalogues: the keys the
  * server vouched for as links, a card of each item as the reader may see it
- * now, projects by name, and the list the answer was read from.
+ * now, projects by name, the list the answer was read from, and the written
+ * pages and figures it rests on (6.4e).
  *
  * As in `assistant-sheet.test.tsx`, `fetch` answers with a real stream and the
  * real hook reads it; the module's own reads answer beside it.
@@ -48,6 +49,7 @@ import { AssistantOpenProvider } from '@/components/assistant/assistant-open-con
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import type { PageRefData } from '@/lib/pm/pages/types';
 import type { WorkItemRef } from '@/lib/pm/work-items/refs';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 
@@ -83,12 +85,13 @@ const readable = (n: number, over: Partial<Extract<WorkItemRef, { access: 'read'
 interface Answers {
     refs?: WorkItemRef[];
     projects?: Array<{ id: string; name: string; keyPrefix: string }> | number;
+    pages?: PageRefData[];
     /** Hold the module's reads until this settles. */
     until?: Promise<void>;
 }
 
 /** The stream answers `text` with `records`; the module's reads answer `answers`. */
-function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], until }: Answers = {}) {
+function answer(text: string, records: AnswerRecords[], { refs = [], projects = [], pages = [], until }: Answers = {}) {
     const events: AssistantStreamEvent[] = [{ type: 'answer', text }, ...(records.length > 0 ? [{ type: 'records' as const, records }] : []), { type: 'done', truncatedAny: false }];
     const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
     global.fetch = jest.fn(async (url: string) => {
@@ -106,6 +109,10 @@ function answer(text: string, records: AnswerRecords[], { refs = [], projects = 
         if (path.includes('/pm/work-items/refs?')) {
             const asked = new URL(path, 'https://x.test').searchParams.get('ids')!.split(',');
             return json({ refs: asked.map((i) => refs.find((r) => r.id === i) ?? { id: i, access: 'none' }) });
+        }
+        if (path.includes('/pm/pages/refs?')) {
+            const asked = new URL(path, 'https://x.test').searchParams.get('ids')!.split(',');
+            return json({ refs: asked.map((i) => pages.find((r) => r.id === i) ?? { id: i, access: 'none' }) });
         }
         if (path.includes('/pm/projects')) return typeof projects === 'number' ? json({ error: { code: 'FORBIDDEN', message: 'no' } }, projects) : json(projects);
         if (path.includes('/pm/members')) return json([{ id: 'user-2', name: 'Мария', email: 'm@example.com' }]);
@@ -140,6 +147,7 @@ async function ask() {
     return view;
 }
 const item = (n: number) => ({ kind: 'work-item', id: id(n), ref: `ENG-${n}` });
+const page = (n: number) => ({ kind: 'page', id: id(n), ref: id(n) });
 const PORTAL = { kind: 'project', id: id(90), ref: 'POR' };
 const lists = async () => screen.findAllByTestId('pm-answer-records');
 const said = () => screen.getByTestId('assistant-answer').querySelector('p')!;
@@ -196,12 +204,45 @@ describe.each(['en', 'bg'] as const)('in %s', (language) => {
         expect(await axe(baseElement)).toHaveNoViolations();
     });
 
+    it('names a written page as the reader may see it, and shows no id of one they may not (6.4e)', async () => {
+        answer('It ships in May.', [{ module: 'PM', items: [page(70), page(71)] }], { pages: [{ id: id(70), access: 'read', title: LONG, projectId: null }] });
+        const { baseElement } = await ask();
+        const link = await screen.findByRole('link', { name: LONG });
+        expect(link).toHaveAttribute('href', `/t/acme/pm/pages/${id(70)}`);
+        const [pages] = await lists();
+        expect(pages).toHaveAccessibleName(words().modules.pm.assistant.records.pages);
+        const rows = within(pages!).getAllByRole('listitem');
+        expect(rows[1]).toHaveTextContent(new RegExp(`^${words().modules.pm.pages.editor.refs.noAccess}$`));
+        expect(baseElement.textContent).not.toContain(id(71));
+        expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
+    it('links where the figures of the answer are, in its own words, and nothing it has none for (6.4e)', async () => {
+        const views = [
+            { key: 'analytics', path: '/pm/analytics' },
+            { key: 'cycle', path: `/pm/cycles/${id(60)}` },
+            { key: 'not-yet-invented', path: '/pm/x' },
+        ];
+        answer('Twelve were done, see /pm/analytics.', [{ module: 'PM', items: [], views }]);
+        const { baseElement } = await ask();
+        const w = words().modules.pm.assistant.views;
+        const links = within(screen.getByTestId('assistant-links')).getAllByRole('link');
+        // The answer names Analytics by its address too, and it is linked once.
+        expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+            [w.analytics, '/t/acme/pm/analytics'],
+            [w.cycle, `/t/acme/pm/cycles/${id(60)}`],
+        ]);
+        expect(screen.queryByTestId('pm-answer-records')).toBeNull();
+        expect(await axe(baseElement)).toHaveNoViolations();
+    });
+
     it('says that it is reading, until it knows', async () => {
         let arrive: () => void = () => undefined;
-        answer('ENG-1 of Portal.', [{ module: 'PM', items: [item(1), PORTAL] }], { refs: [readable(1)], projects: 403, until: new Promise((done) => (arrive = done)) });
+        answer('ENG-1 of Portal.', [{ module: 'PM', items: [item(1), PORTAL, page(70)] }], { refs: [readable(1)], projects: 403, until: new Promise((done) => (arrive = done)) });
         await ask();
         const refs = words().modules.pm.pages.editor.refs;
-        const [items, projects] = await lists();
+        const [items, projects, pages] = await lists();
+        expect(pages).toHaveTextContent(refs.loading);
         expect(items).toHaveTextContent(`ENG-1 ${refs.loading}`);
         expect(projects).toHaveTextContent(`POR ${refs.loading}`);
         await act(async () => arrive());
