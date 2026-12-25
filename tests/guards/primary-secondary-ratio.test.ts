@@ -795,7 +795,27 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // page, "Record start" on an employment ready to start, and "Approve month" on
 // a month with nothing in its way. The attendance tabs' "Work shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
-const MAX_PRIMARY_COUNT = 278;
+//
+// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
+// 254 -> 261. Seven primaries are earned: "Bank account" on the overview, the
+// page's one create; "Statement" and "Bank feed", each the one create of its
+// own tab; and the commit of each of the four dialogs (connect an account,
+// check then import a file, save a reading profile, connect a feed).
+// 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
+// 261 -> 264. Three primaries are earned: "Propose match" on the first
+// suggestion a person can act on (every later one is secondary), "Propose
+// match" in the match-by-hand dialog, and the step dialog's confirm, its one
+// commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
+// unmatch decisions are secondary; each opens its dialog.
+//
+// 2026-12-22 (264 -> 267): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+//
+// 2026-12-25 (267 -> 291): P25's twenty-four primaries, listed above, joined with
+// P17 and P20.
+const MAX_PRIMARY_COUNT = 291;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

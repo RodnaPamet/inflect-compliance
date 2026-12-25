@@ -129,6 +129,7 @@ const reads = {
     })),
     getCrmOrderSettings: jest.fn(async () => ({ orderPolicy: 'DIRECT', version: 1, updatedAt: new Date('2026-12-01T00:00:00Z'), openOrders: 2 })),
     getErpCorrectionApproval: jest.fn(async () => ({ required: false, turnedOnByUserId: null, turnedOnAt: null, approvers: 2, approversWanted: 3 })),
+    getErpBankApprovalSetting: jest.fn(async () => ({ onePersonMayDecide: true, version: 2, changedByUserId: 'u1', changedAt: new Date(0) })),
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
@@ -142,6 +143,7 @@ const reads = {
 };
 
 jest.mock('@/app-layer/usecases/erp/correction-approval', () => ({ __esModule: true, getErpCorrectionApproval: () => reads.getErpCorrectionApproval() }));
+jest.mock('@/app-layer/usecases/erp/bank-approval-setting', () => ({ __esModule: true, getErpBankApprovalSetting: () => reads.getErpBankApprovalSetting() }));
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
 jest.mock('@/app-layer/usecases/device', () => ({ __esModule: true, listDevices: () => reads.listDevices() }));
 jest.mock('@/app-layer/usecases/training', () => ({
@@ -343,6 +345,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient', () =>
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/erp/BankMatchApprovalCard', () => ({
+    __esModule: true,
+    BankMatchApprovalCard: function BankMatchApprovalCard() {
+        return null;
+    },
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient', () => ({
     __esModule: true,
     OrderSettingsClient: function OrderSettingsClient() {
@@ -374,7 +382,8 @@ import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channel
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
 import CrmAutomationRulesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/page';
 import { AutomationRulesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient';
-import ErpCorrectionApprovalPage from '@/app/t/[tenantSlug]/(app)/admin/erp/page';
+import ErpApprovalsPage from '@/app/t/[tenantSlug]/(app)/admin/erp/page';
+import { BankMatchApprovalCard } from '@/app/t/[tenantSlug]/(app)/admin/erp/BankMatchApprovalCard';
 import { CorrectionApprovalClient } from '@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient';
 import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/page';
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
@@ -391,6 +400,7 @@ import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
 import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
 import PmCalendarSyncSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/calendar-sync/page';
+import PmChatSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/chat/page';
 import PmTimeTrackingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/time-tracking/page';
 import PmFileSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/files/page';
 import PmWebhooksSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/page';
@@ -451,7 +461,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/automation-rules': CrmAutomationRulesPage,
     '/admin/agent-builder': AgentBuilderPage,
     '/admin/crm/rule-templates': CrmRuleTemplatesPage,
-    '/admin/erp': ErpCorrectionApprovalPage,
+    '/admin/erp': ErpApprovalsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -470,6 +480,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/intake': PmIntakeSettingsPage,
     '/admin/pm/recipient-lists': PmRecipientListsSettingsPage,
     '/admin/pm/calendar-sync': PmCalendarSyncSettingsPage,
+    '/admin/pm/chat': PmChatSettingsPage,
     '/admin/pm/time-tracking': PmTimeTrackingSettingsPage,
     '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
     '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
@@ -698,7 +709,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -727,6 +738,9 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             } else if (route === '/admin/pm/calendar-sync') {
                 // `pm_integrations.manage` is the module's; Admin, Integrations is Platform's administrators' (A18c). Closed until the deployment opens it.
                 expect(el.props).toMatchObject({ canManage: true, open: false, integrations: false });
+            } else if (route === '/admin/pm/chat') {
+                // `pm_integrations.manage`, and a signed-in person (A38d). Closed until the deployment opens Slack.
+                expect(el.props).toMatchObject({ canManage: true, open: false, outcome: null });
             } else if (route === '/admin/pm/files') {
                 // The limits and the switch are `pm_admin.manage` (A31c). Closed until the deployment opens attachments.
                 expect(el.props).toMatchObject({ canManage: true, open: false });
@@ -856,7 +870,7 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
     });
 });
 
-describe('ERP correction approval — the approver key (P16.H)', () => {
+describe('ERP approvals — the approver key (P16.H, P20)', () => {
     test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
         expectAdminForbidden(await render('/admin/erp', role));
         expect(readsStarted()).toEqual([]);
@@ -869,19 +883,23 @@ describe('ERP correction approval — the approver key (P16.H)', () => {
             membershipRole: 'ADMIN',
             appPermissions: { ...base, erp_accounting: { ...base.erp_accounting, accounting_approve: false } },
         });
-        const el = await (ErpCorrectionApprovalPage as unknown as PageFn)({
+        const el = await (ErpApprovalsPage as unknown as PageFn)({
             params: Promise.resolve({ tenantSlug: 'acme' }),
             searchParams: Promise.resolve({}),
         });
         expectAdminForbidden(el);
         expect(reads.getErpCorrectionApproval).not.toHaveBeenCalled();
+        expect(reads.getErpBankApprovalSetting).not.toHaveBeenCalled();
     });
 
-    test.each(['ADMIN', 'OWNER'])('an %s reads the setting once and gets the page', async (role) => {
+    test.each(['ADMIN', 'OWNER'])('an %s reads each setting once and gets both on the page', async (role) => {
         const el = await render('/admin/erp', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.getErpCorrectionApproval).toHaveBeenCalledTimes(1);
         expect(find(el, CorrectionApprovalClient)?.props.initial).toEqual({ required: false, turnedOnAt: null, approvers: 2, approversWanted: 3 });
+        expect(reads.getErpBankApprovalSetting).toHaveBeenCalledTimes(1);
+        // Only what the card shows: who changed it stays on the server.
+        expect(find(el, BankMatchApprovalCard)?.props.initial).toEqual({ onePersonMayDecide: true, version: 2 });
     });
 });
 

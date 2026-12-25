@@ -30,16 +30,16 @@ const WRITE_KEYS: readonly PmKey[] = [
     ['pm_work_items', 'comment'],
 ];
 
-/** What a Jira import asks besides: it makes cycles of the project's sprints and milestones of its versions (A39d; decision 726). */
-const JIRA_KEYS: readonly PmKey[] = [
+/** What a tracker's import asks besides: it makes cycles of its sprints and milestones of its versions (A39d; decisions 726 and 727). */
+const TRACKER_KEYS: readonly PmKey[] = [
     ['pm_cycles', 'manage'],
     ['pm_projects', 'edit'],
 ];
 
 /** The first key the person lacks for an import's writes (its refusal reason), or null. */
-export function missingImportKey(ctx: Pick<RequestContext, 'appPermissions'>, opts: { createsProject: boolean; jira?: boolean }): string | null {
+export function missingImportKey(ctx: Pick<RequestContext, 'appPermissions'>, opts: { createsProject: boolean; tracker?: boolean }): string | null {
     const creates: readonly PmKey[] = opts.createsProject ? [['pm_projects', 'create']] : [];
-    const keys = [...WRITE_KEYS, ...creates, ...(opts.jira ? JIRA_KEYS : [])];
+    const keys = [...WRITE_KEYS, ...creates, ...(opts.tracker ? TRACKER_KEYS : [])];
     const missing = keys.find((key) => !holdsPmKey(ctx, ...key));
     return missing ? pmKeyReason(...missing) : null;
 }

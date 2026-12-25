@@ -98,6 +98,12 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ERP's counterparties (P14.1): a sole trader's legal name is a person's name.
     ErpCustomer: ['legalName', 'legalNameKey'],
     ErpSupplier: ['legalName', 'legalNameKey'],
+    // P20.1 — the other party of a bank transaction as the bank names it, and
+    // its account (a person's as often as a company's), with the line as
+    // received. Listed voluntarily: none is named like a name.
+    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'paymentReference', 'originalLineText'],
+    ErpBankMovement: ['paymentReference'],
+    ErpBankAccount: ['bankIdentifier', 'bankIdentifierHash', 'bankIdentifierTail'],
     // P22: why somebody is away is a fact about their health or family, and an
     // identifier's hash equals the person's identifier to whoever holds the key.
     ErpAbsence: ['absenceKind'],
@@ -120,6 +126,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // identifiers, a contact person's name and a billing address. Frozen
     // with the revision, so named, never valued, in the audit diff.
     CrmQuoteRevision: ['buyerJson'],
+    // P17 — the counterparty of a document as it stood at the supply: a sole
+    // trader is named for a person. Named, never valued, in the audit diff.
+    ErpTaxEntry: ['counterpartyJson'],
     // P06.2 — the person who signed or confirmed a customer's acceptance,
     // as the seller recorded them. Named, never valued, in the audit diff.
     CrmQuoteDecision: ['signatoryName'],
@@ -283,11 +292,14 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
+    'ChatConnection.workspaceNameEncrypted': "The name of a Slack workspace connected to the PM module (A38b).",
+    'ChatChannel.channelNameEncrypted': 'The name of a Slack channel automation rules post to (A38e).',
     'Webhook.name': "A PM module webhook's name (A37c).",
     'Webhook.eventNames': 'The names of the events a PM module webhook listens to (A37c).',
     'WebhookDelivery.eventName': 'The name of the event a PM module webhook delivery carries (A37c).',
     'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
     'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
+    'InboundCommentEmail.emailId': "The mail provider's id of a received reply (A38a).",
     'Initiative.name': "A PM module initiative's name.",
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",

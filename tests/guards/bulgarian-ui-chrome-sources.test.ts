@@ -433,6 +433,8 @@ const KEPT_LATIN = new Set([
     // Microsoft's product names Teams and Outlook (Agent 365 Step 6, #6341),
     // where a message to an agent comes from.
     'Teams', 'Outlook',
+    // The product a PM chat connection is to (Islestone module A38b).
+    'Slack',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));
@@ -485,6 +487,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'each inbox command names its audit action to the one command runner (Inflect Business P08.2)',
     },
+    'src/app-layer/usecases/erp/bank-feeds.ts': {
+        sites: 1,
+        codes: ['ERP_BANK_FEED_PAUSED', 'ERP_BANK_FEED_RESUMED', 'ERP_BANK_FEED_REVOKED', 'ERP_BANK_FEED_GAP_ACCEPTED', 'ERP_BANK_FEED_ROLLED_BACK'],
+        why: 'each change to a feed names its audit action to the one locked writer (Inflect Business P20.1b)',
+    },
     'src/app-layer/usecases/crm/pipelines.ts': {
         sites: 1,
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],
@@ -512,6 +519,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 5,
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
+    },
+    'src/app-layer/usecases/erp/tax-packages.ts': {
+        sites: 1,
+        codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
+        why: 'the one step writer’s parameter: a return sent for approval or approved (P17)',
     },
     'src/app-layer/usecases/erp/hr/absences.ts': {
         sites: 1,

@@ -15,12 +15,13 @@
  * `tests/unit/module-agent-proposals.test.ts` holds both equal to this list.
  */
 import { CRM_AGENT_PROPOSALS } from './crm/agent-proposals';
+import { ERP_AGENT_PROPOSALS } from './erp/agent-proposals';
 import type { GrantedModuleId } from './gate';
 import type { ModuleProposalAction } from './agent-proposal-types';
 
 export const MODULE_PROPOSAL_ACTIONS: Readonly<Record<GrantedModuleId, readonly ModuleProposalAction[]>> = {
     CRM: CRM_AGENT_PROPOSALS,
-    ERP: [],
+    ERP: ERP_AGENT_PROPOSALS,
     PM: [],
 };
 

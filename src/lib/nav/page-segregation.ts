@@ -157,11 +157,14 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P20.3c: the bank of a book, a rail destination.
+    '/erp/bank',
     // P25.2c: stock and the clerk's warehouse page, rail destinations.
     '/erp/inventory',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
+    '/erp/tax',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
     '/erp/warehouse',
@@ -289,6 +292,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
     '/admin/pm/calendar-sync',
+    '/admin/pm/chat',
     '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
@@ -406,6 +410,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P20.3c: a bank account opens from the bank overview, never from the rail.
+    '/erp/bank/accounts/[bankAccountId]',
     // P15.3b: a journal opens from the journal list or a line's trace, an
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
@@ -418,6 +424,10 @@ export const SUBPAGES: readonly string[] = [
     '/erp/purchasing/reorder',
     '/erp/purchasing/reorder/rules',
     '/erp/purchasing/supplier-terms',
+    // P20.3: the bank's transactions and matches open from the bank overview.
+    '/erp/bank/transactions',
+    '/erp/bank/matches',
+    '/erp/tax/packages/[packageId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's
@@ -432,6 +442,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A38d: a person's linked accounts, from those preferences and
+    // from Slack.
+    '/pm/inbox/linked-accounts',
     // Islestone module A20c: tabs of the Time entry.
     '/pm/time/timesheets',
     '/pm/time/totals',

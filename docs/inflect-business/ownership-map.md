@@ -113,14 +113,16 @@ owner of its schema file unless `modelOverrides` names it.
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
    workspace language and shows what the booking link route answers. PM has
-   four roots outside its own in the same way: a public intake form's submit
+   five roots outside its own in the same way: a public intake form's submit
    and its requester's address confirmation (`flat:pm-intake`, Islestone module
    A9b), where the form or the emailed token names the workspace, the pages
    they are sent from (`public:pm-forms`, A9b2), and the inbound email
    provider's signed webhook (`flat:pm-email`, A9c), where the recipient's
    address names the workspace, and where Google and Microsoft return after a
    member connects their calendar (`flat:pm-calendar`, A18a), where a sealed
-   cookie names the workspace and the session the member. No
+   cookie names the workspace and the session the member, and Slack's two
+   returns of the same kind beside its signed deliveries (`flat:pm-chat`, A38b),
+   where the Slack team names the workspace. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
@@ -282,7 +284,13 @@ webhook (`flat:pm-email/resend`, POST): its usecase asks the module gate of the
 recipient address's workspace, and what it refuses is stored nowhere, though
 the provider is answered the same 200. A18a added the calendar connection's
 return (`flat:pm-calendar/callback`, GET): a signed-in route whose usecase asks
-the module gate of the workspace the sealed state names.
+the module gate of the workspace the sealed state names. A38b added Slack's:
+two returns of the same kind (`flat:pm-chat/slack/callback` and
+`…/identity-callback`, GET), and its signed deliveries (`…/events`, POST), whose
+usecase asks the module gate of the workspace that connected the Slack team,
+and which are answered the same 200 whatever they name. A38c added what a person
+does in Slack (`…/interactions`, `…/commands` and `…/options`, POST), signed the
+same way, whose usecase then acts as the member who linked that Slack user.
 
 ### Changing a row
 

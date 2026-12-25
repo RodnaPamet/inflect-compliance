@@ -342,11 +342,29 @@ export async function verifyIdToken(
     idToken: string,
     expected: { discovery: OidcDiscoveryDocument; clientId: string; nonce: string },
 ): Promise<OidcUserClaims> {
+    const { discovery, clientId, nonce } = expected;
+    const claims = IdTokenClaimsSchema.safeParse(await verifiedIdTokenPayload(idToken, { issuer: discovery.issuer, jwksUri: discovery.jwks_uri, clientId, nonce }));
+    if (!claims.success) {
+        throw new IdTokenRefusedError('claims', claims.error.issues.map((i) => i.path.join('.')).join(', '));
+    }
+    return claims.data;
+}
+
+/**
+ * Every check above but the claims' own shape: the verified payload, for a
+ * caller that reads a provider's own claims (Slack's user and team ids,
+ * Islestone module A38b). The issuer and the key set are the caller's own
+ * constants or a discovery document's, never the token's.
+ */
+export async function verifiedIdTokenPayload(
+    idToken: string,
+    expected: { issuer: string; jwksUri: string; clientId: string; nonce: string },
+): Promise<JWTPayload> {
     let payload: JWTPayload;
     try {
-        ({ payload } = await jwtVerify(idToken, signingKeysFor(expected.discovery.jwks_uri), {
+        ({ payload } = await jwtVerify(idToken, signingKeysFor(expected.jwksUri), {
             algorithms: [...ID_TOKEN_SIGNING_ALGORITHMS],
-            issuer: expected.discovery.issuer,
+            issuer: expected.issuer,
             audience: expected.clientId,
             requiredClaims: ['exp', 'iat', 'sub'],
             clockTolerance: ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
@@ -364,12 +382,7 @@ export async function verifyIdToken(
     if (typeof payload.nonce !== 'string' || payload.nonce !== expected.nonce) {
         throw new IdTokenRefusedError('nonce', 'the nonce is not the one this sign-in sent');
     }
-
-    const claims = IdTokenClaimsSchema.safeParse(payload);
-    if (!claims.success) {
-        throw new IdTokenRefusedError('claims', claims.error.issues.map((i) => i.path.join('.')).join(', '));
-    }
-    return claims.data;
+    return payload;
 }
 
 // ─── Test Helpers ────────────────────────────────────────────────────

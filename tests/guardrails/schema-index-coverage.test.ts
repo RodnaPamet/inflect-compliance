@@ -451,6 +451,33 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
         justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
     },
+    // ── The PM module's comments by email (Islestone module A38a) ──
+    {
+        model: 'EmailCommentAddress',
+        fields: ['tenantId', 'expiresAt'],
+        justification: 'CommentEmailRepository.expiredAddressPage reads the expired reply addresses, oldest first (equality on tenantId, a range on expiresAt, take 1,000): the nightly purge.',
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'addressId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts one address's replies of the last hour on every delivery (equality on tenantId and addressId, a range on receivedAt): the address throttle.",
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts the workspace's replies of the last day on every delivery, and purgeableInboundPage reads those past 30 days (equality on tenantId, a range on receivedAt).",
+    },
+    // ── The PM module's Slack (Islestone module A38b) ──
+    {
+        model: 'ChatIdentity',
+        fields: ['tenantId', 'connectionId', 'linkedAt'],
+        justification: "ChatRepository.identitiesOfConnection pages one connection's linked accounts, oldest first (equality on tenantId and connectionId, ORDER BY linkedAt and id, take 51).",
+    },
+    {
+        model: 'ChatChannel',
+        fields: ['tenantId', 'createdAt'],
+        justification: "ChatRepository.channels reads a workspace's Slack channels, oldest first (equality on tenantId, ORDER BY createdAt and id, take 50), and countChannels counts them (A38e).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1069,6 +1096,43 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeliveryOutcome:
         'usecases/erp/delivery-outcomes.ts reads one outlet\'s outcomes in a month (equality on tenantId and outletId, a range on ' +
         'outcomeDay, bounded) and one order\'s, served by [tenantId, outletId, outcomeDay] and [tenantId, orderId].',
+    ErpBankAccount:
+        'usecases/erp/bank-accounts.ts lists one book\'s bank accounts (equality on tenantId and bookId, optionally status, ' +
+        'take 200), served by [tenantId, bookId, accountStatus]: a book keeps at most 50 live ones.',
+    ErpBankStatementProfile:
+        'usecases/erp/bank-accounts.ts lists one book\'s live mapping profiles (equality on tenantId, bookId and status, ' +
+        'take 50), served by [tenantId, bookId, profileStatus].',
+    ErpBankStatement:
+        'usecases/erp/bank-statements.ts lists one account\'s statements (equality on tenantId and bankAccountId, ORDER BY ' +
+        'periodTo DESC, paged), served by [tenantId, bankAccountId, periodTo].',
+    ErpBankStatementLine:
+        'usecases/erp/bank-statements.ts reads one statement\'s lines (statementId, ORDER BY lineNo), served by the unique ' +
+        '[statementId, lineNo], and one account\'s lines in review, served by [tenantId, bankAccountId, lineState].',
+    ErpBankMovement:
+        'usecases/erp/bank-statements.ts reads one account\'s transactions around a statement\'s days (equality on tenantId ' +
+        'and bankAccountId, a bookingDay range), served by [tenantId, bankAccountId, bookingDay].',
+    ErpBankFeedConnection:
+        'usecases/erp/bank-feeds.ts lists one book\'s feeds (equality on tenantId and bookId, take 100), served by ' +
+        '[tenantId, bookId, createdAt].',
+    ErpBankFeedCheckpoint:
+        'usecases/erp/bank-feeds.ts reads one feed\'s newest checkpoints (connectionId, ORDER BY sequence DESC, take 50), ' +
+        'served by the unique [connectionId, sequence].',
+    ErpBankMatch:
+        'usecases/erp/bank-matches.ts lists one book\'s matches (equality on tenantId and bookId, optionally matchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, matchStatus, createdAt].',
+    ErpBankMatchMovement:
+        'usecases/erp/bank-matches.ts reads what matches took of a set of transactions (equality on tenantId, movementId IN), ' +
+        'served by [tenantId, movementId].',
+    ErpTaxRulesetReview:
+        'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
+    ErpTaxApproverSetting:
+        'usecases/erp/tax-approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpTaxCoefficient:
+        'usecases/erp/tax-rules.ts lists one book\'s coefficients (equality on tenantId and bookId, ORDER BY taxYear, revision, take 100), served by the unique [tenantId, bookId, taxYear, revision].',
+    ErpTaxEntry:
+        'usecases/erp/tax-entries.ts::listErpTaxEntries lists one book\'s decisions (equality on tenantId and bookId, optional periodCode and status, keyset on id, take n), served by [tenantId, bookId, periodCode, entryStatus].',
+    ErpTaxPackage:
+        'usecases/erp/tax-packages.ts::listErpTaxPackages lists one book\'s packages (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, taxService, periodCode, revision].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
@@ -1236,6 +1300,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/CalendarSyncRepository.ts reads a member's own connections (equality on tenantId and userId, ORDER BY provider, "
         + 'take 2) and those of the people a change names (userId IN), served by the unique [tenantId, userId, provider], and a '
         + "workspace's by state (ORDER BY id, take 5,000), served by [tenantId, state] (A18a).",
+    ChatConnection:
+        "repositories/pm/ChatRepository.ts reads a workspace's connections, five at most (equality on tenantId, ORDER BY createdAt, take 10), "
+        + 'served by [tenantId, state]; the receiver finds one by its Slack team through the unique [provider, providerWorkspaceId] (A38b).',
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',

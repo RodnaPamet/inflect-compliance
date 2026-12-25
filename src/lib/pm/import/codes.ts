@@ -29,7 +29,7 @@ export const IMPORT_CODES = [
     'WRITE_REFUSED',
     'PROJECT_NOT_FOUND',
     'PROJECT_ARCHIVED',
-    // Jira's (A39d).
+    // A tracker's: Jira's (A39d), Linear's (A40a).
     'OUTSIDE_PROJECT',
     'LINK_OUTSIDE_IMPORT',
     'LINK_END_NOT_IMPORTED',
@@ -40,6 +40,7 @@ export const IMPORT_CODES = [
     'ATTACHMENTS_OFF',
     'ATTACHMENTS_FULL',
     'TOO_MANY_ATTACHMENTS',
+    'FILE_UNAVAILABLE',
     'FILE_EMPTY',
     'FILE_TOO_LARGE',
     'FILE_LIMIT_REACHED',

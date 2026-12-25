@@ -471,6 +471,34 @@ Resend receives the mail, so this switch adds a sub-processor.
 Closed again, the webhook answers 200 and reads nothing, so an email that arrives
 meanwhile is not taken in later. The projects keep their addresses.
 
+### Comments by email (`PM_EMAIL_COMMENTS`)
+
+Open, an email that tells a member about a comment carries the comment's text, and
+a reply to that email is posted as the member's own comment. The replies come in
+through Resend, by the same domain, key and webhook as intake by email. The two
+switches do not depend on each other: either can be open alone.
+
+1. **The receiving side.** Do steps 1 to 6 of
+   [Intake by email](#intake-by-email-pm_intake_email) above, unless they are done;
+   not its step 7. For the agreement, note that Resend then also receives what
+   members write in their replies. Step 6 is not optional here: without
+   `PM_INTAKE_EMAIL_AUTHSERV_ID` every reply is refused.
+2. **The sending side.** The deployment must send email (`SMTP_HOST`).
+3. Set `PM_EMAIL_COMMENTS=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when `PM_RESEND_API_KEY` or `PM_RESEND_WEBHOOK_SECRET`
+   is missing, and says which.
+4. In a workspace, as a member: Inbox, notification preferences, turn on email for
+   "Comments on watched work items", which is off for everyone until they choose it.
+   Have a colleague comment on an item you watch, reply to the email from the address
+   you sign in with, and see your comment on the item.
+
+What bounds it is in the code: 30 replies an hour from one address and 300 a day for
+a workspace; a reply address stops working 90 days after the last email that
+carried it. A reply's attachments are not kept.
+
+Closed again, the emails say only that there is a comment and carry no reply address,
+and a reply that arrives meanwhile is not posted later. The members' choices are kept.
+
 ### Calendar sync (`PM_CALENDAR_SYNC`)
 
 Open, a member can have their own open items, and the milestones of their
@@ -555,6 +583,60 @@ site and import one of its projects. The module only reads there.
 
 Closed again, a connected site can still be removed, which destroys its token here.
 Revoke the token in Atlassian as well.
+
+### Imports from Linear (`PM_IMPORT_LINEAR`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Linear
+workspace and import one of its teams. The module only reads there. It does not
+depend on the Jira switch.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: the files an issue names go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_LINEAR=1` and no files.
+2. The server must reach `api.linear.app` and `uploads.linear.app` over HTTPS.
+3. Set `PM_IMPORT_LINEAR=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Linear", with an API key made in
+   Linear under Settings, Account, Security & Access. A key that may only read is
+   enough. It has never been run against a real Linear workspace, so import a
+   small team first and compare the result with Linear.
+
+Closed again, a connected workspace can still be removed, which destroys its key
+here. Revoke the key in Linear as well.
+
+### Slack for the PM module (`PM_SLACK`)
+
+Open, an administrator can connect the company's Slack, and a member who links their
+own Slack account can create work items from messages; a link to a work item posted
+there shows a preview; and automation rules can post to channels. It needs one Slack app of your own, for every workspace of
+this deployment.
+
+1. **The app.** At <https://api.slack.com/apps>: Create New App, From a manifest, and
+   paste [`deploy/slack/app-manifest.yml`](../deploy/slack/app-manifest.yml) with
+   `app.example.com` replaced by the app's host. `APP_URL` must name the same host:
+   only its links are previewed. Slack checks the event address when it is saved, so
+   it says that it could not be verified until step 4 is done; save it again then.
+2. **Distribution.** In the app, Manage Distribution, activate public distribution:
+   without it only your own Slack workspace can install it. It need not be listed.
+3. **The agreement.** Accept Slack's data processing addendum and update the module's
+   row in [`docs/sub-processors.md`](./sub-processors.md), which says that it is not
+   in use.
+4. Set `PM_SLACK_APP_ID`, `PM_SLACK_CLIENT_ID`, `PM_SLACK_CLIENT_SECRET` and
+   `PM_SLACK_SIGNING_SECRET` (Basic Information, App Credentials) and `PM_SLACK=1`,
+   and recreate `app` and `worker`. A production process refuses to start with the
+   switch when one of the four is missing. Then, in the app, Event Subscriptions,
+   save the address again.
+5. In the workspace: Admin, Islestone settings, Chat, "Connect Slack". Each member
+   then links their own account under Linked accounts, which their notification
+   preferences lead to.
+6. For automation rules to post to a channel: in Slack, invite the app to it
+   (`/invite @Islestone`), then run `/islestone channel add` there, as a member who
+   linked their account and manages integrations. A channel shared with another
+   organisation is refused. The rule names it under "Notify", Slack channels.
+
+**Before closing it**, disconnect Slack in each workspace: that is what takes the app
+out of the customer's Slack and destroys its token here. Closed again, every Slack
+address is "not found", Slack is never called, and a rule that posts only to a channel
+fails.
 
 ---
 

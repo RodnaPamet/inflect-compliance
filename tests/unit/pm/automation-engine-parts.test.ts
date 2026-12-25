@@ -69,6 +69,7 @@ describe("the actions' configurations", () => {
         ['CREATE_WORK_ITEM', { projectId: 'p', typeId: 't', title: 'x' }],
         ['NOTIFY', { words: '{key} is ready', roles: ['WATCHERS'] }],
         ['NOTIFY', { words: 'x', userIds: ['u'], recipientListIds: ['l'] }],
+        ['NOTIFY', { words: 'x', chatChannelIds: ['c1', 'c2', 'c3', 'c4', 'c5'] }],
     ];
     const refuses: Array<[string, unknown]> = [
         // A person's judgement and a person's act are no rule's to set.
@@ -83,13 +84,14 @@ describe("the actions' configurations", () => {
         ['NOTIFY', { words: 'x' }],
         ['NOTIFY', { words: 'x'.repeat(281), userIds: ['u'] }],
         ['NOTIFY', { words: 'x', roles: ['REPORTER'] }],
-        ['NOTIFY', { words: 'x', userIds: ['u'], chatChannelIds: ['c'] }],
+        ['NOTIFY', { words: 'x', userIds: ['u'], chatChannelIds: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] }],
+        ['NOTIFY', { words: 'x', chatChannelIds: ['c', 'c'] }],
         ['CREATE_TASK', { title: 'x' }],
     ];
     it('take what they say and refuse the rest', () => {
         expect(parses.filter(([type, raw]) => parseActionConfig(type, raw)?.actionType !== type)).toEqual([]);
         expect(refuses.filter(([type, raw]) => parseActionConfig(type, raw) !== null)).toEqual([]);
-        expect(parses.filter(([type, raw]) => !needsItem(parseActionConfig(type, raw)!)).map(([type]) => type)).toEqual(['CREATE_WORK_ITEM', 'CREATE_WORK_ITEM', 'NOTIFY', 'NOTIFY']);
+        expect(parses.filter(([type, raw]) => !needsItem(parseActionConfig(type, raw)!)).map(([type]) => type)).toEqual(['CREATE_WORK_ITEM', 'CREATE_WORK_ITEM', 'NOTIFY', 'NOTIFY', 'NOTIFY']);
     });
 });
 

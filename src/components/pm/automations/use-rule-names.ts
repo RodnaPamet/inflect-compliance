@@ -6,12 +6,14 @@
  * labels, types, cycles, milestones and goals from the page's view
  * configuration, people from the roster, recipient lists from their route,
  * rules from the rules read, and webhooks from theirs for a viewer who manages
- * them (`webhooks`; nobody else may read them). An id none of them holds reads "something no longer
+ * them (`webhooks`; nobody else may read them), as Slack channels are
+ * (`channels`, A38e). An id none of them holds reads "something no longer
  * there" (`rule-words.ts`), never an id.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
+import { useChatChannels } from '@/components/pm/chat/use-chat';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
@@ -22,13 +24,21 @@ import type { RuleNames } from './rule-words';
 /** The key, among the page's `heldKeys`, that lets its viewer read webhooks and point a rule at one. */
 export const MANAGES_WEBHOOKS = 'pm_integrations.manage';
 
-export function useRuleNames(rules: readonly AutomationRuleData[], webhooks: boolean): RuleNames {
+/** Whether a rule posts to a Slack channel, so channels' names are worth reading. */
+const namesChannels = ({ actionType, actionConfig }: AutomationRuleData): boolean => {
+    const ids = actionType === 'NOTIFY' ? (actionConfig as { chatChannelIds?: unknown } | null)?.chatChannelIds : null;
+    return Array.isArray(ids) && ids.length > 0;
+};
+
+export function useRuleNames(rules: readonly AutomationRuleData[], { webhooks, channels }: { webhooks: boolean; channels: boolean }): RuleNames {
     const tCycle = useTranslations('modules.pm.workItems.cycle');
     const config = useWorkConfig();
     const { byId: members } = useMembers();
     const { data: lists } = useAllUsableRecipientLists(rules.some((r) => r.actionType === 'NOTIFY'));
     const { data: hooks } = useWebhooks(webhooks && rules.some((r) => r.actionType === 'WEBHOOK'));
+    const { data: chat } = useChatChannels(channels && rules.some(namesChannels));
     return useMemo(() => {
+        const channelById = new Map((chat?.channels ?? []).map((c) => [c.id, `#${c.name}`]));
         const hookById = new Map((hooks?.webhooks ?? []).map((w) => [w.id, w.name]));
         const listById = new Map((lists ?? []).map((l) => [l.id, l.name]));
         const ruleById = new Map(rules.map((r) => [r.id, r.name]));
@@ -54,6 +64,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[], webhooks: boo
             list: (id) => listById.get(id),
             rule: (id) => ruleById.get(id),
             webhook: (id) => hookById.get(id),
+            chatChannel: (id) => channelById.get(id),
         };
-    }, [config, members, lists, rules, hooks, tCycle]);
+    }, [config, members, lists, rules, hooks, chat, tCycle]);
 }

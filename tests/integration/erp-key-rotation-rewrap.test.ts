@@ -65,11 +65,45 @@ const SEED: Record<string, Record<string, string>> = {
         employmentId: 'erp-rewrap-employment', absenceKind: 'SICKNESS', absenceStatus: 'APPROVED', startsOn: '2026-12-07', endsOn: '2026-12-08',
         workingDays: '2', requestedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-user', decidedAt: NOW, updatedAt: NOW,
     },
+    ErpTaxFilerProfile: { bookId: 'erp-rewrap-book', revision: '1', createdByUserId: 'erp-rewrap-user' },
+    ErpTaxPackageFile: { packageId: 'erp-rewrap-package', fileKind: 'DEKLAR', fileSha256: HEX, byteLength: '10', recordCount: '1' },
+    ErpTaxBridgeSignoff: {
+        packageId: 'erp-rewrap-package', groupCode: 'UNEXPLAINED', differenceMinor: '1', signoffCode: 'OTHER', signedByUserId: 'erp-rewrap-user',
+    },
+    ErpBankAccount: {
+        bookId: 'erp-rewrap-book', accountLabel: 'Rewrap', identifierKind: 'IBAN', bankIdentifierHash: HEX, bankIdentifierTail: '1234',
+        currency: 'EUR', ledgerAccountId: 'erp-rewrap-ledger', accountStatus: 'CLOSED', closedAt: NOW, closedByUserId: 'erp-rewrap-user',
+        createdByUserId: 'erp-rewrap-user',
+    },
+    ErpBankStatementLine: {
+        statementId: 'erp-rewrap-statement', bankAccountId: 'erp-rewrap-bank', lineNo: '1', bookingDay: '2026-12-01', valueDay: '2026-12-01',
+        signedMinor: '100', currency: 'EUR', payerIdentifierHash: HEX, payerIdentifierTail: '1234', lineState: 'SAME', movementId: 'erp-rewrap-movement',
+    },
+    ErpBankMovement: {
+        bookId: 'erp-rewrap-book', bankAccountId: 'erp-rewrap-bank', firstLineId: 'erp-rewrap-line', firstSource: 'FILE',
+        bookingDay: '2026-12-01', valueDay: '2026-12-01', signedMinor: '100', currency: 'EUR',
+    },
+    // A revoked feed keeps no token, so the one that holds a ciphertext is live.
+    ErpBankFeedConnection: {
+        bookId: 'erp-rewrap-book', bankAccountId: 'erp-rewrap-bank', feedProvider: 'SYNTHETIC', consentScope: 'TRANSACTIONS_READ',
+        consentReference: 'erp-rewrap-consent', consentedByUserId: 'erp-rewrap-user', consentedAt: NOW, consentExpiresOn: '2027-03-01',
+    },
+    ErpBankMatch: {
+        bookId: 'erp-rewrap-book', matchStatus: 'REJECTED', proposalSource: 'PERSON', proposedByUserId: 'erp-rewrap-user',
+        reasonCodes: '{CHOSEN_BY_HAND}', matchScore: '0', entryDay: '2026-12-01', currency: 'EUR', bookMinor: '100',
+        commandId: 'erp-rewrap-match', commandHash: HEX, decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, rejectionCode: 'OTHER',
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)
     .filter(([model]) => model.startsWith('Erp'))
     .flatMap(([model, fields]) => fields.map((field) => [model, field] as const));
+
+/**
+ * The bank's triggers (P20) admit any ciphertext over any other, so nothing in
+ * the database refuses the way back from the tenant key there.
+ */
+const ONE_WAY = COLUMNS.filter(([model]) => !model.startsWith('ErpBank'));
 
 const plaintextOf = (model: string, field: string) => `erp-rewrap ${model}.${field}`;
 
@@ -166,10 +200,13 @@ d('ERP ciphertexts survive a master-key rotation', () => {
         }
     });
 
-    it.each(COLUMNS)('%s.%s takes the tenant key, and never goes back to the master key', async (model, field) => {
-        const master = await stored(model, field);
+    it.each(COLUMNS)('%s.%s takes the tenant key', async (model, field) => {
         await write(model, field, 'v2:tenant-key-ciphertext');
-        await expect(write(model, field, master)).rejects.toThrow(/ERP_[A-Z_]+/);
+        expect(await stored(model, field)).toBe('v2:tenant-key-ciphertext');
+    });
+
+    it.each(ONE_WAY)('%s.%s never goes back to the master key', async (model, field) => {
+        await expect(write(model, field, encryptField(plaintextOf(model, field)))).rejects.toThrow(/ERP_[A-Z_]+/);
         expect(await stored(model, field)).toBe('v2:tenant-key-ciphertext');
     });
 });

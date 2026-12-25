@@ -4,8 +4,8 @@
  * `intake-jobs.ts` and `attachment-effects.ts`, same licensor).
  *
  * A usecase says what happened, inside its transaction and next to its audit
- * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`). Nothing is written there: the
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -26,7 +26,9 @@
  * writer (A12e). An assignment, "waiting on", a mention, a review asked of
  * somebody and an item returned are also emailed, in the same transaction as
  * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
- * of the digest leaves the bell to it.
+ * of the digest leaves the bell to it. A watcher who asked to hear of comments
+ * hears one as itself, in place of "watched work item updated", in the bell, by
+ * email or both (A38a; Islestone's decisions 714 and 755).
  */
 import type { WebhookHold } from '@prisma/client';
 
@@ -36,6 +38,7 @@ import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/d
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
+import { readDeliveries, type DeliveryOf } from '@/app-layer/notifications/pm/deliveries';
 import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
@@ -58,7 +61,7 @@ import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
-import { SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { logger } from '@/lib/observability/logger';
 import { todayClock } from '@/lib/pm/clock';
@@ -66,6 +69,8 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
 import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
+
+import { commentMailInTx, type CommentMail } from './comment-mail';
 
 // ─── Work items ───────────────────────────────────────────────────────────
 
@@ -214,9 +219,12 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const day = new Date().toISOString().slice(0, 10);
         // Whom an act names is told who did it; a job and a key are nobody.
         const senders = events.flatMap((e) => (e.kind === 'PM_WORK_ITEM_REVIEW' && e.byUserId ? [e.byUserId] : []));
-        const contacts = named.length > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ctx.userId]) : new Map();
-        const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const toldOfReview = (itemId: string, userId: string) => events.some((e) => e.kind === 'PM_WORK_ITEM_REVIEW' && e.workItemId === itemId && e.userIds.includes(userId));
+        const watchersOf = (e: WatchEvent) => watchers.filter((w) => w.workItemId === e.workItemId && reachable.has(w.userId) && !e.skip?.includes(w.userId) && !toldOfReview(e.workItemId, w.userId)).map((w) => w.userId);
+        const comments = await commentsToTell(db, ctx, events.filter((e) => items.has(e.workItemId)), reachable, watchersOf);
+        const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
+        const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
+        const by: string | null = contacts.get(ctx.userId)?.name ?? null;
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -233,7 +241,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                     linkUrl,
                     dedupeKey: bellKeys.mentioned(ctx.tenantId, item.id, e.commentId ?? 'description', e.userId, day),
                 });
-                mails.push({ kind: e.kind, ...mailed, who: by, commentId: e.commentId });
+                mails.push({ kind: e.kind, ...mailed, who: by, commentId: e.commentId, ...carried(comments.get(e.commentId ?? ''), e.userId) });
                 continue;
             }
             if (e.kind === 'PM_WORK_ITEM_REVIEW') {
@@ -253,20 +261,86 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 mails.push({ kind: e.kind, ...mailed, who: isPersonContext(ctx) && !e.unattended ? by : null });
                 continue;
             }
-            for (const w of watchers) {
-                if (w.workItemId !== item.id || !reachable.has(w.userId) || e.skip?.includes(w.userId) || toldOfReview(item.id, w.userId)) continue;
-                bells.push({
-                    kind: e.kind,
-                    userId: w.userId,
-                    params: { label, detail: e.detail },
-                    linkUrl,
-                    dedupeKey: bellKeys.watched(ctx.tenantId, item.id, w.userId, e.activity, e.eventId ?? `v${item.version}`),
-                });
+            const comment = e.activity === 'commented' && e.eventId ? { id: e.eventId, told: comments.get(e.eventId) } : null;
+            for (const userId of watchersOf(e)) {
+                bells.push(
+                    comment?.told?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED').inApp
+                        ? { kind: 'PM_WORK_ITEM_COMMENTED', userId, params: { who: by ?? SOMEBODY, label }, linkUrl, dedupeKey: bellKeys.commented(ctx.tenantId, item.id, comment.id, userId) }
+                        : { kind: e.kind, userId, params: { label, detail: e.detail }, linkUrl, dedupeKey: bellKeys.watched(ctx.tenantId, item.id, userId, e.activity, e.eventId ?? `v${item.version}`) },
+                );
+                if (comment?.told?.mailed.includes(userId)) mails.push({ kind: 'PM_WORK_ITEM_COMMENTED', ...mailed, userId, who: by, commentId: comment.id, ...carried(comment.told, userId) });
             }
         }
         const { deliveryOf } = await writePmBells(db, ctx.tenantId, bells);
-        await mailPmNotices(db, ctx, mails, deliveryOf, contacts, slug);
+        // The watchers a comment is mailed to were chosen above, whatever their bell.
+        await mailPmNotices(db, ctx, mails, (userId, type) => (type === 'PM_WORK_ITEM_COMMENTED' ? commentDelivery(comments, userId) : null) ?? deliveryOf(userId, type), contacts, slug);
     });
+}
+
+type WatchEvent = Extract<WorkItemEvent, { kind: 'PM_WORK_ITEM_WATCH_UPDATE' }>;
+
+/** A comment some of these events are about: each person's choices for it, the watchers mailed at once, and what those emails carry. */
+interface CommentToTell {
+    deliveryOf: DeliveryOf;
+    mailed: string[];
+    mail: CommentMail;
+}
+
+/**
+ * The comments of these events, by id: which watchers take a comment as itself,
+ * and what each email about it carries. Read before any bell is written, since
+ * a reply address locks the item, then the people. An API key's and a rule's
+ * comment are told as a person's.
+ */
+async function commentsToTell(db: PrismaTx, ctx: RequestContext, events: readonly WorkItemEvent[], reachable: ReadonlySet<string>, watchersOf: (e: WatchEvent) => string[]): Promise<Map<string, CommentToTell>> {
+    const byComment = new Map<string, { workItemId: string; mentioned: string[]; watchers: string[] }>();
+    const of = (id: string, workItemId: string) => {
+        const known = byComment.get(id) ?? { workItemId, mentioned: [], watchers: [] };
+        byComment.set(id, known);
+        return known;
+    };
+    for (const e of events) {
+        if (e.kind === 'PM_WORK_ITEM_MENTIONED' && e.commentId && reachable.has(e.userId)) of(e.commentId, e.workItemId).mentioned.push(e.userId);
+        if (e.kind === 'PM_WORK_ITEM_WATCH_UPDATE' && e.activity === 'commented' && e.eventId) of(e.eventId, e.workItemId).watchers.push(...watchersOf(e));
+    }
+    const told = new Map<string, CommentToTell>();
+    for (const [id, { workItemId, mentioned, watchers }] of byComment) {
+        if (mentioned.length + watchers.length === 0) continue;
+        // guardrail-allow: n+1 — one per comment written in one transaction, which is one comment.
+        const deliveryOf = await readDeliveries(db, ctx.tenantId, [...mentioned, ...watchers], ['PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_COMMENTED']);
+        const mailed = watchers.filter((u) => deliveryOf(u, 'PM_WORK_ITEM_COMMENTED').email === 'IMMEDIATE');
+        const atOnce = [...mentioned.filter((u) => deliveryOf(u, 'PM_WORK_ITEM_MENTIONED').email === 'IMMEDIATE'), ...mailed];
+        // guardrail-allow: n+1 — as above.
+        told.set(id, { deliveryOf, mailed, mail: await commentMailInTx(db, ctx, workItemId, id, atOnce) });
+    }
+    return told;
+}
+
+/** One person's choice for a comment, once some comment is mailed to them. */
+const commentDelivery = (comments: ReadonlyMap<string, CommentToTell>, userId: string) => [...comments.values()].find((c) => c.mailed.includes(userId))?.deliveryOf(userId, 'PM_WORK_ITEM_COMMENTED') ?? null;
+
+/** What the email about a comment carries to one person: its text, and their own reply address. */
+const carried = (told: CommentToTell | undefined, userId: string): Pick<PmMailNotice, 'comment' | 'replyTo'> => (told?.mail.text ? { comment: told.mail.text, replyTo: told.mail.replyTo.get(userId) } : {});
+
+/** Why a member's emailed reply was not posted, as their bell says it. */
+export type CommentNotPostedReason = 'UNVERIFIED' | 'NOT_ALLOWED' | 'ITEM_UNAVAILABLE' | 'NO_CONTENT';
+
+/**
+ * A member's own emailed reply could not be posted (A38a; Islestone's decision
+ * 757): one bell per reply, never the reply's text and never an email. The item
+ * is named, and opens, only while it is live and they still see it.
+ */
+export function ringCommentNotPosted(db: PrismaTx, ctx: RequestContext, reply: { inboundId: string; userId: string; workItemId: string; reason: CommentNotPostedReason }): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const [item] = await WorkItemRepository.listForFanOut(after, ctx, [reply.workItemId]);
+            const sees = item ? (await PmMemberRepository.activeUserIds(after, ctx, [reply.userId])).has(reply.userId) : false;
+            const { label, linkUrl } = item && sees ? itemWords(item, await resolveTenantSlugForLinks(after, ctx)) : { label: A_WORK_ITEM, linkUrl: null };
+            await writePmBells(after, ctx.tenantId, [
+                { kind: `PM_EMAIL_COMMENT_NOT_POSTED_${reply.reason}`, userId: reply.userId, params: { label }, linkUrl, dedupeKey: bellKeys.commentNotPosted(ctx.tenantId, reply.inboundId, reply.userId) },
+            ]);
+        }).then(() => undefined),
+    );
 }
 
 /** How a bell names an item, and where it leads. */
@@ -804,7 +878,7 @@ export async function sendAutomationNotice(db: PrismaTx, ctx: RequestContext, no
 // ─── Webhooks ─────────────────────────────────────────────────────────────
 
 /** At most this many of those who manage webhooks hear about one (Islestone's `WEBHOOK_MANAGERS_NOTIFIED`). */
-const WEBHOOK_MANAGERS_TOLD = 50;
+const INTEGRATION_MANAGERS_TOLD = 50;
 
 const WEBHOOK_HELD_KINDS = {
     REPEATED_FAILURES: 'PM_WEBHOOK_HELD_FAILURES',
@@ -820,7 +894,7 @@ const WEBHOOK_HELD_KINDS = {
 export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string }, reason: WebhookHold, heldAt: Date): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, WEBHOOK_MANAGERS_TOLD);
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
             if (told.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/admin/pm/webhooks/${encodeURIComponent(webhook.id)}`);
             const params = { webhook: webhook.name, host: webhook.urlHost };
@@ -828,6 +902,46 @@ export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id
         }).then(() => undefined),
     );
 }
+
+/**
+ * Slack stopped a connection (A38b): the app was taken out of the Slack
+ * workspace, or its token refused. In the bell alone, to those who manage
+ * integrations, naming the Slack workspace. Once each time it stops.
+ */
+export function ringChatConnectionStopped(db: PrismaTx, ctx: RequestContext, connection: { id: string; name: string }, stoppedAt: Date): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: 'PM_CHAT_CONNECTION_STOPPED', userId, params: { slack: connection.name }, linkUrl, dedupeKey: bellKeys.chatConnectionStopped(ctx.tenantId, connection.id, stoppedAt, userId) })));
+        }).then(() => undefined),
+    );
+}
+
+/**
+ * Rules' posts to a Slack channel stopped (A38e; Islestone's decision 712 and its
+ * map's rule 22): in the bell alone, to those who manage integrations. The
+ * channel is not named, since a private one's name is its members' own.
+ */
+export function ringChatChannelStopped(db: PrismaTx, ctx: RequestContext, channel: { id: string; why: 'NOT_IN_CHANNEL' | 'CHANNEL_NOT_FOUND' | 'ARCHIVED' | 'SHARED_OUTSIDE' }, stoppedAt: Date): void {
+    const kind = CHANNEL_STOP_BELL[channel.why];
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.chatChannelStopped(ctx.tenantId, channel.id, stoppedAt, userId) })));
+        }).then(() => undefined),
+    );
+}
+
+const CHANNEL_STOP_BELL = {
+    NOT_IN_CHANNEL: 'PM_CHAT_CHANNEL_REMOVED',
+    CHANNEL_NOT_FOUND: 'PM_CHAT_CHANNEL_REMOVED_GONE',
+    ARCHIVED: 'PM_CHAT_CHANNEL_REMOVED_ARCHIVED',
+    SHARED_OUTSIDE: 'PM_CHAT_CHANNEL_REMOVED_SHARED',
+} as const;
 
 // ─── Imports ──────────────────────────────────────────────────────────────
 

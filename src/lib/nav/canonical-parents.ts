@@ -68,6 +68,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpJournals',
     'parentLabels.erpSalesOrders',
     'parentLabels.erpPurchasing',
+    'parentLabels.erpBank',
+    'parentLabels.erpTax',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     'parentLabels.externalTools',
@@ -85,6 +87,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmRoadmap',
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
+    'parentLabels.pmNotificationPreferences',
     'parentLabels.pmInitiatives',
     'parentLabels.pmTime',
     'parentLabels.pmMilestones',
@@ -281,6 +284,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/calendar-sync': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/chat': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
@@ -385,6 +389,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
+    '/pm/inbox/linked-accounts': { href: '/pm/inbox/notification-preferences', labelKey: 'parentLabels.pmNotificationPreferences' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
@@ -429,6 +434,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // ERP (Inflect Business P15.3b): an account's ledger is reached from the
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
     // P25.3d2: the month's deliveries and the outlets open from the orders.
     '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
@@ -438,6 +444,10 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    // P20.3: the bank's transactions and matches are reached from the bank overview.
+    '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

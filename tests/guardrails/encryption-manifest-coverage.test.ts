@@ -154,6 +154,16 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpStockCorrection.contentHash':
         'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
         'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpBankStatement.contentHash':
+        'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
+        'unique per account, so the same statement again is recognised, and it must be plaintext.',
+    'ErpDueReminder.withdrawnReason':
+        'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
+        'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
+    'ErpTaxEntry.contentHash':
+        'The hex SHA-256 of a VAT decision\'s canonical content (Inflect Business P17), never the ' +
+        'content: held to 64 hex characters by a CHECK, never rewritten, and compared by equality to ' +
+        'replay a decision that changes nothing, so it must be plaintext.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
@@ -398,6 +408,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'InboundCommentEmail.commentId':
+        'FK in all but the constraint — the PmComment an emailed reply became (Islestone module A38a), not content: the comment\'s own text is encrypted by the manifest, the reply\'s is not kept (heuristic matched "comment").',
     'PmComment.parentCommentId':
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'PageSearchVector.commentId':

@@ -218,6 +218,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
     CalendarConnection: ['tokenEncrypted'],
 
+    // ─── Slack in the Islestone module (A38b) ─────
+    //  A connected Slack workspace's name, another product's text, and the bot
+    //  token that acts there. NULL once Slack stopped the connection; the token
+    //  is read by its teardown alone.
+    ChatConnection: ['workspaceNameEncrypted', 'tokenEncrypted'],
+    // … and the name of a Slack channel rules post to (A38e): a private one's is its members' own.
+    ChatChannel: ['channelNameEncrypted'],
+
     // ─── The Islestone module's files (A31a) ─────
     //  A file's name is what the person called it, and an allowance's reason is
     //  free text. Everything else of a file is an id, a size, a hash or a type.
@@ -237,8 +245,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
     ImportStagedEntity: ['payloadEncrypted'],
     ImportPersonMatch: ['displayNameEncrypted'],
-    //  A connected Jira site's email and API token, read only to make a request
-    //  (A39d), and a change the source recorded: names and values of an issue.
+    //  A connected Jira site's email and API token (A39d) or a Linear key (A40a),
+    //  read only to make a request, and a change the source recorded: names and values of an issue.
     ImportSource: ['credentialEncrypted'],
     ImportedChange: ['changeEncrypted'],
 
@@ -827,6 +835,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // P17 — the filer and submitter НАП's files name (a personal number and an
+    // address among them), the exact file bytes, and a person's own words on a
+    // difference between the VAT accounts and the return.
+    ErpTaxFilerProfile: ['taxFilerJson'],
+    ErpTaxPackageFile: ['taxFileBase64'],
+    ErpTaxBridgeSignoff: ['signoffNote'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
@@ -899,6 +913,21 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
         'revisionBodyBg',
         'revisionBodyEn',
     ],
+    // P20.1 — a bank account's IBAN or local number (matched only by the
+    // keyed hash beside it), and what a statement line says in the bank's own
+    // words: the description, the other party, its account, the payment
+    // reference it typed, and the line as received. The amounts, days and the
+    // bank's transaction id stay plaintext: they are compared in the database,
+    // summed and kept unique. Named apart from every other model's columns,
+    // as above.
+    ErpBankAccount: ['bankIdentifier'],
+    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'paymentReference', 'originalLineText'],
+    ErpBankMovement: ['paymentReference'],
+    // P20.1b — the token a bank feed's consent gave.
+    ErpBankFeedConnection: ['feedGrantToken'],
+    // P20.2 — a person's own note on a match (the codes, amounts and
+    // references stay plaintext: they are compared and summed).
+    ErpBankMatch: ['matchNote'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written
