@@ -312,6 +312,9 @@
     "api:audits/evidence-requests/release": {"owner": "AUDIT", "note": "Setting a draft's release date is the audit edition's (setEvidenceRequestRelease refuses elsewhere)."},
     "api:audits/evidence-requests/tags": {"owner": "AUDIT", "note": "The workspace's request tags are the audit edition's (listWorkspaceRequestTags refuses elsewhere)."},
     "api:notifications/request-status-bells": {"owner": "AUDIT", "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."},
+    "page:agents/proposals": {"owner": "PLATFORM", "note": "The review queue itself, where page:agent-proposals sends its reader (#6796). It moved under the register's root and still serves every module."},
+    "page:agents/runs": {"owner": "PLATFORM", "note": "The list of agent runs, where page:agent-runs sends its reader (#6796). It moved under the register's root and still serves every module."},
+    "page:agents/runs/[runId]": {"owner": "PLATFORM", "note": "One agent run, opened from the queue, the builder and a module's own pages (#6796)."},
     "org-api:tenants/[tenantId]/team": {"owner": "AUDIT", "note": "Staff assignment to a client is the audit firm's (firm-client-team refuses elsewhere)."}
   },
   "sideDoors": {
