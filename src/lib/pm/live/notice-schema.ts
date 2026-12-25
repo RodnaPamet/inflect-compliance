@@ -23,7 +23,7 @@ const Version = z.number().int().min(0).max(2_147_483_647);
 const UpsertOrDelete = z.enum(['upsert', 'delete']);
 
 /** The sub-resources of a work item whose change moves no version (decision 428). */
-export const WORK_ITEM_PARTS = ['comments', 'activity', 'watchers', 'links', 'relations', 'labels', 'review', 'fields', 'subItems', 'attachments'] as const;
+export const WORK_ITEM_PARTS = ['comments', 'activity', 'watchers', 'links', 'relations', 'labels', 'review', 'fields', 'subItems', 'attachments', 'delegate'] as const;
 export type WorkItemPart = (typeof WORK_ITEM_PARTS)[number];
 
 /**

@@ -464,6 +464,13 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'receivedAt'],
         justification: "CommentEmailRepository.countInboundSince counts the workspace's replies of the last day on every delivery, and purgeableInboundPage reads those past 30 days (equality on tenantId, a range on receivedAt).",
     },
+    // ── An agent's sessions on a work item (Islestone module 6.3a) ──
+    {
+        model: 'DelegateSession',
+        fields: ['tenantId', 'workItemId', 'createdAt'],
+        justification:
+            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name.",
+    },
     // ── The PM module's Slack (Islestone module A38b) ──
     {
         model: 'ChatIdentity',
@@ -1183,6 +1190,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     WorkItemReviewer:
         "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
         + 'still asked (equality on tenantId and userId, outcome and withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt, outcome, stepId, workItemId] (A13a, A41d).',
+    DelegateEntry:
+        "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), served by the unique [tenantId, sessionId, seq] (6.3a).",
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
