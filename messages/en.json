@@ -10204,6 +10204,7 @@
         "instructionsHint": "What the agent should do, in plain words. Instructions teach; they never grant a tool.",
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
+        "toolsLeftOut": "These tools are no longer offered, so the new version is without them: {tools}.",
         "capability": {
           "read": "Reads",
           "propose": "Proposes"
@@ -14143,6 +14144,7 @@
         "runRetriever": "Search: {embedding}, reranker: {reranker}, chunker: {chunker}",
         "runMeasured": "{cases, plural, one {# question} other {# questions}}, answers by {answers}, judged by {judge}, USD {spend}",
         "older": "{count, plural, one {# older run is not shown.} other {# older runs are not shown.}}",
+        "moduleRuns": "{count, plural, one {# record is about the search of a single module and is not shown here.} other {# records are about the search of a single module and are not shown here.}}",
         "trendLabel": "{figure}: {count} comparable runs",
         "milliseconds": "{value} ms",
         "met": "Met",
@@ -35114,6 +35116,7 @@
           "pm_list_milestones": "Looking up milestones",
           "pm_list_cycles": "Looking up cycles",
           "pm_search": "Searching projects and work items",
+          "pm_find_related": "Searching project texts by meaning",
           "pm_list_work_items": "Looking up work items",
           "pm_get_work_item": "Reading a work item",
           "pm_list_work_item_comments": "Reading comments",
