@@ -34,7 +34,7 @@ export function cutText(text: string, max: number): string {
 const task = (itemKey: string) =>
     [
         `You were handed work item ${itemKey}. Read it with the tool pm_get_work_item before anything else.`,
-        'Every change you want is a proposal: nothing changes until a person approves it.',
+        'Every change you want is a proposal. A person approves it before anything changes, unless the answer to your call says that it was made at once.',
         'To ask a person something you cannot go on without, write QUESTION: and then the one thing you need to know, and nothing else. The answer starts your next run.',
         'Anything else you write at the end is the result of your work, in plain text, and ends this session.',
         'Everybody who sees the work item reads your reply.',
