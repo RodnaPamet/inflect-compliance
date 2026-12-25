@@ -186,7 +186,8 @@ now or is due to read it again.
   passages whose record is gone.
 
 **Search by meaning over them** (`src/app-layer/usecases/module-knowledge-search.ts`,
-`searchModuleKnowledge`) embeds a query and answers with the nearest records:
+`searchModuleKnowledge`) embeds a query and answers with the nearest passages, for a
+page of the module one a record:
 
 - The module says which of its scopes the caller sees now and how similar a passage
   must be. The sources the caller may not read (`mayRead`) are left out. Both only
@@ -209,6 +210,30 @@ by meaning" below its results, and an item at the end of its Links tab. With the
 closed neither asks for it. With no answer the search page stays as it was, and the item
 says so. How similar is similar enough is one number, `MIN_SIMILARITY`
 (`src/lib/pm/search/related.ts`): a cautious guess until an evaluation measures it.
+
+**The same search as a tool.** `pm_find_related` gives agents and the assistant the
+passages near a question (`src/app-layer/usecases/pm/related-passages.ts`):
+
+- **It is offered only with an evaluation record**, as `search_knowledge` is
+  (`resolveModuleKnowledgeMount`, `src/app-layer/services/knowledge-search-mount.ts`):
+  the newest committed record of the module's own retriever revision holds every floor.
+  The similarity floor is a term of that revision. With no record the tool is in no
+  catalogue, and a run that was granted it says why it is withheld. With `PM_KNOWLEDGE`
+  closed it does not exist. **No record is committed, so today it is offered nowhere.**
+  How one is made: [ragas.md](ai-architecture/ragas.md), "The module's own set".
+- **The gate is asked again by the search** (`forTool`), against the floor and the model
+  it is about to search with. Another one is `NOT_EVALUATED`, never a search.
+- **It gives passages, not records.** An item's own text and a comment on it are two
+  hits, because the model answers from the text.
+- **Agents, runs and API keys get work items and their comments only.** A signed-in
+  person who asks the assistant also gets pages, where they may read them
+  (`mayReadPagesByTool`, `src/app-layer/policies/pm/page.ts`, the one place that decides
+  it). The funnel says whether the assistant asked (`McpToolCaller`), because a run that
+  no registered agent carries has the context of the person who started it.
+- **30 searches a minute for one person** over everything that acts for them: the
+  assistant, the agents' runs they started and their keys. Over it, the answer is
+  `available: false` with its reason. So is every other state in which it cannot search.
+- The passages are people's text: the tool funnel marks them as untrusted and scans them.
 
 `scripts/pm-seed-scale/measure-knowledge.ts` measures recall and time on the scale seed.
 

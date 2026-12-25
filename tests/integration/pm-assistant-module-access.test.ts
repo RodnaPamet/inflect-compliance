@@ -152,8 +152,8 @@ async function callAll(ctx: RequestContext): Promise<Array<{ name: string; conte
     return results;
 }
 
-/** With those that are a person's alone (6.4e). */
-const PM_READS = [...MCP_MODULE_READ_TOOL_NAMES.PM.filter((n) => !MCP_OWN_RECORD_TOOL_NAMES.includes(n)), ...MCP_MODULE_PERSON_TOOL_NAMES.PM];
+/** With those that are a person's alone (6.4e). The search by meaning waits for an evaluation record (6.5d, `pm-find-related.test.ts`). */
+const PM_READS = [...MCP_MODULE_READ_TOOL_NAMES.PM.filter((n) => !MCP_OWN_RECORD_TOOL_NAMES.includes(n) && n !== 'pm_find_related'), ...MCP_MODULE_PERSON_TOOL_NAMES.PM];
 const NOT_PM = MCP_TOOL_NAMES.filter((name) => moduleOfMcpTool(name) !== 'PM');
 
 describeFn('who has the assistant, and what it reaches for them', () => {

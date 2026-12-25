@@ -49,7 +49,9 @@ const SUITE = randomUUID().slice(0, 8);
 const A = `pm-agt-a-${SUITE}`;
 const B = `pm-agt-b-${SUITE}`;
 const TENANTS = [A, B];
-const TOOLS = [...MCP_MODULE_READ_TOOL_NAMES.PM];
+/** What a key is offered here: the search by meaning waits for its evaluation record (6.5d, `pm-find-related.test.ts`), and a grant of it changes nothing. */
+const GRANTED = [...MCP_MODULE_READ_TOOL_NAMES.PM];
+const TOOLS = GRANTED.filter((t) => t !== 'pm_find_related');
 const READS = ['mcp:read', 'pm:read', 'pm_work_items:read'];
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
 
@@ -134,7 +136,7 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
             });
             agents[tenantId] = agent.id;
             await prisma.registeredAgentTool.createMany({
-                data: TOOLS.map((toolName) => ({ tenantId, agentId: agent.id, toolName, grantedByUserId: users[owner]! })),
+                data: GRANTED.map((toolName) => ({ tenantId, agentId: agent.id, toolName, grantedByUserId: users[owner]! })),
             });
         }
         for (const [name, keyPrefix, by] of [['one', 'AGA', as('olive')], ['two', 'AGB', as('olive')], ['theirs', 'AGX', as('bea', B)]] as const) {

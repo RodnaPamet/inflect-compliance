@@ -5,8 +5,9 @@ import { useTranslations } from 'next-intl';
 
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { isDiffReviewable, type ProposalDiff } from '@/lib/agentic/proposal-diff-status';
-import { proposalFieldLabelKey, proposalFieldValueKey } from '@/lib/agentic/proposal-labels';
+import { isProposalDay, proposalFieldLabelKey, proposalFieldValueKey } from '@/lib/agentic/proposal-labels';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
@@ -48,6 +49,7 @@ function useFieldValue(): (field: string, value: string | null) => string | null
     return (field, value) => {
         const key = proposalFieldValueKey(field, value);
         if (key) return t(key);
+        if (isProposalDay(field, value)) return formatDate(value);
         return CATALOGUE_TEXT_FIELDS.has(field) ? tc(value) ?? null : value;
     };
 }
