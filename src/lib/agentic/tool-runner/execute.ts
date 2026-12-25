@@ -174,6 +174,14 @@ import { parseMountedSkillPins } from '@/lib/agentic/flue/skills/mount-gate';
 import { skillPinDrift } from '@/lib/agentic/flue/skills/resolve';
 import { resolveRunSkillMount } from '@/lib/agentic/flue/skills/tenant-mount';
 import {
+    endingOfRun,
+    inSpan,
+    startAgentSpan,
+    startModelCallSpan,
+    type Ending,
+    type GenAiSpan,
+} from '@/lib/agentic/gen-ai-spans';
+import {
     KILL_SWITCH_DRILL_AGENT_ID,
     killRefusalMessage,
     resolveKillState,
@@ -524,7 +532,11 @@ async function compactHistory(
     rt.markActivity();
     let summary: BetaMessage;
     try {
-        summary = await client.beta.messages.create(summaryRequest, { signal: spec.signal });
+        summary = await inSpan(
+            startModelCallSpan({ runId, provider: 'anthropic', model: summaryRequest.model }),
+            () => client.beta.messages.create(summaryRequest, { signal: spec.signal }),
+            { tokens: tokensOf, stopped: () => rt.binding.stopped() !== null },
+        );
     } catch (err) {
         // A stop this run asked for aborted it: the run's own stop settles.
         if (rt.binding.stopped()) return 'STOPPED';
@@ -720,12 +732,19 @@ async function runModelLoop(
     rt.markActivity();
     const runner = client.beta.messages.toolRunner(spec.params, { signal: spec.signal });
     const maxIterations = spec.params.max_iterations ?? Number.POSITIVE_INFINITY;
+    // The span of the call in flight (6.6d). The runner sends each request
+    // itself, between two passes of the body below, so a span is opened where
+    // this loop has decided on a call and ended first thing when its reply is in.
+    const openCall = (): GenAiSpan =>
+        startModelCallSpan({ runId, provider: 'anthropic', model: spec.params.model });
+    let inFlight = openCall();
     try {
         for await (const reply of runner) {
+            const usage = tokensOf(reply);
+            inFlight.end(usage);
             calls += 1;
             spec.onTurn(calls);
             const request = runner.params;
-            const usage = tokensOf(reply);
             const text = textOf(reply);
             lastText = text;
             const costTokens = rt.addTokens(usage.total);
@@ -894,6 +913,9 @@ async function runModelLoop(
                     else rt.noteCompactionFailed();
                 }
                 if (await stoppedBeforeModelCall(rt)) break;
+                // A reply that stops for a tool and names none has nothing to be
+                // answered with: the runner ends there and sends no request.
+                if (toolResults !== null || reply.stop_reason === 'pause_turn') inFlight = openCall();
             }
             rt.markActivity();
         }
@@ -901,6 +923,7 @@ async function runModelLoop(
         // An abort this run asked for is a stop, settled by its cause. Anything
         // else is a failure.
         if (rt.binding.stopped() === null) {
+            inFlight.fail(err);
             failure = err instanceof Error ? err.message : String(err);
             const provider = providerErrorOf(err);
             failureApi = { status: provider.status, type: provider.type };
@@ -923,6 +946,9 @@ async function runModelLoop(
                 });
             }
         }
+    } finally {
+        // Ended already, unless a stop cut the call off.
+        inFlight.stop();
     }
     return { calls, namedStop, lastStopReason, failure, lastText, failureApi, messages: runner.params.messages };
 }
@@ -1106,9 +1132,16 @@ export async function executeToolRunnerRun(
     // next segment deletes it before it creates its own, and the daily
     // reconciliation takes it once the run stops running.
     let codeRun: CodeExecutionRun | null = null;
-    const outcome = await executeToolRunnerSegment(ctx, runId, def, fromSeq, runStartMs, client, route, (r) => {
-        codeRun = r;
-    });
+    // The segment's span (6.6d): its model calls, tool calls and sub-agents are
+    // the spans under it. A segment that throws ends it with the error's class.
+    const outcome = await inSpan(
+        startAgentSpan({ runId, agentId: ctx.agentId, provider: 'anthropic' }),
+        () =>
+            executeToolRunnerSegment(ctx, runId, def, fromSeq, runStartMs, client, route, (r) => {
+                codeRun = r;
+            }),
+        { ending: endingOfRun },
+    );
     const opened = codeRun as CodeExecutionRun | null;
     if (opened) await opened.close(CODE_SANDBOX_PARKED_STATUSES.has(outcome.status) ? 'RUN_PARKED' : 'RUN_SETTLED');
     return outcome;
@@ -1701,17 +1734,24 @@ async function executeToolRunnerSegment(
             observe: noteVerdict,
             parentOffered: new Set(offered.tools.map((t) => t.name)),
             parentSignal: controller.signal,
+            // A sub-agent's span says the run and no agent: a sub-agent has no
+            // id, and its name is a workspace's text.
             runLoop: (child) =>
-                runModelLoop(rt, {
-                    subagent: child.subagent,
-                    binding: child.binding,
-                    params: child.params,
-                    signal: child.signal,
-                    onTurn: child.onTurn,
-                    offeredNames: child.offeredNames,
-                    knownNames: child.knownNames,
-                    skills: child.skills,
-                }),
+                inSpan(
+                    startAgentSpan({ runId, provider: 'anthropic' }),
+                    () =>
+                        runModelLoop(rt, {
+                            subagent: child.subagent,
+                            binding: child.binding,
+                            params: child.params,
+                            signal: child.signal,
+                            onTurn: child.onTurn,
+                            offeredNames: child.offeredNames,
+                            knownNames: child.knownNames,
+                            skills: child.skills,
+                        }),
+                    { ending: (loop): Ending => (loop.failure !== null ? 'FAILED' : stopped() !== null ? 'STOPPED' : 'DONE') },
+                ),
         },
         queue,
     );

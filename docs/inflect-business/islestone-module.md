@@ -6453,6 +6453,45 @@ As built (7.0, a work item's dates are kept as they change), 2026-12-25:
 - **For whoever adds a column to the trigger**: it joins the list in the function that decides
   `datesOnly`, or a change of it beside a date leaves the figures.
 
+As built (7.4a, a project's status: what happened and what puts it at risk), 2026-12-25:
+
+- **What it is.** A "Status" page of a project, reached from its page like Milestones, over the last
+  1, 2, 4 or 12 weeks or any two days (366 at most). It says what was done, added, moved out, what
+  slipped and what is blocked, each item a link, and four risk signals. Code finds all of it; no
+  model is asked, so it works in every workspace. Nothing is stored: filing a report is 7.4b.
+- **Where.** `usecases/pm/project-status.ts`, the pure rules in `domain/pm/status/`, the shapes in
+  `lib/pm/status/types.ts`, `GET /pm/projects/:id/status?from=&to=`.
+- **Two halves, for 7.4b and 7.4d.** `getProjectStatusFacts` is what a report may file and a model may
+  read: plain JSON, each item by its id, no field about a person. `getProjectStatus` puts beside it
+  `notForReports`, who is over capacity, for the page alone, and only for a person who may see
+  workload: a key, an agent and a job get the facts and nothing more. Filing reads the first.
+- **No figure is worked out twice.** Done and created are `windowCounts` over the Analytics page's own
+  scope; ages and the 85th percentile are `getDurations`; the critical path is the timeline's
+  schedule; capacity is `getWorkload`. New are the two rules below.
+- **Added and moved out** are judged by where an item stood at the period's two ends, so out and back
+  is neither, and scope at the end = scope at the start + added - moved out, which is the burn-up's
+  scope line. An item made here in the period is always "added", as "Created" counts it, also when it
+  has left again. A deleted item is counted and never named.
+- **Slipped** counts an item once, from its due date before the period's first change to the one at
+  its end, in working days of the team's calendar. A first date is no slip, a date moved there and
+  back is none, an earlier one is counted apart, one taken away is listed apart. The page says since
+  when dates are recorded, worked out from the rows (`datesRecorded`), and claims nothing before.
+  `dueDateMoves` is the one read of the record that takes the rows of dates alone (`datesOnly`); the
+  guard over the repository names it and says why.
+- **The signals.** Started for longer than 85% of the team's own items of the last 12 weeks took, not
+  judged below 20 of them, the forecast's own minimum. An open item others wait for along the
+  critical path; an unknown path says why. More work added than finished in the chosen period: "since
+  the start" of the plan is the period's start. People over capacity. A signal that cannot be judged
+  reads "Not known", never "All right".
+- **Now and then.** The lists are of the period; open and blocked items and the signals about them are
+  of the moment of reading, and the page says so. 7.4b must not file them for a period long past.
+- **Bounds.** A list names 25 and counts the rest; past 20,000 steps or moved dates the read is refused
+  (422 `ANALYTICS_TOO_LARGE`). Ages are read for the 2,000 oldest started items. On the seed's 1,000
+  item project the whole answer takes about half a second; three plan checks hold its queries.
+- **A blocker the reader does not see** is counted and never named; its title is not read out of the
+  database. An API key limited to some projects meets it; people who may see analytics see every project.
+- No table, index, migration or permission key was added, and no assistant or agent tool reads it yet.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
@@ -7240,7 +7279,7 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
 
-As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records, 6.6c one task with a real model and 6.6d the traces are not built):
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model are not built, 6.6d the traces follow below):
 
 - **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
   (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
@@ -7284,6 +7323,35 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
      switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
   3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
      the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
+
+As built (6.6d, the traces: a run's calls without its words):
+
+- **One shared file opens the spans of every engine** (`src/lib/agentic/gen-ai-spans.ts`): the agent at work, a call to a
+  model, a call of a tool, under OpenTelemetry's names for generative AI. An item handed to an agent gives one trace: the
+  run, under it each call to the model with its tokens and each tool by name, and a sub-agent nested in the call that sent
+  it. The Tool Runner, Managed Agents, Flue and the assistant all use it. The module's own code calls none of it.
+- **There is no place for words.** The attributes are a closed list, the functions take no text, and what they do take is
+  dropped when it holds a space or an `@`. An error gives its class. `gen_ai.conversation.id` is the run's id, so what was said is
+  looked up in Inflect by somebody who may read it. What each span holds: [observability.md](../observability.md#the-spans-of-an-agents-work).
+- **The plan was wrong in one point: the Tool Runner did have spans.** The Anthropic SDK opens its own as soon as traces
+  are on. They held no prompt and no answer, but the description of every tool, which a connected server writes, and for
+  `delegate` the names a workspace gives its sub-agents, and neither the run nor the agent. They are off now for every
+  client that calls a model, for beside ours each call and token would count twice. What went with them: the HTTP status, the
+  number of resends, the response's id and the two cache counts by themselves. The client of a Managed Agents session
+  keeps them for its HTTP calls.
+- **Flue counted wrong, and no test saw it.** One call to the model made a `chat` span for every piece of its stream (eight
+  to ten for one short answer) and one run made two `invoke_agent` spans. Now it is one of each; the outer one is called
+  `flue.submission`. Its `flue.*` attributes are as they were.
+- **A span changes no run.** Whatever the tracing library throws is caught, the work is done once, and its own promise goes back
+  to the caller. A span ends as OK, as failed, or, where the run was stopped, with no status.
+- **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
+- **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
+  thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
+  changed here.
+- **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
+  tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
+  engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
+  other agent code opens a span.
 
 ### Retirement of Islestone
 

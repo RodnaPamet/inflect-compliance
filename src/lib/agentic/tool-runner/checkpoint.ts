@@ -21,6 +21,7 @@ import type { BetaRunnableTool, BetaToolRunContext } from '@anthropic-ai/sdk/lib
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
 import { asToolArgs } from '@/lib/agentic/engine-tools';
 import { FLOW_CHECKPOINT_TOOL_NAME } from '@/lib/agentic/agent-flow';
+import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 
 import { refuseOverTurnCap, stoppedMessage, subagentOf, type SerialQueue, type ToolRunBinding } from './tools';
 
@@ -70,7 +71,13 @@ export function checkpointTool(
         input_schema: { type: 'object', properties: {}, additionalProperties: false },
         parse: (content: unknown) => asToolArgs(content),
         run: (_args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => reach(binding, checkpoints, context?.toolUse.id ?? ''), context?.toolUse.id),
+            queue.run(
+                () =>
+                    inSpan(startToolCallSpan({ runId: binding.runId, tool: FLOW_CHECKPOINT_TOOL_NAME }), () =>
+                        reach(binding, checkpoints, context?.toolUse.id ?? ''),
+                    ),
+                context?.toolUse.id,
+            ),
     };
 }
 
