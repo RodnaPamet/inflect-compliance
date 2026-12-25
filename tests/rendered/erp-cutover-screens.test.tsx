@@ -521,6 +521,14 @@ describe('one move', () => {
         expect(byId('erp-cutover-answer-i-BACKUP_RUNNING')).not.toBeNull();
     });
 
+    it('links the record behind a line ERP reads itself, and never shows its id', () => {
+        const read = (code: string, evidenceReference: string | null) => line(code, { system: true, evidenceReference, answeredByUserId: null, answeredAt: null });
+        renderMove({ items: [read('MIGRATION_ACCEPTED', 'pack-9'), read('PARALLEL_CERTIFIED', 'cert-9'), read('DRILL', 'drill-9'), read('EFFECTS_SETTLED', null)] });
+        const hrefs = [...document.querySelectorAll('[data-testid^="erp-cutover-item-"]')].map((e) => e.querySelector('a')?.getAttribute('href') ?? null);
+        expect(hrefs).toEqual(['/t/acme/erp/migration/pack-9', '/t/acme/erp/parallel?book=b1&view=certificates', '/t/acme/erp/parallel?book=b1&view=exercises', null]);
+        for (const id of ['pack-9', 'cert-9', 'drill-9']) expect(screen.queryByText(id)).toBeNull();
+    });
+
     it('takes two different people for the deadlines, with the document and the version on screen', async () => {
         renderMove({ items: [line('DEADLINE_OWNER', { itemStatus: 'OPEN', evidenceReference: null })], open: ['DEADLINE_OWNER'] }, { answer: true });
         await press('erp-cutover-answer-i-DEADLINE_OWNER');

@@ -77,6 +77,18 @@ Fixed:
 14. **After a refusal the pages kept the old version**, so trying again was
     refused again. Every refusal reads the page again.
 
+Opening every page, tab and dialog in a browser, in both languages, on a desktop
+and a phone, found what no test had:
+
+- a loop variable the app's compiler refused, so a page did not open;
+- the import of customers, suppliers and items stopping at the database's
+  5-second limit on a real-sized file. It now has 60 seconds;
+- a raw record id shown as the document behind a checklist line. It is now a link;
+- the exercise for a month of work at once asking about people instead of the
+  server. It now records the documents handled, the time taken and how much
+  slower everybody else's work became;
+- check results squeezed into a narrow column on a phone.
+
 Known limits:
 
 - The restore is imitated inside the test database, a workspace at a time. The

@@ -76,7 +76,7 @@ function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: Resto
                 {kinds.map((kind) => {
                     const result = results?.find((c) => c.kind === kind) ?? null;
                     return (
-                        <li key={kind} className="flex flex-wrap items-start gap-compact text-sm" data-testid={`erp-restore-check-${kind}`}>
+                        <li key={kind} className="flex flex-col items-start gap-tight text-sm md:flex-row md:gap-compact" data-testid={`erp-restore-check-${kind}`}>
                             <StatusBadge variant={result === null ? 'neutral' : result.passed ? 'success' : 'warning'}>
                                 {t(`erp.cutover.restore.${result === null ? 'notRun' : result.passed ? 'passed' : 'found'}`)}
                             </StatusBadge>
@@ -92,7 +92,7 @@ function ChecksCard({ standing, onRelease, onRead, onFailed }: { standing: Resto
                     );
                 })}
                 {hidden > 0 && (
-                    <li className="flex flex-wrap items-start gap-compact text-sm" data-testid="erp-restore-check-withheld">
+                    <li className="flex flex-col items-start gap-tight text-sm md:flex-row md:gap-compact" data-testid="erp-restore-check-withheld">
                         <StatusBadge variant={hold.withheld.checksFailed === 0 ? 'success' : 'warning'}>
                             {t(`erp.cutover.restore.${hold.withheld.checksFailed === 0 ? 'passed' : 'found'}`)}
                         </StatusBadge>

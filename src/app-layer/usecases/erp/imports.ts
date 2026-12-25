@@ -112,6 +112,13 @@ async function decidePartyLine(
     return null;
 }
 
+/**
+ * One import is one transaction over up to a full page of lines, each written
+ * with its number, its registrations and its audit row. The default five
+ * seconds is not enough for that while the database is busy.
+ */
+const IMPORT_TX = { timeout: 60_000, maxWait: 20_000 };
+
 /** Import master records. Idempotent by import key; never overwrites. */
 export async function importErpMasterRecords(ctx: RequestContext, input: ErpImportInput): Promise<ErpImportResult> {
     await assertErp(ctx, 'records_manage', 'ErpImportBatch');
@@ -231,5 +238,5 @@ export async function importErpMasterRecords(ctx: RequestContext, input: ErpImpo
             detailsJson: { category: 'custom', event: 'erp_import_applied', importKind: input.importKind, ...counts },
         });
         return { batchId: batch.id, replayed: false, lineCount: outcomes.length, counts, outcomes };
-    });
+    }, IMPORT_TX);
 }

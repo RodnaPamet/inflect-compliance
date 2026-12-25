@@ -14,6 +14,14 @@ import { Facts } from '../../_shared/RecordSheet';
 import type { ClosePersonName } from '../../close/use-people';
 import { useLineName } from '../use-cutover-send';
 
+/** Where the record is kept that ERP read a line from: the line itself holds only its id. */
+function recordHref(tenantSlug: string, item: CutoverItem, bookId: string): string | null {
+    if (!item.system || !item.evidenceReference) return null;
+    if (item.itemCode === 'MIGRATION_ACCEPTED') return `/t/${tenantSlug}/erp/migration/${encodeURIComponent(item.evidenceReference)}`;
+    if (item.itemCode === 'PARALLEL_CERTIFIED') return `/t/${tenantSlug}/erp/parallel?book=${encodeURIComponent(bookId)}&view=certificates`;
+    return item.itemCode === 'DRILL' ? `/t/${tenantSlug}/erp/parallel?book=${encodeURIComponent(bookId)}&view=exercises` : null;
+}
+
 export function CutoverChecklist({ cutover, nameOf, onAnswer }: { cutover: CutoverWire; nameOf: ClosePersonName; onAnswer: (item: CutoverItem) => void }) {
     const t = useTranslations('modules');
     const { tenantSlug } = useTenantContext();
@@ -27,11 +35,12 @@ export function CutoverChecklist({ cutover, nameOf, onAnswer }: { cutover: Cutov
                     const facts: Array<readonly [string, React.ReactNode]> = [
                         ...(item.ownerUserId ? [[t('erp.cutover.answer.owner'), nameOf(item.ownerUserId)] as const] : []),
                         ...(item.backupUserId ? [[t('erp.cutover.answer.backup'), nameOf(item.backupUserId)] as const] : []),
-                        ...(item.evidenceReference ? [[t('erp.close.evidence'), item.evidenceReference] as const] : []),
+                        ...(item.evidenceReference && !item.system ? [[t('erp.close.evidence'), item.evidenceReference] as const] : []),
                         ...(item.validUntil ? [[t('erp.cutover.answer.validUntil'), formatDate(item.validUntil)] as const] : []),
                         ...(item.formerLastNumber !== null ? [[t('erp.cutover.answer.lastNumber'), String(item.formerLastNumber)] as const] : []),
                         ...(item.answeredAt && item.answeredByUserId ? [[t('erp.cutover.checklist.answered'), `${nameOf(item.answeredByUserId)}, ${formatDateTime(item.answeredAt)}`] as const] : []),
                     ];
+                    const record = recordHref(tenantSlug, item, cutover.bookId);
                     return (
                         <li key={item.id} data-testid={`erp-cutover-item-${item.itemCode}`}>
                             <Card className="space-y-default">
@@ -53,6 +62,13 @@ export function CutoverChecklist({ cutover, nameOf, onAnswer }: { cutover: Cutov
                                     )}
                                 </div>
                                 {facts.length > 0 && <Facts rows={facts} />}
+                                {record && (
+                                    <p className="text-sm">
+                                        <Link href={record} prefetch={false} className="text-content-emphasis underline">
+                                            {t('erp.cutover.checklist.record')}
+                                        </Link>
+                                    </p>
+                                )}
                                 {item.taskId && item.itemStatus === 'OPEN' && (
                                     <p className="text-sm">
                                         <Link href={`/t/${tenantSlug}/tasks/${encodeURIComponent(item.taskId)}`} prefetch={false} className="text-content-emphasis underline">

@@ -112,17 +112,17 @@ describe('the record of a drill', () => {
     });
 
     it('is written once: the same command answers with it, another one is refused, and nothing rewrites it', async () => {
-        const asked = input(book.bookId, { drillKind: 'CAPACITY', measures: { PEAK_WORKERS: 6, BACKUP_WORKERS: 2 } });
+        const asked = input(book.bookId, { drillKind: 'CAPACITY', measures: { DOCUMENTS_HANDLED: 6, MINUTES_TAKEN: 2 } });
         const [a, b] = await Promise.all([recordErpDrill(clerk, asked), recordErpDrill(clerk, asked)]);
         expect(a.id).toBe(b.id);
         expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
-        expect(a).toMatchObject({ drillKind: 'CAPACITY', drillOutcome: 'PASSED', reviewOutcome: null, measures: { BACKUP_WORKERS: 2, PEAK_WORKERS: 6 }, recordedByUserId: w.user.clerk, version: 1 });
-        expect(await reasonOf(recordErpDrill(clerk, { ...asked, measures: { PEAK_WORKERS: 7, BACKUP_WORKERS: 2 } }))).toBe('ERP_COMMAND_REUSED');
+        expect(a).toMatchObject({ drillKind: 'CAPACITY', drillOutcome: 'PASSED', reviewOutcome: null, measures: { MINUTES_TAKEN: 2, DOCUMENTS_HANDLED: 6 }, recordedByUserId: w.user.clerk, version: 1 });
+        expect(await reasonOf(recordErpDrill(clerk, { ...asked, measures: { DOCUMENTS_HANDLED: 7, MINUTES_TAKEN: 2 } }))).toBe('ERP_COMMAND_REUSED');
         expect(await reasonOf(recordErpDrill(owner, asked))).toBe('ERP_COMMAND_REUSED');
         await expect(prisma.erpCutoverDrill.update({ where: { id: a.id }, data: { drillOutcome: 'FAILED', version: 2 } })).rejects.toThrow();
-        await expect(prisma.erpCutoverDrill.update({ where: { id: a.id }, data: { measuresJson: { PEAK_WORKERS: 60 }, version: 2 } })).rejects.toThrow();
+        await expect(prisma.erpCutoverDrill.update({ where: { id: a.id }, data: { measuresJson: { DOCUMENTS_HANDLED: 60 }, version: 2 } })).rejects.toThrow();
         const rows = JSON.stringify(await auditOf('ERP_DRILL_RECORDED'));
-        expect(rows).toContain('PEAK_WORKERS');
+        expect(rows).toContain('DOCUMENTS_HANDLED');
         expect(rows).not.toContain('RESTORE-1');
     });
 });

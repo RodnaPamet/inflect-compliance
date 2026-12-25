@@ -33212,7 +33212,7 @@
           "ERP_SECRET_REFUSED": "The text looks like a password or a key. Remove it.",
           "ERP_FILING_REQUIRED": "A return was already approved for this month, so the filing is needed.",
           "ERP_FILING_NEEDS_APPROVED_PACKAGE": "Approve the month’s return before handing the filing off.",
-          "ERP_EFFECT_LOST_IN_RESTORE": "This was filed before the database was restored, and the record of it is missing. Settle it in the cutover page first.",
+          "ERP_EFFECT_LOST_IN_RESTORE": "This was filed before the database was restored, and the record of it is missing. Settle it on the Move to ERP page first.",
           "ERP_HAND_OFF_SETTLED_OUTSIDE": "This was already filed, before a restore, and settled outside ERP. Do not file it again.",
           "ERP_VIES_NOT_REQUIRED": "Nothing of this month belongs in a VIES statement, so none is due.",
           "ERP_TAX_ALREADY_REPORTED": "This document was already reported. Correct it in the month that reported it.",
@@ -39994,7 +39994,7 @@
           "ERP_FILING_SELF_APPROVAL": "Another person approves what you prepared or stated.",
           "ERP_FILING_SOURCE_CHANGED": "A record behind this changed. Prepare a new version.",
           "ERP_FILING_STATE": "The filing cannot move to that step.",
-          "ERP_EFFECT_LOST_IN_RESTORE": "This was filed before the database was restored, and the record of it is missing. Settle it in the cutover page first.",
+          "ERP_EFFECT_LOST_IN_RESTORE": "This was filed before the database was restored, and the record of it is missing. Settle it on the Move to ERP page first.",
           "ERP_HAND_OFF_SETTLED_OUTSIDE": "This was already filed, before a restore, and settled outside ERP. Do not file it again.",
           "ERP_FILING_WARNINGS_NOT_ACCEPTED": "Accept every warning by name first.",
           "ERP_NAP_AUTHORITY_EXPIRED": "This authorisation has expired. Choose another.",
@@ -41467,8 +41467,8 @@
             "about": "Correct a document from before the change and see that it lands in the right place once."
           },
           "CAPACITY": {
-            "name": "The busiest day",
-            "about": "Check who does the work on the busiest day, and who stands in for them."
+            "name": "A month of work at once",
+            "about": "Run a whole month of documents, pay and stock at once and measure how long it takes and how much it slows other work."
           },
           "NAP_OUTAGE": {
             "name": "The tax agency’s portal is down",
@@ -41532,8 +41532,8 @@
           "SECOND_WRITES_REFUSED": "Second entries refused",
           "CORRECTIONS_TRIED": "Corrections tried",
           "CORRECTIONS_RIGHT": "Corrections that came out right",
-          "PEAK_WORKERS": "People needed on the busiest day",
-          "BACKUP_WORKERS": "People who can stand in",
+          "DOCUMENTS_HANDLED": "Documents in the month",
+          "OTHER_WORK_SLOWER_PERCENT": "How much slower other work became, in percent",
           "FILINGS_TRIED": "Filings practised",
           "FILINGS_HELD": "Filings held until an answer came",
           "SENT_TWICE": "Filings sent twice",
@@ -42322,7 +42322,7 @@
           "generic": "Another line"
         },
         "itemHint": {
-          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it, is accepted, and starts on this cutover's first day.",
+          "MIGRATION_ACCEPTED": "Each set of records from the former system agrees with it, is accepted, and starts on the day of this move.",
           "PARALLEL_CERTIFIED": "One of the last three months was kept in both systems for every area that moves, every difference is explained, and a second person signed.",
           "DRILL": "It was tried in the rehearsal workspace, the last try passed, and a second person confirmed it.",
           "SERVICE_SIGN_OFF": "Somebody used the service with the company’s own signature and rights. The proof runs out on a day you name.",
@@ -42459,7 +42459,8 @@
           "othersAnswer": "Somebody who manages the books answers these lines.",
           "system": "ERP reads this line itself.",
           "answered": "Answered by",
-          "task": "Open its task"
+          "task": "Open its task",
+          "record": "Open the record"
         },
         "answer": {
           "act": "Answer",
