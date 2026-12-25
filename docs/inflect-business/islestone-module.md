@@ -6492,6 +6492,92 @@ As built (7.4a, a project's status: what happened and what puts it at risk), 202
   database. An API key limited to some projects meets it; people who may see analytics see every project.
 - No table, index, migration or permission key was added, and no assistant or agent tool reads it yet.
 
+As built (7.1a, a plan of a project can be read), 2026-12-25:
+
+- **What it is.** A fifth proposal of this module, `plan`: milestones, items in up to three levels,
+  lengths, estimates, labels, types, links, assumptions, open questions and the existing items it
+  relied on, for ONE existing project, approved or rejected as a whole.
+- **This release reads it and offers it to nobody.** A proposal is written by whichever container
+  answers and read by any, so the readers ship first. The action says `offered: false`
+  (`lib/modules/agent-proposal-types.ts`): no tool is built from it, no list, grant, template, engine
+  or key scope names `pm_propose_plan`, and the queue refuses to write one. **7.1b** takes the mark out
+  of the action and of its leaf entry and adds the name to `MCP_MODULE_PROPOSE_TOOL_NAMES`,
+  `MCP_TOOL_KEY_SCOPE` and the assistant's tool labels; unit tests name each list that is missing it.
+  An agent is not told a team's estimate unit by `pm_get_setup` yet, which 7.1b needs too.
+- **The agent gives no dates.** It sends its own keys, names, an order, lengths in working days and at
+  most one wished start or finish (`lib/pm/plan/request.ts`). `domain/pm/plan.ts` draws the tree and
+  asks the one schedule engine for the days, on the team's working calendar. A plan that names no start
+  begins on the next working day (`STARTS_AFTER_DAYS`, the owner's open question, in one place), and
+  the limits are one constant too (`PLAN_LIMITS`: 60 items, 10 milestones, 100 links).
+- **Every fault at once.** A refusal names each item at fault by the agent's key and what to do about
+  it, since sending a plan again costs its whole length. What a type requires is asked by the create's
+  own check (`checkCreate`), and a field no plan can fill is said to be one.
+- **Stored as it will be made**: ids beside names, positions in place of keys, the computed days, and
+  what the schedule says against it. Approving computes nothing again. What the project no longer
+  takes, a required or hidden field, a lost type, label or milestone, another estimate unit, an
+  archived project, or a day of the plan that has passed, is refused by name before the approval is
+  recorded (`PM_PLAN_OUTDATED`, `PM_PLAN_DATES_PASSED`), and the row waits.
+- **All of it or nothing.** `makeProposedPlan` runs the module's own creates for milestones, items and
+  relations in one transaction (60 seconds, as a project template has), in the graph's and the
+  project's turn and under the graph lock. `createMilestoneInTx` and `relateWorkItemsInTx` were taken
+  out of their use cases for it; labels by name are read as templates read them (`domain/pm/by-name.ts`).
+  The approver needs `pm_work_items.create`, `pm_work_items.edit` and `pm_projects.edit`; nobody is
+  assigned, and every row of the trail says `via: agent-proposal`.
+- **Once.** `PmPlanResult` (one row for the proposal) and `PmPlanResultRecord` (one for each item or
+  milestone it made) are written in that transaction, so a second approval finds the first one's.
+- **How long.** The largest plan, 60 items with 100 links and 10 milestones, took about 6 seconds
+  against a local database, and 13 while that machine was busy, in about 4,900 statements: its bound
+  holds up to 12 ms a statement.
+- **The review.** An action that says `drawsReview` hands its payload to its module's own drawing
+  through one seam (`components/agentic/module-proposal-previews.tsx`), which the diff panel mounts, so
+  the queue, an item's page and the assistant's card show the same tree (`PlanPreview`). The plain
+  fields hold every text of the plan; they stand in while the drawing loads or where it cannot read
+  what it was handed, and are what the queue searches for secrets before it shows anything. The
+  assistant's card leads to the project once the plan was made.
+- **Left out.** "From this plan" on an item's or a milestone's page: the rows are there to read it from,
+  but it needs a field in two reads and in both pages, and no plan can exist before 7.1b.
+
+As built (7.5a, why something is late, and "what if"), 2026-12-25:
+
+- **What it is.** On an open item's own page and on a milestone's, "Why is this late?": the day the
+  timeline computes for its end, the due dates that day misses, and what leads to it, the first cause
+  first, each link a link to its item. "What if" changes the length, the start date or the due date
+  of one item of the chain and says what the engine then has for the item, its milestone and the
+  project. No model is asked, nothing is stored, and the panel says so.
+- **Where.** `domain/pm/schedule/why.ts` walks back over the engine's answer (`readSchedule`) and turns
+  a change into dates (`whatIfDates`); `lib/pm/work-items/why-late.ts` gives it keys, titles and a
+  bound; `usecases/pm/why-late.ts` reads; `GET …/work-items/:id/why-late` and
+  `…/milestones/:id/why-late`, with `?workItemId=` and one of `days`, `startDate`, `dueDate`.
+  7.5b is to use the first two.
+- **The engine is the only thing that computes a date.** The walk asks which of the engine's own rules
+  put an item where it is: it is done; it has started, and its length ends then or has run out; or
+  the latest of today, its start date and its last blocker's end. Only a blocker leads on. When
+  today binds, nothing before it is asked: without its blockers the item would start no earlier.
+  Random graphs hold it to the engine: the chain ends on the engine's day, and without its first
+  cause the item ends earlier, unless the answer names something that holds it just as long.
+- **Taken out of the engine, unchanged**: which items are parents and what a relation of one means
+  (`schedule/tree.ts`). Out of the timeline's view model: the project's finish and its lateness.
+- **Late** is what the app calls late, past the item's own due date, its milestone's or its project's.
+  The engine's "Late by" also marks an item that is on time and makes a later one miss; the panel
+  then says which one. A parent is explained by the sub-item it ends with.
+- **What the dates do not know is said**: an open blocker without dates, which counts as no time; an
+  item of another project, whose own blockers this timeline does not hold; and, counted and never
+  named, a blocker the reader may not see.
+- **Shown only when there is something to say.** Nothing late, no right or a failed read shows
+  nothing. A loop, or a project past the timeline's 5,000 items, is said only where a date has
+  passed already. The panel is asked for after the page, not on focus, and again when the item, its
+  relations or the milestone change; a change of another item shows on the next visit.
+- **Size.** It reads the project's whole timeline once: about 125 ms for 1,000 items and 600 ms for
+  4,990, of which the walk is 10 to 30, and answers with about 10 KB. A chain tells its first 8 and
+  last 7 items and counts the rest. No query is new, so no plan check is.
+- **For the assistant**, `pm_explain_dates`: the same chain, in the panel's English sentences, with ids
+  and dates. For a person alone, like the figures (6.4e) and by the same question 4, though it names
+  nobody: it is what the module works out, not a record, and each call reads a whole project. To open
+  it to agents later, `pm_work_items:read` is the scope for it (`agent-tools.ts` says so).
+- **For whoever writes a tool**: a result may not have a key called `state`. The content guard takes
+  `"state":` for a piece of its own envelope and ends the run; this one says `lateness`.
+- No table, index, migration or permission key was added.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks

@@ -150,27 +150,38 @@ export interface CreateMilestoneInput {
     dueDate?: string | null;
 }
 
+/**
+ * The create inside a caller's transaction: a person's own, and an approved
+ * plan's (7.1a). The caller asked `pm_projects.edit` and that the project may
+ * be written.
+ */
+export async function createMilestoneInTx(db: PrismaTx, ctx: RequestContext, project: { id: string; keyPrefix: string }, input: CreateMilestoneInput): Promise<MilestoneRow> {
+    const name = cleanName(input.name);
+    // The project row lock serialises milestone writes (the name and the order).
+    await ProjectRepository.lock(db, ctx, project.id);
+    if (await MilestoneRepository.nameTaken(db, ctx, project.id, name)) nameTaken(name);
+    const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
+    const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    await logEvent(db, ctx, {
+        action: 'MILESTONE_CREATED',
+        entityType: 'Milestone',
+        entityId: m.id,
+        details: `Created milestone ${name} in ${project.keyPrefix}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED' },
+        metadata: { projectId: project.id, dueDate: input.dueDate ?? null },
+    });
+    return m;
+}
+
 export async function createMilestone(ctx: RequestContext, projectId: string, input: CreateMilestoneInput): Promise<MilestoneData> {
     await assertCanManageMilestones(ctx);
-    const name = cleanName(input.name);
-    const dueDate = input.dueDate ? fromDayKey(input.dueDate) : null;
+    // A name nobody could save is refused before a transaction opens.
+    cleanName(input.name);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const project = await loadProject(db, ctx, v, projectId);
         assertProjectWritable(project);
-        // The project row lock serialises milestone writes (the name and the order).
-        await ProjectRepository.lock(db, ctx, project.id);
-        if (await MilestoneRepository.nameTaken(db, ctx, project.id, name)) nameTaken(name);
-        const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
-        const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate, sortKey });
-        await logEvent(db, ctx, {
-            action: 'MILESTONE_CREATED',
-            entityType: 'Milestone',
-            entityId: m.id,
-            details: `Created milestone ${name} in ${project.keyPrefix}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED' },
-            metadata: { projectId: project.id, dueDate: input.dueDate ?? null },
-        });
+        const m = await createMilestoneInTx(db, ctx, project, input);
         return { ...toViewMilestone(m), progress: { scope: 0, done: 0 }, late: false };
     });
 }

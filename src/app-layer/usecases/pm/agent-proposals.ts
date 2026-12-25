@@ -85,7 +85,7 @@ export const PM_DESCRIPTION_FORMATTED = 'PM_DESCRIPTION_FORMATTED' as const;
 export const PM_DESCRIPTION_TOO_LONG = 'PM_DESCRIPTION_TOO_LONG' as const;
 
 /** The approver's context, marked with the proposal it carries out. */
-const carryingOut = (ctx: RequestContext, agentProposalId: string): RequestContext => ({ ...ctx, pmVia: { via: 'agent-proposal', agentProposalId } });
+export const carryingOut = (ctx: RequestContext, agentProposalId: string): RequestContext => ({ ...ctx, pmVia: { via: 'agent-proposal', agentProposalId } });
 
 /** A text as the queue stores it, so what an item holds now compares with what a proposal read. */
 const asStored = (text: string | null | undefined): string | null => (text ? sanitizePlainText(text) : null) || null;
