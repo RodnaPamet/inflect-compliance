@@ -11,7 +11,7 @@
  * These tests run WITHOUT live infrastructure (no Redis, no S3, no ClamAV).
  * They validate code-level guarantees only.
  */
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import { QUEUE_NAME, JOB_DEFAULTS, SCHEDULED_JOBS } from '../helpers/job-imports';
@@ -68,7 +68,7 @@ function resolveEnvSchema(overrides: Record<string, string | undefined>): Resolv
         if (childEnv[key] === undefined) delete childEnv[key];
     }
 
-    const output = execSync(`npx tsx ${ENV_SCRIPT}`, {
+    const output = execFileSync('npx', ['tsx', ENV_SCRIPT], {
         env: childEnv as NodeJS.ProcessEnv,
         encoding: 'utf-8',
         stdio: 'pipe',

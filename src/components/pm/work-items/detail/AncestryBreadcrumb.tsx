@@ -9,9 +9,9 @@
  * never named. Each goal and the initiative link to their pages (A16d). Read
  * from `GET /pm/work-items/:id/ancestry`; never a description.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import { TextButton, TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { AncestryGoal, WorkItemAncestry } from '@/lib/pm/goals/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -25,9 +25,9 @@ function GoalTrail({ goals, archivedLabel }: { goals: readonly AncestryGoal[]; a
             {goals.map((g, n) => (
                 <span key={g.id}>
                     {n > 0 && <span aria-hidden="true"> › </span>}
-                    <Link href={tenantHref(ROADMAP_PAGES.goal(g.id))} className="hover:underline">
+                    <TextLink href={tenantHref(ROADMAP_PAGES.goal(g.id))} tone="muted">
                         {g.title}
-                    </Link>
+                    </TextLink>
                     {g.archived && <span className="text-content-subtle"> ({archivedLabel})</span>}
                 </span>
             ))}
@@ -62,9 +62,9 @@ export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: str
                 )}
                 {data.initiative && (
                     <>
-                        <Link href={tenantHref(ROADMAP_PAGES.initiative(data.initiative.id))} className="hover:underline">
+                        <TextLink href={tenantHref(ROADMAP_PAGES.initiative(data.initiative.id))} tone="muted">
                             {data.initiative.name}
-                        </Link>
+                        </TextLink>
                         {data.initiative.archived && <span className="text-content-subtle"> ({archived})</span>}
                         <span aria-hidden="true"> › </span>
                     </>
@@ -73,9 +73,9 @@ export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: str
                 {data.parents.map((p) => (
                     <span key={p.id}>
                         <span aria-hidden="true"> › </span>
-                        <button type="button" className="underline" onClick={() => onOpenItem(p)}>
+                        <TextButton tone="underline" onClick={() => onOpenItem(p)}>
                             {p.key}
-                        </button>
+                        </TextButton>
                     </span>
                 ))}
                 {data.hiddenLevels > 0 && <span className="text-content-subtle"> · {tAncestry('hidden', { count: data.hiddenLevels })}</span>}

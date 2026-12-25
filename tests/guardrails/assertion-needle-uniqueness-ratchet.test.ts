@@ -1656,10 +1656,11 @@ describe('Class D — needles that match more than the thing they name', () => {
             expect(hit?.occurrences).toBe(2);
         });
 
+        // 2 -> 5: Inflect Business P18 added `ErpCloseRun.frozenAt`, the time a
+        // month's close was frozen; P25.1a `ErpWarehouse.frozenAt`, and P25.2b the
+        // tail of its `lastUnfrozenAt`. Re-derived against the schema.
         it('vendor-audit.test.ts:124 — frozenAt is in several models of the same schema', () => {
-            // The third is `ErpWarehouse.frozenAt` (Inflect Business P25.1a), the
-            // fourth the tail of its `lastUnfrozenAt` (P25.2b).
-            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(4);
+            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(5);
         });
     });
 

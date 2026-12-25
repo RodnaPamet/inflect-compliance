@@ -39,6 +39,8 @@
  * from a stream of its own, and the search vector of every description and
  * comment, through the seam's bulk path (`SearchVectorRepository.insertBulkForSeed`).
  *
+ * A41a: goals and initiatives, and an item in twenty with a goal of its own (`./goals.ts`).
+ *
  * A21b: each team's estimate unit, estimates on the items, and the members'
  * capacity and time off (`./workload.ts`).
  */
@@ -58,6 +60,7 @@ import { prisma } from '@/lib/prisma';
 import { encryptWithKey, hashForLookup } from '@/lib/security/encryption';
 import { getTenantDek } from '@/lib/security/tenant-key-manager';
 
+import { ensureGoals, goalOf, verifyGoals } from './goals';
 import { seedHistory, verifyHistory } from './history';
 import { stream, zipf, type Rng } from './random';
 import { seedRelations, verifyRelations } from './relations';
@@ -127,6 +130,8 @@ interface World {
     teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[]; cycles: Array<{ id: string; past: boolean }> }>;
     projects: Array<{ id: string; teamIndex: number; milestones: string[]; fields: Array<{ id: string; type: (typeof FIELD_DEFS)[number]['type']; options: string[] }> }>;
     typeIds: string[];
+    /** A41a: the goals an item may name (`./goals.ts`). */
+    goalIds: string[];
 }
 
 async function ownerContext(tenantId: string, slug: string): Promise<{ ctx: RequestContext; writerIds: string[] }> {
@@ -198,7 +203,7 @@ async function ensureConfiguration(tenantId: string, slug: string, shape: Shape)
         });
     }
     const types = await prisma.workItemType.findMany({ where: { tenantId }, select: { id: true }, orderBy: { sortKey: 'asc' }, take: 10 });
-    return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
+    return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id), goalIds: await ensureGoals(tenantId, slug, writerIds, out.map((p) => p.id)) };
 }
 
 /** A14: the workspace's working calendar and a team's, each with a holiday a month around today, made once. */
@@ -266,6 +271,7 @@ interface Row {
     id: string;
     /** A7a: the milestone the item is aimed at, or none. */
     milestoneId: string | null;
+    goalId: string | null;
     /** A10a: whom the open item waits on, or nobody. */
     waitingOnUserId: string | null;
     /** A6a: the cycle the item is planned in, or none. */
@@ -348,6 +354,7 @@ function planRows(w: World, slug: string, shape: Shape, dek: Buffer, now: Date):
         const milestoneRng = stream(slug, `milestones:${p}`);
         const waitingRng = stream(slug, `waiting:${p}`);
         const estimateRng = stream(slug, `estimates:${p}`);
+        const goalRng = stream(slug, `item-goals:${p}`);
         const textRng = stream(slug, `descriptions:${p}`);
         const titleRng = stream(slug, `titles:${p}`);
         const past = team.cycles.filter((c) => c.past);
@@ -386,6 +393,7 @@ function planRows(w: World, slug: string, shape: Shape, dek: Buffer, now: Date):
                 id: ids[j]!,
                 cycleId,
                 milestoneId,
+                goalId: goalOf(goalRng, w.goalIds),
                 waitingOnUserId: !closed && waitingRng.chance(WAITING_ON) ? waitingRng.pick(w.writerIds) : null,
                 projectId: project.id,
                 teamId: team.id,
@@ -422,12 +430,12 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId",
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "goalId", "waitingOnUserId",
             "estimateMinutes", "estimatePoints", "description", "descriptionJson")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."waitingOnUserId",
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."goalId", t."waitingOnUserId",
                t."estimateMinutes", t."estimatePoints", t."description", t."descriptionJson"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
@@ -435,12 +443,12 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
                       ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
-                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('waitingOnUserId')}::text[],
+                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('goalId')}::text[], ${col('waitingOnUserId')}::text[],
                       ${col('estimateMinutes')}::int[], ${col('estimatePoints')}::int[],
                       ${col('description')}::text[], ${col('descriptionJson')}::text[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId", "estimateMinutes", "estimatePoints",
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "goalId", "waitingOnUserId", "estimateMinutes", "estimatePoints",
                  "description", "descriptionJson")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
@@ -635,6 +643,8 @@ export async function verifyWork(tenantId: string, slug: string, shape: Shape): 
     problems.push(...(await verifyTimeEntries(tenantId, slug)));
     // A15: about three blocks relations in ten items, none of them a cycle.
     problems.push(...(await verifyRelations(tenantId, slug)));
+    // A41a: the goals, and about one item in twenty with one of its own.
+    problems.push(...(await verifyGoals(tenantId, slug, count, projects)));
     // A21b: estimates, capacity and time off.
     problems.push(...(await verifyWorkload(tenantId, slug, shape)));
     return problems;

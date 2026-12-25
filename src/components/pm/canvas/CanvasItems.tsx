@@ -57,7 +57,10 @@ export function useCanvasItemRefs(): ReadonlyMap<string, WorkItemRef> {
 
 const itemHref = (key: string): `/${string}` => `/pm/work-items/${encodeURIComponent(key)}`;
 
-/** One work item shape's face. A press on its link is the link's, never the start of a drag. */
+/**
+ * One work item shape's face: a title of two lines, the state, the assignee and the due date fit the shape's own size.
+ * A press on its link is the link's, never the start of a drag.
+ */
 export function WorkItemCard({ workItemId }: { workItemId: string }) {
     const tCard = useTranslations('modules.pm.pages');
     const tenantHref = useTenantHref();
@@ -65,7 +68,7 @@ export function WorkItemCard({ workItemId }: { workItemId: string }) {
     const ref = refs.get(workItemId);
     return (
         <div
-            className="flex h-full w-full flex-col gap-1 overflow-hidden rounded-md border border-border-emphasis bg-bg-default p-2 text-left text-xs text-content-default"
+            className="flex h-full w-full flex-col gap-1 overflow-hidden rounded-md border border-border-emphasis bg-bg-default p-1.5 text-left text-xs text-content-default"
             data-testid="pm-canvas-item"
             data-access={ref?.access ?? 'loading'}
         >
@@ -79,7 +82,7 @@ export function WorkItemCard({ workItemId }: { workItemId: string }) {
                         href={tenantHref(itemHref(ref.key))}
                         prefetch={false}
                         draggable={false}
-                        className="line-clamp-2 text-sm font-medium text-content-emphasis hover:underline"
+                        className="line-clamp-2 shrink-0 text-sm leading-tight font-medium text-content-emphasis hover:underline"
                         onPointerDown={(e) => e.stopPropagation()}
                     >
                         <span className="font-mono text-content-muted">{ref.key}</span> {ref.title}

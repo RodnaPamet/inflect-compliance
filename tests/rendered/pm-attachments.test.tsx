@@ -308,14 +308,14 @@ describe('a held file', () => {
         const state = { attachments: HELD };
         const calls = installFetch({ ...MEMBERS, [`GET ${PATH}`]: () => answer(state.attachments), ...more });
         const view = renderPm(itemPanel);
-        await screen.findByRole('button', { name: 'Check odd.bin again' });
+        await screen.findByRole('button', { name: 'Check again: odd.bin' });
         return { calls, state, ...view };
     };
 
     it('offers each act where the server does, and one that was allowed is only downloaded', async () => {
         const { container } = await open();
         const [bad, odd, fine] = within(screen.getByRole('list', { name: 'Attachments' })).getAllByRole('listitem');
-        expect(within(bad!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Check bad.exe again', 'Allow bad.exe', 'Remove bad.exe']);
+        expect(within(bad!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Check again: bad.exe', 'Allow this file: bad.exe', 'Remove bad.exe']);
         expect(within(odd!).queryByRole('button', { name: /Allow/ })).toBeNull();
         expect(fine).toHaveTextContent('Allowed by an owner without a clean malware check. Download only.');
         expect(within(fine!).getByRole('link', { name: 'Download fine.bin' })).toBeInTheDocument();
@@ -326,7 +326,7 @@ describe('a held file', () => {
     it('is checked again, and the list then shows it being checked', async () => {
         const { calls, state } = await open({ 'POST /pm/files/odd/recheck': { queued: true } });
         state.attachments = [file('odd', { fileName: 'odd.bin', state: 'checking', preview: null })];
-        fireEvent.click(screen.getByRole('button', { name: 'Check odd.bin again' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Check again: odd.bin' }));
         expect(await screen.findByText('odd.bin will be checked again.')).toBeInTheDocument();
         expect(await screen.findByText('Checking for malware…')).toBeInTheDocument();
         expect(sent(calls, 'POST')).toMatchObject([{ path: '/pm/files/odd/recheck' }]);
@@ -334,7 +334,7 @@ describe('a held file', () => {
 
     it('is allowed with a reason, never without one', async () => {
         const { calls, state } = await open({ 'POST /pm/files/bad/allow': { allowed: true } });
-        fireEvent.click(screen.getByRole('button', { name: 'Allow bad.exe' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Allow this file: bad.exe' }));
         const dialog = await screen.findByRole('dialog', { name: 'Allow this file' });
         expect(await axe(dialog)).toHaveNoViolations();
         const reason = within(dialog).getByRole('textbox', { name: /Why this file is safe/ });
@@ -356,7 +356,7 @@ describe('a held file', () => {
         bindDateLocale('bg');
         installFetch({ ...MEMBERS, [`GET ${PATH}`]: answer(HELD) });
         renderPm(itemPanel);
-        fireEvent.click(await screen.findByRole('button', { name: 'Разрешаване на bad.exe' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Разрешаване на файла: bad.exe' }));
         expect(await screen.findByRole('dialog', { name: 'Разрешаване на файла' })).toHaveTextContent('Поне 10 знака. Пази се с файла.');
         expect(screen.getByText(/^Разрешен от собственик/)).toBeInTheDocument();
     });

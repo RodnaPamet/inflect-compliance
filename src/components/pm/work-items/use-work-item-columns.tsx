@@ -11,8 +11,11 @@ import { Paperclip } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
+import { WIDE_CELL } from '@/components/pm/wide-cell';
 import { createColumns } from '@/components/ui/table';
 import type { ColumnDef } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
+import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
@@ -39,7 +42,8 @@ export function useWorkItemColumns({ extended = false, review = false }: { exten
                 id: 'title',
                 header: tCols('col.title'),
                 cell: ({ row }) => (
-                    <span className="text-content-emphasis">
+                    // My Work has no column gear to make room with, so a long title gives way to its last column.
+                    <span className={cn('text-content-emphasis', !extended && WIDE_CELL)}>
                         {row.original.title}
                         {/* A7d: the series mark, on the item a repeat is set on and on each copy it made. */}
                         {(row.original.repeats || row.original.recurrenceId) && (
@@ -110,9 +114,9 @@ export function useWorkItemColumns({ extended = false, review = false }: { exten
                         const text = customFieldText(field, value, (id) => memberLabel(memberById.get(id)), tCols('customFields.checked'));
                         if (field.type === 'URL' && typeof value === 'string' && /^https?:\/\//.test(value)) {
                             return (
-                                <a href={value} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                                <TextLink external href={value} target="_blank" rel="noopener noreferrer nofollow" className="max-w-full font-normal wrap-anywhere" onClick={(e) => e.stopPropagation()}>
                                     {text}
-                                </a>
+                                </TextLink>
                             );
                         }
                         return text;

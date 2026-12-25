@@ -51,7 +51,7 @@
       "kinds": [
         "read"
       ],
-      "reason": "Whether the person named to approve a purchase order, or as the buyer who decides a reorder proposal, is an active member who holds the key for it, and how many ACTIVE members hold a role that can approve accounting (P16.H), because asking for a second approver cannot be undone. As a service, ERP would call the identity service's member lookup."
+      "reason": "Whether the person named to approve a purchase order, or as the buyer who decides a reorder proposal, is an active member who holds the key for it; how many ACTIVE members hold a role that can approve accounting, shown by the page that asks for a second approver (P16.H) because the choice cannot be undone; and that the person named to work an open item of a month close (P18.2) is an ACTIVE member, read before ERP opens the task through the Platform's task usecase. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [
@@ -75,9 +75,10 @@
   "PM": {
     "AuditLog": {
       "kinds": [
-        "read"
+        "read",
+        "raw"
       ],
-      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
+      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. A completed checklist record's people are told once, and the entry that says so is the memory of it (ChecklistRecordRepository.lockSend and sendsDue, A33e): the raw read finds the records without one in the same statement. As a service, PM would read its own activity from the audit service's query API by entity, and keep a mark of its own on the record."
     },
     "Notification": {
       "kinds": [

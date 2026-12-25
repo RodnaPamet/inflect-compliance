@@ -6,10 +6,10 @@
  * project, each opening its page. Anyone who sees a project may send a
  * request through its open forms (Islestone's decision 92), Viewers included.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { intakeFormPath } from '@/lib/pm/intake/paths';
 import type { OpenIntakeForm } from '@/lib/pm/intake/types';
@@ -36,9 +36,9 @@ export function FormsView({ title, initialForms }: { title: string; initialForms
                     <ul className="space-y-tight">
                         {list.map((f) => (
                             <li key={f.id}>
-                                <Link className="text-content-emphasis underline" href={tenantHref(intakeFormPath(f.id))}>
+                                <TextLink href={tenantHref(intakeFormPath(f.id))} tone="underline" className="text-content-emphasis">
                                     {f.name}
-                                </Link>
+                                </TextLink>
                                 {f.definition.intro && <p className="text-sm text-content-muted">{f.definition.intro.slice(0, 160)}</p>}
                             </li>
                         ))}

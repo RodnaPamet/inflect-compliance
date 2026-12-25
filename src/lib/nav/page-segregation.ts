@@ -157,6 +157,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P18: fixed assets, the month close and the annual statements.
+    '/erp/assets',
+    '/erp/close',
+    '/erp/financial-statements',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
     // P25.2c: stock and the clerk's warehouse page, rail destinations.
@@ -428,6 +432,9 @@ export const SUBPAGES: readonly string[] = [
     '/erp/bank/transactions',
     '/erp/bank/matches',
     '/erp/tax/packages/[packageId]',
+    '/erp/assets/[assetId]',
+    '/erp/close/[runId]',
+    '/erp/financial-statements/[setId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's

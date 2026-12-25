@@ -509,6 +509,15 @@ export class FileRepository {
         });
     }
 
+    /** A checklist record's live PDF as its email carries it (A33e): its name, size, hash and check, and where it is; null for none. */
+    static async liveRecordPdf(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, checklistRecordId: string) {
+        const row = await db.attachment.findFirst({
+            where: { tenantId: ctx.tenantId, checklistRecordId, parent: 'CHECKLIST_RECORD', placement: 'GENERATED', deletedAt: null },
+            select: { storedFile: { select: { fileName: true, byteCount: true, sha256: true, check: true, storageKey: true, provider: true } } },
+        });
+        return row?.storedFile ?? null;
+    }
+
     /** The live files of one read of an item's or a page's comments, in one statement. */
     static async listCommentAttachments(db: PrismaTx, ctx: Ctx, place: FilePlace, commentIds: readonly string[]): Promise<AttachmentReadRow[]> {
         if (commentIds.length === 0) return [];
@@ -604,8 +613,8 @@ export class FileRepository {
         db: PrismaTx,
         ctx: Ctx,
         storedFileId: string,
-    ): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; checklistRecordId: string | null; deletedAt: Date | null }>> {
-        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, checklistRecordId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
+    ): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; checkResultId: string | null; checklistRecordId: string | null; deletedAt: Date | null }>> {
+        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, checkResultId: true, checklistRecordId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
     }
 
     /** Hard-delete every attachment of these files (a refused type, lost bytes, a held file past its days); their places hear of it. */

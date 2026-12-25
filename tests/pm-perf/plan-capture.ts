@@ -24,7 +24,7 @@
  * its schema; none of these names is a table of the `public` schema
  * (`tests/guards/pm-schema-name-collisions.test.ts`).
  */
-export const GUARDED_TABLES: readonly string[] = ['WorkItem', 'PmComment', 'SearchVector', 'WorkItemTransition', 'TimeEntry', 'Page', 'PageSearchVector', 'PageItemMention', 'CheckResult', 'InboundCommentEmail', 'Attachment', 'AttachmentSearchVector'];
+export const GUARDED_TABLES: readonly string[] = ['WorkItem', 'PmComment', 'SearchVector', 'WorkItemTransition', 'TimeEntry', 'Page', 'PageSearchVector', 'PageItemMention', 'CheckResult', 'InboundCommentEmail', 'Attachment', 'AttachmentSearchVector', 'PmAutomationExecution', 'WebhookDelivery', 'PageVersion', 'Notification'];
 
 /** The session settings that turn every statement's plan into a NOTICE. */
 export const AUTO_EXPLAIN_SETTINGS: ReadonlyArray<readonly [string, string]> = [

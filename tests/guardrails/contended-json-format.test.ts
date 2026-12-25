@@ -234,7 +234,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Updated 2026-12-22 for the weekly Web Bot Auth directory check:
         // `web-bot-auth-directory.yml:notify-on-failure` and `:validate`, after
         // `vm-check.yml` ('v' < 'w'), so the last two keys of the file. +10/-0.
-        keyOrderSha: 'fb85dbbe69f4ec8fb0341f9616b558caa0b01e38896c1500b0c40c382b44bbff',
+        // Updated 2026-12-22 for the PM module's latency run (A41b):
+        // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
+        // mid-file insert, +5/-0.
+        // Both are in the digest, recomputed over the merged file.
+        keyOrderSha: '280fd7850d9ce9dfdc0a61f517d92b405fa5044a1e4aa3de5947a8b1d1f7bf86',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

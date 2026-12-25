@@ -1,7 +1,8 @@
 /**
  * A PM page's print view (Islestone module A27c): its title, when it was last
  * saved and its text with every toggle open; "Print" asks the browser, and is
- * not itself printed; an empty page says so; no axe violations.
+ * not itself printed; an empty page says so; no axe violations. A stored
+ * document no store path wrote is drawn with nothing in it that runs (HJ).
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -30,9 +31,11 @@ jest.mock('@/lib/tenant-context-provider', () => {
     const api = at('/api/t/acme');
     return { ...jest.requireActual('@/lib/tenant-context-provider'), useTenantHref: () => href, useTenantApiUrl: () => api };
 });
-jest.mock('@/lib/api-client', () => ({ ...jest.requireActual('@/lib/api-client'), apiGet: async () => [] }));
+jest.mock('@/lib/api-client', () => ({ ...jest.requireActual('@/lib/api-client'), apiGet: async (url: string) => (/\/attachments/.test(url) ? { attachments: [], embedded: [] } : []) }));
 
 import { PagePrintView } from '@/components/pm/pages/print/PagePrintView';
+
+import { HOSTILE_PAGE_DOCUMENT } from '../fixtures/pm-hostile-document';
 
 const text = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
 const toggle = (summary: string, ...content: unknown[]) => ({
@@ -72,4 +75,16 @@ it('says a page is empty', () => {
     show(null);
     expect(screen.getByText('This page is empty')).toBeInTheDocument();
     expect(screen.queryByText(/^Last saved /)).toBeNull();
+});
+
+it('draws a stored document no store path wrote with its words and nothing that runs', async () => {
+    show(HOSTILE_PAGE_DOCUMENT);
+    const drawn = await screen.findByRole('document', { name: 'Launch plan' });
+    expect(drawn).toHaveTextContent('js link data link vb link');
+    expect(drawn).toHaveTextContent('<img src=x onerror=alert(3)>');
+    expect(drawn).not.toHaveTextContent('evil body()');
+    expect(drawn.querySelectorAll('script, iframe, object, embed, [src*="evil.test"]')).toHaveLength(0);
+    const handlers = [...drawn.querySelectorAll('*')].flatMap((el) => el.getAttributeNames().filter((name) => name.startsWith('on')));
+    const addresses = [...drawn.querySelectorAll('[href]')].map((el) => el.getAttribute('href')).filter(Boolean);
+    expect([handlers, addresses]).toEqual([[], []]);
 });

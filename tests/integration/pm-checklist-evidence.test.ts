@@ -19,7 +19,7 @@
  * same licensor.
  */
 import type { PrismaClient } from '@prisma/client';
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -258,6 +258,9 @@ describeFn('evidence of a PM check result', () => {
             const list = await listCheckResultEvidence(member(), at.recordId, at.checkId);
             expect(list).toMatchObject({ checkResultId: at.resultId, viewer: { attach: true }, attachments: [{ id: attachmentId, fileName: 'Снимка.pdf', state: 'available', removable: true }] });
             expect(await listCheckResultEvidence(world.viewer(), at.recordId, at.checkId)).toMatchObject({ viewer: { attach: false }, attachments: [{ removable: false }] });
+
+            // The clean file made the section ready: its signer is told, and nobody else (A33d).
+            expect((await prisma.notification.findMany({ where: { tenantId: world.a } })).map((n) => [n.userId, n.type])).toEqual([[signer().userId, 'PM_CHECKLIST_SIGN_OFF_REQUESTED']]);
 
             const signed = await signChecklistRecordSection(signer(), at.recordId, at.sectionId);
             const row = await prisma.checkResult.findUniqueOrThrow({ where: { id: at.resultId } });
