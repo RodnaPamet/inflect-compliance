@@ -28,9 +28,9 @@ export class PmProposalResultRepository {
     }
 
     /** A second row for the same proposal is refused by the database, and with it whatever the transaction made. */
-    static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string }): Promise<void> {
+    static async record(db: PrismaTx, ctx: RequestContext, proposalId: string, made: { workItemId: string; commentId?: string; automaticAgentId?: string }): Promise<void> {
         await db.pmProposalResult.create({
-            data: { tenantId: ctx.tenantId, proposalId, workItemId: made.workItemId, commentId: made.commentId ?? null },
+            data: { tenantId: ctx.tenantId, proposalId, workItemId: made.workItemId, commentId: made.commentId ?? null, automaticAgentId: made.automaticAgentId ?? null },
             select: { id: true },
         });
     }
