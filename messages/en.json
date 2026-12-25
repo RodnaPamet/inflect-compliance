@@ -14477,7 +14477,11 @@
         "EVIDENCE": "Evidence file"
       },
       "moduleAction": {
-        "CRM_task": "CRM follow-up task"
+        "CRM_task": "CRM follow-up task",
+        "PM_work_item": "New work item",
+        "PM_work_item_change": "Work item change",
+        "PM_assignment": "Work item assignment",
+        "PM_comment": "Work item comment"
       },
       "field": {
         "title": "Title",
@@ -14543,6 +14547,16 @@
         "account": "Account",
         "deal": "Deal",
         "due": "Due",
+        "workItem": "Work item",
+        "project": "Project",
+        "priority": "Priority",
+        "assignee": "Assignee",
+        "parent": "Parent",
+        "labels": "Labels",
+        "startDate": "Start date",
+        "cycle": "Cycle",
+        "milestone": "Milestone",
+        "comment": "Comment",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -14591,7 +14605,7 @@
         "moduleNotHeld": "This workspace does not offer that module to you, so you cannot decide this proposal.",
         "moduleNotEditable": "A module proposal is approved exactly as proposed. To change it, reject it and ask again.",
         "moduleUnreadable": "This proposal can no longer be read, so it cannot be approved. Reject it.",
-        "moduleNeedsKey": "Approving this proposal creates the record as you, so it needs the permission that record asks for. Somebody who has it can approve this one.",
+        "moduleNeedsKey": "Approving this proposal makes the change as you, so it needs the permission that change asks for. Somebody who has it can approve this one.",
         "evidenceNotAvailable": "This release shows evidence-file requests but cannot approve them yet.",
         "evidenceNotEditable": "An evidence file is approved exactly as asked for. To change it, reject it and ask again.",
         "evidenceUnreadable": "This release cannot read that evidence-file request. Reject it.",

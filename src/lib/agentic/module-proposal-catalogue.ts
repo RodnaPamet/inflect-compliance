@@ -34,6 +34,10 @@ export interface ModuleProposalActionEntry {
 
 export const MODULE_PROPOSAL_ACTION_ENTRIES = [
     { module: 'CRM', action: 'task', toolName: 'crm_propose_task', permissionKey: 'crm.accounts_manage' },
+    { module: 'PM', action: 'work_item', toolName: 'pm_propose_work_item', permissionKey: 'pm_work_items.create' },
+    { module: 'PM', action: 'work_item_change', toolName: 'pm_propose_work_item_change', permissionKey: 'pm_work_items.edit' },
+    { module: 'PM', action: 'assignment', toolName: 'pm_propose_assignment', permissionKey: 'pm_work_items.assign' },
+    { module: 'PM', action: 'comment', toolName: 'pm_propose_comment', permissionKey: 'pm_work_items.comment' },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */
