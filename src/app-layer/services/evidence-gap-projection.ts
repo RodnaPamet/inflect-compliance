@@ -64,6 +64,11 @@
  * instants. A link marked not applicable carries nothing on, so a control out
  * of scope for a framework reaches none of its requirements (owner decision,
  * 2026-12-24).
+ *
+ * WHICH MAPPING IS NAMED. When several live mappings bring a control to one
+ * requirement, the route names the STRONGEST, then the lowest id, as the
+ * inherited-coverage loader keeps the strongest. `reach` itself keeps the first
+ * edge by id, which could name a RELATED mapping beside an EQUAL one.
  */
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
@@ -75,7 +80,7 @@ import {
     frameworkFamilyId,
     requirementCodeSpellings,
 } from '../domain/framework-representation';
-import type { MappingStrengthValue } from '../domain/requirement-mapping.types';
+import { MAPPING_STRENGTH_RANK, type MappingStrengthValue } from '../domain/requirement-mapping.types';
 import {
     EvidenceGapRepository,
     type CatalogueRow,
@@ -126,11 +131,17 @@ export interface ExpiringSupport {
     readonly expiredAt: string | null;
     readonly nextReviewDate: string | null;
     /**
-     * Why it stops qualifying: retention archives it, its expiry stamp passes,
-     * or its review date does. REVIEW_DUE only when neither of the others
-     * holds, because a scan does not bring back an item that is archived.
+     * What takes it out for good by the horizon: retention archives it or its
+     * expiry stamp passes, whichever comes first. REVIEW_DUE only when neither
+     * happens, because a scan does not bring back an item that is archived.
      */
     readonly cause: 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
+    /**
+     * Its review date passes before `cause` takes effect, so unless a scan
+     * refreshes it, it stops counting then. The lists are ordered by that
+     * earlier date, so a reader is shown both.
+     */
+    readonly reviewFirst: boolean;
 }
 
 export interface ControlGap {
@@ -139,7 +150,9 @@ export interface ControlGap {
     readonly name: string;
     /** Qualifying evidence items now (each of them stops qualifying by the horizon, or is due for review by then). */
     readonly supportNow: number;
-    /** The witness: every item that supports the control now, and why each lapses. */
+    /** When the last of them stops counting, so the control holds none from then on. */
+    readonly lapsesAt: string;
+    /** The witness: every item that supports the control now, the first to lapse first, and why each lapses. */
     readonly evidence: readonly ExpiringSupport[];
 }
 
@@ -166,7 +179,7 @@ export interface RequirementImpact {
     readonly via: 'DIRECT' | 'INHERITED';
     /** Controls of this class that reach it (directly or inherited), sorted. */
     readonly controlIds: readonly string[];
-    /** One deterministic path: DIRECT when one exists, else the first inherited one. */
+    /** One deterministic path: DIRECT when one exists, else the strongest mapping's. */
     readonly witness: RequirementWitness;
     /** One route for each of `controlIds`, in that order. */
     readonly routes: readonly RequirementRoute[];
@@ -174,6 +187,7 @@ export interface RequirementImpact {
 
 /** One class of controls, and the requirements they reach. */
 export interface EvidenceGapClass {
+    /** The control that runs out first comes first, then by code, then by id. */
     readonly controls: readonly ControlGap[];
     readonly requirements: readonly RequirementImpact[];
 }
@@ -207,6 +221,8 @@ export type EvidenceGapProjection =
           readonly requirements: readonly RequirementImpact[];
           /** Controls that keep evidence only if it is reviewed or refreshed by the horizon. */
           readonly reviewDue: EvidenceGapClass;
+          /** Controls in neither class: they hold evidence at the horizon that no sweep will have touched. */
+          readonly keptControlIds: readonly string[];
           readonly counts: {
               /** Controls with at least one qualifying item now. */
               readonly supportedNow: number;
@@ -234,9 +250,28 @@ export function fallsDueForReview(item: QualifyingEvidenceRow, horizon: Date): b
     return item.nextReviewDate != null && item.nextReviewDate.getTime() < horizon.getTime();
 }
 
-function lapseCause(item: QualifyingEvidenceRow, now: Date, horizon: Date): ExpiringSupport['cause'] {
-    if (item.retentionUntil != null && item.retentionUntil.getTime() < horizon.getTime()) return 'RETENTION_SWEEP';
-    return qualifiesAtHorizon(item, now, horizon) ? 'REVIEW_DUE' : 'EXPIRY';
+/**
+ * Why an item that supports a control now stops doing so by `horizon`, and
+ * when: `at` is the first of its dates to pass, whichever sweep acts on it, and
+ * `cause` and `reviewFirst` name every date up to the one that ends it. `at` is
+ * `horizon` for an item none of them touches, which no control of either class
+ * rests on.
+ */
+function lapseOf(
+    item: QualifyingEvidenceRow,
+    horizon: Date,
+): Pick<ExpiringSupport, 'cause' | 'reviewFirst'> & { readonly at: number } {
+    const end = horizon.getTime();
+    const passes = (date: Date | null, inTime: boolean) => (date && inTime ? date.getTime() : Infinity);
+    const archived = passes(item.retentionUntil, item.retentionUntil != null && item.retentionUntil.getTime() < end);
+    const expired = passes(item.expiredAt, item.expiredAt != null && item.expiredAt.getTime() <= end);
+    const review = passes(item.nextReviewDate, fallsDueForReview(item, horizon));
+    const gone = Math.min(archived, expired);
+    return {
+        cause: gone === Infinity ? 'REVIEW_DUE' : archived <= expired ? 'RETENTION_SWEEP' : 'EXPIRY',
+        reviewFirst: gone !== Infinity && review < gone,
+        at: Math.min(end, gone, review),
+    };
 }
 
 function compareText(a: string, b: string): number {
@@ -322,8 +357,9 @@ export async function projectEvidenceGaps(
 
         const supportedAtHorizon = atHorizon.status === 'REACHED' ? atHorizon.reached : new Map();
         const supportedWithoutReview = withoutReview.status === 'REACHED' ? withoutReview.reached : new Map();
-        const losing = [...atNow.reached.keys()].filter((controlId) => !supportedAtHorizon.has(controlId)).sort();
-        const dueForReview = [...supportedAtHorizon.keys()].filter((id) => !supportedWithoutReview.has(id)).sort();
+        const losing = [...atNow.reached.keys()].filter((controlId) => !supportedAtHorizon.has(controlId));
+        const dueForReview = [...supportedAtHorizon.keys()].filter((id) => !supportedWithoutReview.has(id));
+        const keptControlIds = [...supportedWithoutReview.keys()].sort();
 
         // The witness for each of those controls: every link that supported it now.
         const supportByControl = new Map<string, EvidenceControlEdgeRow[]>();
@@ -334,27 +370,41 @@ export async function projectEvidenceGaps(
             else supportByControl.set(row.controlId, [row]);
         }
         const controlGap = (controlId: string): ControlGap => {
-            const rows = (supportByControl.get(controlId) ?? []).slice().sort((a, b) =>
-                a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0,
-            );
+            const lapse = (row: EvidenceControlEdgeRow) => lapseOf(evidenceById.get(row.evidenceId)!, horizon).at;
+            const rows = (supportByControl.get(controlId) ?? [])
+                .slice()
+                .sort((a, b) => lapse(a) - lapse(b) || compareText(a.evidenceId, b.evidenceId));
             return {
                 controlId,
                 code: rows[0]?.control.code ?? null,
                 name: rows[0]?.control.name ?? '',
                 supportNow: atNow.reached.get(controlId)!.support,
+                lapsesAt: new Date(Math.max(...rows.map(lapse))).toISOString(),
                 evidence: rows.map((r) => {
                     const item = evidenceById.get(r.evidenceId)!;
+                    const { cause, reviewFirst } = lapseOf(item, horizon);
                     return {
                         evidenceId: r.evidenceId,
                         linkId: r.id,
                         retentionUntil: item.retentionUntil?.toISOString() ?? null,
                         expiredAt: item.expiredAt?.toISOString() ?? null,
                         nextReviewDate: item.nextReviewDate?.toISOString() ?? null,
-                        cause: lapseCause(item, now, horizon),
+                        cause,
+                        reviewFirst,
                     };
                 }),
             };
         };
+        // Soonest first: an item lapsing tomorrow is not listed below one lapsing in a month.
+        const controlGaps = (ids: readonly string[]): ControlGap[] =>
+            ids
+                .map(controlGap)
+                .sort(
+                    (a, b) =>
+                        compareText(a.lapsesAt, b.lapsesAt) ||
+                        (a.code ?? a.name).localeCompare(b.code ?? b.name) ||
+                        compareText(a.controlId, b.controlId),
+                );
 
         const counts = {
             supportedNow: atNow.reached.size,
@@ -371,6 +421,7 @@ export async function projectEvidenceGaps(
                 controls: [],
                 requirements: [],
                 reviewDue: { controls: [], requirements: [] },
+                keptControlIds,
                 counts,
             };
         }
@@ -507,13 +558,15 @@ export async function projectEvidenceGaps(
         }
         if (truncatedReads.size > 0) return incomplete();
 
-        // Each class on its own, from the edges just read. Routes are added in
-        // the order `reach` picks a witness in, a control's own link before any
+        // Each class on its own, from the edges just read. Routes are added best
+        // first: a control's own link before any mapping, then the strongest
         // mapping, then by edge id, so the first route IS the witness.
         const frameworkKeyById = new Map(catalogue.map((f) => [f.id, f.key]));
         const linksInOrder = [...requirementLinkById.values()].sort((a, b) => compareText(a.id, b.id));
+        const strengthRank = (edge: ReachEdge) =>
+            MAPPING_STRENGTH_RANK[mappingById.get(edge.id)!.strength as MappingStrengthValue];
         const mappingEdgesInOrder = [...mappingEdgesBuilt].sort(
-            (a, b) => compareText(a.id, b.id) || compareText(a.from, b.from),
+            (a, b) => strengthRank(b) - strengthRank(a) || compareText(a.id, b.id) || compareText(a.from, b.from),
         );
         const requirementsOf = (population: readonly string[]): RequirementImpact[] => {
             const members = new Set(population);
@@ -566,9 +619,10 @@ export async function projectEvidenceGaps(
             reads,
             status: 'COMPLETE',
             truncated: false,
-            controls: losing.map(controlGap),
+            controls: controlGaps(losing),
             requirements: requirementsOf(losing),
-            reviewDue: { controls: dueForReview.map(controlGap), requirements: requirementsOf(dueForReview) },
+            reviewDue: { controls: controlGaps(dueForReview), requirements: requirementsOf(dueForReview) },
+            keptControlIds,
             counts,
         };
     });

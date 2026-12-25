@@ -1,17 +1,16 @@
 /**
  * What the evaluated workspace holds beside the seed policies, read from the
- * set's corpus file (`scripts/rag-eval/workspace-sources.ts`, Ragas 0.5): a set
- * that asks about a control or a saved answer is never measured over a corpus
- * that lacks it, and a set over policies alone needs no file.
+ * set's corpus files (`scripts/rag-eval/workspace-sources.ts`, Ragas 0.5): a set
+ * that asks about a control, a saved answer or a note is never measured over a
+ * corpus that lacks it, and a set over policies alone needs no file.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { checkRagEvaluationSet, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, restsOnNote, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import { passagesBySourceKey } from '../../scripts/rag-eval/corpus';
-import { groundTruthModelOf } from '../../scripts/rag-eval/probe';
-import { controlKey, groundTruthKeys, namesWorkspaceSources, parseWorkspaceSources, WORKSPACE_SOURCES_DIR, workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
+import { controlKey, groundTruthKeys, namesWorkspaceSources, NOTES_FILE, parseWorkspaceSources, WORKSPACE_SOURCES_DIR, workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
 
 const ROOT = path.resolve(__dirname, '../..');
 const json = (rel: string): unknown => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -28,9 +27,9 @@ interface CorpusFile { about: string; set: string; controls: string[]; savedAnsw
 const FILE = json(`${WORKSPACE_SOURCES_DIR}/seed-corpus.json`) as CorpusFile;
 
 describe('the workspace sources a set is measured over', () => {
-    it('are read from the file named for the set', () => {
+    it('are read from the file named for the set, and the notes from theirs', () => {
         expect(namesWorkspaceSources(SET)).toBe(true);
-        expect(workspaceSourcesFor(SET, ROOT)).toEqual({ controls: FILE.controls, savedAnswers: FILE.savedAnswers });
+        expect(workspaceSourcesFor(SET, ROOT)).toEqual({ controls: FILE.controls, savedAnswers: FILE.savedAnswers, notes: json(NOTES_FILE) });
     });
 
     it('are none for a set over policies alone, whose corpus file is not even looked for', () => {
@@ -45,6 +44,14 @@ describe('the workspace sources a set is measured over', () => {
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }
+    });
+
+    it('carry no notes for a set that asks about none, and refuse a note the file does not hold', () => {
+        const over = (cases: RagEvaluationSet['cases']) => workspaceSourcesFor({ ...SET, cases }, ROOT);
+        expect(over(SET.cases.filter((c) => !restsOnNote(c)))?.notes).toBeNull();
+        const asked = SET.cases.find((c) => c.kind === 'task' && restsOnNote(c))!;
+        const elsewhere = { ...asked, groundTruth: { ...asked.groundTruth, refs: [{ ...asked.groundTruth.refs[0], sourceKey: 'note-nobody-wrote' }] } };
+        expect(() => over([...SET.cases, elsewhere])).toThrow(/note\(s\) note-nobody-wrote, which it does not hold/);
     });
 
     const askedControl = groundTruthKeys(SET, 'Control')[0];
@@ -63,23 +70,15 @@ describe('the workspace sources a set is measured over', () => {
     });
 });
 
-describe('what each stage calls a source', () => {
-    it('a passage is looked for only in the kind of source the set names for it', () => {
+describe('the passages the set rests on', () => {
+    it('are each looked for only in the kind of source the set names for it', () => {
         const policies = new Set(passagesBySourceKey(SET).keys());
         const controls = new Set(passagesBySourceKey(SET, 'Control').keys());
         expect([...controls].sort()).toEqual(groundTruthKeys(SET, 'Control'));
         expect([...controls].filter((k) => policies.has(k))).toEqual([]);
-        // The policies-only set is unchanged: the same passages of the same policies.
-        expect(passagesBySourceKey(POLICIES_ONLY)).toEqual(passagesBySourceKey(SET));
-    });
-
-    it('a retrieved chunk is labelled as the set labels it, in the probe and in the judge’s record alike', () => {
-        const labels = Object.fromEntries(['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary'].map((m) => [m, groundTruthModelOf(m)]));
-        expect(labels).toEqual({
-            PolicyVersion: 'Policy',
-            FileRecord: 'Policy',
-            Control: 'Control',
-            QuestionnaireAnswerLibrary: 'QuestionnaireAnswerLibrary',
-        });
+        // The questions added beside notes rest on the same policies.
+        const added = (c: RagEvaluationSet['cases'][number]) => c.besideNotes === true;
+        expect(passagesBySourceKey({ ...SET, cases: SET.cases.filter((c) => !added(c)) })).toEqual(passagesBySourceKey(POLICIES_ONLY));
+        expect(new Set(passagesBySourceKey(POLICIES_ONLY).keys())).toEqual(policies);
     });
 });

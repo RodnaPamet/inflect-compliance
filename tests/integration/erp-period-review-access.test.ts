@@ -395,7 +395,8 @@ describe('a permission that is gone', () => {
         expect(ERP_MANIFEST.search).toEqual([]);
         // Another phase may bring ERP a job of its own; the assets, the close and the statements bring none.
         expect(ERP_MANIFEST.jobs.filter((job) => /asset|deprec|close|reopen|statement|period/.test(job))).toEqual([]);
-        expect(ERP_AGENT_TOOLS).toEqual([]);
+        // The bank offers agents tools of its own, none of them about these.
+        expect(ERP_AGENT_TOOLS.filter((t) => /asset|close|period|depreciation|publication/i.test(t.name)).map((t) => t.name)).toEqual([]);
         const search = (await import('@/app/api/t/[tenantSlug]/search/route')) as unknown as Record<string, Handler>;
         for (const [tenant, person] of [[w.T1, 'owner'], [w.T3, 'owner3']] as const) {
             for (const q of ['Laptop', 'MEMO-1', 'DMS-ADOPT-1']) {

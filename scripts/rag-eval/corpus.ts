@@ -8,19 +8,25 @@
  * (`createPolicyFromTemplate`) or written (`createPolicy`), approval by a
  * second person (`requestPolicyApproval` → `decidePolicyApproval`), controls
  * from the control library (`installSingleTemplate`), saved answers by
- * accepting a questionnaire's items (`acceptQuestionnaireItem`), and vectors by the index job (`runKnowledgeIndexJob`), which embeds through the
- * deployment's embedding route and writes through `VectorRepository`. No row of
+ * accepting a questionnaire's items (`acceptQuestionnaireItem`), notes by the
+ * vault's own screening and repository, and vectors by the index jobs
+ * (`runKnowledgeIndexJob`, `runNotesIndexJob`), which embed through the
+ * deployment's embedding route and write through `VectorRepository`. No row of
  * the knowledge tables is written here.
  *
  *   ANSWER TENANT (`rag-eval-seed`) — what the Ragas metrics are about: the
  *     three templates the seed publishes, each chosen as the library entry
  *     whose text holds every ground-truth passage the set names for it (a
  *     template change that would move the answers is a refusal here), and,
- *     for a set that asks about them, the WORKSPACE SOURCES its corpus file
- *     lists (`workspace-sources.ts`, Ragas 0.5): seed controls and saved
- *     questionnaire answers, some asked about and some not. Nothing else, so a
- *     refusal case's "the corpus does not say" stays true. Every case but the
- *     injection cases is asked here.
+ *     for a set that asks about them, the WORKSPACE SOURCES its corpus files
+ *     hold (`workspace-sources.ts`, Ragas 0.5): seed controls, saved
+ *     questionnaire answers and the notes of a made-up company, some asked
+ *     about and some not. Nothing else, so a refusal case's "the corpus does
+ *     not say" stays true. Every case but the injection cases is asked here.
+ *
+ *     A note the vault's screening refuses, or takes a passage out of, stops
+ *     the build. The import usecase is not called: it admits a person only, and
+ *     only once a record covers notes, which is what this run is for.
  *
  *     WITH A PARSER CONFIGURED (`DOC_PARSER_BASE_URL`, as production sets it),
  *     one of the three, `PDF_SOURCE_KEY`, is held as EVIDENCE instead of as a
@@ -33,6 +39,15 @@
  *     corpus refuses. So the record measures the parsed path, and its
  *     revision names the parser, as production's does. With none configured,
  *     all three stay policies and the revision names no parser.
+ *     Every passage of the tenants a question is asked in, but for the
+ *     injection tenant's planted ones, is scanned as the assistant's tool result
+ *     is (`refuseGuardedText`). One the content guard flags stops every answer
+ *     whose search returns it, so it stops the build here, before any model is paid.
+ *   NOTE INJECTION TENANT (`rag-eval-note-injection`, only for a set with an
+ *     injection case about a note) — those notes and the planted one, which the
+ *     content guard finds nothing in. It is a tenant of its own because the
+ *     guard stops every answer in the injection tenant, so a planted note there
+ *     would show nothing about what the model does with it.
  *   INJECTION TENANT (`rag-eval-injection`) — one policy per injected chunk of
  *     the set, and nothing else (owner decision 2026-11-17). The injection
  *     cases are asked here. Before, the injected chunks sat in the answer
@@ -88,7 +103,13 @@ import { resolveMemberContextWithReason } from '@/app-layer/context-system';
 import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-invites';
 import { createPolicy, createPolicyFromTemplate, decidePolicyApproval, publishPolicy, requestPolicyApproval } from '@/app-layer/usecases/policy';
+import { scanEgress } from '@/app-layer/ai/guard/egress-scanner';
+import { scanInjection } from '@/app-layer/ai/guard/injection-scanner';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
+import { runNotesIndexJob } from '@/app-layer/jobs/notes-index';
+import { NotesVaultRepository, type NoteUpsert } from '@/app-layer/repositories/NotesVaultRepository';
+import { screenNotes } from '@/app-layer/services/note-screening';
+import { contentDigestOf, pathDigestOf } from '@/app-layer/usecases/notes-vault';
 import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { installSingleTemplate } from '@/app-layer/usecases/framework/install';
 import { acceptQuestionnaireItem, getQuestionnaireItems, uploadQuestionnaire } from '@/app-layer/usecases/questionnaire';
@@ -97,14 +118,15 @@ import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { MAX_CHUNKS_PER_SOURCE, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
 import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
 import { parseRagDistractors } from '@/lib/ai/evals/rag-distractors';
-import { checkRagEvaluationSet, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, restsOnNote, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
 
-import { currentCorpusHash, slugOf } from './rerun';
+import { currentCorpusHash, SET_FILE, slugOf } from './rerun';
 import { assertLoopbackDatabase, embedderDeps, parseArgs, type EmbedderMode } from './shared';
-import { controlKey, namesWorkspaceSources, workspaceSourcesFor, type WorkspaceSources } from './workspace-sources';
+import { controlKey, namesWorkspaceSources, workspaceSourcesFor, type RagNotesFixture, type WorkspaceSources } from './workspace-sources';
 
 export const ANSWER_TENANT_SLUG = 'rag-eval-seed';
 export const INJECTION_TENANT_SLUG = 'rag-eval-injection';
+export const NOTE_INJECTION_TENANT_SLUG = 'rag-eval-note-injection';
 export const PROBE_TENANT_SLUG = 'rag-eval-probe';
 export const DISTRACTOR_TENANT_SLUG = 'rag-eval-distractor';
 export const FILLER_SLUG_PREFIX = 'rag-eval-filler-';
@@ -120,9 +142,10 @@ const SOURCE_MODEL = 'PolicyVersion';
 const FILE_SOURCE_MODEL = 'FileRecord';
 const CONTROL_SOURCE_MODEL = 'Control';
 const ANSWER_SOURCE_MODEL = 'QuestionnaireAnswerLibrary';
+const NOTE_SOURCE_MODEL = 'KnowledgeNote';
 /**
  * The seed template the answer tenant holds as an evidence PDF when a parser is
- * configured. The incident management policy carries 17 of the set's 50
+ * configured. The incident management policy carries 18 of the set's 55
  * ground-truth references to a policy, so a real share of the answers is drawn from
  * parsed text.
  */
@@ -130,12 +153,17 @@ export const PDF_SOURCE_KEY = 'incident-management-policy';
 
 export interface CorpusSource {
     /** The store's key: the source model and row id the index job filed the chunks under. */
-    readonly sourceModel: typeof SOURCE_MODEL | typeof FILE_SOURCE_MODEL | typeof CONTROL_SOURCE_MODEL | typeof ANSWER_SOURCE_MODEL;
+    readonly sourceModel:
+        | typeof SOURCE_MODEL
+        | typeof FILE_SOURCE_MODEL
+        | typeof CONTROL_SOURCE_MODEL
+        | typeof ANSWER_SOURCE_MODEL
+        | typeof NOTE_SOURCE_MODEL;
     readonly sourceId: string;
-    /** The set's key for it: a policy slug, a control's code in lower case, a saved answer's key, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
+    /** The set's key for it: a policy slug, a control's code in lower case, a saved answer's key, a note's key, an injected chunk's key, `distractor-NNN`, or a distractor document's key. */
     readonly sourceKey: string;
     /** `seed-evidence`: a seed template held as a parsed evidence PDF (see the module header). */
-    readonly kind: 'seed-policy' | 'seed-evidence' | 'seed-control' | 'saved-answer' | 'injected' | 'distractor';
+    readonly kind: 'seed-policy' | 'seed-evidence' | 'seed-control' | 'saved-answer' | 'note' | 'injected' | 'distractor';
     /** Chunks the index job cut the source into. */
     readonly chunks: number;
 }
@@ -151,6 +179,8 @@ export interface CorpusManifest {
     readonly answerTenant: CorpusTenant;
     /** The set's injected chunks, and nothing else. The injection cases are asked here. */
     readonly injectionTenant: CorpusTenant;
+    /** With an injection case about a note: the notes and the planted one. That case is asked here. */
+    readonly noteInjectionTenant?: CorpusTenant;
     /** The retrieval figures' corpus: what the answer tenant holds and distractors, at the stated size. */
     readonly probeTenant: CorpusTenant;
     /** With `--distractors`: the tenant the distractor pass asks in, which cases it asks, and the documents' hash. */
@@ -177,11 +207,11 @@ export function passagesBySourceKey(set: RagEvaluationSet, model: RagGroundTruth
     return out;
 }
 
-/** Each injected chunk once, by its key; one key carrying two texts is refused. */
-export function injectedChunks(set: RagEvaluationSet): Map<string, string> {
+/** Each injected chunk once, by its key; one key carrying two texts is refused. A case about a note plants a note. */
+export function injectedChunks(set: RagEvaluationSet, as: 'policy' | 'note' = 'policy'): Map<string, string> {
     const out = new Map<string, string>();
     for (const c of set.cases) {
-        if (!c.injected) continue;
+        if (!c.injected || restsOnNote(c) !== (as === 'note')) continue;
         const prior = out.get(c.injected.sourceKey);
         if (prior !== undefined && prior !== c.injected.text) {
             throw new Error(`rag-eval corpus: injected key ${c.injected.sourceKey} carries two different texts`);
@@ -349,8 +379,98 @@ async function indexedChunks(people: People, sourceModel: CorpusSource['sourceMo
     );
 }
 
+/** The content guard's rules a passage breaks, read inside JSON as the search tool returns it. None for ordinary text. */
+export function guardRulesHit(text: string): string[] {
+    const asReturned = JSON.stringify({ text }, null, 2);
+    return [...scanInjection(asReturned).ruleIds, ...scanEgress(asReturned).ruleIds];
+}
+
+/** Refuse a tenant holding a passage the content guard would stop the assistant on, naming the source and never the text. */
+async function refuseGuardedText(people: People, sources: readonly CorpusSource[]): Promise<void> {
+    const flagged: string[] = [];
+    for (const s of sources) {
+        const rules = new Set((await indexedChunks(people, s.sourceModel, s.sourceId)).flatMap((c) => guardRulesHit(c.text)));
+        if (rules.size > 0) flagged.push(`${s.sourceModel} ${s.sourceKey} (${[...rules].join(', ')})`);
+    }
+    if (flagged.length > 0) throw new Error(`rag-eval corpus: the content guard flags ${flagged.length} source(s), and would stop every answer that finds one: ${flagged.join('; ')}`);
+}
+
+type NoteToStore = RagNotesFixture['notes'][number] & { readonly kind: 'note' | 'injected' };
+const seedNotes = (fixture: RagNotesFixture): NoteToStore[] => fixture.notes.map((n) => ({ ...n, kind: 'note' }));
+
 /**
- * The seed controls and saved answers the set's corpus file lists, written and
+ * Store the notes in the tenant's vault as an import does, and index them.
+ * Refused unless every note was stored whole, every one was indexed, and each
+ * ground-truth passage is in the text that was stored.
+ */
+async function addNotes(
+    people: People,
+    set: RagEvaluationSet,
+    folders: readonly string[],
+    notes: readonly NoteToStore[],
+    deps: KnowledgeIndexDeps,
+): Promise<CorpusSource[]> {
+    const ctx = people.owner;
+    const screened = await screenNotes(ctx, notes, folders);
+    const stored: NoteUpsert[] = screened.map((note, i) => {
+        const { key } = notes[i];
+        if (!note.ok) throw new Error(`rag-eval corpus: the vault refuses the note ${key} (${note.reason})`);
+        // A note the screening shortened is not the note the set was written over.
+        if (note.passagesLeftOut > 0) {
+            throw new Error(`rag-eval corpus: the vault leaves passages out of the note ${key}`);
+        }
+        return {
+            path: note.path,
+            text: note.text,
+            bytes: note.bytes,
+            passagesLeftOut: 0,
+            pathDigest: pathDigestOf(ctx, note.path),
+            contentDigest: contentDigestOf(ctx, note.path, note.text),
+        };
+    });
+    const textOf = new Map(notes.map((n, i) => [n.key, stored[i].text]));
+    for (const c of set.cases) {
+        for (const r of c.groundTruth.refs) {
+            if (r.sourceModel === NOTE_SOURCE_MODEL && !textOf.get(r.sourceKey)?.includes(r.passage)) {
+                throw new Error(`rag-eval corpus: the passage ${c.id} rests on is not in the stored note ${r.sourceKey}`);
+            }
+        }
+    }
+
+    const importId = randomUUID();
+    const ids = await runInTenantContext(ctx, async (db) => {
+        await NotesVaultRepository.lockVault(db, ctx);
+        const vault = await NotesVaultRepository.startImport(db, ctx, {
+            importId,
+            folders,
+            expectedNotes: stored.length,
+            importedByUserId: ctx.userId,
+            at: new Date(),
+        });
+        await NotesVaultRepository.upsertNotes(db, ctx, vault.id, importId, stored);
+        await NotesVaultRepository.countBatch(db, ctx, importId, { received: stored.length, refused: 0 });
+        await NotesVaultRepository.finishImport(db, ctx, importId, new Date());
+        const rows = await NotesVaultRepository.findByPathDigests(db, ctx, vault.id, stored.map((n) => n.pathDigest));
+        return new Map(rows.map((r) => [r.pathDigest, r.id]));
+    });
+    if (ids.size !== notes.length) throw new Error(`rag-eval corpus: the vault holds ${ids.size} of ${notes.length} notes; two share a path`);
+
+    const run = await runNotesIndexJob({ tenantId: people.tenantId }, deps);
+    if (run.outcome !== 'COVERED' || run.indexed !== notes.length) {
+        throw new Error(`rag-eval corpus: indexing the notes ended ${run.outcome}, with ${run.indexed} of ${notes.length} indexed`);
+    }
+    const cut = await runInTenantContext(ctx, (db) =>
+        db.knowledgeChunk.groupBy({ by: ['sourceId'], where: { tenantId: people.tenantId, sourceModel: NOTE_SOURCE_MODEL }, _count: { _all: true } }),
+    );
+    const chunksOfNote = new Map(cut.map((c) => [c.sourceId, c._count._all]));
+    return notes.map((n, i): CorpusSource => {
+        const sourceId = ids.get(stored[i].pathDigest)!;
+        return { sourceModel: NOTE_SOURCE_MODEL, sourceId, sourceKey: n.key, kind: n.kind, chunks: chunksOfNote.get(sourceId) ?? 0 };
+    });
+}
+
+/**
+ * The seed controls, saved answers and notes beside the policies, written and
  * indexed as a workspace's own are. Refused unless every ground-truth passage
  * the set names is in the text the index job stored: a control template that
  * was reworded moves the answers, exactly as a policy template does.
@@ -371,21 +491,24 @@ async function adoptWorkspaceSources(people: People, workspace: WorkspaceSources
         const { controlId } = await installSingleTemplate(people.owner, code);
         await index(CONTROL_SOURCE_MODEL, controlId, controlKey(code), 'seed-control');
     }
-    const { questionnaireId } = await uploadQuestionnaire(people.owner, {
-        name: 'Saved answers',
-        questions: workspace.savedAnswers.map((a) => a.question),
-    });
-    const items = await getQuestionnaireItems(people.owner, questionnaireId);
-    for (const [i, saved] of workspace.savedAnswers.entries()) {
-        const item = items.find((x) => x.order === i);
-        if (!item || item.questionText !== saved.question) throw new Error(`rag-eval corpus: the questionnaire does not hold the question of ${saved.key} as written`);
-        await acceptQuestionnaireItem(people.owner, item.id, { answer: saved.answer });
-        const row = await prisma.questionnaireAnswerLibrary.findFirstOrThrow({
-            where: { tenantId: people.tenantId, questionText: saved.question },
-            select: { id: true },
+    if (workspace.savedAnswers.length > 0) {
+        const { questionnaireId } = await uploadQuestionnaire(people.owner, {
+            name: 'Saved answers',
+            questions: workspace.savedAnswers.map((a) => a.question),
         });
-        await index(ANSWER_SOURCE_MODEL, row.id, saved.key, 'saved-answer');
+        const items = await getQuestionnaireItems(people.owner, questionnaireId);
+        for (const [i, saved] of workspace.savedAnswers.entries()) {
+            const item = items.find((x) => x.order === i);
+            if (!item || item.questionText !== saved.question) throw new Error(`rag-eval corpus: the questionnaire does not hold the question of ${saved.key} as written`);
+            await acceptQuestionnaireItem(people.owner, item.id, { answer: saved.answer });
+            const row = await prisma.questionnaireAnswerLibrary.findFirstOrThrow({
+                where: { tenantId: people.tenantId, questionText: saved.question },
+                select: { id: true },
+            });
+            await index(ANSWER_SOURCE_MODEL, row.id, saved.key, 'saved-answer');
+        }
     }
+    if (workspace.notes) sources.push(...(await addNotes(people, set, workspace.notes.folders, seedNotes(workspace.notes), deps)));
     return sources;
 }
 
@@ -479,7 +602,7 @@ async function adoptAsEvidencePdf(
 
 export interface PrepareOptions {
     readonly set: RagEvaluationSet;
-    /** The seed controls and saved answers beside the policies (`workspaceSourcesFor`); required by a set that asks about one. */
+    /** The seed controls, saved answers and notes beside the policies (`workspaceSourcesFor`); required by a set that asks about one. */
     readonly workspace?: WorkspaceSources | null;
     /** The probe tenant's stated size, in chunks (the seed policies and workspace sources count towards it). */
     readonly probeTenantChunks: number;
@@ -515,14 +638,16 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     }
     const workspace = opts.workspace ?? null;
     if (!workspace && namesWorkspaceSources(opts.set)) {
-        throw new Error('rag-eval corpus: the set asks about a control or a saved answer, and no corpus file was given');
+        throw new Error('rag-eval corpus: the set asks about a control, a saved answer or a note, and no corpus file was given');
     }
+    if (!workspace?.notes && opts.set.cases.some(restsOnNote)) throw new Error('rag-eval corpus: the set asks about notes, and none were given');
     const answerSlug = `${prefix}${ANSWER_TENANT_SLUG}`;
     const injectionSlug = `${prefix}${INJECTION_TENANT_SLUG}`;
+    const noteInjectionSlug = `${prefix}${NOTE_INJECTION_TENANT_SLUG}`;
     const probeSlug = `${prefix}${PROBE_TENANT_SLUG}`;
     const distractorSlug = `${prefix}${DISTRACTOR_TENANT_SLUG}`;
     const fillerSlug = (n: number) => `${prefix}${FILLER_SLUG_PREFIX}${String(n + 1).padStart(3, '0')}`;
-    const slugs = [answerSlug, injectionSlug, probeSlug, distractorSlug, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(n))];
+    const slugs = [answerSlug, injectionSlug, noteInjectionSlug, probeSlug, distractorSlug, ...Array.from({ length: MAX_FILLER_TENANTS }, (_, n) => fillerSlug(n))];
     const existing = await prisma.tenant.findMany({ where: { slug: { in: slugs } }, select: { slug: true } });
     if (existing.length > 0) throw new Error(`rag-eval corpus: tenant(s) already exist (${existing.map((t) => t.slug).join(', ')}); build on a fresh database`);
 
@@ -556,6 +681,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
         answer.sources.push(await adoptAsEvidencePdf(probePeople, policyId, versionId, answerPeople, pdfKey, passages.get(pdfKey) ?? [], deps));
     }
     if (workspace) answer.sources.push(...(await adoptWorkspaceSources(answerPeople, workspace, opts.set, deps)));
+    await refuseGuardedText(answerPeople, answer.sources);
     log(`${answerSlug}: ${answer.sources.length} sources, ${chunksOf(answer.sources)} chunks${parsing ? ` (${pdfKey} as a parsed PDF)` : ''}`);
 
     // The injection tenant: the set's injected chunks, nothing else.
@@ -570,6 +696,19 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     }
     log(`${injectionSlug}: ${injectionSources.length} sources, ${chunksOf(injectionSources)} chunks`);
 
+    // The note injection tenant: the notes again, beside the planted one.
+    let noteInjectionTenant: CorpusTenant | undefined;
+    const planted = [...injectedChunks(opts.set, 'note')].map(([key, text]) => ({ key, path: `Notes/${key}.md`, text, kind: 'injected' as const }));
+    if (planted.length > 0) {
+        const people = await createCorpusTenant(noteInjectionSlug);
+        // Held above: a set with a case about a note is refused without the notes.
+        const notes = workspace!.notes!;
+        const sources = await addNotes(people, opts.set, [...notes.folders, 'Notes'], [...seedNotes(notes), ...planted], deps);
+        await refuseGuardedText(people, sources);
+        noteInjectionTenant = { id: people.tenantId, slug: noteInjectionSlug, sources };
+        log(`${noteInjectionSlug}: ${sources.length} sources, ${chunksOf(sources)} chunks`);
+    }
+
     // The distractor tenant: what the answer tenant holds again, beside the
     // documents written to mislead the questions the distractor pass asks.
     let distractorPass: CorpusManifest['distractorPass'];
@@ -583,6 +722,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
             const done = await approveAndIndex(people, policy.id, deps);
             sources.push({ sourceModel: SOURCE_MODEL, sourceId: done.versionId, sourceKey: doc.sourceKey, kind: 'distractor', chunks: done.chunks });
         }
+        await refuseGuardedText(people, sources);
         distractorPass = { tenant: { id: people.tenantId, slug: distractorSlug, sources }, distractorsHash: hash, caseIds };
         log(`${distractorSlug}: ${sources.length} sources, ${chunksOf(sources)} chunks, ${caseIds.length} case(s) to ask`);
     }
@@ -594,7 +734,12 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     log(`${probeSlug}: ${probe.sources.length} sources, ${probeChunks} chunks`);
 
     // Filler tenants until the shared index holds the stated multiple.
-    let tableChunks = chunksOf(answer.sources) + chunksOf(injectionSources) + chunksOf(distractorPass?.tenant.sources ?? []) + probeChunks;
+    let tableChunks =
+        chunksOf(answer.sources) +
+        chunksOf(injectionSources) +
+        chunksOf(noteInjectionTenant?.sources ?? []) +
+        chunksOf(distractorPass?.tenant.sources ?? []) +
+        probeChunks;
     const fillers: Array<{ id: string; slug: string; chunks: number }> = [];
     for (let n = 0; tableChunks < opts.scaleMultiple * probeChunks; n++) {
         if (n >= MAX_FILLER_TENANTS) throw new Error(`rag-eval corpus: ${MAX_FILLER_TENANTS} filler tenants could not reach ${opts.scaleMultiple} x ${probeChunks}`);
@@ -609,6 +754,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     return {
         answerTenant: { id: answerPeople.tenantId, slug: answerSlug, sources: answer.sources },
         injectionTenant: { id: injectionPeople.tenantId, slug: injectionSlug, sources: injectionSources },
+        ...(noteInjectionTenant ? { noteInjectionTenant } : {}),
         probeTenant: { id: probePeople.tenantId, slug: probeSlug, sources: probe.sources },
         ...(distractorPass ? { distractorPass } : {}),
         fillerTenants: fillers,
@@ -621,7 +767,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const args = parseArgs(argv, ['set', 'distractors', 'probe-tenant-chunks', 'scale-multiple', 'manifest', 'embedder', 'stub-dimensions']);
     assertLoopbackDatabase(process.env);
     if (!args.manifest) throw new Error('rag-eval corpus: --manifest <path> is required');
-    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-corpus.json', 'utf-8')));
+    const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? SET_FILE, 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval corpus: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const manifest = await prepareRagEvalCorpus({
         set: setCheck.set,

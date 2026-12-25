@@ -55,8 +55,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history so the merge-base + behind-count are exact.
+          # Every commit, so the merge-base + behind-count are exact, and no
+          # file contents, which neither reads.
           fetch-depth: 0
+          filter: tree:0
+          sparse-checkout: .github
 
       - name: Measure commits behind base
         env:

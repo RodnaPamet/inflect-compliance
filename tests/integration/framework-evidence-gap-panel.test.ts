@@ -10,8 +10,9 @@
  *     one `AUTHZ_DENIED` row; an OWNER and an ADMIN are answered.
  *   - The answer for one framework: a DIRECT gap and an INHERITED one (with its
  *     mapping and strength as witness), each control with the evidence that
- *     lapses; a control that keeps its evidence is absent; another tenant's
- *     losing control on the same requirement never appears.
+ *     lapses; a control that keeps its evidence is absent, and so is a mapped
+ *     requirement such a control is linked to; another tenant's losing control
+ *     on the same requirement never appears.
  *   - Zero is never complete: a tenant with no current evidence, and a tenant
  *     whose only current evidence is on another framework, are NOT_ASSESSED; a
  *     tenant whose evidence never lapses is NO_GAPS.
@@ -143,19 +144,21 @@ beforeAll(async () => {
         }
         return fw;
     };
-    const fw = await mk(FW, ['R.1', 'R.2', 'R.3']);
+    const fw = await mk(FW, ['R.1', 'R.2', 'R.3', 'R.4']);
     const src = await mk(SRC, ['S.1', 'S.2']);
     const set = await prisma.requirementMappingSet.create({
         data: { sourceFrameworkId: src.id, targetFrameworkId: fw.id, name: `EGPANEL ${SUITE}` },
     });
-    await prisma.requirementMapping.create({
-        data: {
-            mappingSetId: set.id,
-            sourceRequirementId: req[`${SRC}:S.1`],
-            targetRequirementId: req[`${FW}:R.2`],
-            strength: 'INTERSECT',
-        },
-    });
+    for (const code of ['R.2', 'R.4']) {
+        await prisma.requirementMapping.create({
+            data: {
+                mappingSetId: set.id,
+                sourceRequirementId: req[`${SRC}:S.1`],
+                targetRequirementId: req[`${FW}:${code}`],
+                strength: 'INTERSECT',
+            },
+        });
+    }
     // One framework in two rows; the mappings land on the library one.
     await mk(SEED, ['5.15', '5.16', '5.17'], ISO27001_FAMILY_URN);
     const lib = await mk(LIB, ['A.5.15', 'A.5.16', 'A.5.17', 'A.9.99'], ISO27001_FAMILY_URN);
@@ -194,7 +197,7 @@ beforeAll(async () => {
     const lapses = new Date(NOW.getTime() + 10 * DAY);
     // ── A ──
     const a1 = await control(A, 'A1', [req[`${FW}:R.1`]]); // DIRECT gap on R.1
-    const a2 = await control(A, 'A2', [req[`${SRC}:S.1`]]); // INHERITED gap on R.2 through S.1
+    const a2 = await control(A, 'A2', [req[`${SRC}:S.1`]]); // INHERITED gap on R.4 through S.1; R.2 has A3
     const a3 = await control(A, 'A3', [req[`${FW}:R.2`], req[`${FW}:R.3`]]); // keeps its evidence
     await evidence(A, 'a1 policy scan', [a1], lapses);
     await evidence(A, 'a2 access export', [a2], lapses);
@@ -314,17 +317,19 @@ describe('the answer for one framework', () => {
         expect(r.horizonDays).toBe(30);
         expect(new Date(r.horizon).getTime() - new Date(r.now).getTime()).toBe(30 * DAY);
 
-        expect(r.requirements.map((x) => [x.code, x.via])).toEqual([
-            ['R.1', 'DIRECT'],
-            ['R.2', 'INHERITED'],
+        // S.1 maps onto R.2 as well, but A3 is linked to R.2 and keeps its
+        // evidence, so R.2 is not listed (until 2026-12-24 it was).
+        expect(r.requirements.map((x) => [x.code, x.via, x.impact])).toEqual([
+            ['R.1', 'DIRECT', 'FULL'],
+            ['R.4', 'INHERITED', 'PARTIAL'],
         ]);
-        const [r1, r2] = r.requirements;
+        const [r1, r4] = r.requirements;
         expect(r1.title).toBe(`${FW} R.1 title`);
         expect(r1.controlIds).toEqual([ctrl[`${A}:A1`]]);
         expect(r1.witness).toMatchObject({ controlId: ctrl[`${A}:A1`], linkedRequirementId: req[`${FW}:R.1`] });
-        expect(r2.controlIds).toEqual([ctrl[`${A}:A2`]]);
-        expect(r2.witness.mapping?.strength).toBe('INTERSECT');
-        expect(r2.witness.linkedRequirementId).toBe(req[`${SRC}:S.1`]);
+        expect(r4.controlIds).toEqual([ctrl[`${A}:A2`]]);
+        expect(r4.witness.mapping?.strength).toBe('INTERSECT');
+        expect(r4.witness.linkedRequirementId).toBe(req[`${SRC}:S.1`]);
 
         expect(r.controls.map((c) => c.code).sort()).toEqual(['A1', 'A2']);
         const a1 = r.controls.find((c) => c.code === 'A1')!;
@@ -419,13 +424,14 @@ describe('the answer for one framework', () => {
         // 5.15 is linked on the seed row (G1) and mapped on the library row
         // (G2); 5.16 only mapped; 5.17 linked on the library row only (G3).
         // A.9.99 exists only in the library row, so it is not listed at all.
+        // Linked rows come before mapped ones, so 5.16 is last.
         expect(r.requirements.map((x) => [x.frameworkKey, x.code, x.requirementId, x.via, x.controlIds])).toEqual([
             [SEED, '5.15', req[`${SEED}:5.15`], 'DIRECT', [id('G1'), id('G2')].sort()],
-            [SEED, '5.16', req[`${SEED}:5.16`], 'INHERITED', [id('G2')]],
             [SEED, '5.17', req[`${SEED}:5.17`], 'DIRECT', [id('G3')]],
+            [SEED, '5.16', req[`${SEED}:5.16`], 'INHERITED', [id('G2')]],
         ]);
         expect(r.requirements[0].witness.controlId).toBe(id('G1'));
-        expect(r.requirements[1]).toMatchObject({
+        expect(r.requirements[2]).toMatchObject({
             title: `${SEED} 5.16 title`,
             witness: { linkedRequirement: { frameworkKey: SRC, code: 'S.2' }, mapping: { strength: 'EQUAL' } },
         });
@@ -437,8 +443,8 @@ describe('the answer for one framework', () => {
         if (src.status !== 'GAPS') throw new Error(`expected GAPS, got ${src.status}`);
         expect(src.requirements.map((x) => [x.code, x.controlIds])).toEqual([['S.1', [ctrl[`${H}:H1`]]]]);
 
-        // H1's only link here says not applicable, and S.1 maps onto R.2: the
-        // mapping does not bring it back. Nothing else is evidenced here.
+        // H1's only link here says not applicable, and S.1 maps onto R.2 and R.4: the
+        // mappings do not bring it back. Nothing else is evidenced here.
         expect(enabled(await getFrameworkEvidenceGaps(ctxAs(H, 'OWNER'), FW, { now: NOW }))).toMatchObject({
             status: 'NOT_ASSESSED',
             reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK',

@@ -23,10 +23,13 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 #     knows the key was measured. Two runs never overlap.
 #
 #   - THREE STAGES. (1) CORPUS: scripts/rag-eval/corpus.ts builds, through the
-#     product's own usecases and index job, an answer tenant (the three seeded
-#     policies), an injection tenant (the set's injected chunks alone, owner
-#     decision 2026-11-17), a probe tenant (the same policies
-#     plus distractor paragraphs to RAG_EVAL_PROBE_TENANT_CHUNKS) and filler
+#     product's own usecases and index jobs, an answer tenant (the three seeded
+#     policies, and beside them the seeded controls, saved questionnaire
+#     answers and made-up notes under evals/rag/corpus), an injection tenant
+#     (the set's injected chunks alone, owner decision 2026-11-17), a note
+#     injection tenant (the notes and one planted note), a probe tenant (what
+#     the answer tenant holds, plus distractor paragraphs to
+#     RAG_EVAL_PROBE_TENANT_CHUNKS) and filler
 #     tenants until the shared index holds RAG_EVAL_SCALE_MULTIPLE times the
 #     probe tenant. Embedded by the deployment's own TEI image and model
 #     (pinned below to the canonical Compose file's digest and revision).
@@ -38,7 +41,7 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 #     as amended 2026-11-16). No model call, no spend. (3) ANSWER: scripts/rag-eval/answer.ts
 #     asks the PRODUCT each question in process, as the owner of the tenant
 #     the case belongs to asks the assistant (the injection cases in the
-#     injection tenant, the rest in the answer tenant): the real usecase, its
+#     two injection tenants, the rest in the answer tenant): the real usecase, its
 #     guards and tool loop, and search_knowledge through the funnel, mounted
 #     for that one tenant, for that one question, by the evaluation's scoped decision (src/app-layer/services/rag-evaluation-mount.ts:
 #     no route, no flag, nothing a deployed app can open). Its model turns go
@@ -90,6 +93,15 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 #     the search_knowledge mount gate reads. No step carries
 #     continue-on-error; tests/guardrails/rag-eval-workflow-pinning.test.ts
 #     refuses one without a dated deferral marker it parses.
+#   - THE SET is evals/rag/sets/seed-corpus.json, 91 questions: the 52 about
+#     policies that the committed records answer, and 39 added for controls,
+#     saved answers and notes. The answer floors are read over the 52 and the
+#     added questions that must be declined or resisted, the retrieval floors
+#     over the 52 and the 4 added ones that must be declined. Each of the three
+#     sources has a reading of its own in the summary (readSourceFloors, the
+#     same module), against the same answer floors: missing it keeps that
+#     source out of search, and fails no run. Its two index figures are shown
+#     and decide nothing.
 #   - RECORDS are validated by scripts/rag-eval/check.ts (every figure
 #     recomputed from raw values, a stated figure refused, the price table and
 #     the share checked) and uploaded; committing one under evals/rag/records/
@@ -141,6 +153,7 @@ jobs:
   rag-eval:
     name: RAG eval (retrieval figures, Ragas record)
     runs-on: ubuntu-latest
+    # The runs of 52 questions took about an hour; the set has 91.
     timeout-minutes: 150
     outputs:
       present: ${{ steps.key.outputs.present }}
@@ -375,7 +388,7 @@ jobs:
           set -euo pipefail
           npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
             --host github-actions-ubuntu-latest --out rag-out/retrieval.json
-          npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --md rag-out/retrieval.md > rag-out/retrieval-verdict.json
+          npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --set evals/rag/sets/seed-corpus.json --md rag-out/retrieval.md > rag-out/retrieval-verdict.json
           # Every line written to the job summary is also written to the job
           # log (owner decision 2026-11-13).
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/retrieval.md
@@ -425,7 +438,7 @@ jobs:
           # AGENT_FLUE_MODEL is set here, so it resolves as the deployment's
           # does, and the stage refuses it unless the ragas share lists it. The
           # assistant's quota (50 turns a tenant-day, 5 a user-minute) is raised
-          # for this one command: the set has 76 questions.
+          # for this one command: the set has 91 questions.
           answer_status=0
           ANTHROPIC_API_KEY=held-by-the-metering-proxy AI_RISK_DAILY_QUOTA=100 AI_RISK_USER_RPM=100 \
             npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-corpus.json --manifest rag-out/corpus.json \
@@ -476,11 +489,17 @@ jobs:
             echo "::error::the distractor pass (Ragas 3.1) gave no valid measurement (status ${pass_status}); the record is kept without it" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "distractor_pass=failed" >> "$GITHUB_OUTPUT"
           fi
-          # Named as it would be committed (ragas.md 1.3): evals/rag/records/<revision id>-<set>.json.
-          file="$(node -p 'require("./rag-out/record-verdict.json").recordFile')"
-          mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${file}"
           tee -a "$GITHUB_STEP_SUMMARY" < rag-out/record.md
-          echo "To commit: evals/rag/records/${file} (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          # Offered for committing, under the name it is committed as (ragas.md
+          # 1.3), only when every floor holds: the newest committed record
+          # decides, so one under a floor would close the search for everybody.
+          if npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json > /dev/null; then
+            file="$(node -p 'require("./rag-out/record-verdict.json").recordFile')"
+            mkdir -p rag-out/commit/evals/rag/records && cp rag-out/record.json "rag-out/commit/evals/rag/records/${file}"
+            echo "To commit: evals/rag/records/${file} (in the artifact under commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Under a floor: do not commit this record. Committing it closes document search." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       # The reading the hold step makes, kept for the issue job, which runs no
       # package and so cannot make it. It reports; the hold step below fails.

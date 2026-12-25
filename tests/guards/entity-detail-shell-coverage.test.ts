@@ -89,6 +89,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportDetailClient.tsx", entity: "CRM import" },
   // Inflect Business P06.3c — one CRM quote.
   { page: "src/app/t/[tenantSlug]/(app)/crm/quotes/[quoteId]/QuoteClient.tsx", entity: "CRM quote" },
+  // Inflect Business P20.3c — one ERP bank account.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/bank/accounts/[bankAccountId]/BankAccountClient.tsx", entity: "ERP bank account" },
   // Inflect Business P15.3b — one ERP journal; one ERP account's ledger.
   { page: "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalClient.tsx", entity: "ERP journal" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx", entity: "ERP account ledger" },

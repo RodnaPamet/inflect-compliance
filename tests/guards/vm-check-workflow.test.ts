@@ -169,7 +169,8 @@ describe('the scripts it runs', () => {
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
-        expect(psql).toHaveLength(8);
+        // +evidence-gap-prevalence: one row of counts over the evidence dates.
+        expect(psql).toHaveLength(9);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -262,8 +263,8 @@ describe('the scripts it runs', () => {
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
-        // +backup-sizes, +continuous-backup.
-        expect(queries).toHaveLength(8);
+        // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
+        expect(queries).toHaveLength(9);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -299,6 +300,27 @@ describe('the scripts it runs', () => {
         ]);
         expect(statements.map((q) => q.split(/^FROM\b/m)[0]).filter((c) => /"(originalName|pathKey|sizeBytes|text|sectionPath|title)"/.test(c))).toEqual([]);
         expect(statements.filter((q) => !/ GROUP BY (size_band|1) ORDER BY (size_band|1)$/.test(q))).toEqual([]);
+    });
+
+    it('the evidence-gap-prevalence query returns one row of counts, and names nothing', () => {
+        const gaps = queries.filter((q) => q.includes('controls_losing_it'));
+        expect(gaps).toHaveLength(1);
+        const statements = gaps[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'tenants_assessed',
+            'tenants_with_a_loss',
+            'tenants_with_a_review_due',
+            'controls_with_evidence',
+            'controls_losing_it',
+            'controls_due_for_review',
+            'tenants_with_the_panel_on',
+        ]);
+        // Every column is a count, and nothing groups the outer row by tenant.
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0].trim().endsWith(') supported')).toBe(true);
+        expect(statements[0]).not.toMatch(/"(name|title|code|slug|key)"/);
     });
 
     it('remote.sh writes no file on the VM', () => {
