@@ -184,6 +184,11 @@ const MIGRATED_PAGES = [
     // Islestone module 7.4a: a project's status.
     'pm/projects/[projectKey]/status/page.tsx',
     'pm/projects/[projectKey]/status/loading.tsx',
+    // Islestone module 7.4b: its status reports.
+    'pm/projects/[projectKey]/status/reports/page.tsx',
+    'pm/projects/[projectKey]/status/reports/loading.tsx',
+    'pm/projects/[projectKey]/status/reports/[reportId]/page.tsx',
+    'pm/projects/[projectKey]/status/reports/[reportId]/loading.tsx',
     'pm/projects/[projectKey]/pages/page.tsx',
     'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
