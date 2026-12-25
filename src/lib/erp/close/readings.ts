@@ -5,7 +5,7 @@
  * @module lib/erp/close/readings
  */
 import { contentHashOf } from '@/lib/erp/vat/hash';
-import type { CloseBlocker, CloseFigure, CloseSourceReading } from './contract';
+import { figureMatches, type CloseBlocker, type CloseFigure, type CloseSourceReading } from './contract';
 import type { ErpCloseItemCode, ErpCloseItemStatus } from './codes';
 
 /** A source's reading, or a step's: the same answer to the same questions. */
@@ -19,6 +19,11 @@ export function closeFigure(figure: string, currency: string, ledgerMinor: bigin
         figure, ...(accountCode ? { accountCode } : {}), currency,
         ledgerMinor: ledgerMinor.toString(), sourceMinor: sourceMinor.toString(), differenceMinor: (ledgerMinor - sourceMinor).toString(),
     };
+}
+
+/** The same figure without its amounts, still saying whether it matches. */
+export function withholdFigure(f: CloseFigure): CloseFigure {
+    return { ...f, ledgerMinor: null, sourceMinor: null, differenceMinor: null, withheld: 'TOO_FEW_PEOPLE', matches: figureMatches(f) };
 }
 
 /** One blocker per named record up to a limit, each carrying how many there are. */
@@ -36,7 +41,7 @@ export function blockersOf(code: string, refs: ReadonlyArray<string | null>, tot
 export function closeReading<C extends ErpCloseItemCode>(
     code: C, applies: boolean, figures: readonly CloseFigure[], blockers: readonly CloseBlocker[], facts: unknown,
 ): Omit<CloseSourceReading, 'code'> & { readonly code: C } {
-    const agrees = applies && blockers.length === 0 && figures.every((f) => f.differenceMinor === '0');
+    const agrees = applies && blockers.length === 0 && figures.every(figureMatches);
     return { code, applies, agrees, watermark: contentHashOf({ code, applies, figures, blockers, facts }), figures, blockers };
 }
 

@@ -100,6 +100,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/hr': Users,
     'erp/hr/attendance': Calendar6,
     'erp/hr/team': CalendarIcon,
+    'erp/hr/payroll': MoneyBills2,
+    'erp/hr/payroll/own': Receipt2,
     pm: SquareLayoutGrid5,
     'pm/time': Timer2,
     'pm/work-items': BulletList,

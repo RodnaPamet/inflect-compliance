@@ -2,7 +2,8 @@
  * Who can reach what in the employment records (Inflect Business P22), asked
  * of the real route handlers rather than of the usecases.
  *
- * Every handler on disk is in `ROUTES`, or the first test fails. Each is then
+ * Every handler on disk but payroll's, which `erp-payroll-routes.test.ts`
+ * drives, is in `ROUTES`, or the first test fails. Each is then
  * driven by every kind of caller, by one id at a time that belongs to another
  * workspace or to a restricted employment, and against the row policies of
  * the ten tables on a connection that is only `app_user`.
@@ -20,6 +21,7 @@ import { asDate, openHrWorkspace, todayPlus, workingDayFrom, type HrWorkspace } 
 import {
     ROUTES, REACH, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
 } from '../helpers/erp-hr-routes';
+import { loadPayrollHandlers } from '../helpers/erp-payroll-routes';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
 import { codeOf, declarationOf, functionBodyOf } from '../helpers/source-blocks';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -596,7 +598,9 @@ describe('the ten tables, on a connection that is only app_user', () => {
         const keysIn = await prisma.$queryRawUnsafe<Array<{ source: string }>>(
             `SELECT DISTINCT conrelid::regclass::text AS source FROM pg_constraint WHERE contype = 'f' AND confrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
         );
-        expect(keysIn.map((k) => k.source).filter((t) => !TABLES.map((x) => `"${x}"`).includes(t))).toEqual([]);
+        // Payroll's own records about an employment (P23), kept as long as it is.
+        const payroll = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction'];
+        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...payroll].map((x) => `"${x}"`).includes(t))).toEqual([]);
     });
 });
 
@@ -646,11 +650,12 @@ describe('the boundaries of the employment records', () => {
         expect(raw.filter((t) => !t.startsWith('Erp'))).toEqual([]);
     });
 
-    it('is refused to every legacy workspace, page and handler alike', () => {
+    it('is refused to every legacy workspace, page and handler alike', async () => {
         const rows = readFileSync(path.join(REPO_ROOT, 'docs/inflect-business/legacy-access-baseline.tsv'), 'utf8').split('\n').map((l) => l.split('\t')).filter(([, key]) => /^erp\/hr(\/|$)/.test(key ?? ''));
         expect(rows.filter((r) => r.slice(3).some((v) => v !== 'REFUSE') || r.length !== 6)).toEqual([]);
         const apis = rows.filter(([kind]) => kind === 'api').map(([, key, method]) => `${method} ${key.slice('erp/hr/'.length)}`);
-        expect(apis.sort()).toEqual(onDisk);
+        const payroll = (await loadPayrollHandlers()).map((name) => name.replace(' ', ' payroll/'));
+        expect(apis.sort()).toEqual([...onDisk, ...payroll].sort());
         const pages = repoRelativeFiles().filter((f) => f.startsWith(PAGES) && f.endsWith('/page.tsx')).map((f) => `erp/${f.slice(PAGES.length - 'hr'.length, -'/page.tsx'.length)}`);
         expect(rows.filter(([kind]) => kind === 'page').map(([, key]) => key).sort()).toEqual(pages.sort());
     });
