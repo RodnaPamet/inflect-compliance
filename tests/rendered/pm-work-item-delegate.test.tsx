@@ -53,7 +53,7 @@ const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: 
     kind,
     text,
     authorUserId: kind === 'PROMPT' ? 'u-bob' : null,
-    proposalId: null,
+    proposalId: null, commentId: null,
     createdAt: new Date('2026-12-03T09:00:00.000Z'),
     ...over,
 });
@@ -62,6 +62,7 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     agent: { id: 'ag-1', name: 'Helper' },
     status: 'ACTIVE',
     startedByUserId: 'u-bob',
+    startedByRule: null,
     createdAt: new Date('2026-12-03T08:00:00.000Z'),
     pickedUpAt: new Date('2026-12-03T08:30:00.000Z'),
     lastSignAt: new Date('2026-12-03T08:30:00.000Z'),
@@ -145,6 +146,30 @@ async function pick(name: string) {
 
 beforeEach(() => {
     mockLocale = 'en';
+});
+
+describe('a session a rule began (6.3d)', () => {
+    const byRule = (name: string | null) => session({ startedByRule: { id: 'r-1', name }, entries: [entry(1, 'PROMPT', 'Say what is missing.'), entry(2, 'QUESTION', 'Which boards?'), entry(3, 'PROMPT', 'Oak.')] });
+
+    it.each([
+        ['en', /^Handed over by the rule “Late items” on .+, with the rights of Bob Builder$/, /^Handed over by an automation rule on .+, with the rights of Bob Builder$/, 'Automation rule'],
+        ['bg', /^Възложено от правилото „Late items“ на .+, с правата на Bob Builder$/, /^Възложено от правило за автоматизация на .+, с правата на Bob Builder$/, 'Правило за автоматизация'],
+    ] as const)('says which rule handed the item over and with whose rights, and that a rule did where it is gone, in %s', async (locale, named, nameless, writer) => {
+        mockLocale = locale;
+        routes(answerOf([byRule('Late items')]));
+        const { container, unmount } = render(<DelegatePanel item={item()} />);
+        expect(await screen.findByText(named)).toBeInTheDocument();
+        // The rule wrote the first message; what a person wrote after it is theirs.
+        const entries = within(screen.getByRole('list')).getAllByRole('listitem');
+        expect(entries[0]).toHaveTextContent(writer);
+        expect(entries[0]).not.toHaveTextContent('Bob Builder');
+        expect(entries[2]).toHaveTextContent('Bob Builder');
+        expect(await axe(container)).toHaveNoViolations();
+        unmount();
+        routes(answerOf([byRule(null)]));
+        render(<DelegatePanel item={item()} />);
+        expect(await screen.findByText(nameless)).toBeInTheDocument();
+    });
 });
 
 describe('the agent among the properties', () => {

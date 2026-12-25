@@ -165,6 +165,7 @@ export async function reportDelegatedWork(ctx: RequestContext, input: { sessionI
         }
         if (input.proposalId && !(await isProposalOfAgent(db, ctx, input.proposalId, agentId))) throw notFound('Proposal not found');
 
+        await DelegateRepository.holdItem(db, ctx, session.id);
         const now = new Date();
         const lost = async () => endedSession((await DelegateRepository.ofAgent(db, ctx, agentId, session.id)) ?? session);
         if (!(await DelegateRepository.sign(db, ctx, session, now))) throw await lost();

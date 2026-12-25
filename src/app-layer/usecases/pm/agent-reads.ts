@@ -19,6 +19,7 @@ import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemType
 import type { RequestContext } from '@/app-layer/types';
 import { serializeComment, serializePageInfo, serializeRelations, serializeWorkItem, serializeWorkItemSummary } from '@/lib/pm/api/v1/serialize';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { agentMentionToken } from '@/lib/pm/mention-token';
 
 import { resolveApiWorkItemId } from './api-v1';
 import { cycleTimeZone, cycleToday } from './cycle';
@@ -77,14 +78,15 @@ export async function getAgentWorkItem(ctx: RequestContext, idOrKey: string) {
     };
 }
 
-/** A page of a work item's comments, as text. */
+/** A page of a work item's comments, as text. The agent a comment asked (6.3d) is its name there: its id is nothing an agent can look up. */
 export async function listAgentWorkItemComments(ctx: RequestContext, idOrKey: string, page: { limit?: number; cursor?: string }) {
     const id = await resolveApiWorkItemId(ctx, idOrKey);
     const comments = await listComments(ctx, id, page);
     return {
         items: comments.items.map((c) => {
-            const { body: _document, ...comment } = serializeComment(c, id);
-            return comment;
+            const { body: _document, bodyText, ...comment } = serializeComment(c, id);
+            const { id: agentId, name } = c.askedAgent ?? {};
+            return { ...comment, bodyText: agentId && name ? bodyText.replaceAll(agentMentionToken(agentId), () => `@${name}`) : bodyText };
         }),
         pageInfo: serializePageInfo(comments.pageInfo),
     };
