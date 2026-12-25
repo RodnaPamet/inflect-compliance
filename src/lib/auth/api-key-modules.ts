@@ -16,9 +16,10 @@
  * (`src/lib/modules/api-key-limits.ts`: PM's projects) and the creator's module
  * role, which the module's visibility rules read. It can only narrow.
  *
- * A key bound to an agent holds nothing here: an agent works in the module
- * through proposals a person approves, on tools of its own that are not ported
- * yet, and never by writing over REST.
+ * A key bound to an agent holds the READ keys alone, whatever its scopes name
+ * (`agentMayHoldModuleScope`): an agent reads the module through its own tools
+ * at `/api/mcp`, and what it would change is a proposal a person approves,
+ * never a write of its key.
  *
  * A key that names no module scope costs no query.
  */
@@ -41,6 +42,17 @@ export interface ApiKeyModuleAuthority {
 
 const NOTHING: ApiKeyModuleAuthority = { domains: {}, moduleRoles: {}, limits: {} };
 
+/** The action every read key of a layered module is spelled with. */
+const READ_ACTION = 'view';
+
+/** Whether an agent's key may name this module scope: one that names read keys and no other. */
+export function agentMayHoldModuleScope(scope: string): boolean {
+    const layer = layerOfKeyScope(scope);
+    if (layer === null) return false;
+    const named = [...layerKeysOfScopes(layer, [scope])];
+    return named.length > 0 && named.every((key) => key.endsWith(`.${READ_ACTION}`));
+}
+
 /** The scopes of a layered module among `scopes`. */
 export function moduleScopesOf(scopes: readonly string[]): string[] {
     return scopes.filter((s) => layerOfKeyScope(s) !== null);
@@ -52,7 +64,6 @@ export function moduleScopesOf(scopes: readonly string[]): string[] {
  * modules the workspace holds.
  */
 export async function resolveApiKeyModuleAuthority(ctx: RequestContext, scopes: readonly string[]): Promise<ApiKeyModuleAuthority> {
-    if (ctx.agentId) return NOTHING;
     const layers = moduleRoleLayers().filter(
         (l) => ctx.heldModules?.includes(l.module) && scopes.some((s) => layerOfKeyScope(s) === l),
     );
@@ -78,7 +89,7 @@ export async function resolveApiKeyModuleAuthority(ctx: RequestContext, scopes: 
     for (const layer of layers) {
         const named = layerKeysOfScopes(layer, scopes);
         for (const [domain, actions] of Object.entries(layer.schema)) {
-            domains[domain] = Object.fromEntries(actions.map((a) => [a, held[domain]?.[a] === true && named.has(`${domain}.${a}`)]));
+            domains[domain] = Object.fromEntries(actions.map((a) => [a, held[domain]?.[a] === true && named.has(`${domain}.${a}`) && (!ctx.agentId || a === READ_ACTION)]));
         }
         const hook = await apiKeyLimitHookOf(layer.module);
         if (hook) limits[layer.module] = await hook.read(ctx);
