@@ -95,6 +95,19 @@ export const intakeRequestDetailSelect = {
 
 export type IntakeRequestDetailRow = Prisma.IntakeRequestGetPayload<{ select: typeof intakeRequestDetailSelect }>;
 
+/** What a request says, and what a list of similar ones shows of it (roadmap 7.2a). */
+export const intakeRequestTextSelect = {
+    id: true,
+    projectId: true,
+    status: true,
+    title: true,
+    requestBody: true,
+    answersJson: true,
+    createdAt: true,
+} satisfies Prisma.IntakeRequestSelect;
+
+export type IntakeRequestTextRow = Prisma.IntakeRequestGetPayload<{ select: typeof intakeRequestTextSelect }>;
+
 export interface IntakeListFilter {
     projectId?: string;
     statuses: readonly IntakeRequestStatus[];
@@ -385,6 +398,20 @@ export class IntakeRepository {
         return db.intakeRequest.findFirst({
             where: { id, tenantId: ctx.tenantId, AND: [intakeVisibilityWhere(v)] },
             select: intakeRequestDetailSelect,
+        });
+    }
+
+    /**
+     * The texts of the new and snoozed requests the caller sees, without
+     * `exceptId`, the newest first: what a request is compared with (roadmap
+     * 7.2a). Only these can take another one in (`mergeIntakeRequest`).
+     */
+    static async listOpenTexts(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, exceptId: string, take: number): Promise<IntakeRequestTextRow[]> {
+        return db.intakeRequest.findMany({
+            where: { tenantId: ctx.tenantId, status: { in: ['PENDING', 'SNOOZED'] }, id: { not: exceptId }, AND: [intakeVisibilityWhere(v)] },
+            orderBy: keysetOrderBy(INTAKE_LIST_ORDER) as Prisma.IntakeRequestOrderByWithRelationInput[],
+            take,
+            select: intakeRequestTextSelect,
         });
     }
 
