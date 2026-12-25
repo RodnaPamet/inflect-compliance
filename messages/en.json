@@ -40675,7 +40675,16 @@
           "body": "In the page",
           "attachment": "In a file's name"
         },
-        "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
+        "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full.",
+        "related": {
+          "title": "Related by meaning",
+          "besideSearch": "Close in meaning to your search. They may not contain the words you typed.",
+          "besideItem": "Close in meaning to this item. Nobody linked them, and some may have nothing to do with it.",
+          "none": "Nothing close in meaning was found among what you can see.",
+          "unanswered": "Search by meaning did not answer just now.",
+          "retry": "Try again",
+          "arrived": "{count, plural, one {# result related by meaning, below the others} other {# results related by meaning, below the others}}"
+        }
       },
       "chat": {
         "slack": {
