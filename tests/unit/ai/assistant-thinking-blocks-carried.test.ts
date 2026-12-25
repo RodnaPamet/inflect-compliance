@@ -47,6 +47,8 @@ jest.mock('@/lib/observability/logger', () => {
 
 // ── The usecase's seams, as in `assistant-proposes-through-the-loop.test.ts`.
 // The provider and the loop are REAL here; that is what is under test.
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),

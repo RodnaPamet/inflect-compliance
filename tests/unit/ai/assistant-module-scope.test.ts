@@ -10,6 +10,8 @@
  * would otherwise end the turn before the loop. The prompt, the check of the
  * answer's paths and the composed sentences are real.
  */
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({ checkRateLimit: jest.fn(), recordGeneration: jest.fn() }));
 jest.mock('@/app-layer/ai/guard', () => ({
