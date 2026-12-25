@@ -178,6 +178,11 @@ const SEAMS = [
         reason: "Islestone 6.4a (U25): the one in-product assistant is told by each module's declaration what its subject is, which record a page of it shows and how its tools are named to a person. Data and pure functions; the registry imports each module's declaration, and the dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerRecords',
+        reason: "Islestone 6.4b (U25): below an answer the one assistant shows the records it names, and only the module knows how one is drawn and read. The registry loads each module's component as a chunk of its own, by `import()`, when there is a record to draw; it is handed ids, keys and addresses. The dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/exports',
         target: 'src/lib/modules/{m}/exports',
         reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
