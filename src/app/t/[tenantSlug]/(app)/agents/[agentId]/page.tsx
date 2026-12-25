@@ -187,9 +187,6 @@ export default async function AgentDetailPage({
                 // `assertAgentGovernanceAdmin` as the floor, which
                 // `closeAgentCircuitBreaker` asserts.
                 canCloseBreaker: registry.canAdminister,
-                // The agent's own monthly token budget, by whoever sets the
-                // workspace's: `setAgentMonthlyTokenBudget` asserts the same floor.
-                canSetBudget: registry.canAdminister,
                 // The kill-switch history on the breaker tab reads the kill
                 // switch's own list route: its key, behind the same edge. It
                 // used to borrow `canCloseBreaker`, a different route's gate.

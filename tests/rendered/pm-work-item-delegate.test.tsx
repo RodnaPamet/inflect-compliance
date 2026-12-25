@@ -73,7 +73,6 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     earlierEntries: 0,
     runsHere: false,
     run: null,
-    tokensUsed: null,
     startRefusal: null,
     ...over,
 });
@@ -430,9 +429,7 @@ describe('the agent session', () => {
             NOT_ALLOWED: /has left the workspace or may not start agent runs/,
             NOT_RUNNABLE: /has no approved version that a work item may start/,
             TEXT_REFUSED: /safety check held back what was written to it/,
-            BUDGET: /workspace's agent budget for this month is used up/,
-            AGENT_BUDGET: /The agent's own token budget for this month has no room for another run/,
-            GROUP_BUDGET: /The project's token budget for agents has no room for another run this month/,
+            BUDGET: /agent budget for this month is used up/,
             BUSY: /As many agents were working as this workspace allows/,
             OTHER: /tell an administrator if it keeps happening/,
         };
@@ -441,28 +438,6 @@ describe('the agent session', () => {
             const line = screen.getByText(/^Ended on .*: the agent could not start\. /);
             expect(line).toHaveTextContent(REASONS[refusal]);
             expect(screen.getByRole('button', { name: 'Hand over again' })).toBeInTheDocument();
-        });
-
-        it.each([
-            ['en', 'AGENT_BUDGET', "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open."],
-            ['en', 'GROUP_BUDGET', "The project's token budget for agents has no room for another run this month: it is used up, or held by runs that are still open."],
-            ['bg', 'AGENT_BUDGET', 'В собствения бюджет на агента за този месец няма място за още едно изпълнение: токените са изразходвани или са запазени за изпълнения, които не са приключили.'],
-            ['bg', 'GROUP_BUDGET', 'В бюджета за агенти на проекта за този месец няма място за още едно изпълнение: токените са изразходвани или са запазени за изпълнения, които не са приключили.'],
-        ] as const)('says which budget stopped it, and what its runs used, in %s: %s (6.3f)', async (locale, refusal, words) => {
-            mockLocale = locale;
-            routes(answerOf([ended({ runsHere: true, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: refusal, tokensUsed: 84_210 })]));
-            const { container } = render(<DelegatePanel item={item()} />);
-            expect(await screen.findByText((text) => text.endsWith(words))).toBeInTheDocument();
-            expect(screen.getByText(locale === 'en' ? /^Used so far: 84,?210 tokens\.$/ : /^Използвани досега: 84\s?210 токена\.$/)).toBeInTheDocument();
-            expect(await axe(container)).toHaveNoViolations();
-        });
-
-        it('says nothing of tokens it does not know, and nothing where none were used', async () => {
-            await shown(here({ tokensUsed: null }));
-            expect(screen.queryByText(/Used so far/)).toBeNull();
-            document.body.innerHTML = '';
-            await shown(here({ tokensUsed: 0 }));
-            expect(screen.queryByText(/Used so far/)).toBeNull();
         });
 
         it.each([

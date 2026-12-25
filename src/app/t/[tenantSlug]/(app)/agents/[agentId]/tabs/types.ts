@@ -78,17 +78,6 @@ export interface RegistryWritableTabProps extends AgentTabProps {
     canManageRegistry: boolean;
 }
 
-/** Overview, which also sets the agent's own monthly token budget. */
-export interface OverviewTabProps extends RegistryWritableTabProps {
-    /**
-     * Every gate setting a budget passes, the workspace's and an agent's alike
-     * (`agentRegisterAffordances`' `canAdminister`): the edge,
-     * `admin.agent_registry` and `assertAgentGovernanceAdmin`. Absent, the card
-     * shows the budget and offers no change.
-     */
-    canSetBudget?: boolean;
-}
-
 /** Policy card. Gated by `admin.agent_policy_card` — the GET too. */
 export interface PolicyCardTabProps extends AgentTabProps {
     /**

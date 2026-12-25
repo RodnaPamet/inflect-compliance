@@ -35,11 +35,11 @@ import { DelegateRepository, type DelegateEntryRow, type DelegateSessionRow } fr
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { readModuleAgentRuns, readModuleSubjectRunTokens } from '@/app-layer/usecases/module-agent-runs';
+import { readModuleAgentRuns } from '@/app-layer/usecases/module-agent-runs';
 import { readModuleAgents, type ModuleAgent } from '@/app-layer/usecases/module-agents';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
-import { MODULE_AGENT_RUN_RETENTION_DAYS, type ModuleRunRefusal, type ModuleRunStanding } from '@/lib/modules/agent-run-types';
+import type { ModuleRunRefusal, ModuleRunStanding } from '@/lib/modules/agent-run-types';
 import { mayReadAgentActivity } from '@/lib/permissions';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import {
@@ -86,21 +86,14 @@ function toRunDto(ctx: RequestContext, run: ModuleRunStanding | undefined): Dele
     return { id: mayReadAgentActivity(ctx.appPermissions?.admin) ? run.runId : null, state: run.state };
 }
 
-/** The sessions whose runs the Platform still knows all of: a request is deleted by its age, and part of a sum would read as the whole. */
-function countedSessions(sessions: readonly DelegateSessionRow[]): string[] {
-    const since = Date.now() - MODULE_AGENT_RUN_RETENTION_DAYS * 86_400_000;
-    return sessions.flatMap((s) => (s.runsHere && s.createdAt.getTime() > since ? [s.id] : []));
-}
-
-/** What a session's answer names beside its own row: by id, the agents, the rules, the runs under way and the tokens used. */
+/** What a session's answer names beside its own row: by id, the agents, the rules and the runs under way. */
 interface NamedBySessions {
     agents: ReadonlyMap<string, ModuleAgent>;
     rules: ReadonlyMap<string, string>;
     runs: ReadonlyMap<string, ModuleRunStanding>;
-    tokens: ReadonlyMap<string, number>;
 }
 
-function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rules, runs, tokens }: NamedBySessions, entries: DelegateEntryDto[]): DelegateSessionDto {
+function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rules, runs }: NamedBySessions, entries: DelegateEntryDto[]): DelegateSessionDto {
     return {
         id: s.id,
         agent: { id: s.agentId, name: agents.get(s.agentId)?.name ?? null },
@@ -117,7 +110,6 @@ function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rule
         earlierEntries: Math.max(0, s.lastSeq - entries.length),
         runsHere: s.runsHere,
         run: s.endedAt === null && s.runRequestId ? toRunDto(ctx, runs.get(s.runRequestId)) : null,
-        tokensUsed: tokens.get(s.id) ?? null,
         // One that ended while it waited for a place ended for another reason, which it carries.
         startRefusal: s.endedAt === null || s.endReason === 'NOT_STARTED' ? (s.startRefusal as ModuleRunRefusal | null) : null,
     };
@@ -126,18 +118,17 @@ function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rule
 async function readDelegate(db: PrismaTx, ctx: RequestContext, item: Pick<WorkItemGateRow, 'id' | 'assigneeId' | 'delegateAgentId' | 'project'>): Promise<WorkItemDelegateDto> {
     const sessions = await DelegateRepository.listOfItem(db, ctx, item.id, DELEGATE_LIMITS.sessionsShown);
     const waitedOn = sessions.flatMap((s) => (s.endedAt === null && s.runRequestId ? [s.runRequestId] : []));
-    const [entries, agents, runs, tokens, rules] = await Promise.all([
+    const [entries, agents, runs, rules] = await Promise.all([
         entriesShown(db, ctx, item.id, sessions),
         readModuleAgents(db, ctx, [...sessions.map((s) => s.agentId), ...(item.delegateAgentId ? [item.delegateAgentId] : [])]),
         waitedOn.length > 0 ? readModuleAgentRuns(db, ctx, waitedOn) : new Map<string, ModuleRunStanding>(),
-        readModuleSubjectRunTokens(db, ctx, 'PM', countedSessions(sessions)),
         AutomationRuleRepository.namesByIds(db, ctx, sessions.flatMap((s) => s.startedByRuleId ?? [])),
     ]);
     const agent = item.delegateAgentId ? agents.get(item.delegateAgentId) : undefined;
     const open = item.project.archivedAt === null;
     return {
         delegate: item.delegateAgentId ? { id: item.delegateAgentId, name: agent?.name ?? null, ready: agent?.standing === 'READY' } : null,
-        sessions: sessions.map((s) => toSessionDto(ctx, s, { agents, rules, runs, tokens }, entries.get(s.id) ?? [])),
+        sessions: sessions.map((s) => toSessionDto(ctx, s, { agents, rules, runs }, entries.get(s.id) ?? [])),
         affordances: { delegate: open && mayDelegateWorkItems(ctx), steer: open && maySteer(ctx, item) },
     };
 }

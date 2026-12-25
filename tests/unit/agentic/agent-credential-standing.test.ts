@@ -165,7 +165,6 @@ describe('agentTermsApply mirrors governedAgentIdOf', () => {
                 standing,
                 autonomyLevel: 3,
                 riskTier: 'LOW',
-                monthlyTokenBudget: null,
                 reason: null,
             };
             expect(agentTermsApply({ status: status as keyof typeof standingOf, riskTier: 'LOW' })).toBe(

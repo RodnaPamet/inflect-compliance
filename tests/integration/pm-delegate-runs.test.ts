@@ -49,7 +49,6 @@ jest.mock('@/app-layer/usecases/module-agent-runs', () => ({
         for (const id of ids) if (platform.runs.has(id)) platform.runs.set(id, { ...platform.runs.get(id)!, state: 'ENDED' });
     },
     readModuleAgentRuns: async (_db: unknown, _ctx: unknown, ids: readonly string[]) => new Map([...platform.runs].filter(([id]) => ids.includes(id))),
-    readModuleSubjectRunTokens: async () => new Map(),
 }));
 jest.mock('@/app-layer/usecases/module-agents', () => {
     const actual = jest.requireActual('@/app-layer/usecases/module-agents');
@@ -242,7 +241,7 @@ describeFn('an agent session whose agent runs here', () => {
 
     it('handed over, at work, asked, answered by the assignee and finished', async () => {
         const { item, label, answer, sessionId, request } = await handed('Boards', '<b>Order</b> the boards');
-        expect(request).toEqual({ id: expect.any(String), module: 'PM', subjectId: sessionId, agentId: agents.runner, asUserId: users.max, text: expect.any(String), group: { id: projectId, monthlyTokenBudget: null } });
+        expect(request).toEqual({ id: expect.any(String), module: 'PM', subjectId: sessionId, agentId: agents.runner, asUserId: users.max, text: expect.any(String) });
         for (const said of [item.key, 'Order the boards']) expect(request.text).toContain(said);
         // The item's own words are other people's: the agent reads them through its tool.
         for (const unsaid of ['Boards\n', '"Boards"', 'xylophone']) expect(request.text).not.toContain(unsaid);

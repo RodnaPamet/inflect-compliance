@@ -697,13 +697,6 @@ model WorkflowRun {
   /// sandbox lease, or while it is RUNNING with a claim younger than the claim
   /// window (the gateway start and the create); never set by a usecase.
   codeSandboxClaimedAt    DateTime?
-  /// The most tokens this run may use, fixed when it starts: its agent's card
-  /// under the engine's ceiling (`resolveRunCaps`). While the run is live, the
-  /// monthly budgets of its agent and of the group it was started for count it
-  /// at this (`src/lib/agentic/run-budgets-policy.ts`), so every segment holds
-  /// itself to it, also when the card was widened meanwhile. NULL on a run
-  /// started before the column existed, which reads as the engine's ceiling.
-  tokenCap                Int?
   createdAt               DateTime                     @default(now())
   updatedAt               DateTime                     @updatedAt
   tenant                  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -740,8 +733,7 @@ model WorkflowRun {
   @@index([tenantId, status, startedAt])
   /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
   @@index([tenantId, inboundPeerId, startedAt])
-  /// An agent's runs, and those of one month, which its budget counts.
-  @@index([tenantId, agentId, startedAt])
+  @@index([tenantId, agentId])
   /// The canvas query: every run one rule firing started, for one tenant.
   @@index([tenantId, parentExecutionId])
   /// The hosted capacity count (Step 6b): the hosted runs still RUNNING,
@@ -961,14 +953,6 @@ model RegisteredAgent {
   /// and `createRegisteredAgent` does not take it. Unsetting it does not touch
   /// a workpaper: each one names its author for good.
   isAuditor Boolean @default(false)
-
-  /// The most tokens this agent's runs may use in a calendar month (UTC),
-  /// whoever or whatever starts them. NULL is no budget of its own, 0 is no
-  /// runs, as for `TenantSecuritySettings.agentMonthlyTokenBudget`, which holds
-  /// beside it. Checked in the transaction that starts a run
-  /// (`src/lib/agentic/run-budgets-policy.ts`), so two starts at once cannot
-  /// both take what one of them needs.
-  monthlyTokenBudget Int?
 
   createdByUserId String?
   deletedAt       DateTime?
@@ -5722,11 +5706,6 @@ model ModuleAgentRun {
   /// module) or GAVE_UP (the handler kept failing). CHECK in the migration.
   closedAt      DateTime?
   closedAs      String?
-  /// The group of the module's records this run is charged to, as the module
-  /// said when it asked. It means nothing here but a sum: the group's runs of
-  /// a month against the budget the module hands over with a request. Written
-  /// with `runId`; NULL for a request of no group, and on older rows.
-  groupId       String?
 
   tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -5737,11 +5716,6 @@ model ModuleAgentRun {
   /// At most one request per run.
   @@unique([runId, tenantId])
   @@index([agentId, tenantId])
-  /// A group's requests of one month, which its budget counts, and a record's,
-  /// for what its runs used. Without `module`: under row-level security an
-  /// enum's comparison is never an index condition, and the ids are the module's.
-  @@index([tenantId, groupId, createdAt])
-  @@index([tenantId, subjectId])
   /// One open request per record, what is due and what is closed are partial
   /// indexes in SQL (`ModuleAgentRun_open_subject`, `ModuleAgentRun_due`,
   /// `ModuleAgentRun_closed`), each by a time column.

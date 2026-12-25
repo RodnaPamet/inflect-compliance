@@ -18,7 +18,6 @@ Open [{{ui:nav.agents}}](agents.md) under **{{ui:nav.manage}}** in the sidebar a
 | Open the other tabs | Owner, Admin, AI admin |
 | **{{ui:admin.agentDetail.amend.action}}**, activate, suspend, retire, **{{ui:admin.agentDetail.interactive.use}}**, assess its risk | Owner, Admin, AI admin |
 | Edit its policy card, grant and revoke its tools | Owner, Admin, AI admin |
-| Set its own monthly token budget | Owner, Admin, AI admin |
 | Write, approve, reject and retire versions on **{{ui:admin.agentDetail.tabBehaviour}}**, accept a new behaviour baseline | Owner, Admin, AI admin. Nobody approves or rejects a version they wrote |
 | Declare, narrow, review and withdraw its **{{ui:admin.agentDetail.spending.heading}}** | Owner, Admin, AI admin. Nobody reviews an envelope they declared, or one for an agent they own |
 | Stop it and resume it | Owner, Admin, AI admin |
@@ -41,7 +40,7 @@ When the agent, or every agent in the workspace, is stopped, a banner across the
 
 | Tab | What it holds |
 | --- | --- |
-| {{ui:admin.agentDetail.tabOverview}} | The accountable owner, declared model, supplier, EU AI Act classification, when it was registered and last scored, its live credentials and description. **{{ui:admin.agentDetail.overview.tokens.heading}}**: what its runs used, what those still open may use, and its own monthly token budget. **{{ui:admin.agentDetail.overview.availabilityHeading}}**: activate, suspend or retire it. Below: **{{ui:admin.agentDetail.spLink.heading}}**, **{{ui:admin.agentDetail.spending.heading}}**, **{{ui:admin.agentDetail.fingerprint.heading}}** and **{{ui:admin.agentDetail.ownership.heading}}** |
+| {{ui:admin.agentDetail.tabOverview}} | The accountable owner, declared model, supplier, EU AI Act classification, when it was registered and last scored, its live credentials and description. **{{ui:admin.agentDetail.overview.availabilityHeading}}**: activate, suspend or retire it. Below: **{{ui:admin.agentDetail.spLink.heading}}**, **{{ui:admin.agentDetail.spending.heading}}**, **{{ui:admin.agentDetail.fingerprint.heading}}** and **{{ui:admin.agentDetail.ownership.heading}}** |
 | {{ui:admin.agentDetail.tabRisk}} | **{{ui:admin.agentDetail.risk.standingHeading}}**: the tier in force and when it was scored, and whether the agent has changed since. **{{ui:admin.agentDetail.risk.questionnaireHeading}}**: the questions that score it |
 | {{ui:admin.agentDetail.tabPolicy}} | The agent's policy card: the tools it may use, its maximum data scope and autonomy, its action budgets per run and per day, its escalation triggers and its approval rung. Each change adds a version |
 | {{ui:admin.agentDetail.tabTools}} | **{{ui:admin.agentDetail.tools.heading}}**: every tool the agent may call; anything absent is refused. Below, the tools the agent runtime adds on its own, each with when it appears, and the approval state of each tool's definition |
@@ -68,12 +67,6 @@ On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.over
 - **{{ui:admin.agentDetail.overview.activateAction}}** puts an assessed agent into service.
 - **{{ui:admin.agentDetail.overview.suspendAction}}** takes it out of service until it is activated again. {{ui:admin.agentDetail.overview.suspendPrompt}}
 - **{{ui:admin.agentDetail.overview.retireAction}}** ends it for good. The confirmation lists what happens at once: its live keys are revoked, its tool grants dropped, its proposals awaiting review expire, and its policy card is frozen. {{ui:admin.agentDetail.overview.retireIrreversible}} If the request does not complete, the page says it is not known whether the agent was retired; check its status before trying again.
-
-### Give it a monthly token budget
-
-On **{{ui:admin.agentDetail.tabOverview}}**, under **{{ui:admin.agentDetail.overview.tokens.heading}}**, choose **{{ui:agents.register.budget.useSet}}**, enter how many tokens its runs may use in a calendar month (UTC), and click **{{ui:admin.agentDetail.overview.tokens.save}}**. **{{ui:agents.register.budget.useNone}}** removes it. {{ui:admin.agentDetail.overview.tokens.zero}} The budget holds for every run of the agent, whoever or whatever starts it, beside the workspace's own budget on the [{{ui:agents.register.title}}](agents.md).
-
-{{ui:admin.agentDetail.overview.tokens.hint}} So a run can be refused before the budget is spent, while other runs are still open. {{ui:admin.agentDetail.overview.tokens.elsewhere}} A retired agent's budget no longer changes.
 
 ### Stop it at once
 

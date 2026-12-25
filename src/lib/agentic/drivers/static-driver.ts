@@ -209,7 +209,7 @@ async function executeSteps(
     // hands a run one full budget per human checkpoint, so a workflow with
     // three checkpoints would quietly get four.
     const budget = createRunBudget({
-        caps: resolveRunCaps(invocation.policyCard?.inForce.value ?? null, initial.tokenCap),
+        caps: resolveRunCaps(invocation.policyCard?.inForce.value ?? null),
         now: () => Date.now(),
         // The RUN's start, not this segment's: a run that sat at a checkpoint
         // for a day has spent a day of its wall clock.

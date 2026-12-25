@@ -190,7 +190,6 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/projects/[projectId]/recipient-lists/[listId]/archive',
         'pm/projects/[projectId]/recipient-lists/[listId]/members',
         'pm/projects/[projectId]/restore',
-        'pm/projects/[projectId]/token-budget',
         'pm/projects/[projectId]/type-fields',
         'pm/recipient-lists',
         'pm/recipient-lists/[listId]',

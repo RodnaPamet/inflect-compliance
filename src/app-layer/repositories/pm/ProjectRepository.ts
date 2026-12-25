@@ -2,7 +2,7 @@
  * The PM module's projects and their key prefixes and sequences (Islestone
  * module A2; Islestone's `ProjectRepository.ts`, same licensor; search and
  * the roadmap arrive with their areas; A14 the due date, A16 the initiative,
- * A20b the billable default, A20 the tombstone, 6.3f the agents' budget).
+ * A20b the billable default, A20 the tombstone).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
@@ -261,26 +261,6 @@ export class ProjectRepository {
         });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
         return r.count;
-    }
-
-    /**
-     * The project's monthly token budget for agents' runs (6.3f), apart from
-     * `projectSelect`: only whoever may edit the project reads it.
-     */
-    static async agentBudget(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
-        return db.project.findFirst({
-            where: { id, tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
-            select: { name: true, archivedAt: true, agentMonthlyTokenBudget: true },
-        });
-    }
-
-    /** Set or clear that budget; the caller holds the row's lock. */
-    static async setAgentBudget(db: PrismaTx, ctx: RequestContext, id: string, budget: number | null): Promise<void> {
-        const r = await db.project.updateMany({
-            where: { id, tenantId: ctx.tenantId, deletedAt: null },
-            data: { agentMonthlyTokenBudget: budget, version: { increment: 1 } },
-        });
-        if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
     }
 
     /**

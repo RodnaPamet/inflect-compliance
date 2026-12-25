@@ -55,12 +55,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { InfoTooltip } from '@/components/ui/tooltip';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
-import { MonthlyBudgetFields, useMonthlyBudgetDraft } from '@/components/agentic/MonthlyBudgetFields';
 import type { AgentKpiCounts } from '@/app-layer/repositories/RegisteredAgentRepository';
+import { BUDGET_RUN_TOKEN_CEILING, MAX_MONTHLY_TOKEN_BUDGET, monthlyBudgetSettingRefusal } from '@/lib/agentic/monthly-budget';
 import { isSettableConcurrencyCap, MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { localizedCheckTitle } from '@/lib/agentic/agentic-check-titles';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { NumberStepper } from '@/components/ui/number-stepper';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { AgentsViewsMenu } from './AgentsViewsMenu';
 import { buildAgentFilters, AGENT_FILTER_KEYS } from './filter-defs';
 import { NewAgentModal, type OwnerOption, type VendorOption } from './NewAgentModal';
@@ -1136,8 +1138,10 @@ export function ConcurrencyPanel({
  * capacity axes in one place, under one key, in one idiom.
  *
  * `budget: null` is NO BUDGET and `0` refuses every run, kept apart as the cap
- * keeps its two. The fields, and what they refuse before the server does, are
- * `MonthlyBudgetFields`, which an agent's own budget and a project's share.
+ * keeps its two. A budget above 0 and below one run's ceiling would refuse
+ * every run while reading as a budget; the server refuses it, and this panel
+ * refuses it first with the same reason, so nobody saves a budget that can
+ * never admit a run.
  */
 export function BudgetPanel({
     budget,
@@ -1153,9 +1157,16 @@ export function BudgetPanel({
 }) {
     const t = useTranslations('agents');
     const router = useRouter();
-    const draft = useMonthlyBudgetDraft(budget);
+    // A CHOICE BETWEEN TWO STATES, as on the security page's rotation card:
+    // "no budget" is a named choice, never an empty box, and the stepper
+    // starts at a value that admits runs.
+    const [mode, setMode] = useState<'none' | 'set'>(budget === null ? 'none' : 'set');
+    const [value, setValue] = useState<number>(budget ?? BUDGET_RUN_TOKEN_CEILING * 50);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const next = mode === 'none' ? null : value;
+    const refusal = monthlyBudgetSettingRefusal(next);
 
     async function save() {
         setSaving(true);
@@ -1164,7 +1175,7 @@ export function BudgetPanel({
             const res = await fetch(`/api/t/${tenantSlug}/admin/agents/budget`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ budget: draft.next }),
+                body: JSON.stringify({ budget: next }),
             });
             if (!res.ok) {
                 const body: unknown = await res.json().catch(() => null);
@@ -1193,17 +1204,60 @@ export function BudgetPanel({
                     : t('register.budget.budgeted', { budget, spent: spentThisMonth })}
             </p>
             {canEdit && (
-                <MonthlyBudgetFields
-                    draft={draft}
-                    idPrefix="agents-budget"
-                    modeLabel={t('register.budget.modeAria')}
-                    hint={t('register.budget.hint', { ceiling: draft.ceiling })}
-                    zero={t('register.budget.zero')}
-                >
-                    <Button size="sm" variant="secondary" onClick={save} disabled={saving || !draft.savable} data-testid="agents-budget-save">
+                <div className="flex flex-wrap items-center gap-tight">
+                    <RadioGroup
+                        value={mode}
+                        onValueChange={(v) => setMode(v as 'none' | 'set')}
+                        aria-label={t('register.budget.modeAria')}
+                        className="flex flex-wrap items-center gap-compact"
+                    >
+                        {(['none', 'set'] as const).map((m) => (
+                            <label key={m} htmlFor={`agents-budget-mode-${m}`} className="flex items-center gap-tight cursor-pointer">
+                                <RadioGroupItem id={`agents-budget-mode-${m}`} value={m} size="sm" data-testid={`agents-budget-mode-${m}`} />
+                                {m === 'none' ? t('register.budget.useNone') : t('register.budget.useSet')}
+                            </label>
+                        ))}
+                    </RadioGroup>
+                    {mode === 'set' && (
+                        <NumberStepper
+                            id="agent-monthly-budget"
+                            value={value}
+                            onChange={setValue}
+                            min={0}
+                            max={MAX_MONTHLY_TOKEN_BUDGET}
+                            step={BUDGET_RUN_TOKEN_CEILING}
+                            ariaLabel={t('register.budget.inputLabel')}
+                            decrementAriaLabel={t('register.budget.decrease')}
+                            incrementAriaLabel={t('register.budget.increase')}
+                            className="max-w-xs"
+                            data-testid="agents-budget-input"
+                        />
+                    )}
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={save}
+                        disabled={saving || refusal !== null || next === budget}
+                        data-testid="agents-budget-save"
+                    >
                         {t('register.budget.save')}
                     </Button>
-                </MonthlyBudgetFields>
+                </div>
+            )}
+            {canEdit && (
+                <p className="text-xs text-content-muted">
+                    {t('register.budget.hint', { ceiling: BUDGET_RUN_TOKEN_CEILING })}
+                </p>
+            )}
+            {canEdit && refusal === 'BELOW_ONE_RUN' && (
+                <InlineNotice variant="warning" data-testid="agents-budget-below-one-run">
+                    {t('register.budget.belowOneRun', { ceiling: BUDGET_RUN_TOKEN_CEILING })}
+                </InlineNotice>
+            )}
+            {canEdit && mode === 'set' && value === 0 && (
+                <p className="text-xs text-content-muted" data-testid="agents-budget-zero">
+                    {t('register.budget.zero')}
+                </p>
             )}
             {error && (
                 <InlineNotice variant="warning" data-testid="agents-budget-error">

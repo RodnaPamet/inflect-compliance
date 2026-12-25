@@ -51,6 +51,7 @@ import {
 } from '@/app-layer/usecases/module-agent-runs';
 import {
     deliverModuleAgentRunResults,
+    MODULE_AGENT_RUN_RETENTION_DAYS,
     RESULT_BACKOFF_MS,
     RESULT_CLAIM_LEASE_MS,
     RESULT_MAX_ATTEMPTS,
@@ -59,7 +60,7 @@ import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile
 import type { RequestContext } from '@/app-layer/types';
 import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
 import { runInTenantContext } from '@/lib/db-context';
-import { MODULE_AGENT_RUN_RETENTION_DAYS, MODULE_RUN_TEXT_MAX, type ModuleRunRequest, type ModuleRunResult } from '@/lib/modules/agent-run-types';
+import { MODULE_RUN_TEXT_MAX, type ModuleRunRequest, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 
@@ -375,12 +376,6 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
             },
             () => settings({ agentMonthlyTokenBudget: null }),
         ],
-        [
-            'AGENT_BUDGET', 'a budget of the agent’s own with no room for a run', {},
-            () => prisma.registeredAgent.update({ where: { id: agents.helper! }, data: { monthlyTokenBudget: 1 } }),
-            () => prisma.registeredAgent.update({ where: { id: agents.helper! }, data: { monthlyTokenBudget: null } }),
-        ],
-        ['GROUP_BUDGET', 'a budget the module handed over with no room for a run', { group: { id: 'a-group', monthlyTokenBudget: 1 } }, null, null],
         [
             'BUSY', 'as many runs as the workspace allows', {},
             async () => {

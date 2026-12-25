@@ -34,7 +34,6 @@ jest.mock('@/app-layer/usecases/module-agent-runs', () => ({
     },
     stopModuleAgentRuns: async () => undefined,
     readModuleAgentRuns: async () => new Map(),
-    readModuleSubjectRunTokens: async () => new Map(),
 }));
 jest.mock('@/app-layer/usecases/module-agents', () => {
     const actual = jest.requireActual('@/app-layer/usecases/module-agents');

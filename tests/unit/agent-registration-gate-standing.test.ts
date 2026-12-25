@@ -93,7 +93,6 @@ type AgentRow = {
     status: AgentStatus;
     autonomyLevel: number | null;
     riskTier: AgentRiskTier | null;
-    monthlyTokenBudget: number | null;
 } | null;
 
 /** One row of Table A: a fixture, and the verdict it must produce. */
@@ -117,7 +116,7 @@ interface Cell {
 
 /** A live row at rung 3, scored LOW — the brief's fixture for every resolved cell. */
 function rowAt(status: AgentStatus, riskTier: AgentRiskTier | null = 'LOW'): AgentRow {
-    return { id: AGENT, status, autonomyLevel: 3, riskTier, monthlyTokenBudget: 500_000 };
+    return { id: AGENT, status, autonomyLevel: 3, riskTier };
 }
 
 const TABLE_A: readonly Cell[] = [
@@ -268,7 +267,7 @@ function arrange(cell: Cell, enforcing: boolean) {
     });
 }
 
-/** The whole verdict Table A says this cell produces. Every field, always. */
+/** The whole verdict Table A says this cell produces. Seven fields, always. */
 function expectedVerdict(cell: Cell, enforcing: boolean): AgentGateVerdict {
     return {
         enforcing,
@@ -277,8 +276,6 @@ function expectedVerdict(cell: Cell, enforcing: boolean): AgentGateVerdict {
         standing: cell.standing,
         autonomyLevel: cell.expect.autonomyLevel,
         riskTier: cell.expect.riskTier,
-        // A raw fact of the row, whatever the standing, as the two above it.
-        monthlyTokenBudget: cell.expect.subjectAgentId === null ? null : 500_000,
         reason: enforcing ? cell.expect.reasonWhenEnforcing : null,
     };
 }

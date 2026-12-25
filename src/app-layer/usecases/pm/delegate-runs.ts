@@ -32,7 +32,7 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import { readModuleAgentRuns, startModuleAgentRun, stopModuleAgentRuns } from '@/app-layer/usecases/module-agent-runs';
 import type { PrismaTx } from '@/lib/db-context';
-import type { ModuleRunGroup, ModuleRunOutcome, ModuleRunResult } from '@/lib/modules/agent-run-types';
+import type { ModuleRunOutcome, ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { composeRunText, cutText, readRunAnswer } from '@/lib/pm/delegate/run-text';
@@ -70,22 +70,17 @@ export async function askDelegateRun(db: PrismaTx, ctx: RequestContext, session:
     return (await DelegateRepository.askRun(db, ctx, session, { requestId, givenSeq })) ? { sessionId: session.id, requestId } : null;
 }
 
-/**
- * The text of a run, and the project it is charged to: the one its item is in
- * now, with that project's budget. Null when whoever handed the item over no
- * longer sees it.
- */
-async function whatToRun(db: PrismaTx, starter: RequestContext, session: DelegateSessionRow): Promise<{ text: string; group: ModuleRunGroup } | null> {
+/** The text of a run, or null when whoever handed the item over no longer sees it. */
+async function textForRun(db: PrismaTx, starter: RequestContext, session: DelegateSessionRow): Promise<string | null> {
     const item = await WorkItemRepository.findVisible(db, starter, await visibleProjects(starter, db), session.workItemId);
     if (!item) return null;
     const { message, entries } = await DelegateRepository.writtenForRun(db, starter, session, DELEGATE_LIMITS.entriesShown);
-    const text = composeRunText({
+    return composeRunText({
         itemKey: keyOf(item),
         message: message?.entryText ?? null,
         earlier: entries.filter((e) => e.id !== message?.id).map((e) => ({ kind: e.kind, text: e.entryText })),
         more: session.runGivenSeq > entries.length,
     });
-    return { text, group: { id: item.projectId, monthlyTokenBudget: item.project.agentMonthlyTokenBudget } };
 }
 
 /**
@@ -105,14 +100,14 @@ async function start(ctx: RequestContext, { sessionId, requestId }: AskedRun): P
         });
 
     const starter = await starterContext(ctx.tenantId, session.startedByUserId);
-    const run = starter && (await runInPmReadContext(ctx, (db) => whatToRun(db, starter, session)));
-    if (run === null) {
+    const text = starter && (await runInPmReadContext(ctx, (db) => textForRun(db, starter, session)));
+    if (text === null) {
         const outcome = await endWith({ status: 'ERROR', endReason: 'STARTER_NOT_AUTHORISED' });
         await stopEndedRuns(ctx, sessionId);
         return outcome;
     }
 
-    const answer = await startModuleAgentRun(ctx, { id: requestId, module: 'PM', subjectId: session.id, agentId: session.agentId, asUserId: session.startedByUserId, ...run });
+    const answer = await startModuleAgentRun(ctx, { id: requestId, module: 'PM', subjectId: session.id, agentId: session.agentId, asUserId: session.startedByUserId, text });
     if (answer.started) {
         if (await runInPmContext(ctx, (db) => DelegateRepository.runStarted(db, ctx, session, requestId, new Date()))) return 'STARTED';
         // The session ended while its run was starting. One whose run is over already loses nothing by it.

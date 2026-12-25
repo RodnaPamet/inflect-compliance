@@ -369,7 +369,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'PATCH projects/[projectId]/recipient-lists/[listId]',
         'POST projects/[projectId]/recipient-lists/[listId]/archive',
         'PUT PATCH projects/[projectId]/recipient-lists/[listId]/members',
-        'GET PUT projects/[projectId]/token-budget',
         'PUT projects/[projectId]/type-fields',
     ],
     'pm_projects.view': [

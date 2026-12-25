@@ -84,7 +84,6 @@ const NO_AGENT: AgentGateVerdict = {
     standing: 'no_binding',
     autonomyLevel: null,
     riskTier: null,
-    monthlyTokenBudget: null,
     reason: null,
 };
 
@@ -100,7 +99,6 @@ const VOUCHED: AgentGateVerdict = {
     standing: 'vouched',
     autonomyLevel: 3,
     riskTier: 'LOW',
-    monthlyTokenBudget: null,
     reason: null,
 };
 
