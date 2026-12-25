@@ -44,7 +44,7 @@ export function ImportPeople({ imp }: { imp: WorkImportDto }) {
         try {
             await savePeople(list.map((p) => ({ sourceUserId: p.sourceUserId, userId: chosen(p) === NOBODY ? null : chosen(p) })), imp.version);
             setChoices({});
-            toast.success(t(importKey(imp.jira !== null, 'peopleSaved')));
+            toast.success(t(importKey(imp.sourceKind, 'peopleSaved')));
         } catch (err) {
             toast.error(refusalText(err, t('peopleFailed')));
         } finally {
@@ -57,7 +57,7 @@ export function ImportPeople({ imp }: { imp: WorkImportDto }) {
             <Heading level={2} id="pm-import-people">
                 {t('peopleHeading')}
             </Heading>
-            <p className="text-sm text-content-muted">{t(importKey(imp.jira !== null, 'peopleHint'))}</p>
+            <p className="text-sm text-content-muted">{t(importKey(imp.sourceKind, 'peopleHint'))}</p>
             <ul className="space-y-tight">
                 {list.map((p, i) => (
                     <li key={p.sourceUserId} className="grid grid-cols-1 items-center gap-tight md:grid-cols-3" data-testid="pm-import-person">

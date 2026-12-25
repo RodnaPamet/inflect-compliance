@@ -26,6 +26,11 @@ jest.mock('@/lib/audit', () =>
     strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), { appendAuditEntry: (...args: unknown[]) => mockAudit(...(args as [])) }),
 );
 
+// What a deployment opens by a switch is open here, so a builder is judged by the person alone.
+jest.mock('@/lib/pm/chat/switch', () =>
+    strictMock('@/lib/pm/chat/switch', jest.requireActual('@/lib/pm/chat/switch'), { isPmSlackAvailable: () => true }),
+);
+
 import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -543,7 +548,7 @@ describe("the PM module's imports (A39a)", () => {
 
     it("asks a Jira import for its cycles' and its milestones' keys besides (A39d)", () => {
         const without = (domain: 'pm_cycles' | 'pm_projects', action: string) => ({ appPermissions: { ...OWNER.appPermissions, [domain]: { ...(OWNER.appPermissions[domain] as never as Record<string, boolean>), [action]: false } } as never });
-        const asked = (ctx: Parameters<typeof imports.missingImportKey>[0]) => [imports.missingImportKey(ctx, { createsProject: false }), imports.missingImportKey(ctx, { createsProject: false, jira: true })];
+        const asked = (ctx: Parameters<typeof imports.missingImportKey>[0]) => [imports.missingImportKey(ctx, { createsProject: false }), imports.missingImportKey(ctx, { createsProject: false, tracker: true })];
         expect(asked(OWNER)).toEqual([null, null]);
         expect(asked(without('pm_cycles', 'manage'))).toEqual([null, 'PM_CYCLES_MANAGE_REQUIRED']);
         expect(asked(without('pm_projects', 'edit'))).toEqual([null, 'PM_PROJECTS_EDIT_REQUIRED']);

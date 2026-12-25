@@ -32,8 +32,8 @@ interface Source {
 
 const SEAM = 'src/app-layer/repositories/pm/AttachmentSearchVectorRepository.ts';
 const UPLOAD = 'src/app-layer/usecases/pm/file-upload.ts';
-/** Removes the record's PDF, whose name has no vector. */
-const NOT_INDEXED = 'src/app-layer/usecases/pm/checklist-record-pdf-file.ts#fileChecklistRecordPdf';
+/** Takes the place of a PDF the module made (a checklist record's, a canvas's pack), whose name has no vector. */
+const NOT_INDEXED = 'src/app-layer/usecases/pm/generated-file.ts#fileGeneratedPdf';
 
 const touches = (text: string) => /"AttachmentSearchVector"/.test(text) || /\.attachmentSearchVector\b/.test(text) || /\bsearch_(page_)?attachment_names\b/.test(text);
 const bulk = (text: string) => /\bAttachmentSearchVectorRepository\.insertBulkForSeed\s*\(/.test(text);
@@ -80,15 +80,15 @@ describe('attachment name vectors: one seam', () => {
         const found = writers(SRC);
         expect(found.map((w) => w.at)).toEqual([
             'src/app-layer/usecases/pm/attachment.ts#removeInTx',
-            NOT_INDEXED,
             `${UPLOAD}#attachFileInTx`,
+            NOT_INDEXED,
             'src/app-layer/usecases/pm/page-comment.ts#deletePageComment',
             'src/app-layer/usecases/pm/work-item-collab.ts#deleteComment',
         ]);
         expect(found.filter((w) => !w.keeps).map((w) => w.at)).toEqual([NOT_INDEXED]);
     });
 
-    it('indexes no evidence and no checklist record PDF', () => {
+    it('indexes no evidence and no PDF the module made', () => {
         expect(codeOf(readFileSync(UPLOAD, 'utf8'))).toContain("const named = parent.placement === 'LISTED' ? placeOfName(parent) : null;");
         const at = { workItemId: null, pageId: null, commentId: null };
         expect([placeOfName(at), placeOfName({ ...at, workItemId: 'w' }), placeOfName({ ...at, pageId: 'g', commentId: 'c' }), placeOfName({ ...at, workItemId: 'w', pageId: 'g' })]).toEqual([

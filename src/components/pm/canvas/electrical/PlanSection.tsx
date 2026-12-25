@@ -7,20 +7,23 @@
  * and the underlay"), in the side panel's Symbols view:
  *
  *   - "Array layout": a new layout at the middle of the view.
+ *   - "Add underlay" (A34i): a roof or site photo or plan, uploaded as one of
+ *     the canvas's embedded files (A32h) and placed under everything, locked;
+ *     "Unlock" and "Lock" for moving or resizing every one of them.
  *   - The scale: "Set scale" turns on the measuring tool; the person draws
  *     one line across something whose length they know, types that length
  *     in metres and sets it. The scale itself (canvas units per metre) can
  *     also be typed or taken off. Every array layout is drawn again at it.
  *
- * The underlay (a roof or site photo under the layouts) waits for images on
- * canvases. No tldraw: the panel's callbacks reach the editor.
+ * No tldraw: the panel's callbacks reach the editor.
  */
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { MEASURED_LENGTH_FIELD } from '@/lib/pm/electrical/array-layout-spec';
 import { SCALE_FIELDS } from '@/lib/pm/electrical/spec';
+import { IMAGE_CONTENT_TYPES } from '@/lib/pm/files/attachments';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { NumberValue } from './ElectricalFields';
@@ -37,12 +40,19 @@ export interface PlanSectionProps {
     /** Set the scale from the measured line's length in metres; `false` when it gives no scale within bounds. */
     onSetScaleFromLine: (metres: number) => boolean;
     onCancelMeasure: () => void;
+    /** How many underlays the drawing has, and whether every one is locked. */
+    underlays: number;
+    underlaysLocked: boolean;
+    onLockUnderlays: (locked: boolean) => void;
+    /** Upload images as underlays; `null` when the canvas takes no images. */
+    onAddUnderlay: ((files: File[]) => void) | null;
     onPlaceArrayLayout: () => void;
 }
 
 export function PlanSection(props: PlanSectionProps) {
     const t = useTranslations('modules.pm.electrical.plan');
     const headingId = useId();
+    const fileRef = useRef<HTMLInputElement>(null);
     const [metres, setMetres] = useState<number | undefined>(undefined);
     const [refused, setRefused] = useState(false);
     return (
@@ -51,7 +61,38 @@ export function PlanSection(props: PlanSectionProps) {
                 {t('heading')}
             </Heading>
             {props.editable && (
-                <Button variant="secondary" size="sm" text={t('arrayLayout')} onClick={props.onPlaceArrayLayout} data-testid="electrical-place-array-layout" />
+                <div className="relative flex flex-wrap gap-tight">
+                    <Button variant="secondary" size="sm" text={t('arrayLayout')} onClick={props.onPlaceArrayLayout} data-testid="electrical-place-array-layout" />
+                    {props.onAddUnderlay && (
+                        <>
+                            <Button variant="secondary" size="sm" text={t('addUnderlay')} onClick={() => fileRef.current?.click()} data-testid="electrical-add-underlay" />
+                            <input
+                                ref={fileRef}
+                                type="file"
+                                multiple
+                                accept={IMAGE_CONTENT_TYPES.join(',')}
+                                className="sr-only"
+                                tabIndex={-1}
+                                aria-hidden="true"
+                                data-testid="electrical-underlay-input"
+                                onChange={(e) => {
+                                    const files = Array.from(e.target.files ?? []);
+                                    e.target.value = '';
+                                    if (files.length > 0) props.onAddUnderlay?.(files);
+                                }}
+                            />
+                        </>
+                    )}
+                    {props.underlays > 0 && (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            text={t(props.underlaysLocked ? 'unlockUnderlay' : 'lockUnderlay', { count: props.underlays })}
+                            onClick={() => props.onLockUnderlays(!props.underlaysLocked)}
+                            data-testid="electrical-underlay-lock"
+                        />
+                    )}
+                </div>
             )}
             <p className="text-xs text-content-muted" data-testid="electrical-scale-status">
                 {props.scale === undefined ? t('unscaled') : t('scaleIs', { value: props.scale })}

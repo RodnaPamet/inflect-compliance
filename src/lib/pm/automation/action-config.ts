@@ -25,16 +25,21 @@ export const CREATED_TITLE_MAX = 200;
 export const NOTIFY_ROLES = ['ASSIGNEE', 'WAITING_ON', 'WATCHERS', 'CREATOR'] as const;
 export type NotifyRole = (typeof NOTIFY_ROLES)[number];
 
-/** The rule's own words, to people, recipient lists and the item's people. */
+/** A notice is also posted to at most this many Slack channels (its decision 710). */
+export const NOTIFY_CHAT_CHANNELS_MAX = 5;
+
+/** The rule's own words, to people, recipient lists and the item's people, and to Slack channels (A38e). */
 export const NotifyConfig = z
     .object({
         words: z.string().trim().min(1).max(NOTICE_WORDS_MAX),
         userIds: z.array(Id).max(50).default([]),
         recipientListIds: z.array(Id).max(10).default([]),
         roles: z.array(z.enum(NOTIFY_ROLES)).max(NOTIFY_ROLES.length).default([]),
+        chatChannelIds: z.array(Id).max(NOTIFY_CHAT_CHANNELS_MAX).default([]),
     })
     .strict()
-    .refine((c) => c.userIds.length + c.recipientListIds.length + c.roles.length > 0, 'A notice names at least one recipient.');
+    .refine((c) => new Set(c.chatChannelIds).size === c.chatChannelIds.length, 'A chat channel is named once.')
+    .refine((c) => c.userIds.length + c.recipientListIds.length + c.roles.length + c.chatChannelIds.length > 0, 'A notice names at least one recipient or chat channel.');
 
 export const CreateWorkItemConfig = z
     .object({

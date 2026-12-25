@@ -222,6 +222,7 @@ describe('the landing page', () => {
         expect(within(nav).getByRole('link', { name: 'Manage recipient lists' })).toHaveAttribute('href', '/t/acme/admin/pm/recipient-lists');
         expect(within(nav).getByRole('link', { name: 'Manage working calendars' })).toHaveAttribute('href', '/t/acme/admin/pm/working-calendars');
         expect(within(nav).getByRole('link', { name: 'Manage calendar sync' })).toHaveAttribute('href', '/t/acme/admin/pm/calendar-sync');
+        expect(within(nav).getByRole('link', { name: 'Manage chat' })).toHaveAttribute('href', '/t/acme/admin/pm/chat');
         expect(within(nav).getByRole('link', { name: 'Manage time tracking' })).toHaveAttribute('href', '/t/acme/admin/pm/time-tracking');
         expect(within(nav).getByRole('link', { name: 'Manage workload' })).toHaveAttribute('href', '/t/acme/admin/pm/workload');
         expect(within(nav).getByRole('link', { name: 'Manage files' })).toHaveAttribute('href', '/t/acme/admin/pm/files');

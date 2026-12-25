@@ -42,7 +42,7 @@ const toggle = (summary: string, ...content: unknown[]) => ({
 const show = (content: Record<string, unknown> | null) =>
     render(
         <SWRConfig value={{ provider: () => new Map() }}>
-            <PagePrintView page={{ id: 'pg-1', title: 'Launch plan', content, contentUpdatedAt: content && '2027-01-10T10:00:00.000Z' }} />
+            <PagePrintView page={{ id: 'pg-1', title: 'Launch plan', content, contentUpdatedAt: content && '2027-01-10T10:00:00.000Z', electrical: null }} />
         </SWRConfig>,
     );
 

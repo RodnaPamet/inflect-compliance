@@ -27,10 +27,11 @@
  * write does, and ONE bell when it ends. No other bell, email, automation event
  * or calendar push (decisions 129 and 734), whatever it writes.
  *
- * What the jobs share with a Jira source is `import-chain.ts`; what only a Jira
- * source needs (reading it, its cycles and milestones, its links and
- * attachments) is `import-jira-run.ts`. While `PM_IMPORT_JIRA` is closed a Jira
- * import waits where it is, as every import does while `PM_IMPORTS` is.
+ * What the jobs share with a tracker's source is `import-chain.ts`; what only a
+ * tracker needs (reading it, its cycles and milestones, its links and
+ * attachments) is `import-issue-run.ts`. While its own switch (`PM_IMPORT_JIRA`,
+ * `PM_IMPORT_LINEAR`) is closed an import waits where it is, as every import does
+ * while `PM_IMPORTS` is.
  */
 import type { ImportEntityKind, ImportEntityOutcome, WorkImportStatus } from '@prisma/client';
 
@@ -57,14 +58,13 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { AppError, ConflictError, notFound } from '@/lib/errors/types';
+import { AppError, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { addCount, countOf, IMPORT_LIMITS, mergeCounts, normaliseCounts, parseCounts, type ImportCounts } from '@/lib/pm/import/counts';
 import { foldValue, type CsvMapping } from '@/lib/pm/import/csv-mapping';
-import type { JiraMapping } from '@/lib/pm/import/jira-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
-import { isPmImportsOpen, isPmJiraImportOpen } from '@/lib/pm/import/switch';
+import { isPmImportKindOpen, isPmImportsOpen } from '@/lib/pm/import/switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { ringImportEnded } from './bells';
@@ -103,11 +103,13 @@ import {
     type PlannedItem,
 } from './import-csv-plan';
 import { CsvFileRefused, csvFileExists, deleteCsvFile, readCsvRecords } from './import-csv-source';
-import { jiraAttachmentsChunk, jiraDryRun, jiraFailureOf, jiraItemAdapter, jiraProjectExtrasInTx, jiraRelationsChunk } from './import-jira-run';
+import { importFailureOf, issueAttachmentsChunk, issueDryRun, issueItemAdapter, issueProjectExtrasInTx, issueRelationsChunk, type IssueSource } from './import-issue-run';
+import { JIRA_SOURCE } from './import-jira-run';
+import { LINEAR_SOURCE } from './import-linear-run';
 import { itemTextFromInput, NO_MENTIONS } from './item-text';
 import { createImportedProjectInTx, setImportedProjectDeletedInTx } from './project';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, type CsvScope, type ImportCursor } from './work-import';
+import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, type CsvScope, type ImportCursor, type TargetMapping } from './work-import';
 import { createWorkItemInTx, restoreImportedItemsInTx, softDeleteImportedItemsInTx, updateImportedWorkItemInTx } from './work-item';
 import { addImportedCommentInTx } from './work-item-collab';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -115,6 +117,12 @@ import { inWorkItemGraphQueue } from './work-item-graph-queue';
 
 /** Imports this process is importing at once (decision 740: three in the deployment, which runs one worker). */
 const running = new Set<string>();
+
+/** The tracker an import reads. */
+function issueSourceOf(row: Pick<WorkImportRow, 'sourceKind'>): IssueSource {
+    if (row.sourceKind === 'CSV') throw internal('A file is not a tracker');
+    return (row.sourceKind === 'JIRA' ? JIRA_SOURCE : LINEAR_SOURCE) as IssueSource;
+}
 
 // ─── Who acts ──────────────────────────────────────────────────────────────
 
@@ -130,7 +138,7 @@ async function actingContext(row: WorkImportRow, tenantId: string, job: string, 
         await failImport(tenantId, row.id, 'IMPORTER_GONE');
         return null;
     }
-    const missing = missingImportKey(ctx, { createsProject, jira: row.sourceKind === 'JIRA' });
+    const missing = missingImportKey(ctx, { createsProject, tracker: row.sourceKind !== 'CSV' });
     if (missing) {
         await failImport(tenantId, row.id, 'IMPORTER_REFUSED', { missingKey: missing });
         return null;
@@ -169,7 +177,7 @@ async function failImport(tenantId: string, importId: string, code: string, meta
 /** The reason an error carries, or `WRITE_REFUSED`: a code, never its message, which may quote the file or the source. */
 function codeOf(err: unknown): string {
     if (err instanceof CsvFileRefused || err instanceof ImportStopped) return err.reason;
-    const source = jiraFailureOf(err);
+    const source = importFailureOf(err);
     if (source) return source;
     const reason = (err as { details?: { reason?: unknown } } | null)?.details?.reason;
     return typeof reason === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(reason) ? reason : 'WRITE_REFUSED';
@@ -233,7 +241,7 @@ export async function processImportDryRun(payload: { tenantId: string; importId:
     if (!isPmImportsOpen()) return { importId: payload.importId, outcome: 'skipped', rows: 0 };
     const row = await readImportAsSystem(payload.tenantId, payload.importId);
     if (!row || row.status !== 'CHECKING') return { importId: payload.importId, outcome: 'skipped', rows: 0 };
-    if (row.sourceKind === 'JIRA' && !isPmJiraImportOpen()) return { importId: row.id, outcome: 'skipped', rows: 0 };
+    if (!isPmImportKindOpen(row.sourceKind)) return { importId: row.id, outcome: 'skipped', rows: 0 };
     const mapping = parseTargetMapping(row);
     if (!mapping) {
         await failImport(payload.tenantId, row.id, 'MAPPING_MISSING');
@@ -244,7 +252,7 @@ export async function processImportDryRun(payload: { tenantId: string; importId:
     try {
         if (!('kind' in mapping)) return { importId: row.id, outcome: 'done', rows: await dryRun(ctx, row, mapping) };
         // A source that asked for a pause (429) is read on by the job enqueued for after it.
-        const rows = await jiraDryRun(ctx, row, mapping);
+        const rows = await issueDryRun(ctx, row, mapping, issueSourceOf(row));
         return rows === 'waiting' ? { importId: row.id, outcome: 'waiting', rows: 0 } : { importId: row.id, outcome: 'done', rows };
     } catch (err) {
         logger.warn('import dry run failed', { component: 'pm-imports', importId: row.id, code: codeOf(err), error: err instanceof Error ? err.name : 'unknown' });
@@ -435,7 +443,7 @@ export async function processImportWrite(payload: { tenantId: string; importId: 
     }
     running.add(row.id);
     try {
-        if (row.sourceKind === 'JIRA' && !isPmJiraImportOpen()) return { importId: row.id, outcome: 'skipped', rows: 0 };
+        if (!isPmImportKindOpen(row.sourceKind)) return { importId: row.id, outcome: 'skipped', rows: 0 };
         const mapping = parseTargetMapping(row);
         if (!mapping) {
             await failImport(payload.tenantId, row.id, 'MAPPING_MISSING');
@@ -455,7 +463,7 @@ export async function processImportWrite(payload: { tenantId: string; importId: 
 }
 
 /** The first chunk: the project (decision 725). A new one is created, or this source's earlier one found or restored. */
-async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping): Promise<Omit<ImportJobResult, 'importId'>> {
+async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: TargetMapping): Promise<Omit<ImportJobResult, 'importId'>> {
     const outcome = await runInPmContext(
         ctx,
         async (db) => {
@@ -483,8 +491,8 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Cs
                     projectId = created.id;
                 }
             }
-            // A Jira import's cycles (its sprints) and milestones (its versions), before any item names them.
-            if (row.sourceKind === 'JIRA') await jiraProjectExtrasInTx(db, ctx, row, projectId, counts);
+            // A tracker's cycles and milestones, before any item names them.
+            if (row.sourceKind !== 'CSV') await issueProjectExtrasInTx(db, ctx, row, projectId, counts);
             const prior = parseOutcome(locked.outcomeCountsJson) ?? { counts: {}, refused: {}, peopleGone: 0 };
             // The base every created row's sort key is planned from.
             const sortBase = await WorkItemRepository.lastSortKey(db, ctx, projectId);
@@ -512,21 +520,21 @@ function csvItemAdapter(mapping: CsvMapping, cat: Catalogue): ItemAdapter {
 
 /**
  * One chunk of items (decision 735): at most 100 or 30 seconds, one
- * transaction, in the project's queue. A chunk is one kind: a Jira import's
+ * transaction, in the project's queue. A chunk is one kind: a tracker's
  * items, then its relations, then its attachments.
  */
-async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping, cursor: ImportCursor): Promise<Omit<ImportJobResult, 'importId'>> {
+async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: TargetMapping, cursor: ImportCursor): Promise<Omit<ImportJobResult, 'importId'>> {
     const projectId = cursor.projectId!;
     const page = await runInPmContext(ctx, (db) => ImportStagedRepository.page(db, ctx, row.id, cursor.ordinal, IMPORT_LIMITS.chunkItems));
     if (page.length === 0) return completeImport(ctx, row);
     const kind = page[0]!.entityKind;
     const end = page.findIndex((r) => r.entityKind !== kind);
     const rows: ChunkRow[] = (end < 0 ? page : page.slice(0, end)).map((r) => ({ ordinal: r.ordinal, code: r.outcomeCode, payload: JSON.parse(r.payloadEncrypted) as unknown, sourceEntityId: r.sourceEntityId }));
-    if (kind === 'RELATION') return jiraRelationsChunk(ctx, row, cursor, rows);
-    if (kind === 'ATTACHMENT') return jiraAttachmentsChunk(ctx, row, cursor, rows);
+    if (kind === 'RELATION') return issueRelationsChunk(ctx, row, cursor, rows);
+    if (kind === 'ATTACHMENT') return issueAttachmentsChunk(ctx, row, cursor, rows, issueSourceOf(row));
     const decisions = await runInPmContext(ctx, (db) => peopleDecisions(db, ctx, row.id));
     const cat = await runInPmContext(ctx, (db) => loadCatalogue(db, ctx, row, mapping, decisions));
-    const adapter = 'kind' in mapping ? jiraItemAdapter(mapping, cat) : csvItemAdapter(mapping, cat);
+    const adapter = 'kind' in mapping ? issueItemAdapter(mapping, cat, issueSourceOf(row)) : csvItemAdapter(mapping, cat);
     const namedPeople = mapping.defaults.assigneeId ? [...decisions.matched, mapping.defaults.assigneeId] : decisions.matched;
     const project = await runInPmContext(ctx, (db) => ProjectRepository.getAny(db, ctx, projectId));
     if (!project) throw notFound('Project not found', { reason: 'PROJECT_NOT_FOUND' });
@@ -554,7 +562,7 @@ async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: CsvM
                         counts: normaliseCounts(mergeCounts(parseCounts(prior.counts), out.counts)),
                         refused,
                         peopleGone: prior.peopleGone + out.peopleGone,
-                        ...(row.sourceKind === 'JIRA' ? { changes: (prior.changes ?? 0) + out.changes } : {}),
+                        ...(row.sourceKind !== 'CSV' ? { changes: (prior.changes ?? 0) + out.changes } : {}),
                     },
                     progressedAt: new Date(),
                 });
@@ -700,7 +708,7 @@ async function writeRows(
         return plan;
     });
     for (const e of await ImportedEntityRepository.findMany(db, ctx, source, 'COMMENT', allComments)) commentEntities.set(e.sourceEntityId, e);
-    // The cycles and milestones the project phase of a Jira import made, by their ids in the source.
+    // The cycles and milestones the project phase of a tracker's import made, by their ids in the source.
     const made = async (kind: 'CYCLE' | 'MILESTONE', named: ReadonlyArray<string | null>) =>
         new Map((await ImportedEntityRepository.findMany(db, ctx, source, kind, named.flatMap((id) => id ?? []))).map((e) => [e.sourceEntityId, e.recordId]));
     const planned = plans.flatMap((p) => (p?.ok ? [p.item] : []));

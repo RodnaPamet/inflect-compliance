@@ -2,11 +2,12 @@
  * The import's client-safe shapes (Islestone module A39a; Islestone's
  * `src/lib/import/types.ts`, sub-phase 5.5a, same licensor): what the routes
  * answer and Settings → Import reads. No server import. Jira's part is A39d's
- * (Islestone's sub-phase 5.5b).
+ * (Islestone's sub-phase 5.5b), Linear's A40a's.
  */
 import type { ImportCounts } from './counts';
 import type { CsvColumnMapping, CsvMapping } from './csv-mapping';
 import type { JiraCatalogue, JiraMapping } from './jira-mapping';
+import type { LinearCatalogue, LinearMapping } from './linear-mapping';
 
 export const WORK_IMPORT_STATUSES = ['MAPPING', 'CHECKING', 'CHECKED', 'IMPORTING', 'STOPPED', 'FAILED', 'COMPLETED', 'UNDOING', 'UNDONE', 'CANCELLED'] as const;
 export type WorkImportStatusValue = (typeof WORK_IMPORT_STATUSES)[number];
@@ -26,11 +27,11 @@ export interface ImportDryRunSummary {
     blocking: number;
     /** Values of the file the mapping can map: status, type and priority values found. */
     values: { statuses: string[]; types: string[]; priorities: string[] };
-    /** The source's recorded changes the items would carry (Jira, decision 730). */
+    /** The source's recorded changes the items would carry (Jira's and Linear's, decision 730). */
     changes?: number;
-    /** The bytes of the attachments the import would bring (Jira). */
+    /** The bytes of the attachments the import would bring. */
     attachmentBytes?: number;
-    /** What the source holds that an import does not bring, counted (Jira's worklogs, votes, comments past the bound). */
+    /** What the source holds that an import does not bring, counted (Jira's worklogs and votes, Linear's reactions and links, comments past the bound). */
     notImported?: Record<string, number>;
 }
 
@@ -56,20 +57,30 @@ export interface ImportSourceDto {
     connectedBy: { id: string; name: string | null } | null;
 }
 
-/** A Jira import's own part of its read (A39d). */
-export interface JiraImportView {
+/** What an import's read says of the tracker it reads, whichever it is. */
+export interface TrackerImportView {
     sourceId: string | null;
     /** The site was removed since: the import reads nothing more until it is connected again. */
     sourceRemoved: boolean;
     site: string;
-    jql: string | null;
-    catalogue: JiraCatalogue;
-    mapping: JiraMapping | null;
     /** While the dry run reads the source: the issues read so far. */
     staging: { issues: number; done: boolean } | null;
 }
 
-/** A change the source recorded on an item before its import (its Activity's "In Jira"). */
+/** A Jira import's own part of its read (A39d). */
+export interface JiraImportView extends TrackerImportView {
+    jql: string | null;
+    catalogue: JiraCatalogue;
+    mapping: JiraMapping | null;
+}
+
+/** A Linear import's own part of its read (A40a). */
+export interface LinearImportView extends TrackerImportView {
+    catalogue: LinearCatalogue;
+    mapping: LinearMapping | null;
+}
+
+/** A change the source recorded on an item before its import (its Activity's "In Jira", "In Linear"). */
 export interface ImportedChangeDto {
     id: string;
     occurredAt: string;
@@ -147,8 +158,10 @@ export interface WorkImportDto {
     /** What "Undo import" asks the person to type: the project's key prefix. */
     undoConfirmation: string | null;
     viewer: WorkImportViewer;
-    /** A Jira import's site, filter, catalogue and mapping; null for a CSV one. */
+    /** A Jira import's site, filter, catalogue and mapping; null for any other. */
     jira: JiraImportView | null;
+    /** A Linear import's workspace, catalogue and mapping; null for any other. */
+    linear: LinearImportView | null;
 }
 
 export interface WorkImportListItem {
@@ -157,6 +170,8 @@ export interface WorkImportListItem {
     status: WorkImportStatusValue;
     fileName: string | null;
     jira: { site: string; projectKey: string } | null;
+    /** A Linear import's workspace, and its team's key. */
+    linear: { site: string; projectKey: string } | null;
     createdAt: string;
     completedAt: string | null;
     startedBy: { id: string; name: string | null };

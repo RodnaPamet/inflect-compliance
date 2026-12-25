@@ -59,12 +59,17 @@ function ImportedChangesPage({ workItemId, after, onMore }: { workItemId: string
     const { data } = useImportedChanges(workItemId, after);
     if (!data || data.changes.length === 0) return null;
     const { next } = data;
+    /** A source may say only that a field changed, as Linear does of a description. */
+    const changeLine = ({ sourceKind, field, from, to }: ImportedChangeDto) => {
+        const what = { kind: SOURCE_NAMES[sourceKind ?? 'CSV'], field };
+        return from === null && to === null ? t('changed', what) : t('change', { ...what, from: from ?? t('empty'), to: to ?? t('empty') });
+    };
     return (
         <>
             <ol className="space-y-tight" aria-label={t('heading')}>
                 {data.changes.map((c) => (
                     <li key={c.id} className="text-sm text-content-default">
-                        {t('change', { kind: SOURCE_NAMES[c.sourceKind ?? 'CSV'], field: c.field, from: c.from ?? t('empty'), to: c.to ?? t('empty') })}
+                        {changeLine(c)}
                         <span className="text-content-muted">
                             {' '}
                             · {c.who ?? t('someone')} · {formatDateTime(c.occurredAt)}

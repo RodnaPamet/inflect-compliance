@@ -91,7 +91,7 @@ export function useBuilderOptions() {
             /** The values an event's field may be tested against, or `null` for one that is typed. */
             valuesOf: (field: string): readonly Option[] | null => {
                 const kind = fieldKind(field);
-                if (kind === null || kind === 'list' || kind === 'rule' || kind === 'webhook') return null;
+                if (kind === null || kind === 'list' || kind === 'rule' || kind === 'webhook' || kind === 'chatChannel') return null;
                 return typeof kind === 'string' ? lists[kind] : kind.map((v) => ({ value: v, label: t(`values.${v}`) }));
             },
         };
