@@ -142,6 +142,7 @@ const ERROR_CODES = new Set([
     'flue_run_failed',
     'tool_runner_run_failed',
     'monthly_token_budget_exceeded',
+    'run_stopped_by_module',
 ]);
 
 export function runErrorParts(message: string): { code: string | null; detail: string } {

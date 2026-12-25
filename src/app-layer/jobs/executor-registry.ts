@@ -2119,6 +2119,17 @@ executorRegistry.register('agent-365-message-reply', async (payload) => {
     return result;
 });
 
+// ── module-agent-run-results (Islestone module 6.3c) ─────────────────
+//
+// Hands the results of the agents' runs modules asked for to those modules.
+// Cross-tenant; `payload.tenantId` narrows it for a re-run.
+
+executorRegistry.register('module-agent-run-results', async (payload) => {
+    const { runModuleAgentRunResultsJob } = await import('./module-agent-run-results');
+    const { result } = await runModuleAgentRunResultsJob({ tenantId: payload.tenantId });
+    return result;
+});
+
 // ── rule-chain-dispatch (Automation Epic 7) ──────────────────────────
 
 executorRegistry.register('rule-chain-dispatch', async (payload) => {
