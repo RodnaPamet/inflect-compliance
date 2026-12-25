@@ -307,9 +307,15 @@ describe('an executor that computes a refusal must report one', () => {
             // again; one whose people were told already is PASSED in words.
             // 132 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
             // that is not due to end is no refusal, and counts as skipped here.
-            callSites: 132,
-            carryingASignal: 27,
-            withoutASignal: 105,
+            // 134 since `pm-knowledge-index` and `pm-knowledge-upkeep` (Islestone module
+            // 6.5b2). The first carries one: an index that is open with no store or no
+            // embedding service, and a service that failed three times in a row, are
+            // errors that are not retried, since the next quarter hour tries again; a
+            // closed index, a workspace that lost the module and one that waits its turn
+            // are PASSED in words. The second refuses nothing.
+            callSites: 134,
+            carryingASignal: 28,
+            withoutASignal: 106,
         });
     });
 
