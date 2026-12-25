@@ -93,6 +93,10 @@ model DelegateSession {
   endReason       String?
   /// The person who ended it; NULL when the agent, the item or a job did.
   endedByUserId   String?
+  /// 6.3b: since when it waits for an answer, by the first question nobody has
+  /// answered; set exactly while it is AWAITING_INPUT (the trigger
+  /// `delegate_session_waits_since`, and a CHECK).
+  waitsSince      DateTime?
 
   tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItem WorkItem        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
@@ -102,7 +106,8 @@ model DelegateSession {
   /// An item's sessions, newest first.
   @@index([tenantId, workItemId, createdAt])
   /// What an agent holds, and what the job walks. Both read live rows only, by
-  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`).
+  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`);
+  /// so do the open questions, the oldest first (`DelegateSession_awaiting`, 6.3b).
   @@schema("pm")
 }
 

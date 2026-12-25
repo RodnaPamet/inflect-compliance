@@ -197,6 +197,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/recipient-lists/[listId]/members',
         'pm/roadmap',
         'pm/delegates',
+        'pm/delegates/in-use',
         'pm/search',
         'pm/search-index/rebuild',
         'pm/search/files',

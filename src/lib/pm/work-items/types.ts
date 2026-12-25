@@ -10,6 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { DelegateGlance } from '@/lib/pm/delegate/types';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -63,6 +64,8 @@ export interface WorkItemRow {
     estimateMinutes?: number | null;
     /** Where the item's review stands (A13d, `reviewSummaryOf`): the list's column and the card's mark; absent on a row built before A13d. */
     review?: ReviewSummary | null;
+    /** The agent the item is handed to and where its live session stands (6.3b), or none; absent where the read carries none (a write's refusal, the sub-items). */
+    delegate?: DelegateGlance | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
