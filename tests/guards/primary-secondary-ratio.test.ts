@@ -778,18 +778,23 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // and last action. The notice's trigger that opens it is secondary, and the
 // dialog's cancel is ghost.
 //
-// 2026-12-22 (271 -> 274): Inflect Business P19 SAF-T page. Three primaries are
+// 2026-12-22 — Inflect Business P23 payroll: 271 -> 273. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+// 2026-12-22 (273 -> 276): Inflect Business P19 SAF-T page. Three primaries are
 // earned, one per view and never two together: the confirm button of the one
 // dialog frame its forms share, entering or changing the company's details,
 // and applying the suggested codes. Everything else on the page is secondary.
-// 2026-12-22 (274 -> 276): Inflect Business P19 corporate tax page. Two primaries
+// 2026-12-22 (276 -> 278): Inflect Business P19 corporate tax page. Two primaries
 // are earned and never on one surface: the header's one next step of the year,
 // and the confirm button of the one dialog frame its forms share.
-// 2026-12-22 (276 -> 279): Inflect Business P19 filings page and packet page. Three
+// 2026-12-22 (278 -> 281): Inflect Business P19 filings page and packet page. Three
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
-const MAX_PRIMARY_COUNT = 279;
+const MAX_PRIMARY_COUNT = 281;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -178,6 +178,17 @@ function auditDetails(event: string, details: Record<string, unknown>): AuditEve
     return { category: 'custom', event, ...details };
 }
 
+/**
+ * A journal's total as the trail keeps it. A payroll journal's can say what
+ * somebody earns, and the trail is never erased, so it says only that one was withheld.
+ */
+const auditedTotal = (subledger: string | undefined, total: string) => (subledger === 'PAYROLL' ? { totalWithheld: true } : { total });
+
+/** A reversal carries its original's total, so it is withheld with it. */
+async function subledgerOf(db: PrismaTx, ctx: RequestContext, journal: { source: { subledger: string } | null; reversesJournalId: string | null }) {
+    return journal.reversesJournalId === null ? journal.source?.subledger : (await readJournal(db, ctx, journal.reversesJournalId)).source?.subledger;
+}
+
 // ─── Reading the book ─────────────────────────────────────────────────────
 
 /** The book's advisory lock: the key the period close takes (P14.2a). */
@@ -572,7 +583,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
         await postDraftInTx(db, ctx, journal, approver);
         const view = await fullView(db, ctx, journalId);
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_POSTED', entityType: 'ErpJournal', entityId: journalId, detailsJson: auditDetails('erp_journal_posted', {
-            bookId: view.bookId, kind: view.kind, number: view.number, total: view.total, currency: view.currency,
+            bookId: view.bookId, kind: view.kind, number: view.number, ...auditedTotal(await subledgerOf(db, ctx, journal), view.total), currency: view.currency,
             restricted: view.restricted, approvedByUserId: view.approvedByUserId,
         }) });
         return { view, replayed: false };
@@ -624,6 +635,9 @@ export async function reverseErpJournal(
     if (!isCalendarDay(input.entryDate)) invalid('entryDate', 'An entry day is YYYY-MM-DD.');
     const result = await runInTenantContext(ctx, async (db) => {
         const original = await readJournal(db, ctx, journalId);
+        if (original.source?.documentType === 'PAY_RUN') {
+            throw new ConflictError('A pay run\'s journal is corrected by a correction of the pay run, never reversed by hand.', { reason: 'ERP_PAYROLL_JOURNAL_USE_CORRECTION' });
+        }
         await readOpenBook(db, ctx, original.bookId);
         await lockBook(db, original.bookId);
         const commandKey = `cmd:${commandId}`;
@@ -663,7 +677,7 @@ export async function reverseErpJournal(
                 revision: earlier + 1, effectType: 'REVERSE', subledger: 'NONE', payloadHash: commandHash,
             }));
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_REVERSAL_DRAFTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_reversal_drafted', {
-            bookId: original.bookId, reversesJournalId: journalId, total: minorAsText(original.totalMinor), currency: original.currency,
+            bookId: original.bookId, reversesJournalId: journalId, ...auditedTotal(original.source?.subledger, minorAsText(original.totalMinor)), currency: original.currency,
         }) });
         return { view: await fullView(db, ctx, id), replayed: false };
     });
@@ -871,7 +885,7 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
             await postDraftInTx(db, ctx, draft, null);
         }
         const view = await fullView(db, ctx, id);
-        const sourceAudit = { bookId, kind: 'SOURCE', number: view.number, total: view.total, currency: view.currency, restricted: view.restricted, ...sourceDetails };
+        const sourceAudit = { bookId, kind: 'SOURCE', number: view.number, ...auditedTotal(input.subledger, view.total), currency: view.currency, restricted: view.restricted, ...sourceDetails };
         if (view.status === 'POSTED') {
             await logEvent(db, ctx, { action: 'ERP_JOURNAL_POSTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_posted', sourceAudit) });
         } else {

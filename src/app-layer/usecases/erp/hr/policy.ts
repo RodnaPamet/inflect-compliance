@@ -12,7 +12,10 @@
  * - `approve` approves a prepared record, a shift, leave and the month, never
  *   one's own;
  * - `team_view` is the line manager's and the employee's own: the absence
- *   dates of the people who report to them now, and their own requests.
+ *   dates of the people who report to them now, and their own requests;
+ * - `payroll_prepare` and `payroll_approve` calculate a month's payroll and
+ *   decide one somebody else prepared (P23). Every payroll act asks for
+ *   `erp.payroll_view` besides.
  *
  * Three restricted keys sit beside them, which no role carries (U20):
  * `erp.payroll_view` (salary, identifier, prepared record, and anything
@@ -23,7 +26,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { forbidden } from '@/lib/errors/types';
 import { erpGate, isErpPerson, recordErpDenial } from '../policy';
 
-export type ErpHrKey = 'view' | 'manage' | 'approve' | 'team_view';
+export type ErpHrKey = 'view' | 'manage' | 'approve' | 'team_view' | 'payroll_prepare' | 'payroll_approve';
 
 /** Whether the context holds `erp_hr.<key>`. */
 export function holdsHrKey(ctx: RequestContext, key: ErpHrKey): boolean {
