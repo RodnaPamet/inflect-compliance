@@ -519,6 +519,7 @@
     "erp-hr.prisma": "ERP",
     "erp-inventory.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
+    "erp-payroll.prisma": "ERP",
     "erp-purchasing.prisma": "ERP",
     "erp-sales.prisma": "ERP",
     "erp-statements.prisma": "ERP",

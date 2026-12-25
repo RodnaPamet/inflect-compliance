@@ -325,11 +325,14 @@ type InflectPermissionSet = {
      * records, time and absences); `approve` approves a register record
      * somebody else prepared, approves time and leave, and approves or
      * reopens a month; `team_view` reads the absence dates of the people
-     * reporting to the caller and the caller's own leave, never a reason.
+     * reporting to the caller and the caller's own leave, never a reason;
+     * `payroll_prepare` keeps payroll's rules, values and pay components, and
+     * calculates, submits and posts a month's payroll; `payroll_approve`
+     * decides values and runs somebody else prepared (P23).
      * Salary and personal identifiers need `erp.payroll_view` besides,
      * medical details `erp.medical_view`, the bank account `erp.bank_view`.
      */
-    erp_hr: { view: boolean; manage: boolean; approve: boolean; team_view: boolean };
+    erp_hr: { view: boolean; manage: boolean; approve: boolean; team_view: boolean; payroll_prepare: boolean; payroll_approve: boolean };
     /**
      * CRM (Inflect Business P03). Switched off with the module where the
      * workspace does not hold CRM (`withHeldModules`). `view` reads the team's
@@ -761,7 +764,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     erp: ['payroll_view', 'bank_view', 'treasury_view', 'medical_view'],
     erp_accounting: ['view', 'records_manage', 'accounting_manage', 'accounting_approve', 'filings_manage'],
     erp_inventory: ['view', 'warehouse', 'purchasing', 'sales', 'manage', 'approve'],
-    erp_hr: ['view', 'manage', 'approve', 'team_view'],
+    erp_hr: ['view', 'manage', 'approve', 'team_view', 'payroll_prepare', 'payroll_approve'],
     crm: ['view', 'leads_manage', 'accounts_manage', 'team_manage', 'import', 'forms_manage', 'deals_manage', 'quotes_approve', 'finance_review', 'mail_review', 'campaigns_manage', 'campaigns_approve', 'fulfilment'],
     admin: [
         'view', 'manage', 'members', 'sso', 'scim',
@@ -983,7 +986,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: true, filings_manage: true },
                 erp_inventory: { view: true, warehouse: true, purchasing: true, sales: true, manage: true, approve: true },
-                erp_hr: { view: true, manage: true, approve: true, team_view: true },
+                erp_hr: { view: true, manage: true, approve: true, team_view: true, payroll_prepare: true, payroll_approve: true },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true, campaigns_manage: true, campaigns_approve: true, fulfilment: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -1028,7 +1031,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: true, filings_manage: true },
                 erp_inventory: { view: true, warehouse: true, purchasing: true, sales: true, manage: true, approve: true },
-                erp_hr: { view: true, manage: true, approve: true, team_view: true },
+                erp_hr: { view: true, manage: true, approve: true, team_view: true, payroll_prepare: true, payroll_approve: true },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true, campaigns_manage: true, campaigns_approve: true, fulfilment: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -1102,7 +1105,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
                 erp_accounting: { view: true, records_manage: true, accounting_manage: true, accounting_approve: false, filings_manage: false },
                 erp_inventory: { view: true, warehouse: true, purchasing: true, sales: true, manage: false, approve: false },
-                erp_hr: { view: false, manage: false, approve: false, team_view: true },
+                erp_hr: { view: false, manage: false, approve: false, team_view: true, payroll_prepare: false, payroll_approve: false },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: false, import: false, forms_manage: false, deals_manage: true, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -1141,7 +1144,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // Reads the accounting books, read only (owner decision, 2026-12-22).
                 erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
                 erp_inventory: { view: true, warehouse: false, purchasing: false, sales: false, manage: false, approve: false },
-                erp_hr: { view: false, manage: false, approve: false, team_view: false },
+                erp_hr: { view: false, manage: false, approve: false, team_view: false, payroll_prepare: false, payroll_approve: false },
                 crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -1259,7 +1262,7 @@ function readerPermissions(): InflectPermissionSet {
         erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
         erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
         erp_inventory: { view: true, warehouse: false, purchasing: false, sales: false, manage: false, approve: false },
-        erp_hr: { view: false, manage: false, approve: false, team_view: true },
+        erp_hr: { view: false, manage: false, approve: false, team_view: true, payroll_prepare: false, payroll_approve: false },
         crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
     };
