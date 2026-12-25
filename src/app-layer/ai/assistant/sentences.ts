@@ -21,6 +21,17 @@ export const ASSISTANT_SENTENCE_CODES = [
     'PROPOSAL_UNREADABLE',
     // An answer replaced because it named a screen nobody can vouch for.
     'SCREEN_NOT_VERIFIED',
+    // The answer of a workspace with no model: what the compliance records count to (6.4d).
+    'COUNT_HIGH_RISKS', // high, total
+    'COUNT_RISKS', // high, total
+    'COUNT_FINDINGS', // count
+    'COUNT_TASKS', // count
+    'COUNT_EVIDENCE', // total, pending, overdue
+    'COUNT_ALL', // controls, risks, high, findings, tasks, evidence
+    'COUNTS_ON_OFFER',
+    // The same for a person whose assistant is about a module alone, and a model that said nothing.
+    'NO_MODEL', // pages: how many follow as links
+    'NOTHING_SAID', // the same
     // Refusals.
     'GUARD',
     'HISTORY',

@@ -104,11 +104,10 @@ export function isAssistantSuppressedPath(pathname: string | null): boolean {
 
 export function AssistantLauncher() {
     const t = useTranslations('assistant');
-    // The ROLE half of the gate.
-    //
-    // `enforceFeatureGate`'s predicate 3 is `ctx.permissions.canWrite` —
-    // Editor, Admin or Owner. A READER is refused every time, so the button is
-    // not shown to one.
+    // WHO HAS IT is the server's answer (Islestone module 6.4d): the tenant
+    // layout asks the function the assistant's routes ask and sends what it
+    // said. The rule was written out here once, as inflect's write, beside the
+    // gate's own copy of it.
     //
     // ═══ WHEN TO HIDE AND WHEN TO EXPLAIN ═══
     //
@@ -122,14 +121,7 @@ export function AssistantLauncher() {
     //     plan entitlement — hide it and the feature is undiscoverable to
     //     someone who could buy it. Show it and let the refusal say why
     //     (#3849).
-    //
-    // The route permission is `controls.view`, which admits a reader, on the
-    // reasoning that proposing is reader-safe because it only queues. That
-    // reasoning is about the TRANSPORT; the feature gate is stricter, and
-    // where the two disagree the gate wins because it is what actually
-    // refuses. Noted rather than changed: loosening predicate 3 is a product
-    // decision about who may use AI, not a wiring fix.
-    const { permissions } = useTenantContext();
+    const { assistant } = useTenantContext();
     // Shared with the command palette rather than local — see
     // `assistant-open-context.tsx` for why the state cannot live here.
     const { open, setOpen, setAvailable, returnFocusRef } = useAssistantOpen();
@@ -150,11 +142,11 @@ export function AssistantLauncher() {
     // follows the button's real presence instead of re-deriving the gate from
     // a flag it cannot read.
     //
-    // Only for a viewer who may USE it (#5171): a READER is never rendered the
-    // launcher, so registering for them put "Ask the assistant" in the palette
+    // Only for a viewer who may USE it (#5171): somebody without it is never rendered
+    // the launcher, so registering for them put "Ask the assistant" in the palette
     // and bound mod+shift+A to a sheet the server refuses them.
     // ...and never on the sign-in gate (see the header).
-    const canUse = permissions.canWrite && !isAssistantSuppressedPath(pathname);
+    const canUse = assistant != null && !isAssistantSuppressedPath(pathname);
     useEffect(() => {
         if (!canUse) return;
         setAvailable(true);
@@ -194,7 +186,7 @@ export function AssistantLauncher() {
         () => {
             toggle();
         },
-        // Disabled rather than skipped, so the hook order holds: a READER gets
+        // Disabled rather than skipped, so the hook order holds: somebody without it gets
         // no binding and no entry in the shortcut list (#5171).
         { description: t('shortcutDescription'), enabled: canUse },
     );

@@ -4,7 +4,8 @@
  * Controls access to AI features based on:
  * 1. Global feature flag (env: AI_RISK_ENABLED) — master kill switch
  * 2. Per-feature enable flag (GAP-2) — disable one feature in isolation
- * 3. Role-based access (admin/editor only)
+ * 3. Role-based access (admin/editor only; for the assistant, also whoever a
+ *    held module gives it to, `src/lib/modules/assistant-access.ts`)
  * 4. Optional plan-based gating (env: AI_RISK_PLAN_REQUIRED)
  *
  * Gates 1-3 are synchronous (env + role). Gate 4 needs the tenant's
@@ -16,7 +17,9 @@
 import { coerceEdition } from '@/lib/edition/edition';
 import { forbidden } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
+import { assistantCallerOf, assistantRefusal, isAssistantOpenToModules } from '@/app-layer/ai/assistant/asker';
 import { env } from '@/env';
+import { assistantAccess } from '@/lib/modules/assistant-access';
 import { runInTenantContext } from '@/lib/db-context';
 import { AI_MASTER_COLUMN, columnForFeature } from './tenant-toggle-columns';
 import { logger } from '@/lib/observability/logger';
@@ -134,15 +137,21 @@ const AI_ACCESS_ALLOWLIST: ReadonlyArray<(ctx: RequestContext, feature: AiFeatur
                   reason: `${FEATURE_LABEL[feature]} is currently disabled`,
                   code: AI_GATE_REFUSAL.DISABLED,
               },
-    // 3. Caller must hold the write capability (Editor / Admin / Owner).
-    (ctx) =>
-        ctx.permissions.canWrite
-            ? { allowed: true }
-            : {
-                  allowed: false,
-                  reason: 'AI features require Editor or Admin role',
-                  code: AI_GATE_REFUSAL.ROLE_REQUIRED,
-              },
+    // 3. Caller must hold the write capability (Editor / Admin / Owner). For
+    //    the assistant that is one ground of two, and one function decides
+    //    both (Islestone module 6.4d). It is asked here as a LEGACY workspace
+    //    would be, where it admits everybody it admits anywhere, because the
+    //    workspace's mode is a read and this list refuses without one. The turn
+    //    asks again with the mode (`requireAssistantAccess`).
+    (ctx, feature) => {
+        const assistant = feature === 'assistant';
+        const may = assistant
+            ? assistantAccess(assistantCallerOf(ctx), { policy: 'LEGACY', modulesOpen: isAssistantOpenToModules() }) !== null
+            : ctx.permissions.canWrite;
+        if (may) return { allowed: true };
+        const reason = assistant ? assistantRefusal().message : 'AI features require Editor or Admin role';
+        return { allowed: false, reason, code: AI_GATE_REFUSAL.ROLE_REQUIRED };
+    },
     // Gate 4 (plan entitlement) is NOT in this list: it needs an async
     // plan resolution. It runs in `checkFeatureGateWithPlan` /
     // `enforceFeatureGate`, AFTER every predicate here has passed.

@@ -40,6 +40,10 @@ Four switches, each with a status badge and a **{{ui:admin.aiFeatures.turnOff}}*
 | {{ui:admin.aiFeatures.risk.name}} | {{ui:admin.aiFeatures.risk.description}} |
 | {{ui:admin.aiFeatures.questionnaire.name}} | {{ui:admin.aiFeatures.questionnaire.description}} |
 
+The **{{ui:admin.aiFeatures.assistant.name}}** row is there when the assistant can be had in this workspace. In a workspace that has only project management, that is when the operator of the deployment has turned it on for such workspaces.
+
+When a module brings the assistant to more people than Owners, Admins and Editors, a sentence under the row says who has it and how many AI requests a day the whole workspace shares. That number does not grow with the people who ask: when it is used up, every AI feature stops until the count starts again, at most a day later. Somebody who has the assistant only because of their role in project management can ask about projects, and about nothing else.
+
 Every switch is on until somebody turns it off. The badge says what is actually running:
 
 | Badge | Meaning |
