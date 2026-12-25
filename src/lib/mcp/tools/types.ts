@@ -224,6 +224,18 @@ export interface McpReadTool<TArgs = unknown> {
      * result hold any? Asked before the result is released.
      */
     personalResult?: (ctx: RequestContext, result: unknown) => Promise<boolean>;
+    /**
+     * The tool works on the calling agent's OWN record in a module, the session
+     * it was handed work in (the PM module's 6.3a), and on nothing else: it
+     * `READS` it, or it `WRITES` it. One that writes is on the read surface
+     * because it changes no record of anybody's and asks no scope that writes;
+     * whatever else an agent wants changed stays behind a proposal. It tells
+     * the client that it is not read-only.
+     *
+     * Offered to an agent calling with its own key and never inside a run,
+     * whose engine may repeat a read (`McpInvocation.ownRecordTools`).
+     */
+    ownRecord?: 'READS' | 'WRITES';
     /** Domain sections that fall away when the principal cannot see them. */
     redact?: readonly McpRedactionRule[];
     /** Rows that fall away when the principal cannot see their domain. */

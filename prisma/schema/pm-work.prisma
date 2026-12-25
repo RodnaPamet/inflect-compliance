@@ -349,6 +349,11 @@ model WorkItem {
   /// tenantId)`, `ON DELETE SET NULL ("goalId")` in SQL; the transition record
   /// does not watch it. Kept on a move.
   goalId          String?
+  /// 6.3a: the agent working on it beside the assignee (Islestone's ADR 0003
+  /// section 2), the Platform's `RegisteredAgent`; no FK (see
+  /// `DelegateSession.agentId`). Never without an assignee: a CHECK, and the
+  /// trigger `work_item_delegate_needs_assignee` clears it with the assignee.
+  delegateAgentId String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -397,6 +402,8 @@ model WorkItem {
   automationCreated AutomationCreatedWorkItem[]
   /// 6.2b: the approved agent proposals that made it or a comment on it.
   pmProposalResults PmProposalResult[]
+  /// 6.3a: every engagement of an agent on it.
+  delegateSessions  DelegateSession[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
