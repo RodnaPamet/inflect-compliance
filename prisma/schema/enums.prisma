@@ -1079,6 +1079,10 @@ enum NotificationType {
   PM_DELEGATE_STARTED
   PM_DELEGATE_QUESTION
   PM_DELEGATE_ENDED
+  // 7.4c: a status report's draft that waits for its writer, and a filed report,
+  // to its recipient list. Written only while `PM_STATUS_REPORT_SENDING` is 1.
+  PM_STATUS_REPORT_DRAFTED
+  PM_STATUS_REPORT_FILED
 
   @@schema("public")
 }
@@ -1192,6 +1196,9 @@ enum EmailNotificationType {
   PM_DELEGATE_STARTED
   PM_DELEGATE_QUESTION
   PM_DELEGATE_ENDED
+  // 7.4c: the same two as the bell's, behind the same switch.
+  PM_STATUS_REPORT_DRAFTED
+  PM_STATUS_REPORT_FILED
 
   @@schema("public")
 }

@@ -6,10 +6,11 @@
  */
 import { emptyContent, isAboutNow, orderedSections, parseReportFacts, reportFactsOf, reportHash, sectionsOf, withTexts } from '@/app-layer/domain/pm/status/report-content';
 import { mayReadStatusReports, mayWriteStatusReports } from '@/app-layer/policies/pm/status-report';
+import { statusReportEmailOf } from '@/app-layer/notifications/pm/mail';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { reportDocument } from '@/lib/pm/status/report-document';
-import { nextReportPeriod } from '@/lib/pm/status/report-period';
-import { STATUS_REPORT_NOW_DAYS, STATUS_REPORT_SECTIONS } from '@/lib/pm/status/report-types';
+import { dueReportPeriod, nextReportPeriod } from '@/lib/pm/status/report-period';
+import { STATUS_REPORT_FREQUENCIES, STATUS_REPORT_NOW_DAYS, STATUS_REPORT_SECTIONS } from '@/lib/pm/status/report-types';
 import type { ProjectStatusFacts } from '@/lib/pm/status/types';
 import { createTranslator } from 'next-intl';
 import en from '../../../messages/en.json';
@@ -45,6 +46,34 @@ describe('the next period', () => {
     it('starts again at the last whole period after a pause', () => {
         expect(nextReportPeriod('WEEKLY', today, '2031-01-05')).toEqual({ from: '2031-03-10', to: '2031-03-16' });
         expect(nextReportPeriod('MONTHLY', today, '2030-12-31')).toEqual({ from: '2031-02-01', to: '2031-02-28' });
+    });
+});
+
+describe('the period whose draft starts by itself (7.4c)', () => {
+    it('is the next one once its last day is over, and none before', () => {
+        expect(dueReportPeriod('WEEKLY', '2031-03-23', '2031-03-16')).toBeNull();
+        expect(dueReportPeriod('WEEKLY', '2031-03-24', '2031-03-16')).toEqual({ from: '2031-03-17', to: '2031-03-23' });
+        expect(dueReportPeriod('MONTHLY', '2031-03-31', '2031-02-28')).toBeNull();
+        expect(dueReportPeriod('MONTHLY', '2031-04-01', '2031-02-28')).toEqual({ from: '2031-03-01', to: '2031-03-31' });
+        // A report a person ran past today leaves nothing due.
+        expect(dueReportPeriod('WEEKLY', '2031-03-19', '2031-03-30')).toBeNull();
+    });
+
+    it('is one, the last whole one, however long nobody reported', () => {
+        expect(dueReportPeriod('WEEKLY', '2031-03-19', '2030-10-06')).toEqual({ from: '2031-03-10', to: '2031-03-16' });
+        expect(dueReportPeriod('EVERY_TWO_WEEKS', '2031-03-19', null)).toEqual({ from: '2031-03-03', to: '2031-03-16' });
+    });
+
+    it('leaves nothing more due once it is drafted, whatever the frequency', () => {
+        for (const frequency of STATUS_REPORT_FREQUENCIES)
+            for (const today of ['2031-01-01', '2031-03-17', '2031-03-31', '2032-02-29']) expect([frequency, today, dueReportPeriod(frequency, today, dueReportPeriod(frequency, today, null)!.to)]).toEqual([frequency, today, null]);
+    });
+});
+
+describe("a status report's queued email", () => {
+    it('names its report and its reader in its key, and no other key does', () => {
+        expect(statusReportEmailOf('t1:PM_STATUS_REPORT_FILED:a@example.com:statusReport:report-1:user_2:2031-03-17')).toEqual({ reportId: 'report-1', userId: 'user_2' });
+        for (const key of ['', 't1:PM_CHECKLIST_RECORD_COMPLETED:a@example.com:checklistRecord:r:u:2031-03-17', 't1:X:statusReport:r:2031-03-17', 't1:X:statusReport:r:u:2031-03-17:more', "t1:X:statusReport:r' OR 1=1:u:2031-03-17"]) expect([key, statusReportEmailOf(key)]).toEqual([key, null]);
     });
 });
 

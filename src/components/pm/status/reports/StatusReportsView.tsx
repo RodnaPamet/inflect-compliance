@@ -2,9 +2,10 @@
 
 /**
  * A project's status reports (Islestone module 7.4b): what it reports on, each with
- * the period that comes next, and every report drafted or filed, the last drafted
- * first. Whoever the server says may write (`canWrite`) sets one up, changes and
- * archives it, and starts a draft; everybody else reads.
+ * the period that comes next, whom its filed reports are sent to and whether its
+ * drafts start by themselves (7.4c), and every report drafted or filed, the last
+ * drafted first. Whoever the server says may write (`canWrite`) sets one up, changes
+ * and archives it, and starts a draft; everybody else reads.
  */
 import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -43,7 +44,20 @@ export function ReportStateBadge({ state }: { state: StatusReportState }) {
     );
 }
 
-function DefinitionCard({ definition: d, canWrite, onStart, onEdit, onArchive }: { definition: StatusReportDefinitionData; canWrite: boolean; onStart: () => void; onEdit: () => void; onArchive: (archived: boolean) => void }) {
+/** Whom its filed reports are sent to and whether its drafts start by themselves; one sentence where the deployment does neither. */
+function SendingLines({ definition: d, sending }: { definition: StatusReportDefinitionData; sending: boolean }) {
+    const t = useTranslations('modules.pm.statusReports');
+    const list = d.recipientList;
+    if (!sending) return list || d.autoDraft ? <p className="text-sm text-content-muted">{t('definitions.sendingOff')}</p> : null;
+    return (
+        <>
+            <p className="text-sm text-content-default wrap-anywhere">{!list ? t('definitions.sentToNobody') : t(list.archived ? 'definitions.sentToArchived' : 'definitions.sentTo', { list: list.name })}</p>
+            {d.autoDraft && <p className="text-sm text-content-default wrap-anywhere">{d.autoDraftHeld ? t(`definitions.held.${d.autoDraftHeld}`, { name: d.owner?.name ?? t('formerMember') }) : t('definitions.autoDraft')}</p>}
+        </>
+    );
+}
+
+function DefinitionCard({ definition: d, canWrite, sending, onStart, onEdit, onArchive }: { definition: StatusReportDefinitionData; canWrite: boolean; sending: boolean; onStart: () => void; onEdit: () => void; onArchive: (archived: boolean) => void }) {
     const t = useTranslations('modules.pm.statusReports');
     const headingId = `pm-status-report-definition-${d.id}`;
     return (
@@ -54,7 +68,12 @@ function DefinitionCard({ definition: d, canWrite, onStart, onEdit, onArchive }:
             <p className="text-sm text-content-muted">
                 {t(`frequency.${d.frequency}`)} · {d.owner ? t('definitions.writer', { name: d.owner.name ?? t('formerMember') }) : t('definitions.unassigned')}
             </p>
-            {!d.archived && <p className="text-sm text-content-default">{t('definitions.next', { period: formatDateRange(d.next.from, d.next.to) })}</p>}
+            {!d.archived && (
+                <>
+                    <p className="text-sm text-content-default">{t('definitions.next', { period: formatDateRange(d.next.from, d.next.to) })}</p>
+                    <SendingLines definition={d} sending={sending} />
+                </>
+            )}
             {canWrite && (
                 <div className="flex flex-wrap gap-tight">
                     {d.archived ? (
@@ -84,7 +103,7 @@ function ReportRow({ projectKey, report: r }: { projectKey: string; report: Stat
                 </TextLink>
                 <p className="text-xs text-content-muted">
                     {r.revision > 1 && <>{t('list.revision', { revision: r.revision })} · </>}
-                    {r.filedAt ? t('list.filedBy', { name, date: formatDate(r.filedAt) }) : t('list.draftedBy', { name, date: formatDate(r.createdAt) })}
+                    {r.filedAt ? t('list.filedBy', { name, date: formatDate(r.filedAt) }) : r.startedByItself ? t('list.startedByItself', { date: formatDate(r.createdAt) }) : t('list.draftedBy', { name, date: formatDate(r.createdAt) })}
                 </p>
             </div>
             <span className="shrink-0">
@@ -120,6 +139,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
                     key={d.id}
                     definition={d}
                     canWrite={canWrite}
+                    sending={data?.sending ?? false}
                     onStart={() => setDialog({ kind: 'start', definition: d })}
                     onEdit={() => setDialog({ kind: 'edit', definition: d })}
                     onArchive={(to) => void setArchived(d, to)}
@@ -177,7 +197,7 @@ export function StatusReportsView({ project, viewerId, canWrite, back }: { proje
                 </section>
             )}
             {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
-                <DefinitionDialog projectId={project.id} viewerId={viewerId} definition={dialog.kind === 'edit' ? dialog.definition : undefined} onClose={() => setDialog(null)} />
+                <DefinitionDialog projectId={project.id} viewerId={viewerId} sending={data?.sending ?? false} definition={dialog.kind === 'edit' ? dialog.definition : undefined} onClose={() => setDialog(null)} />
             )}
             {dialog?.kind === 'start' && data && <StartDraftDialog project={project} definition={dialog.definition} today={data.today} onClose={() => setDialog(null)} />}
         </DashboardLayout>

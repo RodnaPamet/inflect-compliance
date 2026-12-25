@@ -9,7 +9,9 @@
 //  `status_report_frozen` (a filed report is never changed or deleted, a draft
 //  keeps what it is a report of, and a correction follows a filed report),
 //  row-level security with the module-visibility policy, and the grants (no
-//  DELETE for `app_user` on a definition).
+//  DELETE for `app_user` on a definition). Sending (7.4c): the counts' CHECK,
+//  the policies and the grants of `StatusReportSend` live in
+//  `20270228120200_pm_status_report_sending`.
 // ─────────────────────────────────────────────────────────────────
 
 /// How often a report of a definition is due. It only proposes the next
@@ -23,8 +25,7 @@ enum StatusReportFrequency {
 }
 
 /// What a project reports on, how often and who writes it (7.4b). Archived and
-/// restored, never deleted by a person. Who receives the reports comes with
-/// their sending (7.4c).
+/// restored, never deleted by a person.
 model StatusReportDefinition {
   id               String                @id @default(cuid())
   tenantId         String
@@ -38,6 +39,15 @@ model StatusReportDefinition {
   sections         String[]
   /// Who writes the reports; NULL when nobody is named (they left the workspace).
   ownerUserId      String?
+  /// The recipient list a report is sent to when it is filed (7.4c); NULL sends
+  /// it to nobody. A workspace list or the project's own.
+  recipientListId  String?
+  /// Whether the schedule starts each period's draft (7.4c), for `ownerUserId`;
+  /// it starts none while nobody is named.
+  autoDraft        Boolean               @default(false)
+  /// The last day the schedule has started a draft up to: one a person threw
+  /// away is not started again.
+  autoDraftedTo    DateTime?             @db.Date
   /// Optimistic concurrency (`If-Match`).
   version          Int                   @default(1)
   /// Actor stamps, no foreign keys.
@@ -50,6 +60,7 @@ model StatusReportDefinition {
   tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project Project        @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
   owner   User?          @relation("PmStatusReportOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  recipientList RecipientList? @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   reports StatusReport[]
 
   /// Target of a report's composite FK: a report is of its definition's project.
@@ -58,6 +69,10 @@ model StatusReportDefinition {
   @@index([tenantId, projectId])
   /// The definitions naming a person (member removal).
   @@index([tenantId, ownerUserId])
+  /// The definitions a recipient list is named by (its foreign key).
+  @@index([tenantId, recipientListId])
+  /// The definitions whose drafts the schedule starts, a page at a time.
+  @@index([tenantId, autoDraft, id])
   @@schema("pm")
 }
 
@@ -98,6 +113,7 @@ model StatusReport {
   tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project    Project                @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
   definition StatusReportDefinition @relation(fields: [definitionId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  send       StatusReportSend?
 
   @@unique([id, tenantId])
   @@unique([definitionId, periodFrom, periodTo, revision])
@@ -105,5 +121,34 @@ model StatusReport {
   @@index([tenantId, projectId, createdAt])
   /// A definition's last report (the next period's dates).
   @@index([tenantId, definitionId, periodTo])
+  @@schema("pm")
+}
+
+/// The sending of one filed report to the recipient list its definition named
+/// when it was filed (7.4c). Made with the filing, in its transaction, and only
+/// while the deployment sends reports: a report filed without a row is never
+/// sent later. Claimed once, by the transaction that tells the people
+/// (`sentAt`). It keeps counts, never who was told or who read it.
+model StatusReportSend {
+  id              String    @id @default(cuid())
+  tenantId        String
+  reportId        String
+  recipientListId String
+  createdAt       DateTime  @default(now())
+  /// The three are set together, once.
+  sentAt          DateTime?
+  /// How many people were told, in the bell or by email.
+  peopleCount     Int?
+  /// How many emails were put in the outbox at once; the rest hear in their daily email or the bell.
+  emailCount      Int?
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  report        StatusReport  @relation(fields: [reportId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  recipientList RecipientList @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([reportId, tenantId])
+  /// The sendings still owed, the oldest first.
+  @@index([tenantId, sentAt, createdAt])
+  @@index([tenantId, recipientListId])
   @@schema("pm")
 }
