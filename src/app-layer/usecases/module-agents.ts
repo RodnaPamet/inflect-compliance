@@ -13,6 +13,7 @@
  * security, and names the workspace besides.
  */
 import type { RequestContext } from '@/app-layer/types';
+import { agentProfilesOnFor } from '@/lib/agentic/agent-switches-policy';
 import type { PrismaTx } from '@/lib/db-context';
 
 /**
@@ -117,6 +118,47 @@ export async function listModuleAgentsWithKey(
         take: MODULE_AGENTS_MAX,
     });
     return (await withStanding(db, ctx, rows)).filter((a) => a.standing === 'READY');
+}
+
+/**
+ * The agents a module may start here now, by name: ACTIVE, not stopped, and
+ * with an approved version in force that a module may start (its `DELEGATION`
+ * trigger) and that names every tool the work takes (`toolNames`).
+ */
+export async function listModuleAgentsHere(db: PrismaTx, ctx: RequestContext, of: { toolNames: readonly string[] }, only?: string): Promise<ModuleAgent[]> {
+    if (!(await agentProfilesOnFor(ctx.tenantSlug))) return [];
+    const startable = { status: 'APPROVED' as const, allowedTriggers: { has: 'DELEGATION' }, toolNames: { hasEvery: [...of.toolNames] } };
+    const rows = await db.registeredAgent.findMany({
+        where: {
+            tenantId: ctx.tenantId,
+            deletedAt: null,
+            isLegacyPlaceholder: false,
+            status: 'ACTIVE',
+            ...(only ? { id: only } : {}),
+            // Granted, besides being named by the version: a grant taken back
+            // since the version was approved leaves the run without the tool.
+            AND: of.toolNames.map((toolName) => ({ tools: { some: { toolName } } })),
+            profile: { currentApprovedVersion: { not: null }, versions: { some: startable } },
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        select: { ...agentSelect, profile: { select: { id: true, currentApprovedVersion: true } } },
+        take: MODULE_AGENTS_MAX,
+    });
+    if (rows.length === 0) return [];
+    // The version IN FORCE is the one a run started now follows; an older one
+    // that would do is not.
+    const inForce = await db.agentProfileVersion.findMany({
+        where: {
+            tenantId: ctx.tenantId,
+            ...startable,
+            OR: rows.flatMap((r) => (r.profile?.currentApprovedVersion ? [{ profileId: r.profile.id, version: r.profile.currentApprovedVersion }] : [])),
+        },
+        select: { profileId: true },
+        take: rows.length,
+    });
+    const profiles = new Set(inForce.map((v) => v.profileId));
+    const agents = rows.flatMap(({ profile, ...agent }) => (profile && profiles.has(profile.id) ? [agent] : []));
+    return (await withStanding(db, ctx, agents)).filter((a) => a.standing === 'READY');
 }
 
 /** Whether a proposal is this agent's own, so a record of the module may name it. */

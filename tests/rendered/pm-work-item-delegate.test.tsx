@@ -37,8 +37,8 @@ const PEOPLE = [
     { id: 'u-bob', name: 'Bob Builder', email: 'bob@example.com', image: null },
 ];
 const OPTIONS = [
-    { id: 'ag-1', name: 'Helper', ownerUserId: 'u-ada' },
-    { id: 'ag-2', name: 'Second', ownerUserId: 'u-ada' },
+    { id: 'ag-1', name: 'Helper', ownerUserId: 'u-ada', runsHere: false },
+    { id: 'ag-2', name: 'Second', ownerUserId: 'u-ada', runsHere: true },
 ];
 
 const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: Partial<DelegateEntryDto> = {}): DelegateEntryDto => ({
@@ -64,6 +64,9 @@ const session = (over: Partial<DelegateSessionDto> = {}): DelegateSessionDto => 
     endedByUserId: null,
     entries: [],
     earlierEntries: 0,
+    runsHere: false,
+    run: null,
+    startRefusal: null,
     ...over,
 });
 const ended = (over: Partial<DelegateSessionDto> = {}) => session({ status: 'COMPLETE', endReason: 'FINISHED', endedAt: new Date('2026-12-04T08:00:00.000Z'), ...over });

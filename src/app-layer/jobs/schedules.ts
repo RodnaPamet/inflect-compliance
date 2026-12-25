@@ -11,6 +11,7 @@
  *   - notification-outbox-flush: every 10 min (drain the email outbox)
  *   - audit-outbox-flush:      every 5 min (replay queued audit entries)
  *   - module-outbox-dispatch:  every minute (publish committed module events)
+ *   - module-agent-run-results: every minute (tell a module how the agent's run it asked for ended)
  *   - task-reminder-dispatch:  every minute (send due module task reminders)
  *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
  *   - module-automation-sweep-dispatch: every 4 hours at :25 UTC (each module's rule sweep per workspace)
@@ -171,6 +172,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // under newer rules, and stops.
         pattern: '* * * * *',
         description: 'Publish committed module (CRM/ERP) events to their consumer jobs, once, while the workspace holds the module; hold back the rest with a reason; report published events never consumed; delete consumed events after 30 days.',
+        defaultPayload: {},
+    },
+    {
+        name: 'module-agent-run-results',
+        // Every minute (Islestone module 6.3c): whoever handed a record to an
+        // agent is looking at it for the answer. A sweep with nothing due reads
+        // one page of a partial index and stops.
+        pattern: '* * * * *',
+        description: 'Tell each module how the agents\' runs it asked for ended: the answer (scanned), or that it was withheld, stopped or failed, and what the run queued for approval; close unheard the requests of a workspace that no longer holds the module; retry a module that throws with back-off for about a day; delete requests closed 90 days ago.',
         defaultPayload: {},
     },
     {
