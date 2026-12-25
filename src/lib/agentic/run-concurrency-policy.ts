@@ -48,6 +48,7 @@ import type { RequestContext } from '@/app-layer/types';
 import {
     evaluateConcurrency,
     concurrencyRefusalMessage,
+    concurrencyRefusalReason,
     CONCURRENCY_CAP_SETTING_MESSAGE,
     isSettableConcurrencyCap,
     normaliseCap,
@@ -134,7 +135,7 @@ export async function assertWithinConcurrencyCap(
             cap: verdict.cap,
             inFlight: verdict.inFlight,
         });
-        throw forbidden(concurrencyRefusalMessage(verdict));
+        throw forbidden(concurrencyRefusalMessage(verdict), { reason: concurrencyRefusalReason(verdict) });
     }
     return verdict;
 }
@@ -187,7 +188,7 @@ export async function assertConcurrencyUnderLock(
             cap: verdict.cap,
             inFlight: verdict.inFlight,
         });
-        throw forbidden(concurrencyRefusalMessage(verdict));
+        throw forbidden(concurrencyRefusalMessage(verdict), { reason: concurrencyRefusalReason(verdict) });
     }
 }
 

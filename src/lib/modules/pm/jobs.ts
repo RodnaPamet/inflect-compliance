@@ -137,7 +137,7 @@ export async function runPmCommentEmailSweep(payload: { tenantId: string }): Pro
     return sweepCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-sweep' }));
 }
 
-/** Every quarter of an hour, end one workspace's agent sessions whose agent fell silent, is stopped or no longer active (`pm-delegate-session-sweep`, 6.3a). */
+/** Every quarter of an hour, end one workspace's agent sessions whose agent fell silent, is stopped or no longer active, and start and stop the runs of those whose agent runs here (`pm-delegate-session-sweep`, 6.3a, 6.3c). */
 export async function runPmDelegateSessionSweep(payload: { tenantId: string }): Promise<{ checked: number; ended: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepDelegateSessions } = await import('@/app-layer/usecases/pm/delegated-work');
