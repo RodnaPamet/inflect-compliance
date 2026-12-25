@@ -12,7 +12,7 @@
  * COUNTED by the database, never read row by row; a population of zero is
  * NOT_ASSESSED, never "no gaps".
  *
- * THE GAPS, a closed list (owner decisions, 2026-12-18):
+ * THE GAPS, a closed list (owner decisions, 2026-12-18 and 2026-12-24):
  *  - HANDED_OFF_NO_LINK: handed off to finance's own books at least
  *    `CRM_EVIDENCE_HANDOFF_LINK_DAYS` (14) days ago, measured from the
  *    HANDED_OFF event, and still no EFFECTIVE invoice reference.
@@ -27,6 +27,14 @@
  *    disputed.
  *  - IN_REVIEW_OPEN: a reference waiting in review; its age is shown, and it
  *    is a gap however young.
+ *  - ISSUING_NO_INVOICE: an ISSUING entry with no attempt still open, whose
+ *    LATEST attempt made no invoice (refused, never sent, or reconciled as not
+ *    issued) at least `CRM_EVIDENCE_ISSUE_RETRY_DAYS` (14) days ago. Its issuer
+ *    is fixed, so neither a handoff nor a typed reference can reach it: only a
+ *    new attempt on the same connection can, and nobody has made one. The clock
+ *    is when that attempt was last settled: `resolvedAt`, else `answeredAt`,
+ *    else `dispatchedAt`; with no attempt read, `issuerLockedAt`. So a
+ *    reconciliation made yesterday of an old attempt gives finance its 14 days.
  *  - REVISION_NOT_RECONCILED (second gate): an entry still in flight
  *    (HANDED_OFF, ISSUING or IN_REVIEW) whose intent, accepted revision and
  *    stored PDFs no longer agree, read now by the finance queue's own
@@ -43,8 +51,9 @@
  *  - `handedOff`: the HANDED_OFF entries with no effective reference, and
  *    their HANDED_OFF events. An entry leaves that state when finance acts.
  *  - `attempts`: the workspace's attempts in DISPATCHING or UNKNOWN, the only
- *    states that can read UNKNOWN now. An ISSUING entry is a gap only through
- *    one of them, so ISSUING entries are not read as such.
+ *    states that can read UNKNOWN now.
+ *  - `issuing`: the ISSUING entries with no attempt in those two states, each
+ *    with its latest attempt. An entry leaves the set when finance issues it.
  *  - `reviewLinks`: the workspace's references IN_REVIEW. An IN_REVIEW entry
  *    is a gap only through one of them.
  *  - `recordLinks`: the EFFECTIVE references of LINKED entries recorded at or
@@ -82,12 +91,19 @@
  * invoice's revision (up to 100 lines each, decrypted) is a read that grows
  * with history, which this module refuses. Its reconciliation is checked for
  * in-flight entries only, at most `EVIDENCE_RECONCILE_MAX` of them (past it,
- * INCOMPLETE), and the entry's own sheet still shows it for any entry.
+ * PARTIAL), and the entry's own sheet still shows it for any entry.
  *
- * COMPLETENESS. Each capped read takes one row past its cap; when any read was
- * cut, the verdict is INCOMPLETE, names the cut reads and lists NO entry,
- * because a cut read could hide the very row that closes a gap (an
- * observation, a fact) and so invent one.
+ * COMPLETENESS. Each capped read takes one row past its cap.
+ *  - Any read cut but `reconcile`: the verdict is INCOMPLETE, names the cut
+ *    reads and lists NO entry. A cut read could hide the row that closes a gap
+ *    (an observation, a fact) and so invent one, or hide the gap itself.
+ *  - Only `reconcile` cut: the verdict is PARTIAL. Its rows feed
+ *    REVISION_NOT_RECONCILED alone and never close a gap, so every other code
+ *    is whole and is listed, and so are the mismatches found among the entries
+ *    that were compared (the oldest, by when they were offered). `reconcileCut`
+ *    says how many that was. A PARTIAL verdict with no gaps is never "no gaps".
+ *    Its cap is ten times lower than the others and two full handoffs fill
+ *    it, so one status for both would hide every gap of a finance backlog.
  */
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from './accounting/issue';
 import { CRM_INVOICE_DISPATCH_GRACE_MS } from './accounting/issue-policy';
@@ -104,6 +120,8 @@ const DAY_MS = 86_400_000;
 export const CRM_EVIDENCE_HANDOFF_LINK_DAYS = 14;
 /** A linked invoice with no live balance observation or status fact this long after it was recorded is a gap. */
 export const CRM_EVIDENCE_LINK_RECORD_DAYS = 7;
+/** An issuing entry whose latest attempt made no invoice is a gap this long after that attempt settled, if nobody tried again. */
+export const CRM_EVIDENCE_ISSUE_RETRY_DAYS = 14;
 
 /** The statuses whose chain has begun: the population. */
 export const CRM_EVIDENCE_CHAIN_STATUSES = ['HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const;
@@ -116,7 +134,7 @@ export type CrmEvidenceReconcileStatus = (typeof CRM_EVIDENCE_RECONCILE_STATUSES
 /**
  * How many in-flight entries are re-priced and checked against their stored
  * PDFs in one read. Each carries up to 100 decrypted lines, so this cap is
- * lower than the others; past it the verdict is INCOMPLETE.
+ * lower than the others; past it the verdict is PARTIAL.
  */
 export const EVIDENCE_RECONCILE_MAX = 200;
 
@@ -125,6 +143,7 @@ export const CRM_EVIDENCE_GAP_CODES = [
     'ATTEMPT_UNRESOLVED',
     'IN_REVIEW_OPEN',
     'HANDED_OFF_NO_LINK',
+    'ISSUING_NO_INVOICE',
     'LINKED_NO_RECORD',
     'REVISION_NOT_RECONCILED',
 ] as const;
@@ -138,6 +157,7 @@ export const CRM_EVIDENCE_CHAIN_READ_CAPS = {
     handedOff: 2000,
     events: 2000,
     attempts: 2000,
+    issuing: 2000,
     reviewLinks: 2000,
     recordLinks: 2000,
     observations: 20_000,
@@ -181,6 +201,17 @@ export interface EvidenceChainAttemptRow {
     dispatchedAt: Date;
 }
 
+/** An ISSUING entry with no attempt open, and its latest attempt (null when none was read). */
+export interface EvidenceChainIssuingRow {
+    intent: EvidenceChainIntentRow;
+    latestAttempt: {
+        state: CrmInvoiceAttemptStateValue;
+        dispatchedAt: Date;
+        answeredAt: Date | null;
+        resolvedAt: Date | null;
+    } | null;
+}
+
 /** An in-flight entry and the state the finance queue's reconciliation gave it now. */
 export interface EvidenceChainReconcileRow {
     intent: EvidenceChainIntentRow;
@@ -204,6 +235,8 @@ export interface EvidenceChainInput {
     events: EvidenceChainRead<EvidenceChainEventRow>;
     /** The workspace's attempts in DISPATCHING or UNKNOWN. */
     attempts: EvidenceChainRead<EvidenceChainAttemptRow>;
+    /** ISSUING entries with no attempt in DISPATCHING or UNKNOWN, each with its latest attempt. */
+    issuing: EvidenceChainRead<EvidenceChainIssuingRow>;
     /** The workspace's references IN_REVIEW. */
     reviewLinks: EvidenceChainRead<EvidenceChainLinkRow>;
     /** LINKED entries' effective references that could be a LINKED_NO_RECORD gap. */
@@ -226,25 +259,30 @@ export interface CrmEvidenceGap {
     code: CrmEvidenceGapCode;
     /**
      * When the clock started: the handoff, the attempt, the reference recorded
-     * or put to review. For REVISION_NOT_RECONCILED, the instant of the read.
+     * or put to review, or the last attempt settled. For
+     * REVISION_NOT_RECONCILED, the instant of the read.
      */
     since: string;
     /** Whole days from `since` to `now`. */
     ageDays: number;
 }
 
+/** What a verdict that lists gaps carries. */
+export interface CrmEvidenceChainFindings {
+    now: string;
+    /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted. */
+    assessed: number;
+    gaps: CrmEvidenceGap[];
+    counts: Record<CrmEvidenceGapCode, number>;
+    thresholds: { handoffLinkDays: number; issueRetryDays: number; linkRecordDays: number };
+}
+
 export type CrmEvidenceChainVerdict =
     | { status: 'NOT_ASSESSED'; now: string; reason: 'NO_INTENTS_IN_CHAIN' }
     | { status: 'INCOMPLETE'; now: string; cutReads: CrmEvidenceChainReadName[]; caps: CrmEvidenceChainCaps; gaps: [] }
-    | {
-          status: 'COMPLETE';
-          now: string;
-          /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted. */
-          assessed: number;
-          gaps: CrmEvidenceGap[];
-          counts: Record<CrmEvidenceGapCode, number>;
-          thresholds: { handoffLinkDays: number; linkRecordDays: number };
-      };
+    /** Every code whole but REVISION_NOT_RECONCILED: only the oldest `cap` entries under way were compared. */
+    | ({ status: 'PARTIAL'; reconcileCut: { cap: number } } & CrmEvidenceChainFindings)
+    | ({ status: 'COMPLETE' } & CrmEvidenceChainFindings);
 
 function earliest<T>(rows: readonly T[], at: (row: T) => Date): T | null {
     let best: T | null = null;
@@ -265,6 +303,9 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
     return out;
 }
 
+/** The states an attempt settles in without an invoice: finance may try again on the same connection. */
+const ATTEMPT_MADE_NO_INVOICE: ReadonlySet<CrmInvoiceAttemptStateValue> = new Set(['REFUSED', 'NOT_SENT', 'RESOLVED_NOT_ISSUED']);
+
 const IN_CHAIN = new Set<string>(CRM_EVIDENCE_CHAIN_STATUSES);
 
 /** The evidence chain's verdict, from the rows read. */
@@ -275,6 +316,7 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         handedOff: input.handedOff,
         events: input.events,
         attempts: input.attempts,
+        issuing: input.issuing,
         reviewLinks: input.reviewLinks,
         recordLinks: input.recordLinks,
         observations: input.observations,
@@ -282,7 +324,8 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         reconcile: input.reconcile,
     };
     const cutReads = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((r) => reads[r].cut);
-    if (cutReads.length > 0) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
+    // A cut `reconcile` alone hides only its own code's gaps (see COMPLETENESS).
+    if (cutReads.some((r) => r !== 'reconcile')) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
 
     const assessed = CRM_EVIDENCE_CHAIN_STATUSES.reduce((sum, s) => sum + (input.counts[s] ?? 0), 0);
     if (assessed === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
@@ -335,6 +378,21 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         }
     }
 
+    // ISSUING_NO_INVOICE: nothing open and the latest attempt made no invoice. The
+    // open attempts are read by a statement of their own, so an attempt that began
+    // between the two reads is seen here and closes the gap.
+    const openAttempt = new Set(input.attempts.rows.map((a) => a.intentId));
+    for (const { intent, latestAttempt } of input.issuing.rows) {
+        if (intent.status !== 'ISSUING' || openAttempt.has(intent.id)) continue;
+        if (latestAttempt && !ATTEMPT_MADE_NO_INVOICE.has(latestAttempt.state)) continue;
+        const since = latestAttempt
+            ? latestAttempt.resolvedAt ?? latestAttempt.answeredAt ?? latestAttempt.dispatchedAt
+            : intent.issuerLockedAt;
+        if (since && now.getTime() - since.getTime() >= CRM_EVIDENCE_ISSUE_RETRY_DAYS * DAY_MS) {
+            gap(intent, 'ISSUING_NO_INVOICE', since);
+        }
+    }
+
     // LINKED_NO_RECORD: once per entry, on its earliest effective reference with nothing live.
     const cutoff = recordLinkCutoff(now).getTime();
     const recordCandidates = input.recordLinks.rows
@@ -370,12 +428,18 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     );
     const counts = Object.fromEntries(CRM_EVIDENCE_GAP_CODES.map((c) => [c, 0])) as Record<CrmEvidenceGapCode, number>;
     for (const g of gaps) counts[g.code] += 1;
-    return {
-        status: 'COMPLETE',
+    const findings: CrmEvidenceChainFindings = {
         now: nowIso,
         assessed,
         gaps,
         counts,
-        thresholds: { handoffLinkDays: CRM_EVIDENCE_HANDOFF_LINK_DAYS, linkRecordDays: CRM_EVIDENCE_LINK_RECORD_DAYS },
+        thresholds: {
+            handoffLinkDays: CRM_EVIDENCE_HANDOFF_LINK_DAYS,
+            issueRetryDays: CRM_EVIDENCE_ISSUE_RETRY_DAYS,
+            linkRecordDays: CRM_EVIDENCE_LINK_RECORD_DAYS,
+        },
     };
+    return input.reconcile.cut
+        ? { status: 'PARTIAL', reconcileCut: { cap: input.caps.reconcile }, ...findings }
+        : { status: 'COMPLETE', ...findings };
 }
