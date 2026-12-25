@@ -216,6 +216,21 @@ export class SearchVectorRepository {
         return matchesOf(rows);
     }
 
+    /**
+     * The stems of these words, each through the same configuration as every
+     * vector and query: for texts compared here and stored nowhere (roadmap
+     * 7.2a: intake requests, which are never indexed). A word on the English
+     * stop list has none. It is given words, never a text, so what a person
+     * wrote does not cross to the database as they wrote it.
+     */
+    static async stemsOf(db: PrismaTx, words: readonly string[]): Promise<Map<string, string[]>> {
+        if (words.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ word: string; stems: string[] }>>(Prisma.sql`
+            SELECT t."word", tsvector_to_array(to_tsvector('pm.pm_bg_en', t."word")) AS "stems"
+              FROM unnest(${[...words]}::text[]) AS t("word")`);
+        return new Map(rows.map((r) => [r.word, r.stems] as const));
+    }
+
     // ── The rebuild (pm-search-index-rebuild) ──────────────────────────────
 
     /**

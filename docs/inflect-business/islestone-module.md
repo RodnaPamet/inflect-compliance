@@ -6588,6 +6588,51 @@ As built (7.7, a guide for an agent of your own), 2026-12-25:
 - **Left out.** MCP Apps, the interactive board inside another assistant (plan 7, question 6; the
   recommended answer).
 
+As built (7.2a, similar requests), 2026-12-25:
+
+- **What it is.** Under an open request, for a person who may triage it, "Similar": up to five work
+  items and open requests that look like it, each with why (the words in both, or the line near in
+  meaning), and "Merge into this", which opens the existing merge dialog with that one chosen. The
+  person still decides there; the merge itself did not change. No language model is asked.
+- **Where.** `domain/pm/intake-similar.ts` compares texts and is pure; `usecases/pm/intake-similar.ts`
+  reads as the person; `GET …/intake/requests/:id/similar`; `components/pm/intake/SimilarRequests.tsx`.
+- **By words, always.** The cosine of two texts' stems (the module's search configuration), a title's
+  stem twice, a stem that many texts hold for less but never under 0.7: on the day something breaks for
+  everybody, thirty requests share the words that make them one. Two words in common at least. Items
+  come from the two text searches the module has, asked for the request's eight most telling words two
+  by two, and are then judged by the same measure.
+- **By meaning, only added.** Where `PM_KNOWLEDGE` is open, the request's text is the question of
+  6.5c's search over work items and their comments, and an item found both ways comes first. The plan
+  had words for items only where that search is closed; they always run, so a slow or failing search by
+  meaning takes nothing away, as on the search page. Requests are in no index and are compared by words.
+- **Measured** on sixty made-up requests, half English and half Bulgarian
+  (`tests/fixtures/pm-similar-requests.ts`, labelled before anything was compared):
+
+  | Found by words | Precision | Recall | English | Bulgarian |
+  | --- | --- | --- | --- | --- |
+  | Requests | 0.78 (38 of 49) | 0.76 (38 of 50) | 0.85 and 0.88 | 0.70 and 0.64 |
+  | The same sixty as work items | 0.77 (36 of 47) | 0.72 (36 of 50) | 0.81 and 0.88 | 0.70 and 0.56 |
+
+  `SIMILAR_MIN_SCORE` is 0.3 because of that set: at 0.25 the precision is 0.66 for the same recall, at
+  0.35 the recall is 0.64 for no better precision. The set that chose the number also measures it, and
+  it is small, so expect less of real requests. `pm-intake-similar-measured.test.ts` prints the table
+  and holds a floor just under it. The search by meaning is not measured here; its limit is 6.5c's.
+- **What it misses.** The same thing said in other words or in the other language, unless the search by
+  meaning is open. An item that has one of the two words in its title and the other only in its
+  description. Where more than 500 titles match, the ones past them.
+- **Who sees it.** The triage right is asked first (a guest or a reader is refused, and nothing is
+  read); a request the person does not see, or of another workspace, is a 404; the others are the ones
+  they see, and items only for whoever may read them.
+- **The text comes from outside.** Only its letters and digits reach the text search, word by word; it
+  is shown as text, stored nowhere new, and in no log line. Tests send operators, SQL, markup, orders and
+  a word of 200 letters.
+- **Bounds.** The 200 newest open requests, 500 titles, 40 descriptions, the first 1,000 characters and
+  120 words of a text: about 190 ms on the 10,000-item workspace (95th percentile 270). It shares the
+  search by meaning's 30 a minute for one person. The panel is asked for after the request, once, and
+  shows nothing when there is nothing or the read failed.
+- One query is new and plan-checked ("intake: what is like a request"). No table, index, migration or
+  permission key was added.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
