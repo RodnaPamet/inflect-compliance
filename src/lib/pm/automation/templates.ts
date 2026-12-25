@@ -98,6 +98,8 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         nextFireAt: null,
         actionType,
         actionConfig: config,
+        asksAsUserId: null,
+        agent: null,
         nextRuleId: null,
         elseRuleId: null,
         nextRuleDelayMinutes: 0,

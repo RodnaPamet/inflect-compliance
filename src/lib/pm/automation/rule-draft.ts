@@ -1,5 +1,5 @@
 /**
- * The rule builder's draft (Islestone modules A35e, A36b, A36c and A38e;
+ * The rule builder's draft (Islestone modules A35e, A36b, A36c, A38e and 6.3d;
  * Islestone's `lib/automation/rule-draft.ts`, sub-phases 5.1b, 5.1d and 5.4b, same
  * licensor):
  * what the form holds, read from a saved rule and turned back into the body the
@@ -103,6 +103,7 @@ export interface RuleDraft {
     comment: { body: string };
     reviewStep: { name: string; mode: (typeof REVIEW_STEP_MODES)[number]; dueInWorkingDays: string; memberIds: string[]; recipientListIds: string[] };
     webhook: { webhookId: string };
+    handToAgent: { agentId: string; text: string };
     nextRuleId: string;
     elseRuleId: string;
     nextRuleDelayMinutes: string;
@@ -129,6 +130,7 @@ export function emptyDraft(): RuleDraft {
         comment: { body: '' },
         reviewStep: { name: '', mode: 'ALL', dueInWorkingDays: '3', memberIds: [], recipientListIds: [] },
         webhook: { webhookId: '' },
+        handToAgent: { agentId: '', text: '' },
         nextRuleId: '',
         elseRuleId: '',
         nextRuleDelayMinutes: '0',
@@ -248,6 +250,9 @@ function applyAction(d: RuleDraft, action: AutomationActionConfig): void {
         case 'WEBHOOK':
             d.webhook = { webhookId: action.config.webhookId };
             return;
+        case 'HAND_TO_AGENT':
+            d.handToAgent = { ...action.config };
+            return;
     }
 }
 
@@ -356,6 +361,8 @@ export function actionConfigOf(d: RuleDraft): unknown {
             return { ...d.reviewStep, name: d.reviewStep.name.trim(), dueInWorkingDays: intOr(d.reviewStep.dueInWorkingDays, 0) };
         case 'WEBHOOK':
             return { webhookId: d.webhook.webhookId };
+        case 'HAND_TO_AGENT':
+            return { agentId: d.handToAgent.agentId, text: d.handToAgent.text.trim() };
     }
 }
 
@@ -370,8 +377,9 @@ export const keyName = ([domain, action]: AutomationKey): string => `${domain}.$
 /**
  * The keys the rule's action acts with, and those the saver lacks (its owner
  * decision 617): the save asks the action's keys, the reads every execution
- * makes and those its conditions name, so all three are asked here, and of
- * whoever points a rule at a webhook or a chat channel the right to manage those.
+ * makes and those its conditions name, so all three are asked here, of whoever
+ * points a rule at a webhook or a chat channel the right to manage those, and of
+ * whoever names an agent the right to hand work to one.
  */
 export function draftKeys(d: RuleDraft, held: readonly string[]): { needs: string[]; missing: string[] } {
     const action = draftAction(d);

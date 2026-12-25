@@ -28,6 +28,7 @@ const engineRuleSelect = {
     conditionJson: true,
     actionType: true,
     actionConfigJson: true,
+    asksAsUserId: true,
     nextRuleId: true,
     elseRuleId: true,
     nextRuleDelayMinutes: true,
@@ -60,7 +61,7 @@ export type RuleRow = Prisma.PmAutomationRuleGetPayload<{ select: typeof ruleRow
 /** What a person's save writes. */
 export type RuleWrite = Pick<
     Prisma.PmAutomationRuleUncheckedCreateInput,
-    'name' | 'description' | 'status' | 'triggerEvent' | 'triggerFilterJson' | 'conditionJson' | 'scheduleConfigJson' | 'nextFireAt' | 'actionType' | 'actionConfigJson' | 'nextRuleId' | 'elseRuleId' | 'nextRuleDelayMinutes' | 'timeoutMinutes' | 'priority'
+    'name' | 'description' | 'status' | 'triggerEvent' | 'triggerFilterJson' | 'conditionJson' | 'scheduleConfigJson' | 'nextFireAt' | 'actionType' | 'actionConfigJson' | 'asksAsUserId' | 'nextRuleId' | 'elseRuleId' | 'nextRuleDelayMinutes' | 'timeoutMinutes' | 'priority'
 >;
 export type RuleChange = Partial<RuleWrite> & { heldAt?: null; holdReason?: null; consecutiveFailures?: 0; deletedAt?: Date };
 
@@ -107,10 +108,14 @@ export class AutomationRuleRepository {
         });
     }
 
-    /** The names of the live rules a person made, the oldest first, at most `take` (its decision 631). */
+    /**
+     * The names of the live rules a person made and that go on without them, the oldest
+     * first, at most `take` (its decision 631). One whose agent works with their rights
+     * does not go on: it is held, and told so, when it next runs (6.3d).
+     */
     static async liveNamesMadeBy(db: PrismaTx, ctx: Ctx, userId: string, take: number): Promise<string[]> {
         const rows = await db.pmAutomationRule.findMany({
-            where: { tenantId: ctx.tenantId, createdByUserId: userId, deletedAt: null },
+            where: { tenantId: ctx.tenantId, createdByUserId: userId, deletedAt: null, OR: [{ asksAsUserId: null }, { asksAsUserId: { not: userId } }] },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
             select: { name: true },

@@ -257,6 +257,7 @@ async function followRun(db: PrismaTx, ctx: RequestContext, session: DelegateSes
  */
 export async function settleDelegateRun(ctx: RequestContext, result: ModuleRunResult): Promise<void> {
     const next = await runInPmContext(ctx, async (db) => {
+        await DelegateRepository.holdItem(db, ctx, result.subjectId);
         const session = await DelegateRepository.runEnded(db, ctx, result.subjectId, result.id);
         if (session) return followRun(db, ctx, session, result);
         await DelegateRepository.letGoOfRuns(db, ctx, [{ id: result.subjectId, runRequestId: result.id }]);
