@@ -12,8 +12,10 @@
  * and what to do next. Read-only: the sheet changes nothing, and the server
  * decides every gap (`src/lib/crm/invoice-evidence-chain.ts`).
  *
- * Each answer is worded as itself: nothing to assess (no entry has been
- * taken by finance yet, never "no gaps"), a read that was cut (each one
+ * Each answer is worded as itself: nothing to assess (no entry handed off or
+ * issued yet and no listed quote missing from finance, never "no gaps", and
+ * with what is not listed said below it, because entries may well be waiting in
+ * the queue), a read that was cut (each one
  * named, and no entry listed), too many entries under way to compare them all
  * with their quotes (said above whatever the other checks found, and never
  * "no gaps"), no gaps, and the gaps.
@@ -91,13 +93,21 @@ function EvidenceChainBody({ onOpenIntent }: { onOpenIntent: (intentId: string) 
 
 function Verdict({ data, onOpenIntent }: { data: EvidenceChainWire; onOpenIntent: (intentId: string) => void }) {
     const t = useCrmT();
+    const leftOut = (
+        <p className="text-xs text-content-muted" id="crm-finance-evidence-chain-left-out">
+            {t('crm.finance.evidenceChain.leftOut')}
+        </p>
+    );
 
     if (data.status === 'NOT_ASSESSED') {
         return (
-            <InlineEmptyState
-                title={t('crm.finance.evidenceChain.notAssessedTitle')}
-                description={t('crm.finance.evidenceChain.notAssessedDesc')}
-            />
+            <>
+                <InlineEmptyState
+                    title={t('crm.finance.evidenceChain.notAssessedTitle')}
+                    description={t('crm.finance.evidenceChain.notAssessedDesc')}
+                />
+                {leftOut}
+            </>
         );
     }
 
@@ -129,9 +139,7 @@ function Verdict({ data, onOpenIntent }: { data: EvidenceChainWire; onOpenIntent
     const scope = (
         <>
             <p className="text-xs text-content-muted">{thresholds}</p>
-            <p className="text-xs text-content-muted" id="crm-finance-evidence-chain-left-out">
-                {t('crm.finance.evidenceChain.leftOut')}
-            </p>
+            {leftOut}
         </>
     );
 

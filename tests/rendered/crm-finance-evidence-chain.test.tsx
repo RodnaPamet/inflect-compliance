@@ -122,6 +122,16 @@ describe('the evidence chain sheet', () => {
         expect(await axe(document.body)).toHaveNoViolations();
     });
 
+    it('with nothing to assess, never says no accepted quote waits, and names what it does not list', () => {
+        // The server gives this answer over a queue full of accepted quotes: queued and held entries are not counted.
+        show({ status: 'NOT_ASSESSED', now: NOW, reason: 'NO_INTENTS_IN_CHAIN' });
+        expect(sheet()).not.toHaveTextContent(/no accepted quote is waiting/i);
+        expect(sheet()).toHaveTextContent('no accepted quote that belongs on this list is missing from finance');
+        expect(document.getElementById('crm-finance-evidence-chain-left-out')).toHaveTextContent(
+            'Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there.',
+        );
+    });
+
     it('names every cut read with its limit and lists no entry', async () => {
         show({
             status: 'INCOMPLETE',

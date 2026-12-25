@@ -27748,7 +27748,7 @@
           "refreshing": "Reading again…",
           "refreshFailed": "The evidence chain could not be read again. This is the earlier reading, from {time} (UTC). Close this and try again.",
           "notAssessedTitle": "Nothing to assess yet",
-          "notAssessedDesc": "No accepted quote is waiting and no entry has been handed off or issued yet, so there is no record to check. This is not a finding that the record is complete.",
+          "notAssessedDesc": "No entry has been handed off or issued yet, and no accepted quote that belongs on this list is missing from finance, so there is no record to check. This is not a finding that the record is complete.",
           "incompleteTitle": "Too many records to read in full",
           "incompleteDesc": "These reads stopped at their limit, so a list would be incomplete or wrong. No entry is listed:",
           "cutRead": "{read}: more than {cap}",

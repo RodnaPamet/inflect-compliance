@@ -6799,7 +6799,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `orderExclusionOf`) only chooses the next step and never hides the row; left
   out is only what somebody ended (a lost deal, a revision whose only order was
   cancelled) or finance may not see. Both populations empty is NOT_ASSESSED
-  (counted, never read row by row), a read past its cap INCOMPLETE listing
+  (counted, never read row by row; accepted quotes may still wait in the queue,
+  so the sheet never says none does, and names what it does not list), a read past its cap INCOMPLETE listing
   nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);

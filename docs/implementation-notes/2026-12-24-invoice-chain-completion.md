@@ -57,6 +57,9 @@ tax, audit or accounting advice, and nothing in the product may import or name t
 - **Four things are left out, and the sheet says each.** Lost deals and quotes whose only order was cancelled were ended by
   somebody. A private account is its owner's, and finance may not see it. Queued and held entries reached finance, and the
   queue is their record.
+- **"Nothing to assess" says what was counted.** Both populations can be empty while accepted quotes wait in the finance
+  queue. So that answer claims only that nothing was handed off or issued and that no quote belonging on the list is
+  missing, and it carries the same sentence about what is not listed as the other answers.
 - **At most 200 accepted quotes, and a cut is PARTIAL.** Each is re-priced over its lines, like an entry under way. A cut
   there can only leave out quotes of the same kind, so every other gap is still whole.
 - **Overdue follow-ups stay in the sales report.** `overdue_tasks` (Business P11) already counts them, with its own list. A
