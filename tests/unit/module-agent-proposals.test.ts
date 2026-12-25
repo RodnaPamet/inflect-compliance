@@ -137,8 +137,7 @@ describe('the module propose tools', () => {
  * action's readers ship a release before its writer (Islestone module 7.1a). In
  * between, no list that a model, a grant or a template is made from may hold it.
  */
-describe('an action this release only reads', () => {
-    const PLAN = 'pm_propose_plan';
+describe.each([['plan', 'pm_propose_plan'], ['answer', 'pm_propose_answer']])('an action this release only reads: %s', (action, TOOL) => {
     /** Every place a tool's name can come from, in the modules as they are loaded here. */
     const everywhere = () => {
         const definitions = jest.requireActual<typeof import('@/lib/mcp/tool-definitions')>('@/lib/mcp/tool-definitions');
@@ -147,29 +146,39 @@ describe('an action this release only reads', () => {
             defined: definitions.allToolDefinitions().map((d) => d.name),
             shownToTheWorkspace: definitions.toolDefinitionsFor(['PM']).map((d) => d.name),
             queued: tools.moduleProposeToolsFor(['PM']).map((t) => t.name),
-            callable: tools.isProposeTool(PLAN) ? [PLAN] : [],
+            callable: tools.isProposeTool(TOOL) ? [TOOL] : [],
         };
     };
-    const holding = (found: ReturnType<typeof everywhere>, tool = PLAN) => Object.entries(found).flatMap(([place, names]) => (names.includes(tool) ? [place] : []));
+    const holding = (found: ReturnType<typeof everywhere>, tool = TOOL) => Object.entries(found).flatMap(([place, names]) => (names.includes(tool) ? [place] : []));
 
     it('is on no list a tool is offered from, and on every one a proposal is read by', () => {
         const found = everywhere();
         expect(holding(found, 'pm_propose_comment')).toEqual(['defined', 'shownToTheWorkspace', 'queued']);
         expect(holding(found)).toEqual([]);
         // The names a grant, a template, the builder and an API key's scope are made from.
-        expect((MCP_TOOL_NAMES as readonly string[]).includes(PLAN)).toBe(false);
-        expect(Object.keys(MCP_TOOL_KEY_SCOPE)).not.toContain(PLAN);
-        expect(moduleOfMcpTool(PLAN)).toBeNull();
+        expect((MCP_TOOL_NAMES as readonly string[]).includes(TOOL)).toBe(false);
+        expect(Object.keys(MCP_TOOL_KEY_SCOPE)).not.toContain(TOOL);
+        expect(moduleOfMcpTool(TOOL)).toBeNull();
 
-        expect(moduleProposalAction('PM', 'plan')).toMatchObject({ toolName: PLAN, offered: false });
-        expect(moduleProposalEntry('PM', 'plan')).toMatchObject({ toolName: PLAN });
-        expect(moduleProposalActionId('PM', 'plan')).toBe('PM_plan');
+        expect(moduleProposalAction('PM', action)).toMatchObject({ toolName: TOOL, offered: false });
+        expect(moduleProposalEntry('PM', action)).toMatchObject({ toolName: TOOL });
+        expect(moduleProposalActionId('PM', action)).toBe(`PM_${action}`);
+    });
+
+    /**
+     * An agent high enough on the ladder writes some of the module's records with
+     * nobody deciding (6.3e). An action says so of itself, under `automatic`, and
+     * one that says nothing waits for a person at every rung. A plan and an answer
+     * never say it: whoever gives the mark to other actions finds this here.
+     */
+    it('waits for a person at every rung: it carries no mark that would write it without one', () => {
+        expect(moduleProposalAction('PM', action)).not.toHaveProperty('automatic');
     });
 
     it('is offered in all of them once its mark is taken out', () => {
         jest.isolateModules(() => {
             const real = jest.requireActual<typeof import('@/lib/modules/pm/agent-proposals')>('@/lib/modules/pm/agent-proposals');
-            jest.doMock('@/lib/modules/pm/agent-proposals', () => ({ ...real, PM_AGENT_PROPOSALS: real.PM_AGENT_PROPOSALS.map(({ offered: _offered, ...action }) => action) }));
+            jest.doMock('@/lib/modules/pm/agent-proposals', () => ({ ...real, PM_AGENT_PROPOSALS: real.PM_AGENT_PROPOSALS.map(({ offered: _offered, ...rest }) => rest) }));
             expect(holding(everywhere())).toEqual(['defined', 'shownToTheWorkspace', 'queued', 'callable']);
         });
         jest.dontMock('@/lib/modules/pm/agent-proposals');

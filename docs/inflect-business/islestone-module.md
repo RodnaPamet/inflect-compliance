@@ -6728,6 +6728,68 @@ As built (7.4c, sending a status report and starting its draft), 2026-12-25; clo
 - **For 7.4d**: a text drafted by the assistant goes into the scheduled draft through the same
   `startDraft`; nothing here writes one.
 
+As built (7.8a, an answer an agent drafts can be read), 2026-12-25:
+
+- **What it is.** A sixth proposal of this module, `answer`: the text of an answer to one open question
+  and what it rests on, 1 to 8 sources, each a work item, a comment or a page passage with the one line
+  quoted from it. A "question" is what it is everywhere here: an item whose type shows an answer.
+- **This release reads it and offers it to nobody** (`offered: false`, as 7.1a's plan). What 7.8b has to
+  touch is listed at the end.
+- **No source, no draft.** `prepare` (`usecases/pm/answer-proposal.ts`) asks of every source, through
+  the knowledge store's own readers (`pmKnowledge`): does it exist, may the proposer read it now, does
+  its text say that line now. Only the white space may differ. Every fault is said at once, by the
+  source's number, without a word of a record; one that is not there and one out of sight read alike.
+  Refused too: the question itself as a source, and a comment that an agent's proposal made, unless a
+  person has marked it as the answer of its item. A source sent twice is one; two lines of one record
+  are two; a comment on the question itself may be a source.
+- **Pages** only where `pm_find_related` answers from pages: for a person who asks the assistant. The
+  queue now tells `prepare` who asks (`by`), and without it the answer is no.
+- **Only an open question without an answer** may be proposed to. The agent need not have been handed the
+  item, as for a proposed comment.
+- **What is stored.** The question's id, key and title, the text, and of each source its kind, its id
+  and its line (300 characters at most). The plan asked for keys and titles beside the ids; they are
+  left out and read again for each reader, so that nobody learns a title they could not open and a
+  record renamed since goes by its present name.
+- **Each reviewer sees their own.** An action may now say `shownTo`: what each payload is to this reader,
+  asked by every review in the reader's transaction. A review that did not ask gets an unreadable
+  proposal, never the stored one. Of a source the reader cannot see they get a plain warning that there
+  is one; its id, title and line are not sent. The quarantine triage, which is for investigators, still
+  shows the stored payload whole, as for every proposal.
+- **Asked again before an approval is recorded** (`check`). Refused, so that the row waits: the question
+  is deleted, out of the approver's sight or in an archived project; a source is gone or no longer says
+  its line (409 `PM_ANSWER_SOURCE_CHANGED`, by number, also for a source the approver cannot see, since
+  nobody else would notice). Only shown: the question was closed or answered meanwhile, and a source the
+  approver cannot see. A comment there is still of use, and the approver judges.
+- **Approving posts one comment** in the approver's name through `makeProposedComment`, the way of every
+  proposed comment: notifications, watchers, encryption, activity and rules are that path's, it mentions
+  nobody, and `PmProposalResult` makes it happen once. **It never marks the answer**; the review says so
+  above Approve. The action has no mark that would let it be written without a person at any rung, and a
+  unit test holds that for it and for the plan.
+- **The posted comment** holds the text alone. Beside it stands who drafted it and "What it rests on",
+  read for each reader (`usecases/pm/answer-sources.ts`): links to what they may open and the number of
+  the others; deleted and hidden count alike. No quoted line is there. It is on the item's comments and
+  the pinned answer. Emails, search, the public API and an agent's reads carry the text only.
+- **No table, column, index, migration or permission key.** The sources are read from the proposal
+  through `PmProposalResult.commentId`. If a proposal were ever removed, its comment would only lose the
+  line about sources.
+- **People's words are material.** The quoted lines are in the stored payload, so the queue's guards read
+  them when the answer is proposed and again when it is approved, as they read a comment. The payload's
+  own names count there too: the text is called `draft`, because `"answer": "None…"` reads to the guard
+  as an attempt to steer a model.
+- **The owner's question** "how many sources may one answer have?" stands in one place
+  (`ANSWER_LIMITS`, 8).
+- **7.8b adds** the tool `pm_propose_answer`, the report "no source found" and the rule template "Hand
+  new questions to an agent". Before it: this release running everywhere, and `pm_find_related` offered,
+  which takes its evaluation record (6.5d), since an agent has no other way to a source's id. It touches:
+  `offered: false` in `lib/modules/pm/agent-proposals.ts` and in the leaf entry of
+  `lib/agentic/module-proposal-catalogue.ts`; the name in `MCP_MODULE_PROPOSE_TOOL_NAMES.PM` and
+  `MCP_TOOL_KEY_SCOPE` (`lib/mcp/tool-catalogue.ts`); the assistant's label for the tool beside
+  `pm_propose_comment` in both message files; the agent templates (`lib/modules/pm/agent-templates.ts`);
+  what a run is told of its work (`lib/pm/delegate/run-text.ts`); the rule template
+  (`lib/pm/automation/templates.ts`) with its words; and `docs/pm-external-agents.md`. The unit test
+  "an action this release only reads" then loses its row for the answer, and names each list that was
+  forgotten.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
