@@ -383,6 +383,7 @@
     "pm-comment-email-fetch": {"owner": "PM", "note": "Islestone module A38a: reads one emailed reply and posts it as its member's comment, or settles why not. Posts nothing while PM_EMAIL_COMMENTS is closed."},
     "pm-comment-email-sweep": {"owner": "PM", "note": "Islestone module A38a: queues again one workspace's pending emailed replies whose job was lost, each quarter of an hour. Not queued while PM_EMAIL_COMMENTS is closed."},
     "pm-comment-email-purge": {"owner": "PM", "note": "Islestone module A38a: deletes one workspace's emailed replies past 30 days and its expired reply addresses."},
+    "pm-delegate-session-sweep": {"owner": "PM", "note": "Islestone module 6.3a: ends one workspace's agent sessions on work items whose agent fell silent, is stopped or no longer active, or whose starter may no longer hand work to agents, each quarter of an hour."},
     "pm-chat-event": {"owner": "PM", "note": "Islestone module A38b: stops the Slack connection Slack stopped: its token destroyed, whoever manages integrations told."},
     "pm-chat-teardown": {"owner": "PM", "note": "Islestone module A38b: takes the app out of a disconnected Slack workspace, then its token, links and row. Nothing while PM_SLACK is closed."},
     "pm-chat-preview": {"owner": "PM", "note": "Islestone module A38c: previews in Slack the work items one message links to, as the member who posted it. Nothing while PM_SLACK is closed."},

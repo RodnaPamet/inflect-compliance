@@ -983,6 +983,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM A34b — what a person remarked about a product of the equipment library.
     ElectricalEquipment: ['remark'],
     ChecklistRecord: ['cancelReasonText'],
+    // PM 6.3a — what a person asked an agent, and what the agent wrote back.
+    DelegateEntry: ['entryText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

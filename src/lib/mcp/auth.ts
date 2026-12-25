@@ -386,6 +386,7 @@ export async function completeMcpAuthentication(verified: VerifiedMcpCredential)
         audience: verified.audience,
         tokenExpiresAt: verified.tokenExpiresAt,
         now: verified.now,
+        ownRecordTools: true,
     });
     return { ctx: invocation.ctx, invocation };
 }
@@ -468,6 +469,8 @@ export interface BuildInvocationOptions {
      * run offers no Work IQ tool.
      */
     runId?: string;
+    /** The caller is at `/api/mcp` with a key: see `McpInvocation.ownRecordTools`. */
+    ownRecordTools?: true;
 }
 
 export async function buildMcpInvocation(
@@ -620,6 +623,8 @@ export async function buildMcpInvocation(
         offeredTools: [...MCP_TOOL_NAMES, ...externalTools.map((t) => t.name)],
         externalTools,
         personalReads: { runId: options.runId ?? null, seen: false },
+        // Only a registered agent has a record of its own.
+        ...(options.ownRecordTools && ctx.agentId ? { ownRecordTools: true as const } : {}),
         audience: options.audience ?? null,
         autonomyCeiling,
         policyCard: inForce
@@ -775,7 +780,7 @@ export async function exchangeMcpToken(
     // The principal must still resolve. Reusing `buildMcpInvocation` rather than
     // re-deriving means the token is minted against exactly the authority a tool
     // call would have run on, including the deny-by-default grant list.
-    const invocation = await buildMcpInvocation(result.ctx, verdict, surface, { now });
+    const invocation = await buildMcpInvocation(result.ctx, verdict, surface, { now, ownRecordTools: true });
 
     const audience = [...new Set(request.audience)];
     for (const entry of audience) {

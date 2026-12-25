@@ -1200,6 +1200,15 @@ executorRegistry.register('pm-comment-email-sweep', async (payload) => {
     return makeResult('pm-comment-email-sweep', startedAt, startMs, requeued, requeued, 0, { tenantId, requeued });
 });
 
+executorRegistry.register('pm-delegate-session-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmDelegateSessionSweep } = await import('@/lib/modules/pm/jobs');
+    const { checked, ended } = await runPmDelegateSessionSweep({ tenantId });
+    return makeResult('pm-delegate-session-sweep', startedAt, startMs, checked, ended, checked - ended, { tenantId, checked, ended });
+});
+
 executorRegistry.register('pm-comment-email-purge', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();

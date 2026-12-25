@@ -23,6 +23,7 @@ export const mayEditWorkItems = (ctx: Viewer) => holdsPmKey(ctx, 'pm_work_items'
 export const mayAssignWorkItems = (ctx: Viewer) => holdsPmKey(ctx, 'pm_work_items', 'assign');
 export const mayCommentOnWorkItems = (ctx: Viewer) => holdsPmKey(ctx, 'pm_work_items', 'comment');
 export const mayDeleteWorkItems = (ctx: Viewer) => holdsPmKey(ctx, 'pm_work_items', 'delete');
+export const mayDelegateWorkItems = (ctx: Viewer) => holdsPmKey(ctx, 'pm_work_items', 'delegate');
 
 export const assertCanReadWorkItems = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_work_items', 'view'], 'WorkItem', id);
 export const assertCanCreateWorkItem = (ctx: RequestContext) => assertPm(ctx, ['pm_work_items', 'create'], 'WorkItem');
@@ -33,3 +34,5 @@ export const assertCanAssignWorkItems = (ctx: RequestContext, id = '-') => asser
 export const assertCanCommentOnWorkItems = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_work_items', 'comment'], 'WorkItem', id);
 /** Delete and restore. */
 export const assertCanDeleteWorkItems = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_work_items', 'delete'], 'WorkItem', id);
+/** Hand an item to an agent (6.3a): its own key, since it puts a program to work under the person's name. */
+export const assertCanDelegateWorkItems = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_work_items', 'delegate'], 'WorkItem', id);
