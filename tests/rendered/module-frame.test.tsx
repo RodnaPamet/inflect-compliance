@@ -15,7 +15,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() };
 let mockPathname = '/t/acme/erp/ledger';
-let mockSearch = 'accountClass=6';
+let mockSearch = 'currency=EUR';
 jest.mock('next/navigation', () => ({
     usePathname: () => mockPathname,
     useSearchParams: () => new URLSearchParams(mockSearch),
@@ -88,7 +88,7 @@ beforeEach(() => {
     fetchMock.mockReset();
     Object.values(mockRouter).forEach((f) => f.mockReset());
     mockPathname = '/t/acme/erp/ledger';
-    mockSearch = 'accountClass=6';
+    mockSearch = 'currency=EUR';
     window.sessionStorage.clear();
     window.localStorage.clear();
 });
