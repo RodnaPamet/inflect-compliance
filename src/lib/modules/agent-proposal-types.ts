@@ -15,6 +15,8 @@
  */
 import type { z } from 'zod';
 import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
+import type { McpToolCaller } from '@/lib/mcp/tools/types';
 import type { PermissionKey } from '@/lib/security/permission-key';
 
 /** One line of what the reviewer is shown: a field name and its value. */
@@ -34,7 +36,7 @@ export interface ModuleProposalReviewField {
     readonly before?: string | null;
 }
 
-export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>> {
+export interface ModuleProposalAction<Item = unknown, Stored extends Record<string, unknown> = Record<string, unknown>, Shown extends Record<string, unknown> = Stored> {
     /**
      * Unique within its module, lower case (`task`); stored as
      * `AgentProposal.moduleAction` and held to `^[a-z][a-z_]{0,39}$` by a CHECK.
@@ -80,7 +82,7 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
     readonly explainsApproval?: true;
     /**
      * Set where a flat list of fields is a poor way to read the proposal: the
-     * review hands the stored payload to the module's own drawing of it
+     * review hands the payload, as it is shown, to the module's own drawing of it
      * (`src/components/agentic/module-proposal-previews.tsx`). `reviewFields`
      * still holds every text of it, since they stand in while the drawing loads
      * or when it cannot, and are what the queue scans before it shows anything.
@@ -105,16 +107,27 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * `ctx` is the credential's own, narrowed to its scopes: a propose key
      * carries `resourceScope` and no scope that writes. So this asks only keys
      * that read; `permissionKey` was asked of the principal by the tool.
+     *
+     * `by`: whether the product's assistant asks, for a person in their own
+     * session, as a tool of the module is told when it reads. Without it the
+     * caller is not the assistant.
      */
-    prepare(ctx: RequestContext, item: Item): Promise<Stored>;
+    prepare(ctx: RequestContext, item: Item, by?: McpToolCaller): Promise<Stored>;
     /**
      * Refuse, as the approver, what `apply` would refuse now: a record since
      * deleted or changed. Runs before the approval is recorded, so a refusal
      * leaves the proposal waiting; one from `apply` comes after it is spent.
      */
     check(ctx: RequestContext, stored: Stored): Promise<void>;
-    /** What the reviewer is shown, in order. Pure. */
-    reviewFields(stored: Stored): readonly ModuleProposalReviewField[];
+    /**
+     * Set where two reviewers may not be shown the same: what each of these
+     * payloads is to the caller, by the module's own rules as they are now, in
+     * the caller's transaction and in the order given. Every review asks it, and
+     * a row it was not asked for is unreadable rather than shown as stored.
+     */
+    shownTo?(db: PrismaTx, ctx: RequestContext, stored: readonly Stored[]): Promise<readonly Shown[]>;
+    /** What the reviewer is shown, in order: from what {@link shownTo} answered where the action has it, else from the payload. Pure. */
+    reviewFields(shown: Shown): readonly ModuleProposalReviewField[];
     /**
      * Make what was proposed as the approver, through the module's own usecase,
      * idempotent on the proposal id. Returns the id of the record it made or

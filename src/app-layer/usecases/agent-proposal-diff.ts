@@ -37,7 +37,8 @@ import {
 import { withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
 import { previewStoredProcessMap } from '@/lib/processes/proposed-map-read';
 import { moduleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
-import { moduleProposalAction } from '@/lib/modules/agent-proposals';
+import type { PrismaTx } from '@/lib/db-context';
+import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { readProposedEvidence } from '@/lib/agentic/code-execution/proposed-evidence';
 import { namesInlineImage } from '@/lib/agentic/code-execution/code-file-kind';
 import type { RequestContext } from '@/app-layer/types';
@@ -155,6 +156,9 @@ export async function buildProposalDiffs(
     assertCanRead(ctx);
     const targets = await readTargets(ctx, proposals);
     const evidenceControls = await readEvidenceControlLabels(ctx, proposals);
+    const shown = proposals.some((p) => actionOf(p)?.shownTo)
+        ? await runInTenantContext(ctx, (db) => moduleProposalsShown(db, ctx, proposals))
+        : undefined;
 
     const out = new Map<string, ProposalDiff>();
     for (const p of proposals) {
@@ -185,7 +189,7 @@ export async function buildProposalDiffs(
         // payload through the module's own schema; approval reads it through
         // the same schema. Anything this release cannot read withdraws Approve.
         if (p.kind === 'MODULE') {
-            out.set(p.id, moduleProposalDiff(p));
+            out.set(p.id, moduleProposalDiff(p, shown));
             continue;
         }
         // ═══ AN EVIDENCE FILE IS REVIEWED AS THE FILE IT NAMES (Step 5) ═══
@@ -242,6 +246,49 @@ function processMapDiff(operation: string, payloadJson: string): ProposalDiff {
     };
 }
 
+const actionOf = (p: Pick<DiffableProposal, 'sourceModule' | 'moduleAction'>) => moduleProposalAction(p.sourceModule ?? null, p.moduleAction ?? null);
+
+/** A MODULE proposal's action and its payload, as the action's own schema reads it; null for one this build cannot read. */
+export function readModulePayload(
+    p: Pick<DiffableProposal, 'sourceModule' | 'moduleAction' | 'payloadJson'>,
+): { action: RegisteredProposalAction; stored: Record<string, unknown> } | null {
+    const action = actionOf(p);
+    if (!action) return null;
+    try {
+        const read = action.storedSchema.safeParse(JSON.parse(p.payloadJson));
+        return read.success ? { action, stored: read.data } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** What one reader is shown of each proposal whose action shows readers different things, by the proposal's id. */
+export type ModuleProposalsShown = ReadonlyMap<string, Record<string, unknown>>;
+
+/**
+ * Ask those actions among these proposals (`ModuleProposalAction.shownTo`), each
+ * once for all of its rows, in the caller's transaction. A row of any other
+ * action, or one this build cannot read, is absent.
+ */
+export async function moduleProposalsShown(
+    db: PrismaTx,
+    ctx: RequestContext,
+    proposals: readonly Pick<DiffableProposal, 'id' | 'sourceModule' | 'moduleAction' | 'payloadJson'>[],
+): Promise<ModuleProposalsShown> {
+    const asked = new Map<string, { action: RegisteredProposalAction; ids: string[]; stored: Record<string, unknown>[] }>();
+    for (const p of proposals) {
+        if (!actionOf(p)?.shownTo) continue;
+        const read = readModulePayload(p);
+        if (!read) continue;
+        const of = asked.get(read.action.toolName) ?? { action: read.action, ids: [], stored: [] };
+        asked.set(read.action.toolName, of);
+        of.ids.push(p.id);
+        of.stored.push(read.stored);
+    }
+    const answers = await Promise.all([...asked.values()].map(({ action, stored }) => action.shownTo!(db, ctx, stored)));
+    return new Map([...asked.values()].flatMap(({ ids }, a) => ids.map((id, i) => [id, answers[a]![i]!] as const)));
+}
+
 /**
  * The review diff of a MODULE proposal, one field per review line the module
  * shows. A proposal of a new record is CREATE-shaped and leaves out its empty
@@ -249,21 +296,19 @@ function processMapDiff(operation: string, payloadJson: string): ProposalDiff {
  * record held (`before`), and reads as a change: both sides, an empty one
  * included, and a line that is the same on both as unchanged. The record is not
  * read again here: the module's `check` does that when somebody approves.
+ *
+ * An action that shows readers different things is drawn from what it answered
+ * for this one (`shown`), and is unreadable without it: never as it is stored.
  */
-export function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
+export function moduleProposalDiff(p: DiffableProposal, shown?: ModuleProposalsShown): ProposalDiff {
     const unreadable: ProposalDiff = { status: 'PAYLOAD_UNREADABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
     if (p.operation === 'UPDATE') return unreadable;
-    const action = moduleProposalAction(p.sourceModule ?? null, p.moduleAction ?? null);
-    if (!action) return unreadable;
-    let json: unknown;
-    try {
-        json = JSON.parse(p.payloadJson);
-    } catch {
-        return unreadable;
-    }
-    const stored = action.storedSchema.safeParse(json);
-    if (!stored.success) return unreadable;
-    const lines = action.reviewFields(stored.data);
+    const read = readModulePayload(p);
+    if (!read) return unreadable;
+    const { action, stored } = read;
+    const payload = action.shownTo ? shown?.get(p.id) : stored;
+    if (!payload) return unreadable;
+    const lines = action.reviewFields(payload);
     const note = action.explainsApproval ? moduleProposalActionId(p.sourceModule, p.moduleAction) : null;
     const approvalNote = note ? { approvalNote: note } : {};
     if (lines.some((line) => line.before !== undefined)) {
@@ -273,7 +318,7 @@ export function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     return {
         status: 'CREATE',
         ...approvalNote,
-        ...(action.drawsReview ? { modulePreview: { module: action.module, action: action.action, payload: stored.data } } : {}),
+        ...(action.drawsReview ? { modulePreview: { module: action.module, action: action.action, payload } } : {}),
         fields: lines
             .filter((line) => line.value !== null)
             .map((line) => ({ field: line.field, before: null, after: line.value, changed: true, baseHasField: true })),
