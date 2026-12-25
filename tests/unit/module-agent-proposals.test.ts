@@ -6,9 +6,10 @@
  * MODULE. These hold the copies of each action's names equal (the leaf
  * catalogue the client and the tool lists read, against the registry the
  * queue reads), each module tool's authority to the action's own key and
- * scope, the review surfaces' fail-closed reading of a MODULE row, and what
- * CRM's task action stores and creates. The wire (propose, then approve as a
- * person) is proved in `tests/integration/crm-agent-proposals.test.ts`.
+ * scope, the review surfaces' fail-closed reading of a MODULE row, what CRM's
+ * task action stores and creates, and what PM's actions take and show. The wire
+ * (propose, then approve as a person) is proved in
+ * `tests/integration/crm-agent-proposals.test.ts` and `pm-agent-proposals.test.ts`.
  */
 jest.mock('@/app-layer/usecases/crm/tasks', () => ({
     readCrmTaskProposalTarget: jest.fn(async () => ({
@@ -199,6 +200,17 @@ describe('CRM’s task proposal action', () => {
         expect(fields.find((f) => f.field === 'due')?.value).toBe('2027-01-15 (Europe/Sofia)');
     });
 
+    it('asks again before an approval, as the approver, from what was stored', async () => {
+        const stored = await action.prepare(ctx, { accountId: 'acc1', title: 'Call back' });
+        const approver = makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u2', heldModules: ['CRM'] });
+        await action.check(approver, stored);
+        expect(readCrmTaskProposalTarget).toHaveBeenLastCalledWith(
+            approver,
+            { accountId: 'acc1', dealId: null, title: 'Call back', description: null, deadline: { kind: 'DATE', on: '2027-01-15', timeZone: 'Europe/Sofia' } },
+            { approving: true },
+        );
+    });
+
     it('creates the task through CRM’s own usecase as the approver, keyed by the proposal', async () => {
         const stored = await action.prepare(ctx, { accountId: 'acc1', title: 'Call back' });
         const approver = makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u2', heldModules: ['CRM'] });
@@ -207,5 +219,55 @@ describe('CRM’s task proposal action', () => {
             approver,
             expect.objectContaining({ accountId: 'acc1', dealId: null, title: 'Call back', createKey: 'agent-proposal-p1' }),
         );
+    });
+});
+
+describe('PM’s proposal actions', () => {
+    const of = (action: string) => moduleProposalAction('PM', action)!;
+    const takes = (action: string, item: unknown) => of(action).itemSchema.safeParse(item).success;
+    const workItem = { id: 'w1', key: 'ENG-12', title: 'Draft' };
+
+    it('take only what they name, and a status or an assignment on its own', () => {
+        const item = { projectId: 'p1', typeId: 't1', title: 'Draft' };
+        expect(takes('work_item', item)).toBe(true);
+        expect(takes('work_item', { ...item, tenantId: 'other' })).toBe(false);
+        expect(takes('work_item', { ...item, dueDate: '15.01.2027' })).toBe(false);
+        expect(takes('work_item_change', { workItem: 'ENG-12', dueDate: null })).toBe(true);
+        expect(takes('work_item_change', { workItem: 'ENG-12' })).toBe(false);
+        expect(takes('work_item_change', { workItem: 'ENG-12', statusId: 's1' })).toBe(true);
+        expect(takes('work_item_change', { workItem: 'ENG-12', statusId: 's1', title: 'New' })).toBe(false);
+        expect(takes('work_item_change', { workItem: 'ENG-12', title: 'New', assigneeId: 'u1' })).toBe(false);
+        expect(takes('assignment', { workItem: 'ENG-12', assigneeId: null })).toBe(true);
+        expect(takes('assignment', { workItem: 'ENG-12' })).toBe(false);
+        expect(takes('comment', { workItem: 'ENG-12', comment: '' })).toBe(false);
+    });
+
+    it('show a change as both sides, an empty one included, and name the item it is about', () => {
+        expect(
+            of('work_item_change').reviewFields({
+                workItem,
+                dueDate: { from: '2027-02-01', to: null },
+                priority: { from: 'NONE', to: 'HIGH' },
+                type: { from: { id: 't1', name: 'Task' }, to: { id: 't2', name: 'Bug' } },
+            }),
+        ).toEqual([
+            { field: 'workItem', before: 'ENG-12 Draft', value: 'ENG-12 Draft' },
+            { field: 'type', before: 'Task', value: 'Bug' },
+            { field: 'priority', before: null, value: 'HIGH' },
+            { field: 'dueDate', before: '2027-02-01', value: null },
+        ]);
+        expect(of('assignment').reviewFields({ workItem, assignee: { from: null, to: { id: 'u1', name: 'Nora' } } })[1]).toEqual({ field: 'assignee', before: null, value: 'Nora' });
+    });
+
+    it('show a new item or comment with no other side', () => {
+        for (const line of of('comment').reviewFields({ workItem, comment: 'Seen' })) expect(line).not.toHaveProperty('before');
+    });
+
+    it('show only fields the queue has labels for', () => {
+        const names = PROPOSAL_FIELD_NAMES as readonly string[];
+        for (const a of MODULE_PROPOSAL_ACTIONS.PM) {
+            const shape = (a.storedSchema as unknown as { shape: Record<string, unknown> }).shape;
+            expect(Object.keys(shape).filter((key) => !names.includes(key))).toEqual([]);
+        }
     });
 });

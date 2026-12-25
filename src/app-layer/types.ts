@@ -16,8 +16,10 @@ export interface PmAutomationMark {
     readonly depth: number;
 }
 
-/** What a change made from outside the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
+/** What a change the person did not type in the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
 export type PmViaMark =
+    /** An agent's proposal, applied as the person who approved it (Islestone module 6.2b). */
+    | { readonly via: 'agent-proposal'; readonly agentProposalId: string }
     | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
     | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
 

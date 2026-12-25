@@ -196,3 +196,40 @@ describe('a match made by hand', () => {
         expect(handEntryDay({ entryDay: '', items: [...paid, { openItemId: 'b-1', amount: '1' }, { openItemId: 'gone', amount: '1' }] }, '2026-03-05', items)).toBe('2026-03-09');
     });
 });
+
+describe('a match made by hand that is not complete', () => {
+    it('reads no total from a transaction or a line that does not read', () => {
+        expect(handCashMinor(form(), ctxOf('n/a'))).toBeNull();
+        expect(handCashMinor(form({ amount: '0' }), ctxOf('480.00'))).toBeNull();
+        expect(handTotals(form({ others: [other({ amount: 'x' })] }), ctxOf('480.00'))).toBeNull();
+        expect(handPaidMinor(form({ items: [{ openItemId: 'i-1', amount: 'x' }] }), ctxOf('480.00'))).toBeNull();
+    });
+
+    it('starts an item at all it has open while the total cannot be told, or runs the other way', () => {
+        expect(startingItemAmount(invoice(), form({ amount: 'x' }), ctxOf('100.00'))).toBe('480.00');
+        expect(startingItemAmount(bill, form(), ctxOf('100.00'))).toBe('120.00');
+        expect(startingItemAmount(invoice({ open: 'n/a' }), form(), ctxOf('100.00'))).toBe('0.00');
+    });
+
+    it('keeps part of a payment out signed as money out', () => {
+        const made = handMatchBody(form({ amount: '50.00', items: [{ openItemId: 'b-1', amount: '50.00' }] }), ctxOf('-120.00'), 'k');
+        expect(made).toMatchObject({ ok: true, body: { movements: [{ movementId: 'm-1', amount: '-50.00' }], targets: [{ kind: 'OPEN_ITEM', amount: '-50.00' }] } });
+    });
+
+    it('writes money kept on a supplier account to that supplier', () => {
+        const line = other({ kind: 'ON_ACCOUNT', accountCode: '401', party: 'SUPPLIER:s-1', amount: '120.00' });
+        expect(handMatchBody(form({ others: [line] }), ctxOf('-120.00'), 'k')).toMatchObject({ ok: true, body: { targets: [{ supplierId: 's-1', amount: '-120.00' }] } });
+    });
+
+    it('takes no more than a transaction with nothing readable left', () => {
+        expect(handMatchBody(form({ amount: '1.00' }), ctxOf('n/a'), 'k')).toEqual({ ok: false, missing: 'tooMuch' });
+        expect(handMatchBody(form({ items: [{ openItemId: 'gone', amount: '1.00' }] }), ctxOf('1.00'), 'k')).toEqual({ ok: false, missing: 'itemAmount' });
+    });
+
+    it('is posted on the day asked for, else on the latest day it touches', () => {
+        const items = ctxOf('1.00').items;
+        const lines = [{ openItemId: 'b-1', amount: '' }, { openItemId: 'i-1', amount: '' }, { openItemId: 'gone', amount: '' }];
+        expect(handEntryDay(form({ items: lines }), '2026-03-05', items)).toBe('2026-03-09');
+        expect(handEntryDay(form({ items: lines, entryDay: '2026-03-31' }), '2026-03-05', items)).toBe('2026-03-31');
+    });
+});

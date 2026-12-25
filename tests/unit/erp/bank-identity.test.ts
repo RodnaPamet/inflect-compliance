@@ -85,3 +85,12 @@ test('gaps are where balances do not follow; an overlap is not one', () => {
     expect(statementGaps([jan, s('b', '2026-01-31', '2026-02-28', 1100, 1400)])).toEqual([]);
     expect(statementGaps([jan, s('b', '2026-01-31', '2026-02-28', 9000, 9100)])).toMatchObject([{ differenceMinor: 7700 }]);
 });
+
+test('statements read in any order are chained by their days, then by their ids', () => {
+    const s = (id: string, periodFrom: string, periodTo: string, openingMinor: number, closingMinor: number) => ({ id, periodFrom, periodTo, openingMinor, closingMinor });
+    const chain = [s('a', '2026-01-01', '2026-01-31', 0, 100), s('b', '2026-02-01', '2026-02-15', 100, 150), s('c', '2026-02-01', '2026-02-28', 100, 200), s('d', '2026-02-01', '2026-02-28', 100, 200), s('e', '2026-03-01', '2026-03-31', 250, 300)];
+    const gap = [{ afterStatementId: 'c', beforeStatementId: 'e', fromDay: '2026-02-28', toDay: '2026-03-01', differenceMinor: 50 }];
+    expect(statementGaps(chain)).toEqual(gap);
+    expect(statementGaps([...chain].reverse())).toEqual(gap);
+    expect(statementOrigin({ mappingHash: null, feedConnectionId: null })).toBe('FILE:');
+});

@@ -2,7 +2,7 @@
  * P20.2 — what a bank transaction probably paid, and why. Uncertain and tied
  * proposals are named as such; nothing is guessed from an order.
  */
-import { matchScore, namesDocument, namesParty, suggestMatches, type MatchContext, type MatchItem, type MatchMovement } from '@/lib/erp/bank-matching';
+import { evidenceFor, matchScore, namesDocument, namesParty, suggestMatches, type MatchContext, type MatchItem, type MatchMovement } from '@/lib/erp/bank-matching';
 
 const mv = (over: Partial<MatchMovement> = {}): MatchMovement => ({
     id: 'm1', bankAccountId: 'A', bookingDay: '2026-02-18', currency: 'EUR', remainingMinor: 30000, signedMinor: 30000, reference: null, narrative: null, payer: null, payerAccountHash: null, ...over,
@@ -94,4 +94,43 @@ test('another currency is offered by name only: the rate is a person\'s', () => 
 test('nothing left, nothing offered; a score never passes 100', () => {
     expect(suggestMatches(mv({ remainingMinor: 0 }), ctx({ items: [item('i1', 30000)] }))).toEqual([]);
     expect(matchScore(['REFERENCE', 'AMOUNT_EXACT', 'AMOUNT_COMBINED', 'COUNTERPARTY_ACCOUNT', 'COUNTERPARTY_NAME', 'DATE_NEAR'])).toBe(100);
+});
+
+describe('what cannot be the other side of a transfer or a return', () => {
+    const out = (over: Partial<MatchMovement> = {}) => mv({ id: 'm2', bankAccountId: 'B', signedMinor: -30000, remainingMinor: -30000, ...over });
+
+    test('the same account, another currency, another amount or a day too far', () => {
+        for (const over of [{ bankAccountId: 'A' }, { currency: 'USD' }, { remainingMinor: -29999 }, { bookingDay: '2026-02-24' }, { id: 'm1' }]) {
+            expect(suggestMatches(mv(), ctx({ otherMovements: [out(over)] }))).toEqual([]);
+        }
+        expect(suggestMatches(mv({ reference: 'T-9' }), ctx({ otherMovements: [out({ reference: 't 9', bookingDay: '2026-02-20' })] })))
+            .toMatchObject([{ kind: 'TRANSFER', certainty: 'UNSURE', reasons: ['AMOUNT_EXACT', 'REFERENCE'] }]);
+    });
+
+    test('a return needs the payment it returns: same account, whole amount, not later, and something naming it', () => {
+        const paid = { id: 'p1', cashMinor: -30000, bankAccountId: 'A', bookingDay: '2026-02-10', reference: 'PAY-778', externalId: null, payerAccountHash: 'h' };
+        const found = (m: Partial<MatchMovement>, p: Partial<typeof paid> = {}) => suggestMatches(mv(m), ctx({ paid: [{ ...paid, ...p }] }));
+        expect(found({ payerAccountHash: 'h' })).toMatchObject([{ kind: 'RETURN', returnsMatchId: 'p1', reasons: ['AMOUNT_EXACT', 'REVERSES_PAYMENT', 'COUNTERPARTY_ACCOUNT'] }]);
+        expect(found({ narrative: 'returned PAY-778' })).toMatchObject([{ kind: 'RETURN', certainty: 'STRONG' }]);
+        expect(found({})).toEqual([]);
+        expect(found({ payerAccountHash: 'h', signedMinor: 50000 })).toEqual([]);
+        for (const p of [{ bankAccountId: 'B' }, { cashMinor: -1 }, { bookingDay: '2026-02-19' }]) expect(found({ payerAccountHash: 'h' }, p)).toEqual([]);
+    });
+});
+
+test('nothing left to match suggests nothing, and no evidence is no reason', () => {
+    expect(suggestMatches(mv({ remainingMinor: 0 }), ctx({ items: [item('i1', 30000)] }))).toEqual([]);
+    expect(evidenceFor(mv(), [], 30000, ctx())).toEqual([]);
+});
+
+test('a payer who owes several invoices pays the oldest due first, an undated one by its own day', () => {
+    const items = [item('i3', 10000, { dueDay: '2026-03-20' }), item('i1', 10000, { dueDay: null, entryDay: '2026-01-05' }), item('i2', 20000, { dueDay: '2026-02-20' })];
+    const all = suggestMatches(mv({ payer: 'Buyer' }), ctx({ items }), 20);
+    expect(all.find((s) => s.items.length === 2)?.items).toEqual([
+        { openItemId: 'i1', amountMinor: 10000, leavesOpenMinor: 0 }, { openItemId: 'i2', amountMinor: 20000, leavesOpenMinor: 0 },
+    ]);
+    // Two due the same day keep one order whatever order they were read in.
+    const tie = [item('i5', 10000), item('i4', 10000), item('i6', 10000)];
+    const every = (list: MatchItem[]) => suggestMatches(mv({ payer: 'Buyer' }), ctx({ items: list }), 20).find((s) => s.items.length === 3)?.items.map((i) => i.openItemId);
+    expect([every(tie), every([...tie].reverse())]).toEqual([['i4', 'i5', 'i6'], ['i4', 'i5', 'i6']]);
 });

@@ -6484,6 +6484,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
+  ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
+  marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
+  (command id `erp-issued/<documentId>`, asked under the row lock); one handed
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
+  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -6711,6 +6717,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
   continue. Nothing issues a fiscal receipt or files a return, and no
   document is deleted or issued again by itself.
+  After a restore, an invoice the book holds under a tag no attempt records is
+  recorded again by finance (`usecases/crm/invoice-recovery.ts`, route
+  `crm/finance/book-recoveries`): only while CRM is held (usecase and trigger),
+  sending nothing, on the entry a person names, never by itself; the attempt
+  keeps the tag and settles ACCEPTED as `RECOVERED_FROM_BOOK`
+  (`recoveredFromBookAt`) with its link in one transaction.
 - **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
   `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
   `usecases/crm/invoice-status{,-view}.ts`, routes
@@ -7891,6 +7903,17 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
   under a new master key as well as to the workspace's. The brakes are
   `src/lib/erp/hr/brakes.ts`.
+- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
+  `erp_routed_source_guard`). A source revision is bound once to the issuer in
+  force on its day, and a settled binding is final with ONE exception: a held
+  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
+  afterwards, once, naming the version read, and stays REVIEWED
+  (`takesReferenceAfterReview`; a voided or native one never). It counts as
+  issued outside for the second-approver rule either way.
+  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
+  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
+  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
+  is held.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the

@@ -107,7 +107,7 @@ export const MODULE_PROPOSAL_APPROVER_NEEDS_KEY = 'MODULE_PROPOSAL_APPROVER_NEED
 
 /**
  * Refuse an approver of a MODULE proposal (Inflect Business P11.3c3) who lacks
- * the key the module's own usecase asks when a person creates that record
+ * the key the module's own usecase asks when a person makes that write
  * (`ModuleProposalAction.permissionKey`, e.g. `crm.accounts_manage`) or a key it
  * asks beside it (`alsoRequires`). Approval
  * runs that usecase as the approver, so it would refuse anyway, but only after
@@ -128,7 +128,7 @@ export async function assertMayApproveModuleProposal(
     } catch (err) {
         if ((err as { status?: unknown } | null)?.status === 403) {
             throw forbidden(
-                'Approving this proposal creates the record as you, so it needs the permission that record asks for.',
+                'Approving this proposal makes the change as you, so it needs the permission that change asks for.',
                 { reason: MODULE_PROPOSAL_APPROVER_NEEDS_KEY },
             );
         }

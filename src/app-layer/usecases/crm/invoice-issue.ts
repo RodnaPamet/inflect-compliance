@@ -50,6 +50,7 @@ import { CRM_ACCOUNTING_ISSUING_PROVIDERS, writesRefusal } from '@/lib/crm/accou
 import type { AccountingAdapter, AccountingInvoiceDraft, AccountingInvoiceRecord } from '@/lib/crm/accounting/contract';
 import { FIXTURE_BOOK_READ_MAX, fixtureInvoiceId, type FixtureBook, type FixtureBookInvoice } from '@/lib/crm/accounting/fixture';
 import {
+    CRM_INVOICE_ATTEMPT_TAG_PREFIX,
     CRM_INVOICE_ISSUE_CONTRACT,
     CRM_INVOICE_RESOLVE_NOT_ISSUED_REASONS,
     attemptReferenceOf,
@@ -271,7 +272,7 @@ export function fixtureBookFor(ctx: RequestContext, connectionId: string): Fixtu
     };
 }
 
-function adapterFor(ctx: RequestContext, connection: ConnectionRow): AccountingAdapter {
+export function adapterFor(ctx: RequestContext, connection: ConnectionRow): AccountingAdapter {
     return accountingAdapterFor(connection, { book: fixtureBookFor(ctx, connection.id) });
 }
 
@@ -283,11 +284,11 @@ export function boundedInvoiceNumber(value: string | null): string | null {
     return value;
 }
 
-async function lockIntent(db: PrismaTx, ctx: RequestContext, intentId: string): Promise<void> {
+export async function lockIntent(db: PrismaTx, ctx: RequestContext, intentId: string): Promise<void> {
     await db.$queryRawUnsafe('SELECT "id" FROM "CrmInvoiceIntent" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, intentId);
 }
 
-function parseCommand(input: { expectedVersion: number; commandId: string }): void {
+export function parseCommand(input: { expectedVersion: number; commandId: string }): void {
     if (!CRM_COMMAND_KEY.test(input.commandId ?? '')) {
         throw badRequest('A command key is 8 to 200 letters, digits or . _ : -', { reason: 'CRM_COMMAND_ID_INVALID', field: 'commandId' });
     }
@@ -296,7 +297,7 @@ function parseCommand(input: { expectedVersion: number; commandId: string }): vo
     }
 }
 
-function staleIntent(latest: IntentRow): ConflictError {
+export function staleIntent(latest: IntentRow): ConflictError {
     return new ConflictError('The finance queue entry changed since you read it.', { reason: 'CRM_STALE_VERSION', latest: toView(latest) });
 }
 
@@ -312,7 +313,7 @@ async function readAttempt(db: PrismaTx, ctx: RequestContext, intentId: string, 
     return row;
 }
 
-async function readIntentRow(db: PrismaTx, ctx: RequestContext, intentId: string): Promise<IntentRow> {
+export async function readIntentRow(db: PrismaTx, ctx: RequestContext, intentId: string): Promise<IntentRow> {
     const row = await db.crmInvoiceIntent.findFirst({ where: { tenantId: ctx.tenantId, id: intentId }, select: intentSelect });
     if (!row) throw internal('An intent read under its lock disappeared.');
     return row;
@@ -325,7 +326,7 @@ async function readLink(db: PrismaTx, ctx: RequestContext, linkId: string | null
 }
 
 /** The intent the book's invoice is already effectively linked to on this connection, other than `intentId`. */
-async function linkedElsewhere(db: PrismaTx, ctx: RequestContext, connectionId: string, invoiceId: string, intentId: string): Promise<string | null> {
+export async function linkedElsewhere(db: PrismaTx, ctx: RequestContext, connectionId: string, invoiceId: string, intentId: string): Promise<string | null> {
     const row = await db.crmInvoiceLink.findFirst({
         where: {
             tenantId: ctx.tenantId,
@@ -343,7 +344,7 @@ async function linkedElsewhere(db: PrismaTx, ctx: RequestContext, connectionId: 
  * Write the PROVIDER link an attempt made, settle the attempt with it and
  * move the intent ISSUING -> LINKED, under the intent's lock.
  */
-async function linkAttemptInTx(
+export async function linkAttemptInTx(
     db: PrismaTx,
     ctx: RequestContext,
     args: {
@@ -416,7 +417,7 @@ interface Prepared {
     draft: AccountingInvoiceDraft;
 }
 
-async function issueResult(db: PrismaTx, ctx: RequestContext, intentId: string, attemptId: string, replayed: boolean): Promise<CrmInvoiceIssueResult> {
+export async function issueResult(db: PrismaTx, ctx: RequestContext, intentId: string, attemptId: string, replayed: boolean): Promise<CrmInvoiceIssueResult> {
     const intent = await readVisibleIntent(db, ctx, intentId);
     const attempt = await readAttempt(db, ctx, intentId, attemptId);
     return { intent: toView(intent), attempt: toAttemptView(attempt), link: await readLink(db, ctx, attempt.linkId), replayed };
@@ -731,7 +732,7 @@ export async function issueCrmInvoiceIntent(ctx: RequestContext, intentId: strin
 
 // ─── Searching the book ─────────────────────────────────────────────────────
 
-interface BookSearch {
+export interface BookSearch {
     from: Date;
     checkedAt: Date;
     complete: boolean;
@@ -740,7 +741,7 @@ interface BookSearch {
     records: AccountingInvoiceRecord[];
 }
 
-async function searchBook(adapter: AccountingAdapter, from: Date): Promise<BookSearch> {
+export async function searchBook(adapter: AccountingAdapter, from: Date): Promise<BookSearch> {
     const byId = new Map<string, AccountingInvoiceRecord>();
     const done = (complete: boolean, incompleteReason: BookSearch['incompleteReason']): BookSearch => ({
         from,
@@ -772,17 +773,48 @@ export interface CrmBookTagReconciliation {
 /** Books one reconciliation searches. */
 export const CRM_BOOK_TAG_SEARCH_MAX = 100;
 
+/** A book searched after a restore, and what it holds that the database does not know. */
+export interface UnrecordedBook {
+    connection: ConnectionRow;
+    search: BookSearch;
+    /** Every `inflect:` tag in the book no attempt on the connection holds. Empty while the search is incomplete. */
+    unrecordedTags: string[];
+}
+
+/** The tags of a book's record that attempts carry. */
+export function attemptTagsOf(record: Pick<AccountingInvoiceRecord, 'tags'>): string[] {
+    return [...new Set(record.tags.filter((t) => t.startsWith(CRM_INVOICE_ATTEMPT_TAG_PREFIX)))];
+}
+
+/** One book searched from shortly before `since`, and the attempt tags in it the database holds no attempt for. */
+export async function searchBookForUnrecorded(ctx: RequestContext, connection: ConnectionRow, since: Date): Promise<UnrecordedBook> {
+    const search = await searchBook(adapterFor(ctx, connection), new Date(since.getTime() - CRM_INVOICE_SEARCH_OVERLAP_MS));
+    if (!search.complete) return { connection, search, unrecordedTags: [] };
+    const tags = [...new Set(search.records.flatMap(attemptTagsOf))];
+    const known = tags.length === 0
+        ? []
+        : await runInTenantContext(ctx, (db) =>
+              db.crmInvoiceAttempt.findMany({
+                  where: { tenantId: ctx.tenantId, connectionId: connection.id, attemptReference: { in: tags } },
+                  select: { attemptReference: true },
+                  take: tags.length,
+              }),
+          );
+    const knownTags = new Set(known.map((k) => k.attemptReference));
+    return { connection, search, unrecordedTags: tags.filter((t) => !knownTags.has(t)) };
+}
+
 /**
  * After a database restore (P13.2b): every book that may hold an invoice CRM
  * issued (a provider that may issue, writes on, or named by an attempt; a
- * stopped connection included) searched from `since`, and the
- * invoices that carry an `inflect:` tag the restored database holds no
- * attempt for. Such an invoice was made in the lost timeline; issuing its
- * intent again would bill the customer twice. A book that cannot be read in
- * full is reported, never read as empty. Asked by the restore checks, which
- * gate the caller.
+ * stopped connection included) searched from `since`, and the invoices that
+ * carry an `inflect:` tag the restored database holds no attempt for. Such an
+ * invoice was made in the lost timeline; issuing its intent again would bill
+ * the customer twice. A book that cannot be read in full is reported, never
+ * read as empty. The restore checks and finance's recovery (`invoice-recovery.ts`)
+ * both read it, and each gates its own caller.
  */
-export async function findUnrecordedBookTags(ctx: RequestContext, since: Date): Promise<CrmBookTagReconciliation[]> {
+export async function searchUnrecordedBooks(ctx: RequestContext, since: Date): Promise<{ books: UnrecordedBook[]; unsearchedConnectionId: string | null }> {
     const connections = await runInTenantContext(ctx, async (db) => {
         const used = await db.crmInvoiceAttempt.findMany({
             where: { tenantId: ctx.tenantId },
@@ -808,37 +840,28 @@ export async function findUnrecordedBookTags(ctx: RequestContext, since: Date): 
             take: CRM_BOOK_TAG_SEARCH_MAX + 1,
         });
     });
-    const out: CrmBookTagReconciliation[] = [];
     // A book past the cap is not searched, and is reported unread, never as clean.
-    if (connections.length > CRM_BOOK_TAG_SEARCH_MAX) {
-        out.push({ connectionId: connections.pop()!.id, complete: false, incompleteReason: 'TRUNCATED', unrecordedTags: 0 });
-    }
+    const unsearchedConnectionId = connections.length > CRM_BOOK_TAG_SEARCH_MAX ? connections.pop()!.id : null;
+    const books: UnrecordedBook[] = [];
     // One attempt read per book, after that book's own network search; at most 100 books.
-    for (const connection of connections) { // guardrail-allow: n+1
-        const search = await searchBook(adapterFor(ctx, connection), new Date(since.getTime() - CRM_INVOICE_SEARCH_OVERLAP_MS));
-        if (!search.complete) {
-            out.push({ connectionId: connection.id, complete: false, incompleteReason: search.incompleteReason, unrecordedTags: 0 });
-            continue;
-        }
-        const tags = [...new Set(search.records.flatMap((r) => r.tags.filter((t) => t.startsWith('inflect:'))))];
-        const known = tags.length === 0
-            ? []
-            : await runInTenantContext(ctx, (db) =>
-                  db.crmInvoiceAttempt.findMany({
-                      where: { tenantId: ctx.tenantId, connectionId: connection.id, attemptReference: { in: tags } },
-                      select: { attemptReference: true },
-                      take: tags.length,
-                  }),
-              );
-        const knownTags = new Set(known.map((k) => k.attemptReference));
-        out.push({
-            connectionId: connection.id,
-            complete: true,
-            incompleteReason: null,
-            unrecordedTags: tags.filter((t) => !knownTags.has(t)).length,
-        });
-    }
-    return out;
+    for (const connection of connections) books.push(await searchBookForUnrecorded(ctx, connection, since));
+    return { books, unsearchedConnectionId };
+}
+
+/** What the restore checks report of the search above: counts, per book. */
+export async function findUnrecordedBookTags(ctx: RequestContext, since: Date): Promise<CrmBookTagReconciliation[]> {
+    const { books, unsearchedConnectionId } = await searchUnrecordedBooks(ctx, since);
+    return [
+        ...(unsearchedConnectionId
+            ? [{ connectionId: unsearchedConnectionId, complete: false, incompleteReason: 'TRUNCATED' as const, unrecordedTags: 0 }]
+            : []),
+        ...books.map((b) => ({
+            connectionId: b.connection.id,
+            complete: b.search.complete,
+            incompleteReason: b.search.incompleteReason,
+            unrecordedTags: b.unrecordedTags.length,
+        })),
+    ];
 }
 
 function searchFrom(attempt: AttemptRow): Date {
@@ -849,7 +872,7 @@ function isTagged(record: AccountingInvoiceRecord, attempt: AttemptRow): boolean
     return record.tags.includes(attempt.attemptReference);
 }
 
-function matchesFigures(record: AccountingInvoiceRecord, intent: { currency: string; grossMinor: number }): boolean {
+export function matchesFigures(record: AccountingInvoiceRecord, intent: { currency: string; grossMinor: number }): boolean {
     return record.currency === intent.currency && record.grossMinor === intent.grossMinor;
 }
 
