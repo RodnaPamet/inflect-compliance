@@ -6912,6 +6912,44 @@ As built (6.5a, readers of a module's knowledge rows; nothing writes one yet):
   the same moment can leave the vector the old scope until its next write, so the live read decides
   what is shown. `reconcileSource` does not take a module yet.
 
+As built (6.5b1, declaring and storing; nothing in the product calls it yet, and `PM_KNOWLEDGE` is off):
+
+- **A module declares its sources** (`src/lib/modules/knowledge-source-types.ts`, registry
+  `knowledge-sources.ts`): a name, `mayRead`, `read` for the index and `cite` for a caller. PM's four
+  are in `src/app-layer/usecases/pm/knowledge-sources.ts`: `WorkItem`, `WorkItemComment`, `Page` and
+  `PageComment`. CRM and ERP declare none.
+- **`cite` has no rule of its own.** It goes through the reads A11's search answers from
+  (`findSearchRows` under `visibleProjects`), so a guest, a narrowed key, an archived project and a
+  deleted record are decided where they always were. A comment cites the item or page it is on, so
+  an answer can show that record once.
+- **The Platform's three functions** (`src/app-layer/usecases/module-knowledge.ts`): index, move, delete.
+  Indexing is the code every other source goes through, two passages to a batch. It asks for the switch, the
+  module, the store and the embedder, and names the one that is missing. Moving and deleting ask no
+  switch, or a purge made while the index is closed would leave the text behind. Both refuse a
+  context that does not hold the module: the policy would hide the rows, and nothing found would
+  read as done.
+- **A move takes at most 50 passages with it.** The plan had all of them in the move's transaction.
+  Changing the scope of a vector writes every index of the table again, 4.2 ms each where it was
+  measured (500 vectors: 2.1 s; their chunks alone: 18 ms), and a transaction has five seconds and
+  holds the moved items' locks. The rest are left, and the next run brings them without embedding.
+  Until then a search narrowed to a project misses them, and `cite` still decides what is shown.
+- **A move and an index run at the same moment** agree now, which 6.5a left open. The run holds the
+  item or page `FOR KEY SHARE` while it reads the project, and the store holds the passage while it writes
+  its vector. Each was taken out once, and a test failed.
+- **`pm."KnowledgeSource"`** says per source whether the index has it as it is or since when it is due.
+  Its keys are real, a comment's names the comment's own item or page, and it goes with them. A change
+  while a source waits does not push it back. `settle` holds only for the text the run read.
+- **Comments under four words** get no passage. Words are counted as the snippet counts them
+  (`src/lib/pm/search/words.ts`), after a mention's token is taken out.
+- **The first graph is dropped** (`20270225110000`). A search that names neither kind would now read
+  every vector of a workspace; none does, and `vector-tenant-isolation.test.ts` holds that by `EXPLAIN`.
+- **For 6.5b2.** Mark a source due whatever a move answers. Lock the records `FOR UPDATE` before a
+  move or a delete by id. Delete by scope after a project's rows are gone, in the same transaction.
+  An edit made while the switch is closed must be marked too, or found by its change time. The run
+  takes the newest first, so a record that always fails has to be put off, or it stands first for ever.
+- **For 6.5c.** Whether a changed text still says a passage is asked by cutting it again and comparing
+  `contentHash`.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

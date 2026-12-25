@@ -23,9 +23,9 @@
 //  "embeddingModel" = '<model>' AND "sourceModule" IS NULL`, and one more for
 //  IS NOT NULL. Prisma can neither declare them nor see them, so they are in
 //  the migrations only and `prisma migrate diff` says nothing of them. Today:
-//  intfloat/multilingual-e5-small, 384 dimensions (D-L4-3). The first index,
-//  over both kinds of row, stays until every container asks for one kind
-//  (the release after 20270224110000 drops it).
+//  intfloat/multilingual-e5-small, 384 dimensions (D-L4-3). No index holds
+//  both kinds of row (20270225110000 dropped the first one, which did), so a
+//  search that names neither kind reads every vector of the workspace.
 //
 //  The reference to the source is POLYMORPHIC (`sourceModel`, `sourceId`),
 //  so no foreign key removes a chunk with its source: the index pipeline

@@ -1,0 +1,53 @@
+// ─────────────────────────────────────────────────────────────────
+//  What the PM module keeps of its texts in the Platform's knowledge store
+//  (Islestone module 6.5b1), in the `pm` schema.
+//
+//  The store has one place for every passage (`KnowledgeChunk`), names its
+//  sources by a text and an id, and knows no project. This table is the
+//  module's own side of it: one row per source, saying whether the index has it
+//  as it is now. It has no text and no vector.
+//
+//  What Prisma cannot declare (the CHECKs, the null-aware unique key, row-level
+//  security with the module-visibility policy, the grants) lives in migration
+//  `20270225100000_pm_knowledge_sources`.
+// ─────────────────────────────────────────────────────────────────
+
+/// One text of the module that search by meaning may find: a work item's title
+/// and description, a page's title and body, or one comment on either. Which it
+/// is, the three keys say: an item or a page, exactly one of them (a CHECK), and
+/// with a comment the comment on it. Written only by `KnowledgeSourceRepository`.
+model KnowledgeSource {
+  id         String  @id @default(cuid())
+  tenantId   String
+  workItemId String?
+  pageId     String?
+  /// NULL for the item's or the page's own text.
+  commentId  String?
+  /// When the index run may take it: a little after the change, so that a page
+  /// being typed is not indexed at every save. NULL: the index has the text as
+  /// it is now.
+  dueAt      DateTime?
+  /// Counts the changes: a run clears `dueAt` only where this has not moved
+  /// since it read the row, so a change made meanwhile stays due.
+  changes    Int       @default(1)
+  /// The last run that left the index right, and how the text was built and cut
+  /// then (`KNOWLEDGE_REVISION`). Both or neither (a CHECK).
+  indexedAt  DateTime?
+  revision   String?
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem?  @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  page     Page?      @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// The comment, on that item or that page: another record's cannot be stored.
+  itemComment PmComment? @relation("PmKnowledgeSourceItemComment", fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  pageComment PmComment? @relation("PmKnowledgeSourcePageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+
+  /// One row per source; `NULLS NOT DISTINCT` in SQL. Also the item's cascade.
+  @@unique([tenantId, workItemId, pageId, commentId])
+  /// The page's cascade, and the comment's.
+  @@index([tenantId, pageId])
+  @@index([tenantId, commentId])
+  /// What a run takes next.
+  @@index([tenantId, dueAt])
+  @@schema("pm")
+}

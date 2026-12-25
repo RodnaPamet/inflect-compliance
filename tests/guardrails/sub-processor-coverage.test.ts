@@ -226,6 +226,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     PM_SLACK_APP_ID: 'the id of the operator\'s own Slack app, compared with an installation\'s and a delivery\'s — not an endpoint, and not a sub-processor',
     PM_FILES: 'operator switch opening the PM module\'s files on this deployment (unset: closed everywhere) — a switch, not an endpoint; the bytes go to the object store the deployment already uses (`STORAGE_PROVIDER`), listed in the inventory, and are scanned by its own ClamAV',
     PM_IMPORTS: 'operator switch opening the PM module\'s imports on this deployment (unset: closed everywhere) — a switch, not an endpoint; a CSV file is uploaded to this deployment and read here, and no source is called',
+    PM_KNOWLEDGE: 'operator switch letting the PM module\'s texts into this deployment\'s own knowledge store (unset: closed everywhere) — a switch, not an endpoint; the passages are embedded by the deployment\'s own embedding service and stay in its Postgres',
     PM_FILE_UPLOAD_STAGING_PATH: 'a directory on this deployment\'s own disk where an upload\'s chunks wait for their check — a path, not an endpoint, and not a sub-processor',
     PM_FILE_MAX_BYTES: 'the largest file the PM module takes on this deployment, in bytes — a number read by its own upload route, not an endpoint, and not a sub-processor',
     PM_FILE_WORKSPACE_MAX_BYTES: 'the most bytes one workspace\'s files may take in the PM module on this deployment — a number, not an endpoint, and not a sub-processor',
