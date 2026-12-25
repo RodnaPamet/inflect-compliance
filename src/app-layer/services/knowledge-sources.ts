@@ -63,7 +63,9 @@ export type NotIndexableReason =
     /** An agent recertification's evidence, which its own rule serves to few (`agent-campaign-evidence-access`). */
     | 'RESTRICTED_FILE'
     /** A control the workspace marked not applicable: its text describes nothing the workspace does. */
-    | 'NOT_APPLICABLE';
+    | 'NOT_APPLICABLE'
+    /** A module's record its declaration gives no text of (gone, deleted, too short to have a meaning of its own). */
+    | 'NOTHING_OFFERED';
 
 /** The stored file a `FileRecord` source names: what the index job reads and parses. */
 export interface IndexableFile {
