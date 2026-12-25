@@ -8,8 +8,9 @@
  * saved with it. The order mattered: a container on the build before 6a reads
  * an unknown trigger as an unreadable version and refuses to run it.
  *
- * DELEGATION, a module's request for a run (Islestone module 6.3c), takes the
- * same two steps and has taken the first.
+ * DELEGATION, a module's request for a run (Islestone module 6.3c), took the
+ * same two steps: read in 6.3c1, saved since 6.3c2
+ * (`delegation-trigger.test.ts`).
  */
 import fs from 'fs';
 import path from 'path';
@@ -39,13 +40,6 @@ describe('the MESSAGE trigger', () => {
         expect(AgentProfileVersionSchema.safeParse(body(['ASK', 'MESSAGE'])).success).toBe(true);
         // The negative control: a value no reader knows is still refused.
         expect(AgentProfileVersionSchema.safeParse(body(['NOT_A_TRIGGER'])).success).toBe(false);
-    });
-
-    it('DELEGATION is read by this build and saved by no request yet', () => {
-        expect(PROFILE_TRIGGERS).toContain('DELEGATION');
-        expect(WRITABLE_PROFILE_TRIGGERS as readonly string[]).not.toContain('DELEGATION');
-        expect(AgentProfileVersionSchema.safeParse(body(['DELEGATION'])).success).toBe(false);
-        expect(AgentProfileVersionSchema.safeParse(body(['ASK', 'DELEGATION'])).success).toBe(false);
     });
 
     it('every writable trigger is a readable one', () => {

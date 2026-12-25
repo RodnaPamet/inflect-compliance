@@ -6496,8 +6496,22 @@ version) that the engine runs. Handing it an item starts a run; the run's end is
 - **Reads.** The recommended scope (the item's project and the projects open to the whole workspace)
   is what every run has now: each live project is open to the workspace until private projects
   exist (8.4), which must then narrow it.
-- **Not here yet**: the trigger's place on the Behaviour tab and in the agent builder, the picker's
-  two kinds and the run on the item's page (6.3c2). Nothing can start a run before that.
+
+As built (6.3c2, agents that run here, on the pages):
+
+- **"Handed a work item"** is a trigger on the agent's Behaviour tab and in the agent builder,
+  offered where the workspace holds the module, or to a version that names it already: a module
+  switched off must not take a trigger out of the next version without a word. A version with
+  the trigger and without `pm_get_work_item` may be saved, and the form says that the agent
+  will not be offered for work items.
+- **Handing over.** The picker and the hand-over say which agent starts at once and which one works
+  elsewhere and looks in by itself. A message to one that runs here holds 3,000 characters.
+- **On the item's page.** The session says what its run is doing (starting, at work, waiting for an
+  approval, paused, waiting for a free place), leads whoever may read runs to it, and says in a
+  sentence why one did not start or how it ended. The page reads the session again every ten
+  seconds while the run works and every minute while it waits, since the engine tells the module
+  nothing of a pause or an approval. Lists and boards go on showing the session's status alone.
+- **Not here yet**: no mention, rule or schedule asks an agent (6.3d).
 
 ### Retirement of Islestone
 
