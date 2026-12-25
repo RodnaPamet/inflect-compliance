@@ -93,6 +93,8 @@ describe('moduleOfJobName', () => {
             'pm-chat-teardown',
             'pm-chat-preview',
             'pm-chat-channel-post',
+            'pm-knowledge-index',
+            'pm-knowledge-upkeep',
             'pm-page-purge',
             'pm-page-version-compaction',
             'pm-search-index-rebuild',
