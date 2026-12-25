@@ -80,6 +80,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/tenant-context.ts': 'ROLE_ORDER: rung 0',
     'src/lib/auth.ts': 'ROLE_HIERARCHY: rung 0',
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: rung 0, a label only',
+    'src/lib/agentic/gen-ai-spans.ts': 'SpanKind.CLIENT, a kind of trace span (6.6d): no role at all',
     'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
     'src/lib/auth/guard.ts': 'clientRefusalSlug: the edge gate (middleware step 5a-client) reads the role from the claim',
     'src/app-layer/context.ts': 'getTenantCtx and getLegacyCtx refuse it; getClientCtx admits only it',
