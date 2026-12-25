@@ -43,6 +43,11 @@ describe('modulesReadableBy', () => {
         expect(modulesReadableBy(['ERP'], { erp_inventory: { warehouse: true } })).toEqual(['ERP']);
     });
 
+    it('somebody who only manages employment reads ERP rows: the steps of a hire are theirs', () => {
+        expect(modulesReadableBy(['ERP'], { erp_hr: { manage: true } })).toEqual(['ERP']);
+        expect(modulesReadableBy(['ERP'], { erp_hr: { manage: false, team_view: true } })).toEqual([]);
+    });
+
     it('a module with no read key (PM) is readable where held', () => {
         expect(MODULE_ROW_READ_KEYS.PM).toEqual([]);
         expect(modulesReadableBy(['PM'], {})).toEqual(['PM']);

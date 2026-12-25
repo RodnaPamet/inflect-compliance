@@ -288,7 +288,8 @@ describe('the task row scope (Inflect Business P05.1a)', () => {
             expect(await cachedListRead({ ctx, entity: 'task', operation: 'list', params: {}, loader })).toEqual(['order task']);
         }
         expect(taskRowScopeKey(key)).not.toBe(taskRowScopeKey(hr));
-        expect(taskRowScopeKey(former)).toBe(taskRowScopeKey(key));
+        // Without the key they read no ERP row at all (P25.1a), so the entry is everybody's.
+        expect(taskRowScopeKey(former)).toBe('-');
     });
 
     it('other lists stay shared between people: only a task row can be one person\'s', async () => {

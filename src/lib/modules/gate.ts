@@ -76,6 +76,9 @@ export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly str
         'erp_accounting.records_manage',
         'erp_inventory.warehouse',
         'erp_inventory.purchasing',
+        // Somebody who only manages employment is still told the steps of a hire or a
+        // leaver (audience `ERP_HR`); the row policy keeps those from everybody else.
+        'erp_hr.manage',
     ],
     // Islestone, the PM module, runs its own work engine (owner decision 799) and
     // never writes a task row (the CHECK on `Task.sourceModule`), so no task
