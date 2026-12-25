@@ -16,8 +16,6 @@
  *
  * @module lib/erp/nap-authority
  */
-import { localDateOf } from '@/lib/tasks/deadline';
-import { ERP_DEFAULT_TIME_ZONE } from './books';
 
 /** The НАП services the register knows. */
 export const ERP_FILING_SERVICES = [
@@ -88,15 +86,6 @@ export function isVaultReference(value: unknown): value is string {
 /** Whole days from `from` to `to`, both `YYYY-MM-DD`. */
 export function daysBetween(from: string, to: string): number {
     return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-}
-
-/**
- * НАП's own calendar day. A mandate is a Bulgarian legal day, whatever zone a
- * book keeps or a server runs in, so its last day ends at midnight in Sofia.
- * The database asks the same day through `erp_nap_today()`.
- */
-export function napToday(now: Date): string {
-    return localDateOf(now, ERP_DEFAULT_TIME_ZONE);
 }
 
 export type NapAuthorityState = 'REQUESTED' | 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_VALID';

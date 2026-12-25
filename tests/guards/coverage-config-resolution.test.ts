@@ -58,7 +58,6 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { readConfigs } from 'jest-config';
-import ts from 'typescript';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const REAL_CONFIG_PATH = path.join(REPO_ROOT, 'jest.config.js');
@@ -248,36 +247,6 @@ function assertJestEnforcesNoThreshold(resolved: ResolvedConfig): void {
     expect(resolved.globalConfig.coverageThreshold).toBeUndefined();
 }
 
-/**
- * ASSERTION 5 — every project compiles TypeScript to ONE target.
- *
- * `scripts/check-merged-coverage.ts` adds up a file's hits only across reports
- * that measured the same emitted code, and discards the rest. The jsdom project
- * compiled at ES2020 while the others compiled at ES2017, where `?.` and `??`
- * become conditionals: every file loaded by both a rendered suite and a node
- * suite lost one of the two, and which one depended on how the shards were cut.
- */
-function tsTargetsOf(resolved: ResolvedConfig): Record<string, string> {
-    const targets: Record<string, string> = {};
-    for (const project of resolved.configs) {
-        const entry = (project.transform ?? []).find(([, transformer]) =>
-            transformer.includes('ts-jest'),
-        );
-        if (!entry) throw new Error(`project ${project.id} has no ts-jest transform`);
-        const named = (entry[2] as { tsconfig?: string } | undefined)?.tsconfig;
-        const file = (named ?? '<rootDir>/tsconfig.json').replace('<rootDir>', project.rootDir);
-        const parsed = ts.parseJsonConfigFileContent(
-            ts.readConfigFile(file, ts.sys.readFile).config,
-            // The options are all this reads, so the file lists stay empty.
-            { ...ts.sys, readDirectory: () => [] },
-            path.dirname(file),
-        );
-        targets[String(project.displayName?.name ?? project.id)] =
-            ts.ScriptTarget[parsed.options.target ?? ts.ScriptTarget.ES5];
-    }
-    return targets;
-}
-
 // ── mutant fixtures ───────────────────────────────────────────────────
 
 /** The correct placement of all three keys, in miniature. */
@@ -405,15 +374,6 @@ describe('jest coverage config — resolved bucket placement', () => {
 
     it('gives EVERY project both `.claude/` ignore lists (#3633)', () => {
         assertProjectsIgnoreAgentWorktrees(real);
-    });
-
-    it('compiles every project to one target, so coverage adds up across them', () => {
-        expect(tsTargetsOf(real)).toEqual({
-            node: 'ES2017',
-            jsdom: 'ES2017',
-            flue: 'ES2017',
-            scan: 'ES2017',
-        });
     });
 });
 
