@@ -6860,6 +6860,42 @@ As built (6.4b, it shows and links):
 - **None of this** for a sentence the server composed: what became of a proposal, an answer replaced for
   naming an invented page, a turn the guard stopped, a model that was not to be had.
 
+As built (6.4c, its suggestions can be decided):
+
+- **Who asked is on the row**: `AgentProposal.askedByUserId`, written with the row and never changed (a
+  trigger, which also refuses to name somebody on a row that names nobody), and on no row an agent, a key
+  or a run made (a CHECK). The assistant says only that it is the assistant; the queue's own use case
+  writes the person, so no caller can name somebody else. It is not `composedByUserId`: here the model
+  wrote it and the person asked, and the rule that a composer may not approve stays what it is.
+- **Every proposal of a turn** is on the answer and in its event (`proposals`), each with its own verdict.
+  The single `proposal` stays for a page from before. A turn that queued one and had another withheld used
+  to say only "Not queued".
+- **The routes** are `GET pm/suggestions?ids=` and `POST pm/suggestions/[proposalId]/approve` and
+  `/reject`. They answer the person who asked and nobody else: a suggestion of another person, of another
+  workspace, or about an item or project they do not see reads like one that never was, decided ones too.
+  The plan let whoever may open the queue decide here as well. They decide in the queue, as before: a
+  second door would show them nothing the queue does not, and ids are not a secret to rest a rule on.
+- **One way to decide.** `decideSuggestion` reads the proposal again for the person and hands it to
+  `decideModuleAgentProposal` (6.3e), which calls the queue. The window, a second approver, the second
+  scan, staleness, the change's own key, inflect's write and the audit entries are asked there.
+- **"May the person who asked approve it themselves?"** is one constant, `ASKER_DECIDES` in
+  `src/lib/pm/suggestions/types.ts`, `true` until the owner says otherwise. With `false` the card shows the
+  change and says who decides; an asker who may open the queue still decides, as they could there.
+- **A request sent twice.** Asked again for what they already did, the person gets how it stands, and
+  nothing is written. Any other late decision gets the queue's refusal. After every refusal, and after an
+  answer that was lost, the card reads the suggestion again, so it never guesses.
+- **An approval that broke off.** The queue takes the proposal before it makes the change and never gives
+  it back, so an approved row may have changed nothing. The card says "approved" only beside a change that
+  is known to be made: the queue recorded it, or the module's own row (`PmProposalResult`), written with
+  the item or the comment, proves it. Otherwise it says that this is not confirmed, and reads once more
+  after five seconds, since the write may still run.
+- **The card** (`components/pm/assistant/AnswerSuggestions.tsx`) stands on 6.3e's `ModuleProposalReview`:
+  the change, and under it the control. What came of it takes the focus the button had, and links to the
+  item. Where the card, its route or the row's asker is missing, as beside a release from before, the note
+  that leads to the review queue stands, as it did.
+- **Left**: a turn that was refused or broke off after it had queued something names no ids, so that one is
+  decided in the queue. Asking the same in words ("approve it") does nothing, by design.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
@@ -6945,6 +6981,44 @@ As built (6.5b1, declaring and storing; nothing in the product calls it yet, and
   takes the newest first, so a record that always fails has to be put off, or it stands first for ever.
 - **For 6.5c.** Whether a changed text still says a passage is asked by cutting it again and comparing
   `contentHash`.
+
+As built (6.5b2, keeping it true; no search asks for the passages yet, and `PM_KNOWLEDGE` is off):
+
+- **The repositories mark, not the use cases** (`src/app-layer/repositories/pm/knowledge-marks.ts`). A method
+  that writes a text says so beside its change notice, and one statement at the end of the transaction
+  marks everything it said. So a rule, a template, a repeat, an approved proposal, an email, an import and
+  its undo are covered without a line of their own, a bulk act costs one query, and two people wait for
+  each other only over the same text. `tests/guards/pm-knowledge-mark-seam.test.ts` pins every method that
+  writes one of the tables: it marks, or it is listed with why it writes no text.
+- **While the switch is closed** the same statement marks the texts that have a row and adds none. An edit is
+  not lost, and a deployment that never opened the index writes nothing. Comparing the time of a change with
+  the time of a run would have been free, but it can miss one: a transaction's time is older than its commit.
+- **A deleted project marks nothing**, which is not what 6.5b1 expected. A project may have 100,000 texts, and
+  the act that deletes it would write a row for each, twice when it is restored. The index reads a record
+  whatever became of its project. `cite` hides it at once, a restore shows it at once with nothing to embed, and
+  the purge removes the passages. The nightly fill passes a deleted project's texts over.
+- **Moves and purges** go through `knowledge-records.ts`, with the records locked. A project's purge removes
+  its passages by its pages' ids and then by scope, after the rows are gone, since a move may have left some
+  under another project.
+- **A workspace that lost the module** keeps its passages with its records. Its purges are refused like every
+  job of the module's, so neither goes without the other, and the policy hides both. Holding the module
+  again, it goes on; purged itself, it loses everything.
+- **`pm-knowledge-index`** takes 50 texts at a time, the newest first, and stops at 200 passages, after four
+  minutes, or when the service failed three times in a row. A text that fails waits 15 minutes, then twice as
+  long each time, at most a day (`failures`, a new column); a change to it starts again. One run at a time in the
+  deployment: a key in Redis is the turn, and a workspace that finds it taken stands in a line that the run
+  before it calls from. From 22:00 to 06:00 a workspace with more to do joins the line again.
+- **`pm-knowledge-upkeep`** walks the texts by id, a thousand at a time, and probes the row of each: it adds the
+  missing ones, due since the text last changed, and makes due what an older revision built. Then it removes the
+  passages of no record. It passes over a record somebody holds.
+- **`KnowledgeSource` is in the plan checks** (`tests/pm-perf`), with a row for every live text of the scale seed
+  (`scripts/pm-seed-scale/knowledge.ts`). The first form of the upkeep's search read every row of the workspace
+  for each batch; the check showed it. At 10k the mark of one edit touches some 35 buffers, and a bulk act's 540
+  rows 13,500, nearly all of it the table's five indexes.
+- **For 6.5c.** A text is out of date in the index for two minutes and up to a quarter of an hour, more by day when
+  many wait. `cite` is asked for every hit, so nothing deleted or out of reach is shown meanwhile.
+- **For 6.5d.** `app`, `worker`, `a2a-grpc` and `collab` all need the switch. An image without the marks, run with the
+  index open, misses edits (`docs/deployment.md` says how to make every row due again).
 
 ### Retirement of Islestone
 

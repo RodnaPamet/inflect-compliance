@@ -204,6 +204,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/search/files',
         'pm/search/page-files',
         'pm/search/pages',
+        'pm/suggestions',
+        'pm/suggestions/[proposalId]/approve',
+        'pm/suggestions/[proposalId]/reject',
         'pm/teams',
         'pm/teams/[teamId]',
         'pm/teams/[teamId]/cycle-schedule',
@@ -414,8 +417,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-checklist-record-pdf', 'pm-checklist-record-send', 'pm-electrical-pack-pdf', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-fetch', 'pm-comment-email-sweep', 'pm-delegate-session-sweep', 'pm-comment-email-purge', 'pm-chat-event', 'pm-chat-teardown', 'pm-chat-preview', 'pm-chat-channel-post'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-checklist-record-pdf', 'pm-checklist-record-send', 'pm-electrical-pack-pdf', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-fetch', 'pm-comment-email-sweep', 'pm-delegate-session-sweep', 'pm-comment-email-purge', 'pm-knowledge-index', 'pm-knowledge-upkeep', 'pm-chat-event', 'pm-chat-teardown', 'pm-chat-preview', 'pm-chat-channel-post'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-purge', 'pm-knowledge-upkeep'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
     // timesheet reminder (A20d) at 09:20. A rule on a date (A36a) fires as its day begins.
@@ -428,7 +431,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // Webhooks (A37d): lapsed attempts, lost jobs and due holds, always.
     // Comment by email (A38a): received replies whose job was lost, while the deployment opens it.
     // Agent sessions (6.3a): the silent ones and what a stopped agent still holds, always.
-    quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-checklist-record-send': 'ALWAYS', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS', 'pm-import-watchdog': 'PM_IMPORTS', 'pm-comment-email-sweep': 'PM_EMAIL_COMMENTS', 'pm-delegate-session-sweep': 'ALWAYS' },
+    // Search by meaning (6.5b2): the changed texts, while the deployment opens the index.
+    quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-checklist-record-send': 'ALWAYS', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS', 'pm-import-watchdog': 'PM_IMPORTS', 'pm-comment-email-sweep': 'PM_EMAIL_COMMENTS', 'pm-delegate-session-sweep': 'ALWAYS', 'pm-knowledge-index': 'PM_KNOWLEDGE' },
     // A11c, A11d and A32g: the palette asks each in turn (`src/lib/search/module-search.ts`); a file's hit for an item or
     // a page that is found already is dropped.
     search: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'],

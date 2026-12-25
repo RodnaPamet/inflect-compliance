@@ -336,7 +336,8 @@ function BeforeAfterList({ proposalId, diff }: { proposalId: string; diff: Propo
                         {fieldLabel(f.field)}
                         {!f.changed && ` · ${t('proposals.diff.unchanged')}`}
                     </span>
-                    <div className="grid gap-tight sm:grid-cols-2">
+                    {/* One column that may shrink, so a word longer than a phone breaks instead of widening the page. */}
+                    <div className="grid grid-cols-1 gap-tight sm:grid-cols-2">
                         <div>
                             <span className="block text-xs uppercase tracking-wide text-content-subtle">
                                 {t('proposals.diff.beforeColumn')}

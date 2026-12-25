@@ -181,9 +181,9 @@ export function deferBeforeCommit(db: unknown, tenantId: string, fn: () => Promi
     collector.beforeCommit.push(fn);
 }
 
-/** Before the commit: the deferred writes, in the order they were given. A failure is the transaction's. */
+/** Before the commit: the deferred writes, in the order they were given, those a deferred write defers included. A failure is the transaction's. */
 export async function runBeforeCommit(collector: NoticeCollector): Promise<void> {
-    for (const fn of collector.beforeCommit.splice(0)) await fn();
+    for (let fn = collector.beforeCommit.shift(); fn; fn = collector.beforeCommit.shift()) await fn();
 }
 
 /**
