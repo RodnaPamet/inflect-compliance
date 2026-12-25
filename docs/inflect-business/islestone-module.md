@@ -6415,6 +6415,40 @@ As built (6.3a, a delegate and its agent sessions):
 - **Not here yet**: the item's page, lists, My Work and the notices (6.3b). Their three
   notification types ship here unwritten, a release before their writer (decisions 812, 842).
 
+As built (7.0, a work item's dates are kept as they change), 2026-12-25:
+
+- **Why now.** Nothing wrote down when a due date moved: an edit's audit entry names the field and
+  no value. "What slipped" (7.4) can be answered only from the day this ships, so it goes ahead of
+  its readers. Nothing on screen changes and no usecase reads it yet.
+- **Where.** `WorkItemTransition`, written by its trigger as before, so an edit, a bulk edit, a
+  reschedule, a calendar, an import again and an older release's writes are all recorded. Six
+  columns: the start and the due date after the change, both before it (`fromStartDate`,
+  `fromDueDate`), `datesRecorded` and `datesOnly`. The trigger also fires on the two dates.
+- **How to read it.** A date moved in a row where its two sides differ, by their difference; a
+  period's rows alone say what slipped in it. A completion's row says the due date that stood when
+  the item was done. NULL is "no date" only where `datesRecorded` is true: rows from before say
+  false. An item's date at a moment is its latest recorded row's at or before it, else what its
+  next change moved it from, else the one it has now.
+- **No backfill, and nothing lost by it.** Because a row holds the date it moved from, the first
+  change of an item that was there already has its "before". The migration writes no row; it holds
+  off item writes for some milliseconds, in one transaction that takes its locks as an item's
+  write does.
+- **No figure counts it.** A change of dates alone is a row of its own, and a row counts by being
+  there: as the first row of an item from before the record, or the first after an import's
+  arrival, it would give the item an age, a cycle time, a place in the flow, a wait, or a project's
+  forecast an earlier first day, on the day somebody moved its date. So the trigger marks it
+  (`datesOnly`) and every read in `WorkItemTransitionRepository` leaves it out. A test holds every
+  page to the same answer with and without them, another holds the next read to the rule.
+- **The start date too**, which the plan did not name: only both say whether an item moved whole or
+  grew longer, which "why is it late" (7.5) has to tell apart, and it is lost as surely.
+- **Size.** One row an item and act, a hundred for a full bulk edit or reschedule, none more for a
+  create, a template or an import, whose rows hold the dates they came with.
+- **An older release beside it** records dates (the trigger does) and does not know the mark, so
+  until it is replaced its charts count those rows as above. It stores none of its figures. A newer
+  release before the migration cannot read the record; the app migrates before it starts.
+- **For whoever adds a column to the trigger**: it joins the list in the function that decides
+  `datesOnly`, or a change of it beside a date leaves the figures.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

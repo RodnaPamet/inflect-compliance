@@ -17,6 +17,16 @@
  * `WorkItemTransition_creations` is, each with `"importId" IS NULL`: an insert
  * row an import wrote (A39a) is the item's arrival, never a creation, a
  * completion or an entry into Started, in every read here.
+ *
+ * A row written because an item's dates alone changed (7.0, `datesOnly`) is no
+ * part of any figure: every read here leaves it out (`NOT x."datesOnly"`), so
+ * it sees exactly the rows it saw before the dates were kept. It repeats the
+ * item's picture, but where it stands among the rows counts: as the first row
+ * of an item from before the record, or the first after an import's arrival,
+ * it would be an entry into Started, a first day of history, an item in the
+ * flow. A completion and a creation need no such predicate: their own (another
+ * category before, or none) no such row meets. The rule is held for every read
+ * by `tests/unit/pm/transition-reads-leave-date-rows-out.test.ts`.
  */
 import { Prisma, type WorkflowStateCategory } from '@prisma/client';
 
@@ -132,11 +142,11 @@ function completionsCte(ctx: Ctx, s: RecordScope, from: Date, to: Date, asOf: Da
                 WHERE l."tenantId" = ${t} AND l."workItemId" = c."workItemId"
                   AND l."at" >= c."at" AND l."at" <= ${ts(asOf)}
                   AND (l."at" > c."at" OR l."id" > c."id")
-                  AND l."stateCategory" <> 'DONE'
+                  AND l."stateCategory" <> 'DONE' AND NOT l."datesOnly"
                 LIMIT 1) IS NULL
            AND NOT COALESCE((
                SELECT z."deleted" FROM "pm"."WorkItemTransition" z
-                WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(asOf)}
+                WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(asOf)} AND NOT z."datesOnly"
                 ORDER BY z."at" DESC, z."id" DESC LIMIT 1), true)`;
 }
 
@@ -181,7 +191,12 @@ export interface HistoryProjects {
 export class WorkItemTransitionRepository {
     // ── The cycle burn-up (A6b) ───────────────────────────────────────
 
-    /** The items ever recorded in a cycle, by id, one past the cap. */
+    /**
+     * The items ever recorded in a cycle, by id, one past the cap. The one read
+     * that does not name `datesOnly`: an item is in a cycle by a row that put it
+     * there, so a date row adds no id, and asking for the column would take the
+     * read off the index alone.
+     */
     static async itemIdsEverInCycle(db: PrismaTx, ctx: Ctx, cycleId: string): Promise<string[]> {
         const rows = await db.workItemTransition.findMany({
             where: { tenantId: ctx.tenantId, cycleId },
@@ -197,7 +212,7 @@ export class WorkItemTransitionRepository {
     static async transitionsOf(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[], until: Date): Promise<TransitionRow[]> {
         if (workItemIds.length === 0) return [];
         return db.workItemTransition.findMany({
-            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, at: { lte: until } },
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, at: { lte: until }, datesOnly: false },
             orderBy: [{ at: 'asc' }, { id: 'asc' }],
             take: BURN_UP_TRANSITION_CAP,
             select: { id: true, workItemId: true, projectId: true, cycleId: true, stateCategory: true, deleted: true, at: true, estimatePoints: true, estimateMinutes: true },
@@ -231,9 +246,9 @@ export class WorkItemTransitionRepository {
             WITH done AS (${completionsCte(ctx, s, window.from, window.to, window.asOf)})
             SELECT d."workItemId", d."teamId", d."at" AS "completedAt",
                    (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND st."at" <= d."at") AS "startedAt",
+                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND NOT st."datesOnly" AND st."at" <= d."at") AS "startedAt",
                    (SELECT CASE WHEN f."importId" IS NULL THEN f."at" END FROM "pm"."WorkItemTransition" f
-                     WHERE f."tenantId" = ${t} AND f."workItemId" = d."workItemId"
+                     WHERE f."tenantId" = ${t} AND f."workItemId" = d."workItemId" AND NOT f."datesOnly"
                      ORDER BY f."at", f."id" LIMIT 1) AS "createdAt"
               FROM done d
              ORDER BY d."at" DESC, d."id" DESC
@@ -257,7 +272,7 @@ export class WorkItemTransitionRepository {
                        ${itemSql('c', s)}
                        AND NOT COALESCE((
                            SELECT z."deleted" FROM "pm"."WorkItemTransition" z
-                            WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(window.asOf)}
+                            WHERE z."tenantId" = ${t} AND z."workItemId" = c."workItemId" AND z."at" <= ${ts(window.asOf)} AND NOT z."datesOnly"
                             ORDER BY z."at" DESC, z."id" DESC LIMIT 1), true))::int AS "created"`);
         return { done: Number(row?.done ?? 0), created: Number(row?.created ?? 0) };
     }
@@ -270,7 +285,7 @@ export class WorkItemTransitionRepository {
         const rows = await db.$queryRaw<Array<{ workItemId: string }>>(Prisma.sql`
             SELECT DISTINCT t."workItemId"
               FROM "pm"."WorkItemTransition" t
-             WHERE t."tenantId" = ${ctx.tenantId} AND t."at" <= ${ts(until)}
+             WHERE t."tenantId" = ${ctx.tenantId} AND t."at" <= ${ts(until)} AND NOT t."datesOnly"
                AND ${scopeSql(ctx, 't', s)}
                ${itemSql('t', s)}
              LIMIT ${take}`);
@@ -322,7 +337,7 @@ export class WorkItemTransitionRepository {
                        ${weight} AS "w"
                   FROM "pm"."WorkItemTransition" t
                  WHERE t."tenantId" = ${t} AND t."workItemId" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...itemIds]}::text[]) AS u("id")))
-                   AND t."at" <= ${ts(window.asOf)} AND t."at" < ${ts(window.end)}
+                   AND t."at" <= ${ts(window.asOf)} AND t."at" < ${ts(window.end)} AND NOT t."datesOnly"
                 WINDOW w AS (PARTITION BY t."workItemId" ORDER BY t."at", t."id" ROWS UNBOUNDED PRECEDING)
             ), b AS (
                 SELECT r."workItemId", r."id", r."at", r."bucket", CASE WHEN r."bucket" = 'OUT' THEN NULL ELSE r."w" END AS "w"
@@ -399,7 +414,7 @@ export class WorkItemTransitionRepository {
             WITH items AS (
                 SELECT DISTINCT t."workItemId"
                   FROM "pm"."WorkItemTransition" t
-                 WHERE t."tenantId" = ${t} AND t."at" <= ${R}
+                 WHERE t."tenantId" = ${t} AND t."at" <= ${R} AND NOT t."datesOnly"
                    AND ${scopeSql(ctx, 't', s)}
                    ${itemSql('t', s)}
                  LIMIT ${window.itemLimit + 1}
@@ -411,7 +426,7 @@ export class WorkItemTransitionRepository {
                        row_number() OVER w AS "ord",
                        LEAD(t."at") OVER w AS "nextAt"
                   FROM "pm"."WorkItemTransition" t
-                 WHERE t."tenantId" = ${t} AND t."at" <= ${R}
+                 WHERE t."tenantId" = ${t} AND t."at" <= ${R} AND NOT t."datesOnly"
                    AND t."workItemId" = ANY(ARRAY(SELECT i."workItemId" FROM items i))
                    AND (SELECT c."n" FROM counted c) <= ${window.itemLimit}
                 WINDOW w AS (PARTITION BY t."workItemId" ORDER BY t."at", t."id")
@@ -486,7 +501,7 @@ export class WorkItemTransitionRepository {
               FROM (
                 SELECT w."id", w."teamId", w."number", w."title", p."keyPrefix",
                        (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL) AS "startedAt"
+                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND NOT st."datesOnly") AS "startedAt"
                   FROM "pm"."WorkItem" w
                   JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
                        AND (${s.includeArchived}::boolean OR p."archivedAt" IS NULL)
@@ -520,7 +535,7 @@ export class WorkItemTransitionRepository {
               FROM "pm"."Project" p
               CROSS JOIN LATERAL (
                   SELECT f."at" FROM "pm"."WorkItemTransition" f
-                   WHERE f."tenantId" = ${t} AND f."projectId" = p."id"
+                   WHERE f."tenantId" = ${t} AND f."projectId" = p."id" AND NOT f."datesOnly"
                    ORDER BY f."at" LIMIT 1) m
              WHERE p."tenantId" = ${t} AND p."deletedAt" IS NULL
                AND (${all}::boolean OR p."id" = ANY(${granted}::text[]))
@@ -560,7 +575,7 @@ export class WorkItemTransitionRepository {
               CROSS JOIN LATERAL (
                     SELECT x.*
                       FROM "pm"."WorkItemTransition" x
-                     WHERE x."tenantId" = ${t} AND x."workItemId" = c."workItemId" AND x."at" >= c."firstAt" AND x."at" <= ${ts(window.asOf)}
+                     WHERE x."tenantId" = ${t} AND x."workItemId" = c."workItemId" AND x."at" >= c."firstAt" AND x."at" <= ${ts(window.asOf)} AND NOT x."datesOnly"
                     OFFSET 0) r
              ORDER BY r."workItemId", r."at", r."id"`);
         return rows.map((r) => ({ ...r, seq: Number(r.seq) }));

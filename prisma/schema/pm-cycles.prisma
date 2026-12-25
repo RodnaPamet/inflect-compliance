@@ -81,7 +81,7 @@ model Cycle {
   @@schema("pm")
 }
 
-/// One recorded change to a work item's state, cycle, project or deletion
+/// One recorded change to a work item's state, cycle, project, dates or deletion
 /// (Islestone's ADR 0006 "Transition"). Written ONLY by the trigger
 /// `pm.work_item_transition_record` (SECURITY DEFINER; `app_user` holds
 /// SELECT alone), each row the item's picture after the change; read by the
@@ -110,6 +110,24 @@ model WorkItemTransition {
   /// A19: the item's estimate columns after the change; NULL in rows from before.
   estimatePoints    Int?
   estimateMinutes   Int?
+  /// 7.0: the item's dates after the change, and before it. The dates moved in
+  /// this row exactly where the two sides differ, by their difference; an
+  /// insert row has nothing before. NULL is "no date" only where
+  /// `datesRecorded` is true. An item none of whose rows moved a date had the
+  /// one it has now, or the one its next change moved it from.
+  startDate         DateTime?              @db.Date
+  fromStartDate     DateTime?              @db.Date
+  dueDate           DateTime?              @db.Date
+  fromDueDate       DateTime?              @db.Date
+  /// 7.0: false in every row from before the dates were kept: its four dates
+  /// are NULL because nobody wrote them down, never because the item had none.
+  /// The trigger writes true.
+  datesRecorded     Boolean                @default(false)
+  /// 7.0: only the dates changed; the rest repeats the item's previous picture.
+  /// Every figure leaves such a row out (`NOT "datesOnly"`): counted, it would
+  /// give an item from before the record, or one an import brought, a first
+  /// row, an entry into Started or an age on the day somebody moved its date.
+  datesOnly         Boolean                @default(false)
   deleted           Boolean
   at                DateTime               @default(now())
   /// A39a: on the row of an item an import wrote, that import (no FK). Such a row is
