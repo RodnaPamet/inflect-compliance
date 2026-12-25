@@ -6804,6 +6804,26 @@ As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet)
   refusals have their sentence on the session, in both languages, and in a rule's execution, whose
   details are in English as all of them are.
 
+As built (6.3f2, setting both budgets):
+
+- **An agent's budget** is set in the card "Tokens this month" on its page, through
+  `PATCH admin/agents/[agentId]/budget`, by whoever sets the workspace's (`admin.agent_registry` and
+  the same floor). Audited as `AGENT_TOKEN_BUDGET_SET` with both values. A retired agent takes none.
+- **A project's budget** is set behind "Agent budget" on the project's page, through
+  `GET` and `PUT pm/projects/[projectId]/token-budget`, by whoever may edit the project
+  (`pm_projects.edit`). The path does not say "agent": no route of a module may be an agent surface.
+  Audited as `PROJECT_UPDATED` with both values. An archived project takes none. The project's own
+  read does not carry the budget, so a person who may not edit the project does not see it.
+- **The bounds are the workspace's**: none, 0 for no runs, or from one run's ceiling (200,000) up. An
+  agent whose card caps a run lower takes no smaller budget either: its card may be widened later,
+  and the budget would then refuse every run while it reads as one.
+- **One form** (`src/components/agentic/MonthlyBudgetFields.tsx`), taken out of the register page's
+  panel, serves all three budgets. It refuses what the server would refuse, with the reason.
+- **Beside each setting** stand the month's use and what open runs may still use; the dialog and the
+  page say that a run which works elsewhere is not counted, and what holds it instead.
+- **A new budget decides about the next start.** A start that read the budget a moment before it was
+  changed is held to the one it read.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
