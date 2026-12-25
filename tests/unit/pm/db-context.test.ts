@@ -88,6 +88,19 @@ describe('runPmPartOfTransaction', () => {
         expect(order).toEqual(['write', 'end of the part', 'deferred', 'deferred by the end']);
     });
 
+    it('a write a deferred write defers is made too, after those already waiting', async () => {
+        const tx = platformTx();
+        const order: string[] = [];
+        await runPmPartOfTransaction(tx, ctx, async () => {
+            deferBeforeCommit(tx, 't1', async () => {
+                order.push('first');
+                deferBeforeCommit(tx, 't1', async () => void order.push('what the first asked for'));
+            });
+            deferBeforeCommit(tx, 't1', async () => void order.push('second'));
+        });
+        expect(order).toEqual(['first', 'second', 'what the first asked for']);
+    });
+
     it('two parts of one transaction each keep their own', async () => {
         const tx = platformTx();
         const order: string[] = [];

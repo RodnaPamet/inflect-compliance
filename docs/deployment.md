@@ -571,15 +571,27 @@ opened.
 
 Open, the knowledge store may hold the module's work items, pages and comments as
 passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
-In this release nothing in the product fills it or searches it yet, so leave the
-switch unset until the release notes say that it does something.
+In this release nothing searches them yet, so an open switch only spends the
+embedding service's time. Leave it unset until the release notes say what it is for.
 
 It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
 and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
 is missing. The texts are embedded inside the deployment and sent to nobody.
 
+To open it, set `PM_KNOWLEDGE=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`,
+since each of them writes the module's texts. The next night finds everything written
+before (`pm-knowledge-upkeep`), and `pm-knowledge-index` then embeds it, the newest
+first: 200 passages a quarter of an hour by day, and from 22:00 to 06:00
+(`NOTIFICATIONS_TZ`) one run after another. The job's result says how a workspace
+stands: `COVERED` (nothing is due), `MORE_DUE`, `IN_LINE` (another workspace's run has
+the turn), or what is missing or failing, which is also an error in the job's log.
+
 Closed again, nothing more of the module's is read for the index or embedded. What it
 holds stays, is still moved and deleted with its records, and goes with the workspace.
+A text the index knows is still marked when it changes, so an index that is opened again
+brings itself up to date. An image from before this release does not mark: after running
+one with the index open, set every row due again once the newer image is back:
+`UPDATE pm."KnowledgeSource" SET "dueAt" = now(), "changes" = "changes" + 1`.
 
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 

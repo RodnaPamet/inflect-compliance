@@ -3,7 +3,7 @@
  * records the module's own use cases made, in a real Postgres with RLS live.
  *
  *   1. What is indexed: each of the four sources with its text and its scope;
- *      nothing of a short comment, a deleted record or a deleted project's.
+ *      nothing of a short comment or a deleted record.
  *   2. Again: an unchanged record embeds nothing, an edited one only what
  *      changed, a deleted one loses its passages.
  *   3. What a run refuses, before it reads anything, and when it stops.
@@ -13,8 +13,8 @@
  *   6. Who sees a passage's source: the live record under the caller's own
  *      visibility decides, whatever the store says.
  *
- * Nothing in the product calls the use case yet (6.5b2), so the test does, the
- * way the module's job and its moves will.
+ * The test calls the Platform's use case itself; what the module's own job, moves
+ * and purges make of it is `pm-knowledge-jobs` and `pm-knowledge-marks` (6.5b2).
  */
 import type { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -257,15 +257,15 @@ describeFn('the PM module’s texts in the knowledge store', () => {
             expect(await stored(short)).toEqual([]);
         });
 
-        it('an archived project’s item is indexed, a deleted project’s is not', async () => {
+        it('an archived project’s item is indexed, and a deleted project’s, whose passages wait for its restore or its purge', async () => {
             const project = (await createProject(olive(), { teamId, name: 'Short lived', keyPrefix: 'SHL' })).id;
             const i = await newItem('In a project that ends', undefined, project);
             await setProjectArchived(olive(), project, true);
             expect((await index([item(i)])).sources[0]!.outcome).toBe('INDEXED');
             await setProjectArchived(olive(), project, false);
             await deleteProject(olive(), project);
-            expect((await index([item(i)])).sources[0]!.outcome).toBe('SOURCE_NOT_INDEXABLE');
-            expect(await stored(i)).toEqual([]);
+            expect((await index([item(i)])).sources[0]!.outcome).toBe('UNCHANGED');
+            expect(await stored(i)).toHaveLength(1);
         });
 
         it('another workspace’s record, named here, is read as gone and touches nothing of theirs', async () => {
