@@ -88,6 +88,13 @@ describe('resolveBackDestination', () => {
         ).toBeNull();
     });
 
+    it('renders no link to a parent this workspace is not offered, and still goes back to where it came from', () => {
+        const offers = (href: string) => href !== `${T}/assets`;
+        expect(resolveBackDestination(input({ offers }))).toBeNull();
+        expect(resolveBackDestination(input({ offers, referrer: `${T}/risks` }))?.href).toBe(`${T}/risks`);
+        expect(resolveBackDestination(input({ offers: () => true }))?.href).toBe(`${T}/assets`);
+    });
+
     it('renders no link for a page with no canonical parent and no referrer', () => {
         expect(resolveBackDestination(input({ pathname: `${T}/no-such-section/x`, referrer: null }))).toBeNull();
     });

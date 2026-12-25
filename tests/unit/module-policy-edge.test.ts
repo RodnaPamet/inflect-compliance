@@ -85,7 +85,7 @@ describe('the real edge middleware', () => {
         },
     );
 
-    it.each(['dashboard', 'controls', 'policies/new', 'admin/agents'])(
+    it.each(['dashboard', 'controls', 'policies/new', 'admin/agents', 'agents'])(
         'sends the GRC page %s of the explicit workspace to its tasks',
         async (p) => {
             const res = await atEdge(`/t/sales/${p}`);
@@ -98,7 +98,7 @@ describe('the real edge middleware', () => {
     );
 
     it('admits the Platform pages and APIs and the granted module there', async () => {
-        for (const p of ['/t/sales/tasks', '/t/sales/admin/members', '/api/t/sales/tasks', '/api/t/sales/admin/members', '/api/t/sales/crm/accounts', '/t/sales/crm/accounts']) {
+        for (const p of ['/t/sales/tasks', '/t/sales/agents/proposals', '/t/sales/agents/runs/r1', '/t/sales/admin/members', '/api/t/sales/tasks', '/api/t/sales/admin/members', '/api/t/sales/crm/accounts', '/t/sales/crm/accounts']) {
             const res = await atEdge(p);
             expect({ p, status: res.status }).toEqual({ p, status: 200 });
         }
