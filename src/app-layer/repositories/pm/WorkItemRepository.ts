@@ -40,6 +40,7 @@ import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/li
 import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
 import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityArgs, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { itemTexts, markKnowledge } from './knowledge-marks';
 import { ReviewRepository, type ReviewGlanceRound } from './ReviewRepository';
 import { SEARCH_MATCH_CAP } from './SearchVectorRepository';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
@@ -548,6 +549,9 @@ export type WorkItemPatch = Partial<{
     /** 6.3a: the agent working on it (`delegate.ts`). Clearing the assignee clears it too, by a trigger. */
     delegateAgentId: string | null;
 }>;
+
+/** Whether a patch writes what the item says: what search by meaning is built from (`workItemKnowledgeText`). */
+const writesText = (patch: WorkItemPatch): boolean => patch.title !== undefined || patch.description !== undefined;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
 export function utcDay(d: Date): Date {
@@ -1607,7 +1611,10 @@ export class WorkItemRepository {
             where: { id: { in: list }, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v)] },
             data: { ...patch, version: { increment: 1 } },
         });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', list));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemNotices('upsert', list));
+            if (writesText(patch)) markKnowledge(db, ctx, { sources: itemTexts(list) });
+        }
         return result.count;
     }
 
@@ -1750,7 +1757,10 @@ export class WorkItemRepository {
             data: { ...data, version: { increment: 1 } },
         });
         // The destination's notice, naming the source so its views drop the row.
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...movedNotices(fromProjectId, [id]));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...movedNotices(fromProjectId, [id]));
+            markKnowledge(db, ctx, { workItemIds: [id] });
+        }
         return result.count;
     }
 
@@ -2276,6 +2286,7 @@ export class WorkItemRepository {
             { kind: 'workItem', op: 'upsert', id: row.id, projectId: data.projectId, version: row.version },
             ...(data.parentId ? [{ kind: 'workItemPart' as const, id: data.parentId, projectId: data.projectId, part: 'subItems' as const }] : []),
         );
+        markKnowledge(db, ctx, { sources: itemTexts([row.id]) });
         // Its type's default steps, when it has any, are planned after it.
         return { ...row, reviewRounds: [] };
     }
@@ -2299,6 +2310,7 @@ export class WorkItemRepository {
         });
         if (result.count > 0) {
             recordNotice(db, ctx.tenantId, ...itemNotices('upsert', [id]), ...(patch.parentId ? itemPartNotices('subItems', [patch.parentId]) : []));
+            if (writesText(patch)) markKnowledge(db, ctx, { sources: itemTexts([id]) });
         }
         return result.count;
     }
@@ -2436,7 +2448,10 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null },
             data: { deletedAt: now, deletedByUserId: ctx.userId, deletionId, version: { increment: 1 } },
         });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('delete', ids));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemNotices('delete', ids));
+            markKnowledge(db, ctx, { workItemIds: ids });
+        }
         return result.count;
     }
 
@@ -2504,7 +2519,10 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletionId, deletedAt: { not: null } },
             data: { deletedAt: null, deletedByUserId: null, deletionId: null, version: { increment: 1 } },
         });
-        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
+            markKnowledge(db, ctx, { sources: itemTexts(ids), workItemIds: ids });
+        }
         return result.count;
     }
 

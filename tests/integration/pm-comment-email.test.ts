@@ -55,6 +55,7 @@ import { clearAllRateLimits } from '@/lib/security/rate-limit';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmApiWorld } from '../helpers/pm-api-world';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -297,9 +298,11 @@ describeFn('comment by email', () => {
             await deliver(emailId, address, svixId);
             expect(enqueueMock.mock.calls).toEqual([queued, queued]);
 
-            expect(await processCommentEmail({ tenantId, inboundId: row.id })).toBe('POSTED');
+            expect(await withKnowledgeOpen(() => processCommentEmail({ tenantId, inboundId: row.id }))).toBe('POSTED');
             const posted = (await commentsOn(item.id)).at(-1)!;
             expect(posted).toMatchObject({ authorUserId: world.users.mia, body: 'My answer.' });
+            // A comment made of an email is due in the knowledge index like any other (6.5b2).
+            expect(await dueOf(prisma, posted.id)).toEqual([posted.id]);
             expect(await inboundOf(emailId)).toMatchObject({ status: 'PROCESSED', commentId: posted.id, senderCheck: 'VERIFIED', attachmentsDropped: 1, leaseUntil: null });
             expect(await bells()).toContain(`ivo: PM_WORK_ITEM_WATCH_UPDATE ${item.key} "Replied": new comment`);
             const audits = await prisma.auditLog.findMany({ where: { tenantId, entityId: posted.id, action: { startsWith: 'COMMENT_' } }, orderBy: { createdAt: 'asc' } });

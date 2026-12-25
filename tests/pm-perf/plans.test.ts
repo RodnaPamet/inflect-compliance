@@ -43,6 +43,7 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { TimesheetRepository } from '@/app-layer/repositories/pm/TimesheetRepository';
 import { WebhookRepository } from '@/app-layer/repositories/pm/WebhookRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
+import { KNOWLEDGE_KINDS, KnowledgeSourceRepository } from '@/app-layer/repositories/pm/KnowledgeSourceRepository';
 import { AUTOMATION_ANALYTICS_MAX_ROWS } from '@/app-layer/usecases/pm/automation-analytics';
 import { PAGE_VERSION_COMPACTION_BATCH } from '@/app-layer/usecases/pm/page-version-compaction';
 import { PAGE_VERSION_AUTOMATIC_CAP, PAGE_VERSION_KEEP_ALL_DAYS } from '@/app-layer/domain/pm/page-version';
@@ -161,6 +162,8 @@ interface PerfWorld {
     webhookId: string;
     versionedPageId: string;
     memberIds: string[];
+    /** 6.5b2: a hundred live pages. */
+    pageIds: string[];
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -652,6 +655,40 @@ const RUNNERS: Record<string, Runner> = {
     },
     "job: the digest's unread notices": (db, c) => PmInboxRepository.unreadSince(db, c, { userIds: w.memberIds, types: ['PM_WORK_ITEM_COMMENTED'], since: daysAgo(1), until: new Date(), take: 500 }),
     'job: the notice purge page': (db, c) => PmInboxRepository.purgeExpired(db, c, { doneBefore: daysAgo(80), readBefore: daysAgo(85) }, 500),
+    // ── What the knowledge index has (6.5b2) ─────────────────────────────
+    // One text, as nearly every write marks, with the index open and closed.
+    'knowledge: the mark of one edit': async (db, c) => {
+        const sources = [{ workItemId: w.itemId, commentId: null }];
+        await KnowledgeSourceRepository.markDue(db, c, { sources }, { addNew: true });
+        await KnowledgeSourceRepository.markDue(db, c, { sources }, { addNew: false });
+    },
+    // A bulk act's hundred texts, and everything on a hundred records whose place or life changed, items and pages.
+    'knowledge: the marks of a bulk act': async (db, c) => {
+        const sources = w.blockedIds.map((workItemId) => ({ workItemId, commentId: null }));
+        await KnowledgeSourceRepository.markDue(db, c, { sources, workItemIds: w.namedItemIds, pageIds: w.pageIds }, { addNew: true });
+    },
+    "knowledge: what a move or a purge of a hundred records names, and a project's pages": async (db, c) => {
+        const on = await KnowledgeSourceRepository.knownOn(db, c, { workItemIds: w.namedItemIds, pageIds: w.pageIds });
+        const ofPages = await KnowledgeSourceRepository.knownOnPagesOf(db, c, w.bigProjectId);
+        if (on.length < 100 || ofPages.length === 0) throw new Error('pm-perf: the seeded knowledge rows name none of these records');
+    },
+    "job: the knowledge index's next texts": async (db, c) => {
+        if ((await KnowledgeSourceRepository.listDue(db, c, { take: 50 })).length !== 50) throw new Error('pm-perf: fewer than a pass of the seeded texts is due');
+    },
+    "job: the knowledge upkeep's walk, a page of each kind": async (db, c) => {
+        for (const kind of KNOWLEDGE_KINDS) {
+            const { missing, outdated } = await KnowledgeSourceRepository.behind(db, c, kind, 'c', 1_000);
+            if (missing.length + outdated.length === 0) throw new Error(`pm-perf: the walk found nothing of ${kind}`);
+            await KnowledgeSourceRepository.known(db, c, kind, missing);
+        }
+    },
+    "job: the knowledge upkeep's rows for what it found": async (db, c) => {
+        for (const kind of KNOWLEDGE_KINDS) {
+            const { missing, outdated } = await KnowledgeSourceRepository.behind(db, c, kind, 'c', 1_000);
+            await KnowledgeSourceRepository.add(db, c, kind, missing);
+            await KnowledgeSourceRepository.markOutdated(db, c, outdated);
+        }
+    },
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
@@ -693,6 +730,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         imported: await importOf(tenantId),
         commentAddress: await commentAddressOf(tenantId),
         ...(await growthOf(tenantId)),
+        pageIds: (await prisma.page.findMany({ where: { tenantId, deletedAt: null }, orderBy: { id: 'desc' }, select: { id: true }, take: 100 })).map((p) => p.id),
     };
 }
 

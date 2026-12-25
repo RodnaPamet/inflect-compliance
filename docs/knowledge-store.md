@@ -165,8 +165,27 @@ The last two ask no switch: what is stored stays true while the index is closed.
 `pm."KnowledgeSource"` keeps, per record, whether the index has its text as it is
 now or is due to read it again.
 
-**Nothing in the product calls these yet**, and no search asks for a module's
-passages. Marking a record when it changes, and the jobs, come next.
+**What keeps the PM module's passages true:**
+
+- **Every write marks its text.** The repository method that writes a title, a
+  description, a page or a comment says so (`knowledge-marks.ts`), and one
+  statement at the end of the transaction makes all of them due in two minutes.
+  A guard holds every such method to it
+  (`tests/guards/pm-knowledge-mark-seam.test.ts`).
+- **A move takes the passages along and a purge removes them**, in its own
+  transaction (`knowledge-records.ts`). A deleted project's passages stay until
+  the project is purged; `cite` shows none of them meanwhile, and a restored
+  project has them at once.
+- **`pm-knowledge-index`** runs every quarter of an hour while the switch is on:
+  one workspace at a time in the whole deployment, 200 passages a run by day, and
+  from 22:00 to 06:00 (`NOTIFICATIONS_TZ`) until nothing is due. A text that
+  cannot be indexed is tried again after 15 minutes, then after twice as long
+  each time, at most a day.
+- **`pm-knowledge-upkeep`** runs every night. It finds the texts the index does not
+  know, which is also the first fill, the ones an older revision built, and
+  passages whose record is gone.
+
+No search asks for a module's passages yet.
 
 ### Rebuild and backfill
 
