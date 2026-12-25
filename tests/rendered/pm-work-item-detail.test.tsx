@@ -316,7 +316,8 @@ describe('the PM work-item detail', () => {
         mockReads['/pm/work-items/w-1/delegate'] = {
             delegate: { id: 'ag-1', name: 'Helper', ready: true },
             sessions: [session('se-2', 'c-mine'), session('se-1', 'c-theirs', { status: 'COMPLETE', endReason: 'FINISHED', endedAt: '2026-12-18T10:45:00.000Z' })],
-            affordances: { delegate: true, steer: true },
+            proposals: [],
+            affordances: { delegate: true, steer: true, decide: true },
         };
         renderSheet();
         const [mine, theirs] = (mockReads['/pm/work-items/w-1/comments'] as { items: Array<Record<string, unknown>> }).items;

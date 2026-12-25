@@ -82,7 +82,8 @@ const ended = (over: Partial<DelegateSessionDto> = {}) => session({ status: 'COM
 const answerOf = (sessions: DelegateSessionDto[], over: Partial<WorkItemDelegateDto> = {}): WorkItemDelegateDto => ({
     delegate: { id: 'ag-1', name: 'Helper', ready: true },
     sessions,
-    affordances: { delegate: true, steer: true },
+    proposals: [],
+    affordances: { delegate: true, steer: true, decide: true },
     ...over,
 });
 const NOBODY = answerOf([], { delegate: null });
@@ -212,7 +213,7 @@ describe('the agent among the properties', () => {
     });
 
     it('is only read by somebody who may not hand work over, and on a closed item', async () => {
-        const { calls } = routes(answerOf([session()], { affordances: { delegate: false, steer: true } }));
+        const { calls } = routes(answerOf([session()], { affordances: { delegate: false, steer: true, decide: true } }));
         const { unmount } = render(<DelegateProperty item={item()} />);
         expect(await screen.findByText('Helper')).toBeInTheDocument();
         expect(screen.getByText('Working')).toBeInTheDocument();
@@ -333,7 +334,7 @@ describe('the agent session', () => {
     });
 
     it('lets the assignee answer, stop and take the agent off, and a reader only read', async () => {
-        const { writes } = routes(answerOf([session()], { affordances: { delegate: false, steer: true } }), { [`DELETE ${BASE}`]: { body: answerOf([ended()], { delegate: null, affordances: { delegate: false, steer: true } }) } });
+        const { writes } = routes(answerOf([session()], { affordances: { delegate: false, steer: true, decide: true } }), { [`DELETE ${BASE}`]: { body: answerOf([ended()], { delegate: null, affordances: { delegate: false, steer: true, decide: true } }) } });
         const { unmount } = render(<DelegatePanel item={item()} />);
         expect(await screen.findByRole('button', { name: 'Stop the agent' })).toBeInTheDocument();
         expect(screen.getByLabelText('Message to the agent')).toBeInTheDocument();
@@ -342,7 +343,7 @@ describe('the agent session', () => {
         expect(writes()).toEqual([{ method: 'DELETE', path: BASE, body: undefined, ifMatch: '"7"' }]);
         unmount();
 
-        routes(answerOf([asks], { affordances: { delegate: false, steer: false } }));
+        routes(answerOf([asks], { affordances: { delegate: false, steer: false, decide: false } }));
         render(<DelegatePanel item={item()} />);
         expect(await screen.findByRole('list', { name: 'What Helper and people wrote' })).toBeInTheDocument();
         expect(screen.queryByRole('button')).toBeNull();
