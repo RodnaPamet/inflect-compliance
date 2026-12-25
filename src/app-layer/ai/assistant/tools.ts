@@ -46,6 +46,8 @@ import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import { canSee } from '@/lib/mcp/tool-visibility';
 import { pathTokensInResult } from './guidance';
+import { moduleReadLog } from './module-reads';
+import type { ModuleReads } from './records';
 import type { LoopTool } from './tool-loop';
 
 /**
@@ -138,6 +140,8 @@ export interface AssistantToolSet {
      * flagged one never reaches the model.
      */
     quotedPaths(): ReadonlySet<string>;
+    /** What the held modules' read tools returned this turn, by the same rule: what an answer may link (6.4b). */
+    moduleReads(): readonly ModuleReads[];
 }
 
 /**
@@ -238,6 +242,7 @@ export function assistantTools(
     );
     const outcomes: ProposalOutcome[] = [];
     const quoted = new Set<string>();
+    const reads = moduleReadLog();
 
     const out: LoopTool[] = [];
     for (const def of set.tools) {
@@ -265,6 +270,7 @@ export function assistantTools(
                 // honest sentence, which stays the second line of defence.
                 if (isPropose) outcomes.push(parseProposalOutcome(def.name, raw, titlesOf(args)));
                 for (const path of pathTokensInResult(raw)) quoted.add(path);
+                reads.note(def.name, args, raw);
                 return raw;
             },
         });
@@ -279,5 +285,6 @@ export function assistantTools(
         externalConnections: set.externalConnections,
         proposals: () => outcomes,
         quotedPaths: () => quoted,
+        moduleReads: reads.reads,
     };
 }

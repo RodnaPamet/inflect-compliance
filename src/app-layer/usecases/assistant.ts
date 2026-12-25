@@ -208,6 +208,7 @@ function proposedWhat(outcomes: readonly ProposalOutcome[]): ProposedWhat {
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import { checkGuidanceRoutes, GUIDANCE_ROUTE_REFUSAL, pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 import { assistantModuleScope, NO_MODULE_SCOPE, type AssistantModuleScope } from '@/app-layer/ai/assistant/module-scope';
+import { recordsNamedIn, type AnswerRecords, type ModuleReads } from '@/app-layer/ai/assistant/records';
 import { routeTableForPrompt } from '@/app-layer/ai/assistant/nav-routes';
 
 export const AskAssistantSchema = z.object({
@@ -265,6 +266,12 @@ export interface AssistantAnswer {
      * pages from the text, and these from here.
      */
     pages?: string[];
+    /**
+     * The held modules' records `message` names, and the page of the list it
+     * was read from (Islestone module 6.4b): keys and ids this turn's own
+     * reads returned, and no word of the records themselves. See `records.ts`.
+     */
+    records?: AnswerRecords[];
 }
 
 
@@ -388,6 +395,12 @@ interface ProducedBy {
     readonly readPersonalData: boolean;
     /** The paths in this turn's tool results (`AssistantToolSet.quotedPaths`). */
     readonly quotedPaths: ReadonlySet<string>;
+    /**
+     * What this turn read, where the answer is the model's account of it. Empty
+     * for a sentence the server composed: what became of a proposal, or that
+     * the turn was stopped.
+     */
+    readonly moduleReads: readonly ModuleReads[];
 }
 
 async function runGoverned(
@@ -507,7 +520,8 @@ async function runGoverned(
         answer = { kind: 'answer', message: GUIDANCE_ROUTE_REFUSAL, sentence: { code: 'SCREEN_NOT_VERIFIED' } };
     } else if (!composedProposalOutcome) {
         const pages = pathTokensIn(answer.message).filter((p) => scope.routes.includes(p));
-        if (pages.length > 0) answer = { ...answer, pages };
+        const records = recordsNamedIn(answer.message, by.moduleReads);
+        answer = { ...answer, ...(pages.length > 0 ? { pages } : {}), ...(records.length > 0 ? { records } : {}) };
     }
 
     // ── ART 12 RECORD: ONE ROW PER TURN (#3828) ──
@@ -666,6 +680,7 @@ const DETERMINISTIC: ProducedBy = {
     // It reads counts, never a record's own words.
     readPersonalData: false,
     quotedPaths: new Set(),
+    moduleReads: [],
 };
 
 /**
@@ -779,6 +794,9 @@ async function assistantPosturesFor(ctx: RequestContext): Promise<AssistantPostu
     );
     return { residency: residencyTermsFrom(settings), acknowledgement: acknowledgementFrom(settings) };
 }
+
+/** Turns whose text says that nothing was answered from what was read, so it offers nothing of that either. */
+const NO_ACCOUNT: ReadonlySet<LoopOutcome> = new Set<LoopOutcome>(['halted-provider-unavailable', 'halted-guard-review']);
 
 async function answerFromToolLoop(
     ctx: RequestContext,
@@ -979,6 +997,7 @@ async function answerFromToolLoop(
                 tokensOut: result.tokensOut,
                 readPersonalData: hasReadPersonalData(inv),
                 quotedPaths: set.quotedPaths(),
+                moduleReads: [],
             },
         };
     }
@@ -997,6 +1016,7 @@ async function answerFromToolLoop(
             tokensOut: result.tokensOut,
             readPersonalData: hasReadPersonalData(inv),
             quotedPaths: set.quotedPaths(),
+            moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
         },
     };
 }
@@ -1097,6 +1117,7 @@ export async function streamAssistant(
                   }
                 : {}),
         });
+        if (answer.records !== undefined) opts.emit({ type: 'records', records: answer.records });
         opts.emit({ type: 'done', truncatedAny: false });
     } catch (err) {
         // A GUARD refusal reaches here as a thrown `forbidden(...)`, and it must
