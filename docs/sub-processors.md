@@ -16,7 +16,11 @@ auditor can verify the inventory is accurate, not merely asserted.
 > and **ClamAV** antivirus (`CLAMAV_HOST`, an in-VPC daemon —
 > `src/lib/storage/av-scan.ts`). If an operator points telemetry at a
 > managed Grafana Cloud / AWS Managed Prometheus, that managed service
-> becomes a sub-processor and must be added here.
+> becomes a sub-processor and must be added here. Of an agent's work the
+> traces hold ids, tool and model names, token counts and the class of an error,
+> and no prompt, answer or tool argument
+> ([the list](./observability.md#the-spans-of-an-agents-work)); the message of an
+> error that fails a job or a request is on that job's or request's span.
 
 ## Inventory
 

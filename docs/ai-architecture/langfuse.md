@@ -57,9 +57,15 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Observability is OpenTelemetry, and it already carries the agent runs of
-  the Flue engine.** (Neither the other two engines nor the assistant puts its
-  model and tool calls into a trace; checked 2026-12-25.)
+- **Observability is OpenTelemetry, and it carries the agent runs of all three
+  engines and the assistant's turns** (since 2026-12-25, PM roadmap 6.6d): one
+  span for the run, one for each model call with its tokens and one for each tool
+  call, opened through `src/lib/agentic/gen-ai-spans.ts`
+  ([what they hold](../observability.md#the-spans-of-an-agents-work)).
+  An earlier version of this line said that only Flue's calls were in a trace.
+  That was wrong for the Tool Runner: the Anthropic SDK opened spans of its own
+  there, without content but with each tool's description. They are off now, for
+  they would count each call twice.
   `src/lib/observability/` (OTel traces + metrics over OTLP/HTTP, off unless
   `OTEL_ENABLED=true`, to `OTEL_EXPORTER_OTLP_ENDPOINT`; Sentry errors, structured
   logging through `log()` / `logger` with AsyncLocalStorage context),
@@ -72,9 +78,10 @@ flowchart LR
   the tokens of all its calls added up (#3828); human review stamps Art 14; proposals
   pin `policyCardVersion`; `WorkflowRun.costTokens` is charged from per-turn
   usage; the tenant has a monthly token budget (`monthly-budget-policy.ts`)
-  and the assistant a spend ceiling (`assistant/spend-ceiling.ts`). Flue's
-  telemetry (`flue/telemetry.ts`) is guarded to carry **no content**
-  (`tests/guards/flue-telemetry-carries-no-content.test.ts`).
+  and the assistant a spend ceiling (`assistant/spend-ceiling.ts`). The agents'
+  spans are guarded to carry **no content**
+  (`tests/guards/flue-telemetry-carries-no-content.test.ts`, which holds the
+  shared file and every engine, not Flue alone).
 - **Prompts are code, and policy cards are versioned rows.** Prompt text lives
   in modules such as `risk-assessment/prompt-builder.ts`; agent instructions
   are approved, frozen `AgentProfileVersion`s whose hash the resolver
@@ -87,10 +94,12 @@ flowchart LR
   (2026-11-11) none is planned: Langfuse is not deployed, and no Langfuse
   sub-processor row exists or is proposed.
 - **No trace carries prompt or completion text**, and by D-L4-6 (2026-11-11)
-  none may until three conditions hold together (§ Phase 0). The only
-  content-free telemetry guard today is Flue's; the attribute-allowlist guard
-  of Phase 1 would be the second, and is not built because Phase 1 is not
-  pursued.
+  none may until three conditions hold together (§ Phase 0). For the agents'
+  spans a guard holds it: the attributes are a closed list, pinned by name. An
+  attribute allowlist at the EXPORTER, over every span of the application, was
+  Phase 1's and is not built because Phase 1 is not pursued, so a span around
+  the work (a job's, a request's) still carries the message of an error that is
+  thrown through it.
 - **The Art 12 decision log is NOT content-free, and is not a trace.**
   `AiDecisionLog.outputSummary` holds the model's own answer text, sanitised
   and cut to 4,000 characters for agentic runs and the assistant

@@ -839,6 +839,7 @@ export async function executeFlueRun(
         tools,
         modelSpecifier,
         workerModelSpecifier,
+        ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
         skills,
         maxSubagentsPerTurn,
         // THE DELEGATE'S ANSWER, SCANNED ON RE-ENTRY (#3473, applying #3468's
