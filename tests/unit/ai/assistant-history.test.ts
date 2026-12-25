@@ -132,6 +132,7 @@ function readToolSet() {
         externalConnections: [],
         proposals: () => [],
         quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
@@ -500,6 +501,7 @@ function quarantiningToolSet() {
         externalConnections: [],
         proposals: () => outcomes,
         quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
 }
 
