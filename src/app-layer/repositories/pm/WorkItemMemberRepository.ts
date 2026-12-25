@@ -7,9 +7,13 @@
  * Every query names `tenantId` and the `pm` schema (owner decision 808).
  * Items are locked in id order in one statement before anything writes them
  * (Islestone's decision 173), so the removal and a multi-item write on the
- * same items take their locks in the same order.
+ * same items take their locks in the same order. Each write that raises an
+ * item's version records its change notice, as every other writer does.
  */
 import type { PrismaTx } from '@/lib/db-context';
+import { recordNotice } from '@/lib/pm/live/collector';
+
+import { itemNotices } from './work-item-notices';
 
 export class WorkItemMemberRepository {
     /**
@@ -43,10 +47,13 @@ export class WorkItemMemberRepository {
      * exactly what a writer committed between the two.
      */
     static async unassignAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
-        return db.$executeRaw`
+        const written = await db.$queryRaw<Array<{ id: string }>>`
             UPDATE pm."WorkItem"
                SET "assigneeId" = NULL, "version" = "version" + 1, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}`;
+             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}
+         RETURNING "id"`;
+        recordNotice(db, tenantId, ...itemNotices('upsert', written.map((r) => r.id)));
+        return written.length;
     }
 
     /**
@@ -54,10 +61,13 @@ export class WorkItemMemberRepository {
      * increased. The predicate decides the rows, as `unassignAll`'s does.
      */
     static async clearWaitingOnAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
-        return db.$executeRaw`
+        const written = await db.$queryRaw<Array<{ id: string }>>`
             UPDATE pm."WorkItem"
                SET "waitingOnUserId" = NULL, "version" = "version" + 1, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "waitingOnUserId" = ${userId}`;
+             WHERE "tenantId" = ${tenantId} AND "waitingOnUserId" = ${userId}
+         RETURNING "id"`;
+        recordNotice(db, tenantId, ...itemNotices('upsert', written.map((r) => r.id)));
+        return written.length;
     }
 
     /**
@@ -80,13 +90,16 @@ export class WorkItemMemberRepository {
      * `unassignAll`'s does.
      */
     static async clearPersonValues(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
-        return db.$executeRaw`
+        const written = await db.$queryRaw<Array<{ id: string }>>`
             WITH cleared AS (
                 DELETE FROM pm."CustomFieldValue"
                  WHERE "tenantId" = ${tenantId} AND "userId" = ${userId}
              RETURNING "workItemId")
             UPDATE pm."WorkItem"
                SET "version" = "version" + 1, "updatedAt" = now()
-             WHERE "tenantId" = ${tenantId} AND "id" IN (SELECT "workItemId" FROM cleared)`;
+             WHERE "tenantId" = ${tenantId} AND "id" IN (SELECT "workItemId" FROM cleared)
+         RETURNING "id"`;
+        recordNotice(db, tenantId, ...itemNotices('upsert', written.map((r) => r.id)));
+        return written.length;
     }
 }

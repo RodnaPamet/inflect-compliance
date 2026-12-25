@@ -586,6 +586,10 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'WorkItemMemberRepository.unassignAll':
+        "Not a list read: a removal's write, answering the ids it changed. It finds them by the column \"removal: a member's items\" finds them by just before, under that query's plan check.",
+    'WorkItemMemberRepository.clearWaitingOnAll': 'Not a list read: as `unassignAll`, for the items that wait on the person.',
+    'WorkItemMemberRepository.clearPersonValues': 'Not a list read: as `unassignAll`, for the items with a person value naming them.',
     'AutomationExecutionRepository.insertOnce': "Not a list read: the execution just claimed, by the unique (tenantId, idempotencyKey) (A35b).",
     'AutomationExecutionRepository.ranKeys': "Not a list read: which of one event's rules have run, by the unique (tenantId, idempotencyKey) (A35b).",
     'AutomationExecutionRepository.getById': 'Not a list read: one execution by primary key, before it runs or goes on (A35b).',
