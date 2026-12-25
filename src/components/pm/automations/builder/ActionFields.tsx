@@ -49,7 +49,9 @@ interface Props {
 export function ActionFields({ itemTrigger, webhooks, chatChannels, ...props }: Props & { itemTrigger: boolean; /** The viewer manages webhooks, so may read them and point a rule at one. */ webhooks: boolean; /** The same for Slack channels, where the deployment opened Slack. */ chatChannels: boolean }) {
     const t = useTranslations('modules.pm.automations');
     const { draft, setDraft } = props;
-    const actions = useMemo<Option[]>(() => AUTOMATION_ACTION_TYPES.map((a) => ({ value: a, label: t(`actions.${a}`) })), [t]);
+    // Handing work to an agent is offered from the next release on (6.3d); a rule that does it already says so.
+    const handsOver = draft.actionType === 'HAND_TO_AGENT';
+    const actions = useMemo<Option[]>(() => AUTOMATION_ACTION_TYPES.filter((a) => a !== 'HAND_TO_AGENT' || handsOver).map((a) => ({ value: a, label: t(`actions.${a}`) })), [t, handsOver]);
     return (
         <section aria-labelledby="pm-automation-then" className="space-y-default">
             <Heading level={3} as="h2" id="pm-automation-then">
