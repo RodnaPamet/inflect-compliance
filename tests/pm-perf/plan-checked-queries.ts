@@ -678,6 +678,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
     'WorkItemRepository.deletedOutside': "Not a list read: the given ids by primary key, a restore's check of its group's parents (A2b).",
     'CommentRepository.get': "Not a list read: one comment by primary key, scoped to its item, before an edit or a delete (A2c).",
+    'CommentRepository.liveIds': "Not a list read: the comments one item's agent sessions name, by primary key, at most as many as the entries shown (6.3d).",
     'CommentRepository.getWithBody': "Not a list read: one comment by primary key, scoped to its item: the marked answer pinned on the detail (A10c).",
     'WorkItemRepository.listByIds': 'Not a list read: the rows of at most 100 ids the caller locked, by primary key (a move, a bulk act) (A2b).',
     'WorkItemRepository.listForFanOut': "Not a list read: the items one write touched (at most a bulk act's 100), by primary key, for the bells written after it (A12b).",
