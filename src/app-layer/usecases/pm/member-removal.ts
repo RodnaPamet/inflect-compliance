@@ -32,7 +32,9 @@
  * connections: torn down where a teardown can still run, deleted with their
  * tokens where it cannot. Since A33b it also takes their name off the checklist
  * sign-offs they have not given; one they gave stays. Since A39d it also removes
- * the import sources they connected, their credentials destroyed.
+ * the import sources they connected, their credentials destroyed. Since 6.3a it
+ * also ends the agent sessions they started: an agent works under the authority
+ * of whoever handed it the item.
  *
  * Since A35c, once the removal has committed, those who manage automation rules
  * are told that whoever made some of them left: the rules act as the workspace's
@@ -63,6 +65,7 @@ import { runInPmContext, runPmPartOfTransaction } from '@/lib/pm/db-context';
 import { tellRuleAuthorLeft, tellSignOffsWithoutSigner } from './bells';
 import { clearSignOffsOfRemovedMemberInTx } from './checklist-record';
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
+import { endDelegateSessionsOfRemovedMemberInTx } from './delegate';
 import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { removeImportSourcesOfRemovedMemberInTx } from './import-source';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
@@ -231,6 +234,8 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
                 await endCalendarOfRemovedMemberInTx(db, ctx, member);
                 await clearSignOffsOfRemovedMemberInTx(db, ctx, member.membershipId, member.userId);
                 await removeImportSourcesOfRemovedMemberInTx(db, ctx, member);
+                // 6.3a, last: nothing after it locks a work item, whose row comes before its session's.
+                await endDelegateSessionsOfRemovedMemberInTx(db, ctx, member);
             });
         }),
     // A workspace that no longer holds the module reads no rule and no sign-off here, and tells nobody.

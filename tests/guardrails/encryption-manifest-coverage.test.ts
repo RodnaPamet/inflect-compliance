@@ -420,6 +420,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
     'WorkItemReviewer.withdrawnReason':
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
+    'DelegateSession.endReason':
+        "PM 6.3a, why an agent session on a work item ended (FINISHED, ENDED_BY_PERSON, SILENT and more): a CHECKed code, never anybody's words; those are DelegateEntry.entryText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
     'InboundCommentEmail.commentId':
