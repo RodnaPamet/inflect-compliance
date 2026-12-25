@@ -7,10 +7,12 @@
  * period is the last 1, 2, 4 or 12 weeks or any two days; everything is the
  * server's answer (`GET /pm/projects/:id/status`), worked out by code.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';
 import { addUtcDays, fromDateRangeValue, parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import type { DateRangeValue } from '@/components/ui/date-picker/types';
@@ -19,6 +21,7 @@ import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { ANALYTICS_MAX_DAYS } from '@/lib/pm/analytics/types';
 import { DEFAULT_STATUS_PERIOD_WEEKS, STATUS_PERIOD_WEEKS, type ProjectStatusFacts, type ProjectStatusResponse } from '@/lib/pm/status/types';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateRange } from '@inflect/ui/lib/format-date';
 
@@ -123,12 +126,19 @@ function Answer({ facts, notForReports }: ProjectStatusResponse) {
     );
 }
 
-export function ProjectStatusView({ project, today, back }: { project: { id: string; name: string; archived: boolean }; today: string; /** The page's back affordance: its project. */ back?: { smart: true } }) {
+export function ProjectStatusView({ project, today, reportsPath, back }: { project: { id: string; name: string; archived: boolean }; today: string; /** Its status reports (7.4b), for a reader who may read them. */ reportsPath?: string; /** The page's back affordance: its project. */ back?: { smart: true } }) {
     const t = useTranslations('modules.pm.projectStatus');
+    const tReports = useTranslations('modules.pm.statusReports');
+    const tenantHref = useTenantHref();
+    const reports = reportsPath && (
+        <Link href={tenantHref(reportsPath)} className={buttonVariants({ variant: 'secondary' })}>
+            {tReports('open')}
+        </Link>
+    );
     const [dates, setDates] = useState<StatusDates>(() => lastWeeks(today, DEFAULT_STATUS_PERIOD_WEEKS));
     const { data, error, tooLarge } = useProjectStatus(project.id, dates);
     return (
-        <DashboardLayout header={{ title: t('title'), description: t('description', { project: project.name }), ...(back ? { back } : {}) }} data-testid="pm-project-status-page">
+        <DashboardLayout header={{ title: t('title'), description: t('description', { project: project.name }), ...(back ? { back } : {}), ...(reports ? { actions: reports } : {}) }} data-testid="pm-project-status-page">
             {project.archived && <p className="text-sm text-content-muted">{t('archived')}</p>}
             <PeriodControls today={today} dates={dates} onChange={setDates} />
             {tooLarge ? (

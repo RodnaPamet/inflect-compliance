@@ -560,6 +560,7 @@
     "pm-planning.prisma": "PM",
     "pm-reviews.prisma": "PM",
     "pm-scheduling.prisma": "PM",
+    "pm-status-reports.prisma": "PM",
     "pm-time.prisma": "PM",
     "pm-webhooks.prisma": "PM",
     "pm-work.prisma": "PM",
