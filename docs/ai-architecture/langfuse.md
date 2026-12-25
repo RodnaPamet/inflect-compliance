@@ -57,7 +57,9 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Observability is OpenTelemetry, and it already carries the agent runs.**
+- **Observability is OpenTelemetry, and it already carries the agent runs of
+  the Flue engine.** (Neither the other two engines nor the assistant puts its
+  model and tool calls into a trace; checked 2026-12-25.)
   `src/lib/observability/` (OTel traces + metrics over OTLP/HTTP, off unless
   `OTEL_ENABLED=true`, to `OTEL_EXPORTER_OTLP_ENDPOINT`; Sentry errors, structured
   logging through `log()` / `logger` with AsyncLocalStorage context),
@@ -65,8 +67,9 @@ flowchart LR
   spans linked to the `enqueue` span, Epic E's graceful shutdown draining
   audit buffers → OTel → Sentry under per-stage budgets.
 - **The AI record of record is not a trace.** Every model call and tool call
-  writes an EU AI Act Art 12 row in the decision log
-  (`src/app-layer/ai/decision-log/`); human review stamps Art 14; proposals
+  of an agent's run writes an EU AI Act Art 12 row in the decision log
+  (`src/app-layer/ai/decision-log/`), and the assistant one row per turn with
+  the tokens of all its calls added up (#3828); human review stamps Art 14; proposals
   pin `policyCardVersion`; `WorkflowRun.costTokens` is charged from per-turn
   usage; the tenant has a monthly token budget (`monthly-budget-policy.ts`)
   and the assistant a spend ceiling (`assistant/spend-ceiling.ts`). Flue's

@@ -21,7 +21,8 @@
  * `MAX_ATTEMPTS`, about a day, the row is closed as GAVE_UP with an error in the
  * log, and `deliveredAt` stays empty, because the module never heard.
  *
- * No text is stored here or logged. Closed rows are deleted after
+ * No text is stored here or logged; of an error the log keeps its code, since a
+ * module's or the database's message may quote what it was about. Closed rows are deleted after
  * `MODULE_AGENT_RUN_RETENTION_DAYS`, by this job, as the module outbox deletes
  * its own.
  *
@@ -30,6 +31,7 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { MODULE_STOP_MESSAGE, OPERATOR_ABORT_MESSAGE } from '@/lib/agentic/drivers/run-settlement';
+import { failureCode } from '@/lib/errors/failure-code';
 import { MODULE_AGENT_RUN_RETENTION_DAYS, type ModuleRunOutcome, type ModuleRunResult } from '@/lib/modules/agent-run-types';
 import { MODULE_AGENT_RUN_HANDLERS } from '@/lib/modules/agent-runs';
 import { recordModuleAgentRunResult } from '@/lib/observability/integration-metrics';
@@ -105,11 +107,12 @@ export async function deliverModuleAgentRunResults(opts: ModuleAgentRunSweepOpti
             outcome = await deliverOne(sys, row.id, opts.now ?? new Date(), handlers);
         } catch (err) {
             // The row keeps its lease, and the next sweep after it tries again.
+            const error = failureCode(err);
             logger.error('module agent run: a result could not be processed', {
                 component: 'module-agent-runs',
                 tenantId: row.tenantId,
                 requestId: row.id,
-                error: err instanceof Error ? err.message : 'non-Error thrown',
+                error,
             });
             outcome = 'SKIPPED';
         }
@@ -148,12 +151,14 @@ async function deliverOne(
     // 3. A module the workspace no longer holds hears nothing about it.
     if (!sys.heldModules?.includes(row.module)) return settle('MODULE_GONE', null);
 
-    const fields = { component: 'module-agent-runs', tenantId, requestId: id, module: row.module, runId: row.runId, attempts: row.attempts };
     const handler = handlers[row.module];
     if (handler === null || row.attempts > RESULT_MAX_ATTEMPTS) {
         // No handler: a request no build should have written. Too many claims
         // with no answer recorded: the handler takes the process down with it.
-        logger.error('module agent run: result given up', { ...fields, reason: handler === null ? 'NO_HANDLER' : 'NEVER_RETURNED' });
+        logger.error('module agent run: result given up', {
+            component: 'module-agent-runs', tenantId, requestId: id, module: row.module, runId: row.runId, attempts: row.attempts,
+            reason: handler === null ? 'NO_HANDLER' : 'NEVER_RETURNED',
+        });
         return settle('GAVE_UP', null);
     }
 
@@ -165,12 +170,17 @@ async function deliverOne(
         await handler.settled(sys, result);
     } catch (err) {
         const last = row.attempts >= RESULT_MAX_ATTEMPTS;
-        const said = { ...fields, error: err instanceof Error ? err.message : 'non-Error thrown' };
+        const error = failureCode(err);
         if (last) {
-            logger.error('module agent run: result given up', { ...said, reason: 'HANDLER_KEPT_FAILING' });
+            logger.error('module agent run: result given up', {
+                component: 'module-agent-runs', tenantId, requestId: id, module: row.module, runId: row.runId, attempts: row.attempts,
+                reason: 'HANDLER_KEPT_FAILING', error,
+            });
             return settle('GAVE_UP', outcome);
         }
-        logger.warn('module agent run: the module did not take the result', said);
+        logger.warn('module agent run: the module did not take the result', {
+            component: 'module-agent-runs', tenantId, requestId: id, module: row.module, runId: row.runId, attempts: row.attempts, error,
+        });
         await runInTenantContext(sys, (db) =>
             db.moduleAgentRun.updateMany({
                 where: { id, tenantId, closedAt: null },
