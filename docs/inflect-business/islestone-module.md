@@ -6824,6 +6824,52 @@ As built (6.3f2, setting both budgets):
 - **A new budget decides about the next start.** A start that read the budget a moment before it was
   changed is held to the one it read.
 
+Plan (6.4, the assistant and projects), written 2026-12-25. The module gets no assistant of its own.
+The product's one learns the module, which declares what it needs as data; the engine, its guards and
+its limits stay one:
+
+| Part | Contents |
+|---|---|
+| **6.4a** It understands projects | The declaration; scope and nameable pages; the page with its filters and the item open beside it; quoted paths; proposing tools by key; words, first questions, coded sentences; the palette's question |
+| **6.4b** It shows and links | Item cards and links to the records an answer names, "open this list" |
+| **6.4c** Its suggestions can be decided | All proposals of a turn, decided in the conversation by whoever may |
+| **6.4d** Everyone who should have it | Workspaces that hold only this module, the module's role in the gate, the answer without a model |
+| **6.4e** It reads analytics and pages | Read tools for counts, throughput, flow and forecast, and one for a page's text |
+
+6.4d follows 6.4c: a workspace with only this module has no page where a suggestion could be decided.
+
+As built (6.4a, the assistant understands projects):
+
+- **The declaration** is `src/lib/modules/pm/assistant.ts`, read through `src/lib/modules/assistant.ts`:
+  the module's subject, eight fixed rules, the records its pages' addresses name, its filters' names in
+  the list tool, first questions with their keys, and where its words are. Pages and nameable routes are
+  the manifest's, never repeated. CRM and ERP declare nothing yet, and nothing changes for them.
+- **For whom.** A module speaks to a person when the workspace holds it and they hold its opening key
+  (`pm.view`). For everybody else the prompt is what it was, to the byte: two fixtures captured from the
+  code before this part hold it so.
+- **Who is asking** stands in the rules as a member id. No read tool says it, and "my work" had no "my".
+- **Where the person stands** (`module-scope.ts`) is said in keys and ids alone, in the form the module
+  writes them. An address with words where a key belongs, or of another workspace, says nothing.
+- **The item in the side sheet** reaches the assistant through the page context, with no new request
+  field. The hook for that had no caller, and called from an effect it would have reported without end.
+  The launcher and its shortcut are out of reach under an open sheet, so today the palette is the way.
+- **Filters**: several values are sent together, and one that cannot be sent is named without its value.
+  Both used to be left out without a word, on every list of the product, and the assistant then
+  answered about a longer list than the one on screen.
+- **Paths.** The check that replaces an answer naming an invented page let no path through that is not a
+  page. An answer about an item called "Fix /api/login" was thrown away whole. A path that stands in the
+  person's words or in what a tool returned this turn is a quotation: it stays, and is never a link.
+- **Proposing tools** are offered to a person only with the key each asks (`assistantTools`). Before, the
+  model was told it could, tried, and left a denial in the audit log under the name of someone who had
+  only asked. An agent or a key is offered what it was: its refusal is a signal worth a row.
+- **The server's own sentences** (what became of a proposal, a refusal, an early stop) carry a code beside
+  the English text (`sentences.ts`), and the sheet words them. The text stays the record: it is sealed,
+  logged and sent back as history. A code the sheet does not know shows the text. The two request limits
+  are now said as limits; both read "could not complete this" and sent people to the review queue.
+- **The palette** offers "Ask the assistant: ..." as its last row once every search has answered, so it
+  never takes the Enter meant for a record. It fills the question box and sends nothing.
+- **Left for 6.4d**: the answers without a model, which are English and about compliance.
+
 Plan (6.5, the knowledge index), written 2026-12-25:
 
 - **PM's text goes into the Platform's knowledge store**, not a second one: what an item and its
