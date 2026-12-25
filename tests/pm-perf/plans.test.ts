@@ -351,6 +351,7 @@ const RUNNERS: Record<string, Runner> = {
         return DelegateRepository.liveOfAgent(db, c, agentId!, 51);
     },
     'job: the live agent sessions': (db, c) => DelegateRepository.livePage(db, c, { afterId: null, take: 200 }),
+    'job: the runs to stop': (db, c) => DelegateRepository.runsToStop(db, c, { take: 200 }),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
     "cycles: the burn-up's items and rows": async (db, c) => {
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);

@@ -727,6 +727,7 @@ model WorkflowRun {
   agent365TelemetryExport Agent365TelemetryExport?
   agent365WorkIqToken     Agent365WorkIqToken?
   agent365Message         Agent365Message?
+  moduleRequest           ModuleAgentRun?
 
   @@unique([id, tenantId])
   @@index([tenantId, status, startedAt])
@@ -964,6 +965,8 @@ model RegisteredAgent {
   vendor                        Vendor?                             @relation("RegisteredAgentVendor", fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Restrict)
   proposals                     AgentProposal[]
   runs                          WorkflowRun[]
+  /// The runs modules asked for (Islestone module 6.3c).
+  moduleRuns                    ModuleAgentRun[]
   /// The credentials that speak for this agent. Many, not one: rotation issues
   /// a new key before revoking the old, and an agent must not become
   /// unregistered for the width of that window.
@@ -4275,7 +4278,7 @@ model AgentProfileVersion {
   memoryRetentionDays       Int?
   memoryCategories          String[]               @default([])
   outputKind                AgentProfileOutputKind
-  /// `PROFILE_TRIGGERS`: ASK, AUTOMATION, TEST_RUN; CHECK, non-empty.
+  /// `PROFILE_TRIGGERS`: ASK, AUTOMATION, TEST_RUN, MESSAGE, DELEGATION; CHECK, non-empty.
   allowedTriggers           String[]
   /// THE PERSONA SOURCE MARK (agent personas, Step 2; decision D3 of
   /// `docs/agent-personas.md`): the persona this version started from, its
@@ -5660,5 +5663,61 @@ model Agent365MessageReply {
   @@index([status, nextAttemptAt])
   /// An operator re-run narrows it to one tenant.
   @@index([tenantId, status, nextAttemptAt])
+  @@schema("public")
+}
+
+/// An agent's run a module asked for, about one of its own records (Islestone
+/// module 6.3c; U25). The module touches no table of the engine: it asks
+/// through `usecases/module-agent-runs.ts` with an id of its own, and hears how
+/// the run ended through the handler it registers in `lib/modules/agent-runs.ts`.
+///
+/// Ids, times and closed codes, never text: the words the run was started with
+/// are sealed in its own context, and its answer is read from the run when the
+/// result is handed over. Marked ended by the triggers of migration
+/// `20270220100000_module_agent_runs`, so no writer of a run's status can miss
+/// one; handed over, given up and deleted by the `module-agent-run-results` job.
+model ModuleAgentRun {
+  /// The module's own id for this request. Asked twice, it is one run.
+  id            String        @id
+  tenantId      String
+  module        GrantedModule
+  /// The module's record the run is about. It means nothing here.
+  subjectId     String
+  agentId       String
+  /// The person whose authority the run works under, as asked. No FK: the run
+  /// itself keeps who it acted for.
+  asUserId      String
+  /// Written in the transaction that creates the run; NULL until then, and for
+  /// good when none came to be.
+  runId         String?
+  createdAt     DateTime      @default(now())
+  /// When the run settled, or when the request was closed without one. Until
+  /// then no other request may be open for the record.
+  runEndedAt    DateTime?
+  /// Attempts at handing the result over, and when the next is due. Before a
+  /// run is named, `nextAttemptAt` is when the request is given up as never
+  /// started; while the run works it is NULL.
+  attempts      Int           @default(0)
+  nextAttemptAt DateTime?
+  /// When the module's handler returned. NULL for good if it never did.
+  deliveredAt   DateTime?
+  /// When nothing more follows, and why: DELIVERED, STOPPED (the module stopped
+  /// it before a run was named), MODULE_GONE (the workspace no longer holds the
+  /// module) or GAVE_UP (the handler kept failing). CHECK in the migration.
+  closedAt      DateTime?
+  closedAs      String?
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  run    WorkflowRun?    @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// A module reads its own requests, many at once.
+  @@unique([tenantId, id])
+  /// At most one request per run.
+  @@unique([runId, tenantId])
+  @@index([agentId, tenantId])
+  /// One open request per record, what is due and what is closed are partial
+  /// indexes in SQL (`ModuleAgentRun_open_subject`, `ModuleAgentRun_due`,
+  /// `ModuleAgentRun_closed`), each by a time column.
   @@schema("public")
 }
