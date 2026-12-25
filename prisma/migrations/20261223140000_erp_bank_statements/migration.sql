@@ -292,7 +292,7 @@ BEGIN
     END IF;
     -- A key-rotation sweep re-wrapping the identifier's ciphertext.
     IF (to_jsonb(NEW) - 'bankIdentifier') = (to_jsonb(OLD) - 'bankIdentifier')
-       AND OLD."bankIdentifier" ~ '^v[12]:' AND NEW."bankIdentifier" ~ '^v[12]:' THEN
+       AND OLD."bankIdentifier" ~ '^v[12]:' AND (NEW."bankIdentifier" ~ '^v2:' OR (OLD."bankIdentifier" ~ '^v1:' AND NEW."bankIdentifier" ~ '^v1:')) THEN
         RETURN NEW;
     END IF;
     -- Opened again under its own statements, never as a second account.
@@ -373,15 +373,15 @@ BEGIN
         IF (to_jsonb(NEW) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText' - 'paymentReference')
                = (to_jsonb(OLD) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText' - 'paymentReference')
            AND (NEW."paymentReference" IS NOT DISTINCT FROM OLD."paymentReference"
-                OR (OLD."paymentReference" ~ '^v[12]:' AND NEW."paymentReference" ~ '^v[12]:'))
+                OR (OLD."paymentReference" ~ '^v[12]:' AND (NEW."paymentReference" ~ '^v2:' OR (OLD."paymentReference" ~ '^v1:' AND NEW."paymentReference" ~ '^v1:'))))
            AND (NEW."bankNarrative" IS NOT DISTINCT FROM OLD."bankNarrative"
-                OR (OLD."bankNarrative" ~ '^v[12]:' AND NEW."bankNarrative" ~ '^v[12]:'))
+                OR (OLD."bankNarrative" ~ '^v[12]:' AND (NEW."bankNarrative" ~ '^v2:' OR (OLD."bankNarrative" ~ '^v1:' AND NEW."bankNarrative" ~ '^v1:'))))
            AND (NEW."payerText" IS NOT DISTINCT FROM OLD."payerText"
-                OR (OLD."payerText" ~ '^v[12]:' AND NEW."payerText" ~ '^v[12]:'))
+                OR (OLD."payerText" ~ '^v[12]:' AND (NEW."payerText" ~ '^v2:' OR (OLD."payerText" ~ '^v1:' AND NEW."payerText" ~ '^v1:'))))
            AND (NEW."payerIdentifier" IS NOT DISTINCT FROM OLD."payerIdentifier"
-                OR (OLD."payerIdentifier" ~ '^v[12]:' AND NEW."payerIdentifier" ~ '^v[12]:'))
+                OR (OLD."payerIdentifier" ~ '^v[12]:' AND (NEW."payerIdentifier" ~ '^v2:' OR (OLD."payerIdentifier" ~ '^v1:' AND NEW."payerIdentifier" ~ '^v1:'))))
            AND (NEW."originalLineText" IS NOT DISTINCT FROM OLD."originalLineText"
-                OR (OLD."originalLineText" ~ '^v[12]:' AND NEW."originalLineText" ~ '^v[12]:')) THEN
+                OR (OLD."originalLineText" ~ '^v[12]:' AND (NEW."originalLineText" ~ '^v2:' OR (OLD."originalLineText" ~ '^v1:' AND NEW."originalLineText" ~ '^v1:')))) THEN
             RETURN NEW;
         END IF;
         IF OLD."lineState" <> 'REVIEW' OR NEW."identityDecision" IS NULL
@@ -415,7 +415,7 @@ LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF (to_jsonb(NEW) - 'paymentReference') = (to_jsonb(OLD) - 'paymentReference')
-           AND OLD."paymentReference" ~ '^v[12]:' AND NEW."paymentReference" ~ '^v[12]:' THEN
+           AND OLD."paymentReference" ~ '^v[12]:' AND (NEW."paymentReference" ~ '^v2:' OR (OLD."paymentReference" ~ '^v1:' AND NEW."paymentReference" ~ '^v1:')) THEN
             RETURN NEW;
         END IF;
         IF (to_jsonb(NEW) - 'duplicateOfMovementId' - 'duplicateByUserId' - 'duplicateAt')
