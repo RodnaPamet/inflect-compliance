@@ -14,7 +14,9 @@
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { PmPlanResultRepository } from '@/app-layer/repositories/pm/PmPlanResultRepository';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
@@ -41,20 +43,25 @@ async function suggestionsIn(db: PrismaTx, ctx: RequestContext, ids: readonly st
     if (asked.length === 0) return [];
     // An approval that broke off after its write names nothing on the proposal, but the module's own
     // row, written with the item or the comment, says that it was made.
-    const unsure = asked.filter(({ view, createdEntityId }) => view.state === 'APPROVED' && createdEntityId === null);
-    const recorded = await PmProposalResultRepository.itemsOf(db, ctx, unsure.map(({ view }) => view.id));
+    const unsure = asked.filter(({ view, createdEntityId }) => view.state === 'APPROVED' && createdEntityId === null).map(({ view }) => view.id);
+    const recorded = await PmProposalResultRepository.itemsOf(db, ctx, unsure);
+    const planned = await PmPlanResultRepository.madeAmong(db, ctx, unsure);
     const about = asked.map(({ view, stored, createdEntityId }) => {
         const subject = stored && proposalSubject(stored);
+        const made = view.state === 'APPROVED' && (createdEntityId !== null || recorded.has(view.id) || planned.has(view.id));
+        // A plan makes many items; what leads to them is its project.
+        if (view.moduleAction === 'plan') return { view, made, itemId: null, projectId: subject && 'projectId' in subject ? subject.projectId : null };
         // What approving a new item wrote is the item; for the rest the item was there.
         const itemId = subject && 'workItemId' in subject ? subject.workItemId : (createdEntityId ?? recorded.get(view.id) ?? null);
-        return { view, itemId, made: view.state === 'APPROVED' && (createdEntityId !== null || recorded.has(view.id)) };
+        return { view, made, itemId, projectId: null };
     });
     const itemIds = [...new Set(about.flatMap(({ itemId }) => itemId ?? []))];
-    const items = new Map(
-        (itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, await visibleProjects(ctx, db), itemIds) : []).map((i) => [i.id, { id: i.id, key: keyOf(i), title: i.title }]),
-    );
+    const projectIds = [...new Set(about.flatMap(({ projectId }) => projectId ?? []))];
+    const v = itemIds.length + projectIds.length > 0 ? await visibleProjects(ctx, db) : null;
+    const items = new Map((v && itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : []).map((i) => [i.id, { id: i.id, key: keyOf(i), title: i.title }]));
+    const projects = new Map((v ? await ProjectRepository.visibleByIds(db, ctx, v, projectIds) : []).map((p) => [p.id, { id: p.id, keyPrefix: p.keyPrefix, name: p.name }]));
     const mayDecide = mayDecideSuggestions(ctx);
-    return about.map(({ view, itemId, made }) => ({ ...view, mayDecide, made, item: (itemId && items.get(itemId)) || null }));
+    return about.map(({ view, itemId, projectId, made }) => ({ ...view, mayDecide, made, item: (itemId && items.get(itemId)) || null, project: (projectId && projects.get(projectId)) || null }));
 }
 
 /** The reader's own suggestions among these ids, as they stand now. */
