@@ -178,6 +178,10 @@ form-encoded, as RFC 8693 sends it, or as JSON with the same field names. There
 is no authorization endpoint and no consent screen: the subject token is a
 workspace API key, created in the product.
 
+An agent that takes work items of the project-management module and hands the
+result back is described step by step in
+[Handing work items to an agent of your own](./pm-external-agents.md).
+
 ### Session cookie — `__Secure-next-auth.session-token` (browser / dev only)
 
 When you're signed in to the app in a browser, requests carry a NextAuth
