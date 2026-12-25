@@ -1,7 +1,10 @@
 'use client';
 
+import { useCallback } from 'react';
 import { OnboardingTourProvider } from '@/components/ui/OnboardingTour';
 import SWRDevTools from '@/components/dev/swr-devtools';
+import { useOffersCompliance, useOffersPage } from '@/lib/modules/use-offered-pages';
+import { BreadcrumbRuleProvider } from './breadcrumbs-store';
 import { WebVitalsReporter } from '@/components/observability/WebVitalsReporter';
 
 /**
@@ -42,6 +45,12 @@ export function ClientProviders({
      *  inert in that case. */
     userId?: string | null;
 }) {
+    // The tour walks the GRC menu, so an EXPLICIT module workspace has none.
+    const offersCompliance = useOffersCompliance();
+    // Nor is a page it is not offered (the GRC dashboard) an ancestor of
+    // anything there, so no trail links to one.
+    const offersPage = useOffersPage();
+    const showsCrumb = useCallback((href: string) => !href.startsWith('/t/') || offersPage(href), [offersPage]);
     // Suppress the Driver.js auto-trigger in E2E test runs. Without
     // this, every freshly-seeded test user counts as a first-login
     // candidate (no completion record in localStorage) and the tour
@@ -55,13 +64,14 @@ export function ClientProviders({
     // the value the client sees is the value the server was built with.
     const autoTrigger =
         process.env.NEXT_PUBLIC_TEST_MODE !== '1' &&
-        process.env.NODE_ENV !== 'test';
+        process.env.NODE_ENV !== 'test' &&
+        offersCompliance;
     return (
         <OnboardingTourProvider
             userId={userId ?? null}
             autoTriggerOnFirstLogin={autoTrigger}
         >
-            {children}
+            <BreadcrumbRuleProvider value={showsCrumb}>{children}</BreadcrumbRuleProvider>
             {/* RUM — beacons Core Web Vitals + Next navigation timing to
                 /api/telemetry/vitals. Renders nothing; inert in test mode. */}
             <WebVitalsReporter />

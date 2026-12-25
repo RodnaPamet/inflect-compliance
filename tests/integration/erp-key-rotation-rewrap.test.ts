@@ -43,6 +43,28 @@ const SEED: Record<string, Record<string, string>> = {
     ErpBillOrderStatement: {
         billId: 'erp-rewrap-bill', reasonCode: 'OTHER', statedByUserId: 'erp-rewrap-user', commandId: 'erp-rewrap-statement', commandHash: HEX,
     },
+    ErpEmployeeStatutoryRecord: {
+        employeeId: 'erp-rewrap-employee', identifierKind: 'EGN', personalIdentifierHash: HEX,
+        createdByUserId: 'erp-rewrap-user', updatedByUserId: 'erp-rewrap-user', updatedAt: NOW,
+    },
+    ErpEmploymentContractVersion: {
+        employmentId: 'erp-rewrap-employment', revision: '1', changeKind: 'INITIAL', signedOn: '2026-12-01', effectiveFrom: '2026-12-01',
+        positionTitle: 'Warehouse worker', occupationCode: '93330001', contractBasis: 'INDEFINITE', workDays: '{1,2,3,4,5}',
+        dailyMinutes: '480', startMinute: '540', breakMinutes: '60', annualLeaveDays: '20', salaryCurrency: 'EUR',
+        contentHash: HEX, createdByUserId: 'erp-rewrap-user',
+    },
+    ErpEmploymentSubmission: {
+        employmentId: 'erp-rewrap-employment', eventId: 'erp-rewrap-event', attempt: '1', submissionKind: 'INITIAL', status: 'REJECTED',
+        payloadHash: HEX, submitBy: '2026-12-04', preparedByUserId: 'erp-rewrap-user', validatedAt: NOW,
+        approvedByUserId: 'erp-rewrap-approver', approvedAt: NOW, authorityId: 'erp-rewrap-authority',
+        handedOffByUserId: 'erp-rewrap-user', handedOffAt: NOW, portalReference: 'erp-rewrap-1', receivedOn: '2026-12-02',
+        protocolReference: 'erp-rewrap-2', protocolOn: '2026-12-02', protocolSha256: HEX, resultRecordedAt: NOW,
+        resultByUserId: 'erp-rewrap-user', outcomeCode: 'OTHER', remediateBy: '2026-12-05', updatedAt: NOW,
+    },
+    ErpAbsence: {
+        employmentId: 'erp-rewrap-employment', absenceKind: 'SICKNESS', absenceStatus: 'APPROVED', startsOn: '2026-12-07', endsOn: '2026-12-08',
+        workingDays: '2', requestedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-user', decidedAt: NOW, updatedAt: NOW,
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)

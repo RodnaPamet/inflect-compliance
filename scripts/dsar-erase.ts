@@ -237,6 +237,7 @@ export async function runDsarErase(args: readonly string[], deps: DsarEraseDeps)
         + ` erasure records=${receipt.erasureRecordIds.length} tolerated=${receipt.auditRowsTolerated}`);
     log(deps, `register: request completed=${receipt.requestCompleted ?? '-'} requests cleared=${receipt.registerRequestsCleared}`);
     log(deps, `agent memories linked to the subject deleted=${receipt.agentMemoriesDeleted}`);
+    log(deps, `employment records kept by law and restricted=${receipt.employmentRecordsRestricted}`);
     log(deps, `workspaces handed to the Managed Agents clean-up: ${handed.length}`);
     const planned = new Set(workspaces.tenantIds);
     const drift = handed.filter((t) => !planned.has(t)).length + workspaces.tenantIds.filter((t) => !handed.includes(t)).length;

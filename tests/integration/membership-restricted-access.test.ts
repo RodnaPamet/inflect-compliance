@@ -107,7 +107,7 @@ beforeAll(async () => {
                 // row could: it must grant none of them.
                 permissionsJson: {
                     admin: { owner_management: true },
-                    erp: { payroll_view: true, bank_view: true, treasury_view: true },
+                    erp: { payroll_view: true, bank_view: true, treasury_view: true, medical_view: true },
                 },
             },
         });
@@ -159,7 +159,7 @@ afterAll(async () => {
 describe('no role reaches a restricted key', () => {
     it.each(['ownerA', 'admin', 'adminWithKey', 'editor'] as Person[])('%s resolves every restricted key false', async (who) => {
         const resolved = await resolveTenantContext({ tenantId: T1 }, users[T1][who]);
-        expect(resolved.appPermissions.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false });
+        expect(resolved.appPermissions.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false, medical_view: false });
     });
 });
 
@@ -227,7 +227,7 @@ describe('an OWNER grants and takes away', () => {
         expect(JSON.stringify(rows[0])).not.toContain(emailOf(T1, 'editor'));
 
         const resolved = await resolveTenantContext({ tenantId: T1 }, users[T1].editor);
-        expect(resolved.appPermissions.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: false });
+        expect(resolved.appPermissions.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: false, medical_view: false });
         // The grant adds the restricted keys and nothing else of the role moves.
         // The workspace holds ERP alone, so the role's CRM keys read off here.
         expect({ ...resolved.appPermissions, erp: null }).toEqual({
@@ -269,11 +269,13 @@ describe('an OWNER grants and takes away', () => {
             payroll_view: false,
             bank_view: false,
             treasury_view: false,
+            medical_view: false,
         });
         await setMembershipRestrictedAccess(ctxAs(T1, 'ownerA'), memberships[T1].adminWithKey, { keys: ['erp.bank_view'] });
         expect((await resolveTenantContext({ tenantId: T1 }, users[T1].adminWithKey)).appPermissions.erp).toEqual({
             payroll_view: false,
             bank_view: true,
+            medical_view: false,
             treasury_view: false,
         });
     });
@@ -321,12 +323,12 @@ describe('what adding needs', () => {
 });
 
 describe('a workspace that does not hold ERP (P02.2b)', () => {
-    const ALL_ON = { payroll_view: true, bank_view: true, treasury_view: true };
-    const ALL_OFF = { payroll_view: false, bank_view: false, treasury_view: false };
+    const ALL_ON = { payroll_view: true, bank_view: true, treasury_view: true, medical_view: true };
+    const ALL_OFF = { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false };
     const grant = (tenantId: string) =>
         prisma.tenantMembership.update({
             where: { id: memberships[tenantId].editor },
-            data: { restrictedAccess: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'] },
+            data: { restrictedAccess: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view', 'erp.medical_view'] },
         });
 
     it('reads every restricted key false, a stored grant included, and holds no module', async () => {

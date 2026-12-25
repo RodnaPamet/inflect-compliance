@@ -4,12 +4,9 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Card } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/error-state';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { KPIStat } from '@/components/ui/metric';
-import { SkeletonCard } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { Heading, textLinkVariants } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -24,18 +21,25 @@ import { usePermissions } from '@/lib/tenant-context-provider';
  *
  * Read-only and advisory. It lists the controls that hold current evidence
  * today and none thirty days from now — once evidence past its retention date
- * has been archived — and the requirements of this framework they reach. It is
- * an evidence gap, never coverage: no figure above it changes, and the
- * description says so.
+ * has been archived — and the requirements of this framework they reach; and,
+ * apart from them, the controls whose remaining evidence passes its review date
+ * by then. That list names new evidence and a new scan as the remedies, never a
+ * review of the same evidence, which moves no date. It is an evidence gap, never coverage: no figure
+ * above it changes, and the description says so.
  *
  * ADMINS ONLY, decided here as the server decides it: the route takes
  * `admin.view`, and this panel asks for it only when the viewer holds that key,
  * so a member's visit to the tab sends no request and writes no `AUTHZ_DENIED`
- * row. With the workspace's switch off the answer is `{ enabled: false }` and
- * the panel renders nothing.
+ * row.
+ *
+ * NOTHING IS DRAWN UNTIL THE SERVER SAYS THE SWITCH IS ON. Only the answer
+ * carries the switch, and it is off by default, so a placeholder while loading,
+ * or an error when the first request fails, would show most admins a feature
+ * their workspace never turned on. Once there is an answer it stays on screen,
+ * also when a later refresh fails.
  */
 
-type Cause = 'RETENTION_SWEEP' | 'EXPIRY';
+type Cause = 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
 type Strength = 'EQUAL' | 'SUPERSET' | 'SUBSET' | 'INTERSECT' | 'RELATED';
 
 interface GapEvidence {
@@ -43,6 +47,7 @@ interface GapEvidence {
     title: string | null;
     retentionUntil: string | null;
     expiredAt: string | null;
+    nextReviewDate: string | null;
     cause: Cause;
 }
 
@@ -68,6 +73,11 @@ interface GapRequirement {
     };
 }
 
+interface GapClass {
+    controls: GapControl[];
+    requirements: GapRequirement[];
+}
+
 interface EnabledBase {
     enabled: true;
     framework: { key: string; name: string };
@@ -84,53 +94,32 @@ export type EvidenceGapPayload =
           truncated: false;
           reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (EnabledBase & {
-          status: 'NO_GAPS' | 'GAPS';
-          truncated: false;
-          controls: GapControl[];
-          requirements: GapRequirement[];
-      });
+    | (EnabledBase &
+          GapClass & {
+              status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
+              truncated: false;
+              reviewDue: GapClass;
+          });
 
 export function EvidenceGapPanel({ tenantSlug, frameworkKey }: { tenantSlug: string; frameworkKey: string }) {
     const permissions = usePermissions();
     const mayView = permissions.admin.view === true;
-    const { data, error, isLoading, mutate } = useTenantSWR<EvidenceGapPayload>(
+    const { data } = useTenantSWR<EvidenceGapPayload>(
         mayView ? `/frameworks/${encodeURIComponent(frameworkKey)}/evidence-gaps` : null,
     );
-    if (!mayView) return null;
-    return (
-        <EvidenceGapPanelBody
-            tenantSlug={tenantSlug}
-            data={data}
-            error={error}
-            isLoading={isLoading}
-            onRetry={() => void mutate()}
-        />
-    );
+    if (!mayView || !data || !data.enabled) return null;
+    return <EvidenceGapPanelBody tenantSlug={tenantSlug} data={data} />;
 }
 
 function EvidenceGapPanelBody({
     tenantSlug,
     data,
-    error,
-    isLoading,
-    onRetry,
 }: {
     tenantSlug: string;
-    data: EvidenceGapPayload | undefined;
-    error: unknown;
-    isLoading: boolean;
-    onRetry: () => void;
+    data: Extract<EvidenceGapPayload, { enabled: true }>;
 }) {
     const t = useTranslations('frameworks.detail.evidenceGap');
     const tc = useContentText();
-
-    if (error) {
-        return <ErrorState title={t('errorTitle')} description={t('errorLoad')} onRetry={onRetry} retryLabel={t('retry')} />;
-    }
-    if (isLoading || !data) return <SkeletonCard lines={3} />;
-    // Switched off: nothing to show, and nothing was computed.
-    if (!data.enabled) return null;
 
     const horizonDate = formatDate(data.horizon);
     const strengthLabel: Record<Strength, string> = {
@@ -151,7 +140,7 @@ function EvidenceGapPanelBody({
 
                 {data.status === 'INCOMPLETE' && (
                     <div data-testid="evidence-gap-incomplete">
-                        <TruncationBanner truncated cap={data.cap} hint={t('truncated')} />
+                        <InlineEmptyState title={t('notAssessedTitle')} description={t('truncated', { cap: data.cap })} />
                     </div>
                 )}
 
@@ -215,10 +204,10 @@ function EvidenceGapPanelBody({
                                             {r.controlIds.map((controlId) => {
                                                 const control = data.controls.find((c) => c.controlId === controlId);
                                                 return (
-                                                    <li key={controlId}>
+                                                    <li key={controlId} className="min-w-0 max-w-full">
                                                         <Link
                                                             href={`/t/${tenantSlug}/controls/${controlId}`}
-                                                            className={cn(textLinkVariants({ tone: 'link' }), 'truncate')}
+                                                            className={cn(textLinkVariants({ tone: 'link' }), 'inline break-words')}
                                                         >
                                                             {control ? controlLabel(control, tc) : controlId}
                                                         </Link>
@@ -233,39 +222,96 @@ function EvidenceGapPanelBody({
 
                         <section className="space-y-compact" aria-label={t('controlsHeading')}>
                             <p className="text-sm font-medium text-content-default">{t('controlsHeading')}</p>
-                            <ul className="space-y-compact" data-testid="evidence-gap-controls">
-                                {data.controls.map((c) => (
-                                    <li
-                                        key={c.controlId}
-                                        className="space-y-tight border-t border-border-subtle pt-3"
-                                        data-testid={`evidence-gap-control-${c.controlId}`}
-                                    >
-                                        <Link
-                                            href={`/t/${tenantSlug}/controls/${c.controlId}`}
-                                            className={cn(textLinkVariants({ tone: 'link' }), 'text-sm')}
-                                        >
-                                            {controlLabel(c, tc)}
-                                        </Link>
-                                        <ul className="space-y-tight pl-4 text-xs">
-                                            {c.evidence.map((e) => (
-                                                <li key={e.evidenceId} className="flex flex-wrap items-baseline gap-compact">
-                                                    <span className="text-content-default">{e.title ?? e.evidenceId}</span>
-                                                    <span className="text-content-muted">
-                                                        {e.cause === 'RETENTION_SWEEP'
-                                                            ? t('causeRetention', { date: formatDate(e.retentionUntil) })
-                                                            : t('causeExpiry', { date: formatDate(e.expiredAt) })}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </li>
-                                ))}
-                            </ul>
+                            <ControlEvidenceList
+                                tenantSlug={tenantSlug}
+                                controls={data.controls}
+                                testId="evidence-gap-controls"
+                            />
                         </section>
                     </>
                 )}
+
+                {(data.status === 'GAPS' || data.status === 'REVIEW_DUE') && data.reviewDue.controls.length > 0 && (
+                    <section
+                        className="space-y-compact border-t border-border-subtle pt-4"
+                        aria-label={t('reviewHeading', { count: data.reviewDue.controls.length })}
+                        data-testid="evidence-gap-review-due"
+                    >
+                        <div className="space-y-tight">
+                            <p className="text-sm font-medium text-content-default">
+                                {t('reviewHeading', { count: data.reviewDue.controls.length })}
+                            </p>
+                            <p className="text-sm text-content-muted">{t('reviewDescription', { date: horizonDate })}</p>
+                        </div>
+                        <ControlEvidenceList
+                            tenantSlug={tenantSlug}
+                            controls={data.reviewDue.controls}
+                            requirements={data.reviewDue.requirements}
+                            testId="evidence-gap-review-controls"
+                        />
+                    </section>
+                )}
             </div>
         </Card>
+    );
+}
+
+/** Controls, each with the evidence behind it and what happens to it by the horizon. */
+function ControlEvidenceList({
+    tenantSlug,
+    controls,
+    requirements,
+    testId,
+}: {
+    tenantSlug: string;
+    controls: readonly GapControl[];
+    /** Given, each control also names the requirements here it reaches. */
+    requirements?: readonly GapRequirement[];
+    testId: string;
+}) {
+    const t = useTranslations('frameworks.detail.evidenceGap');
+    const tc = useContentText();
+    const causeText = (e: GapEvidence): string => {
+        if (e.cause === 'RETENTION_SWEEP') return t('causeRetention', { date: formatDate(e.retentionUntil) });
+        if (e.cause === 'REVIEW_DUE') return t('causeReview', { date: formatDate(e.nextReviewDate) });
+        return t('causeExpiry', { date: formatDate(e.expiredAt) });
+    };
+
+    return (
+        <ul className="space-y-compact" data-testid={testId}>
+            {controls.map((c) => (
+                <li
+                    key={c.controlId}
+                    className="space-y-tight border-t border-border-subtle pt-3"
+                    data-testid={`evidence-gap-control-${c.controlId}`}
+                >
+                    <Link
+                        href={`/t/${tenantSlug}/controls/${c.controlId}`}
+                        className={cn(textLinkVariants({ tone: 'link' }), 'inline break-words text-sm')}
+                    >
+                        {controlLabel(c, tc)}
+                    </Link>
+                    {requirements && (
+                        <p className="text-xs text-content-muted">
+                            {t('reviewReaches', {
+                                codes: requirements
+                                    .filter((r) => r.controlIds.includes(c.controlId))
+                                    .map((r) => r.code)
+                                    .join(', '),
+                            })}
+                        </p>
+                    )}
+                    <ul className="space-y-tight pl-4 text-xs">
+                        {c.evidence.map((e) => (
+                            <li key={e.evidenceId} className="flex flex-wrap items-baseline gap-compact">
+                                <span className="min-w-0 max-w-full break-words text-content-default">{e.title ?? e.evidenceId}</span>
+                                <span className="text-content-muted">{causeText(e)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </li>
+            ))}
+        </ul>
     );
 }
 

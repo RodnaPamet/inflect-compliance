@@ -23,7 +23,7 @@ import {
 } from '@/lib/permissions';
 
 const ROOT = path.join(__dirname, '../..');
-const NONE = { payroll_view: false, bank_view: false, treasury_view: false };
+const NONE = { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false };
 const restrictedOf = (set: PermissionSet) =>
     RESTRICTED_PERMISSION_KEYS.filter((k) => {
         const [domain, action] = k.split('.');
@@ -49,10 +49,12 @@ describe('the restricted keys', () => {
         const dir = path.join(ROOT, 'prisma/migrations');
         const migration = fs
             .readdirSync(dir)
+            .sort()
             .map((d) => path.join(dir, d, 'migration.sql'))
             .filter((f) => fs.existsSync(f))
             .map((f) => fs.readFileSync(f, 'utf8'))
-            .find((sql) => sql.includes('TenantMembership_restricted_access_known'));
+            // The latest migration to write the CHECK is the one in force.
+            .findLast((sql) => sql.includes('TenantMembership_restricted_access_known'));
         expect(migration).toBeDefined();
         const listed = /"restrictedAccess" <@ ARRAY\[([^\]]*)\]/.exec(migration as string)?.[1] ?? '';
         expect(listed.split(',').map((s) => s.trim().replace(/'/g, ''))).toEqual([...RESTRICTED_PERMISSION_KEYS]);
@@ -67,7 +69,7 @@ describe('the restricted keys', () => {
         for (const role of ['OWNER', 'ADMIN']) {
             const start = source.indexOf(`case '${role}':`);
             const end = source.indexOf('case ', start + 10);
-            expect(source.slice(start, end)).toContain('erp: { payroll_view: false, bank_view: false, treasury_view: false }');
+            expect(source.slice(start, end)).toContain('erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false }');
         }
         expect(noPermissions().erp).toEqual(NONE);
     });
@@ -87,7 +89,7 @@ describe('a custom role never carries one', () => {
     it.each([Role.ADMIN, Role.EDITOR, Role.READER, Role.AUDITOR])(
         'parsePermissionsJson reads them false on a %s base, whatever the blob says',
         (base) => {
-            expect(parsePermissionsJson(blob(base, { payroll_view: true, bank_view: true, treasury_view: true }), base).erp).toEqual(NONE);
+            expect(parsePermissionsJson(blob(base, { payroll_view: true, bank_view: true, treasury_view: true, medical_view: true }), base).erp).toEqual(NONE);
             // A role saved before the domain existed takes the base's false.
             const { erp: _omitted, ...before } = blob(base, NONE);
             void _omitted;
@@ -115,7 +117,7 @@ describe('an OWNER grant on the membership gives one', () => {
                 permissionsForMembership({ role: Role.OWNER, customRole: null, restrictedAccess: ['erp.payroll_view'] }),
             ),
         ).toEqual(['erp.payroll_view']);
-        const customRole = { baseRole: Role.ADMIN, permissionsJson: blob(Role.ADMIN, { ...NONE, treasury_view: true }) };
+        const customRole = { baseRole: Role.ADMIN, permissionsJson: blob(Role.ADMIN, { ...NONE, treasury_view: true, medical_view: true }) };
         expect(restrictedOf(permissionsForMembership({ role: Role.ADMIN, customRole }))).toEqual([]);
         expect(
             restrictedOf(permissionsForMembership({ role: Role.ADMIN, customRole, restrictedAccess: ['erp.treasury_view'] })),

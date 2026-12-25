@@ -66,7 +66,9 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
  * `erp_inventory.view`. The three after them are what an API key's `write`
  * scope carries on its own: a key that may write ERP's records must see the
  * row it writes, or the row policy refuses the insert it is allowed to make.
- * The first key listed is the one an owner's export reads under.
+ * `erp_hr.manage` is the employment desk's (P22): whoever works a hire's or a
+ * leaver's steps must read them, and `Task.audience` keeps those steps from
+ * every other reader. The first key listed is the one an owner's export reads under.
  */
 export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly string[]>> = {
     CRM: ['crm.view'],
@@ -76,6 +78,7 @@ export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly str
         'erp_accounting.records_manage',
         'erp_inventory.warehouse',
         'erp_inventory.purchasing',
+        'erp_hr.manage',
     ],
     // Islestone, the PM module, runs its own work engine (owner decision 799) and
     // never writes a task row (the CHECK on `Task.sourceModule`), so no task

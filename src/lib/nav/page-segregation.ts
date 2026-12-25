@@ -167,6 +167,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/warehouse',
     // P25.3d1: purchasing has a rail row of its own.
     '/erp/purchasing',
+    // P22: the employment register, attendance, and leave.
+    '/erp/hr',
+    '/erp/hr/attendance',
+    '/erp/hr/team',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -465,6 +469,8 @@ export const SUBPAGES: readonly string[] = [
     '/pm/roadmap/initiatives/[initiativeId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
+    // P22.1: one employment, opened from the register.
+    '/erp/hr/[employmentId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

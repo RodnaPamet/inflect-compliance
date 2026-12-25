@@ -37,7 +37,7 @@ const NOW = new Date('2026-01-01T00:00:00Z');
 const ctx = makeRequestContext('ADMIN');
 
 function ev(id: string, over: Partial<QualifyingEvidenceRow> = {}): QualifyingEvidenceRow {
-    return { id, status: 'APPROVED', isArchived: false, deletedAt: null, expiredAt: null, retentionUntil: null, ...over };
+    return { id, status: 'APPROVED', isArchived: false, deletedAt: null, expiredAt: null, retentionUntil: null, nextReviewDate: null, ...over };
 }
 function evLink(id: string, evidenceId: string, controlId: string, code: string | null): EvidenceControlEdgeRow {
     return { id, evidenceId, controlId, control: { code, name: `Control ${controlId}` } };
@@ -143,12 +143,58 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
             name: 'Control ctl-1',
             supportNow: 3,
             evidence: [
-                { evidenceId: 'ev-a', linkId: 'l1', retentionUntil: '2026-01-10T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
-                { evidenceId: 'ev-b', linkId: 'l2', retentionUntil: null, expiredAt: '2026-01-20T00:00:00.000Z', cause: 'EXPIRY' },
-                { evidenceId: 'ev-d', linkId: 'l4', retentionUntil: '2026-01-05T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
+                { evidenceId: 'ev-a', linkId: 'l1', retentionUntil: '2026-01-10T00:00:00.000Z', expiredAt: null, nextReviewDate: null, cause: 'RETENTION_SWEEP' },
+                { evidenceId: 'ev-b', linkId: 'l2', retentionUntil: null, expiredAt: '2026-01-20T00:00:00.000Z', nextReviewDate: null, cause: 'EXPIRY' },
+                { evidenceId: 'ev-d', linkId: 'l4', retentionUntil: '2026-01-05T00:00:00.000Z', expiredAt: null, nextReviewDate: null, cause: 'RETENTION_SWEEP' },
             ],
         });
         expect(out.controls[1]).toMatchObject({ controlId: 'ctl-3', code: 'C-3', supportNow: 1 });
+        expect(out.reviewDue).toEqual({ controls: [], requirements: [] });
+    });
+
+    it('lists apart a control that keeps its evidence only if it is reviewed, with its own requirements', async () => {
+        arrange();
+        // ctl-2 rests on ev-c alone, which nothing archives and which falls due for review.
+        repo.listQualifyingEvidence.mockResolvedValue([
+            ev('ev-a', { retentionUntil: new Date('2026-01-10T00:00:00Z') }),
+            ev('ev-b', { expiredAt: new Date('2026-01-20T00:00:00Z') }),
+            ev('ev-c', { nextReviewDate: new Date('2026-01-12T00:00:00Z') }),
+            // Archived first: a review would not bring it back.
+            ev('ev-d', { retentionUntil: new Date('2026-01-05T00:00:00Z'), nextReviewDate: new Date('2026-01-02T00:00:00Z') }),
+        ]);
+        repo.listRequirementEdges.mockResolvedValue([
+            reqLink('rl1', 'ctl-1', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl2', 'ctl-2', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl3', 'ctl-2', 'req-dup1', 'fw-soc', 'CC1'),
+        ]);
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+
+        expect(out.controls.map((c) => c.controlId)).toEqual(['ctl-1', 'ctl-3']);
+        expect(out.controls[0].evidence.map((e) => e.cause)).toEqual(['RETENTION_SWEEP', 'EXPIRY', 'RETENTION_SWEEP']);
+        expect(out.reviewDue.controls).toEqual([
+            {
+                controlId: 'ctl-2',
+                code: 'C-2',
+                name: 'Control ctl-2',
+                supportNow: 1,
+                evidence: [
+                    { evidenceId: 'ev-c', linkId: 'l3', retentionUntil: null, expiredAt: null, nextReviewDate: '2026-01-12T00:00:00.000Z', cause: 'REVIEW_DUE' },
+                ],
+            },
+        ]);
+        // Each class names only its own controls, on a requirement both reach too.
+        const pairs = (rows: typeof out.requirements) => rows.map((r) => `${r.code}:${r.controlIds.join('+')}:${r.witness.controlId}`);
+        expect(pairs(out.requirements)).toEqual(['A.5.1:ctl-1:ctl-1', 'PR.1:ctl-1:ctl-1', 'CC1:ctl-1:ctl-1']);
+        expect(pairs(out.reviewDue.requirements)).toEqual([
+            'A.5.1:ctl-2:ctl-2',
+            'PR.1:ctl-2:ctl-2',
+            'CC1:ctl-2:ctl-2',
+            'CC1:ctl-2:ctl-2',
+        ]);
+        // One read of each kind serves both classes.
+        expect(repo.listRequirementEdges).toHaveBeenCalledTimes(1);
+        expect(repo.listMappingsFromSources).toHaveBeenCalledTimes(1);
     });
 
     it('reaches requirements directly and through mappings, family siblings included, one witness each', async () => {
@@ -165,11 +211,23 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
             via: 'DIRECT',
             controlIds: ['ctl-1', 'ctl-3'],
             witness: { controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a' },
+            routes: [
+                { via: 'DIRECT', controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a' },
+                { via: 'DIRECT', controlId: 'ctl-3', linkId: 'rl2', linkedRequirementId: 'req-iso-a' },
+            ],
         });
         // A framework outside the catalogue is named by its id.
         expect(byId.get('req-x')).toMatchObject({ frameworkKey: 'fw-unknown', via: 'DIRECT', controlIds: ['ctl-1'] });
         // Direct, and also a mapping target: stays DIRECT and gains the inherited controls.
-        expect(byId.get('req-dup2')).toMatchObject({ via: 'DIRECT', controlIds: ['ctl-1', 'ctl-3'] });
+        expect(byId.get('req-dup2')).toMatchObject({
+            via: 'DIRECT',
+            controlIds: ['ctl-1', 'ctl-3'],
+            // Each control is shown by its OWN link where it has one.
+            routes: [
+                { via: 'INHERITED', controlId: 'ctl-1', mapping: { id: 'm4' } },
+                { via: 'DIRECT', controlId: 'ctl-3', linkId: 'rl5' },
+            ],
+        });
         expect(byId.get('req-nist-1')).toEqual({
             requirementId: 'req-nist-1',
             frameworkKey: 'NIST',
@@ -182,6 +240,10 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
                 linkedRequirementId: 'req-iso-a',
                 mapping: { id: 'm1', strength: 'EQUAL' },
             },
+            routes: [
+                { via: 'INHERITED', controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a', mapping: { id: 'm1', strength: 'EQUAL' } },
+                { via: 'INHERITED', controlId: 'ctl-3', linkId: 'rl2', linkedRequirementId: 'req-iso-a', mapping: { id: 'm1', strength: 'EQUAL' } },
+            ],
         });
         // A mapping from a requirement no lost control reaches builds no impact.
         expect(byId.has('req-nist-2')).toBe(false);
