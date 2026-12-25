@@ -198,9 +198,9 @@ page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
-page	erp/warehouse	-	REFUSE	REFUSE	REFUSE
 page	erp/tax	-	REFUSE	REFUSE	REFUSE
 page	erp/tax/packages/[packageId]	-	REFUSE	REFUSE	REFUSE
+page	erp/warehouse	-	REFUSE	REFUSE	REFUSE
 page	evidence	-	ADMIT	ADMIT	ADMIT
 page	external-audit	-	ADMIT	ADMIT	ADMIT
 page	external-audit/[area]	-	ADMIT	ADMIT	ADMIT
