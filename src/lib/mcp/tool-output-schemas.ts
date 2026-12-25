@@ -193,6 +193,16 @@ export const PROPOSE_OUTPUT_SCHEMA: OutputSchema = {
     required: ['proposed', 'quarantined', 'kind', 'proposalIds', 'quarantinedProposalIds', 'message'],
 };
 
+/** The same for a tool whose items an agent may be let make at once (Islestone module 6.3e, `PROPOSE_MADE_FIELDS`). */
+export const PROPOSE_OR_MAKE_OUTPUT_SCHEMA: OutputSchema = {
+    ...PROPOSE_OUTPUT_SCHEMA,
+    properties: {
+        ...PROPOSE_OUTPUT_SCHEMA.properties,
+        made: { type: 'integer', description: 'Items made at once, without an approval. Absent when there are none.' },
+        madeProposalIds: { type: 'array', items: { type: 'string' } },
+    },
+};
+
 /** The structured form of a tool's result: the text's own JSON, a list as `{ items }`. */
 export function structuredResultOf(value: unknown): Record<string, unknown> | null {
     const json: unknown = JSON.parse(JSON.stringify(value ?? null));
