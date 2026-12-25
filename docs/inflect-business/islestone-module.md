@@ -7240,7 +7240,7 @@ As built (6.5d, the evaluation, the similarity floor and the agents' tool; no re
   5. **Commit the record** the run offers in its artifact under `commit/`, by a reviewed pull request. That opens the
      tool, wherever the switch is open. A run under a floor offers none.
 
-As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records, 6.6c one task with a real model and 6.6d the traces are not built):
+As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evaluation records and 6.6c one task with a real model are not built, 6.6d the traces follow below):
 
 - **The red team is a model that obeys** (`tests/integration/pm-agent-red-team.test.ts`). It is a script on the wire
   (`tests/helpers/scripted-model.ts`, one for every module, taken out of the personas' suite), so the suite says what
@@ -7284,6 +7284,35 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
      switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
   3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
      the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
+
+As built (6.6d, the traces: a run's calls without its words):
+
+- **One shared file opens the spans of every engine** (`src/lib/agentic/gen-ai-spans.ts`): the agent at work, a call to a
+  model, a call of a tool, under OpenTelemetry's names for generative AI. An item handed to an agent gives one trace: the
+  run, under it each call to the model with its tokens and each tool by name, and a sub-agent nested in the call that sent
+  it. The Tool Runner, Managed Agents, Flue and the assistant all use it. The module's own code calls none of it.
+- **There is no place for words.** The attributes are a closed list, the functions take no text, and what they do take is
+  dropped when it holds a space or an `@`. An error gives its class. `gen_ai.conversation.id` is the run's id, so what was said is
+  looked up in Inflect by somebody who may read it. What each span holds: [observability.md](../observability.md#the-spans-of-an-agents-work).
+- **The plan was wrong in one point: the Tool Runner did have spans.** The Anthropic SDK opens its own as soon as traces
+  are on. They held no prompt and no answer, but the description of every tool, which a connected server writes, and for
+  `delegate` the names a workspace gives its sub-agents, and neither the run nor the agent. They are off now for every
+  client that calls a model, for beside ours each call and token would count twice. What went with them: the HTTP status, the
+  number of resends, the response's id and the two cache counts by themselves. The client of a Managed Agents session
+  keeps them for its HTTP calls.
+- **Flue counted wrong, and no test saw it.** One call to the model made a `chat` span for every piece of its stream (eight
+  to ten for one short answer) and one run made two `invoke_agent` spans. Now it is one of each; the outer one is called
+  `flue.submission`. Its `flue.*` attributes are as they were.
+- **A span changes no run.** Whatever the tracing library throws is caught, the work is done once, and its own promise goes back
+  to the caller. A span ends as OK, as failed, or, where the run was stopped, with no status.
+- **Whether a trace leaves at all** is the deployment's `OTEL_ENABLED`, off by default, as before.
+- **What still holds text:** the span AROUND a run. The worker's job span writes down the message and stack of an error that is
+  thrown through it (`src/lib/observability/job-trace.ts`), as for every job. That is the Platform's to decide; it is not
+  changed here.
+- **Held by** `tests/integration/pm-delegate-trace.test.ts` (a word in the item, a comment, the instructions, the hand-over, a
+  tool's arguments and the answer, looked for in every span of the run), `tests/unit/agentic/gen-ai-spans.test.ts`, the four
+  engines' own suites, and `tests/guards/flue-telemetry-carries-no-content.test.ts`, which pins the list by name and that no
+  other agent code opens a span.
 
 ### Retirement of Islestone
 

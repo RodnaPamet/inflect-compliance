@@ -156,7 +156,10 @@ describe('3. what the SDK would take from the environment is pinned', () => {
                 baseURL: 'https://api.anthropic.com',
                 webhookKey: null,
                 logLevel: 'warn',
-                openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
+                // OFF since 6.6d: the engine opens one span per call itself
+                // (`gen-ai-spans.ts`). The SDK's would count each call twice
+                // and carry each tool's description.
+                openTelemetry: { propagation: false, traces: { enabled: false, contentMode: 'metadata_only' } },
             }),
         );
         expect(ANTHROPIC_API_BASE_URL).toBe('https://api.anthropic.com');
@@ -174,7 +177,7 @@ describe('3. what the SDK would take from the environment is pinned', () => {
         expect(choice.client.baseURL).toBe('https://api.anthropic.com');
         expect(choice.client.logLevel).toBe('warn');
         expect(choice.client.webhookKey).toBeNull();
-        expect(choice.client.openTelemetry.traces).toEqual(expect.objectContaining({ contentMode: 'metadata_only' }));
+        expect(choice.client.openTelemetry.traces).toEqual(expect.objectContaining({ enabled: false, contentMode: 'metadata_only' }));
         expect(choice.client.openTelemetry.propagation).toBe(false);
 
         const reply = choice.client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] });
