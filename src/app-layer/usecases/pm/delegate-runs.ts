@@ -207,13 +207,15 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
 
 /** Said of a proposal whose agent gave no reason, or one that may not be shown. */
 const PROPOSED = 'Proposed a change that waits for a person’s approval.';
+/** The same of one that was made with nobody deciding (6.3e). */
+const MADE = 'Made a change by itself, without an approval.';
 
 const carriesSecret = (text: string) => scanEgress(text).verdict !== 'clean';
 
 /** What an action's entry says: the agent's own reason, unless it gave none or one that carries a secret. */
-function reasonOf(rationale: string | null): string {
+function reasonOf({ rationale, automatic }: ModuleRunResult['proposals'][number]): string {
     const clean = sanitizePlainText(rationale).trim();
-    return clean === '' || carriesSecret(clean) ? PROPOSED : cutText(clean, DELEGATE_LIMITS.entryText);
+    return clean === '' || carriesSecret(clean) ? (automatic ? MADE : PROPOSED) : cutText(clean, DELEGATE_LIMITS.entryText);
 }
 
 /** What a run's end comes to: words to keep, or the session's end. */
@@ -232,7 +234,7 @@ async function followRun(db: PrismaTx, ctx: RequestContext, session: DelegateSes
     const now = new Date();
     // A run may end before the process that started it has said that it began. One that never did picks nothing up.
     if (result.outcome !== 'FAILED') await DelegateRepository.sign(db, ctx, session, now);
-    const actions = result.proposals.slice(0, Math.max(0, DELEGATE_LIMITS.entries - session.lastSeq)).map(({ id, rationale }) => ({ text: reasonOf(rationale), proposalId: id }));
+    const actions = result.proposals.slice(0, Math.max(0, DELEGATE_LIMITS.entries - session.lastSeq)).map((p) => ({ text: reasonOf(p), proposalId: p.id }));
     await DelegateRepository.addActions(db, ctx, session, actions);
 
     const endWith = async (ending: DelegateEnding) => {
