@@ -242,11 +242,12 @@ export async function decideDelegateProposal(ctx: RequestContext, workItemId: st
 }
 
 async function auditEnded(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, live: DelegateSessionRow | null, changedFields: string[]) {
+    const itemKey = keyOf(item);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_DELEGATE_STOPPED',
         entityType: 'WorkItem',
         entityId: item.id,
-        details: `Stopped the agent on work item ${keyOf(item)}`,
+        details: `Stopped the agent on work item ${itemKey}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
         metadata: { delegateAgentId: item.delegateAgentId, delegateSessionId: live?.id ?? null },
     });
