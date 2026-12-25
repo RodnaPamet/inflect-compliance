@@ -46,8 +46,8 @@ blocked by whom.
   register, so its rows say so: a commit cannot name itself.
 - **No test judges what the register says.** This repository does not gate CI on prose (`CLAUDE.md`, "Never gate CI on
   prose"). One guard does read the file, as it reads every table here: it looks for product files that name the offline
-  snapshot check, and it lets `docs/reasoning/` through, because the register cites those files. The register's shape was
-  checked once with a throwaway script: every row has every cell the decision needs, and every cited file
+  snapshot check, and it lets `docs/reasoning/Review.csv` through, because the register cites those files. The register's
+  shape was checked once with a throwaway script: every row has every cell the decision needs, and every cited file
   exists.
 - **A cited commit is one GitHub answers for.** A merge commit is on main; a repair made before the merge is named by the
   commit its pull request holds. The first version of the F2 and F3 rows named four ids from before a rebase, which only

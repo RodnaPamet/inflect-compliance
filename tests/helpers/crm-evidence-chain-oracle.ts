@@ -1,16 +1,22 @@
 /**
  * The evidence chain's ORACLE (roadmap F5): the gaps worked out one record at a
  * time, from each entry's own detail (`getCrmInvoiceIntent`) and each quote's
- * own page (`getCrmQuote`), sharing no read with the chain and nothing with its
- * pure core. Slow on purpose. The chain suite and the shadow run compare with it.
+ * own page (`getCrmQuote`), sharing no read with the chain. Slow on purpose.
+ * The chain suite and the shadow run compare with it.
  *
- * TWO ANSWERS ARE NOT INDEPENDENT, because both pages call the functions the
- * chain calls: whether an entry reconciles with its quote (`reconcileWith`), and
- * what stops a quote from being offered (`exclusionOf`, `orderExclusionOf`). So
- * agreement here shows that the chain asks them about the right records, not
+ * THREE ANSWERS ARE NOT INDEPENDENT, because these pages call the functions the
+ * chain calls:
+ *   - whether an entry reconciles with its quote (`reconcileWith`);
+ *   - what stops a quote from being offered (`exclusionOf`, `orderExclusionOf`);
+ *   - whether a linked invoice has any record that still stands: the page's
+ *     dimensions and the chain's pure core both ask `liveObservations` and
+ *     `liveFacts` (`src/lib/crm/invoice-status.ts`). A corrected check or a
+ *     retracted fact counted by mistake would drop the gap on both sides.
+ * So agreement here shows that the chain asks them about the right records, not
  * that their own rules are right. Which entries and quotes count, every other
  * gap and every clock are worked out here. The chain suite also spells out its
- * expected answer, an altered PDF and an altered quote included.
+ * expected answer, with an altered PDF, an altered quote, a check taken back, a
+ * check corrected and a fact retracted in it.
  */
 import type { PrismaClient } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';

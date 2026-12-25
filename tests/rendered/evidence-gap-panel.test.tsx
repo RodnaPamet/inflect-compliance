@@ -310,6 +310,37 @@ describe('EvidenceGapPanel', () => {
         expect(item('Logging').textContent).toBe('Logging');
     });
 
+    it('never lets one mapping speak for a control that another mapping brings', () => {
+        const mapped = gaps.requirements[1];
+        const via = (controlId: string, strength: string, code: string) => ({
+            controlId,
+            via: 'INHERITED',
+            mapping: { id: `m-${strength}-${code}`, strength },
+            linkedRequirement: { frameworkKey: 'SOC2', code },
+        });
+        const first = via('c-1', 'SUPERSET', 'CC7.2');
+        const beside = (second: ReturnType<typeof via>) => {
+            payload = {
+                ...gaps,
+                requirements: [{ ...mapped, controlIds: ['c-1', 'c-2'], routes: [first, second], witness: { ...mapped.witness, ...first } }],
+            };
+            const { unmount } = renderPanel();
+            const row = within(screen.getByTestId('evidence-gap-requirement-A.8.15'));
+            expect(row.getByText('Through a mapping (superset)')).toBeInTheDocument();
+            expect(row.getByText('Reached from SOC2 CC7.2')).toBeInTheDocument();
+            const said = ['AC-1 · Access reviews', 'Logging'].map((name) => row.getByRole('link', { name }).closest('li')!.textContent);
+            unmount();
+            return said;
+        };
+        const both = beside(via('c-2', 'RELATED', 'CC1.1'));
+        expect(both).toEqual(['AC-1 · Access reviews', 'Logging (through a mapping from SOC2 CC1.1, related)']);
+        // Either half alone is another way too.
+        expect(beside(via('c-2', 'RELATED', 'CC7.2'))[1]).toBe('Logging (through a mapping from SOC2 CC7.2, related)');
+        expect(beside(via('c-2', 'SUPERSET', 'CC1.1'))[1]).toBe('Logging (through a mapping from SOC2 CC1.1, superset)');
+        // The way the badge and the line already name is not said twice.
+        expect(beside(via('c-2', 'SUPERSET', 'CC7.2'))[1]).toBe('Logging');
+    });
+
     it('says when it was worked out, whatever the answer', () => {
         for (const answer of [
             gaps,

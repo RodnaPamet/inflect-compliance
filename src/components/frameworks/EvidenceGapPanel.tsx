@@ -42,9 +42,10 @@ import { UnalignedMappingsNotice, type UnalignedMappingsView } from './Unaligned
  *
  * The order is the server's: a requirement losing every control that evidences
  * it before one another control still supports, or holds until a review, linked
- * before mapped, and the soonest lapse first. A mapped control listed under a
- * requirement that is also linked says so beside its name. Each evidence item links to its own record, which asks
- * for permission afresh.
+ * before mapped, and the soonest lapse first. The badge names one way to reach
+ * the requirement, and a mapped control that gets there another way says so
+ * beside its name. Each evidence item links to its own record, which asks for
+ * permission afresh.
  */
 
 type Cause = 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
@@ -161,11 +162,18 @@ function EvidenceGapPanelBody({
         RELATED: t('strength.related'),
     };
 
-    // The badge above the list speaks for the requirement. Beside a control that
-    // is linked to it, one that only a mapping brings must say so itself.
+    // The badge and the line above the list name one route, the witness's. A
+    // mapped control that gets there another way must say so itself.
     const mappedBeside = (r: GapRequirement, controlId: string): string | null => {
-        const route = r.via === 'DIRECT' ? r.routes?.find((x) => x.controlId === controlId) : undefined;
+        const route = r.routes?.find((x) => x.controlId === controlId);
         if (route?.via !== 'INHERITED' || !route.mapping) return null;
+        const { mapping, linkedRequirement } = r.witness;
+        const alreadySaid =
+            r.via === 'INHERITED' &&
+            route.mapping.strength === mapping?.strength &&
+            route.linkedRequirement?.frameworkKey === linkedRequirement?.frameworkKey &&
+            route.linkedRequirement?.code === linkedRequirement?.code;
+        if (alreadySaid) return null;
         const strength = strengthLabel[route.mapping.strength] ?? route.mapping.strength;
         return route.linkedRequirement
             ? t('controlMappedFrom', {

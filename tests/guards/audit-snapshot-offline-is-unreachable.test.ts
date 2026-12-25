@@ -6,8 +6,9 @@
  * Over every git-listed file, read two ways so neither has to be trusted alone:
  *
  *   1. BY NAME. No tracked file outside the folder, `tests/`, the documents and
- *      the reasoning register (`docs/reasoning/`, which cites it) names the folder, one of its two functions or its contract: so no route,
- *      page, job, schedule, permission, MCP tool, message or schema speaks of it.
+ *      the reasoning register (`docs/reasoning/Review.csv`, which cites it) names
+ *      the folder, one of its two functions or its contract: so no route, page,
+ *      job, schedule, permission, MCP tool, message or schema speaks of it.
  *   2. BY IMPORT. No module under `src/`, `scripts/` or `packages/` resolves an
  *      import, a re-export, an `import()` or a `require` into the folder.
  *
@@ -28,7 +29,7 @@ const FOLDER = 'src/lib/audit-snapshot-offline/';
 const NAMES = /audit-snapshot-offline|validateOfflineSnapshot|compareOfflineCounts/;
 /** Where it may be spoken of: its tests, prose, and the register that cites it, which is a table. */
 const MAY_NAME = (rel: string) =>
-    rel.startsWith(FOLDER) || rel.startsWith('tests/') || rel.startsWith('docs/reasoning/') || rel.endsWith('.md');
+    rel.startsWith(FOLDER) || rel.startsWith('tests/') || rel === 'docs/reasoning/Review.csv' || rel.endsWith('.md');
 const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|ya?ml|prisma|sql|sh|csv|txt)$/;
 
 const files = repoFiles().map((abs) => ({ abs, rel: repoRelative(abs) }));
@@ -60,7 +61,7 @@ it('lets the register name it, and no other table, script, setting or page', () 
     for (const rel of ['docs/reasoning/Review.csv', 'docs/reasoning/ROADMAP.md', 'docs/implementation-notes/a-note.md']) {
         expect([rel, MAY_NAME(rel)]).toEqual([rel, true]);
     }
-    for (const rel of ['docs/other/Review.csv', 'docs/reasoning.csv', 'public/openapi.json', 'package.json', 'scripts/run.mjs', 'src/lib/permissions.ts']) {
+    for (const rel of ['docs/other/Review.csv', 'docs/reasoning.csv', 'docs/reasoning/run.mjs', 'public/openapi.json', 'package.json', 'scripts/run.mjs', 'src/lib/permissions.ts']) {
         expect([rel, MAY_NAME(rel), TEXT.test(rel)]).toEqual([rel, false, true]);
     }
 });

@@ -115,9 +115,10 @@ review on GitHub. The one adversarial review came afterwards, by agents, over th
 138 findings raised, 127 confirmed. Each package since then has had an independent agent review before its merge, and
 what it raised was repaired first: two issues in F1, one in F2, one in F3, three in FC1, one in FC2. A final agent
 review of what is on main and in FC2, on 25 December, raised 13 more, repaired in FC2; the two that changed what a user
-sees are F2-11 and F2-12 below. **No person has reviewed any of it.** The agents' records are not kept in this
-repository. On 25 December every row of the register was decided again: PASS now needs both the checks on a merged
-commit and a recorded review.
+sees are F2-11 and F2-12 below. Another agent reviewed those repairs before the merge and raised 4, repaired in FC2 too;
+no review after that one was recorded when this was written. **No person has reviewed any of it.** The agents' records
+are not kept in this repository. On 25 December every row of the register was decided again: PASS now needs both the
+checks on a merged commit and a recorded review.
 
 One row below is one defect; findings that described the same defect are merged. "Fixed"
 means the code changed and a test that failed before the change passes; for the two documentation rows, F2-9 and F3-5,
@@ -148,7 +149,7 @@ that the text was corrected. The gate rows are in
 | F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
 | F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
 | F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
-| F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. | Fixed: each control's own route is in the answer, and a mapped one says so | FC2 |
+| F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. In the same way, one mapping spoke for a control that another mapping brought. | Fixed: each control's own route is in the answer, and a mapped control says so when the badge names another way | FC2 |
 | F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
 | F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
 | F3-2 | An entry whose invoice was refused or never sent, and never tried again, was no gap. | Fixed (owner decision: a gap after 14 days) | F3 |
