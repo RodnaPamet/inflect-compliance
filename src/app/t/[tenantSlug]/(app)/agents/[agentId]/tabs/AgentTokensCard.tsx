@@ -47,7 +47,7 @@ export function AgentTokensCard({
                 <p>
                     {t('used', { used })} {held > 0 && t('held', { held })}
                 </p>
-                <p>{budget === null ? t('noBudget') : t('budget', { budget })}</p>
+                <p>{budget === null ? t('withoutBudget') : t('budget', { budget })}</p>
             </div>
             {canSetBudget && <AgentBudgetForm agentId={agentId} budget={budget} onSaved={onSaved} />}
             <p className="text-xs text-content-muted">{t('elsewhere')}</p>
