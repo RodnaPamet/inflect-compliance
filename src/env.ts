@@ -528,6 +528,13 @@ export const env = createEnv({
         // operator can disable one feature without touching the others.
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
+        // Who has the assistant through a module (Islestone module 6.4d). '1'
+        // opens it in a workspace that holds the PM module and not the
+        // compliance product, and to everyone whose role in the module may
+        // write; anything else, and it is for whom it was: Editors and above
+        // of a workspace that has the compliance product. More people share
+        // the same AI_RISK_DAILY_QUOTA.
+        AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -1278,6 +1285,7 @@ export const env = createEnv({
         AI_RISK_PLAN_REQUIRED: process.env.AI_RISK_PLAN_REQUIRED,
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
+        AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,

@@ -666,6 +666,29 @@ fails.
 
 ---
 
+### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+
+Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
+compliance product. Open, it is also for a workspace that holds the PM module and
+not the compliance product, and for everyone whose role in the module may write
+(Member and above), whatever their role in Inflect. Those people ask about projects
+alone: they are offered the module's tools and nothing of the compliance product
+([`docs/assistant.md`](assistant.md)).
+
+1. **The cost.** More people ask, and what they ask goes to the same model on the
+   same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by
+   default) for each workspace, shared by all its AI features, and
+   `AI_RISK_USER_RPM` a minute for each person. A workspace with many project
+   members reaches its day's number sooner, and then its Editors have none left
+   either. Raise the first if the budget allows it; it is one number for every
+   workspace.
+2. Set `AI_ASSISTANT_MODULE_ACCESS=1` and recreate `app`. No other service reads it.
+3. A workspace's Owner turns the assistant off, or on again, under Admin, AI
+   features, which also says who has it there.
+
+Closed again, the next question of a person who had it this way is refused, and they
+are no longer offered it. Nothing they asked for before is undone.
+
 ## The production VM's Compose file is repo-canonical
 
 `deploy/docker-compose.prod.yml` is the source of truth for the structure of

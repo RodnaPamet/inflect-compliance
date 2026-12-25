@@ -97,6 +97,7 @@ const TENANT: TenantContextValue = {
     // stub, it is a missing one.
     appPermissions: getPermissionsForRole('OWNER'),
     modules: { processCanvas: true },
+    assistant: { compliance: true, modules: [], proposes: true },
 };
 
 /**
@@ -242,16 +243,22 @@ describe('z-order keeps it under any overlay', () => {
 
 describe('the role gate — a reader is not shown a button that refuses them', () => {
     /**
-     * `enforceFeatureGate`'s predicate 3 is `ctx.permissions.canWrite`, so a
-     * READER is refused every turn. Nothing they do in the session changes
-     * that, which is the test for hiding rather than explaining: a plan
-     * entitlement can be bought, a role cannot be self-granted.
+     * The server says who has the assistant (`TenantContextValue.assistant`,
+     * Islestone module 6.4d), by the function its routes ask, and the rest are
+     * refused every turn. Nothing they do in the session changes that, which is
+     * the test for hiding rather than explaining: a plan entitlement can be
+     * bought, a role cannot be self-granted.
+     *
+     * The coarse flags are the opposite of the answer here, so a launcher that
+     * went back to reading them itself fails.
      */
-    function mountAs(canWrite: boolean) {
-        const ctx: TenantContextValue = {
-            ...TENANT,
-            permissions: { ...TENANT.permissions, canWrite },
-        };
+    const contextOf = (has: boolean): TenantContextValue => ({
+        ...TENANT,
+        permissions: { ...TENANT.permissions, canWrite: !has },
+        assistant: has ? { compliance: false, modules: ['PM'], proposes: false } : null,
+    });
+    function mountAs(has: boolean) {
+        const ctx = contextOf(has);
         return render(
             <KeyboardShortcutProvider>
                 <AssistantOpenProvider>
@@ -263,12 +270,12 @@ describe('the role gate — a reader is not shown a button that refuses them', (
         );
     }
 
-    it('renders nothing for a caller without write permission', () => {
+    it('renders nothing for a caller who does not have it', () => {
         const { container } = mountAs(false);
         expect(container.querySelector('[data-testid="assistant-launcher"]')).toBeNull();
     });
 
-    it('renders for a caller WITH write permission — the control', () => {
+    it('renders for a caller who does — the control', () => {
         // Without this, a launcher that rendered nothing ever would satisfy
         // the assertion above.
         const { container } = mountAs(true);
@@ -281,11 +288,8 @@ describe('the role gate — a reader is not shown a button that refuses them', (
         return <span data-testid="assistant-probe">{`${available}:${open}`}</span>;
     }
 
-    function mountWithProbe(canWrite: boolean) {
-        const ctx: TenantContextValue = {
-            ...TENANT,
-            permissions: { ...TENANT.permissions, canWrite },
-        };
+    function mountWithProbe(has: boolean) {
+        const ctx = contextOf(has);
         return render(
             <KeyboardShortcutProvider>
                 <AssistantOpenProvider>

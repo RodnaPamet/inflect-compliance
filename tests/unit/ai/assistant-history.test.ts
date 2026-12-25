@@ -44,6 +44,11 @@ const logAiDecisionMock = jest.fn(async (..._args: unknown[]) => 'row-1');
 jest.mock('@/app-layer/ai/decision-log', () => ({
     logAiDecision: (...args: unknown[]) => logAiDecisionMock(...args),
 }));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
+}));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
 }));

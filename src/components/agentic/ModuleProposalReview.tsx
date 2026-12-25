@@ -115,10 +115,12 @@ export function ModuleProposalReview({
             {elsewhere && (
                 <InlineNotice variant="warning">
                     {elsewhere}{' '}
-                    {queueHref && (
+                    {queueHref ? (
                         <Link href={queueHref} className="underline">
                             {t('proposals.onPage.openInQueue')}
                         </Link>
+                    ) : (
+                        t('proposals.onPage.askAdministrator')
                     )}
                 </InlineNotice>
             )}

@@ -64,6 +64,7 @@ const TENANT: TenantContextValue = {
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: withModuleRoles(getPermissionsForRole('ADMIN'), { PM: 'MEMBER' }),
     modules: { processCanvas: true, pm: true },
+    assistant: { compliance: true, modules: ['PM'], proposes: true },
 };
 
 const readable = (n: number, over: Partial<Extract<WorkItemRef, { access: 'read' }>> = {}): WorkItemRef => ({

@@ -25,6 +25,12 @@ jest.mock('@/lib/db-context', () => ({
         fn({ tenantSecuritySettings: { findUnique: async () => null } }),
     ),
 }));
+// The workspace's module policy is a read.
+let mockPolicy: 'LEGACY' | 'EXPLICIT' = 'LEGACY';
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => mockPolicy,
+}));
 jest.mock('@/app-layer/usecases/dashboard', () => ({ getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }) }));
 jest.mock('@/lib/mcp/auth', () => ({ resolveMcpInvocation: jest.fn(async () => ({ ctx: { tenantId: 't1' } })) }));
 jest.mock('@/lib/agentic/flue/model-selection', () => ({
@@ -51,7 +57,10 @@ import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-event
 import type { ModuleReads } from '@/app-layer/ai/assistant/records';
 import { assistantTools, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
+import { assistantCallerOf } from '@/app-layer/ai/assistant/asker';
 import { askAssistant, streamAssistant } from '@/app-layer/usecases/assistant';
+import { getDashboardData } from '@/app-layer/usecases/dashboard';
+import { assistantAccess } from '@/lib/modules/assistant-access';
 import { rateLimited } from '@/lib/errors/types';
 import { PM_MANIFEST } from '@/lib/modules/pm/manifest';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -64,6 +73,9 @@ const person = (over: Partial<RequestContext> = {}): RequestContext => makeReque
 const planner = person({ heldModules: ['PM'], appPermissions: withModuleRoles(getPermissionsForRole('ADMIN'), { PM: 'MEMBER' }) });
 /** In a workspace that holds the module, with no role in it. */
 const outsider = person({ heldModules: ['PM'] });
+
+/** What the assistant is about for them, where a module may open it. */
+const scopeOf = (ctx: RequestContext) => assistantModuleScope(ctx, assistantAccess(assistantCallerOf(ctx), { policy: 'LEGACY', modulesOpen: true })!);
 
 const ALL_PROPOSALS = ['list_risks', 'propose_risks', 'propose_controls', 'draft_policy', 'propose_finding', 'propose_process_map'];
 
@@ -108,6 +120,7 @@ const FOLLOW_UP = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockPolicy = 'LEGACY';
 });
 
 describe('a person whom no module concerns', () => {
@@ -131,7 +144,7 @@ describe('a person whom no module concerns', () => {
     });
 
     it('a page of the module says nothing about where they are', () => {
-        expect(describePageContext({ route: '/t/acme/pm/projects/ENG' }, assistantModuleScope(outsider))).toBeNull();
+        expect(describePageContext({ route: '/t/acme/pm/projects/ENG' }, scopeOf(outsider))).toBeNull();
     });
 });
 
@@ -152,7 +165,7 @@ describe('a person who may open the PM module', () => {
     });
 
     it('may name only the pages of the rail that they may open', () => {
-        const scope = assistantModuleScope(
+        const scope = scopeOf(
             person({
                 heldModules: ['PM'],
                 appPermissions: { ...planner.appPermissions, pm_work_items: { ...planner.appPermissions.pm_work_items, view: false } },
@@ -160,7 +173,7 @@ describe('a person who may open the PM module', () => {
         );
         expect(scope.routes).not.toContain('/pm/work-items');
         expect(scope.routes.length).toBeGreaterThan(0);
-        expect(assistantModuleScope(planner).routes).toContain('/pm/work-items');
+        expect(scopeOf(planner).routes).toContain('/pm/work-items');
     });
 
     it('is told the pages an answer names, for the sheet to link, and loses one that names an invented page', async () => {
@@ -171,6 +184,101 @@ describe('a person who may open the PM module', () => {
         const refused = await askAssistant(planner, { question: 'q' });
         expect(refused).toMatchObject({ message: GUIDANCE_ROUTE_REFUSAL, sentence: { code: 'SCREEN_NOT_VERIFIED' } });
         expect(refused.pages).toBeUndefined();
+    });
+});
+
+describe('a person who has it through the module alone (6.4d)', () => {
+    const roles = { PM: 'MEMBER' } as const;
+    /** An inflect Reader, who holds the keys of most compliance reads, and a Member of the module. */
+    const reader = makeRequestContext('READER', {
+        tenantId: 't1',
+        userId: 'u1',
+        heldModules: ['PM'],
+        appPermissions: withModuleRoles(getPermissionsForRole('READER'), roles),
+    });
+    const editor = makeRequestContext('EDITOR', { ...reader, role: 'EDITOR', permissions: person().permissions, appPermissions: withModuleRoles(getPermissionsForRole('EDITOR'), roles) });
+    const everyone: Array<[string, RequestContext, 'LEGACY' | 'EXPLICIT']> = [
+        ['a Reader beside the compliance product', reader, 'LEGACY'],
+        ['a Reader without it', reader, 'EXPLICIT'],
+        ['an Editor of a workspace without it', editor, 'EXPLICIT'],
+    ];
+    const saved = process.env.AI_ASSISTANT_MODULE_ACCESS;
+    beforeEach(() => {
+        process.env.AI_ASSISTANT_MODULE_ACCESS = '1';
+    });
+    afterAll(() => {
+        if (saved === undefined) delete process.env.AI_ASSISTANT_MODULE_ACCESS;
+        else process.env.AI_ASSISTANT_MODULE_ACCESS = saved;
+    });
+
+    it.each(everyone)('%s: the prompt is about the module, and names nothing of the product', async (_who, ctx, policy) => {
+        mockPolicy = policy;
+        const system = turn({ tools: ['pm_list_work_items'] });
+        await askAssistant(ctx, FOLLOW_UP);
+        const prompt = system();
+        expect(prompt).toContain('You are an assistant for project management inside the Inflect platform');
+        expect(prompt).toContain('You can read nothing else of this workspace');
+        expect(prompt).toContain('- A "task" means a work item.');
+        expect(prompt).not.toMatch(/complian|\brisk|\bcontrol|audit|evidence|posture|regulat|list_tasks/i);
+        // The pages of the module, and the page they are on is not said: it is the product's.
+        const pages = prompt.split('\n').filter((line) => line.startsWith('/'));
+        expect(pages).toEqual(scopeOf(ctx).routes);
+        expect(pages.length).toBeGreaterThan(3);
+        expect(prompt).not.toContain('[page-context] (');
+    });
+
+    it('is offered the tools of the module and no other, and proposes with inflect\'s write alone', async () => {
+        turn();
+        await askAssistant(reader, { question: 'q' });
+        expect(assistantTools).toHaveBeenLastCalledWith(expect.anything(), { readOnly: true, onlyModules: ['PM'] });
+        mockPolicy = 'EXPLICIT';
+        await askAssistant(editor, { question: 'q' });
+        expect(assistantTools).toHaveBeenLastCalledWith(expect.anything(), { readOnly: false, onlyModules: ['PM'] });
+        // The control: with the compliance half there is no such bound.
+        mockPolicy = 'LEGACY';
+        await askAssistant(editor, { question: 'q' });
+        expect(assistantTools).toHaveBeenLastCalledWith(expect.anything(), { readOnly: false });
+    });
+
+    it('loses an answer that names a page of the product, and keeps one that quotes it', async () => {
+        turn({ answer: 'See /risks.' });
+        expect((await askAssistant(reader, { question: 'q' })).message).toBe(GUIDANCE_ROUTE_REFUSAL);
+        turn({ answer: 'ENG-1 "Broken link on /risks" is open.', quoted: ['/risks'] });
+        const said = await askAssistant(reader, { question: 'q' });
+        expect(said.message).toContain('/risks');
+        expect(said.pages).toBeUndefined();
+    });
+
+    it('without a model is told so and where the work is, and no count is read for them', async () => {
+        turn();
+        (assistantProviderFor as jest.Mock).mockReturnValue(null);
+        for (const [, ctx, policy] of everyone) {
+            mockPolicy = policy;
+            for (const question of ['How many high risks do we have?', 'What is our posture?', 'Which tasks are open?']) {
+                const said = await askAssistant(ctx, { question });
+                expect(said).toMatchObject({ kind: 'answer', sentence: { code: 'NO_MODEL', values: { pages: 2 } }, pages: ['/pm/projects', '/pm/work-items'] });
+                expect(said.message).not.toMatch(/risk|posture|\d/i);
+            }
+        }
+        expect(getDashboardData).not.toHaveBeenCalled();
+    });
+
+    it('of a model that said nothing is told that, and names only pages they may open', async () => {
+        turn({ answer: ' ' });
+        const narrow = { ...reader, appPermissions: { ...reader.appPermissions, pm_projects: { ...reader.appPermissions.pm_projects, view: false } } };
+        expect(await askAssistant(narrow, { question: 'q' })).toMatchObject({ sentence: { code: 'NOTHING_SAID', values: { pages: 1 } }, pages: ['/pm/work-items'] });
+        expect(getDashboardData).not.toHaveBeenCalled();
+    });
+
+    it('is refused where the deployment did not open it, before anything is counted', async () => {
+        delete process.env.AI_ASSISTANT_MODULE_ACCESS;
+        turn();
+        for (const [, ctx, policy] of everyone) {
+            mockPolicy = policy;
+            await expect(askAssistant(ctx, { question: 'q' })).rejects.toMatchObject({ details: { reason: 'AI_ROLE_REQUIRED' } });
+        }
+        expect(checkRateLimit).not.toHaveBeenCalled();
+        expect(assistantTools).not.toHaveBeenCalled();
     });
 });
 
@@ -269,7 +377,7 @@ describe('the records an answer names', () => {
 });
 
 describe('where the person stands', () => {
-    const scope = assistantModuleScope(planner);
+    const scope = scopeOf(planner);
     const ID = `c${'a'.repeat(24)}`;
     const described = (pc: PageContext): string | null => describePageContext(PageContextSchema.parse(pc), scope);
 

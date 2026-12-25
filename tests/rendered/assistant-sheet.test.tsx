@@ -70,6 +70,7 @@ const TENANT: TenantContextValue = {
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: getPermissionsForRole('OWNER'),
     modules: { processCanvas: true },
+    assistant: { compliance: true, modules: [], proposes: true },
 };
 
 /**
