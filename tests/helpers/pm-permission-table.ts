@@ -564,6 +564,8 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET work-items/[workItemId]/sub-items',
         'GET work-items/[workItemId]/time',
         'GET POST DELETE work-items/[workItemId]/watchers',
+        'GET work-items/[workItemId]/why-late',
+        'GET projects/[projectId]/milestones/[milestoneId]/why-late',
         'GET work-items/by-key/[key]',
         'GET work-items/calendar',
         'GET work-items/refs',
