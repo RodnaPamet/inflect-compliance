@@ -1113,6 +1113,13 @@ export const env = createEnv({
         PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
         // Linear beside them (Islestone module A40a), on the same terms.
         PM_IMPORT_LINEAR: z.enum(['0', '1']).optional(),
+        // The PM module's texts in the knowledge store (Islestone module 6.5b1):
+        // '1' lets the index run read work items, pages and comments of a
+        // workspace that holds the module; anything else, and nothing of the
+        // module's is read for the index or embedded. It needs the store and
+        // the embedding service beside it (VECTOR_STORE_BACKEND,
+        // AI_EMBED_LOCAL_*): without them a run names what is missing.
+        PM_KNOWLEDGE: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1346,6 +1353,7 @@ export const env = createEnv({
         PM_IMPORTS: process.env.PM_IMPORTS,
         PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
         PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
+        PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
