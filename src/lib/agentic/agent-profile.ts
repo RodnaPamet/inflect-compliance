@@ -56,10 +56,10 @@ export type ProfileTrigger = (typeof PROFILE_TRIGGERS)[number];
  * writer can store it, so a container still running the build before cannot
  * meet a version it would refuse to compile. `MESSAGE` was read in 6a and is
  * written since 6b, which ships the messaging endpoint that starts such a run.
- * `DELEGATION` is read since 6.3c1 of the Islestone module and written by
- * nobody yet.
+ * `DELEGATION` was read in 6.3c1 of the Islestone module and is written since
+ * 6.3c2, which offers it where it can mean something (`./delegation-trigger.ts`).
  */
-export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as const satisfies readonly ProfileTrigger[];
+export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE', 'DELEGATION'] as const satisfies readonly ProfileTrigger[];
 export type WritableProfileTrigger = (typeof WRITABLE_PROFILE_TRIGGERS)[number];
 
 export const PROFILE_OUTPUT_KINDS = ['ANSWER_ONLY', 'ANSWER_AND_PROPOSALS'] as const;
