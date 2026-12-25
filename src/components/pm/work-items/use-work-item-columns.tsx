@@ -20,7 +20,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { PriorityBadge, ReviewBadge, StateBadge } from './badges';
+import { DelegateMark, PriorityBadge, ReviewBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { customFieldText } from './fields/custom-field-format';
 import { EstimateText } from './fields/EstimateInput';
@@ -28,9 +28,10 @@ import { EstimateText } from './fields/EstimateInput';
 /**
  * `extended` (the list, which has the column gear) adds the columns the gear
  * hides until chosen. My Work has no gear: it reads the six and, with
- * `review`, where each item's review stands (A13d).
+ * `review`, where each item's review stands (A13d); with `delegate`, the agent
+ * it is handed to (6.3b).
  */
-export function useWorkItemColumns({ extended = false, review = false }: { extended?: boolean; review?: boolean } = {}) {
+export function useWorkItemColumns({ extended = false, review = false, delegate = false }: { extended?: boolean; review?: boolean; delegate?: boolean } = {}) {
     const tCols = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const { byId: memberById } = useMembers();
@@ -71,6 +72,7 @@ export function useWorkItemColumns({ extended = false, review = false }: { exten
             },
             { id: 'due', header: tCols('col.dueDate'), cell: ({ row }) => formatDate(row.original.dueDate, '') },
             ...(extended || review ? [{ id: 'review', header: tCols('col.review'), cell: ({ row }) => <ReviewBadge review={row.original.review} /> } satisfies ColumnDef<WorkItemRow>] : []),
+            ...(extended || delegate ? [{ id: 'delegate', header: tCols('col.delegate'), cell: ({ row }) => <DelegateMark delegate={row.original.delegate} /> } satisfies ColumnDef<WorkItemRow>] : []),
         ];
         if (!extended) return createColumns<WorkItemRow>(always);
         return createColumns<WorkItemRow>([
@@ -123,7 +125,7 @@ export function useWorkItemColumns({ extended = false, review = false }: { exten
                     },
                 })),
         ]);
-    }, [tCols, config, memberById, extended, review]);
+    }, [tCols, config, memberById, extended, review, delegate]);
 }
 
 /** The column gear's columns: the six by default, the rest hidden until chosen. */
@@ -145,6 +147,7 @@ export function useWorkItemColumnChoices() {
             { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
             { id: 'waitingOn', label: tChoice('col.waitingOn'), defaultVisible: false },
             { id: 'review', label: tChoice('col.review'), defaultVisible: false },
+            { id: 'delegate', label: tChoice('col.delegate'), defaultVisible: false },
             { id: 'estimate', label: tChoice('col.estimate'), defaultVisible: false },
             ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],

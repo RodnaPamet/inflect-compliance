@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b, A35c, A32, A33d). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32, A33d, 6.3b). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -48,6 +48,8 @@ export const bellKeys = {
     ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
     /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
     reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
+    /** An agent session on an item (6.3b): once per session, event and person. `event` is the session's id, with the question's number after it for a question. */
+    delegate: (tenantId: string, type: 'PM_DELEGATE_STARTED' | 'PM_DELEGATE_QUESTION' | 'PM_DELEGATE_ENDED', itemId: string, event: string, userId: string) => `${tenantId}:${type}:${itemId}:${event}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
     /** A timesheet submitted or decided: once per version of its row, since a week may be returned, submitted again and returned again. */
     timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,

@@ -25,7 +25,9 @@
  *     without a version).
  *   - **`workItemPart`** reads the mounted detail's section again, debounced
  *     500 ms; a part shown on the row (labels, review, fields, watchers,
- *     sub-items) also reads the row, placed even at the same version.
+ *     sub-items, its agent) also reads the row, placed even at the same version.
+ *     A row handed to an agent the "Delegate" filter does not offer yet reads
+ *     the filter's agents again (6.3b).
  *   - **`resync`** reads every mounted list, timeline, calendar and detail
  *     that may hold the project again, after a random 0 to 2 seconds.
  *   - **`project`, `cycle`, `milestone`** read again the lists, timelines and
@@ -43,6 +45,7 @@ import { WORK_ITEM_IDS_FILTER_MAX, WORK_ITEM_ROWS_MAX, type WorkItemRowAnswer } 
 import type { WorkItemDetailData, WorkItemPage } from '@/lib/pm/work-items/types';
 
 import { itemWriteInFlight, itemWritesSettled } from './item-write-queue';
+import { DELEGATES_IN_USE_PATH, type DelegatesInUse } from './use-delegates-in-use';
 import { listQueryString, normaliseFilters, type WorkItemListFilters } from './list-filters';
 import {
     changeId,
@@ -73,7 +76,7 @@ export interface LiveEnv {
 }
 
 /** The parts whose change shows on the list row: the row is read again even at the same version. */
-const ROW_PARTS: ReadonlySet<WorkItemPart> = new Set<WorkItemPart>(['labels', 'review', 'fields', 'watchers', 'subItems', 'attachments']);
+const ROW_PARTS: ReadonlySet<WorkItemPart> = new Set<WorkItemPart>(['labels', 'review', 'fields', 'watchers', 'subItems', 'attachments', 'delegate']);
 
 /** The detail's sections a part re-reads, under `/pm/work-items/<id>` (`''` is the detail itself). */
 export const PART_SECTIONS: Readonly<Record<WorkItemPart, readonly string[]>> = {
@@ -218,6 +221,14 @@ async function askList(filters: WorkItemListFilters, ids: readonly string[]): Pr
     return known;
 }
 
+/** Read the "Delegate" filter's agents again when a row names one it does not offer (6.3b). */
+function offerNewAgents(rows: readonly WorkItemRowAnswer[]): void {
+    const offered = env?.cache.get(env.apiUrl(DELEGATES_IN_USE_PATH))?.data as DelegatesInUse | undefined;
+    if (!offered) return;
+    const ids = new Set(offered.items.map((a) => a.id));
+    if (rows.some((r) => r.access === 'read' && r.delegate && !ids.has(r.delegate.agentId))) revalidateRead(DELEGATES_IN_USE_PATH);
+}
+
 /** One batch: read the rows, place them, ask what cannot be decided. */
 async function placeBatch(batch: Map<string, PendingRow>): Promise<void> {
     if (!env) return;
@@ -234,6 +245,7 @@ async function placeBatch(batch: Map<string, PendingRow>): Promise<void> {
     }
     if (needRead.length === 0) return;
     const { rows } = await fetchJson<{ rows: WorkItemRowAnswer[] }>(env.apiUrl(`/pm/work-items/rows?ids=${needRead.map(encodeURIComponent).join(',')}`));
+    offerNewAgents(rows);
     const changes: RowChange[] = rows.map((answer) =>
         answer.access === 'none' ? { access: 'none', id: answer.id } : { access: 'read', row: answer, force: batch.get(answer.id)?.force === true },
     );
