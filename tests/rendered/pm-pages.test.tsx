@@ -320,6 +320,24 @@ describe('a PM page', () => {
         expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
     });
 
+    it("puts what a phone's header has no room for in its menu, and deleting is not there", async () => {
+        mockReads[ONE] = DETAIL;
+        const opened = jest.spyOn(window, 'open').mockReturnValue(null);
+        show(<PageView initialDetail={DETAIL} trees={TREES} />);
+        const menuOf = async () => {
+            fireEvent.click(await screen.findByTestId('page-actions-more'));
+            return screen.getByTestId('page-actions-menu');
+        };
+        const menu = await menuOf();
+        expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Rename', 'Move…', 'Versions', 'Download Markdown', 'Print']);
+        expect(within(menu).getByRole('menuitem', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
+        fireEvent.click(within(menu).getByText('Print'));
+        expect(opened).toHaveBeenCalledWith('/t/acme/pm/pages/pg-3/print', '_blank', 'noopener');
+        fireEvent.click(within(await menuOf()).getByText('Rename'));
+        expect(await screen.findByLabelText(/Title/)).toHaveValue('Goals');
+        opened.mockRestore();
+    });
+
     it('stays on the page when a subpage is created under it', async () => {
         mockReads[ONE] = DETAIL;
         fetchMock.mockResolvedValue(answer(node('pg-9', 'Untitled', 0, 'pg-3'), 201));

@@ -467,7 +467,7 @@ async function readLookAlikes(db: PrismaTx, ctx: RequestContext, bankAccountId: 
 /** The movement of its own a line becomes when it is a transaction apart. */
 async function createOwnMovement(db: PrismaTx, ctx: RequestContext, line: LineRow): Promise<string> {
     const statement = await db.erpBankStatement.findFirst({ where: { id: line.statementId, tenantId: ctx.tenantId }, select: { bookId: true, statementSource: true } });
-    if (!statement) throw notFound('Statement line not found.');
+    if (!statement) throw notFound('Bank statement line not found.');
     const idTaken = line.externalTransactionId === null ? null : await db.erpBankMovement.findFirst({
         where: { tenantId: ctx.tenantId, bankAccountId: line.bankAccountId, externalTransactionId: line.externalTransactionId }, select: { id: true },
     });
@@ -488,7 +488,7 @@ async function createOwnMovement(db: PrismaTx, ctx: RequestContext, line: LineRo
 async function readLineLocked(db: PrismaTx, ctx: RequestContext, lineId: string): Promise<LineRow> {
     const read = () => db.erpBankStatementLine.findFirst({ where: { id: lineId, tenantId: ctx.tenantId }, select: lineSelect });
     const first = await read();
-    if (!first) throw notFound('Statement line not found.');
+    if (!first) throw notFound('Bank statement line not found.');
     await lockBankAccount(db, first.bankAccountId);
     return (await read()) as LineRow;
 }
@@ -509,7 +509,7 @@ export interface ErpBankLineDecision {
  */
 export async function decideErpBankLine(ctx: RequestContext, lineId: string, input: ErpBankLineDecision) {
     await assertErpBankPerson(ctx, 'accounting_manage', 'ErpBankStatementLine', lineId);
-    if (!isErpRecordId(lineId)) throw notFound('Statement line not found.');
+    if (!isErpRecordId(lineId)) throw notFound('Bank statement line not found.');
     if (input.decision !== 'SAME' && input.decision !== 'DISTINCT') invalid('decision', 'Say SAME or DISTINCT.');
     return runInTenantContext(ctx, async (db) => {
         const line = await readLineLocked(db, ctx, lineId);
@@ -567,7 +567,7 @@ export async function decideErpBankLine(ctx: RequestContext, lineId: string, inp
  */
 export async function separateErpBankLine(ctx: RequestContext, lineId: string) {
     await assertErpBankPerson(ctx, 'accounting_approve', 'ErpBankStatementLine', lineId);
-    if (!isErpRecordId(lineId)) throw notFound('Statement line not found.');
+    if (!isErpRecordId(lineId)) throw notFound('Bank statement line not found.');
     return runInTenantContext(ctx, async (db) => {
         const line = await readLineLocked(db, ctx, lineId);
         if (line.lineState !== 'REVIEW' || line.identityDecision !== 'SAME') {

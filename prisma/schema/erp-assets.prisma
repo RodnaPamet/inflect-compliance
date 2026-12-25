@@ -1,0 +1,279 @@
+// Fixed assets (Inflect Business P18.1). An ERP book's fixed-asset register:
+// asset classes, assets, their components, the accounting and tax depreciation
+// schedules, the departments that carry the cost, the changes made to an asset
+// and the monthly depreciation batches.
+//
+// `FixedAsset` is an accounting record. It is NOT the IT register's `Asset`
+// (assets.prisma): `itAssetId` may name one by plain id, never by a key.
+//
+// Statuses are text held by CHECKs, as the VAT tables hold theirs. Money is in
+// minor units of `currency`. Every table is an accounting record kept for ten
+// years (U21), so it references only the workspace and other tables here; the
+// book is named by plain id.
+
+/// The accounts and defaults a kind of asset is carried under.
+model ErpAssetClass {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  bookId             String
+  code               String
+  label              String
+  /// Account codes in the book's chart.
+  costAccount        String
+  accumulatedAccount String
+  expenseAccount     String
+  impairmentAccount  String
+  gainAccount        String
+  lossAccount        String
+  usefulLifeMonths   Int
+  /// ЗКПО чл. 55 category, I to VII.
+  taxCategory        String
+  /// ACTIVE or RETIRED.
+  classStatus        String   @default("ACTIVE")
+  version            Int      @default(1)
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assets FixedAsset[]
+
+  @@unique([tenantId, bookId, code])
+  @@schema("public")
+}
+
+model FixedAsset {
+  id                      String    @id @default(cuid())
+  tenantId                String
+  bookId                  String
+  /// FA-0001 in the book, never reused.
+  assetNumber             Int
+  label                   String
+  classId                 String
+  currency                String
+  /// SUPPLIER_BILL (an approved, posted bill), JOURNAL (a posted journal line)
+  /// or OPENING (carried in from earlier books).
+  sourceKind              String
+  sourceBillId            String?
+  sourceJournalId         String?
+  /// The account the purchase was posted to, which capitalising credits.
+  sourceAccount           String?
+  sourceReference         String
+  /// The IT register's record of the same thing, by plain id.
+  itAssetId               String?
+  acquiredOn              DateTime  @db.Date
+  inServiceOn             DateTime  @db.Date
+  costMinor               Int
+  /// The class's accounts as they were when the asset was approved.
+  accountsJson            Json
+  /// DRAFT, PENDING_APPROVAL, ACTIVE, DISPOSED, REJECTED or WITHDRAWN.
+  assetStatus             String    @default("DRAFT")
+  contentHash             String
+  capitalizationJournalId String?
+  preparedByUserId        String
+  submittedAt             DateTime?
+  approvedByUserId        String?
+  approvedAlone           Boolean   @default(false)
+  approvedAt              DateTime?
+  disposedOn              DateTime? @db.Date
+  closedCode              String?
+  closedByUserId          String?
+  closedAt                DateTime?
+  commandId               String
+  commandHash             String
+  version                 Int       @default(1)
+  createdAt               DateTime  @default(now())
+
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assetClass  ErpAssetClass          @relation(fields: [classId], references: [id], onDelete: NoAction)
+  components  FixedAssetComponent[]
+  schedules   FixedAssetSchedule[]
+  allocations FixedAssetAllocation[]
+  events      FixedAssetEvent[]
+  lines       ErpDepreciationLine[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, assetNumber])
+  @@index([tenantId, bookId, assetStatus, createdAt])
+  @@index([classId])
+  @@index([tenantId, sourceBillId])
+  @@schema("public")
+}
+
+/// A part of an asset with its own cost and its own useful life.
+model FixedAssetComponent {
+  id          String   @id @default(cuid())
+  tenantId    String
+  assetId     String
+  componentNo Int
+  label       String
+  costMinor   Int
+  createdAt   DateTime @default(now())
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset     FixedAsset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  schedules FixedAssetSchedule[]
+  lines     ErpDepreciationLine[]
+
+  @@unique([assetId, componentNo])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// How a component is depreciated from a month on. BOOK and TAX are separate
+/// schedules. Written once: an impairment or a changed estimate is a new
+/// revision that takes over from its first month.
+model FixedAssetSchedule {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  assetId               String
+  componentId           String
+  /// BOOK or TAX.
+  schedulePurpose       String
+  revision              Int
+  /// STRAIGHT_LINE.
+  depreciationMethod    String
+  /// The amount this revision still has to depreciate, residual excluded.
+  depreciableMinor      Int
+  residualMinor         Int
+  /// Months this revision runs over; a tax schedule by rate has none.
+  lifeMonths            Int?
+  /// The tax rate a year in basis points.
+  annualRateBp          Int?
+  taxCategory           String?
+  rulesetVersion        String?
+  /// Depreciated before this revision began, carried in with an opening asset
+  /// or by earlier revisions.
+  priorDepreciatedMinor Int      @default(0)
+  /// The first month depreciated under this revision, `YYYY-MM`.
+  firstPeriod           String
+  /// The change that made this revision, if one did.
+  eventId               String?
+  createdAt             DateTime @default(now())
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+
+  @@unique([componentId, schedulePurpose, revision])
+  @@index([assetId])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// Which cost centres or departments carry the asset's depreciation from a
+/// month on, in shares of 10,000. Written once; a transfer is a new revision.
+model FixedAssetAllocation {
+  id         String   @id @default(cuid())
+  tenantId   String
+  assetId    String
+  revision   Int
+  fromPeriod String
+  sharesJson Json
+  eventId    String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, revision])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// A transfer, an impairment or a disposal: proposed by one person, decided
+/// by another, posted where it moves money.
+model FixedAssetEvent {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  assetId           String
+  eventNo           Int
+  /// TRANSFER, IMPAIRMENT, ESTIMATE or DISPOSAL.
+  eventKind         String
+  effectiveOn       DateTime  @db.Date
+  contentJson       Json
+  evidenceReference String
+  /// PROPOSED, APPROVED, REJECTED or WITHDRAWN.
+  eventStatus       String    @default("PROPOSED")
+  journalId         String?
+  proposedByUserId  String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([assetId, eventNo])
+  @@index([tenantId, bookId, eventStatus])
+  @@schema("public")
+}
+
+/// One month's depreciation of a book: worked out by one person, posted once
+/// another approves it. A later batch for the same month holds only what the
+/// earlier ones did not.
+model ErpDepreciationRun {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  periodCode       String
+  runNo            Int
+  currency         String
+  /// PREPARED, POSTED or DISCARDED.
+  runStatus        String    @default("PREPARED")
+  contentHash      String
+  bookTotalMinor   Int
+  taxTotalMinor    Int
+  journalId        String?
+  preparedByUserId String
+  approvedByUserId String?
+  approvedAlone    Boolean   @default(false)
+  approvedAt       DateTime?
+  closedCode       String?
+  closedByUserId   String?
+  closedAt         DateTime?
+  commandId        String
+  commandHash      String
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpDepreciationLine[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, periodCode, runNo])
+  @@schema("public")
+}
+
+/// What a batch depreciates of one component, for accounting or for tax. A tax
+/// line is never posted to the ledger.
+model ErpDepreciationLine {
+  id              String   @id @default(cuid())
+  tenantId        String
+  runId           String
+  assetId         String
+  componentId     String
+  schedulePurpose String
+  periodCode      String
+  amountMinor     Int
+  /// Depreciated in all once this line counts.
+  cumulativeMinor Int
+  createdAt       DateTime @default(now())
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run       ErpDepreciationRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, componentId, schedulePurpose])
+  @@index([assetId])
+  @@index([componentId, schedulePurpose])
+  @@index([tenantId])
+  @@schema("public")
+}

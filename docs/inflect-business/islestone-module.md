@@ -920,7 +920,7 @@ with `CANCELED`. Inside one repository they coexist by scope (decision 815):
 | Search configuration | Startup and `/api/readyz` refuse a database without it | The module's check joins the web startup (`src/instrumentation.ts`), the worker's (`scripts/worker.ts`) and `/api/readyz` only while the module is enabled for some workspace, so a deployment without the dictionary keeps serving GRC | A11 (decision 841) |
 | Collaboration | `collab` from the worker image, public port under `/collab` through Agrent's Caddy, HMAC-signed private port | none | A25: `collab` service in `deploy/docker-compose.prod.yml` (384 MB, a 256 MB heap), the `/collab` route in `deploy/caddy/Caddyfile`, `COLLAB_INTERNAL_URL` for app and worker, `connect-src` in `src/lib/security/csp.ts`, the service in `deploy/check-drift.sh`, its memory in the capacity budget. The worker image's bundle gains `collab.mjs`. |
 | Storage and ClamAV | local or S3 (GCS's XML API), clamd 1.4.7 by digest, 1.5 GB, `islestone-uploads` staging volume | the same storage code, `clamav/clamav:1.4` by tag, 3 GB | One ClamAV, pinned by digest (decision 826); the module's staging volume on app and worker; the bucket is inflect's. |
-| Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling is measured against the module's load before the internal preview (A41). |
+| Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling was measured against the module's load in A41c: what the module keeps there is its waiting jobs, about 800 bytes each. |
 | Pins | every dependency exact | 159 of 170 ranged | Decision 828, recommended: the module's new dependencies arrive exact (`@hocuspocus/server`, `@hocuspocus/provider`, `yjs`, `@svar-ui/react-gantt`, `@tus/server`, `@uppy/core`, `@uppy/tus`, `pdfjs-dist`, `sharp`, `file-type`, `@dagrejs/dagre`, `write-excel-file`, `diff`), tldraw tightened to exactly 3.15.6; the rest of this repository's ranges are not changed here. |
 | Licence gate | allowlist, exemptions backed by an ADR | `license-checker` denylist | Decision 829. |
 | Provenance | `PROVENANCE.md`, `NOTICE` | `NOTICE` only | The module's third-party material (SVAR, tldraw's exemptions, dagre, PDF.js, the bgOffice dictionary, code copied from MIT projects, pattern-only rows) comes with its rows into a new `PROVENANCE.md` here; the rows for files Islestone copied from this repository do not, since that code is home. |
@@ -1165,7 +1165,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search came with A32) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (built, in eight parts) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
-| A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (built, in five parts; files on a result and the filed PDF came with A32) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (built, in ten parts) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
@@ -1173,8 +1173,8 @@ sub-phases it brings and its rough size.
 | A38 (built, in five parts; Microsoft Teams, its 5.4c, is a later choice) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
-| A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
-| H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
+| A41 (built) | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
+| H (built but for what a person runs, in twelve parts) | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran (its script is written, not run) | H1 to H5 | M |
 
 As built (A1):
 - **The model.** `prisma/schema/pm-work.prisma`, every declaration
@@ -4775,8 +4775,7 @@ Islestone's 4.5b):
 - **A held file's bell** names the record ("a file on a checklist record") and
   opens it.
 - Differences from Islestone: an API key or an agent attaches nothing; a check
-  without a result answers `RESULT_REQUIRED`; the file check that settles the last
-  gap asks nobody to sign, because the sign-off's bells are not written yet.
+  without a result answers `RESULT_REQUIRED`.
 
 As built (A32e, that evidence in the browser, in English and Bulgarian):
 - **On a check's card**, below the remark: open where the check asks for evidence
@@ -4808,9 +4807,7 @@ sub-phase 4.5c, its owner decision 474):
 - Differences from Islestone: in the workspace's language, not English alone; a
   step of `pm-file-sweep`, not a job of its own; drawn in memory within a check's
   slot; not a tagged PDF. It names every work item the record names to whoever
-  reads the record.
-- **Left**: sending it to the record's recipient list and the completion's bell
-  and email, which wait for the release after their readers (decisions 812, 842).
+  reads the record. It is sent to the record's people since A33e, below.
 
 As built (A32g, the search of file names: Islestone's part of its 4.4b and 4.4c,
 its owner decisions 452 and 477):
@@ -4908,9 +4905,9 @@ Islestone's sub-phase 4.5b without its pages):
 - **A removed member** leaves the sign-offs they had not signed.
 - **Evidence** joined with A32d, above: the files of a result, by state, with their
   content hashes for the record's own hash.
-- **Two notification types come first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
-  `PM_CHECKLIST_RECORD_COMPLETED`): this release only teaches the readers, and
-  the bells and emails are written a release later (decisions 812 and 842).
+- **Two notification types came first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
+  `PM_CHECKLIST_RECORD_COMPLETED`): that release only taught the readers
+  (decisions 812 and 842); what is written is below.
 - **The scale seed** holds Islestone's volumes of records
   (`scripts/pm-seed-scale/checklists.ts`), without files, and three reads are
   plan-checked at its 10k budgets.
@@ -4926,8 +4923,8 @@ the browser):
   browser's storage; one that met a newer result is shown beside it.
 - **On a work item**: the records run against it, and the check it was opened
   from. The settings' project templates count their checklists.
-- **One control waits**: the recipient list is kept as it is and not offered until
-  the completed record's email. ("Evidence needed" came with A32e, above.)
+- **Two controls came later**: "Evidence needed" with A32e, above, and the
+  recipient list with A33e, below.
 
 As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
 - **"Download the PDF" on a completed record** draws it with the Platform's PDF
@@ -4938,7 +4935,50 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   none.
 - **As its reader sees the record**: a work item they may not see is not named.
   Each export is recorded with the content hash.
-- **The filed PDF** came with A32f. Emailing it to the recipient list waits.
+- **The filed PDF** came with A32f, and its email with A33e.
+
+As built (A33d, what people are told of a sign-off: Islestone's sub-phase 4.5b,
+its owner decisions 475, 540 and 541):
+- **A section ready to sign tells its signer**, in the bell and by email at once,
+  once a sign-off: when a result, an earlier signature, a file's check, a
+  re-check, a newly named signer or a move onto a newer version made it ready.
+  Nobody hears of what their own act made ready, and nobody who may no longer
+  read the record hears at all. The email names the section, the checklist and the
+  project, never a check or a remark.
+- **A sign-off whose signer was removed** tells the record's starter while they
+  still read it, or else the module's Owners, in the bell alone.
+- **The person's choice** is the Notifications page's: bell or not, and the email
+  at once, in the daily digest or not (migration
+  `20270216100000_pm_checklist_sign_off_bell` lets the type be chosen at once).
+- As in Islestone, an owner's "Allow this file" makes a section ready and tells
+  nobody.
+
+As built (A33e, a completed record sent to its people: Islestone's sub-phase
+4.5c, its owner decisions 475 and 554):
+- **Once a record**, by `pm-checklist-record-send` as the workspace's system user:
+  when the malware check of the filed PDF has ended for good (a first one that could
+  not be checked is drawn again first), or at once where the deployment files no
+  PDF. The job's own quarter-hour run, whatever `PM_FILES` says, finds what was
+  lost, and a record whose PDF did not come within its 25 hours, for a week more.
+  The audit entry `CHECKLIST_RECORD_SENT`, of counts, is the memory of it.
+- **Whom**: the record's recipient list, and whoever started, completed and signed
+  it, each once, while they are active members who read the record. The checklist's
+  editor offers the list; changing it alone saves no version.
+- **What**: a bell, and an email at once or not at all: the digest carries no file,
+  so it is not offered (the CHECK `PmNotificationPreference_no_daily_types`,
+  migration `20270216110000_pm_checklist_record_completed`). Both name the record
+  and its counts, never a check, a remark or a person.
+- **Decided as the email leaves** (`finishModuleEmail`, which `processOutbox` asks
+  between its claim and the send): whether the person still reads the record, at
+  that address, or the email is settled `REFUSED_BY_MODULE` and nothing is sent;
+  and the PDF, attached only when its own check found it clean, its bytes are the
+  ones checked and there are at most 10 MB of them. Otherwise the email says that
+  it is not there. Neither the file nor its name is in the outbox or a log line,
+  and the compliance mailbox gets no copy.
+- Differences from Islestone: the outbox has no attachment column, because the
+  row's own key names the record and its reader; the reader is asked again as the
+  email leaves, where Islestone asks only when it is queued; the PDF's hash is
+  compared, not its size alone.
 
 As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
 its owner decisions 399 to 417, 565 to 570 and 582 to 606):
@@ -5844,6 +5884,351 @@ As built (A40b, Linear's pages, in both languages; A40 is complete with it):
   what they were.
 - **An item's Activity** says "In Linear", and only that a field changed where Linear
   keeps no values, as of a description.
+
+As built (A41a, the seed's growing data and the plan checks over it; the latency
+run is A41b, Redis and memory A41c):
+- **The scale seed holds what grows by use**: review rounds, their steps and
+  reviewers; watchers; goals and initiatives; 200 automation rules with ten
+  executions an item (300,000 at most); ten webhooks with three deliveries an item
+  (100,000 at most) and their attempts; intake forms and requests; page versions;
+  26 weeks of timesheets a writer; the module's notices in Platform's
+  `Notification`. Each part verifies itself on every run, as the others do.
+- **26 more plan checks**, 140 in all, and the four tables that grow by themselves
+  (`PmAutomationExecution`, `WebhookDelivery`, `PageVersion`, `Notification`) are
+  guarded against a sequential scan. A check that deletes runs in a transaction
+  that is rolled back. The new budgets were measured at 10k; at 100k they are
+  estimates until the first run there.
+- **A status in an index does not help as one would think**, twice over. Equality on
+  an enum is not LEAKPROOF, so under row-level security an index that names
+  `status` second is never searched on it. And Prisma sends an enum as
+  `CAST($1::text AS …)`, which PostgreSQL does not fold while planning, so a
+  partial index `WHERE "status" = '…'` is never used by a Prisma query either. The
+  webhooks' sweep, the lapsed leases, the count before every send and the
+  automations' watchdog are therefore raw statements with the status as a literal;
+  two partial indexes were added for the watchdog (migration `20270212100000`). At
+  10k the sweep went from 17,144 pages to 6, the watchdog from 12,302 to 35.
+- **A list no longer counts reviews with Prisma's `_count`**, which joined an
+  aggregate over the workspace's whole step and reviewer tables to every page of
+  every list: a page read about 680 pages more at 10k, growing with the workspace.
+  It reads the rows of its own rounds now, about 160 to 260.
+- **Five checks are over Islestone's budgets** with reviews in the seed ("To review",
+  a project's list by updated and by created, the refs, the paperclip counts).
+  Their budgets are unchanged: `overBudget` in
+  `tests/pm-perf/plan-checked-queries.ts` says why and holds each to a figure
+  measured, until the owner decides.
+- **Left as they are, reported**: the Inbox and the notices' purge walk all of a
+  person's or a workspace's notices (`Notification` is Platform's table), and the
+  executions' log filtered on a status no execution has walks the whole log.
+
+As built (A41b, the latency run):
+- **`npm run perf:pm-latency -- --base-url … --shape 10k`** (`scripts/pm-perf/`, from
+  Islestone's `scripts/perf/`): 36 scenarios a person waits for, from a list's first
+  page to a write another open tab hears of, against a built app over the scale seed.
+  It signs in with a password as the heavy workspace's owner, the one seeded account
+  that has one. Warm-up 20, then 200 samples each; p50 and p95 against
+  `scripts/pm-perf/budgets.json` with 25 % tolerance and one re-run of a miss. A
+  scenario that measured nothing fails the run whatever its time.
+- **Nightly, as the second job of `pm-perf.yml`** ("PM latency"): it seeds, builds,
+  serves and measures with `--enforce`, with read permission alone.
+- **Budgets are Islestone's where it had the scenario.** The module's own (a month of
+  the calendar, a page, the Inbox and its count, the execution log, a webhook's
+  deliveries, the request queue) are 80 ms and 200 ms at 10k, about twice and four
+  times what was measured; their 100k figures are estimates.
+- **Measured** 2026-12-22 at 10k on the development machine, 50 samples each: all 36
+  within. The nearest to their budgets are the board with every column (p50 296 ms of
+  250, inside the tolerance), My work (293 of 300) and one item (37 of 50). A change
+  of 80 items' state takes 580 ms.
+
+As built (A41c, what Redis, live streams, presence and pages cost; A41 is complete
+with it): `npm run perf:pm-memory -- --shape 10k` (`scripts/pm-perf/memory.ts`)
+measures it through the code the app and the collaboration server run, with the
+browsers in a process of their own. Measured 2026-12-22, Node 22, heap and buffers
+after a collection:
+
+| What | Each | At its cap |
+|---|---|---|
+| Redis: a waiting job that names one record | 792 bytes | no cap of its own; 256 MB hold about 330,000 |
+| Redis: a Slack event remembered for 2 hours; a sign-in state claimed for 10 minutes | 72; 104 bytes | they expire |
+| Redis: the notice subscription | about 25 KB a process | one in each app and collaboration process, whatever the workspaces and tabs |
+| App: a tab's live stream | 15 KiB | 500 a workspace, 7.5 MiB; 2,000 a process, about 30 MiB of its 768 MB heap |
+| Collaboration: a tab alone on an item | 21 to 24 KiB | 600 documents a workspace, 14 MiB of a 480 MB heap |
+| Collaboration: a tab on an item 20 people have open | 10 to 11 KiB | the same 600, 6 MiB |
+| Collaboration: a tab alone on an empty page | 17 KiB | the same 600, 10 MiB |
+| Collaboration: a page's text once loaded | 13 times its stored state | 4 MiB stored, about 51 MiB |
+
+- **Redis holds nothing for an open tab.** Notices are published and never stored,
+  and presence lives in the collaboration server. One notice to 500 streams takes
+  0.1 ms of the app process.
+- **A stream's figure leaves out Next.js's own share of an open request**, which is
+  not measured.
+- **The caps stay.** What they do not bound is the text of all open pages together:
+  nine pages at the 4 MiB cap would fill the collaboration server's heap. Reported.
+- **600 tabs that open at once are partly told to try again**: each document is
+  authorised against the database, and the wait for one of the pool's 25
+  connections passed five seconds. In waves of twenty all opened. It matters when
+  the collaboration server restarts under many tabs.
+
+As built (A41d, the reads A41a reported; plan checks, buffers a read):
+
+| Read | Budget at 10k | Before | After | At 100k, of its budget |
+|---|---|---|---|---|
+| A project's list, by updated | 500 | 514 | 436 | 484 of 500 |
+| A project's list, by created | 500 | 549 | 436 | 484 of 500 |
+| The paperclip counts of a page | 600 | 642 | 508 | 621 of 900 |
+| Refs, 100 ids | 420 | 659 | 562 | 558 of 450 |
+| My work, "To review" (79 waiting; 958 at 100k) | 200 | 3,437 | 1,084 | 8,242 of 16,000 |
+| The execution log, a status nothing has | none of its own | 5,403 | 97 | |
+
+- **A list reads the review mark, not the reviews.** `ReviewRepository.glanceOf` takes
+  the two newest rounds of a page's items, and looks at a step and its reviewers only
+  where the newest round is open, at a step count only where it is planned. The rows
+  of a list no longer carry rounds, steps and reviewers as Prisma relations.
+- **An item's rounds are found by a hash index**, the module's first. PostgreSQL 16
+  walks a b-tree from its root for every id of an array, so a list of 51 items paid
+  154 pages at 100k to learn that seven have a review. The hash index is a page an
+  item, at both sizes. The planner answers `= ANY` with a b-tree or the whole table
+  instead, so the ids are joined one by one.
+- **"To review" and the reviewer filter ask for the items first**
+  (`ReviewRepository.itemIdsAsking`), then list them by id. Above 2,000 items the
+  list keeps the filter it had, which gives the same answer.
+- **No index names a status where row-level security keeps it from being searched
+  on.** Migration `20270214100000` drops four such indexes. Two gave way to partial
+  ones (`WorkItemReviewStep_open`, `PmAutomationExecution_not_succeeded`), the rounds'
+  to the hash index, and `WebhookDelivery`'s to nothing. That nothing read the
+  executions' and the webhooks' was measured: with both recreated, no plan of all the
+  checks names either. A fifth, a reviewer's, now holds `outcome` too.
+- **The execution log filtered by a status** reads the ids from the partial index,
+  then the rows. "Succeeded" still walks the log, newest first, where most rows are.
+- **Two reads stay over, and a query cannot mend them.** 100 items probed by key are
+  400 of the refs' 420. "To review" had its budget measured on empty review tables:
+  its 79 items are 317 buffers, the page's labels 125, and the open rounds it shows
+  408. Only a mark kept on the item itself would take those away, or other budgets.
+  That is the owner's to decide; `overBudget` holds both to what was measured.
+- **"Try again" (A41c) needs nobody.** A page refused so asks again every five seconds
+  with a new token and the same document, so nothing typed is lost; it is shown as
+  last stored after four. An item's presence does the same. A dropped connection comes
+  back after 1 second, doubling to 30, without a limit (Hocuspocus's provider). Only a
+  refusal for want of access ends it. The five seconds have no jitter, but each wave
+  is served in part, so the rest shrinks. Nothing was changed.
+- **The Inbox and the notices' purge read `Notification`, which is Platform's, so no
+  index was added.** Measured at 10k:
+  `(tenantId, userId, createdAt DESC, id DESC)` in place of `(tenantId, userId)` takes
+  the Inbox's page and count from 1,269 to 265 and the digest's unread from 923 to
+  230; a new notice then writes 1,353 bytes of WAL where it wrote 1,192 (13 % more).
+  Two partial indexes, on `archivedAt` and on the `readAt` of those not archived,
+  take what the purge reads to find a page from 3,521 to 348. A new notice touches
+  neither; marking one read writes about 10 % more.
+
+As built (A41e, the plan checks at 100k, run whole for the first time, 2026-12-23):
+- **148 of 151 hold.** Three of them named an index the planner leaves for another at
+  that size (the timeline's context, the review reminders, the notices' purge), and
+  accept that one too now.
+- **The 100k budgets that A41a and the checklists estimated are measured now**, by the
+  rule of the 10k ones: one and a half times what the read touched, never less than at
+  10k, and only downwards. Seventeen went down, the most the page versions to thin
+  (13,000 to 1,300) and the review reminders (130,000 to 26,000).
+- **Three are over at 100k and stay red there**, their budgets as they were: the
+  checklist records' list (843 of 700), the goals' own items (138 of an estimated 120)
+  and the names an index rebuild reads (7,031 of 6,000). The first and the last probe
+  their ids one by one, as PostgreSQL 16 does and 17 does not. The nightly run is
+  at 10k, where the three hold; a run at 100k is started by hand (`pm-perf.yml`, shape).
+- **The 100k seed is 7 GB**, which the test database's memory disk cannot hold beside
+  others: give its database a tablespace on disk.
+
+As built (H, the hardening gate: Islestone's Hardening H1 to H5, read for this module;
+performance is A41's):
+
+Each item was taken to the test that proves it here, and the test was read. **New** marks
+what this part wrote. P is the platform's own proof, which the module's routes and pages
+pass through like any other.
+
+| Gate | Item | Where it is proven |
+|---|---|---|
+| H1 | No read or write crosses workspaces, on every table, as the database role | **New** `pm-two-workspaces`: the 105 tables of schema `pm`, taken from the catalogue, as `app_user`; read, change, delete, insert, hand over, no workspace bound, no module. Beside it the areas' own isolation tests and `rls-coverage` (P) |
+| H1 | Lockout, revocation that signs out, an invitation burnt on a mismatch | P: `auth-brute-force`, `invite-redemption` (its case 2). **New** `session-revocation-signs-out`, through the real session route: the platform's own revocation tests compared numbers and never asked it. In the module: **new** `pm-access-loss`, `pm-page-collaboration` |
+| H1 | Another workspace's slug refused | **New** `pm-permission-matrix`: a person outside the workspace gets one same refusal on every route |
+| H1 | DAST nightly and blocking; dependency audit and container scan blocking | P: `dast-workflow-pinning`, `security-gate-strictness`. The module's pages are scanned since HM, below; its data routes are not (a spider follows links) |
+| H1 | First-load budget per route; no server variables in the client | P: `bundle-size-budget` measures every route (the module's are in `tenant-default`), `client-reachable-modules-import-no-server-env` |
+| H1 | axe on the shell and the primitives | P: `tests/e2e/a11y.spec.ts` and the primitives' rendered tests. The module's pages: axe in their rendered tests |
+| H1 | A restore performed and written down | P: the monthly `Restore drill` workflow (`docs/deployment.md`). Schema `pm` is in the same dump |
+| H2 | List, board, search and timeline speed at size | A41 |
+| H2 | Reordering, key allocation and bulk updates under parallel writers | **New** `pm-work-item-concurrency`. The rest came with their areas: page tree, goals, timeline, time entries, checklists, files |
+| H2 | Every role against every route | **New** `pm-permission-matrix`: 439 route methods, a table judged by hand, eight people, a workspace without the module, a key limited to a project. A guest holds nothing until Islestone 8.4 (decisions 204, 820); the suite fails when that changes |
+| H2 | A required field refused to a caller that skips the form | `pm-field-sets` (every field, on every path that writes it), `pm-api-idempotency` (through the public API) |
+| H2 | An earlier review round never rewritten | `pm-review-history` (random sequences; each ended round compared as it ended) |
+| H2 | Drag and drop by keyboard, spoken | `pm-work-item-board` (each step, and focus after), `pm-calendar`, the timeline's schedule table, in jsdom. **New** `tests/e2e/pm-board-accessibility.spec.ts`: the board in a browser (HN) |
+| H2 | Public forms and email intake fuzzed: injection, size, floods | `intake-public-fuzz`, `intake-email-fuzz`, `intake-email-sender-fuzz`; at the routes `pm-intake-public`, `pm-intake-email` |
+| H2 | Browser tests in isolated workspaces | P: `e2e-isolation`. **New** `pm-workspace.ts`: a workspace of its own for each mutating flow of the module (HN) |
+| H3 | Scheduler: cycles, input order, time zones and clock changes | `schedule-properties`, `timeline-properties`, `schedule-timezones` (each zone in its own process) |
+| H3 | An 85 % forecast holds about 85 % of the time | `forecast/backtest`; its bound was wide (over 65 % on one history). **New** in it: over forty histories and 1,509 forecasts, 88 % held (95 % dates: 95 %, even-chance dates: 60 %, for a date met on the day holds) |
+| H3 | One seed, one forecast; a short history is never a date | `forecast/simulate`, `forecast/timezones` |
+| H3 | A 5,000-item timeline in budget | A41 |
+| H3 | Calendar sync: revoked tokens, duplicates, deleted events | `pm-calendar-sync`, `pm-calendar-read-back` |
+| H4 | Who loses access is cut off | **New** `pm-access-loss`: real acts, through the notices, to an open page, canvas, room and live connection, each closed or made read-only within 8 seconds. Removed, deactivated, role or module role narrowed, signed out, page deleted with its sub-pages or moved, project archived or deleted, item deleted. Without a notice (Redis away): collaboration ends within the token's minute (`pm-collab-server`), the live connection within its minute's re-check, and at 15 minutes for a session signed out |
+| H4 | Size caps; connection and message limits | `pm-collab-server` (message, page, per person, per workspace, upgrades an address), `pm-canvas-collab` |
+| H4 | Collaborative content sanitised before an export or an email | `page-projection`, `canvas/projection`, `page-markdown`, `comment-email-lib`; a forged update end to end in `pm-collab-server` and `pm-canvas-collab`. **New** in `pm-canvas-collab` and `pm-page-print`: a stored document that no store path wrote reaches the download, a version's Markdown, the print and the pack with nothing in it that runs |
+| H4 | Two people saving a canvas | `pm-canvas-collab` (interleaved, offline and back, a server's write under a live editor). **New** in it: both change one shape, one removes what the other moves, binds or wires, on a whiteboard and an electrical design |
+| H4 | Uploads: spoofing, size, malware, links that end | `pm-files` (type by the bytes, a program refused, EICAR quarantined, limits), `pm-attachments` (a link of 301 seconds, another person's, another file's: 403) |
+| H4 | The canvas library pinned | `tldraw-pinned` (3.15.6 exactly) |
+| H5 | Every outbound request through the safe fetch; private addresses and rebinding refused | **New** `pm-network-egress` over the module's files; `webhook-safety`, `webhook-safety-dispatcher-egress` (P). See the fault below |
+| H5 | Receivers refuse bad signatures and replays | `pm-intake-email` and `pm-chat` (bad, missing, old and early signatures; the same event twice does one thing) |
+| H5 | Importers: 50,000 items, an interrupted run, a second run, counts as the check said | `pm-import-csv`, **now** at any size by `IMPORT_CSV_ROWS`. Run once at 50,000 rows (CSV, one project, 22 December 2026, on a shared 16 GB machine), 11 of 11 passed: the check took 54 seconds; the run was stopped after two chunks, resumed, given an old chunk again and met by a closed switch, then finished in 26 minutes (about 32 rows a second); 49,500 items, 500 refused rows and 2,000 comments, as the check said; the same file again wrote nothing (2 minutes 24 seconds, its check included). The chunks ran in the test's own process, not in a worker that is killed. The daily run stays at 600 rows. Jira and Linear prove the same at their fixtures' size (`pm-import-jira`, `pm-import-linear`) |
+| H5 | Automation: loop, flood, a failing action, budgets | `pm-automation-engine` (the same rule twice in a cascade, depth, the hour's limits, ten failures) |
+| H5 | Tokens encrypted, revoked on disconnect | `pm-calendar-sync`, `pm-chat` (Slack asked first), `pm-import-sources`. A calendar's token is destroyed and not revoked at Google, by Islestone's decision 236: revoking would end the person's sign-in with Google too |
+| H5 | The public API's contract; limits keyed on the verified key | `pm-api-v1`, `api-v1-routes`, `api-v1-door` (each key by itself, whatever its address), `pm-api-idempotency` |
+
+**A fault found and mended:** the platform's outbound guard judged an address by its
+spelling. An IPv6 address carrying a private IPv4 one (`[::ffff:169.254.169.254]`,
+`[64:ff9b::a9fe:a9fe]`) passed, and a NAME beginning with "fc" or "fd" was refused. It now
+reads the address and compares ranges (`webhook-safety.ts`, for every caller).
+
+**Accessibility, the last walk's leftovers:**
+- A control's name now holds the label it shows, said first: "Move up: Backlog", where it
+  was "Move Backlog up". Some forty messages, in both languages, held by
+  `pm-label-in-name.test.ts` over every labelled control of the module. A workload cell
+  reads "34h of 40h", in its name too.
+- A calendar's chips, markers and "+2 more", and a page's title in the tree, are 24 px high.
+- The dashboard's Counts already scrolls by keyboard (A23d; the walk ran on an older build).
+- A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
+  their own, so axe's name rule, off by default, still lists the day; its visible label is
+  the number, which the name holds.
+- **Platform's, not touched:** a table's row on a phone is a button that holds a checkbox
+  (`DataTable`'s cards: a cycle's items); the account menu's name without its initials; no
+  "skip to content" link. The links such a card held are mended (HP, below).
+- **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
+  mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
+  The schedule table beside each chart is still the better way for a screen reader.
+
+**Open, for a person or a later part:**
+1. The screen-reader pass below. Nobody has run it, here or in Islestone.
+2. The scans are closed by HM and the browser flows by HN, below.
+3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
+   none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
+   tests/integration/pm-import-csv.test.ts -t 'one large file'`.
+
+**The screen-reader pass** (about two hours a reader). Readers: NVDA with Chrome and with
+Firefox on Windows, VoiceOver with Safari on macOS; one of them also in Bulgarian. Workspace:
+a project with 60 items in Todo and a few in the other states, two assignees, one type whose
+review must finish before Done, one milestone, one text page, one canvas, one dashboard.
+Write down what is spoken word for word (NVDA: Tools, Speech Viewer; VoiceOver: the caption
+panel). A difference from "listen for" is an issue.
+
+| # | Page | Do | Listen for |
+|---|---|---|---|
+| 1 | Any, `/pm` | The list of landmarks, then of headings | One main region; one heading of level 1; the module's navigation named |
+| 2 | Project, Board | Tab to a card | Its key and title, "button", then the instructions |
+| 3 | Board | Space, Down, Right, Space | "Picked up WEB-1. Todo, position 1 of N."; "Moving WEB-1. …" with each arrow; "Dropped WEB-1 in In progress at position 1."; focus still on the card |
+| 4 | Board | Space, Right, Escape | "Move cancelled. WEB-1 is back where it was." |
+| 5 | Board | Drop the item under review into Done | The drop, then the refusal in full; the card back in its column, focused |
+| 6 | Board | "Load more" at the end of Todo; then "Move WEB-1 to another column" | Focus on the first new card; the menu and its options; the drop |
+| 7 | Project, Calendar | Arrows through the days; Enter; "Move to date" in the panel | "8 December 2026: 3 items due"; the panel's heading "Due 8 December 2026"; the dialog's title, then the new date |
+| 8 | Project, Timeline | "Show as", Table; "Change dates" of a row | The chart's description names the table; each cell with its column; which items move later |
+| 9 | An item | Change the state; send for review; add a comment naming a person | The new state; each step with its reviewers; the list of people, and the name under the arrow |
+| 10 | A text page | "/" on an empty line, arrows, Enter; then have a second person type | "Insert" and each block's name; nothing spoken for the other person's typing |
+| 11 | A canvas | Tab into it; select a shape that is a work item; then the print view | The tools by name; "Open WEB-1"; in the print view every shape's text, in order |
+| 12 | Workload | Arrows over the cells; Enter | "Ada, week of 30 Nov 2026, allocated: 46h of 32h, over by 14h"; the sheet's title and its items |
+| 13 | A dashboard | Tab through the widgets; arrows in Counts | Each widget's title once; Counts scrolls; each chart's one sentence |
+| 14 | Admin, Import | Send a file with mistakes; run the check | The error at its field; the counts; the import's progress without repeating every second |
+| 15 | A public form, signed out | Leave a required answer empty; send | The question's name with "required"; focus on the first mistake; the thanks after sending |
+
+As built (HM, the module in the security scans; it closes the first half of open item 2):
+
+No module was in the scans or in the browser suite before: CRM and ERP are granted to no
+seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.ts`):
+
+- **An organization of its own**, `acme-pm`, and not a grant to `acme-org`: PM is not combined
+  with CRM or ERP (836), so that grant would have kept both out of the seed, and every scan
+  and spec over `acme-corp` stays as it was. It is in EXPLICIT mode, as the module is sold
+  alone, so its workspace `acme-projects` reaches the Platform's pages and PM, and a scan
+  spends its minutes there. Owner `pm-owner@acme.com`, reader `pm-reader@acme.com`, and one
+  record of each kind that has a page, made through the usecases: a page nothing links to is
+  a page a spider never finds.
+- **The release flag names it** (`MODULE_PREVIEW_PM_TENANTS`) in both scan workflows, the E2E
+  job and `.env.e2e.example`. The seed asks it too, since its records pass the module's gate:
+  a run without it (a load test) makes the workspace without records.
+- **The nightly baseline** has two more roles, `pm-owner` and `pm-reader` (the widest and the
+  narrowest; a member's pages are among the owner's). **The weekly full scan** has a second
+  job, `pm-owner`, with an hour of its own. Each starts at `/t/acme-projects/pm`: from `/` a
+  record lies past the spider's depth of five.
+- **It cannot pass over a workspace that lost the module**: the login step fails unless that
+  page answers 200, and `pm-seeded-workspace` asks the same on every pull request, with the
+  flag read from the workflow files; it takes the flag and the grant away in turn.
+- `.zap/rules.tsv` has no new rule: nothing of the module has been scanned yet, and a rule
+  needs a finding. **Read the first night for:** the two new jobs reaching "Log in" (200) and
+  the `/pm/` addresses in the ZAP log and `report_json.json`. A spider reads links in the
+  HTML as served, and the item list and the board fill after the page loads, so the rail's
+  pages, `SITE` and its pages should be there, and an item or a dashboard may not be. If one
+  is missing, name it to ZAP by a hook (`--hook`, `zap_started`, `zap.urlopen` for each
+  address); that leaves the script's newer engine for its older one, so not before a night
+  has been read. Then any alert on them that the same rule does not raise on the
+  other roles (the canvas and the editor bring styles, workers and `blob:` addresses of their
+  own); 10099 and 10027 matching the module's own copy, as they did the members page's. For the
+  first Sunday: whether the second job ends within its 60 minutes.
+- Left out: the scans open none of the module's switches (public forms, intake by email,
+  files, imports, chat), so the public form pages are not scanned yet.
+
+As built (HN, the module in the browser suite):
+
+- **A workspace that holds PM, for one test**: `pmWorkspace` and `pmPage`
+  (`tests/e2e/pm-workspace.ts`). `isolatedTenant` cannot give one, for a module is granted to an
+  organization. As the audit firm's specs do, the seed's PM owner opens a workspace under
+  `acme-pm` and signs in afresh. The release flag takes exact names, so there are sixteen
+  (`pm-e2e-01` to `-16`, in `.env.e2e.example`); a test takes the first free one. Four tests
+  use one each and CI retries twice, so twelve can be needed; with a sixth test, raise the
+  number in both files (`pm-seeded-workspace` holds them equal).
+- **The teardown clears the module's tables** of such a workspace, by the `pm` schema's
+  catalogue, and leaves the owner, who is the seed's.
+- **`pm-board-accessibility.spec.ts`**, Islestone's, three tests: moves by keyboard with axe
+  and the accessibility tree at each step, a drop into a virtualised column, visible focus.
+- **`pm-core-flow.spec.ts`**, one test: create a project and an item, move it on the board,
+  comment, find it in the list; each step read back after a reload or from the server.
+- **`a11y.spec.ts`** has six more surfaces, over `acme-projects`: My Work, a project's list,
+  board and timeline, a page, a dashboard.
+- **One element is left out of the module's axe scans**, the chrome's account button. It
+  shows a person's initials and is named without them (WCAG 2.5.3), for every person and on
+  every page. The suite did not see it: axe takes the seeded admin's initials, "AA", for a
+  text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
+- **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
+  core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
+- **What ran**: all of it, on 23 December 2026, on a production build of this branch behind
+  the same HTTPS proxy. The first run on such a build found three things. The chart's rows
+  told a screen reader wrong numbers and states (a patch of SVAR's grid). The Platform's
+  messages were under 4.5:1 in the light theme (`AppToaster` gives them the status colours).
+  And the page's test looked at the phone's hidden breadcrumb, not at the heading.
+- **Found and mended:** a card dropped after the last one loaded could leave the board. The
+  board asks for the column's next page as it drops; when the move answered before that page
+  did, SWR dropped the page (a change overlapped its read) and the column stayed one card
+  short: two of seven runs of the virtualised test. A list now asks again for a page that was
+  dropped so (`use-work-item-list.ts`, `pm-work-item-list-paging`). Islestone has the same code.
+
+As built (HP, the module in the nightly phone audit, 2026-12-24):
+
+`npm run mobile:audit` ([docs/mobile-audit.md](../mobile-audit.md)) resolves every page of the
+product from the seed. It could open none of the module's 73, so its night was red on them
+from the day they merged (#6295).
+
+- **It opens them now, in `acme-projects` and `acme-pm`, as their owner.** The workflow names
+  the workspace in `MODULE_PREVIEW_PM_TENANTS` and opens two switches, public forms and
+  imports. What the seed lacks the setup makes through the module's own API: two request
+  forms, a request, a checklist record, a webhook that is off (to a name that never
+  resolves) and an import. `pm-seeded-workspace` holds the names and the flags equal.
+- **A page that is not the module's is not measured as one.** A 404, or a redirect out of the
+  page's own address, is listed as not captured.
+- **A workspace's own words are data**: its states, types, checklist sections and checks, and
+  widget titles, on the module's pages only. "In progress" elsewhere is still a leak.
+- **What the first run found, all mended:** 19 pages with a link under 24 px (names in lists and
+  cards, and links on a line of their own: they are the Platform's `TableTitleCell`,
+  `TextLink` and `TextButton` now, with a 44 px target on a touch screen and the look the other
+  modules have); a goal's picker past the edge of the screen (`Combobox` cuts a long choice
+  inside its button, for every module); six to eight buttons on three or four lines (`RowActions` and
+  a page's actions keep two or three and put the rest behind "⋯"); the notification choices,
+  a table of 408 px (on a phone each kind is a line with its two choices under it); the time tabs on
+  three lines at 360 px.
+- **Two were the audit's own:** a public form's trap field, read as clipped (it is
+  `aria-hidden` now, so a screen reader does not meet it either), and a chart's figures in a
+  box only a screen reader reaches, counted as a wide table.
+- **Left:** targets between 24 and 44 px on about 20 pages (tab strips, date fields), an
+  advisory count, as on the Platform's pages; only a rise of it fails a night.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

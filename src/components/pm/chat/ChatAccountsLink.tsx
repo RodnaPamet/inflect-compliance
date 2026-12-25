@@ -7,8 +7,8 @@
  * link an account.
  */
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -22,9 +22,9 @@ export function ChatAccountsLink() {
                 {t('title')}
             </Heading>
             <p className="text-sm text-content-muted">{t('linkBody')}</p>
-            <Link href={tenantHref('/pm/inbox/linked-accounts')} className="text-sm text-content-emphasis underline">
+            <TextLink href={tenantHref('/pm/inbox/linked-accounts')} tone="underline" className="text-sm text-content-emphasis">
                 {t('open')}
-            </Link>
+            </TextLink>
         </Card>
     );
 }

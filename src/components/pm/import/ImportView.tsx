@@ -13,7 +13,6 @@
  * read.
  */
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -24,6 +23,7 @@ import { TypedConfirmModal } from '@/components/pm/settings/TypedConfirmModal';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { formatBytes } from '@/lib/format-bytes';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
@@ -117,9 +117,9 @@ function FileCard({ imp }: { imp: WorkImportDto }) {
             {file && !file.encodingCertain && <p className="text-sm text-content-muted">{t('encodingGuessed')}</p>}
             {imp.previousImportId && (
                 <p className="text-sm">
-                    <Link className="underline" href={tenantHref(`/admin/pm/import/${imp.previousImportId}`)}>
+                    <TextLink href={tenantHref(`/admin/pm/import/${imp.previousImportId}`)} tone="underline">
                         {t('previousImport')}
-                    </Link>
+                    </TextLink>
                 </p>
             )}
             {imp.failureCode && (

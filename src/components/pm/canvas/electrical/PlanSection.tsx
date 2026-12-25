@@ -15,16 +15,20 @@
  *     in metres and sets it. The scale itself (canvas units per metre) can
  *     also be typed or taken off. Every array layout is drawn again at it.
  *
+ * It is folded to its heading until the drawing has a plan (a scale, an
+ * underlay, an array layout, a line being measured), so that the symbols the
+ * view is named for start in view (#6737). A person's own choice wins.
+ *
  * No tldraw: the panel's callbacks reach the editor.
  */
 import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { MEASURED_LENGTH_FIELD } from '@/lib/pm/electrical/array-layout-spec';
 import { SCALE_FIELDS } from '@/lib/pm/electrical/spec';
 import { IMAGE_CONTENT_TYPES } from '@/lib/pm/files/attachments';
-import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { NumberValue } from './ElectricalFields';
 
@@ -46,6 +50,8 @@ export interface PlanSectionProps {
     onLockUnderlays: (locked: boolean) => void;
     /** Upload images as underlays; `null` when the canvas takes no images. */
     onAddUnderlay: ((files: File[]) => void) | null;
+    /** How many array layouts the drawing has. */
+    arrayLayouts: number;
     onPlaceArrayLayout: () => void;
 }
 
@@ -55,112 +61,120 @@ export function PlanSection(props: PlanSectionProps) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [metres, setMetres] = useState<number | undefined>(undefined);
     const [refused, setRefused] = useState(false);
+    const [chosen, setChosen] = useState<boolean | null>(null);
+    const planned = props.scale !== undefined || props.underlays > 0 || props.arrayLayouts > 0 || props.measureToolActive || props.measuredUnits !== null;
     return (
-        <section aria-labelledby={headingId} className="space-y-tight border-b border-border-subtle p-3" data-testid="electrical-plan">
-            <Heading level={3} id={headingId}>
-                {t('heading')}
-            </Heading>
-            {props.editable && (
-                <div className="relative flex flex-wrap gap-tight">
-                    <Button variant="secondary" size="sm" text={t('arrayLayout')} onClick={props.onPlaceArrayLayout} data-testid="electrical-place-array-layout" />
-                    {props.onAddUnderlay && (
-                        <>
-                            <Button variant="secondary" size="sm" text={t('addUnderlay')} onClick={() => fileRef.current?.click()} data-testid="electrical-add-underlay" />
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                multiple
-                                accept={IMAGE_CONTENT_TYPES.join(',')}
-                                className="sr-only"
-                                tabIndex={-1}
-                                aria-hidden="true"
-                                data-testid="electrical-underlay-input"
-                                onChange={(e) => {
-                                    const files = Array.from(e.target.files ?? []);
-                                    e.target.value = '';
-                                    if (files.length > 0) props.onAddUnderlay?.(files);
-                                }}
-                            />
-                        </>
-                    )}
-                    {props.underlays > 0 && (
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            text={t(props.underlaysLocked ? 'unlockUnderlay' : 'lockUnderlay', { count: props.underlays })}
-                            onClick={() => props.onLockUnderlays(!props.underlaysLocked)}
-                            data-testid="electrical-underlay-lock"
-                        />
-                    )}
-                </div>
-            )}
-            <p className="text-xs text-content-muted" data-testid="electrical-scale-status">
-                {props.scale === undefined ? t('unscaled') : t('scaleIs', { value: props.scale })}
-            </p>
-            {props.editable && (
-                <>
-                    <Button
-                        variant={props.measureToolActive ? 'secondary' : 'ghost'}
-                        size="sm"
-                        text={t('setScale')}
-                        aria-pressed={props.measureToolActive}
-                        onClick={props.onMeasureTool}
-                        data-testid="electrical-measure-tool"
-                    />
-                    <p className="text-xs text-content-muted">{t('setScaleHint')}</p>
-                    {props.measuredUnits !== null && (
-                        <div className="space-y-tight" data-testid="electrical-measured">
-                            <p role="status" className="text-xs text-content-default">
-                                {t('measured', { units: Math.round(props.measuredUnits * 10) / 10 })}
-                            </p>
-                            <NumberValue
-                                id="electrical-measured-length"
-                                label={t('length')}
-                                spec={MEASURED_LENGTH_FIELD}
-                                value={metres}
-                                editable
-                                onCommit={(value) => {
-                                    setMetres(value);
-                                    setRefused(false);
-                                }}
-                            />
-                            {refused && (
-                                <p role="alert" className="text-xs text-content-error">
-                                    {t('lengthRefused')}
-                                </p>
-                            )}
-                            <div className="flex gap-tight">
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    text={t('applyScale')}
-                                    disabled={metres === undefined}
-                                    onClick={() => {
-                                        if (metres === undefined) return;
-                                        if (props.onSetScaleFromLine(metres)) {
-                                            setMetres(undefined);
-                                            setRefused(false);
-                                        } else {
-                                            setRefused(true);
-                                        }
-                                    }}
-                                    data-testid="electrical-apply-scale"
-                                />
-                                <Button variant="secondary" size="sm" text={t('cancelMeasure')} onClick={props.onCancelMeasure} />
+        <section aria-labelledby={headingId} className="border-b border-border-subtle p-3" data-testid="electrical-plan">
+            <Accordion type="single" collapsible value={(chosen ?? planned) ? 'plan' : ''} onValueChange={(v) => setChosen(v === 'plan')}>
+                <AccordionItem value="plan" density="flush">
+                    <AccordionTrigger id={headingId} size="sm" className="font-semibold text-content-emphasis">
+                        {t('heading')}
+                    </AccordionTrigger>
+                    <AccordionContent size="sm" className="space-y-tight pt-2">
+                        {props.editable && (
+                            <div className="relative flex flex-wrap gap-tight">
+                                <Button variant="secondary" size="sm" text={t('arrayLayout')} onClick={props.onPlaceArrayLayout} data-testid="electrical-place-array-layout" />
+                                {props.onAddUnderlay && (
+                                    <>
+                                        <Button variant="secondary" size="sm" text={t('addUnderlay')} onClick={() => fileRef.current?.click()} data-testid="electrical-add-underlay" />
+                                        <input
+                                            ref={fileRef}
+                                            type="file"
+                                            multiple
+                                            accept={IMAGE_CONTENT_TYPES.join(',')}
+                                            className="sr-only"
+                                            tabIndex={-1}
+                                            aria-hidden="true"
+                                            data-testid="electrical-underlay-input"
+                                            onChange={(e) => {
+                                                const files = Array.from(e.target.files ?? []);
+                                                e.target.value = '';
+                                                if (files.length > 0) props.onAddUnderlay?.(files);
+                                            }}
+                                        />
+                                    </>
+                                )}
+                                {props.underlays > 0 && (
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        text={t(props.underlaysLocked ? 'unlockUnderlay' : 'lockUnderlay', { count: props.underlays })}
+                                        onClick={() => props.onLockUnderlays(!props.underlaysLocked)}
+                                        data-testid="electrical-underlay-lock"
+                                    />
+                                )}
                             </div>
-                        </div>
-                    )}
-                </>
-            )}
-            <NumberValue
-                id="electrical-scale"
-                label={t('scale')}
-                description={t('scaleHint')}
-                spec={SCALE_FIELDS.unitsPerMetre}
-                value={props.scale}
-                editable={props.editable}
-                onCommit={props.onScaleChange}
-            />
+                        )}
+                        <p className="text-xs text-content-muted" data-testid="electrical-scale-status">
+                            {props.scale === undefined ? t('unscaled') : t('scaleIs', { value: props.scale })}
+                        </p>
+                        {props.editable && (
+                            <>
+                                <Button
+                                    variant={props.measureToolActive ? 'secondary' : 'ghost'}
+                                    size="sm"
+                                    text={t('setScale')}
+                                    aria-pressed={props.measureToolActive}
+                                    onClick={props.onMeasureTool}
+                                    data-testid="electrical-measure-tool"
+                                />
+                                <p className="text-xs text-content-muted">{t('setScaleHint')}</p>
+                                {props.measuredUnits !== null && (
+                                    <div className="space-y-tight" data-testid="electrical-measured">
+                                        <p role="status" className="text-xs text-content-default">
+                                            {t('measured', { units: Math.round(props.measuredUnits * 10) / 10 })}
+                                        </p>
+                                        <NumberValue
+                                            id="electrical-measured-length"
+                                            label={t('length')}
+                                            spec={MEASURED_LENGTH_FIELD}
+                                            value={metres}
+                                            editable
+                                            onCommit={(value) => {
+                                                setMetres(value);
+                                                setRefused(false);
+                                            }}
+                                        />
+                                        {refused && (
+                                            <p role="alert" className="text-xs text-content-error">
+                                                {t('lengthRefused')}
+                                            </p>
+                                        )}
+                                        <div className="flex gap-tight">
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                text={t('applyScale')}
+                                                disabled={metres === undefined}
+                                                onClick={() => {
+                                                    if (metres === undefined) return;
+                                                    if (props.onSetScaleFromLine(metres)) {
+                                                        setMetres(undefined);
+                                                        setRefused(false);
+                                                    } else {
+                                                        setRefused(true);
+                                                    }
+                                                }}
+                                                data-testid="electrical-apply-scale"
+                                            />
+                                            <Button variant="secondary" size="sm" text={t('cancelMeasure')} onClick={props.onCancelMeasure} />
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                        <NumberValue
+                            id="electrical-scale"
+                            label={t('scale')}
+                            description={t('scaleHint')}
+                            spec={SCALE_FIELDS.unitsPerMetre}
+                            value={props.scale}
+                            editable={props.editable}
+                            onCommit={props.onScaleChange}
+                        />
+                    </AccordionContent>
+                </AccordionItem>
+            </Accordion>
         </section>
     );
 }

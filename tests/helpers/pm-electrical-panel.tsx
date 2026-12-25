@@ -36,6 +36,7 @@ export function planProps(over: Partial<ElectricalPanelProps['plan']> = {}): Ele
         underlaysLocked: true,
         onLockUnderlays: jest.fn(),
         onAddUnderlay: null,
+        arrayLayouts: 0,
         ...over,
     };
 }

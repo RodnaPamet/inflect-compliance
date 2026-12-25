@@ -273,8 +273,9 @@ model PmAutomationExecution {
   @@index([tenantId, ruleId, createdAt])
   /// The revisit refusal (decision 621): this rule and entity under one root.
   @@index([tenantId, rootExecutionId, ruleId, entityId])
-  /// The watchdog: running and pending executions by their start.
-  @@index([tenantId, status, startedAt])
+  /// The watchdog's running and pending executions, and the log filtered by a
+  /// status, are partial indexes, only in SQL (`PmAutomationExecution_running`,
+  /// `_pending`, `_not_succeeded`; A41a, A41d).
   @@index([ruleId, tenantId])
   @@schema("pm")
 }

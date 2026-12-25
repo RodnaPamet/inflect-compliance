@@ -377,9 +377,13 @@ export class WebhookRepository {
         });
     }
 
-    /** Deliveries of one webhook being sent under a live lease. */
+    /** Deliveries of one webhook being sent under a live lease; asked before every send. Raw, as `dueBefore` is, and for its reason. */
     static async countSending(db: PrismaTx, tenantId: string, webhookId: string, now: Date): Promise<number> {
-        return db.webhookDelivery.count({ where: { tenantId, webhookId, status: 'SENDING', leaseUntil: { gt: now } } });
+        const [row] = await db.$queryRaw<Array<{ sending: number }>>`
+            SELECT COUNT(*)::int AS "sending"
+              FROM "pm"."WebhookDelivery" d
+             WHERE d."tenantId" = ${tenantId} AND d."webhookId" = ${webhookId} AND d."status" = 'SENDING' AND d."leaseUntil" > ${now}`;
+        return row?.sending ?? 0;
     }
 
     /** Claim attempt `attemptNumber` (from `attemptNumber - 1` done), with its lease; `true` when this call did. */
@@ -492,24 +496,30 @@ export class WebhookRepository {
         return rows.map((r) => r.id);
     }
 
-    /** Pending deliveries due before `before` (the sweep: their job may be missing). */
+    /**
+     * Pending deliveries due before `before` (the sweep: their job may be missing).
+     *
+     * Raw, as `lapsedSending` is, for the status written as a literal (A41a): Prisma sends an enum as
+     * `CAST($1::text AS …)`, which PostgreSQL does not fold while planning, so `WebhookDelivery_due` and
+     * `WebhookDelivery_sending` were never used and every sweep read the whole table.
+     */
     static async dueBefore(db: PrismaTx, tenantId: string, before: Date, take: number): Promise<Array<{ id: string; nextAttemptAt: Date | null }>> {
-        return db.webhookDelivery.findMany({
-            where: { tenantId, status: 'PENDING', nextAttemptAt: { lte: before } },
-            orderBy: [{ nextAttemptAt: 'asc' }, { id: 'asc' }],
-            take,
-            select: { id: true, nextAttemptAt: true },
-        });
+        return db.$queryRaw<Array<{ id: string; nextAttemptAt: Date | null }>>`
+            SELECT d."id", d."nextAttemptAt"
+              FROM "pm"."WebhookDelivery" d
+             WHERE d."tenantId" = ${tenantId} AND d."status" = 'PENDING' AND d."nextAttemptAt" <= ${before}
+             ORDER BY d."nextAttemptAt", d."id"
+             LIMIT ${take}`;
     }
 
     /** Deliveries being sent whose lease lapsed before `now` (the worker stopped mid-attempt). */
     static async lapsedSending(db: PrismaTx, tenantId: string, now: Date, take: number): Promise<Array<{ id: string; webhookId: string; attemptCount: number }>> {
-        return db.webhookDelivery.findMany({
-            where: { tenantId, status: 'SENDING', leaseUntil: { lt: now } },
-            orderBy: [{ leaseUntil: 'asc' }, { id: 'asc' }],
-            take,
-            select: { id: true, webhookId: true, attemptCount: true },
-        });
+        return db.$queryRaw<Array<{ id: string; webhookId: string; attemptCount: number }>>`
+            SELECT d."id", d."webhookId", d."attemptCount"
+              FROM "pm"."WebhookDelivery" d
+             WHERE d."tenantId" = ${tenantId} AND d."status" = 'SENDING' AND d."leaseUntil" < ${now}
+             ORDER BY d."leaseUntil", d."id"
+             LIMIT ${take}`;
     }
 
     /** One purge page: deliveries created before `before`, their attempts by cascade. */

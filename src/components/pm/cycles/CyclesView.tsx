@@ -9,7 +9,6 @@
  * delete on an upcoming cycle (through the undo toast). The list is the
  * server's (`GET /pm/cycles`), read again after every write.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -18,6 +17,7 @@ import { Plus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { CycleAffordances, CycleData } from '@/lib/pm/work-items/types';
@@ -40,9 +40,9 @@ function CycleRow({ cycle, canDelete, onDelete }: { cycle: CycleData; canDelete:
     return (
         <li className="flex flex-wrap items-center justify-between gap-tight border-t border-border-subtle py-2 first:border-t-0">
             <div className="min-w-0">
-                <Link href={tenantHref(`/pm/cycles/${cycle.id}`)} className="text-sm text-content-emphasis hover:underline">
+                <TextLink href={tenantHref(`/pm/cycles/${cycle.id}`)} className="max-w-full text-sm wrap-anywhere">
                     {title}
-                </Link>
+                </TextLink>
                 <p className="text-xs text-content-muted">
                     {tRow('dates', { start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn) })} · {tRow(`status.${cycle.status}`)}
                 </p>
@@ -64,9 +64,9 @@ function CurrentCycle({ cycle }: { cycle: CycleData }) {
     return (
         <div className="space-y-tight rounded-lg border border-border-subtle p-default" data-testid={`pm-current-cycle-${cycle.id}`}>
             <div className="flex flex-wrap items-baseline justify-between gap-tight">
-                <Link href={tenantHref(`/pm/cycles/${cycle.id}`)} className="text-base font-semibold text-content-emphasis hover:underline">
+                <TextLink href={tenantHref(`/pm/cycles/${cycle.id}`)} className="max-w-full text-base font-semibold wrap-anywhere">
                     {cycleTitle(tCurrent, cycle)}
-                </Link>
+                </TextLink>
                 <span className="text-xs text-content-muted">
                     {tCurrent('dates', { start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn) })} ·{' '}
                     {cycle.status === 'ended' ? tCurrent('status.ended') : tCurrent('daysLeft', { count: cycle.daysLeft })}

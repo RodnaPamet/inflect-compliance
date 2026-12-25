@@ -94,7 +94,7 @@ function electricalSelectionOf(editor: TL.Editor): ElectricalSelection | null {
 /** Every image on an electrical design is an underlay (decision 414). */
 const underlaysOf = (editor: TL.Editor) => editor.getCurrentPageShapes().filter((s) => s.type === IMAGE_SHAPE_TYPE);
 
-const NOTHING_HELD = { selection: null as ElectricalSelection | null, selected: 0, tool: '', underlays: 0, underlaysLocked: true };
+const NOTHING_HELD = { selection: null as ElectricalSelection | null, selected: 0, tool: '', underlays: 0, underlaysLocked: true, arrayLayouts: 0 };
 const NOT_MEASURING = { line: null as MeasuredLine | null, done: false };
 const NO_READING: ElectricalReading | null = null;
 /** Between the starter's middle and the top of its diagram, in canvas units. */
@@ -120,6 +120,7 @@ export default function ElectricalDesign({ pageId, editor, runtime, editable, on
                 tool: editor.getCurrentToolId(),
                 underlays: underlays.length,
                 underlaysLocked: underlays.every((s) => s.isLocked),
+                arrayLayouts: editor.getCurrentPageShapes().filter((s) => (s.type as string) === ARRAY_LAYOUT_SHAPE_TYPE).length,
             };
             const key = JSON.stringify(next);
             if (key === last) return;
@@ -290,6 +291,7 @@ export default function ElectricalDesign({ pageId, editor, runtime, editable, on
                     underlaysLocked: held.underlaysLocked,
                     onLockUnderlays: lockUnderlays,
                     onAddUnderlay,
+                    arrayLayouts: held.arrayLayouts,
                 }}
                 lineStyle={{
                     value: reading?.lineStyle ?? 'singleLine',

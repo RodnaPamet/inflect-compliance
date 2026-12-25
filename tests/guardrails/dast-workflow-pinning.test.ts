@@ -61,6 +61,7 @@ interface WorkflowStep {
     name?: string;
     uses?: string;
     run?: string;
+    env?: Record<string, string>;
     if?: string;
     'continue-on-error'?: boolean | string;
     with?: Record<string, unknown>;
@@ -258,6 +259,27 @@ describe('DAST workflow scope', () => {
         expect(workflow).toMatch(/node \.zap\/pass-mfa\.mjs http:\/\/localhost:3006 "\$MFA_SLUG" "\$SESSION"/);
         expect(workflow).toMatch(/if \[ "\$home" != "200" \]/);
         expect(fs.existsSync(path.join(ROOT, '.zap/pass-mfa.mjs'))).toBe(true);
+    });
+
+    it('the PM scans start inside the module, and stop when it does not let them in (Islestone module HM)', () => {
+        // `home` is the matrix entry's start page. It is ZAP's target, so the
+        // crawl is seeded inside the module, and the login step fails unless it
+        // answers 200: a workspace that lost the module answers a redirect, and
+        // a scan of what it leads to would go green. That the seeded workspace
+        // does hold the module is tests/integration/pm-seeded-workspace.test.ts.
+        const jobs = DAST_WORKFLOWS.map((rel) => Object.values(loadWorkflow(rel).jobs ?? {})[0]);
+        const shape = jobs.map((job) => {
+            const login = (job?.steps ?? []).find((s) => (s.name ?? '').startsWith('Log in as'));
+            const scan = (job?.steps ?? []).find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+            return {
+                asked: login?.env?.SCAN_HOME,
+                refuses: (login?.run ?? '').includes('if [ "$start" != "200" ]; then') && (login?.run ?? '').includes('"http://localhost:3006$SCAN_HOME"'),
+                follows: /curl [^\n]*-L/.test(login?.run ?? ''),
+                target: scan?.with?.target,
+            };
+        });
+        const expected = { asked: '${{ matrix.user.home }}', refuses: true, follows: false, target: 'http://localhost:3006${{ matrix.user.home }}' };
+        expect(shape).toEqual([expected, expected]);
     });
 
     it('the full scan publishes to its own SARIF category + shares the allowlist', () => {
