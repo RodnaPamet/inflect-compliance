@@ -135,7 +135,7 @@ export interface WhyLate {
     affected: { item: WhyItemRef; subItem: boolean; finishDate: string; missed: WhyMissed[] } | null;
     /** A milestone's items that end after it, the latest first. */
     lateItems: { total: number; items: Array<{ item: WhyItemRef; finishDate: string; days: number }>; more: number } | null;
-    /** A milestone's open items without dates: the engine knows nothing of when they end. */
+    /** Open items without dates, of whose end the engine knows nothing: a milestone's, and in `NO_DATES` an item's own sub-items. */
     undatedItems: number;
     /** Of the item itself, also when nothing it sees makes it late: open items that block it, or a parent of it, and that the reader may not see. */
     hiddenBlockers: number;
@@ -182,11 +182,15 @@ export function withHiddenBlockers(data: TimelineData, why: WhyLate, hidden: Rea
 /** Whether an answer has something to say on a page that asks by itself: something late, or late already with no way to say why. */
 export function worthShowing(why: WhyLate): boolean {
     if (why.state === 'LATE' || why.state === 'WILL_BE_LATE' || why.state === 'HOLDS_UP') return true;
-    return (why.state === 'CYCLE' || why.state === 'TOO_LARGE') && why.missed.length > 0;
+    return (why.state === 'CYCLE' || why.state === 'TOO_LARGE' || why.state === 'NO_DATES') && why.missed.length > 0;
 }
 
 /** A "what if" on an item that is not in the chain, or on a field that would change nothing there. */
-export class WhatIfRefused extends Error {}
+export class WhatIfRefused extends Error {
+    constructor(readonly why: 'NOT_IN_CHAIN' | 'CHANGES_NOTHING') {
+        super(why);
+    }
+}
 
 type Ok = Extract<ScheduleResult, { ok: true }>;
 
@@ -294,8 +298,8 @@ function tryOut(
     const { field, change } = changeOf(asked);
     const item = before.input.items.find((i) => i.id === asked.workItemId);
     const schedule = before.result.items.find((i) => i.id === asked.workItemId);
-    if (!item || !schedule || !choices.has(item.id)) throw new WhatIfRefused('Choose the item itself or one that holds it up.');
-    if (!whatIfFields(item, schedule).includes(field)) throw new WhatIfRefused('That would change nothing for this item.');
+    if (!item || !schedule || !choices.has(item.id)) throw new WhatIfRefused('NOT_IN_CHAIN');
+    if (!whatIfFields(item, schedule).includes(field)) throw new WhatIfRefused('CHANGES_NOTHING');
     const cal = compileCalendar(before.input.calendars.find((c) => c.id === item.calendarId)!);
     const dates = whatIfDates(item, schedule, cal, change);
     const [startDate, dueDate] = [dates.startDate, dates.dueDate].map((d) => (d === null ? null : dayOf(d)));
@@ -363,6 +367,10 @@ function measuresOf(p: Placed & { result: Ok }, changed: { id: string; dueDate: 
 const milestoneRows = (data: TimelineData, milestoneId: string): string[] =>
     data.rows.filter((r) => !r.context && r.milestoneId === milestoneId && scheduleStatusOf(r.stateCategory) !== null).map((r) => r.id);
 
+/** An item's own sub-items that are neither done nor cancelled. */
+const openSubItems = (data: TimelineData, id: string): number =>
+    data.rows.filter((r) => !r.context && r.parentId === id && scheduleStatusOf(r.stateCategory) !== null && scheduleStatusOf(r.stateCategory) !== 'done').length;
+
 function loopOf(result: Extract<ScheduleResult, { error: 'CYCLE' }>, names: ReturnType<typeof namesOf>): WhyNames {
     return names.some(result.cycle, WHY_LIST_LIMIT);
 }
@@ -378,10 +386,11 @@ export function explainItem(data: TimelineData, workItemId: string, asked: WhatI
     if (status === null || status === 'done') return emptyWhy(of, data.asOf, 'CLOSED');
     const placed = place(data);
     const { result } = placed;
-    if (!result.ok) {
+    // For an answer without a computed end: the deadlines that are behind it whatever the plan says.
+    const passed = (): WhyMissed[] => {
         const milestone = row.milestoneId ? names.milestones.get(row.milestoneId) : undefined;
         const project = names.projects.get(row.projectId);
-        const missed = passedDeadlines(
+        return passedDeadlines(
             [
                 { deadline: 'DUE_DATE', name: null, date: row.dueDate },
                 { deadline: 'MILESTONE', name: milestone?.name ?? null, date: milestone?.dueDate ?? null },
@@ -390,6 +399,9 @@ export function explainItem(data: TimelineData, workItemId: string, asked: WhatI
             data.asOf,
             (date) => workingDaysPast(data, date, data.asOf),
         );
+    };
+    if (!result.ok) {
+        const missed = passed();
         if (result.error === 'TOO_LARGE') return { ...emptyWhy(of, data.asOf, 'TOO_LARGE'), missed, size: { count: result.items, limit: result.limit, what: 'items' } };
         return { ...emptyWhy(of, data.asOf, 'CYCLE'), missed, loop: loopOf(result, names) };
     }
@@ -399,8 +411,9 @@ export function explainItem(data: TimelineData, workItemId: string, asked: WhatI
     return {
         ...emptyWhy(of, data.asOf, why.state),
         finishDate: why.finish === null ? null : dayOf(why.finish),
-        missed: names.missed(workItemId, why.missed),
+        missed: why.state === 'NO_DATES' ? passed() : names.missed(workItemId, why.missed),
         ...linksOf(why.steps, ok, names),
+        undatedItems: why.state === 'NO_DATES' ? openSubItems(data, workItemId) : 0,
         affected: affected && {
             item: names.ref(affected.id),
             // A parent's walk starts at its own latest sub-item; any other item's leads away from it.
@@ -427,8 +440,9 @@ export function explainMilestone(data: TimelineData, milestoneId: string, asked:
     if (!ids.some((id) => scheduleStatusOf(names.rows.get(id)!.stateCategory) !== 'done')) return emptyWhy(of, data.asOf, 'CLOSED');
     const placed = place(data);
     const { result } = placed;
+    const passed = (): WhyMissed[] => passedDeadlines([{ deadline: 'MILESTONE', name: milestone.name, date: milestone.dueDate }], data.asOf, (date) => workingDaysPast(data, date, data.asOf));
     if (!result.ok) {
-        const missed = passedDeadlines([{ deadline: 'MILESTONE', name: milestone.name, date: milestone.dueDate }], data.asOf, (date) => workingDaysPast(data, date, data.asOf));
+        const missed = passed();
         if (result.error === 'TOO_LARGE') return { ...emptyWhy(of, data.asOf, 'TOO_LARGE'), missed, size: { count: result.items, limit: result.limit, what: 'items' } };
         return { ...emptyWhy(of, data.asOf, 'CYCLE'), missed, loop: loopOf(result, names) };
     }
@@ -438,7 +452,7 @@ export function explainMilestone(data: TimelineData, milestoneId: string, asked:
     return {
         ...emptyWhy(of, data.asOf, why.state),
         finishDate: why.finish === null ? null : dayOf(why.finish),
-        missed: why.late.length === 0 ? [] : [{ deadline: 'MILESTONE', name: milestone.name, date: milestone.dueDate!, days: why.late[0]!.days, passed: milestone.dueDate! < data.asOf }],
+        missed: why.state === 'NO_DATES' ? passed() : why.late.length === 0 ? [] : [{ deadline: 'MILESTONE', name: milestone.name, date: milestone.dueDate!, days: why.late[0]!.days, passed: milestone.dueDate! < data.asOf }],
         ...linksOf(why.steps, ok, names),
         lateItems:
             why.late.length === 0

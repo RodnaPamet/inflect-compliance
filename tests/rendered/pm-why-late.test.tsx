@@ -244,6 +244,34 @@ describe('when there is nothing to show', () => {
         expect(within(panel).queryByRole('button')).toBeNull();
     });
 
+    it('a date that has passed is said also where nothing has dates to work from', async () => {
+        const undated: TimelineData = {
+            ...DATA,
+            asOf: '2031-04-03',
+            rows: [row(3, 'Roof', '2031-04-01', '2031-04-01'), row(8, 'Tiles', null, null, { parentId: 'w-3' }), row(9, 'Gutter', null, null, { parentId: 'w-3', stateCategory: 'CANCELLED' }), row(6, 'Garden', null, null, { milestoneId: 'm-beta' })],
+            edges: [],
+        };
+        // A parent's own dates place nothing, and it has a due date all the same.
+        mockRead.mockImplementation(async () => explainItem(undated, 'w-3'));
+        const first = show(ROOF);
+        const panel = await screen.findByRole('region', { name: 'Why is this late?' });
+        expect(panel).toHaveTextContent('Its open sub-items have no dates, so the timeline does not know when it ends.');
+        expect(within(panel).getByRole('listitem')).toHaveTextContent('Past its due date, 01 Apr 2031, by 2 working days');
+        expect(within(panel).queryByRole('button')).toBeNull();
+        first.unmount();
+        mockRead.mockImplementation(async () => explainMilestone(undated, 'm-beta'));
+        const second = show(BETA);
+        const beta = await screen.findByRole('region', { name: 'Why is this late?' });
+        expect(beta).toHaveTextContent('None of its open items has dates, so the timeline does not know when it ends.');
+        expect(within(beta).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past the date of the milestone Beta, 02 Apr 2031, by 1 working day']);
+        second.unmount();
+        // Before that day there is nothing to say on a page that asks by itself.
+        mockRead.mockImplementation(async () => explainItem({ ...undated, asOf: '2031-04-01' }, 'w-3'));
+        show(ROOF);
+        await settle();
+        expect(screen.queryByTestId('pm-why-late')).toBeNull();
+    });
+
     it('asks again when the record changes, and only then', async () => {
         const { restamp } = show(ROOF);
         await screen.findByTestId('pm-why-late');

@@ -255,6 +255,9 @@ page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/status	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/status/reports	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/status/reports/[reportId]	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
@@ -365,6 +368,7 @@ api	admin/agents/[agentId]/agent-365	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/agent-365	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/budget	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/circuit-breaker	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/circuit-breaker	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/coverage	GET	ADMIT	ADMIT	REFUSE
@@ -1692,6 +1696,7 @@ api	pm/intake/requests/[requestId]/decline	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/merge	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/reopen	POST	REFUSE	REFUSE	REFUSE
+api	pm/intake/requests/[requestId]/similar	GET	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/snooze	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/count	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	GET	REFUSE	REFUSE	REFUSE
@@ -1780,6 +1785,7 @@ api	pm/projects/[projectId]/milestones	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones/[milestoneId]/why-late	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]	GET	REFUSE	REFUSE	REFUSE
@@ -1788,6 +1794,15 @@ api	pm/projects/[projectId]/recipient-lists/[listId]/archive	POST	REFUSE	REFUSE	
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-report-definitions	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-report-definitions	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-report-definitions/[definitionId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-report-definitions/[definitionId]/archive	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-reports	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/status-reports	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/token-budget	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/token-budget	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
 api	pm/recipient-lists	GET	REFUSE	REFUSE	REFUSE
@@ -1804,6 +1819,16 @@ api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
 api	pm/search/page-files	GET	REFUSE	REFUSE	REFUSE
 api	pm/search/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/search/related	GET	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/correct	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/figures	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/file	POST	REFUSE	REFUSE	REFUSE
+api	pm/status-reports/[reportId]/pdf	GET	REFUSE	REFUSE	REFUSE
+api	pm/suggestions	GET	REFUSE	REFUSE	REFUSE
+api	pm/suggestions/[proposalId]/approve	POST	REFUSE	REFUSE	REFUSE
+api	pm/suggestions/[proposalId]/reject	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]	GET	REFUSE	REFUSE	REFUSE
@@ -1927,6 +1952,8 @@ api	pm/work-items/[workItemId]/delegate	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/delegate	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/delegate	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/delegate/messages	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/delegate/proposals/[proposalId]/approve	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/delegate/proposals/[proposalId]/reject	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/delegate/stop	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/goal	PUT	REFUSE	REFUSE	REFUSE
@@ -1967,6 +1994,7 @@ api	pm/work-items/[workItemId]/watchers	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/recipient-list	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/why-late	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/assign	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/dates	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/delete	POST	REFUSE	REFUSE	REFUSE

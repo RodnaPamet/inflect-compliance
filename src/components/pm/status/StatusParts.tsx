@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The pieces every list on the Status page is made of (Islestone module 7.4a):
- * a link to an item, a line of a list, a list with what it leaves out, and a
- * list's section.
+ * The pieces every list on the Status page is made of (Islestone module 7.4a),
+ * and a status report's too (7.4b): a link to an item, a line of a list, a list
+ * with what it leaves out, and a list's section.
  */
 import { useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
@@ -17,7 +17,8 @@ export function ItemLink({ item }: { item: StatusItem }) {
     const tenantHref = useTenantHref();
     return (
         <TextLink href={tenantHref(`/pm/work-items/${encodeURIComponent(item.key)}`)} className="max-w-full text-sm wrap-anywhere">
-            <span className="tabular-nums">{item.key}</span> {item.title}
+            {/* The link is a flex row: without this a long title breaks the key at its hyphen. */}
+            <span className="shrink-0 self-start whitespace-nowrap tabular-nums">{item.key}</span> {item.title}
         </TextLink>
     );
 }
@@ -48,11 +49,11 @@ export function Lines<T>({ list, label, children }: { list: StatusList<T>; /** N
     );
 }
 
-export function StatusSection({ title, count, about, testId, children }: { title: string; /** Null when it is not known. */ count: number | null; about?: ReactNode; testId: string; children: ReactNode }) {
+export function StatusSection({ title, level = 3, count, about, testId, children }: { title: string; level?: 2 | 3; /** Null when it is not known. */ count: number | null; about?: ReactNode; testId: string; children: ReactNode }) {
     const id = useId();
     return (
         <section aria-labelledby={id} className="space-y-tight rounded-lg border border-border-subtle p-4" data-testid={testId}>
-            <Heading level={3} id={id}>
+            <Heading level={level} id={id}>
                 {title}
                 {count !== null && <span className="tabular-nums text-content-muted"> ({count})</span>}
             </Heading>

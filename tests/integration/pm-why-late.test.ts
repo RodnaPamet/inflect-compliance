@@ -138,6 +138,10 @@ describeFn('why something is late', () => {
             await item('shed', '03-24', '03-25');
             expect(await getWhyItemLate(owner, ids.shed!)).toMatchObject({ state: 'ON_TIME', chain: [], finishDate: '2031-03-25' });
             expect(await getWhyItemLate(owner, ids.garden!)).toMatchObject({ state: 'NO_DATES', chain: [], finishDate: null });
+            await item('house', '03-10', '03-19');
+            await item('cellar', null, null, { parentId: ids.house! });
+            // Its sub-item's dates would place it, and there are none; the day it was due is known all the same.
+            expect(await getWhyItemLate(owner, ids.house!)).toMatchObject({ state: 'NO_DATES', chain: [], undatedItems: 1, missed: [{ deadline: 'DUE_DATE', date: '2031-03-19', days: 2, passed: true }] });
             await item('over', '03-10', '03-11');
             expect(await getWhyItemLate(owner, ids.over!)).toMatchObject({ state: 'LATE', chain: [{ reason: 'NOT_STARTED', startDate: '2031-03-21' }] });
             await setWorkItemState(owner, ids.over!, { stateId: w.states.DONE });

@@ -413,18 +413,18 @@ const SCHEDULE = { resource: 'pm_schedule', action: 'read' } as const;
 
 const SCOPE_IDS_MAX = 20;
 /** Ids by which figures are narrowed, few enough to be named in the answer. */
-const scopeIds = z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,64}(?:, ?[A-Za-z0-9_-]{1,64}){0,${SCOPE_IDS_MAX - 1}}$`), `One id, or up to ${SCOPE_IDS_MAX} joined with commas.`);
+const idList = z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,64}(?:, ?[A-Za-z0-9_-]{1,64}){0,${SCOPE_IDS_MAX - 1}}$`), `One id, or up to ${SCOPE_IDS_MAX} joined with commas.`);
 const ANY_PRIORITY = `(?:${WORK_ITEM_PRIORITIES.join('|')})`;
 
 const scopeArgs = {
-    projectId: scopeIds.optional(),
-    teamId: scopeIds.optional(),
-    cycleId: scopeIds.optional(),
-    milestoneId: scopeIds.optional(),
-    goalId: scopeIds.optional(),
-    initiativeId: scopeIds.optional(),
-    typeId: scopeIds.optional(),
-    labelId: scopeIds.optional(),
+    projectId: idList.optional(),
+    teamId: idList.optional(),
+    cycleId: idList.optional(),
+    milestoneId: idList.optional(),
+    goalId: idList.optional(),
+    initiativeId: idList.optional(),
+    typeId: idList.optional(),
+    labelId: idList.optional(),
     priority: z.string().regex(new RegExp(`^${ANY_PRIORITY}(?:, ?${ANY_PRIORITY}){0,4}$`)).optional(),
 };
 

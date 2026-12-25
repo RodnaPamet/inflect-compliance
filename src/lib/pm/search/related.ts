@@ -89,7 +89,14 @@ export function nearHit(near: NearPassage, query: string): SearchHit {
 const RANK_CONSTANT = 60;
 
 /** The one record a hit is of, in any list. */
-const hitKey = (hit: Pick<SearchHit, 'type' | 'id'>): string => `${hit.type}:${hit.id}`;
+const hitKey = (hit: { readonly type: string; readonly id: string }): string => `${hit.type}:${hit.id}`;
+
+/** What a list is joined by: a record, and how well its own list thinks of it. */
+interface Ranked {
+    type: string;
+    id: string;
+    score: number;
+}
 
 /**
  * One list of several, best first, by reciprocal rank: a hit is worth
@@ -101,9 +108,9 @@ const hitKey = (hit: Pick<SearchHit, 'type' | 'id'>): string => `${hit.type}:${h
  *   - An exact title or key stays first: it is what was asked for.
  *   - Between equals, what the words found comes first.
  */
-export function joinRelated(words: ReadonlyArray<readonly SearchHit[]>, meaning: readonly SearchHit[], limit: number): RelatedHit[] {
-    const joined = new Map<string, RelatedHit>();
-    const add = (hits: readonly SearchHit[], by: 'words' | 'meaning') =>
+export function joinRelated<H extends Ranked>(words: ReadonlyArray<readonly H[]>, meaning: readonly H[], limit: number): Array<H & Pick<RelatedHit, 'foundBy'>> {
+    const joined = new Map<string, H & Pick<RelatedHit, 'foundBy'>>();
+    const add = (hits: readonly H[], by: 'words' | 'meaning') =>
         hits.forEach((hit, i) => {
             const worth = 1 / (RANK_CONSTANT + i + 1) + (by === 'words' && hit.score >= EXACT_MATCH_SCORE ? 1 : 0);
             const known = joined.get(hitKey(hit));

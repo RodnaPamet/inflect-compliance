@@ -14,27 +14,17 @@
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
+import { ItemLink } from '@/components/pm/status/StatusParts';
 import { Button } from '@/components/ui/button';
-import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { useTenantHref } from '@/lib/tenant-context-provider';
-import { WHY_FIRST_STEPS, worthShowing, type WhyItemRef, type WhyLate, type WhyLink } from '@/lib/pm/work-items/why-late';
+import { WHY_FIRST_STEPS, worthShowing, type WhyLate, type WhyLink } from '@/lib/pm/work-items/why-late';
 import { headLine, linkLines, missedLine, noteLines, type WhyTeller } from '@/lib/pm/work-items/why-late-words';
 
 import { useWhyLate, type WhyLateAbout } from './use-why-late';
 import { WhatIf } from './WhatIf';
 
 const TITLES: Partial<Record<WhyLate['state'], 'late' | 'willBeLate' | 'holdsUp'>> = { WILL_BE_LATE: 'willBeLate', HOLDS_UP: 'holdsUp' };
-
-function ItemLink({ item }: { item: WhyItemRef }) {
-    const tenantHref = useTenantHref();
-    return (
-        <TextLink href={tenantHref(`/pm/work-items/${encodeURIComponent(item.key)}`)} className="max-w-full text-sm wrap-anywhere">
-            <span className="tabular-nums">{item.key}</span> {item.title}
-        </TextLink>
-    );
-}
 
 function ChainLink({ link, asOf, tell }: { link: WhyLink; asOf: string; tell: WhyTeller }) {
     const { t, date } = tell;

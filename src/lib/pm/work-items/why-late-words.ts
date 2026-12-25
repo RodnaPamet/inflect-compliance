@@ -52,9 +52,11 @@ export function headLine(tell: WhyTeller, why: WhyLate): string {
         case 'ON_TIME':
             return t('head.onTime', { finish });
         case 'NO_DEADLINE':
-            return t(why.of.kind === 'ITEM' ? 'head.noDeadline' : 'head.milestoneNoDate');
+            return t(why.of.kind === 'ITEM' ? 'head.withoutDeadline' : 'head.milestoneNoDate');
         case 'NO_DATES':
-            return t(why.of.kind === 'ITEM' ? 'head.noDates' : 'head.milestoneNoDates');
+            // A parent's own dates place nothing: its sub-items' do.
+            if (why.of.kind === 'ITEM') return t(why.undatedItems > 0 ? 'head.subItemsWithoutDates' : 'head.withoutDates');
+            return t('head.milestoneNoDates');
         case 'CLOSED':
             return t(why.of.kind === 'ITEM' ? 'head.closed' : 'head.milestoneClosed');
         case 'CYCLE':
@@ -115,7 +117,8 @@ export function linkLines(tell: WhyTeller, link: WhyLink, asOf: string): string[
 /** What is said under the chain: what the dates do not know. */
 export function noteLines({ t }: WhyTeller, why: WhyLate): string[] {
     const out: string[] = [];
-    if (why.undatedItems > 0) out.push(t('note.undatedItems', { count: why.undatedItems }));
+    // Without any date the head has said it already.
+    if (why.undatedItems > 0 && why.state !== 'NO_DATES') out.push(t('note.undatedItems', { count: why.undatedItems }));
     // Under a chain the item's own link says it already.
     const told = why.chain.some((l) => why.of.kind === 'ITEM' && l.item.workItemId === why.of.item.workItemId && l.hiddenBlockers > 0);
     if (why.hiddenBlockers > 0 && !told) out.push(t('why.hidden', { count: why.hiddenBlockers }));

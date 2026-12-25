@@ -71,8 +71,9 @@ async function explain(
     try {
         why = from(read.timeline);
     } catch (err) {
-        if (err instanceof WhatIfRefused) throw badRequest(err.message);
-        throw err;
+        if (!(err instanceof WhatIfRefused)) throw err;
+        if (err.why === 'NOT_IN_CHAIN') throw badRequest('Choose the item itself or one that holds it up.');
+        throw badRequest('That would change nothing for this item.');
     }
     if (why === null) return null;
     const ids = countHiddenFor(read.timeline, why);

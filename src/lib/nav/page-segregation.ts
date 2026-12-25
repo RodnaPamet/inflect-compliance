@@ -453,6 +453,9 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module 7.4a: and its status.
     '/pm/projects/[projectKey]/status',
+    // Islestone module 7.4b: its status reports open from its status, one report from their list.
+    '/pm/projects/[projectKey]/status/reports',
+    '/pm/projects/[projectKey]/status/reports/[reportId]',
     // Islestone module A33c: a checklist opens from the Checklists page or a
     // project's, a record from their Records tab; a project's from its page.
     '/pm/automations/analytics',
