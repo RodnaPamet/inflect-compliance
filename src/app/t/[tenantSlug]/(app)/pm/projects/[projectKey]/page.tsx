@@ -3,12 +3,14 @@ import { notFound } from 'next/navigation';
 import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
+import { ProjectChecklistsLink } from '@/components/pm/checklists/ProjectChecklistsLink';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
+import { mayReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
@@ -53,6 +55,7 @@ export default async function PmProjectPage({
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
+                        {mayReadChecklists(ctx) && <ProjectChecklistsLink keyPrefix={project.keyPrefix} />}
                         <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />
                         {/* Its billable default and rates (A20c): only for a person who may see rates. */}
                         {mayManageRates(ctx) && <ProjectTimeButton projectId={project.id} projectName={project.name} />}

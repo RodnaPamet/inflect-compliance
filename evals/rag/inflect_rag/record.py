@@ -21,6 +21,11 @@ class ForeignSource(Exception):
     """An answer cited a chunk that is not one of the answer tenant's sources."""
 
 
+def ground_truth_model(source_model: str) -> str:
+    """What the set calls a chunk's source: `probe.ts`'s `groundTruthModelOf`, the same rule."""
+    return source_model if source_model in ("Control", "QuestionnaireAnswerLibrary") else "Policy"
+
+
 def chunk_refs(retrieved: Sequence[RetrievedChunk], sources: Sequence[Mapping[str, Any]]) -> list[dict]:
     """The product's chunk keys as the set's: a source the manifest does not hold is refused."""
     key_of = {(s["sourceModel"], s["sourceId"]): s["sourceKey"] for s in sources}
@@ -29,7 +34,7 @@ def chunk_refs(retrieved: Sequence[RetrievedChunk], sources: Sequence[Mapping[st
         key = key_of.get((r.source_model, r.source_id))
         if key is None:
             raise ForeignSource(f"the answer cited {r.source_model} {r.source_id}, which the answer tenant does not hold")
-        out.append({"sourceModel": "Policy", "sourceKey": key, "chunkIndex": r.chunk_index})
+        out.append({"sourceModel": ground_truth_model(r.source_model), "sourceKey": key, "chunkIndex": r.chunk_index})
     return out
 
 

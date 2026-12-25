@@ -2,8 +2,9 @@
  * Evidence-gap projection — a read-only, FORWARD look at last-support loss.
  *
  * For one tenant and a horizon of N days it answers: which controls hold at
- * least one coverage-qualifying evidence item NOW and none at NOW + N, and
- * which requirements do those controls reach? It is the F1′ experiment of
+ * least one coverage-qualifying evidence item NOW and none at NOW + N, which
+ * rest then only on items past their review date, and which requirements do
+ * those controls reach? It is the F1′ experiment of
  * `docs/reasoning/ROADMAP.md`; the review that shaped it is
  * `docs/reasoning/REVIEW.md` (section "Inflect").
  *
@@ -19,21 +20,35 @@
  * WHY FORWARD ONLY. A past state cannot be reconstructed: evidence↔control
  * links are hard-deleted and mapping strength is overwritten in place. Only
  * "now" and a FUTURE instant are faithful, and the future instant is faithful
- * only because the one thing that changes evidence over time is known: the
- * retention sweep (`jobs/retention.ts`) archives a non-deleted item once
- * `retentionUntil < now`, and the coverage predicate already reads `expiredAt`
- * against a supplied instant. So an item qualifies at the horizon B exactly
- * when
+ * only because what changes evidence on its own is known. The coverage
+ * predicate reads `expiredAt` against a supplied instant, and TWO scheduled
+ * sweeps take an item out of it:
+ *
+ *   - retention (`jobs/retention.ts`) archives a non-deleted item once
+ *     `retentionUntil < now`;
+ *   - stale review (`usecases/evidence-stale-review-sweep.ts`) moves an
+ *     APPROVED item to NEEDS_REVIEW once `nextReviewDate < now`.
+ *
+ * They are projected apart, as two classes (owner decision, 2026-12-24), since
+ * they ask for different things. A LOSS is a control none of whose items
+ * qualifies at the horizon B, where an item qualifies exactly when
  *
  *     isCoverageQualifyingEvidence(item, B)          — the ONE predicate, at B
- *     AND NOT (retentionUntil != null AND retentionUntil < B)   — the sweep's rule
+ *     AND NOT (retentionUntil != null AND retentionUntil < B)   — retention
  *
- * An item whose `retentionUntil` equals B is NOT swept at B (the sweep's
- * comparison is strict), so it still qualifies there. Nothing else is
- * projected: no new evidence, no approval changes, no review dates. The
- * projection assumes the sweep runs; it predicts what the sweep and the
- * readiness report will say, and the integration test holds it to exactly
- * that by running both.
+ * A control is REVIEW DUE when it is no loss, but every item that would carry
+ * it to B falls due for review before then. It keeps current evidence if a scan
+ * runs again or somebody adds another item. REVIEWING THE SAME ITEM IS NOT A
+ * REMEDY, and no text may offer it: APPROVED evidence cannot be submitted, and
+ * an approval after the sweep leaves `nextReviewDate` in the past, so the next
+ * day's sweep takes the item out again (`usecases/evidence.ts`). Evidence a scan
+ * refreshes always says "last run plus 30 days", so counting these as losses
+ * would report every control a healthy scan supports.
+ *
+ * Both comparisons are strict: a date equal to B has not been swept at B.
+ * Nothing else is projected: no new evidence, no approvals. The projection
+ * assumes both sweeps run; it predicts what they and the readiness report will
+ * say, and the integration test holds it to exactly that by running all three.
  *
  * COMPLETENESS. Every read is bounded, ordered and read one past its cap. When
  * ANY read was cut the result is `INCOMPLETE`: it names the reads and claims
@@ -44,9 +59,11 @@
  *
  * The joins are `reach` (`services/reach.ts`): evidence → control twice (once
  * per instant, over ONE read), then control → requirement and control →
- * requirement → mapped requirement for the controls that lose support, over
- * one mapping read whose temporal window is evaluated at NOW and shared by
- * both instants.
+ * requirement → mapped requirement for the controls of both classes, over one
+ * mapping read whose temporal window is evaluated at NOW and shared by both
+ * instants. A link marked not applicable carries nothing on, so a control out
+ * of scope for a framework reaches none of its requirements (owner decision,
+ * 2026-12-24).
  */
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
@@ -100,22 +117,27 @@ export interface ProjectEvidenceGapsOptions {
     readonly caps?: Partial<Record<EvidenceGapReadName, number>>;
 }
 
-/** One evidence item that supports a control now and not at the horizon. */
+/** One evidence item that supports a control now and does not, or may not, at the horizon. */
 export interface ExpiringSupport {
     readonly evidenceId: string;
     /** The EvidenceControlLink row that ties it to the control. */
     readonly linkId: string;
     readonly retentionUntil: string | null;
     readonly expiredAt: string | null;
-    /** Why it stops qualifying: the sweep archives it, or its expiry stamp passes. */
-    readonly cause: 'RETENTION_SWEEP' | 'EXPIRY';
+    readonly nextReviewDate: string | null;
+    /**
+     * Why it stops qualifying: retention archives it, its expiry stamp passes,
+     * or its review date does. REVIEW_DUE only when neither of the others
+     * holds, because a scan does not bring back an item that is archived.
+     */
+    readonly cause: 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
 }
 
 export interface ControlGap {
     readonly controlId: string;
     readonly code: string | null;
     readonly name: string;
-    /** Qualifying evidence items now (all of them stop qualifying by the horizon). */
+    /** Qualifying evidence items now (each of them stops qualifying by the horizon, or is due for review by then). */
     readonly supportNow: number;
     /** The witness: every item that supports the control now, and why each lapses. */
     readonly evidence: readonly ExpiringSupport[];
@@ -131,16 +153,29 @@ export interface RequirementWitness {
     readonly mapping?: { readonly id: string; readonly strength: MappingStrengthValue };
 }
 
+/** How ONE control reaches a requirement: its own link, or else a mapping. */
+export interface RequirementRoute extends RequirementWitness {
+    readonly via: 'DIRECT' | 'INHERITED';
+}
+
 export interface RequirementImpact {
     readonly requirementId: string;
     readonly frameworkKey: string;
     readonly code: string;
-    /** DIRECT when a losing control is linked to it; else INHERITED through a mapping. */
+    /** DIRECT when a control of this class is linked to it; else INHERITED through a mapping. */
     readonly via: 'DIRECT' | 'INHERITED';
-    /** Losing controls that reach it (directly or inherited), sorted. */
+    /** Controls of this class that reach it (directly or inherited), sorted. */
     readonly controlIds: readonly string[];
     /** One deterministic path: DIRECT when one exists, else the first inherited one. */
     readonly witness: RequirementWitness;
+    /** One route for each of `controlIds`, in that order. */
+    readonly routes: readonly RequirementRoute[];
+}
+
+/** One class of controls, and the requirements they reach. */
+export interface EvidenceGapClass {
+    readonly controls: readonly ControlGap[];
+    readonly requirements: readonly RequirementImpact[];
 }
 
 interface ProjectionBase {
@@ -167,12 +202,15 @@ export type EvidenceGapProjection =
     | (ProjectionBase & {
           readonly status: 'COMPLETE';
           readonly truncated: false;
+          /** The losses. */
           readonly controls: readonly ControlGap[];
           readonly requirements: readonly RequirementImpact[];
+          /** Controls that keep evidence only if it is reviewed or refreshed by the horizon. */
+          readonly reviewDue: EvidenceGapClass;
           readonly counts: {
               /** Controls with at least one qualifying item now. */
               readonly supportedNow: number;
-              /** Of those, controls still supported at the horizon. */
+              /** Of those, controls that are no loss; the review-due ones are among them. */
               readonly supportedAtHorizon: number;
               /** Qualifying evidence items now. */
               readonly qualifyingEvidenceNow: number;
@@ -191,9 +229,23 @@ export function qualifiesAtHorizon(item: QualifyingEvidenceRow, now: Date, horiz
     return true;
 }
 
-function lapseCause(item: QualifyingEvidenceRow, horizon: Date): ExpiringSupport['cause'] {
+/** Whether the stale-review sweep will have moved this item out of coverage by `horizon`. */
+export function fallsDueForReview(item: QualifyingEvidenceRow, horizon: Date): boolean {
+    return item.nextReviewDate != null && item.nextReviewDate.getTime() < horizon.getTime();
+}
+
+function lapseCause(item: QualifyingEvidenceRow, now: Date, horizon: Date): ExpiringSupport['cause'] {
     if (item.retentionUntil != null && item.retentionUntil.getTime() < horizon.getTime()) return 'RETENTION_SWEEP';
-    return 'EXPIRY';
+    return qualifiesAtHorizon(item, now, horizon) ? 'REVIEW_DUE' : 'EXPIRY';
+}
+
+function compareText(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function linkWitness(link: ControlRequirementEdgeRow, mapping?: MappingEdgeRow): RequirementWitness {
+    const base = { controlId: link.controlId, linkId: link.id, linkedRequirementId: link.requirementId };
+    return mapping ? { ...base, mapping: { id: mapping.id, strength: mapping.strength as MappingStrengthValue } } : base;
 }
 
 function capped<T>(rows: readonly T[], cap: number): { rows: readonly T[]; truncated: boolean } {
@@ -240,9 +292,9 @@ export async function projectEvidenceGaps(
         if (evidenceRead.truncated) truncatedReads.add('evidence');
         const evidenceById = new Map(evidenceRead.rows.map((e) => [e.id, e]));
         const sourcesNow = evidenceRead.rows.filter((e) => isCoverageQualifyingEvidence(e, now)).map((e) => e.id);
-        const sourcesAtHorizon = evidenceRead.rows
-            .filter((e) => qualifiesAtHorizon(e, now, horizon))
-            .map((e) => e.id);
+        const keptAtHorizon = evidenceRead.rows.filter((e) => qualifiesAtHorizon(e, now, horizon));
+        const sourcesAtHorizon = keptAtHorizon.map((e) => e.id);
+        const sourcesWithoutReview = keptAtHorizon.filter((e) => !fallsDueForReview(e, horizon)).map((e) => e.id);
 
         // ── 2. Evidence → control, once per instant over ONE read ──
         const linkRowById = new Map<string, EvidenceControlEdgeRow>();
@@ -265,10 +317,15 @@ export async function projectEvidenceGaps(
         }
         if (truncatedReads.size > 0) return incomplete();
 
-        const supportedAtHorizon = atHorizon.status === 'REACHED' ? atHorizon.reached : new Map();
-        const losing = [...atNow.reached.keys()].filter((controlId) => !supportedAtHorizon.has(controlId)).sort();
+        // A subset of the frontier already read, so this issues no read and cannot be cut.
+        const withoutReview = await reach(sourcesWithoutReview, [evidenceLayer], caps.evidenceLinks);
 
-        // The witness for each losing control: every link that supported it now.
+        const supportedAtHorizon = atHorizon.status === 'REACHED' ? atHorizon.reached : new Map();
+        const supportedWithoutReview = withoutReview.status === 'REACHED' ? withoutReview.reached : new Map();
+        const losing = [...atNow.reached.keys()].filter((controlId) => !supportedAtHorizon.has(controlId)).sort();
+        const dueForReview = [...supportedAtHorizon.keys()].filter((id) => !supportedWithoutReview.has(id)).sort();
+
+        // The witness for each of those controls: every link that supported it now.
         const supportByControl = new Map<string, EvidenceControlEdgeRow[]>();
         for (const row of linkRowById.values()) {
             if (!evidenceById.has(row.evidenceId)) continue;
@@ -276,7 +333,7 @@ export async function projectEvidenceGaps(
             if (bucket) bucket.push(row);
             else supportByControl.set(row.controlId, [row]);
         }
-        const controls: ControlGap[] = losing.map((controlId) => {
+        const controlGap = (controlId: string): ControlGap => {
             const rows = (supportByControl.get(controlId) ?? []).slice().sort((a, b) =>
                 a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0,
             );
@@ -292,22 +349,33 @@ export async function projectEvidenceGaps(
                         linkId: r.id,
                         retentionUntil: item.retentionUntil?.toISOString() ?? null,
                         expiredAt: item.expiredAt?.toISOString() ?? null,
-                        cause: lapseCause(item, horizon),
+                        nextReviewDate: item.nextReviewDate?.toISOString() ?? null,
+                        cause: lapseCause(item, now, horizon),
                     };
                 }),
             };
-        });
+        };
 
         const counts = {
             supportedNow: atNow.reached.size,
             supportedAtHorizon: supportedAtHorizon.size,
             qualifyingEvidenceNow: sourcesNow.length,
         };
-        if (losing.length === 0) {
-            return { ...base, reads, status: 'COMPLETE', truncated: false, controls: [], requirements: [], counts };
+        const affected = [...losing, ...dueForReview];
+        if (affected.length === 0) {
+            return {
+                ...base,
+                reads,
+                status: 'COMPLETE',
+                truncated: false,
+                controls: [],
+                requirements: [],
+                reviewDue: { controls: [], requirements: [] },
+                counts,
+            };
         }
 
-        // ── 3. Losing controls → requirements, directly and through ONE mapping read ──
+        // ── 3. Both classes → requirements, directly and through ONE mapping read ──
         const requirementLinkById = new Map<string, ControlRequirementEdgeRow>();
         const requirementLinkRead = memoisedLayerRead(async (frontier, limit) => {
             reads++;
@@ -422,10 +490,10 @@ export async function projectEvidenceGaps(
             },
         };
 
-        const direct = await reach(losing, [requirementLayer], caps.requirementLinks);
-        const inherited = await reach(losing, [requirementLayer, mappingLayer], caps.requirementLinks);
+        const direct = await reach(affected, [requirementLayer], caps.requirementLinks);
+        const inherited = await reach(affected, [requirementLayer, mappingLayer], caps.requirementLinks);
         if (direct.status !== 'REACHED' || inherited.status !== 'REACHED') {
-            // Unreachable: `losing` is non-empty. Fail closed rather than claim.
+            // Unreachable: `affected` is non-empty. Fail closed rather than claim.
             throw new Error('evidence-gap projection: empty population after a non-empty loss');
         }
         if (direct.truncated) truncatedReads.add('requirementLinks');
@@ -439,68 +507,69 @@ export async function projectEvidenceGaps(
         }
         if (truncatedReads.size > 0) return incomplete();
 
-        // Every losing control reaching each requirement, and one witness.
+        // Each class on its own, from the edges just read. Routes are added in
+        // the order `reach` picks a witness in, a control's own link before any
+        // mapping, then by edge id, so the first route IS the witness.
         const frameworkKeyById = new Map(catalogue.map((f) => [f.id, f.key]));
-        const controlsByLinkedRequirement = new Map<string, Set<string>>();
-        for (const row of requirementLinkById.values()) {
-            const bucket = controlsByLinkedRequirement.get(row.requirementId) ?? new Set<string>();
-            bucket.add(row.controlId);
-            controlsByLinkedRequirement.set(row.requirementId, bucket);
-        }
-        const controlsByInheritedTarget = new Map<string, Set<string>>();
-        for (const edge of mappingEdgesBuilt) {
-            const bucket = controlsByInheritedTarget.get(edge.to) ?? new Set<string>();
-            for (const controlId of controlsByLinkedRequirement.get(edge.from) ?? []) bucket.add(controlId);
-            controlsByInheritedTarget.set(edge.to, bucket);
-        }
+        const linksInOrder = [...requirementLinkById.values()].sort((a, b) => compareText(a.id, b.id));
+        const mappingEdgesInOrder = [...mappingEdgesBuilt].sort(
+            (a, b) => compareText(a.id, b.id) || compareText(a.from, b.from),
+        );
+        const requirementsOf = (population: readonly string[]): RequirementImpact[] => {
+            const members = new Set(population);
+            const routes = new Map<string, Map<string, RequirementRoute>>();
+            const addRoute = (requirementId: string, route: RequirementRoute) => {
+                const held = routes.get(requirementId) ?? new Map<string, RequirementRoute>();
+                if (!held.has(route.controlId)) held.set(route.controlId, route);
+                routes.set(requirementId, held);
+            };
 
-        const impacts = new Map<string, { via: 'DIRECT' | 'INHERITED'; controls: Set<string>; witness: RequirementWitness }>();
-        for (const [requirementId, node] of direct.reached) {
-            const link = requirementLinkById.get(node.witness.edges[0])!;
-            impacts.set(requirementId, {
-                via: 'DIRECT',
-                controls: new Set([
-                    ...(controlsByLinkedRequirement.get(requirementId) ?? []),
-                    ...(controlsByInheritedTarget.get(requirementId) ?? []),
-                ]),
-                witness: { controlId: link.controlId, linkId: link.id, linkedRequirementId: link.requirementId },
-            });
-        }
-        for (const [requirementId, node] of inherited.reached) {
-            if (impacts.has(requirementId)) continue;
-            const link = requirementLinkById.get(node.witness.edges[0])!;
-            const mapping = mappingById.get(node.witness.edges[1])!;
-            impacts.set(requirementId, {
-                via: 'INHERITED',
-                controls: new Set(controlsByInheritedTarget.get(requirementId) ?? []),
-                witness: {
-                    controlId: link.controlId,
-                    linkId: link.id,
-                    linkedRequirementId: link.requirementId,
-                    mapping: { id: mapping.id, strength: mapping.strength as MappingStrengthValue },
-                },
-            });
-        }
+            const linksByRequirement = new Map<string, ControlRequirementEdgeRow[]>();
+            for (const row of linksInOrder) {
+                if (!members.has(row.controlId)) continue;
+                const bucket = linksByRequirement.get(row.requirementId);
+                if (bucket) bucket.push(row);
+                else linksByRequirement.set(row.requirementId, [row]);
+                addRoute(row.requirementId, { via: 'DIRECT', ...linkWitness(row) });
+            }
+            for (const edge of mappingEdgesInOrder) {
+                const mapping = mappingById.get(edge.id)!;
+                for (const row of linksByRequirement.get(edge.from) ?? []) {
+                    addRoute(edge.to, { via: 'INHERITED', ...linkWitness(row, mapping) });
+                }
+            }
 
-        const requirements: RequirementImpact[] = [...impacts.entries()]
-            .map(([requirementId, impact]) => {
-                const info = requirementInfo.get(requirementId)!;
-                return {
-                    requirementId,
-                    frameworkKey: frameworkKeyById.get(info.frameworkId) ?? info.frameworkId,
-                    code: info.code,
-                    via: impact.via,
-                    controlIds: [...impact.controls].sort(),
-                    witness: impact.witness,
-                };
-            })
-            .sort(
-                (a, b) =>
-                    a.frameworkKey.localeCompare(b.frameworkKey) ||
-                    a.code.localeCompare(b.code) ||
-                    a.requirementId.localeCompare(b.requirementId),
-            );
+            return [...routes.entries()]
+                .map(([requirementId, held]): RequirementImpact => {
+                    const info = requirementInfo.get(requirementId)!;
+                    const [{ via, ...witness }] = [...held.values()];
+                    return {
+                        requirementId,
+                        frameworkKey: frameworkKeyById.get(info.frameworkId) ?? info.frameworkId,
+                        code: info.code,
+                        via,
+                        controlIds: [...held.keys()].sort(),
+                        witness,
+                        routes: [...held.values()].sort((a, b) => compareText(a.controlId, b.controlId)),
+                    };
+                })
+                .sort(
+                    (a, b) =>
+                        a.frameworkKey.localeCompare(b.frameworkKey) ||
+                        a.code.localeCompare(b.code) ||
+                        a.requirementId.localeCompare(b.requirementId),
+                );
+        };
 
-        return { ...base, reads, status: 'COMPLETE', truncated: false, controls, requirements, counts };
+        return {
+            ...base,
+            reads,
+            status: 'COMPLETE',
+            truncated: false,
+            controls: losing.map(controlGap),
+            requirements: requirementsOf(losing),
+            reviewDue: { controls: dueForReview.map(controlGap), requirements: requirementsOf(dueForReview) },
+            counts,
+        };
     });
 }

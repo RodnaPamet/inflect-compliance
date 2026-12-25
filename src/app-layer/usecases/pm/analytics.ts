@@ -316,10 +316,11 @@ export async function getDurations(ctx: RequestContext, query: AnalyticsQuery & 
         const measured = rows.map((r) => {
             const meter = meterFor(r.teamId);
             const cycleTime = r.startedAt ? meter.elapsedDays(r.startedAt, r.completedAt) : null;
-            const leadTime = meter.elapsedDays(r.createdAt, r.completedAt);
+            // An imported item's arrival is not its creation (A39a): no lead time.
+            const leadTime = r.createdAt ? meter.elapsedDays(r.createdAt, r.completedAt) : null;
             if (cycleTime === null) doneWithoutStarting += 1;
             else cycleTimes.push(cycleTime);
-            leadTimes.push(leadTime);
+            if (leadTime !== null) leadTimes.push(leadTime);
             return { ...r, cycleTime, leadTime };
         });
 

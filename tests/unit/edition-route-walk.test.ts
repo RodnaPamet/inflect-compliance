@@ -443,6 +443,8 @@ const API_DIRS: Record<string, string> = {
         'Public CRM booking link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P08.3b).',
     'pm-calendar':
         'Where Google and Microsoft return after a member connects their calendar: a module surface, refused unless the sealed state’s workspace holds PM, which no audit-edition workspace can (Islestone module A18a).',
+    'pm-chat':
+        'Slack’s signed deliveries and its two sign-in returns: a module surface, nothing read or stored unless the workspace of the Slack team or of the sealed state holds PM, which no audit-edition workspace can (Islestone module A38b).',
     'pm-email':
         'The inbound email provider’s signed webhook: a module surface, stored nowhere unless the recipient address’s workspace holds PM, which no audit-edition workspace can (Islestone module A9c).',
     'pm-intake':

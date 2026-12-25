@@ -283,6 +283,8 @@ model ErpBook {
   accounts        ErpAccount[]
   dimensionValues ErpDimensionValue[]
   journals        ErpJournal[]
+  employments     ErpEmployment[]
+  timeMonths      ErpTimeMonthApproval[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -435,8 +437,9 @@ model ErpNapAuthority {
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
-  filings ErpFilingObligation[]
-  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  filings               ErpFilingObligation[]
+  employmentSubmissions ErpEmploymentSubmission[]
+  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
   @@schema("public")
@@ -493,8 +496,6 @@ model ErpRoutedSource {
   grossMinor          Int
   status              ErpRoutingStatus @default(ROUTED)
   holdCode            String?
-  /// Named with an EXTERNAL_CONFIRMED result, or once after a reviewer
-  /// CONFIRMED a held external source. A voided one never has it.
   externalDocumentRef String?
   /// The first of two approvals, where the correction needs a second approver.
   firstApprovedByUserId String?

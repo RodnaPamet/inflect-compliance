@@ -54,14 +54,3 @@ export function nextItemStatus(
     if (item.itemStatus === 'SIGNED' && item.signedWatermark !== reading.watermark) return 'STALE';
     return item.itemStatus;
 }
-
-const BALANCE = /^-?(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?$/;
-
-/** An outside balance as signed minor units; a balance may exceed what one journal holds. */
-export function parseBalanceMinor(text: unknown): bigint | null {
-    if (typeof text !== 'string' || !BALANCE.test(text)) return null;
-    const negative = text.startsWith('-');
-    const [whole, frac = ''] = (negative ? text.slice(1) : text).split('.');
-    const minor = BigInt(whole) * BigInt(100) + BigInt((frac + '00').slice(0, 2));
-    return negative ? -minor : minor;
-}

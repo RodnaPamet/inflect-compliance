@@ -163,13 +163,15 @@ describe('the slash menu', () => {
 
     it("lists decision 351's blocks and no checkbox list, and filters them by label or keyword", () => {
         expect(SLASH_ITEMS.map((i) => label(i.id))).toEqual([
-            'Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider', 'Table', 'Toggle', 'Callout', 'Table of contents',
+            'Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider', 'Table', 'Toggle', 'Callout', 'Image', 'Table of contents',
             'Work item', 'Mention work item', 'Link to page', 'Mention person',
         ]);
         expect(filterSlashItems('head', label).map((i) => i.id)).toEqual(['heading1', 'heading2', 'heading3']);
         expect(filterSlashItems('toc', label).map((i) => i.id)).toEqual(['tableOfContents']);
         expect(filterSlashItems('checkbox', label)).toEqual([]);
-        expect(filterSlashItems('', label)).toHaveLength(SLASH_ITEMS.length);
+        // "Image" is listed only where the page takes images (`pm-page-images.test.tsx`).
+        expect(filterSlashItems('', label).map((i) => i.id)).not.toContain('image');
+        expect(filterSlashItems('', label, true)).toHaveLength(SLASH_ITEMS.length);
     });
 
     it("opens at a line's start or after a space, never inside a word, an address or a path", () => {

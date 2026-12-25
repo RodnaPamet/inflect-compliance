@@ -37,7 +37,6 @@ import {
     priceSale,
     routeInForce,
     sourceContentHash,
-    takesReferenceAfterReview,
     type ErpIssuerCode,
     type ErpSourceKindCode,
     type SaleLine,
@@ -311,10 +310,6 @@ async function readBinding(db: PrismaTx, ctx: RequestContext, bindingId: string)
  * Record what the external issuer answered for a source routed to it: the
  * document it issued, or that the result is unresolved, which holds the
  * source for review. Never a guess: nothing is issued here.
- *
- * A held external source that a reviewer CONFIRMED stays REVIEWED and may
- * take its document's reference afterwards, once. One voided, or issued by
- * ERP itself, never does (usecase and trigger).
  */
 export async function recordErpExternalResult(
     ctx: RequestContext,
@@ -331,35 +326,29 @@ export async function recordErpExternalResult(
         const b = await readBinding(db, ctx, bindingId);
         await lockBook(db, b.bookId);
         const fresh = await readBinding(db, ctx, bindingId);
-        // A replay repeats the same answer: the same document, or the same
-        // unresolved hold. Another document for the same revision is never
-        // folded into the first, whichever of the two versions it names.
-        const replayed = fresh.version === input.expectedVersion + 1;
-        const answered = input.outcome === 'ISSUED'
-            ? fresh.externalDocumentRef !== null && (replayed || fresh.version === input.expectedVersion)
-            : fresh.status === 'HELD_FOR_REVIEW' && replayed;
-        if (answered) {
+        const target = input.outcome === 'ISSUED' ? 'EXTERNAL_CONFIRMED' : 'HELD_FOR_REVIEW';
+        if (fresh.status === target && fresh.version === input.expectedVersion + 1) {
+            // A replay repeats the same answer: the same document, or the same
+            // unresolved hold. Another document for the same revision is never
+            // folded into the first.
             if (input.outcome === 'ISSUED' && fresh.externalDocumentRef === ref) return { ...bindingView(fresh), replayed: true };
             if (input.outcome === 'UNRESOLVED' && fresh.holdCode === 'EXTERNAL_RESULT_UNRESOLVED') return { ...bindingView(fresh), replayed: true };
             throw new ConflictError('Another result is already recorded for this source.', { reason: 'ERP_EXTERNAL_RESULT_DIFFERS' });
         }
         if (fresh.issuer !== 'EXTERNAL_HANDOFF') throw new ConflictError('This source is issued by ERP, not externally.', { reason: 'ERP_SOURCE_NOT_EXTERNAL' });
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('routed source', bindingView(fresh));
-        // A held source a reviewer confirmed stays REVIEWED and takes its
-        // document's reference once; a voided one never does.
-        const afterReview = input.outcome === 'ISSUED' && takesReferenceAfterReview(fresh);
-        if (fresh.status !== 'ROUTED' && !afterReview) throw new ConflictError('This source is not waiting for an external result.', { reason: 'ERP_SOURCE_STATE' });
+        if (fresh.status !== 'ROUTED') throw new ConflictError('This source is not waiting for an external result.', { reason: 'ERP_SOURCE_STATE' });
         const done = await db.erpRoutedSource.update({
             where: { id: fresh.id },
             data: input.outcome === 'ISSUED'
-                ? { status: afterReview ? 'REVIEWED' : 'EXTERNAL_CONFIRMED', externalDocumentRef: ref, version: fresh.version + 1 }
+                ? { status: 'EXTERNAL_CONFIRMED', externalDocumentRef: ref, version: fresh.version + 1 }
                 : { status: 'HELD_FOR_REVIEW', holdCode: 'EXTERNAL_RESULT_UNRESOLVED', version: fresh.version + 1 },
             select: bindingSelect,
         });
         await logEvent(db, ctx, {
             action: input.outcome === 'ISSUED' ? 'ERP_SOURCE_EXTERNAL_CONFIRMED' : 'ERP_SOURCE_HELD',
             entityType: 'ErpRoutedSource', entityId: done.id,
-            detailsJson: { category: 'custom', event: input.outcome === 'ISSUED' ? 'erp_source_external_confirmed' : 'erp_source_held', holdCode: done.holdCode, afterReview },
+            detailsJson: { category: 'custom', event: input.outcome === 'ISSUED' ? 'erp_source_external_confirmed' : 'erp_source_held', holdCode: done.holdCode },
         });
         return { ...bindingView(done), replayed: false };
     });

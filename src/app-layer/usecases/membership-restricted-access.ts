@@ -59,13 +59,13 @@ export const RESTRICTED_ACCESS_CHANGED_MEANWHILE = 'RESTRICTED_ACCESS_CHANGED_ME
 /** The gate, before anything is read. See the module docstring. */
 function assertCanSetRestrictedAccess(ctx: RequestContext): void {
     if (ctx.appPermissions?.admin?.owner_management !== true) {
-        throw forbidden('Only an owner can grant access to payroll, bank or treasury data.');
+        throw forbidden('Only an owner can grant access to payroll, medical, bank or treasury data.');
     }
     if (ctx.role !== 'OWNER') {
-        throw forbidden('Access to payroll, bank or treasury data is granted by an owner, never by a custom role.');
+        throw forbidden('Access to payroll, medical, bank or treasury data is granted by an owner, never by a custom role.');
     }
     if (ctx.apiKeyId !== undefined || ctx.agentId !== undefined || ctx.actorType === 'JOB') {
-        throw forbidden('Access to payroll, bank or treasury data is granted by a person, never by a credential.');
+        throw forbidden('Access to payroll, medical, bank or treasury data is granted by a person, never by a credential.');
     }
 }
 
@@ -100,7 +100,7 @@ export async function setMembershipRestrictedAccess(ctx: RequestContext, members
     assertCanSetRestrictedAccess(ctx);
     const parsed = SetRestrictedAccessSchema.safeParse(input);
     if (!parsed.success) {
-        throw badRequest('keys must list only erp.payroll_view, erp.bank_view and erp.treasury_view', parsed.error.issues);
+        throw badRequest('keys must list only erp.payroll_view, erp.bank_view, erp.treasury_view and erp.medical_view', parsed.error.issues);
     }
     const next = normalise(parsed.data.keys);
 
@@ -132,7 +132,7 @@ export async function setMembershipRestrictedAccess(ctx: RequestContext, members
                 });
             }
             if (isConfinedRole(membership.role)) {
-                throw new ConflictError('An external auditor or a client is never granted payroll, bank or treasury access.', {
+                throw new ConflictError('An external auditor or a client is never granted payroll, medical, bank or treasury access.', {
                     reason: RESTRICTED_ACCESS_CONFINED_ROLE,
                 });
             }

@@ -114,11 +114,23 @@ function runGate(script: string, extraEnv: Record<string, string> = {}): { code:
 
 const emits = (body: string, exit = 1) => `#!/bin/sh\ncat <<'PAYLOAD'\n${body}\nPAYLOAD\nexit ${exit}\n`;
 
+/**
+ * For a test whose registry never answers: the gate then waits out all four
+ * backoffs, 110 s of sleep at their real length. Two such tests cost one CI
+ * shard 220 s a run, and on a slow runner that took it past its 35-minute limit
+ * (2026-12-24). The same code path at 50 ms; `retries, and passes once the
+ * registry answers` still waits a real backoff.
+ */
+const FAST_BACKOFF = { AUDIT_BACKOFF_MS: '50' };
+
 jest.setTimeout(120_000);
 
 describe('audit gate: an unreachable registry is not a clean result', () => {
     it('fails, and blames the registry rather than the allowlist', () => {
-        const { code, out } = runGate(emits('{ "error": { "code": "E503", "summary": "Service Unavailable" } }'));
+        const { code, out } = runGate(
+            emits('{ "error": { "code": "E503", "summary": "Service Unavailable" } }'),
+            FAST_BACKOFF,
+        );
 
         // Fail CLOSED — an audit that could not run is not a pass.
         expect(code).toBe(1);
@@ -132,7 +144,7 @@ describe('audit gate: an unreachable registry is not a clean result', () => {
     it('does not report a payload with no report keys as a clean audit', () => {
         // Not an `error` object either — just not a report. `vulnerabilities: {}`
         // is what a genuinely clean audit emits, so an ABSENT key is never clean.
-        const { code, out } = runGate(emits('{ "audited": false }'));
+        const { code, out } = runGate(emits('{ "audited": false }'), FAST_BACKOFF);
         expect(code).toBe(1);
         expect(out).toContain('the audit could not be run');
         expect(out).not.toContain('STALE');
@@ -177,7 +189,7 @@ describe('audit gate: an unreachable registry is not a clean result', () => {
             `#!/bin/sh\nn=$(cat ${counter} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${counter}\n` +
                 `if [ $n -lt 4 ]; then echo '{ "error": { "code": "E503" } }'; exit 1; fi\n` +
                 `cat <<'PAYLOAD'\n${report}\nPAYLOAD\nexit 1\n`,
-            { AUDIT_BACKOFF_MS: '50' },
+            FAST_BACKOFF,
         );
 
         expect(code).toBe(0);
@@ -191,7 +203,7 @@ describe('audit gate: an unreachable registry is not a clean result', () => {
         const { code, out } = runGate(
             `#!/bin/sh\nn=$(cat ${counter} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${counter}\n` +
                 `echo '{ "error": { "code": "E503" } }'; exit 1\n`,
-            { AUDIT_BACKOFF_MS: '50' },
+            FAST_BACKOFF,
         );
 
         expect(code).toBe(1);

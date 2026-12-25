@@ -1,0 +1,108 @@
+{
+  "about": "What the evaluated workspace holds beside the seed policies, for the set of the same name: which seed controls are installed (each by its code in prisma/fixtures/internal-controls.json), and the saved questionnaire answers. The answers are fictional, written for the evaluation, and say nothing about any real company. Some of each are asked about and the others are there so that finding the right one is a real test. Read by scripts/rag-eval/workspace-sources.ts.",
+  "set": "seed-corpus",
+  "controls": [
+    "ICN-043",
+    "ICN-044",
+    "ICN-046",
+    "ICN-054",
+    "ICN-057",
+    "ICN-061",
+    "ICN-062",
+    "ICN-064",
+    "ICN-065",
+    "ICN-069",
+    "ICN-073",
+    "ICN-084",
+    "ICN-096",
+    "ICN-101",
+    "ICN-107",
+    "ICN-109",
+    "ICN-112",
+    "ICN-124",
+    "ICN-131",
+    "ICN-148"
+  ],
+  "savedAnswers": [
+    {
+      "key": "hosting-region",
+      "question": "Where is customer data hosted?",
+      "answer": "Customer data is hosted in data centres inside the European Union. It is not moved to a region outside the European Union without the customer's written agreement."
+    },
+    {
+      "key": "sub-processor-notice",
+      "question": "How do you tell customers about a new sub-processor?",
+      "answer": "Customers are told by e-mail at least 30 days before a new sub-processor starts processing their data. A customer may object within that period."
+    },
+    {
+      "key": "data-export",
+      "question": "What happens to our data when the contract ends?",
+      "answer": "The customer can export all of its records in a machine-readable format for 60 days after the contract ends. After that the data is deleted from the live systems."
+    },
+    {
+      "key": "support-hours",
+      "question": "What are your support hours?",
+      "answer": "Support is available on working days from 09:00 to 18:00 Central European Time. An outage that stops the service can be reported at any hour."
+    },
+    {
+      "key": "vulnerability-reports",
+      "question": "How can someone report a security vulnerability in your product?",
+      "answer": "A suspected vulnerability can be reported through the form on the security page. Reports are acknowledged within two business days, and no action is taken against anyone who reports in good faith."
+    },
+    {
+      "key": "availability",
+      "question": "What uptime do you commit to?",
+      "answer": "The service commitment is 99.9% availability in each calendar month. Maintenance announced in advance is not counted against it."
+    },
+    {
+      "key": "staff-screening",
+      "question": "Do you screen staff before they start work?",
+      "answer": "Every new employee's identity, employment history and right to work are checked before the first working day. Criminal record checks are made where the law allows them."
+    },
+    {
+      "key": "test-data",
+      "question": "Do you use production data in test environments?",
+      "answer": "No. Test environments hold only generated data, and customer data is never copied out of the production environment for testing."
+    },
+    {
+      "key": "single-sign-on",
+      "question": "Do you support single sign-on?",
+      "answer": "Single sign-on is supported with SAML 2.0 and OpenID Connect. A customer can require it for all of its users, and passwords are then no longer accepted."
+    },
+    {
+      "key": "office-visitors",
+      "question": "How are visitors to your offices handled?",
+      "answer": "Visitors sign in at reception, wear a visitor badge and are accompanied by an employee for the whole visit."
+    },
+    {
+      "key": "data-processing-agreement",
+      "question": "Will you sign a data processing agreement?",
+      "answer": "Yes. A standard data processing agreement is part of every contract. It includes the European Commission's standard contractual clauses."
+    },
+    {
+      "key": "own-devices",
+      "question": "Can employees use their own devices for work?",
+      "answer": "Work is done on company laptops that are managed centrally. A personal phone may be used for calls, never to open customer data."
+    },
+    {
+      "key": "release-cadence",
+      "question": "How often do you release new versions?",
+      "answer": "A new version is released every week. A change that needs the attention of customers is announced two weeks ahead."
+    },
+    {
+      "key": "customer-separation",
+      "question": "How is one customer's data kept apart from another's?",
+      "answer": "Every record carries the customer it belongs to, and the database refuses a read that does not name that customer."
+    },
+    {
+      "key": "ai-training",
+      "question": "Do you use customer data to train AI models?",
+      "answer": "No. Customer data is not used to train AI models, by us or by any supplier."
+    },
+    {
+      "key": "accessibility",
+      "question": "Does the product meet accessibility standards?",
+      "answer": "The product is tested against WCAG 2.1 level AA before each major release. The results are sent to a customer on request."
+    }
+  ]
+}

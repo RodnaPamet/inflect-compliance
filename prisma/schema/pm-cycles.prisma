@@ -112,6 +112,9 @@ model WorkItemTransition {
   estimateMinutes   Int?
   deleted           Boolean
   at                DateTime               @default(now())
+  /// A39a: on the row of an item an import wrote, that import (no FK). Such a row is
+  /// the item's arrival: never a creation, a completion or an entry into Started.
+  importId          String?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

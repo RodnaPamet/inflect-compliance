@@ -12,6 +12,8 @@
  * Every reader has its versions (A27b), its Markdown file and its print view
  * (A27c); the last two are recorded as exports, so nothing prefetches them.
  * Beside the title stand the other people who have it open (A28c).
+ * Its files stand between its subpages and its comments, where the deployment
+ * opened attachments (A32c, `./attachments/PageAttachmentsPanel.tsx`).
  * A canvas (A29b) is a page with another body, and its comments are on the
  * whole of it.
  */
@@ -23,6 +25,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { OverflowAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
@@ -39,6 +42,7 @@ import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
 import { PAGE_PATHS, usePage, usePageWrites } from './use-pages';
 
+const PageAttachmentsPanel = dynamic(() => import('./attachments/PageAttachmentsPanel').then((m) => m.PageAttachmentsPanel), { ssr: false });
 const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
 const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
@@ -72,6 +76,10 @@ export function PageView({
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
+    const versionsHref = tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`);
+    const exportHref = apiUrl(PAGE_PATHS.export(page.id));
+    const printHref = tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`);
+
     const breadcrumbs = useMemo(
         () => [
             { label: scope.kind === 'project' ? t('projectTitle', { project: scope.name }) : t('workspaceTitle'), href: treeHref },
@@ -95,36 +103,47 @@ export function PageView({
                 ) : undefined
             }
             actions={
-                <span className="flex flex-wrap gap-tight">
+                // A phone keeps watching, a new subpage and deleting; the rest are in its "⋯" menu.
+                <>
                     <PageWatchButton pageId={page.id} />
                     {affordances.create && detail.subpageFits && (
                         <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
                     )}
                     {affordances.edit && (
                         <>
-                            <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
-                            <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                            <OverflowAction label={t('tree.rename')} onSelect={() => setTitleTarget({ mode: 'rename', page })}>
+                                <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
+                            </OverflowAction>
+                            <OverflowAction label={t('tree.move')} onSelect={() => setMoving(page)}>
+                                <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                            </OverflowAction>
                         </>
                     )}
-                    <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
-                        {t('versions.heading')}
-                    </Link>
-                    <a href={apiUrl(PAGE_PATHS.export(page.id))} download className={buttonVariants({ variant: 'secondary' })}>
-                        {t('exportMarkdown')}
-                    </a>
-                    <a href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
-                        {t('print.print')}
-                        <span className="sr-only"> {t('print.opensInNewTab')}</span>
-                    </a>
+                    <OverflowAction label={t('versions.heading')} href={versionsHref}>
+                        <Link href={versionsHref} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
+                            {t('versions.heading')}
+                        </Link>
+                    </OverflowAction>
+                    <OverflowAction label={t('exportMarkdown')} onSelect={() => window.location.assign(exportHref)}>
+                        <a href={exportHref} download className={buttonVariants({ variant: 'secondary' })}>
+                            {t('exportMarkdown')}
+                        </a>
+                    </OverflowAction>
+                    <OverflowAction label={t('print.print')} onSelect={() => window.open(printHref, '_blank', 'noopener')}>
+                        <a href={printHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
+                            {t('print.print')}
+                            <span className="sr-only"> {t('print.opensInNewTab')}</span>
+                        </a>
+                    </OverflowAction>
                     {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
-                </span>
+                </>
             }
         >
             <section aria-labelledby="pm-page-body-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} kind={page.kind} comments={comments} canvas={canvas} onProvider={setConnection} />
+                <PageBodySlot pageId={page.id} kind={page.kind} canvasKind={page.canvasKind} comments={comments} files={detail.files === true} canvas={canvas} onProvider={setConnection} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
@@ -148,11 +167,12 @@ export function PageView({
                     />
                 )}
             </section>
+            {detail.files && <PageAttachmentsPanel key={`files-${page.id}`} pageId={page.id} />}
             <section aria-labelledby="pm-page-comments-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-comments-heading">
                     {t('comments.heading')}
                 </Heading>
-                <PageCommentsPanel key={page.id} pageId={page.id} bridge={page.kind === 'CANVAS' ? null : comments} />
+                <PageCommentsPanel key={page.id} pageId={page.id} bridge={page.kind === 'CANVAS' ? null : comments} files={detail.files === true} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />

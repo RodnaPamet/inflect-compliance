@@ -89,6 +89,16 @@ export function startingFactsPath(agentId: string): string {
     return `${agentMemoriesPath(agentId, false)}/starting-facts`;
 }
 
+export function exportMemoriesPath(agentId: string): string {
+    return `${agentMemoriesPath(agentId, false)}/export`;
+}
+
+/** The saved file's name: the agent's name in any alphabet, less what a file system refuses, and the day. */
+export function memoriesFileName(agentName: string, now: Date): string {
+    const name = agentName.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
+    return `${name || 'agent'} - ${now.toISOString().slice(0, 10)}.csv`;
+}
+
 /** The largest text file the starting facts dialog opens. It is read in the browser and never uploaded. */
 export const STARTING_FACTS_FILE_MAX_BYTES = 100 * 1024;
 

@@ -95,6 +95,12 @@ export interface FrameworksClientProps {
      * general banner, never to none.
      */
     inheritedTruncatedBy?: readonly InheritedReachCut[];
+    /**
+     * TRUE when the hint of at least one framework (or of all of them) could
+     * not be worked out. Such a row shows no hint, exactly as a row nothing
+     * reaches does, so a notice over the list says some counts are missing.
+     */
+    inheritedFailed?: boolean;
     tenantSlug: string;
     /**
      * Whether the viewer holds `frameworks.install` — the key the install API
@@ -185,6 +191,7 @@ export function FrameworksClient({
     inheritedReach = {},
     inheritedTruncated = false,
     inheritedTruncatedBy = [],
+    inheritedFailed = false,
     tenantSlug,
     canInstall = false,
     newUpdates = 0,
@@ -399,6 +406,12 @@ export function FrameworksClient({
                           hint={t('list.inheritedTruncated')}
                       />
                   )}
+
+            {inheritedFailed && (
+                <InlineNotice variant="warning" data-testid="inherited-reach-failed">
+                    <p>{t('list.inheritedFailed')}</p>
+                </InlineNotice>
+            )}
 
             {view === 'cards' && (
                 <CardList aria-label={t('list.ariaLabel')} data-testid="frameworks-card-list">

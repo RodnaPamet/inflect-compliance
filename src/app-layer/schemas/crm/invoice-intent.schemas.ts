@@ -68,7 +68,7 @@ export const CrmInvoiceIntentReleaseBody = z
 
 /** P07.1: the review decisions and their reasons, spelled out as the usecase and the CHECK hold them. */
 export const CRM_INVOICE_REVIEW_DECISION_VALUES = ['CONFIRM', 'DISMISS'] as const;
-export const CRM_INVOICE_REVIEW_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ERP_INVOICE_STANDS', 'ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
+export const CRM_INVOICE_REVIEW_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
 
 /** Plan, or make, a handoff of 1 to 100 finance queue entries, in this order. */
 export const CrmInvoiceHandoffPreviewBody = z
@@ -154,24 +154,6 @@ export const CrmInvoiceReconcileBody = z
         sourceTimestamp: z.string().max(40).optional(),
         reasonCode: z.enum(CRM_INVOICE_RECONCILE_REASON_VALUES).optional(),
         note: z.string().max(4000).optional(),
-        /** Or the `Idempotency-Key` header. */
-        commandId: commandKey.optional(),
-    })
-    .strict();
-
-/**
- * Record again, after a database restore, the issue attempt whose invoice the
- * book still holds: the connection, the invoice (its id in the book or its
- * tag, one of the two) and the entry it belongs to. The figures are read from
- * the book, never taken from the body.
- */
-export const CrmInvoiceRecoveryBody = z
-    .object({
-        connectionId: id,
-        intentId: id,
-        expectedVersion: z.number().int().min(1),
-        externalReference: z.string().max(64).optional(),
-        attemptReference: z.string().max(64).optional(),
         /** Or the `Idempotency-Key` header. */
         commandId: commandKey.optional(),
     })

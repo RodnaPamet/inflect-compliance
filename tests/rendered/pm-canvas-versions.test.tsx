@@ -62,7 +62,7 @@ import { ARROW, BINDING_START, DOCUMENT, GEO, NOTE, PAGE, richText, TEXT, WORK_I
 import { installFetch, renderTimeline } from '../helpers/pm-timeline-harness';
 
 const DATA: PageVersionsData = {
-    page: { id: 'cv-1', title: 'Board', kind: 'CANVAS' } as PageVersionsData['page'],
+    page: { id: 'cv-1', title: 'Board', kind: 'CANVAS', canvasKind: 'WHITEBOARD' } as PageVersionsData['page'],
     currentAt: '2027-01-10T10:00:00.000Z',
     versions: [
         { id: 'v3', number: 3, origin: 'SAVED', name: 'Plan', createdAt: '2027-01-10T09:30:00.000Z', createdByUserId: 'u-ada', contributorIds: [] },

@@ -18,6 +18,7 @@ import { randomUUID } from 'crypto';
 import { CreateCanvasWorkItemsSchema } from '@/app-layer/schemas/pm/canvas.schemas';
 import { createWorkItemsFromCanvas } from '@/app-layer/usecases/pm/canvas-work-items';
 import { setTypeField } from '@/app-layer/usecases/pm/field-set';
+import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -74,7 +75,7 @@ async function refusal(p: Promise<unknown>): Promise<Record<string, unknown>> {
     return { status: 'done' };
 }
 
-const body = (items: Array<{ shapeId: string; title: string }>, over: Record<string, unknown> = {}) =>
+const body = (items: Array<{ title: string } & ({ shapeId: string } | { line: string })>, over: Record<string, unknown> = {}) =>
     CreateCanvasWorkItemsSchema.parse({ projectId: w.project, typeId: w.type, items, ...over });
 const one = (over: Record<string, unknown> = {}) => body([{ shapeId: 'shape:one', title: 'One' }], over);
 const itemCount = () => prisma.workItem.count({ where: { tenantId } });
@@ -136,7 +137,7 @@ describeFn('"Create work items" from a canvas', () => {
                 { priority: 'HIGH', assigneeId: users.owner },
             ),
         );
-        expect(items.map((i) => [i.shapeId, i.key, i.title])).toEqual([
+        expect(items.map((i) => ['shapeId' in i && i.shapeId, i.key, i.title])).toEqual([
             ['shape:a', 'CAN-1', 'Write the brief'],
             ['shape:b', 'CAN-2', 'Book the room'],
             ['shape:c', 'CAN-3', 'Send the invites'],
@@ -175,6 +176,21 @@ describeFn('"Create work items" from a canvas', () => {
         const last = await prisma.workItem.findFirstOrThrow({ where: { tenantId, projectId: w.project }, orderBy: { number: 'desc' } });
         const next = await createWorkItemsFromCanvas(as('member'), w.canvas!, body(two, { typeId: w.strict, dueDate: '2027-02-01' }));
         expect(next.items.map((i) => i.key)).toEqual([`CAN-${last.number + 1}`, `CAN-${last.number + 2}`]);
+    });
+
+    it("makes an item of an electrical design's bill of materials line, and of no other canvas's (A34f)", async () => {
+        await setElectricalDesignSettings(as('owner'), { enabled: true });
+        const roof = await createPage(as('owner'), { projectId: w.project, title: 'Roof', kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' });
+        const rows = [{ shapeId: 'shape:pv1', title: 'Mount and connect string PV1' }, { line: 'pv-module-0a1b2c3d', title: 'Supply 12 × PV module' }];
+        const { items } = await createWorkItemsFromCanvas(as('member'), roof.id, body(rows));
+        expect(items).toEqual(rows.map((r) => ({ ...r, workItemId: expect.any(String), key: expect.stringMatching(/^CAN-\d+$/) })));
+
+        const before = await itemCount();
+        expect(await refusal(createWorkItemsFromCanvas(as('member'), w.canvas!, body(rows)))).toMatchObject({ status: 400, reason: 'LINE_NOT_ELECTRICAL', row: 1 });
+        expect(await refusal(createWorkItemsFromCanvas(as('member'), roof.id, body([rows[1]!, rows[1]!])))).toMatchObject({ status: 400, reason: 'SHAPE_REPEATED', row: 1, line: 'pv-module-0a1b2c3d' });
+        expect(await itemCount()).toBe(before);
+        const parse = (row: object) => CreateCanvasWorkItemsSchema.safeParse({ projectId: 'p', typeId: 't', items: [{ title: 'x', ...row }] }).success;
+        expect([parse({ line: 'Not a key' }), parse({}), parse({ line: 'a', shapeId: 'shape:a' })]).toEqual([false, false, false]);
     });
 
     it('takes a canvas only, and only one that takes writes', async () => {

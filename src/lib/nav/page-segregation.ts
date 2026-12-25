@@ -167,6 +167,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/journals',
     '/erp/ledger',
     '/erp/tax',
+    // P22: the employment register, attendance, and leave.
+    '/erp/hr',
+    '/erp/hr/attendance',
+    '/erp/hr/team',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -176,6 +180,8 @@ export const MAIN_PAGES: readonly string[] = [
     // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f), the goals (A16d) and the workload (A21c), rail destinations as above.
     '/pm',
     '/pm/analytics',
+    '/pm/automations',
+    '/pm/checklists',
     '/pm/cycles',
     '/pm/forms',
     '/pm/inbox',
@@ -283,11 +289,18 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
     '/admin/pm/calendar-sync',
+    '/admin/pm/chat',
     '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    '/admin/pm/webhooks',
+    '/admin/pm/webhooks/[webhookId]',
+    '/admin/pm/import',
+    '/admin/pm/import/[importId]',
+    '/admin/pm/electrical-design',
+    '/admin/pm/electrical-equipment',
     // P16.H: ERP's section of the admin console (behind the module gate).
     '/admin/erp',
     '/admin/members',
@@ -420,6 +433,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A38d: a person's linked accounts, from those preferences and
+    // from Slack.
+    '/pm/inbox/linked-accounts',
     // Islestone module A20c: tabs of the Time entry.
     '/pm/time/timesheets',
     '/pm/time/totals',
@@ -431,6 +447,17 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module A33c: a checklist opens from the Checklists page or a
+    // project's, a record from their Records tab; a project's from its page.
+    '/pm/automations/analytics',
+    '/pm/automations/executions',
+    '/pm/checklists/[checklistId]',
+    '/pm/checklists/new',
+    '/pm/checklists/records',
+    '/pm/checklists/records/[recordId]',
+    '/pm/projects/[projectKey]/checklists',
+    '/pm/projects/[projectKey]/checklists/new',
+    '/pm/projects/[projectKey]/checklists/records',
     // Islestone module A24: a PM project's pages open from its page, a page from
     // either tree, and a page's versions (A27b) and print view
     // (A27c) from the page.
@@ -446,6 +473,8 @@ export const SUBPAGES: readonly string[] = [
     '/pm/roadmap/initiatives/[initiativeId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
+    // P22.1: one employment, opened from the register.
+    '/erp/hr/[employmentId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

@@ -115,9 +115,9 @@ until a person has reconciled the two.
      every object it verified.
 5. Fix what a check names (apply the deletion again, record the suppression,
    record what the mailbox shows for each uncertain reply, reconcile each
-   unsettled attempt, have finance record each lost book invoice again (below)
-   and hold each handed-off entry with the reason `DUPLICATE`, put a missing
-   object back from the off-site copy), then release:
+   unsettled attempt, have finance hold each handed-off entry with the reason
+   `DUPLICATE`, put a missing object back from the off-site copy), then
+   release:
    `POST /api/t/:slug/crm/restore-hold/release` with `{ "expectedVersion": n }`.
    The checks run again and the hold is released only when all four pass.
    Events published before the restore and never consumed are queued again;
@@ -127,30 +127,9 @@ until a person has reconciled the two.
    digest among them.
 
 A book invoice the restored database holds no attempt for
-(`BOOK_TAG_UNRECORDED`) keeps CRM held until finance records it again. A
-finance reviewer, in person (`crm.finance_review`, never a key), does it on
-the finance queue (`/t/:slug/crm/finance`), which shows a notice while a book
-holds such an invoice:
-
-1. Open **Record lost invoice**. It lists each invoice with the entries that
-   have its currency and gross. Nothing is chosen for you.
-2. Choose the entry the invoice belongs to, checking the buyer and the
-   accepted quote. A held entry is released first, and one with an attempt
-   whose outcome is unknown is reconciled first. If the entry itself was made
-   after the restore point, offer the accepted quote to finance again (record
-   the acceptance again if it was lost too), and it appears.
-3. Inflect reads the invoice in the book again and records the attempt, its
-   invoice link and the entry as linked in one step. Nothing is sent to the
-   book, so it works while CRM is held and with the book's writes off.
-4. Run the checks again. PROVIDER_RECORDS stops naming the book once every
-   such invoice is recorded.
-
-The same act over the API is `GET` and `POST
-/api/t/:slug/crm/finance/book-recoveries`. It refuses, by name, an invoice
-with other figures than the entry's, one an attempt already records, one
-linked to another entry, one whose tag another invoice in the book carries
-too, and a book it could not read in full. An invoice that fits no entry is a
-question for the book's owner, not a reason to release.
+(`BOOK_TAG_UNRECORDED`) keeps CRM held: no product action records the lost
+attempt again yet, so an operator escalates it rather than releasing. Sending
+stays off meanwhile, which is the safe side.
 
 ## 4. Expanding the pilot: the expansion gate
 

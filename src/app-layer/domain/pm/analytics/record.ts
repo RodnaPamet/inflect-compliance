@@ -8,8 +8,7 @@
  * implements the same rule (each has a property test against these
  * functions, `tests/integration/pm-analytics-record.test.ts`).
  *
- * Pure: no database, no clock. An import's insert row, which Islestone tells
- * apart as an arrival, comes with the importers (A39).
+ * Pure: no database, no clock.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -29,6 +28,12 @@ export interface RecordFact {
     /** The estimates the row records (A19a); NULL in rows written before. */
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
+    /**
+     * An import's insert row (A39a; Islestone's decision 730;
+     * `WorkItemTransition.importId` set): the item's arrival, never a creation, a
+     * completion or an entry into Started. Absent on every other row.
+     */
+    arrival?: boolean;
 }
 
 /** The record's order: `at`, then the sequence id. */
@@ -63,8 +68,9 @@ export function pictureAt<T extends RecordFact>(rows: readonly T[], instant: num
  * A completion row (Islestone's owner decision 310): the item enters Done, from another
  * category or at its creation. The database spells it `"stateCategory" =
  * 'DONE' AND "fromStateCategory" IS DISTINCT FROM 'DONE'`, where
- * `fromStateCategory` is the previous row's category (NULL on the first).
+ * `fromStateCategory` is the previous row's category (NULL on the first), and
+ * `"importId" IS NULL`: an arrival is never a completion (A39a).
  */
-export function isCompletionRow(row: Pick<RecordFact, 'stateCategory'>, previous: Pick<RecordFact, 'stateCategory'> | null): boolean {
-    return row.stateCategory === 'DONE' && (previous === null || previous.stateCategory !== 'DONE');
+export function isCompletionRow(row: Pick<RecordFact, 'stateCategory' | 'arrival'>, previous: Pick<RecordFact, 'stateCategory'> | null): boolean {
+    return !row.arrival && row.stateCategory === 'DONE' && (previous === null || previous.stateCategory !== 'DONE');
 }

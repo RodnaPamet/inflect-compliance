@@ -18,13 +18,12 @@
  * browser (the switcher, the rails), and contracts are server data.
  */
 import { CRM_EVENT_CONTRACTS } from './crm/events';
-import { ERP_EVENT_CONTRACTS } from './erp/events';
 import type { GrantedModuleId } from './gate';
 import type { ModuleEventContract } from './event-contract-types';
 
 export const MODULE_EVENT_CONTRACTS: Readonly<Record<GrantedModuleId, readonly ModuleEventContract[]>> = {
     CRM: CRM_EVENT_CONTRACTS,
-    ERP: ERP_EVENT_CONTRACTS,
+    ERP: [],
     PM: [],
 };
 

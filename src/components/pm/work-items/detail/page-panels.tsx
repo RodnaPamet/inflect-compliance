@@ -8,8 +8,8 @@
  * read. Loaded with the item's Links tab.
  */
 import { useTranslations } from 'next-intl';
-import NextLink from 'next/link';
 
+import { TextLink } from '@/components/ui/text-link';
 import { PagePicker } from '@/components/pm/pages/PagePicker';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { MentioningPages } from '@/lib/pm/work-items/refs';
@@ -52,9 +52,9 @@ export function MentionedInPages({ workItemId }: { workItemId: string }) {
                         <ul className="space-y-tight" aria-label={tMentioned(group)}>
                             {pages.map((p) => (
                                 <li key={p.id} className="text-sm">
-                                    <NextLink href={tenantHref(`/pm/pages/${encodeURIComponent(p.id)}`)} className="text-content-emphasis hover:underline">
+                                    <TextLink href={tenantHref(`/pm/pages/${encodeURIComponent(p.id)}`)} className="max-w-full wrap-anywhere">
                                         {p.title}
-                                    </NextLink>
+                                    </TextLink>
                                 </li>
                             ))}
                         </ul>

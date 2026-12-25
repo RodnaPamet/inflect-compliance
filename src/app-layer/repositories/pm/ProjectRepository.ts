@@ -396,6 +396,29 @@ export class ProjectRepository {
         return seq.lastValue;
     }
 
+    /**
+     * An import's kept number (A39a; Islestone's decision 725): `n` itself when
+     * the sequence is below it, which raises the sequence to it; else the next
+     * number, as `claimNumber`. A number is never written twice: the sequence only
+     * rises, and the row lock is held to the transaction's end.
+     */
+    static async claimKeptNumber(db: PrismaTx, ctx: RequestContext, projectId: string, n: number): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ lastValue: number }>>`
+            INSERT INTO pm."ProjectKeySequence" AS s ("projectId", "tenantId", "lastValue", "updatedAt")
+            VALUES (${projectId}, ${ctx.tenantId}, ${n}, now())
+            ON CONFLICT ("projectId") DO UPDATE
+               SET "lastValue" = CASE WHEN s."lastValue" < ${n} THEN ${n} ELSE s."lastValue" + 1 END,
+                   "updatedAt" = now()
+            RETURNING "lastValue"`;
+        return rows[0]!.lastValue;
+    }
+
+    /** The project's sequence (the last number claimed); 0 when none was. */
+    static async lastNumber(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<number> {
+        const row = await db.projectKeySequence.findFirst({ where: { projectId, tenantId: ctx.tenantId }, select: { lastValue: true } });
+        return row?.lastValue ?? 0;
+    }
+
     /** Claim `n` consecutive numbers; returns the first of them (Kaneo's batch claim; pattern only). */
     static async claimNumbers(db: PrismaTx, ctx: RequestContext, projectId: string, n: number): Promise<number> {
         const seq = await db.projectKeySequence.upsert({

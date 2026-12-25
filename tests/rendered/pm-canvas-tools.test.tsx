@@ -76,6 +76,7 @@ const itemsOf = (tidyUp: boolean): CanvasPageItems => ({
     affordances: { placeItems: false, createWorkItems: false, addDependencies: false, tidyUp, export: true },
     projectId: null,
     create: null,
+    electrical: false,
 });
 const EXPORT_ROUTE = 'POST /pages/cv-1/canvas/export';
 const RECORDED: Reply = { status: 201, body: { filename: 'workshop.svg' } };
@@ -89,7 +90,7 @@ async function mount(records: ReadonlyArray<{ id: string }>, over: Partial<React
     const doc = canvasDocumentOf([DOCUMENT, PAGE, ...records]);
     renderTimeline(
         <div style={{ width: 1200, height: 800 }}>
-            <CanvasEditor pageId="cv-1" theme="light" doc={doc} provider={fakeCanvasProvider().provider} userId="u-ana" editable variant="editor" items={itemsOf(true)} onStatus={() => undefined} {...over} />
+            <CanvasEditor pageId="cv-1" kind="whiteboard" theme="light" doc={doc} provider={fakeCanvasProvider().provider} userId="u-ana" editable variant="editor" items={itemsOf(true)} onStatus={() => undefined} {...over} />
         </div>,
     );
     const editor = await waitFor(() => {

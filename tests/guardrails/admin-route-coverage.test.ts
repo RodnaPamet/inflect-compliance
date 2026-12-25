@@ -358,6 +358,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Download one agent's memories in use; `agent_memory.view` by its own rule.
+    'admin/agents/[agentId]/memories/export/route.ts',
     // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
     // agent_memory.manage.
     'admin/agents/[agentId]/memories/starting-facts/route.ts',

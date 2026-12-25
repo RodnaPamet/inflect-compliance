@@ -564,7 +564,7 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             const set = (sql: string) => refused(() => prisma.$executeRawUnsafe(`UPDATE "pm"."StoredFile" SET ${sql} WHERE "id" = $1`, file.id));
             expect(await set(`"sha256" = repeat('0', 64)`)).toContain('written once');
             expect(await set(`"byteCount" = 1`)).toContain('never change');
-            expect(await set(`"check" = 'QUARANTINED'`)).toContain('finished check never changes');
+            expect(await set(`"check" = 'QUARANTINED'`)).toContain('a finished check changes only by a re-check');
             expect(await set(`"storageKey" = 'tenants/${B}/pm-files/2026/12/${file.id}'`)).toContain('key is written once');
             expect(await set(`"fileName" = 'plain.pdf'`)).toContain('StoredFile_file_name_ciphertext');
         });

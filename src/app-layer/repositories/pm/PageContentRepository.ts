@@ -19,7 +19,7 @@
  * The store also keeps the notes the page's versions are planned from (A27a):
  * `lockForStore` locks the row first and reads what the previous store left.
  */
-import { Prisma, type PageKind } from '@prisma/client';
+import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
 import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
@@ -71,6 +71,12 @@ export class PageContentRepository {
             select: { yjsState: true, stateBytes: true, page: { select: { kind: true } } },
         });
         return row && { yjsState: row.yjsState, stateBytes: row.stateBytes, kind: row.page.kind };
+    }
+
+    /** A canvas's own kind (A34d); null on a text page, and on one that is gone. It never changes, so a store may read it before it takes the row's lock. */
+    static async canvasKindOf(db: PrismaTx, ctx: Ctx, pageId: string): Promise<CanvasKind | null> {
+        const row = await db.page.findFirst({ where: { id: pageId, tenantId: ctx.tenantId }, select: { canvasKind: true } });
+        return row?.canvasKind ?? null;
     }
 
     /**

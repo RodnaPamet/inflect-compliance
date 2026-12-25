@@ -7,6 +7,9 @@
  *   listAgentMemories,
  *   listAgentsWithMemories a holder of `agent_memory.view` (Step 4: OWNER,
  *                          ADMIN, AI_ADMIN; no API-key scope carries it).
+ *   exportAgentMemories    a PERSON holding `agent_memory.view`, never a key, an
+ *                          agent or a job: a copy of one agent's memories in
+ *                          use, as a CSV file, leaves the product with them.
  *   deleteAgentMemory      a PERSON holding `agent_memory.manage`, never a key,
  *   wipeAgentMemories      an agent or a job: removing what an agent knows is a
  *                          governance act.
@@ -37,7 +40,8 @@
  * reached through the Memory page under the register's Views menu (Step 9,
  * `/agents/memory`, and its routes under `/api/t/:slug/admin/agents/…/memories`).
  * Reading one agent's memories writes `AGENT_MEMORIES_READ`, ids and a count
- * only (owner decision 2026-12-21): the text can name people.
+ * only (owner decision 2026-12-21): the text can name people. A downloaded copy
+ * writes `AGENT_MEMORIES_EXPORTED` in its place.
  *
  * ## What never leaves
  *
@@ -54,6 +58,9 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { toCsv, UTF8_BOM } from '@/lib/csv/format-csv';
+import { workspaceTranslator } from '@/lib/i18n/workspace-text';
+import type { Locale } from '@/lib/locale-constants';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isPersonContext } from '../request-context-kind';
 import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from '@/lib/agentic/memory/categories';
@@ -84,6 +91,7 @@ import {
     AGENT_MEMORY_MAX_LIVE,
     AgentMemoryRepository,
     type AgentMemoryInsert,
+    type AgentMemoryListRow,
 } from '../repositories/AgentMemoryRepository';
 
 export { AGENT_MEMORY_MAX_LIVE, AGENT_MEMORY_LIST_MAX };
@@ -125,7 +133,10 @@ export type AgentMemoryRefusal =
     | 'NO_MEMORY_VERSION'
     | 'MEMORY_KIND_NOT_USED'
     | 'WORKSPACE_MEMORY_OFF'
-    | 'GUARD_AUDIT_MODE';
+    | 'GUARD_AUDIT_MODE'
+    // The download.
+    | 'NOTHING_TO_EXPORT'
+    | 'EXPORT_TOO_LARGE';
 
 function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
     const details = { reason, ...extra };
@@ -155,6 +166,14 @@ function assertMayReadMemories(ctx: RequestContext): void {
     if (ctx.appPermissions?.agent_memory?.view !== true) {
         throw refuse('NOT_MEMORY_READER', 'You may not read agents’ memories.');
     }
+}
+
+/** A reader who is a person: a file taken out of the product has somebody who took it. */
+function assertMayExportMemories(ctx: RequestContext): void {
+    if (!isPersonContext(ctx)) {
+        throw refuse('NOT_A_PERSON', 'Only a person may download what an agent remembers.');
+    }
+    assertMayReadMemories(ctx);
 }
 
 /** A person holding `agent_memory.manage` itself: a coarse admin tier is not enough. */
@@ -275,28 +294,113 @@ export async function listAgentMemories(
         });
         return {
             truncated,
-            memories: rows.map((r) => ({
-                id: r.id,
-                text: r.memoryText,
-                category: r.category,
-                provenance: r.provenance,
-                policyCardVersion: r.policyCardVersion,
-                profileVersion: r.profileVersion,
-                sourceRunId: r.sourceRunId,
-                addedByUserId: r.addedByUserId,
-                addedByName: r.addedByUserId !== null ? names.get(r.addedByUserId) ?? null : null,
-                addedByIsMember: r.addedByUserId !== null && names.has(r.addedByUserId),
-                subjectUserId: r.subjectUserId,
-                subjectName: r.subjectUserId !== null ? names.get(r.subjectUserId) ?? null : null,
-                subjectIsMember: r.subjectUserId !== null && names.has(r.subjectUserId),
-                supersedesId: r.supersedesId,
-                supersededAt: r.supersededAt,
-                expiresAt: r.expiresAt,
-                createdAt: r.createdAt,
-                state: r.supersededAt !== null ? 'SUPERSEDED' : r.expiresAt <= now ? 'EXPIRED' : 'LIVE',
-            })),
+            memories: rows.map((r) => memoryViewOf(r, names, now)),
         };
     });
+}
+
+/** One stored memory as a person reads it, on the page and in the downloaded file alike. */
+function memoryViewOf(r: AgentMemoryListRow, names: ReadonlyMap<string, string | null>, now: Date): AgentMemoryView {
+    return {
+        id: r.id,
+        text: r.memoryText,
+        category: r.category,
+        provenance: r.provenance,
+        policyCardVersion: r.policyCardVersion,
+        profileVersion: r.profileVersion,
+        sourceRunId: r.sourceRunId,
+        addedByUserId: r.addedByUserId,
+        addedByName: r.addedByUserId !== null ? names.get(r.addedByUserId) ?? null : null,
+        addedByIsMember: r.addedByUserId !== null && names.has(r.addedByUserId),
+        subjectUserId: r.subjectUserId,
+        subjectName: r.subjectUserId !== null ? names.get(r.subjectUserId) ?? null : null,
+        subjectIsMember: r.subjectUserId !== null && names.has(r.subjectUserId),
+        supersedesId: r.supersedesId,
+        supersededAt: r.supersededAt,
+        expiresAt: r.expiresAt,
+        createdAt: r.createdAt,
+        state: r.supersededAt !== null ? 'SUPERSEDED' : r.expiresAt <= now ? 'EXPIRED' : 'LIVE',
+    };
+}
+
+/** What `exportAgentMemories` words its file with: the Memory page's own texts. */
+const EXPORT_NAMESPACE = 'agents';
+
+/**
+ * One agent's memories in use as a CSV file, newest first, in the exporter's
+ * language. Never part of them: an agent with none in use, or more than one
+ * read holds, is refused.
+ *
+ * The file is a copy outside the product, which no expiry, deletion or erasure
+ * here reaches, so a person takes it and the audit row names them and the count.
+ * It carries what the page shows and no user id; `toCsv` keeps a memory from
+ * running as a spreadsheet formula.
+ */
+export async function exportAgentMemories(
+    ctx: RequestContext,
+    agentId: string,
+    options: { readonly locale: Locale; readonly now?: Date },
+): Promise<{ filename: string; csv: string }> {
+    assertMayExportMemories(ctx);
+    const now = options.now ?? new Date();
+    const t = await workspaceTranslator(options.locale, EXPORT_NAMESPACE);
+    const views = await runInTenantContext(ctx, async (db) => {
+        const agent = await findAgent(db, ctx, agentId);
+        const { rows, truncated } = await AgentMemoryRepository.listForAgent(db, ctx, agentId, {
+            now,
+            includeHistory: false,
+            limit: AGENT_MEMORY_LIST_MAX,
+        });
+        if (rows.length === 0) {
+            throw refuse('NOTHING_TO_EXPORT', 'This agent holds no memory in use, so there is nothing to download.');
+        }
+        if (truncated) {
+            throw refuse('EXPORT_TOO_LARGE', 'This agent holds more memories than one file can carry.');
+        }
+        const names = await readMemberNames(db, ctx, rows.flatMap((r) => [r.subjectUserId, r.addedByUserId]));
+        await logEvent(db, ctx, {
+            action: 'AGENT_MEMORIES_EXPORTED',
+            entityType: 'RegisteredAgent',
+            entityId: agent.id,
+            details: `Downloaded the memories of agent ${agent.name} (${rows.length})`,
+            detailsJson: {
+                category: 'data_lifecycle',
+                entityName: 'AgentMemory',
+                operation: 'exported',
+                agentId: agent.id,
+                count: rows.length,
+            },
+        });
+        return rows.map((r) => memoryViewOf(r, names, now));
+    });
+
+    const day = (at: Date) => at.toISOString().slice(0, 10);
+    const person = (id: string | null, name: string | null, isMember: boolean) =>
+        id === null ? '' : (name ?? t(isMember ? 'memory.sheet.unnamedMember' : 'memory.sheet.formerMember'));
+    const kind = (category: string) =>
+        (AGENT_MEMORY_CATEGORIES as readonly string[]).includes(category) ? t(`behaviour.memory.category.${category}`) : category;
+    const csv = toCsv([
+        [
+            t('memory.export.fact'),
+            t('memory.export.kind'),
+            t('memory.sheet.remembered'),
+            t('memory.sheet.expires'),
+            t('memory.sheet.about'),
+            t('memory.sheet.addedBy'),
+            t('memory.export.sourceRun'),
+        ],
+        ...views.map((m) => [
+            m.text,
+            kind(m.category),
+            day(m.createdAt),
+            day(m.expiresAt),
+            person(m.subjectUserId, m.subjectName, m.subjectIsMember),
+            person(m.addedByUserId, m.addedByName, m.addedByIsMember),
+            m.sourceRunId ?? '',
+        ]),
+    ]);
+    // In every language: Excel misreads a Bulgarian fact without the mark, whatever language the headings are in.
+    return { filename: `agent-memory-${day(now)}.csv`, csv: UTF8_BOM + csv };
 }
 
 /**

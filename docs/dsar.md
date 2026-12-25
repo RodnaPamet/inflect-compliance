@@ -411,5 +411,47 @@ fact is about somebody it does not name by address. Two kinds stay behind:
 Each stays until somebody deletes it on the Memory page, a newer memory replaces
 it (a run never replaces a fact a person added), or it expires (at most 365 days
 after it was kept).
+
 So the operator has each workspace look for such mentions before the erasure:
 `docs/runbooks/dsar-erasure.md`, step 8.
+
+**A downloaded copy is out of reach.** A person may download what an agent
+remembers as a file (D-MEM-13). No erasure, expiry or deletion in Inflect reaches
+it: whoever downloaded it is responsible for it. The audit trail names each
+download (`AGENT_MEMORIES_EXPORTED`), with the agent and the count.
+
+## Notes that mention the person
+
+A workspace can keep one vault of Markdown notes (`KnowledgeVault`,
+`KnowledgeNote`). **The erasure does not search it and changes nothing in it**
+(owner decision). A note is free text an administrator chose to import. Nothing
+marks it as being about somebody, and a person can be named in the text, the file
+name or the folder name. A name alone does not say who is meant, so no program
+decides which notes go.
+
+The workspace looks by hand: an administrator finds the person in the notes they
+imported, takes the mentions out, and imports the notes again, or deletes the
+vault. Either way the removed text leaves the search index with the note
+(`docs/data-retention.md`).
+
+The vault row names who started the last import by a plain id (`importedByUserId`,
+no foreign key), so it never blocks an erasure. After it, the id resolves to
+nobody.
+
+`docs/runbooks/dsar-erasure.md`, step 9, is the check before the erasure. An
+import is refused while search does not cover notes, so a workspace has a vault
+only where it does.
+
+## Employment records kept by law
+
+An employer keeps payroll and employment records for fifty years, so Art.
+17(3)(b) applies to ERP's employment records (Inflect Business P22): the erasure
+**restricts** them instead of deleting them. Every `ErpEmployment` whose
+`accountUserId` is the subject is stamped `restrictedAt` with the basis
+`DSAR_ERASURE` and loses the account id, inside the erasure's own transaction
+and in every workspace, through `src/lib/modules/erp/erasure.ts`. A restricted
+employment is read only by a person holding `erp.payroll_view`, and a database
+trigger refuses lifting the restriction. The receipt and the operator command
+report the count (`employmentRecordsRestricted`), never whose records they are.
+An employment that was never linked to an account is not found by the erasure:
+the HR lead restricts it by hand (basis `HR_REQUEST`).

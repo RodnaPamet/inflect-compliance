@@ -96,7 +96,7 @@
  * child tables. So the surface is RECORDED from the run: the client handed
  * to `eraseUser` is a proxy that logs every `(delegate, method)` pair the
  * function issues, against real Postgres. The denominator is whatever that
- * run touched — 4 delegate tables since agent memory Step 8 — and each one is checked against the
+ * run touched — 5 delegate tables since P22 — and each one is checked against the
  * disposition declared for it in `ERASURE_DISPOSITIONS`. A cascade that
  * widened to a third table would fail the surface test rather than slip
  * past a per-table check that never knew to look.
@@ -445,7 +445,7 @@ describeFn('#2287 Stage 3 — erasure pseudonymizes the audit trail, per table, 
 
     // ── The per-table split: the surface first, then each table ──
 
-    it('TABLE SURFACE — the erasure touches exactly 4 delegate tables, each with a declared disposition', () => {
+    it('TABLE SURFACE — the erasure touches exactly 5 delegate tables, each with a declared disposition', () => {
         // Recorded from the run, not listed here. This is the denominator for
         // the two per-table tests that follow: if the cascade ever reaches a
         // third table, this fails rather than the new table going unchecked.
@@ -455,7 +455,9 @@ describeFn('#2287 Stage 3 — erasure pseudonymizes the audit trail, per table, 
         // fixture holds none, so the write matches nothing). `agentMemory`
         // since agent memory Step 8 (D-MEM-10): every memory naming the
         // subject is deleted (none here, so the delete matches nothing).
-        expect(touched).toEqual([RAW_TABLE, 'agentMemory', 'auditLog', 'dataSubjectRequest', 'user']);
+        // `erpEmployment` since P22: employments held for the subject's
+        // account are restricted and unlinked, never deleted.
+        expect(touched).toEqual([RAW_TABLE, 'agentMemory', 'auditLog', 'dataSubjectRequest', 'erpEmployment', 'user']);
 
         for (const table of touched.filter((t) => t !== RAW_TABLE)) {
             expect(Object.keys(ERASURE_DISPOSITIONS)).toContain(table);
@@ -464,6 +466,7 @@ describeFn('#2287 Stage 3 — erasure pseudonymizes the audit trail, per table, 
         expect(ERASURE_DISPOSITIONS.user).toBe('DELETE');
         expect(ERASURE_DISPOSITIONS.dataSubjectRequest).toBe('PSEUDONYMIZE');
         expect(ERASURE_DISPOSITIONS.agentMemory).toBe('DELETE');
+        expect(ERASURE_DISPOSITIONS.erpEmployment).toBe('PSEUDONYMIZE');
 
         // And the VERBS, per table — the split is not only which tables but
         // which operation each one received. `auditLog` must never see a

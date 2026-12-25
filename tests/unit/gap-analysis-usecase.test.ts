@@ -36,6 +36,11 @@ jest.mock('@/app-layer/repositories/RequirementMappingRepository', () => ({
                 (!query.targetFrameworkId || m.targetRequirement.framework.id === query.targetFrameworkId)
             );
         }),
+        findBySourceRequirements: jest.fn(async (_db: any, query: any) => {
+            return mockMappings
+                .filter(m => query.sourceRequirementIds.includes(m.sourceRequirement.id))
+                .slice(0, query.take);
+        }),
         findByTargetRequirement: jest.fn(async (_db: any, query: any) => {
             return mockMappings.filter(m =>
                 m.targetRequirement.id === query.targetRequirementId &&

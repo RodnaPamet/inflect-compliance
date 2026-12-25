@@ -539,6 +539,16 @@ export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Slack's deliveries to the PM module (Islestone module A38b): per address,
+ * before the body is read. Slack sends every workspace's events from its own
+ * addresses, so this is containment, not one workspace's budget.
+ */
+export const PM_SLACK_RECEIVER_LIMIT: RateLimitConfig = {
+    maxAttempts: 1200,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Minting a PM page's collaboration token (Islestone module A25): 120 a
  * minute per person and IP, in its own scope. An open page asks for one every
  * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
@@ -568,6 +578,27 @@ export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
  */
 export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
     maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's public API (Islestone module A37b, its owner decision 650),
+ * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
+ * minute per key, and 1,200 requests a minute across a workspace's keys. The
+ * edge's meters (per key and per address) run first.
+ */
+export const PM_API_KEY_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WRITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
+    maxAttempts: 1_200,
     windowMs: 60 * 1000,
 };
 

@@ -7,8 +7,9 @@
  * security as `app_user`, `app.tenant_id`, the held modules and the person
  * bound, the audit context), and adds the module's change-notice collector:
  *
- *   - `runInPmContext` binds a collector to the transaction client, resolves
- *     what it collected before the commit, and after the commit publishes it
+ *   - `runInPmContext` binds a collector to the transaction client, makes the
+ *     writes deferred to its end (`deferBeforeCommit`), resolves what it
+ *     collected before the commit, and after the commit publishes it
  *     and runs the work deferred to then (`deferAfterCommit`). A rolled-back
  *     or thrown transaction publishes nothing and runs nothing.
  *   - `runInPmReadContext` binds a refusing collector: a read records nothing.
@@ -26,6 +27,7 @@ import {
     refuseNotices,
     resolveCollectedNotices,
     runAfterCommit,
+    runBeforeCommit,
     type NoticeCollector,
 } from './live/collector';
 
@@ -43,6 +45,7 @@ export async function runInPmContext<T>(ctx: RequestContext, callback: (db: Pris
         async (tx) => {
             collector = openNoticeCollector(tx, ctx.tenantId);
             const value = await callback(tx);
+            await runBeforeCommit(collector);
             await resolveCollectedNotices(tx, collector);
             return value;
         },

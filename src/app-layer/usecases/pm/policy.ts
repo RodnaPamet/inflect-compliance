@@ -11,6 +11,7 @@
  * Never read a role here: module code asks keys, and reads a role only
  * through `moduleRoleOf` (the module map, section 5).
  */
+import { withAutomationStamp } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
 import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
@@ -57,7 +58,7 @@ export async function assertPm(
             action: 'AUTHZ_DENIED',
             requestId: ctx.requestId,
             detailsJson: { category: 'access', event: 'authz_denied', reason },
-            metadataJson: { role: ctx.role, reason },
+            metadataJson: withAutomationStamp(ctx, { role: ctx.role, reason }),
         }).catch(() => undefined);
         throw forbidden('You do not have permission to do this in Islestone.', { reason });
     }
@@ -78,7 +79,7 @@ export async function refusePm(ctx: RequestContext, entity: string, entityId: st
         action: 'AUTHZ_DENIED',
         requestId: ctx.requestId,
         detailsJson: { category: 'access', event: 'authz_denied', reason },
-        metadataJson: { role: ctx.role, reason },
+        metadataJson: withAutomationStamp(ctx, { role: ctx.role, reason }),
     }).catch(() => undefined);
     throw forbidden(message, { reason });
 }

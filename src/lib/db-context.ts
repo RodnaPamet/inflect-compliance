@@ -9,6 +9,7 @@ import {
 } from './audit-context';
 import { KEK_BYPASS_SOURCES, isKekBypassSource } from './db/kek-bypass-sources';
 import { heldModulesSetting, modulesReadableBy } from '@/lib/modules/gate';
+import { taskAudiencesOf, taskAudiencesSetting } from '@/lib/modules/task-audiences';
 
 export type PrismaTx = Omit<
     PrismaClient,
@@ -182,8 +183,9 @@ export async function runInTenantContext<T>(
                 // for the task engine's `module_visibility` row policy. P05.1a:
                 // only those whose `view` key the person holds
                 // (`modulesReadableBy`), and the person, for `task_visible_to`
-                // (a module task private to one person).
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true)`;
+                // (a module task private to one person). P22: the audiences the
+                // request belongs to, for `task_audience` (a group's task).
+                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${taskAudiencesSetting(taskAudiencesOf(ctx))}, true)`;
                 // RE-BOUND INSIDE THE TRANSACTION, because `tx` does not exist
                 // until here. The outer binding carries the identifiers middleware
                 // needs before the transaction opens; this adds the one thing that
@@ -255,8 +257,8 @@ export async function runInTenantReadContext<T>(
                 // above doesn't count as one. set_config() is allowed in a
                 // read-only tx (it mutates session state, not tables).
                 await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-                // The same bindings as `runInTenantContext` (P02.2a, P05.1a).
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true)`;
+                // The same bindings as `runInTenantContext` (P02.2a, P05.1a, P22).
+                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${taskAudiencesSetting(taskAudiencesOf(ctx))}, true)`;
                 return callback(tx);
             }, txOptions)
     ) as Promise<T>;

@@ -8,12 +8,12 @@
  *   • the synthetic provider answers items, availability and its movement
  *     feed as documented, answers a failure rather than an empty list, and
  *     expires a cursor that points before the feed's front;
- *   • the provider list is the database enum, in the schema and the contract.
+ *   • the provider list and the one provider not built yet are the database enum.
  */
 import { readFileSync } from 'fs';
 import path from 'path';
 import { CrmStockProvider } from '@prisma/client';
-import { CRM_STOCK_PROVIDERS, STOCK_ADAPTER_METHODS, STOCK_FAILURES, type StockAdapter } from '@/lib/crm/stock/contract';
+import { CRM_STOCK_PROVIDERS, CRM_STOCK_PROVIDER_NOT_BUILT, STOCK_ADAPTER_METHODS, STOCK_FAILURES, type StockAdapter } from '@/lib/crm/stock/contract';
 import { formatStockQuantity, parseStockQuantity } from '@/lib/crm/stock/quantity';
 import {
     readSyntheticStockCursor,
@@ -88,10 +88,20 @@ describe('the stock adapter contract', () => {
         expect(contract).not.toMatch(/\b(cost|price|valuation|unitValue|amount)\b/i);
     });
 
-    it('the providers are the database enum, in the schema and the contract alike', () => {
+    it('the providers, with the one not built yet, are the database enum', () => {
         const providers = Object.values(CrmStockProvider).sort();
-        expect([...CRM_STOCK_PROVIDERS].sort()).toEqual(providers);
-        expect([...CRM_STOCK_PROVIDER_VALUES].sort()).toEqual(providers);
+        expect([...CRM_STOCK_PROVIDERS, CRM_STOCK_PROVIDER_NOT_BUILT].sort()).toEqual(providers);
+        expect([...CRM_STOCK_PROVIDER_VALUES]).toEqual([...CRM_STOCK_PROVIDERS]);
+    });
+
+    it('reads a connection to the provider that is not built yet as unavailable, never as empty', async () => {
+        const adapter = stockAdapterFor({ provider: CRM_STOCK_PROVIDER_NOT_BUILT }, source([balance()]));
+        const failed = { ok: false, failure: 'UNAVAILABLE' };
+        await expect(adapter.listItems({ take: 10 })).resolves.toEqual(failed);
+        await expect(adapter.readItem('ITEM-1')).resolves.toEqual(failed);
+        await expect(adapter.readAvailability(['ITEM-1'])).resolves.toEqual(failed);
+        await expect(adapter.listMovements(null, 10)).resolves.toEqual(failed);
+        expect(Object.keys(adapter).sort()).toEqual([...STOCK_ADAPTER_METHODS].sort());
     });
 
     it('gives the synthetic provider for a synthetic connection', async () => {

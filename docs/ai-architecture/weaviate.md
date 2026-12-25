@@ -546,7 +546,12 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       NEITHER IS SEARCHED YET: `search_knowledge` reads only the sources the
       record that opened its gate measured (`measuredSources`), and the
       committed record's set asks about policies alone. Growing the set to ask
-      about both is [`ragas.md`](./ragas.md) 0.5.
+      about both is [`ragas.md`](./ragas.md) 0.5. *2026-12-24:* the notes of the
+      workspace's vault (`KnowledgeNote`), a fifth source, indexed by their own
+      `notes-index` job with the same `paragraph@1`, so the retriever revision
+      did not move. They are not searched either, for the same reason, and an
+      import is refused until a record measured them
+      ([knowledge-store.md](../knowledge-store.md), "Vault notes").
 
 **Decisions.**
 

@@ -30,18 +30,17 @@
  * versions are saved and restored as a text page's (A30b, its decision 395): a
  * restore writes the version's records over the live ones in one transaction
  * (`../canvas/restore.ts`), and the version recorded before it keeps what the
- * canvas held. A canvas past a cap takes nothing (422).
+ * canvas held. A canvas past a cap takes nothing (422). Both are checked against
+ * the canvas's own kind (A34d): an operation it does not admit is a 422 `KIND`.
  */
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 
 import * as Y from 'yjs';
 
-import type { PageKind } from '@prisma/client';
-
 import { EMPTY_PAGE_CONTENT_JSON } from '@/app-layer/domain/pm/page-version';
 import { authorizeServerWrite, loadPageVersionForRestore } from '@/app-layer/usecases/pm/page-collaboration';
-import type { RequestContext } from '@/app-layer/types';
 import { logger } from '@/lib/observability/logger';
+import type { CanvasKind } from '@/lib/pm/canvas/kind';
 import { applyCanvasOperations, type CanvasOperation } from '@/lib/pm/canvas/operations';
 import { projectCanvasDoc } from '@/lib/pm/canvas/projection';
 import { applyCanvasRestore, canvasVersionRecords } from '@/lib/pm/canvas/restore';
@@ -57,6 +56,9 @@ import {
 import { recordCollabRefusal } from './metrics';
 import type { CollabServer, DirectConnectionContext, VersionOutcome } from './server';
 import { pageDocumentName } from './token';
+
+/** What `authorizeServerWrite` answers for a person who may change the page. */
+type Authorized = NonNullable<Awaited<ReturnType<typeof authorizeServerWrite>>>;
 
 function send(res: ServerResponse, status: number, body: Record<string, unknown>): void {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -100,12 +102,12 @@ async function saveVersion(collab: CollabServer, res: ServerResponse, context: D
 /** What a restore replaced, for the version recorded before it. */
 type Replaced = { beforeContentJson: string; beforeState?: string };
 
-/** Write a version over a live document in one transaction, answering what it replaced; null when the version cannot be read. */
-function writeVersion(doc: Y.Doc, version: { contentJson: string; yjsState: string | null }, canvas: boolean, pageId: string): Replaced | null {
+/** Write a version over a live document in one transaction, answering what it replaced; null when the version cannot be read. `canvas` is a canvas's own kind, null for a text page. */
+function writeVersion(doc: Y.Doc, version: { contentJson: string; yjsState: string | null }, canvas: CanvasKind | null, pageId: string): Replaced | null {
     if (canvas) {
-        const records = canvasVersionRecords(version);
+        const records = canvasVersionRecords(version, canvas);
         if (!records) return null;
-        const before = { beforeContentJson: JSON.stringify(projectCanvasDoc(doc).content), beforeState: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64') };
+        const before = { beforeContentJson: JSON.stringify(projectCanvasDoc(doc, canvas).content), beforeState: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64') };
         applyCanvasRestore(doc, records, null);
         return before;
     }
@@ -120,7 +122,7 @@ async function restoreVersion(
     collab: CollabServer,
     res: ServerResponse,
     context: DirectConnectionContext,
-    { ctx, kind }: { ctx: RequestContext; kind: PageKind },
+    { ctx, kind, canvasKind }: Authorized,
     versionId: string,
 ): Promise<void> {
     const target = await loadPageVersionForRestore(ctx, context.pageId, versionId);
@@ -134,7 +136,7 @@ async function restoreVersion(
         const editorsBefore = collab.editorsOf(documentName).filter((id) => id !== context.userId);
         const replaced: { by: Replaced | null } = { by: null };
         await connection.transact((doc) => {
-            replaced.by = writeVersion(doc, target, kind === 'CANVAS', context.pageId);
+            replaced.by = writeVersion(doc, target, kind === 'CANVAS' ? canvasKind : null, context.pageId);
         });
         if (replaced.by) {
             outcome = collab.requestVersion(documentName, {
@@ -153,8 +155,8 @@ async function restoreVersion(
     send(res, 200, { applied: true, stored: stored.stored, version: { id: target.id, number: target.number }, beforeRestoreVersion: stored.version });
 }
 
-/** Apply an operation set to a canvas, whole or not at all. */
-async function changeCanvas(collab: CollabServer, res: ServerResponse, context: DirectConnectionContext, operations: readonly CanvasOperation[]): Promise<void> {
+/** Apply an operation set to a canvas of this kind, whole or not at all. */
+async function changeCanvas(collab: CollabServer, res: ServerResponse, context: DirectConnectionContext, canvasKind: CanvasKind, operations: readonly CanvasOperation[]): Promise<void> {
     const documentName = pageDocumentName(context.tenantId, context.pageId);
     const connection = await collab.hocuspocus.openDirectConnection(documentName, context);
     let refusal: string | null = 'OVER_CAP';
@@ -162,7 +164,7 @@ async function changeCanvas(collab: CollabServer, res: ServerResponse, context: 
         // A canvas already past a cap is not stored, so it takes nothing more (its editors are being closed).
         if (!collab.isOverCap(documentName)) {
             await connection.transact((doc) => {
-                const result = applyCanvasOperations(doc, operations, null);
+                const result = applyCanvasOperations(doc, operations, null, canvasKind);
                 refusal = result.ok ? null : result.reason;
             });
         }
@@ -198,7 +200,7 @@ async function apply(collab: CollabServer, req: IncomingMessage, res: ServerResp
     const context: DirectConnectionContext = { kind: 'direct', tenantId: by.tenantId, pageId, userId: by.actorUserId };
     if (change.kind === 'saveVersion') return saveVersion(collab, res, context, change.name);
     if (change.kind === 'restoreVersion') return restoreVersion(collab, res, context, authorized, change.versionId);
-    if (change.kind === 'canvas') return changeCanvas(collab, res, context, change.operations);
+    if (change.kind === 'canvas') return changeCanvas(collab, res, context, authorized.canvasKind, change.operations);
     const connection = await collab.hocuspocus.openDirectConnection(pageDocumentName(by.tenantId, pageId), context);
     let applied = false;
     try {

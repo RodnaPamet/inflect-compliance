@@ -242,6 +242,13 @@ which is the tighter of the two — so the effective write budget for a key
 is unchanged at 60 / min, and the effective read budget is 120 / min.
 Both surface as the same 429 contract below.
 
+### The project API has its own budgets
+
+`/api/t/<slug>/pm/v1/…` (§6) replaces the in-handler mutation tier, which is
+keyed on the address, with 120 reads and 60 writes a minute **per key** and
+1,200 requests a minute per workspace across its keys. The edge meter above
+applies too.
+
 ### What you observe
 
 Every rate-limited response is **HTTP 429** with this header contract:
@@ -342,6 +349,51 @@ wrapper — has the **same envelope**:
 
 500s never leak stack traces or internal messages. Everything you need
 to report one is the `requestId`.
+
+---
+
+## 6. The project API (`/pm/v1`)
+
+A workspace that holds the project-management module (Islestone) has a public
+API for it under `/api/t/<slug>/pm/v1`. Its own document is at
+`/openapi-pm-v1.json`: every route, its scope, and every field it answers. v1
+changes only additively.
+
+**Keys.** Only an API key reaches it, never a browser session, and an API key
+reaches the module nowhere else. A key needs one of these scopes; `*` and the
+other scopes do not include them:
+
+| Scope | Reads or writes |
+|---|---|
+| `pm:read` | Projects, milestones, custom fields, teams, statuses, types, labels, cycles, members |
+| `pm_work_items:read` | Work items with their relations, links and comments |
+| `pm_work_items:write` | Creating and changing work items |
+| `pm_comments:write` | Commenting, and changing the key's person's own comments |
+| `pm_work_items:delete` | Deleting and restoring work items |
+
+A key never does more than its creator may in the module at that moment, and one
+limited to some projects answers 404 for everything in the others. `GET
+/workspace` says what the calling key holds. A missing scope is a 403 with
+`details.reason: "SCOPE_REQUIRED"`.
+
+**Versions.** A work item carries `version`, also sent as `ETag`. Send it back in
+`If-Match` when you change it: required for a title or description (428
+without), and a stale one is 409.
+
+**Sending a request once.** Every `POST` takes an `Idempotency-Key` header, 1 to
+255 visible ASCII characters such as a UUID. For 24 hours, per key:
+
+| You send | You get |
+|---|---|
+| The same value and the same request | The first answer again, with `Idempotent-Replayed: true`; nothing is written twice |
+| The same value and a different request | 422 `IDEMPOTENCY_KEY_REUSED` |
+| The same value while the first request runs | 409 `IDEMPOTENCY_KEY_IN_USE` |
+
+Only a success is kept. After an error the value is free, so send the corrected
+request with it.
+
+**Pages.** `GET /work-items` and a work item's comments answer `items` and
+`pageInfo`; pass `pageInfo.nextCursor` as `cursor` while `hasNextPage` is true.
 
 ---
 

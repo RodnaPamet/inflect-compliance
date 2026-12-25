@@ -51,6 +51,38 @@ export const MAPPING_STRENGTH_RANK: Record<MappingStrengthValue, number> = {
     RELATED: 1,
 };
 
+/**
+ * What "A maps to B at `first`" followed by "B maps to C at `then`" supports
+ * saying about A and C. Read the strengths as sets of obligations: SUPERSET is
+ * A ⊇ B, SUBSET is A ⊆ B, INTERSECT is "A and B share something", RELATED is
+ * no set relation at all.
+ *
+ *   A ⊇ B and B ⊆ C  → A and C both contain B, so they INTERSECT.
+ *   A overlaps B and B ⊆ C → the shared part is in C too: INTERSECT.
+ *   A overlaps B and B overlaps C → nothing follows: the two overlaps may be
+ *     different parts of B. RELATED, and the same for SUBSET then SUPERSET
+ *     (two parts of one whole need share nothing).
+ *
+ * A composed strength is never stronger than either step, so it still only
+ * ever falls along a path. It is NOT simply the weaker of the two, and the
+ * order matters: SUPERSET then SUBSET overlaps, SUBSET then SUPERSET does not.
+ */
+const COMPOSED_STRENGTH: Record<MappingStrengthValue, Record<MappingStrengthValue, MappingStrengthValue>> = {
+    EQUAL: { EQUAL: 'EQUAL', SUPERSET: 'SUPERSET', SUBSET: 'SUBSET', INTERSECT: 'INTERSECT', RELATED: 'RELATED' },
+    SUPERSET: { EQUAL: 'SUPERSET', SUPERSET: 'SUPERSET', SUBSET: 'INTERSECT', INTERSECT: 'INTERSECT', RELATED: 'RELATED' },
+    SUBSET: { EQUAL: 'SUBSET', SUPERSET: 'RELATED', SUBSET: 'SUBSET', INTERSECT: 'RELATED', RELATED: 'RELATED' },
+    INTERSECT: { EQUAL: 'INTERSECT', SUPERSET: 'RELATED', SUBSET: 'INTERSECT', INTERSECT: 'RELATED', RELATED: 'RELATED' },
+    RELATED: { EQUAL: 'RELATED', SUPERSET: 'RELATED', SUBSET: 'RELATED', INTERSECT: 'RELATED', RELATED: 'RELATED' },
+};
+
+/** The strength of a two-step mapping. See `COMPOSED_STRENGTH`. */
+export function composeMappingStrengths(
+    first: MappingStrengthValue,
+    then: MappingStrengthValue,
+): MappingStrengthValue {
+    return COMPOSED_STRENGTH[first][then];
+}
+
 /** Returns true if the given string is a valid MappingStrength value. */
 export function isValidMappingStrength(value: string): value is MappingStrengthValue {
     return MAPPING_STRENGTHS.includes(value as MappingStrengthValue);

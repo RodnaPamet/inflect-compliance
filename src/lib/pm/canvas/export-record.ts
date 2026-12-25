@@ -7,13 +7,20 @@
 
 /** The files a canvas's drawing is exported as (Islestone's decision 384). */
 export const CANVAS_EXPORT_FORMATS = ['png', 'svg'] as const;
+/** An electrical design's tables, each a CSV file (A34e). */
+export const CANVAS_EXPORT_TABLES = ['stringTable', 'billOfMaterials'] as const;
 export const CANVAS_EXPORT_SCOPES = ['selection', 'canvas'] as const;
 
-export interface CanvasExport {
+export interface CanvasDrawingExport {
     format: (typeof CANVAS_EXPORT_FORMATS)[number];
     /** The selected shapes, or every shape on the canvas. */
     scope: (typeof CANVAS_EXPORT_SCOPES)[number];
 }
+export interface CanvasTableExport {
+    format: 'csv';
+    scope: (typeof CANVAS_EXPORT_TABLES)[number];
+}
+export type CanvasExport = CanvasDrawingExport | CanvasTableExport;
 
 const FILE_STEM_MAX = 60;
 

@@ -13,12 +13,14 @@
  * The sheet may be closed by then, so the hidden ids and a failure live in the
  * page (`MemoryClient`), and a failure also raises an error toast. The same
  * holder deletes every memory of the agent after typing the agent's name.
- * Nothing here edits a memory: D-MEM-4.
+ * Nothing here edits a memory: D-MEM-4. Everybody who may read the sheet may
+ * also download the memories in use as a CSV file; it is fetched, not opened as
+ * a link, so a refusal is said in words.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -34,9 +36,12 @@ import { Switch } from '@/components/ui/switch';
 import { Book2 } from '@inflect/ui/components/ui/icons/glyphs';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
+import { saveBlob } from '@/lib/save-blob';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
     agentMemoriesPath,
+    exportMemoriesPath,
+    memoriesFileName,
     MEMORY_KIND_LABEL_KEY,
     MEMORY_LIVE_LIMIT,
     memoryAlreadyGone,
@@ -74,6 +79,8 @@ export function AgentMemorySheet({
     hidden,
     onHide,
     onUnhide,
+    deleted,
+    onDeleted,
     failure,
     onFailure,
     onClose,
@@ -88,6 +95,9 @@ export function AgentMemorySheet({
     hidden: ReadonlySet<string>;
     onHide: (memoryId: string) => void;
     onUnhide: (memoryId: string) => void;
+    /** The hidden ones the server has deleted; any other may still be undone. */
+    deleted: ReadonlySet<string>;
+    onDeleted: (memoryId: string) => void;
     /** Why this agent's last delete failed, kept by the page. */
     failure: string | null;
     onFailure: (agentId: string, message: string | null) => void;
@@ -110,6 +120,7 @@ export function AgentMemorySheet({
     const [typed, setTyped] = useState('');
     const [wipeBusy, setWipeBusy] = useState(false);
     const [wipeError, setWipeError] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     // Sets state only after the request answers; the caller that changes what
     // is read (the history switch) shows the loading state itself. An answer
@@ -158,6 +169,7 @@ export function AgentMemorySheet({
                         throw new Error(apiErrorMessage(body, t('memory.sheet.deleteFailed')));
                     }
                 }
+                onDeleted(memory.id);
                 onChanged();
             },
             undoAction: () => onUnhide(memory.id),
@@ -169,6 +181,22 @@ export function AgentMemorySheet({
                 toast.error(t('memory.deleteFailedToast', { name: agent.name }), { description: message });
             },
         });
+    };
+
+    const exportMemories = async () => {
+        setExporting(true);
+        try {
+            const res = await fetch(apiUrl(exportMemoriesPath(agent.agentId)));
+            if (!res.ok) {
+                toast.error(apiErrorMessage(await res.json().catch(() => null), t('memory.export.failed')));
+                return;
+            }
+            saveBlob(await res.blob(), memoriesFileName(agent.name, new Date()));
+        } catch {
+            toast.error(t('memory.export.failed'));
+        } finally {
+            setExporting(false);
+        }
     };
 
     const closeWipe = () => {
@@ -202,6 +230,14 @@ export function AgentMemorySheet({
     };
 
     const memories = load.kind === 'ready' ? load.data.memories.filter((m) => !hidden.has(m.id)) : [];
+    /**
+     * The file holds what the server holds, so it waits for a delete that may
+     * still be undone. The rows on screen are newer than the index's count.
+     */
+    const canExport =
+        load.kind !== 'loading' &&
+        (agent.live > 0 || memories.some((m) => m.state === 'LIVE')) &&
+        !(load.kind === 'ready' && load.data.memories.some((m) => hidden.has(m.id) && !deleted.has(m.id)));
     const title = t('memory.sheet.title', { name: agent.name });
     /** Replaced or expired memories the agent still holds, which the live view leaves out. */
     const notInUse = Math.max(0, agent.total - agent.live);
@@ -358,19 +394,30 @@ export function AgentMemorySheet({
                     )}
                 </div>
             </Sheet.Body>
-            {canManage && (
-                <Sheet.Footer className="flex-wrap">
-                    {onAddFacts && (
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            icon={<Plus />}
-                            onClick={onAddFacts}
-                            data-testid="agent-memory-add-facts"
-                            text={t('memory.startingFacts.open')}
-                        />
-                    )}
+            <Sheet.Footer className="flex-wrap">
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={<Download />}
+                    onClick={() => void exportMemories()}
+                    disabled={!canExport}
+                    loading={exporting}
+                    data-testid="agent-memory-export"
+                    text={t('memory.export.open')}
+                />
+                {canManage && onAddFacts && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Plus />}
+                        onClick={onAddFacts}
+                        data-testid="agent-memory-add-facts"
+                        text={t('memory.startingFacts.open')}
+                    />
+                )}
+                {canManage && (
                     <Button
                         type="button"
                         variant="destructive"
@@ -382,8 +429,8 @@ export function AgentMemorySheet({
                         data-testid="agent-memory-wipe-open"
                         text={t('memory.sheet.wipeOpen')}
                     />
-                </Sheet.Footer>
-            )}
+                )}
+            </Sheet.Footer>
 
             <Modal showModal={wiping} setShowModal={(o) => (o ? setWiping(true) : closeWipe())}>
                 <Modal.Header title={t('memory.wipe.title', { name: agent.name })} />

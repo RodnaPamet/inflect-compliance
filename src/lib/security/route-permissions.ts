@@ -1088,6 +1088,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'AGENT_MEMORIES_READ with ids and a count, never the text.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/export$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'Download one agent\'s memories in use as a CSV file. The key that ' +
+            'reads them. A person only: the usecase refuses a key, an agent and ' +
+            'a job, and audits AGENT_MEMORIES_EXPORTED with a count.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories(\\/[^/]+)?$`),
         methods: ['DELETE'],
         permission: 'agent_memory.manage',

@@ -11,6 +11,9 @@ import {
     CANVAS_LIMITS,
     CANVAS_LIST_DEPTH,
     CANVAS_SHAPE_TYPES,
+    canvasAttachmentIdOf,
+    canvasRecordForDoc,
+    canvasRecordForStore,
     isAllowedCanvasUrl,
     parseCanvasRecord,
     richTextPlainText,
@@ -23,14 +26,20 @@ import {
     ALL_RECORDS,
     ARROW,
     BINDING_START,
+    ELECTRICAL_RECORDS,
+    EVERY_SHAPE,
     FRAME,
     GEO,
+    IMAGE,
+    IMAGE_ASSET,
     LISTS_NOTE,
     LISTS_PLAIN_TEXT,
     LISTS_RICH_TEXT,
+    MULTI_LINE_RECORDS,
     NOTE,
     richText,
     SHAPES,
+    TERMINAL_START,
     TEXT,
     WORK_ITEM,
 } from '../../../fixtures/pm-canvas/records';
@@ -54,21 +63,38 @@ const tiptapCheck = (doc: unknown) => tiptapSchema.nodeFromJSON(doc).check();
 const tlValidate = (record: { typeName: string }) => (tl.types as unknown as Record<string, { validate(r: unknown): unknown }>)[record.typeName]!.validate(record);
 
 describe('the canvas schema', () => {
-    it.each(ALL_RECORDS.map((r) => [r.id, r] as const))('%s is valid under tldraw and under the module', (_id, record) => {
-        expect(() => tlValidate(record)).not.toThrow();
+    /** Every fixture once: an electrical design's records repeat the document, the page and what both kinds hold. */
+    const every = [...new Set<(typeof ALL_RECORDS | typeof ELECTRICAL_RECORDS | typeof MULTI_LINE_RECORDS)[number]>([...ALL_RECORDS, ...ELECTRICAL_RECORDS, ...MULTI_LINE_RECORDS])];
+
+    it.each(every.map((r) => [r.id, r] as const))('%s is valid under tldraw and under the module', (_id, record) => {
+        expect(() => tlValidate(canvasRecordForStore(record))).not.toThrow();
         expect(parseCanvasRecord(record)).toMatchObject({ ok: true });
     });
 
     it('holds a fixture for every shape kind it knows', () => {
-        expect(SHAPES.map((s) => s.type).sort()).toEqual([...CANVAS_SHAPE_TYPES].sort());
+        expect([...new Set<string>(EVERY_SHAPE.map((s) => s.type))].sort()).toEqual([...CANVAS_SHAPE_TYPES].sort());
     });
 
     it('names each kind tldraw validates with the same props (an extra prop is refused by both)', () => {
-        for (const shape of SHAPES) {
+        for (const shape of [...EVERY_SHAPE, TERMINAL_START]) {
             const extra = { ...shape, props: { ...shape.props, extra: 1 } };
             expect(() => tlValidate(extra)).toThrow();
             expect(parseCanvasRecord(extra)).toEqual({ ok: false, reason: 'invalid' });
         }
+    });
+
+    it("names an image's file by its id alone (A32h): no address, no data URI, no file name, and the two forms of it are one another's", () => {
+        const asset = (props: Record<string, unknown>) => ({ ...IMAGE_ASSET, props: { ...IMAGE_ASSET.props, ...props } });
+        const image = (props: Record<string, unknown>) => ({ ...IMAGE, props: { ...IMAGE.props, ...props } });
+        const refused = [
+            asset({ src: 'https://elsewhere.example/x.png' }), asset({ src: 'data:image/png;base64,AA==' }), asset({ src: 'asset:att_1' }), asset({ src: 'islestone-file:../x' }), asset({ src: null }),
+            asset({ name: 'pump.png' }), asset({ mimeType: 'image/svg+xml' }), image({ assetId: null }), image({ url: 'https://elsewhere.example/' }),
+        ];
+        expect(refused.map(parseCanvasRecord).filter((r) => r.ok)).toEqual([]);
+        expect(canvasRecordForStore(IMAGE_ASSET)).toEqual(asset({ src: 'asset:att_1' }));
+        expect(canvasRecordForDoc(canvasRecordForStore(IMAGE_ASSET))).toEqual(IMAGE_ASSET);
+        expect(canvasRecordForStore(IMAGE)).toBe(IMAGE);
+        expect(canvasAttachmentIdOf(IMAGE_ASSET.props.src)).toBe('att_1');
     });
 
     it("holds a work item's shape with its id and size alone (A30a, decision 392): no title, no address, no odd id", () => {
@@ -79,9 +105,9 @@ describe('the canvas schema', () => {
     });
 
     it('refuses record types and shape kinds it does not hold', () => {
-        expect(parseCanvasRecord({ ...GEO, type: 'image' })).toEqual({ ok: false, reason: 'type' });
+        expect(parseCanvasRecord({ ...GEO, type: 'video' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ ...GEO, type: 'embed' })).toEqual({ ok: false, reason: 'type' });
-        expect(parseCanvasRecord({ id: 'asset:a', typeName: 'asset', type: 'image' })).toEqual({ ok: false, reason: 'type' });
+        expect(parseCanvasRecord({ ...IMAGE_ASSET, type: 'bookmark' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ id: 'instance_presence:x', typeName: 'instance_presence' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ ...BINDING_START, type: 'custom' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord(null)).toEqual({ ok: false, reason: 'invalid' });
@@ -183,7 +209,7 @@ describe('the canvas schema', () => {
 
     it('reads each shape kind\'s text', () => {
         const texts = Object.fromEntries(SHAPES.map((s) => [s.type, shapeText(parseCanvasRecord(s).ok ? (s as unknown as CanvasShapeRecord) : (null as never))]));
-        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '', workItem: '' });
+        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '', workItem: '', image: '' });
     });
 
     it('reads tldraw 3.15.6\'s serialised store schema and spells it one way', () => {

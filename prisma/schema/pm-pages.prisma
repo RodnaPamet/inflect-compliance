@@ -16,7 +16,8 @@
 //  `20270109100000_pm_page_mentions`). Its versions are A27a's (migration
 //  `20270113100000_pm_page_versions`). Its kind, text or canvas, is
 //  A29a's (migration `20270117100000_pm_page_kind`: chosen when it is made,
-//  never changed, held by the trigger `page_kind_immutable`). Its attachments
+//  never changed, held by the trigger `page_kind_immutable`), and a canvas's
+//  own kind A34d's (migration `20270129100000_pm_canvas_kind`). Its attachments
 //  (A32) join with their area.
 // ─────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,16 @@
 enum PageKind {
   TEXT
   CANVAS
+
+  @@schema("pm")
+}
+
+/// What a canvas holds (A34d; Islestone's decision 401, its ADR 0006 "Canvas
+/// kind"): a whiteboard's generic shapes, or an electrical design's symbols and
+/// conductors.
+enum CanvasKind {
+  WHITEBOARD
+  ELECTRICAL_DESIGN
 
   @@schema("pm")
 }
@@ -49,6 +60,10 @@ model Page {
   title            String
   /// Chosen at create, never changed after (the trigger `page_kind_immutable`).
   kind             PageKind  @default(TEXT)
+  /// NULL exactly on a text page (CHECK `Page_canvas_kind_on_canvas`); a canvas
+  /// made without one is a whiteboard (the trigger `page_canvas_kind_default`).
+  /// Chosen at create, never changed after (`page_canvas_kind_immutable`).
+  canvasKind       CanvasKind?
   /// The row's title and placement, not the body: a rename names it (`If-Match`).
   version          Int       @default(1)
   /// An actor stamp, like an audit row's user id: a plain column, no FK, so a
@@ -80,6 +95,8 @@ model Page {
   versions     PageVersion[]
   /// A11d.
   searchVectors PageSearchVector[]
+  /// A32a: its own files and its comments'.
+  attachments  Attachment[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).

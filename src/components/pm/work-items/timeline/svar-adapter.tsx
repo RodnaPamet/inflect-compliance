@@ -3,7 +3,7 @@
 /**
  * The ONE file that imports the timeline widget (Islestone module A15;
  * Islestone's `svar-adapter.tsx`, same licensor; its ADR 0010 §7 and owner
- * decision 182): SVAR's widget (`@svar-ui/react-gantt` 2.8.3), MIT core only.
+ * decision 182): SVAR's widget (`@svar-ui/react-gantt` 2.8.5), MIT core only.
  * It maps the view model's rows to the widget and keeps every editing path
  * shut. `tests/guards/pm-svar-core-only.test.ts` holds this file to that: the
  * React package is imported here alone and its two stylesheets in
@@ -41,7 +41,7 @@
  *   - **Today and non-working days** are cell classes from `highlightTime`
  *     (the widget's markers are PRO).
  *   - **What a screen reader is told of the rows** is mended in the widget's
- *     grid by `patches/@svar-ui+react-grid+2.7.7.patch`: it numbered rows from
+ *     grid by `patches/@svar-ui+react-grid+2.7.9.patch`: it numbered rows from
  *     0 and only among those drawn, and called a list with expandable rows a
  *     plain `grid`. Only a row with rows under it is `open`.
  *

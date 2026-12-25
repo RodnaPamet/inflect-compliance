@@ -39,7 +39,6 @@ import { Heading } from '@/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
 import { orderPagePath } from '../orders/order-ui';
 import { QuoteLinesTable } from '../quotes/QuoteLinesTable';
@@ -80,7 +79,7 @@ const ISSUE_OUTCOME_VARIANT = { ISSUED: 'success', REFUSED: 'warning', NOT_SENT:
 
 export function IntentSheet({
     intentId,
-    memberName: memberNameOf,
+    memberName,
     onClose,
     onChanged,
     onOpenIntent,
@@ -111,9 +110,6 @@ export function IntentSheet({
         const c = books.data?.connections.find((b) => b.id === connectionId);
         return c ? c.connectionLabel : t('crm.finance.attempt.unknownBook');
     };
-
-    // A step ERP's answer recorded is the workspace's system user's, not a member's.
-    const memberName = (userId: string | null) => (isTenantSystemUserId(userId) ? t('crm.finance.automatic') : memberNameOf(userId));
 
     const intent = data?.intent ?? null;
     const title = intent

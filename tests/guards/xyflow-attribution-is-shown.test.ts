@@ -54,6 +54,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const FLOW_SURFACES: readonly string[] = [
     'src/app/t/[tenantSlug]/(app)/risks/[riskId]/BowTieCanvas.tsx',
     'src/components/ui/GraphExplorer.tsx',
+    // The PM module's automation rules as a flow (Islestone module A36d).
+    'src/components/pm/automations/AutomationFlowBuilder.tsx',
 ];
 
 /** Source with `//` and block comments stripped, so prose cannot satisfy a check. */

@@ -144,14 +144,30 @@ async function resultBalancesInTx(db: PrismaTx, scope: CloseScope): Promise<Resu
             throw new ConflictError('Income and expense are split over more dimension values than one transfer reads.', { reason: 'ERP_CLOSE_TOO_LARGE', max: TRANSFER_BALANCES_MAX });
         }
         const ids = [...new Set(groups.flatMap((g) => [g.costCenterId, g.projectId, g.departmentId]).filter((v): v is string => v !== null))];
-        const values = new Map((await db.erpDimensionValue.findMany({ where: { tenantId: scope.tenantId, id: { in: ids } }, select: { id: true, code: true }, take: ids.length + 1 })).map((v) => [v.id, v.code]));
-        const code = (id: string | null) => (id ? values.get(id) : undefined);
+        const values = new Map((await db.erpDimensionValue.findMany({ where: { tenantId: scope.tenantId, id: { in: ids } }, select: { id: true, code: true, active: true }, take: ids.length + 1 })).map((v) => [v.id, v]));
+        // Refused here and not at the approval: the ledger takes no line without a required value, nor on one switched off.
+        const lacking: string[] = [], retired: string[] = [];
         for (const g of groups) {
-            const [costCenter, project, department] = [code(g.costCenterId), code(g.projectId), code(g.departmentId)];
+            const netMinor = BigInt(g._sum.debitMinor ?? 0) - BigInt(g._sum.creditMinor ?? 0);
+            if (netMinor === BigInt(0)) continue;
+            const accountCode = accounts.get(g.accountId)?.code ?? '';
+            const named = { COST_CENTER: g.costCenterId, PROJECT: g.projectId, DEPARTMENT: g.departmentId };
+            if (accounts.get(g.accountId)?.requiredDimensions.some((d) => named[d] === null)) lacking.push(accountCode);
+            const [costCenter, project, department] = [g.costCenterId, g.projectId, g.departmentId].map((id) => {
+                const value = id ? values.get(id) : undefined;
+                if (value && !value.active) retired.push(`${accountCode} ${value.code}`);
+                return value?.code;
+            });
             out.push({
-                accountCode: accounts.get(g.accountId)?.code ?? '', netMinor: BigInt(g._sum.debitMinor ?? 0) - BigInt(g._sum.creditMinor ?? 0),
+                accountCode, netMinor,
                 ...(costCenter ? { costCenter } : {}), ...(project ? { project } : {}), ...(department ? { department } : {}),
             });
+        }
+        if (lacking.length > 0) {
+            throw new ConflictError('These accounts ask for a dimension that some of their entries do not name. Lift the requirement until the transfer is posted.', { reason: 'ERP_CLOSE_TRANSFER_DIMENSION_MISSING', accountCodes: [...new Set(lacking)].slice(0, 20) });
+        }
+        if (retired.length > 0) {
+            throw new ConflictError('These accounts hold amounts on dimension values that are switched off. Switch them on until the transfer is posted.', { reason: 'ERP_CLOSE_TRANSFER_DIMENSION_OFF', accountCodes: [...new Set(retired)].slice(0, 20) });
         }
     }
     const place = (b: ResultBalance) => `${b.accountCode}:${b.costCenter ?? ''}:${b.project ?? ''}:${b.department ?? ''}`;

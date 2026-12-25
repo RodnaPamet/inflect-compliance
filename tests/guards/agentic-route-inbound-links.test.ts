@@ -351,6 +351,8 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/route.ts',
     't/[tenantSlug]/admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Linked from the Memory page's sheet: its Download button.
+    't/[tenantSlug]/admin/agents/[agentId]/memories/export/route.ts',
     // Starting facts (D-MEM-12) — the same page's dialog: preview a list of
     // facts for one agent, then add it, under `agent_memory.manage`.
     't/[tenantSlug]/admin/agents/[agentId]/memories/starting-facts/route.ts',

@@ -1,14 +1,15 @@
 /**
- * Storing a canvas's body (Islestone module A29a, A30a; Islestone's
+ * Storing a canvas's body (Islestone module A29a, A30a, A34d; Islestone's
  * `storeCanvasContent` in `src/app-layer/usecases/page-collaboration.ts`,
- * sub-phases 4.2b to 4.2d, same licensor; its ADR 0016 §3, owner decisions 387
- * to 389, 392 and 396):
+ * sub-phases 4.2b to 4.2d and 4.6a, same licensor; its ADR 0016 §3, owner
+ * decisions 387 to 389, 392, 396 and 401):
  * the store path of a page of kind `CANVAS`, as the workspace's system user.
  * Only the collaboration server calls it, from its store hook
  * (`tests/guards/pm-page-content-write-seam.test.ts`).
  *
- * The document is projected over the canvas schema (`projectCanvasDoc`):
- * records the schema refuses are left out of the projection and counted; past a
+ * The document is projected over the canvas schema and the canvas's own kind
+ * (`projectCanvasDoc`): records either refuses are left out of the projection and
+ * counted, whatever the workspace's "Electrical design" setting says; past a
  * cap (2,000 shapes, 4,000 bindings, 500 work item shapes) NOTHING is written and the outcome names
  * the cap, so the server can tell the editors and refuse later changes.
  * Otherwise one transaction locks the content row, checks that the page is a
@@ -32,16 +33,19 @@ import * as Y from 'yjs';
 import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/context-system';
 import { planPageVersions, type PageVersionRequest } from '@/app-layer/domain/pm/page-version';
 import { logEvent } from '@/app-layer/events/audit';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
+import { canvasKindOf, type CanvasKind } from '@/lib/pm/canvas/kind';
 import { projectCanvasDoc, type CanvasDrops, type CanvasOverCap, type CanvasProjection } from '@/lib/pm/canvas/projection';
 import { CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordPageEdited } from './automation-events';
 import { resolveRequesters, writePlannedVersions, type StoredPageVersion } from './page-version-store';
 
 export interface CanvasStoreOutcome {
@@ -54,11 +58,11 @@ export interface CanvasStoreOutcome {
     versions: StoredPageVersion[];
 }
 
-function projectCanvasState(state: Uint8Array): CanvasProjection {
+function projectCanvasState(state: Uint8Array, kind: CanvasKind, embeddedIds: ReadonlySet<string>): CanvasProjection {
     const doc = new Y.Doc();
     try {
         Y.applyUpdate(doc, state);
-        return projectCanvasDoc(doc);
+        return projectCanvasDoc(doc, kind, { embeddedIds });
     } finally {
         doc.destroy();
     }
@@ -77,13 +81,18 @@ export async function storeCanvasContent(input: {
     contentChanged?: boolean;
     now?: Date;
 }): Promise<CanvasStoreOutcome> {
-    const { content, texts, workItemIds, drops, over } = projectCanvasState(input.state);
+    const sys = await buildTenantSystemJobContext({ tenantId: input.tenantId, job: 'pm-collab-store', discriminator: input.pageId });
+    // An image whose asset names no embedded file of this canvas is dropped and counted (A32h).
+    const { canvasKind, embeddedIds } = await runInPmReadContext(sys, async (db) => ({
+        canvasKind: await PageContentRepository.canvasKindOf(db, sys, input.pageId),
+        embeddedIds: await FileRepository.embeddedIdsOfPage(db, sys, input.pageId),
+    }));
+    const { content, texts, workItemIds, drops, over } = projectCanvasState(input.state, canvasKindOf(canvasKind), embeddedIds);
     if (over) return { stored: false, drops, over, versions: [] };
     const at = input.now ?? new Date();
     const newState = Buffer.from(input.state).toString('base64');
     const contentJson = JSON.stringify(content);
     const plainText = texts.map((text) => sanitizePlainText(text)).filter((text) => text !== '').join('\n');
-    const sys = await buildTenantSystemJobContext({ tenantId: input.tenantId, job: 'pm-collab-store', discriminator: input.pageId });
     const editors = await Promise.all(
         [...new Set(input.auditFor)].map(async (userId) => ({
             userId,
@@ -145,6 +154,7 @@ export async function storeCanvasContent(input: {
                 metadata: editor.ctx ? undefined : { editorUserId: editor.userId },
             });
         }
+        await recordPageEdited(db, sys, input.pageId, editors, at);
         return true;
     });
     return { stored, drops, over: null, versions: stored ? versions : [] };

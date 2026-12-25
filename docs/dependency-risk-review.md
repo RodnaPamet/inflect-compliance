@@ -907,6 +907,81 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | `@uppy/tus` | `dependencies` ✓ | `6.0.1` exact | Adopt |
 | `pdfjs-dist` | `dependencies` ✓ | `6.5.438` exact | Adopt; parses untrusted input, in the browser alone |
 
+## Review — 2026-12-24 — the PM timeline's chart moves to 2.8.5 (#6753)
+
+Dependabot's production group (#6753) moved `@svar-ui/react-gantt` from 2.8.3
+to 2.8.5 and stopped at `npm ci`: the grid's patch names
+`@svar-ui/react-grid` 2.7.7, and 2.8.5 brings 2.7.9. This is the reading the
+2026-12-22 review asks for before such a move.
+
+### `@svar-ui/react-gantt` — `2.8.5` (exact)
+
+**1. Where is it used?** The same one file,
+`src/components/pm/work-items/timeline/svar-adapter.tsx`, loaded through
+`import()`. No source edit: the adapter's columns (a string `header`, a
+`template`), its `init(api)` and the props on the guard's allowlist are
+accepted by 2.8.5's types. The package's own changes from 2.8.3 are a
+column's `cell` and `header` types, a narrowed API object handed to some
+inner callbacks, and the `Material` theme leaving the type declarations; the
+adapter uses none of them and gives the theme as `Willow`.
+
+**2. Is it classified correctly?** `dependencies`, unchanged.
+
+**3. The licence, read again.** Every `@svar-ui` package the lockfile holds
+declares `MIT`, and each installed `license.txt` is the MIT text with no PRO,
+trial or commercial clause; react-gantt's is byte for byte 2.8.3's. No PRO,
+trial or `wx-` name entered the tree. The packages that moved:
+
+| Package | From | To |
+|---------|------|----|
+| `@svar-ui/react-gantt` | 2.8.3 | 2.8.5 |
+| `@svar-ui/react-grid` | 2.7.7 | 2.7.9 |
+| `@svar-ui/grid-store`, `grid-locales`, `grid-data-provider` | 2.7.6 | 2.7.7 |
+| `@svar-ui/gantt-store`, `gantt-locales`, `gantt-data-provider` | 2.8.3 | 2.8.4 |
+| `@svar-ui/react-core`, `react-menu`, `react-filter`, `react-toolbar`, `react-comments`, `react-tasklist` | 2.6.2 | 2.6.4 |
+| `@svar-ui/core-locales`, `filter-locales`, `filter-store`, `comments-locales`, `tasklist-locales` | 2.6.2 | 2.6.3 |
+| `@svar-ui/react-editor` | 2.7.1 | 2.7.4 |
+| `@svar-ui/editor-locales` | 2.7.0 | 2.7.2 |
+| `@svar-ui/lib-react` | 1.3.0 | 1.3.1 |
+
+`lib-dom`, `lib-state` and `lib-data-provider` stay where they were. With
+`lib-react` at 1.3.1 at the top, the two nested 1.3.1 copies under
+`react-core` and `react-editor`, each with its own `lib-dom` 0.12.2, leave
+the tree. `date-fns` stays at 3.6.0 in its three nested copies.
+`pm-svar-core-only.test.ts` holds the new list.
+
+**4. Exposure.** The CDN addresses in the packages are the ones the earlier
+review names, and no more: `react-core` still carries the themes' fonts and
+icon font on `cdn.svar.dev`, and `react-editor` its editor scripts on
+`cdn.svar.dev` and `cdnjs.cloudflare.com`. `fonts={false}` and the refused
+editor still hold them back. The grid's own changes are focus (its table no
+longer takes `tabIndex`, and focus is not moved when it is already inside),
+columns fixed to the right, the sort icon, and its cell editor reading the
+store's state; none of them reaches the adapter.
+
+**5. The patch is renewed.** `@svar-ui/react-grid` 2.7.9 fixes none of the
+five lines the patch changes: rows are still numbered from 0 among those
+drawn, `aria-rowcount` still counts the drawn rows, and a list whose rows open
+and close is still a plain `grid` with no levels. So
+`patches/@svar-ui+react-grid+2.7.7.patch` is replaced by
+`patches/@svar-ui+react-grid+2.7.9.patch`, made with `patch-package` from
+the same five edits on 2.7.9's `dist/index.es.js`. Rendered through the
+adapter in jsdom, the unpatched 2.7.9 grid numbers four rows 0 to 3 and calls
+a list with a child row a `grid`; patched, the rows are 1 to 4 and that list
+is a `treegrid` whose child row is at level 2.
+
+**6. Decision.** Adopt `2.8.5`, exact. 2.8.6 was published 2026-12-22; it is
+a separate reading when it is taken.
+
+### Summary — 2026-12-24
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.5` exact | Adopt; licence read again, grid patch renewed for react-grid 2.7.9 |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

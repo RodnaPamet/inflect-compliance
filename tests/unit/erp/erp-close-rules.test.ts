@@ -6,9 +6,9 @@
 import {
     atRate, closingTransferPlan, fxDifferences, fxLines, linesBalance, mirrorLines, openForeignMinor, type AdjustmentLine, type FxBalance,
 } from '@/lib/erp/close/adjustments';
-import { closeItemsOf, ERP_CLOSE_TASK_TITLES, isExternalCloseSource, isYearEndPeriod } from '@/lib/erp/close/codes';
+import { closeItemsOf, ERP_CLOSE_TASK_TITLES, isExternalCloseSource, isYearEndPeriod, parseBalanceMinor } from '@/lib/erp/close/codes';
 import { ERP_CLOSE_SOURCES, ERP_CLOSE_STEPS } from '@/lib/erp/close/contract';
-import { blockersOf, CLOSE_BLOCKER_REFS, closeFigure, closeReading, nextItemStatus, parseBalanceMinor } from '@/lib/erp/close/readings';
+import { blockersOf, CLOSE_BLOCKER_REFS, closeFigure, closeReading, nextItemStatus } from '@/lib/erp/close/readings';
 import { closeDifferences, freezeClose, type FrozenBalance } from '@/lib/erp/close/snapshot';
 import { ERP_MAX_JOURNAL_LINES, ERP_MAX_MINOR } from '@/lib/erp/ledger';
 

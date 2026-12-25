@@ -76,7 +76,7 @@ describe('the explicit allowlists equal the ownership map', () => {
 
     it("a module's own flat paths: each a module's in the map, admitted whole and nothing beside it", () => {
         const owners = MODULE_FLAT_API_PATHS.map((p) => map.routes[`flat:${p.split('/')[0]}`]?.owner);
-        expect(owners).toEqual(['PM']);
+        expect(owners).toEqual(['PM', 'PM', 'PM']);
         expect(MODULE_FLAT_API_PATHS.filter((p) => !explicitPolicyAdmitsFlatApiPath(`/api/${p}`))).toEqual([]);
         expect(MODULE_FLAT_API_PATHS.filter((p) => explicitPolicyAdmitsFlatApiPath(`/api/${p}/more`) || explicitPolicyAdmitsFlatApiPath(`/api/${p.split('/')[0]}`))).toEqual([]);
     });

@@ -12,8 +12,9 @@
  *
  * The entries that name an item or a page (A26c) ask which one through
  * `onReference`; "Mention person" writes the `@` that lists the people.
- * Islestone's "Create work item" is not here yet, "Image" comes with A32. There is no checkbox-list entry: tracked
- * work is a work item (decision 352).
+ * "Image" (A32h) opens the file dialog, and is listed only where images are taken
+ * (`images`). Islestone's "Create work item" is not here yet. There is no
+ * checkbox-list entry: tracked work is a work item (decision 352).
  */
 import { Extension, type Editor, type Range } from '@tiptap/react';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
@@ -22,13 +23,15 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 export interface SlashItem {
     id: string;
     keywords: readonly string[];
-    run: (editor: Editor, range: Range, refer: (kind: ReferenceKind) => void) => void;
+    run: (editor: Editor, range: Range, refer: (kind: ReferenceKind) => void, openImages: () => void) => void;
 }
 
 /** What a reference entry asks the person to pick: an item to embed or to mention, or a page. */
 export type ReferenceKind = 'embed' | 'mention' | 'page';
 
 const start = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
+
+const IMAGE_ITEM = 'image';
 
 export const SLASH_ITEMS: readonly SlashItem[] = [
     { id: 'text', keywords: ['paragraph', 'plain'], run: (e, r) => start(e, r).setParagraph().run() },
@@ -43,6 +46,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     { id: 'table', keywords: ['grid', 'columns'], run: (e, r) => start(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
     { id: 'toggle', keywords: ['details', 'fold', 'collapse'], run: (e, r) => start(e, r).setDetails().run() },
     { id: 'callout', keywords: ['note', 'info', 'warning', 'highlight'], run: (e, r) => start(e, r).wrapIn('callout', { tone: 'info' }).run() },
+    { id: IMAGE_ITEM, keywords: ['picture', 'photo', 'png', 'jpeg'], run: (e, r, _refer, openImages) => { start(e, r).run(); openImages(); } },
     { id: 'tableOfContents', keywords: ['toc', 'contents', 'outline'], run: (e, r) => start(e, r).insertContent({ type: 'tableOfContents' }).run() },
     { id: 'workItem', keywords: ['embed', 'task', 'issue', 'ticket'], run: (e, r, refer) => { start(e, r).run(); refer('embed'); } },
     { id: 'mentionWorkItem', keywords: ['chip', 'task', 'issue', 'ticket'], run: (e, r, refer) => { start(e, r).run(); refer('mention'); } },
@@ -50,12 +54,13 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     { id: 'mentionPerson', keywords: ['at', 'people', 'someone'], run: (e, r) => start(e, r).insertContent('@').run() },
 ];
 
-/** The entries a query keeps, by their label or a keyword, in order. */
-export function filterSlashItems(query: string, labelOf: (id: string) => string): SlashItem[] {
+/** The entries a query keeps, by their label or a keyword, in order; "Image" only where images are taken. */
+export function filterSlashItems(query: string, labelOf: (id: string) => string, takesImages = false): SlashItem[] {
     // A space at the end is part of the query: "heading " still names three entries, "quote " none, so the menu closes.
     const q = query.toLowerCase();
-    if (!q) return [...SLASH_ITEMS];
-    return SLASH_ITEMS.filter((item) => labelOf(item.id).toLowerCase().includes(q) || item.keywords.some((k) => k.startsWith(q)));
+    const offered = SLASH_ITEMS.filter((item) => takesImages || item.id !== IMAGE_ITEM);
+    if (!q) return offered;
+    return offered.filter((item) => labelOf(item.id).toLowerCase().includes(q) || item.keywords.some((k) => k.startsWith(q)));
 }
 
 /** A query longer than this is no entry's name. */
@@ -89,6 +94,8 @@ export interface SlashMenuOptions {
     labelOf: (id: string) => string;
     /** Asks which item or page an entry names; it stands where the caret is. */
     onReference: (kind: ReferenceKind) => void;
+    /** Opens the file dialog for images; `null` while the page takes none from this person. */
+    images: () => (() => void) | null;
     /** Receives the menu's state as it opens, changes and closes (`null`). */
     onState: (state: SlashMenuState | null) => void;
 }
@@ -114,7 +121,7 @@ type MenuMeta = { select: number } | { close: true };
 const EMPTY: MenuState = { open: null, closedAt: null };
 export const slashMenuKey = new PluginKey<MenuState>('pmSlashMenu');
 
-function openOf(state: EditorState, labelOf: SlashMenuOptions['labelOf']): Open | null {
+function openOf(state: EditorState, { labelOf, images }: SlashMenuOptions): Open | null {
     const { selection } = state;
     if (!selection.empty) return null;
     const { $from } = selection;
@@ -123,18 +130,19 @@ function openOf(state: EditorState, labelOf: SlashMenuOptions['labelOf']): Open 
     // A leaf (a line break) stands for one character, so an offset in the text is one in the block.
     const found = slashQueryAt($from.parent.textBetween(0, $from.parentOffset, undefined, '\n'));
     if (!found) return null;
-    return { from: $from.start() + found.at, to: $from.pos, items: filterSlashItems(found.query, labelOf), selected: 0 };
+    return { from: $from.start() + found.at, to: $from.pos, items: filterSlashItems(found.query, labelOf, images() !== null), selected: 0 };
 }
 
 export const SlashMenu = Extension.create<SlashMenuOptions>({
     name: 'pmSlashMenu',
 
     addOptions() {
-        return { listId: 'pm-slash', labelOf: (id: string) => id, onReference: () => undefined, onState: () => undefined };
+        return { listId: 'pm-slash', labelOf: (id: string) => id, onReference: () => undefined, images: () => null, onState: () => undefined };
     },
 
     addProseMirrorPlugins() {
-        const { listId, labelOf, onReference, onState } = this.options;
+        const { options } = this;
+        const { listId, onReference, onState } = options;
         const editor: Editor = this.editor;
         const shown = (state: EditorState): Open | null => {
             const open = slashMenuKey.getState(state)?.open ?? null;
@@ -143,7 +151,7 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
         const choose = (index: number) => {
             const open = shown(editor.state);
             const item = open?.items[index];
-            if (open && item) item.run(editor, { from: open.from, to: open.to }, onReference);
+            if (open && item) item.run(editor, { from: open.from, to: open.to }, onReference, options.images() ?? (() => undefined));
         };
         const tell = (meta: MenuMeta) => editor.view.dispatch(editor.state.tr.setMeta(slashMenuKey, meta));
         const close = () => tell({ close: true });
@@ -158,7 +166,7 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
                         if (meta) return prev.open ? { ...prev, open: { ...prev.open, selected: meta.select } } : prev;
                         if (!tr.docChanged && !tr.selectionSet) return prev;
                         const closedAt = prev.closedAt === null ? null : tr.mapping.map(prev.closedAt);
-                        const open = openOf(state, labelOf);
+                        const open = openOf(state, options);
                         if (!open) return EMPTY;
                         if (open.from === closedAt) return { open: null, closedAt };
                         const selected = prev.open?.from === open.from ? Math.min(prev.open.selected, Math.max(open.items.length - 1, 0)) : 0;

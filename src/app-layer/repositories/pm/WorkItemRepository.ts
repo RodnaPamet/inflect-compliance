@@ -40,6 +40,7 @@ import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/li
 import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
 import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityArgs, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ReviewRepository, type ReviewGlanceRound } from './ReviewRepository';
 import { SEARCH_MATCH_CAP } from './SearchVectorRepository';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
 import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
@@ -91,6 +92,12 @@ export interface WorkItemFilters {
     waitingOnId?: string;
     /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
     reviewerId?: string;
+    /**
+     * `reviewerId` resolved to its items by `resolveListFiltersInTx` when at
+     * most `REVIEW_FILTER_ITEMS_MAX` match (A41d). Asked inside the list, the
+     * reviewers were joined to every live project before an item was read.
+     */
+    reviewItemIds?: readonly string[];
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -364,25 +371,6 @@ export const workItemListSelect = {
     updatedAt: true,
     project: { select: { keyPrefix: true } },
     labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
-    /**
-     * The review at a glance (A13d, `reviewSummaryOf`): the two newest rounds,
-     * each with its step count and its OPEN step (at most one a round) and
-     * that step's reviewers still asked, counted.
-     */
-    reviewRounds: {
-        select: {
-            number: true,
-            status: true,
-            _count: { select: { steps: true } },
-            steps: {
-                where: { status: 'OPEN' },
-                take: 1,
-                select: { name: true, dueOn: true, _count: { select: { reviewers: { where: { outcome: null, withdrawnAt: null } } } } },
-            },
-        },
-        orderBy: { number: 'desc' },
-        take: 2,
-    },
 } satisfies Prisma.WorkItemSelect;
 
 /**
@@ -396,8 +384,9 @@ export const workItemListSelectWithValues = {
     customFieldValues: { select: customFieldValueSelect, take: ITEM_VALUES_TAKE, orderBy: { id: 'asc' } },
 } satisfies Prisma.WorkItemSelect;
 
-/** A list row; `customFieldValues` only when the list read its values. */
+/** A list row; `customFieldValues` only when the list read its values, `reviewRounds` by `withReviewRounds` after the page. */
 export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }> & {
+    reviewRounds: readonly ReviewGlanceRound[];
     customFieldValues?: Prisma.WorkItemGetPayload<{ select: typeof workItemListSelectWithValues }>['customFieldValues'];
 };
 
@@ -553,6 +542,12 @@ export function utcDay(d: Date): Date {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
+/** The user ids a `reviewerId` filter names, `me` being the caller. */
+export function reviewersOfFilter(ctx: Pick<RequestContext, 'userId'>, reviewerId: string): string[] {
+    const named = reviewerId.split(',').map((m) => m.trim()).filter(Boolean);
+    return [...new Set(named.map((m) => (m === 'me' ? ctx.userId : m)))];
+}
+
 /** One row of an item's ancestry (`WorkItemRepository.ancestry`, A16b). Never a description. */
 export interface AncestryRow {
     kind: 'item' | 'project' | 'initiative' | 'goal' | 'direct_goal';
@@ -593,6 +588,16 @@ export interface WorkItemSearchRow {
     title: string;
     number: number;
     keyPrefix: string;
+}
+
+/**
+ * The rows with their review at a glance (A13d, `reviewSummaryOf`), read after
+ * the page by its items alone (A41d): as relations of the row, every list also
+ * read the steps and the reviewers of rounds that had ended.
+ */
+async function withReviewRounds<T extends { id: string }>(db: PrismaTx, ctx: RequestContext, rows: readonly T[]): Promise<Array<T & { reviewRounds: readonly ReviewGlanceRound[] }>> {
+    const rounds = await ReviewRepository.glanceOf(db, ctx, rows.map((r) => r.id));
+    return rows.map((r) => ({ ...r, reviewRounds: rounds.get(r.id) ?? [] }));
 }
 
 export class WorkItemRepository {
@@ -671,18 +676,11 @@ export class WorkItemRepository {
             else if (none) and.push({ waitingOnUserId: null });
             else and.push({ waitingOnUserId: { in: ids } });
         }
-        if (filters.reviewerId) {
-            const people = [
-                ...new Set(
-                    filters.reviewerId
-                        .split(',')
-                        .map((m) => m.trim())
-                        .filter(Boolean)
-                        .map((m) => (m === 'me' ? ctx.userId : m)),
-                ),
-            ];
+        if (filters.reviewItemIds) {
+            and.push({ id: { in: [...filters.reviewItemIds] } });
+        } else if (filters.reviewerId) {
             // An OPEN step is only ever in an OPEN round: the engine ends steps before rounds.
-            and.push({ reviewers: { some: { tenantId: ctx.tenantId, userId: { in: people }, outcome: null, withdrawnAt: null, step: { status: 'OPEN' } } } });
+            and.push({ reviewers: { some: { tenantId: ctx.tenantId, userId: { in: reviewersOfFilter(ctx, filters.reviewerId) }, outcome: null, withdrawnAt: null, step: { status: 'OPEN' } } } });
         }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
@@ -725,12 +723,13 @@ export class WorkItemRepository {
     ): Promise<WorkItemListRow[]> {
         const where = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
         if (page.cursor) (where.AND as Prisma.WorkItemWhereInput[]).push(buildSortWhere(page.sort, page.cursor) as Prisma.WorkItemWhereInput);
-        return db.workItem.findMany({
+        const rows = await db.workItem.findMany({
             where,
             orderBy: sortOrderBy(page.sort) as Prisma.WorkItemOrderByWithRelationInput[],
             take: page.limit + 1,
             select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
         });
+        return withReviewRounds(db, ctx, rows);
     }
 
     /**
@@ -811,7 +810,7 @@ export class WorkItemRepository {
                   select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
               })
             : [];
-        const byId = new Map<string, WorkItemListRow>(rows.map((r) => [r.id, r]));
+        const byId = new Map<string, WorkItemListRow>((await withReviewRounds(db, ctx, rows)).map((r) => [r.id, r]));
         const ordered = ids.map((id) => byId.get(id)).filter((r): r is WorkItemListRow => r !== undefined);
         const next = kept.length > page.limit ? kept[page.limit - 1]!.cursor : null;
         return { rows: ordered, next };
@@ -1122,17 +1121,18 @@ export class WorkItemRepository {
 
     /** The Deleted view, newest first, `cap + 1` rows. */
     static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
-        return db.workItem.findMany({
+        const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, deletedAt: { not: null }, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
             take: cap + 1,
             select: { ...workItemListSelect, deletedAt: true, deletedByUserId: true, deletionId: true },
         });
+        return withReviewRounds(db, ctx, rows);
     }
 
     /** The detail read: the item, its state, type, project, labels and parent, bounded. */
     static async getById(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
-        return db.workItem.findFirst({
+        const row = await db.workItem.findFirst({
             where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             select: {
                 ...workItemListSelect,
@@ -1153,6 +1153,7 @@ export class WorkItemRepository {
                 customFieldValues: { select: customFieldValueSelect, take: ITEM_VALUES_TAKE, orderBy: { id: 'asc' } },
             },
         });
+        return row ? (await withReviewRounds(db, ctx, [row]))[0]! : null;
     }
 
     /** The gate every write reads first: the live, visible item, archived projects' included (refused with `PROJECT_ARCHIVED`). */
@@ -1160,6 +1161,42 @@ export class WorkItemRepository {
         return db.workItem.findFirst({
             where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             select: workItemGateSelect,
+        });
+    }
+
+    /** The item a rule's action acts on (A35b): how it is named, and what the action compares. Archived projects' included, so the refusal is named. */
+    static async automationSnapshot(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                version: true,
+                projectId: true,
+                assigneeId: true,
+                waitingOnUserId: true,
+                createdByUserId: true,
+                state: { select: { name: true } },
+                project: { select: { keyPrefix: true, archivedAt: true } },
+            },
+        });
+    }
+
+    /** Open items of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). Ids and dates only. */
+    static async dueForAutomation(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { gte: window.from, lte: window.to },
+                ...(projectId ? { projectId } : {}),
+                project: { deletedAt: null, archivedAt: null },
+            },
+            orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, teamId: true, version: true, dueDate: true },
         });
     }
 
@@ -1179,11 +1216,12 @@ export class WorkItemRepository {
      */
     static async rowsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
         if (ids.length === 0) return [];
-        return db.workItem.findMany({
+        const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
             select: workItemListSelectWithValues,
         });
+        return withReviewRounds(db, ctx, rows);
     }
 
     /**
@@ -1193,7 +1231,7 @@ export class WorkItemRepository {
      */
     static async refsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
         if (ids.length === 0) return [];
-        return db.workItem.findMany({
+        const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
             select: {
@@ -1205,9 +1243,9 @@ export class WorkItemRepository {
                 dueDate: true,
                 project: { select: { keyPrefix: true } },
                 state: { select: { name: true } },
-                reviewRounds: workItemListSelect.reviewRounds,
             },
         });
+        return withReviewRounds(db, ctx, rows);
     }
 
     /**
@@ -1673,7 +1711,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1915,7 +1953,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, milestoneId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1940,7 +1978,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId, deletedAt: null, stateCategory: OPEN_CATEGORY_FILTER, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, version: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, version: true, projectId: true, teamId: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -2146,6 +2184,8 @@ export class WorkItemRepository {
             /** A7d: the repeat this item is an occurrence of, and its date. */
             recurrenceId?: string | null;
             occurrenceOn?: Date | null;
+            /** A39a: when an imported item was made in its source; else now. */
+            createdAt?: Date;
         },
     ) {
         const row = await db.workItem.create({
@@ -2159,7 +2199,8 @@ export class WorkItemRepository {
             { kind: 'workItem', op: 'upsert', id: row.id, projectId: data.projectId, version: row.version },
             ...(data.parentId ? [{ kind: 'workItemPart' as const, id: data.parentId, projectId: data.projectId, part: 'subItems' as const }] : []),
         );
-        return row;
+        // Its type's default steps, when it has any, are planned after it.
+        return { ...row, reviewRounds: [] };
     }
 
     /**
@@ -2322,6 +2363,42 @@ export class WorkItemRepository {
         return result.count;
     }
 
+    // ── Imports (A39a) ───────────────────────────────────────────────
+
+    /**
+     * The items an import recorded, live or deleted: each one's version, deletion
+     * and place, at most a chunk's (an import again keeps what people edited and
+     * restores what an undo deleted; Islestone's decision 732). Deleted rows are
+     * read on purpose.
+     */
+    static async importStates(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: unique }, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
+            take: unique.length,
+            select: { id: true, version: true, deletedAt: true, deletionId: true, projectId: true, parentId: true, number: true, sortKey: true },
+        });
+    }
+
+    /** The live children of `parentIds`: an import's undo keeps a parent someone added a sub-item to. */
+    static async liveChildrenOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, parentIds: readonly string[]) {
+        const unique = [...new Set(parentIds)];
+        if (unique.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, parentId: { in: unique }, deletedAt: null, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
+            orderBy: { id: 'asc' },
+            // A parent holds at most a few hundred sub-items; a page of 100 parents far fewer than this.
+            take: 20_000,
+            select: { id: true, parentId: true },
+        });
+    }
+
+    /** Whether the project holds a live item (an import's undo deletes the project it made only when none is left). */
+    static async hasLiveInProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<boolean> {
+        return (await db.workItem.findFirst({ where: { tenantId: ctx.tenantId, projectId, deletedAt: null }, select: { id: true } })) !== null;
+    }
+
     /** The rows of one deletion group. */
     static async idsOfDeletion(db: PrismaTx, ctx: RequestContext, deletionId: string) {
         return db.workItem.findMany({
@@ -2359,11 +2436,12 @@ export class WorkItemRepository {
         const order = LIST_ORDERS.manual;
         const and: Prisma.WorkItemWhereInput[] = [projectVisibilityWhere(v, { includeArchived: true })];
         if (page.cursor) and.push(buildKeysetWhere(order, page.cursor) as Prisma.WorkItemWhereInput);
-        return db.workItem.findMany({
+        const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, parentId, deletedAt: null, AND: and },
             orderBy: keysetOrderBy(order) as Prisma.WorkItemOrderByWithRelationInput[],
             take: page.limit + 1,
             select: workItemListSelect,
         });
+        return withReviewRounds(db, ctx, rows);
     }
 }

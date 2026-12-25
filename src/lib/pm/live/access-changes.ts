@@ -32,4 +32,9 @@ export const pmAccessChangeHook: AccessChangeHook = {
         for (const m of memberships) byTenant.set(m.tenantId, [...(byTenant.get(m.tenantId) ?? []), m.userId]);
         for (const [tenantId, people] of byTenant) await publishAccessNotices(tenantId, people);
     },
+    // A38b: their linked Slack accounts end with their sessions (Islestone's decision 705).
+    async signedOutEverywhere(userIds, onlyIn) {
+        const { endChatLinks } = await import('@/app-layer/usecases/pm/chat-identity');
+        await endChatLinks(userIds, onlyIn);
+    },
 };

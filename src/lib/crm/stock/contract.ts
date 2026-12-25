@@ -18,6 +18,14 @@
 export const CRM_STOCK_PROVIDERS = ['SYNTHETIC'] as const;
 export type CrmStockProviderName = (typeof CRM_STOCK_PROVIDERS)[number];
 
+/**
+ * The stored value for ERP's own inventory (P25). The database knows it a
+ * deploy before anything offers it, so this build can read a row carrying it:
+ * it is not in the list above, so no connection is created with it, and its
+ * adapter answers UNAVAILABLE to everything.
+ */
+export const CRM_STOCK_PROVIDER_NOT_BUILT = 'ERP_INVENTORY';
+
 /** Why an operation has no value. Closed: a new code is a decision. */
 export const STOCK_FAILURES = [
     /** The provider answered that it could not serve the request now. */

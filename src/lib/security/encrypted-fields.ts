@@ -218,11 +218,42 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
     CalendarConnection: ['tokenEncrypted'],
 
+    // ─── Slack in the Islestone module (A38b) ─────
+    //  A connected Slack workspace's name, another product's text, and the bot
+    //  token that acts there. NULL once Slack stopped the connection; the token
+    //  is read by its teardown alone.
+    ChatConnection: ['workspaceNameEncrypted', 'tokenEncrypted'],
+    // … and the name of a Slack channel rules post to (A38e): a private one's is its members' own.
+    ChatChannel: ['channelNameEncrypted'],
+
     // ─── The Islestone module's files (A31a) ─────
     //  A file's name is what the person called it, and an allowance's reason is
     //  free text. Everything else of a file is an id, a size, a hash or a type.
     StoredFile: ['fileName', 'allowReason'],
     FileUpload: ['fileName'],
+    //  An idempotent API request keeps its first answer for a day (Islestone
+    //  module A37b): a work item, a comment, a link, as the API sent it.
+    ApiIdempotentRequest: ['responseBodyEncrypted'],
+    //  A webhook's URL (its query may hold a secret), its signing secrets, and
+    //  a delivery's body, which names an item (Islestone module A37c).
+    Webhook: ['urlEncrypted', 'signingSecretEncrypted', 'previousSigningSecretEncrypted'],
+    WebhookDelivery: ['payloadJson'],
+
+    // ─── The Islestone module's imports (A39a) ─────
+    //  The file's name, header, first rows and mapping; each row as the file
+    //  held it; and a person's name or address as the file wrote it.
+    WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
+    ImportStagedEntity: ['payloadEncrypted'],
+    ImportPersonMatch: ['displayNameEncrypted'],
+    //  A connected Jira site's email and API token (A39d) or a Linear key (A40a),
+    //  read only to make a request, and a change the source recorded: names and values of an issue.
+    ImportSource: ['credentialEncrypted'],
+    ImportedChange: ['changeEncrypted'],
+
+    // ─── The Islestone module's automation rules (A35a) ─────
+    //  What the rule does, as JSON text: a comment's words, a notice's, a new
+    //  item's title. An event of the outbox holds ids and names of fields only.
+    PmAutomationRule: ['actionConfigJson'],
 
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
@@ -773,6 +804,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // parsed file's chunk sits under: headings are the document's own text,
     // so it is encrypted like the chunk. Read with the chunk, never filtered.
     KnowledgeChunk: ['text', 'sectionPath'],
+    // The notes vault: the folders an administrator chose, and each note's path
+    // and text. A folder or file name often names a person, so paths are
+    // encrypted too and matched by keyed digest. The column names are this
+    // vault's own, because a manifest field NAME is encrypted on every model
+    // outside the manifest.
+    KnowledgeVault: ['vaultFolders'],
+    KnowledgeNote: ['vaultNotePath', 'vaultNoteText'],
     // #6286 — a chunk of a client's evidence document uploaded into an
     // external NIS2 assessment. The text and its headings are the document's
     // own words, encrypted like a knowledge chunk.
@@ -856,6 +894,16 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+
+    // ERP's employment records (Inflect Business P22; U03, U20). The columns
+    // are named apart from every other model's, because a manifest field NAME
+    // is encrypted on models outside this manifest too. The identifier has a
+    // keyed hash beside it (`personalIdentifierHash`); a payload and a
+    // contract version carry a keyed digest of the whole record.
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'bankIban'],
+    ErpEmploymentContractVersion: ['baseSalary'],
+    ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
+    ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [
@@ -903,6 +951,16 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     TimeOff: ['offType'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
+    // PM A33a — a checklist version's description and a check's guidance.
+    // `guidanceText` and `cancelReasonText`, not the bare words: a name listed
+    // here is sealed on every model, and `CrmBooking.cancelReason` is a code.
+    ChecklistVersion: ['description'],
+    ChecklistCheck: ['guidanceText'],
+    // PM A33b — what a person remarked on a check's result, and why a record was cancelled.
+    CheckResult: ['remark'],
+    // PM A34b — what a person remarked about a product of the equipment library.
+    ElectricalEquipment: ['remark'],
+    ChecklistRecord: ['cancelReasonText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

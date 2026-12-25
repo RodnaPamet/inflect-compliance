@@ -352,7 +352,7 @@ describeFn('the search vectors', () => {
             await prisma.pmComment.update({ where: { id: gone.id }, data: { deletedAt: new Date() } });
             const before = await ofComment(item.id, kept.id);
             const result = await rebuildSearchIndex(owner());
-            expect(result).toEqual({ descriptions: 1, comments: 0, pageBodies: 0, pageComments: 0, removed: 1, complete: true });
+            expect(result).toEqual({ descriptions: 1, comments: 0, pageBodies: 0, pageComments: 0, fileNames: 0, removed: 1, complete: true });
             expect(missing(await ofDescription(item.id), ['проверка'])).toEqual([]);
             expect((await vectors(item.id)).map((v) => v.commentId)).toEqual([null, kept.id]);
             const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'SEARCH_INDEX_REBUILT' }, orderBy: { createdAt: 'desc' } });
