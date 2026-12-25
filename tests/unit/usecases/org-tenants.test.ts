@@ -136,7 +136,9 @@ jest.mock('@prisma/client', () => ({
 
 import { createTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { provisionAllOrgAdminsToTenant } from '@/app-layer/usecases/org-provisioning';
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { ConflictError } from '@/lib/errors/types';
+import prisma from '@/lib/prisma';
 
 beforeEach(() => {
     provisionCalls.length = 0;
@@ -185,6 +187,11 @@ function orgCtx(overrides: Partial<any> = {}): import('@/app-layer/types').OrgCo
 }
 
 describe('createTenantUnderOrg — authorization', () => {
+    it('opens the transaction under the stated budget, not the 2 seconds Prisma waits by default', async () => {
+        await createTenantUnderOrg(orgCtx(), { name: 'Acme', slug: 'acme' });
+        expect(jest.mocked(prisma.$transaction)).toHaveBeenLastCalledWith(expect.any(Function), TENANT_TX_OPTIONS);
+    });
+
     it('refuses a caller without canCreateTenants, before opening the transaction', async () => {
         // The route gate refuses over HTTP; this is the check that covers every
         // OTHER caller — a job, a script, the MCP surface. Deleting the assert

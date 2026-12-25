@@ -27,7 +27,7 @@ export default async function CrmStockSettingsPage({
     const gate = await gateAdminPage('/admin/crm/stock', params);
     if (!gate.allowed) return gate.forbidden;
     const { ctx, tenantSlug } = gate;
-    const { connections } = await listCrmStockConnections(ctx);
+    const { connections, offeredProviders } = await listCrmStockConnections(ctx);
     const t = await getTranslations('modules');
     const ta = await getTranslations('admin');
 
@@ -45,7 +45,7 @@ export default async function CrmStockSettingsPage({
                 <Heading level={1}>{t('crm.settings.stock.heading')}</Heading>
                 <p className="text-sm text-content-muted max-w-2xl">{t('crm.settings.stock.intro')}</p>
             </div>
-            <StockConnectionsClient initial={connections.map((c) => toWire(c))} />
+            <StockConnectionsClient initial={connections.map((c) => toWire(c))} offered={offeredProviders} />
         </div>
     );
 }

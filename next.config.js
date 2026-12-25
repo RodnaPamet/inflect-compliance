@@ -72,9 +72,8 @@ const defaultOptions = {
     // heap cap at 8192/10240/12288 (a 4 GB range, no effect), MALLOC_ARENA_MAX,
     // the .next/cache (flat 326-337 MB and uncorrelated), and route count
     // (766 = 766). Run-to-run noise on this job is ~1.4 GB, so changing several
-    // things at once would make the result unattributable. `cpus`
-    // came later, on its own (2026-12-25, below); `memoryBasedWorkersCount` is
-    // the next candidate and is deliberately NOT set yet.
+    // things at once would make the result unattributable. `cpus` was the next
+    // candidate and is set below since 2026-12-25.
     //
     // THE TRADE: prerendered pages lose source maps, so a stack trace from the
     // prerender phase is less legible. `productionBrowserSourceMaps` is already
@@ -171,10 +170,6 @@ const defaultOptions = {
         // Re-derive rather than trust: set NEXT_TEST_MODE=1 and sample
         // MemAvailable + the build tree's RSS through a build.
         webpackMemoryOptimizations: true,
-        // One worker collects page data, not one per core. Those workers start beside
-        // the compiler's plateau and are the build's peak: 12,213 of the 12,288 MB CI
-        // allows on 2026-12-25.
-        cpus: 1,
         // Build workers were OFF, and not by anyone's decision.
         //
         // next/dist/build/index.js:850:
@@ -260,6 +255,17 @@ const defaultOptions = {
         // (`SIGABRT` + a V8 stack), never the silent kernel kill — and `Build`
         // now prints its own memory curve, so the next reader gets numbers.
         webpackBuildWorker: false,
+        // ONE page-data worker. The build's peak is the moment "Collecting page
+        // data" starts: the parent still holds everything the compile left, and
+        // Next starts one worker per spare CPU beside it, each loading the
+        // server code of every route it is handed. Measured on CI, 2026-12-25:
+        // parent 8,460 MB + workers of 980, 967 and 787 MB = 12,375 MB used,
+        // over the 12,288 MB ceiling, with main itself between 11,506 and
+        // 12,213 MB. The workers cost memory and save little: collecting takes
+        // tens of seconds of a build that compiles for minutes. This is the
+        // only thing `experimental.cpus` decides (build/index.js,
+        // getNumberOfWorkers): the static pages use the same workers.
+        cpus: 1,
         // optimizePackageImports remains experimental in Next 15.
         // Barrel/submodule packages — let Next rewrite imports to the
         // specific entry points so unused code tree-shakes out of the

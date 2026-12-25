@@ -66,6 +66,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpSalesOrders',
+    'parentLabels.erpPurchasing',
     'parentLabels.erpBank',
     'parentLabels.erpTax',
     'parentLabels.erpAssets',
@@ -453,6 +455,14 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    // P25.3d2: the month's deliveries and the outlets open from the orders.
+    '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    // P25.3d1: the rest of purchasing opens from the order list.
+    '/erp/purchasing/bill-matches': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     // P20.3: the bank's transactions and matches are reached from the bank overview.
     '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },

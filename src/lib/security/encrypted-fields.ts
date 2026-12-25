@@ -873,6 +873,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // order (the channel, times and reason codes stay plaintext: they are
     // compared). Named apart from every other model's columns.
     CrmSalesOrderEvent: ['orderNote'],
+    // P25.3f: what a person said a supplier bill is for, when it is not for
+    // goods on an order and none of the closed reasons fits (the reason stays
+    // plaintext: it is compared). Named apart from every other model's columns.
+    ErpBillOrderStatement: ['orderStatementNote'],
     // P10.3 — where a delivery went, as its note prints it, and the values a
     // person filled into the template's custom fields (canonical JSON text).
     // The note's number, dates and checksums stay plaintext: they are
@@ -894,6 +898,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+    // P25.3e — why an ERP sales order was closed with goods still unsent.
+    // Named apart from every other model's columns, as above.
+    ErpSalesOrder: ['orderClosingNote'],
 
     // ERP's employment records (Inflect Business P22; U03, U20). The columns
     // are named apart from every other model's, because a manifest field NAME

@@ -751,13 +751,44 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
-// 2026-12-22 — Inflect Business P22 employment records: 244 -> 254. Ten are
+// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 244 -> 247.
+// Three surfaces, one primary each: "Sales order" on the list's header,
+// "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
+// one frame all eight of an order's dialogs and the outlet form share.
+//
+// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 247 ->
+// 251. Four primaries are earned: the confirm of the one dialog shell every
+// stock act uses, "Correction" and "Warehouse" (the header create of two
+// views, never on screen together), and the clerk's one submit on the
+// warehouse page. Every trigger in a sheet, and that page's start over, are
+// secondary or ghost.
+//
+// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 251 -> 267.
+// Sixteen primaries are earned, one per surface. Five are a list's one create
+// or ask: "Order", "Bill", "Rule", "Terms" and "Check stock". Eleven are a
+// dialog's one commit: save an order, submit it, approve it, move goods (one
+// dialog for a receipt and a return), give a reason (one shared dialog for
+// sending back, cancelling, closing, accepting, disputing and dismissing), ask
+// for suggestions, order from one, save a rule, save terms, compare a bill and
+// save the tolerances. Every act in a sheet's row is secondary; each opens its
+// dialog.
+//
+// 2026-12-22 — Inflect Business P25.3e: 267 -> 266. The sales order dialogs
+// use the ERP stock screens' dialog shell, so their own shell and its primary
+// are gone; closing an order and the confirmation rule add none.
+//
+// 2026-12-22 — Inflect Business P25.3f, a bill and its supplier's open order:
+// 266 -> 268. Two primaries are earned, each a dialog's one commit: say that a
+// bill is not for goods on an order, and confirm somebody else's statement.
+// The waiting list's own acts are secondary; each opens its dialog.
+//
+// 2026-12-22 — Inflect Business P22 employment records: 268 -> 278. Ten are
 // earned. The commits: the shared employment dialog's submit (HrDialog, which
 // every contract, statutory and register act uses), and the record-absence,
 // record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
 // The one act of a page: "Employment" on the register, "Leave" on the team
 // page, "Record start" on an employment ready to start, and "Approve month" on
-// a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
+// a month with nothing in its way. The attendance tabs' "Work shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
 // 2026-12-22 (254 -> 257): Inflect Business P17 VAT and VIES screens. Three
 // primaries are earned: the confirm button of the one frame every tax dialog
@@ -807,7 +838,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
 //
-// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 291 -> 310.
+// 2026-12-25 (291 -> 315): P25's twenty-four primaries, listed above, joined with
+// P17 to P20, P23 and CRM's lost invoice recovery.
+//
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 315 -> 334.
 // Nineteen primaries are earned. Seven are the one create of their page:
 // "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
 // "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
@@ -816,13 +850,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // amount and a limit share, and a cash box's; a voucher's decision and a
 // count's review. Every step a sheet offers is secondary and opens its dialog;
 // a batch page's next step is the shared ActionCluster's, not counted here.
-// 2026-12-23 — Inflect Business P24 payroll and benefit filings: 310 -> 316.
+// 2026-12-23 — Inflect Business P24 payroll and benefit filings: 334 -> 340.
 // Six are earned, never two on one view: the one create of each list
 // ("Declaration", "Document" and "Authority"), putting an authority in force
 // (the affirmative end of its sheet), the one next step in a
 // declaration's header, and preparing the certificate a document asks for.
 // Every dialog commits through the shared employment dialog counted above.
-const MAX_PRIMARY_COUNT = 316;
+const MAX_PRIMARY_COUNT = 340;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

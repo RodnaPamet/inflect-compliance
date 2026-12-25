@@ -303,6 +303,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3f — what OTHER means on a bill that is not for an order (`cleanNote`).
+    ErpBillOrderStatement: { usecases: ['src/app-layer/usecases/erp/bill-order-statements.ts'], sanitizer: 'sanitizePlainText' },
     // P17 — the filer's names and addresses are one-line text, each through
     // sanitizePlainText in cleanLine; the numbers beside them are digits only.
     ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
@@ -338,6 +340,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P25.3e — why the rest of a sales order is not wanted.
+    ErpSalesOrder: { usecases: ['src/app-layer/usecases/erp/sales-orders.ts'], sanitizer: 'sanitizePlainText' },
     // P20.1 — a statement line's texts are whatever the payer and the bank
     // wrote: each through `plain` (sanitizePlainText) in the one writer,
     // `recordStatementInTx`.

@@ -132,6 +132,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "the browser's or the person's.",
     'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
     'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'ErpPurchaseOrder.contentHash':
+        'SHA-256 of what one purchase order asks for: ids, day, quantities and amounts, no free text. The approval names it.',
     'ErpSalesDocument.contentHash':
         'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
         'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
@@ -153,9 +155,19 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
         'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
         'file is made again only while the batch still hashes to it.',
+    'ErpBillOrderStatement.reasonCode':
+        'A closed code (SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED, OTHER), held by a CHECK, saying why a ' +
+        'supplier bill is not for goods on an order (Inflect Business P25.3f); never free text: the words of ' +
+        'OTHER are the encrypted orderStatementNote.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
+    'ErpStockActivation.contentHash':
+        'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpStockCorrection.contentHash':
+        'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
     'ErpTaxEntry.contentHash':
         'The hex SHA-256 of a VAT decision\'s canonical content (Inflect Business P17), never the ' +
         'content: held to 64 hex characters by a CHECK, never rewritten, and compared by equality to ' +

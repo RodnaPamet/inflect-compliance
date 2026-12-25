@@ -83,7 +83,7 @@ export async function getCrmOrderAvailability(ctx: RequestContext, orderId: stri
     const itemIds = [...new Set(read.links.map((l) => l.externalItemId))];
     let answers: StockResult<StockItemAvailability[]> | null = null;
     if (read.connection && itemIds.length > 0) {
-        const adapter = stockAdapterFor(read.connection, syntheticStockSourceFor(ctx, read.connection.id));
+        const adapter = stockAdapterFor(ctx, read.connection, syntheticStockSourceFor(ctx, read.connection.id));
         try {
             answers = await adapter.readAvailability(itemIds);
         } catch {

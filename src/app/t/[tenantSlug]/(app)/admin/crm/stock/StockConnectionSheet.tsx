@@ -167,7 +167,12 @@ export function StockConnectionSheet({
                                       })
                                     : t('crm.settings.stock.neverRead')}
                             </p>
-                            {!stockConnectionInUse(connection) && connection.can.edit && !connection.can.resume && (
+                            {!connection.providerOffered && (
+                                <p className="text-sm text-content-muted" id="crm-stock-sheet-not-offered">
+                                    {t('crm.settings.stock.notOffered')}
+                                </p>
+                            )}
+                            {connection.providerOffered && !stockConnectionInUse(connection) && connection.can.edit && !connection.can.resume && (
                                 <p className="text-sm text-content-muted" id="crm-stock-sheet-resume-held">
                                     {t('crm.settings.stock.resumeHeld')}
                                 </p>

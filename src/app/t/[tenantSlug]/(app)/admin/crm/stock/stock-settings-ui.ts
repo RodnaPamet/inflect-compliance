@@ -24,7 +24,7 @@ export interface StockLinkPageWire {
 }
 
 /** The server's providers, spelled out; a unit test holds them to the server's. */
-export const STOCK_PROVIDER_VALUES = ['SYNTHETIC'] as const;
+export const STOCK_PROVIDER_VALUES = ['SYNTHETIC', 'ERP_INVENTORY'] as const;
 export type StockProviderValue = (typeof STOCK_PROVIDER_VALUES)[number];
 
 /** The server's label limit (`CRM_STOCK_LABEL_MAX`); a unit test holds them equal. */
@@ -33,6 +33,12 @@ export const STOCK_LABEL_MAX = 80;
 /** Whether the connection is in use or was stopped. */
 export function stockConnectionInUse(connection: Pick<StockConnectionWire, 'disabledAt'>): boolean {
     return connection.disabledAt === null;
+}
+
+/** What the list route answers: every connection, and the stock systems the workspace may connect now. */
+export interface StockConnectionListWire {
+    connections: StockConnectionWire[];
+    offeredProviders: StockProviderValue[];
 }
 
 /** The create body as the route takes it, or what is missing. */

@@ -8,12 +8,12 @@
  *   • the synthetic provider answers items, availability and its movement
  *     feed as documented, answers a failure rather than an empty list, and
  *     expires a cursor that points before the feed's front;
- *   • the provider list and the one provider not built yet are the database enum.
+ *   • the provider list is the database enum, in the schema and the contract.
  */
 import { readFileSync } from 'fs';
 import path from 'path';
 import { CrmStockProvider } from '@prisma/client';
-import { CRM_STOCK_PROVIDERS, CRM_STOCK_PROVIDER_NOT_BUILT, STOCK_ADAPTER_METHODS, STOCK_FAILURES, type StockAdapter } from '@/lib/crm/stock/contract';
+import { CRM_STOCK_PROVIDERS, STOCK_ADAPTER_METHODS, STOCK_FAILURES, type StockAdapter } from '@/lib/crm/stock/contract';
 import { formatStockQuantity, parseStockQuantity } from '@/lib/crm/stock/quantity';
 import {
     readSyntheticStockCursor,
@@ -25,6 +25,7 @@ import {
 import { stockAdapterFor } from '@/lib/crm/stock/resolve';
 import { CRM_STOCK_PROVIDER_VALUES } from '@/app-layer/schemas/crm/stock.schemas';
 import { codeOf } from '../../helpers/source-blocks';
+import { makeRequestContext } from '../../helpers/make-context';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
 
@@ -88,24 +89,14 @@ describe('the stock adapter contract', () => {
         expect(contract).not.toMatch(/\b(cost|price|valuation|unitValue|amount)\b/i);
     });
 
-    it('the providers, with the one not built yet, are the database enum', () => {
+    it('the providers are the database enum, in the schema and the contract alike', () => {
         const providers = Object.values(CrmStockProvider).sort();
-        expect([...CRM_STOCK_PROVIDERS, CRM_STOCK_PROVIDER_NOT_BUILT].sort()).toEqual(providers);
-        expect([...CRM_STOCK_PROVIDER_VALUES]).toEqual([...CRM_STOCK_PROVIDERS]);
-    });
-
-    it('reads a connection to the provider that is not built yet as unavailable, never as empty', async () => {
-        const adapter = stockAdapterFor({ provider: CRM_STOCK_PROVIDER_NOT_BUILT }, source([balance()]));
-        const failed = { ok: false, failure: 'UNAVAILABLE' };
-        await expect(adapter.listItems({ take: 10 })).resolves.toEqual(failed);
-        await expect(adapter.readItem('ITEM-1')).resolves.toEqual(failed);
-        await expect(adapter.readAvailability(['ITEM-1'])).resolves.toEqual(failed);
-        await expect(adapter.listMovements(null, 10)).resolves.toEqual(failed);
-        expect(Object.keys(adapter).sort()).toEqual([...STOCK_ADAPTER_METHODS].sort());
+        expect([...CRM_STOCK_PROVIDERS].sort()).toEqual(providers);
+        expect([...CRM_STOCK_PROVIDER_VALUES].sort()).toEqual(providers);
     });
 
     it('gives the synthetic provider for a synthetic connection', async () => {
-        const adapter: StockAdapter = stockAdapterFor({ provider: 'SYNTHETIC' }, source([balance()]));
+        const adapter: StockAdapter = stockAdapterFor(makeRequestContext('OWNER'), { provider: 'SYNTHETIC' }, source([balance()]));
         await expect(adapter.readItem('ITEM-1')).resolves.toEqual({
             ok: true,
             value: { externalItemId: 'ITEM-1', itemLabel: 'Widget', unitCode: 'pcs' },
@@ -113,7 +104,7 @@ describe('the stock adapter contract', () => {
     });
 
     it('names its failures in a closed list, and none of them is "nothing there"', () => {
-        expect([...STOCK_FAILURES].sort()).toEqual(['CURSOR_EXPIRED', 'NOT_FOUND', 'TIMEOUT', 'UNAVAILABLE', 'UNEXPECTED_SHAPE']);
+        expect([...STOCK_FAILURES].sort()).toEqual(['CURSOR_EXPIRED', 'NOT_FOUND', 'NOT_OFFERED', 'TIMEOUT', 'UNAVAILABLE', 'UNEXPECTED_SHAPE']);
     });
 });
 
