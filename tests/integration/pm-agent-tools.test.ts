@@ -26,6 +26,7 @@ import { POST } from '@/app/api/mcp/route';
 import { GET as listProjectsRoute } from '@/app/api/t/[tenantSlug]/pm/v1/projects/route';
 import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { getAgentWorkItem, getAgentWorkSetup, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
 import { createProject, listProjects } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -193,6 +194,13 @@ describeFn('the PM module’s agent tools through /api/mcp', () => {
         expect(comments.items[0]).not.toHaveProperty('body');
         const found = await read<{ hits: Array<{ id: string }> }>(plaintext, 'pm_search', { query: 'ledger' });
         expect(found.hits.map((h) => h.id).sort()).toEqual([item.one!.id, item.two!.id].sort());
+
+        // Word for word what the person's own reads answer, whether an item is named by its key or its id.
+        const olive = as('olive');
+        const own = async (answer: Promise<unknown>) => JSON.parse(JSON.stringify(await answer)) as unknown;
+        expect(setup).toEqual(await own(getAgentWorkSetup(olive)));
+        expect(one).toEqual(await own(getAgentWorkItem(olive, item.one!.id)));
+        expect(comments).toEqual(await own(listAgentWorkItemComments(olive, item.one!.key, {})));
     });
 
     it('with a key limited to a project, reads that project alone', async () => {
