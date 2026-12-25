@@ -19,6 +19,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { importErpOpening, postErpJournal, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
+import { BANK_MOVEMENTS_IN_BOOKS } from '@/app-layer/usecases/erp/bank-in-books';
 import { createErpBankAccount, createErpBankProfile, updateErpBankAccount } from '@/app-layer/usecases/erp/bank-accounts';
 import { decideErpBankLine, listErpBankReviewLines } from '@/app-layer/usecases/erp/bank-statements';
 import { proposeErpBankMatch } from '@/app-layer/usecases/erp/bank-matches';
@@ -144,6 +145,16 @@ describe('what the close reads from the statements', () => {
         await bookCost(c, 'C3', '-10.00', '2026-04-02');
         await bookCost(c, 'C5', '-10.00');
         expect(await bankOf(c, '2026-03')).toMatchObject({ agrees: false, figures: ['BANK_STATEMENT_BALANCE 503 EUR 43500 42500'], blockers: ['BANK_TRANSACTIONS_OPEN 503'] });
+    });
+
+    it('says what the books held of a transaction on any day', async () => {
+        const booked = async (day: string) => (await prisma.$queryRawUnsafe<{ inBooks: unknown; postedLater: boolean }[]>(
+            `SELECT x."inBooks", x."postedLater" FROM (${BANK_MOVEMENTS_IN_BOOKS}) x JOIN "ErpBankMovement" m ON m."id" = x."id" WHERE m."externalTransactionId" = 'C3'`,
+            w.T1, bank.bankAccountId, day,
+        )).map((r) => [String(r.inBooks), r.postedLater]);
+        expect(await booked('2026-03-04')).toEqual([]);
+        expect(await booked('2026-03-31')).toEqual([['0', true]]);
+        expect(await booked('2026-04-02')).toEqual([['-1000', false]]);
     });
 });
 
