@@ -59,6 +59,7 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import { PageContextSchema } from '@/app-layer/ai/assistant/page-context';
 
 const TENANT: TenantContextValue = {
     userId: 'user-1',
@@ -368,19 +369,30 @@ describe('the page context the turn carries', () => {
         );
     });
 
-    it('DROPS a param the server would reject rather than losing the turn', async () => {
+    it('NAMES a filter whose value the server would reject, rather than losing the turn or the filter', async () => {
         // The server rejects the whole body on a schema violation, so one
-        // unacceptable value would cost the user their entire question. Losing
-        // that one filter from the context is much the smaller failure, and
-        // the acceptable ones beside it must still arrive.
-        searchParamsValue = new URLSearchParams('evidence=missing&q=a,b;c&bad%20key=x');
+        // unacceptable value would cost the user their entire question. Left
+        // out instead, the filter let the assistant answer about a longer list
+        // than the one on screen (Islestone module 6.4a): it is named, with a
+        // word in place of its value, and several values go joined by spaces.
+        searchParamsValue = new URLSearchParams(
+            `evidence=missing&status=OPEN,PLANNED&q=a,b;c&bad%20key=x&cf.7=y&owner=${Array(9).fill('0123456789').join(',')}&empty=`,
+        );
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
         await ask('anything');
         await waitFor(() => expect(screen.getByTestId('assistant-answer')).toBeInTheDocument());
 
         const filters = (sentBody().pageContext as { filters: Record<string, string> }).filters;
-        expect(filters).toEqual({ evidence: 'missing' });
+        expect(filters).toEqual({
+            evidence: 'missing',
+            status: 'OPEN PLANNED',
+            q: 'not-shown',
+            otherFilters: 'several',
+            owner: 'several',
+        });
+        // What is sent is what the server admits.
+        expect(PageContextSchema.safeParse(sentBody().pageContext).success).toBe(true);
     });
 
     it('omits the context entirely when there is nothing but the route', async () => {

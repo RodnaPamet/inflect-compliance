@@ -43,6 +43,9 @@ import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-too
 import { isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
+import { isPersonContext } from '@/app-layer/request-context-kind';
+import { canSee } from '@/lib/mcp/tool-visibility';
+import { pathTokensInResult } from './guidance';
 import type { LoopTool } from './tool-loop';
 
 /**
@@ -128,6 +131,13 @@ export interface AssistantToolSet {
      * a snapshot taken at construction would always be empty.
      */
     proposals(): readonly ProposalOutcome[];
+    /**
+     * The paths that stood in this turn's tool results, as `guidance.ts` reads
+     * them (Islestone module 6.4a): an answer that repeats one quotes the
+     * workspace's own data. Only a result the guard let through is read, since a
+     * flagged one never reaches the model.
+     */
+    quotedPaths(): ReadonlySet<string>;
 }
 
 /**
@@ -215,11 +225,23 @@ export function assistantTools(
     // Which of the offered names are PROPOSE tools, taken from the same
     // function the adapter filtered through rather than from a name pattern:
     // `propose_*` is a convention, and a convention is not a list.
-    const proposeNames = new Set(loadableProposeTools(inv).map((t) => t.name));
+    const proposeTools = loadableProposeTools(inv);
+    const proposeNames = new Set(proposeTools.map((t) => t.name));
+    // A PERSON is offered only the proposing tools whose key they hold
+    // (Islestone module 6.4a). `loadableProposeTools` leaves the key out on
+    // purpose, because an agent refused for its principal is a signal worth a
+    // row in the trail. A person who asks a question is none: the model would
+    // be told it can propose, try, and write an `AUTHZ_DENIED` entry under the
+    // name of somebody who did nothing. The funnel still asks at the call.
+    const withheld = new Set(
+        isPersonContext(inv.ctx) ? proposeTools.filter((t) => !canSee(inv, t.authorize.keys)).map((t) => t.name) : [],
+    );
     const outcomes: ProposalOutcome[] = [];
+    const quoted = new Set<string>();
 
     const out: LoopTool[] = [];
     for (const def of set.tools) {
+        if (withheld.has(def.name)) continue;
         const inputSchema = schemas.get(def.name);
         // A tool the adapter offered but the registry cannot describe would
         // reach the provider with no schema, and the model would guess at its
@@ -242,6 +264,7 @@ export function assistantTools(
                 // what the model reads — the model still gets the funnel's own
                 // honest sentence, which stays the second line of defence.
                 if (isPropose) outcomes.push(parseProposalOutcome(def.name, raw, titlesOf(args)));
+                for (const path of pathTokensInResult(raw)) quoted.add(path);
                 return raw;
             },
         });
@@ -249,8 +272,12 @@ export function assistantTools(
     return {
         tools: out,
         reviewRequired: () => set.review.required,
-        omitted: set.omitted,
+        omitted: [
+            ...set.omitted,
+            ...set.tools.filter((t) => withheld.has(t.name)).map((t) => ({ name: t.name, reason: 'SCOPE' as const })),
+        ],
         externalConnections: set.externalConnections,
         proposals: () => outcomes,
+        quotedPaths: () => quoted,
     };
 }

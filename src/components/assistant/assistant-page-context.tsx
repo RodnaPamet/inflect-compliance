@@ -62,15 +62,18 @@ export function AssistantPageContextProvider({ children }: { children: React.Rea
  * render while they are still undefined.
  */
 export function useReportAssistantContext(): (facts: AssistantPageFacts) => void {
-    const ctx = useContext(AssistantPageContextCtx);
+    // The setter alone, which never changes: the context's value does with every
+    // report, so a callback that hung on it called an effect that reports again,
+    // without end.
+    const report = useContext(AssistantPageContextCtx)?.setFacts;
     // No provider is not an error: the assistant is feature-gated, and a page
     // rendered with the launcher switched off should not throw for calling a
     // hook that now has nowhere to report to.
     return useCallback(
         (facts: AssistantPageFacts) => {
-            ctx?.setFacts(facts);
+            report?.(facts);
         },
-        [ctx],
+        [report],
     );
 }
 
@@ -84,10 +87,10 @@ export function useReportAssistantContext(): (facts: AssistantPageFacts) => void
 /**
  * Keys and values the server's `PageContextSchema` will accept.
  *
- * Mirrored here so an unacceptable param is DROPPED rather than sent. The
- * server rejects the whole body on a schema violation, so one filter value
- * containing a comma would cost the user their entire turn — losing that
- * filter from the context is the smaller failure by a wide margin.
+ * Mirrored here so an unacceptable param is never sent as it is. The server
+ * rejects the whole body on a schema violation, so one filter value containing
+ * a comma would cost the user their entire turn. `filterValue` below says what
+ * goes in its place.
  */
 const FILTER_KEY_OK = /^[A-Za-z0-9_-]{1,40}$/;
 const FILTER_VALUE_OK = /^[A-Za-z0-9 _.:+-]{1,80}$/;
@@ -104,6 +107,27 @@ const NOT_FILTERS = new Set(['ids', 'page', 'cursor', 'sort', 'dir', 'tab', 'vie
 
 /** How many filters are worth sending. Past this it is not filter state. */
 const MAX_FILTERS = 20;
+
+/**
+ * What stands for a filter whose value is not sent (Islestone module 6.4a):
+ * two or more values too long for the schema together, and one it does not
+ * admit, such as a search in Bulgarian. The filter is named all the same. The
+ * assistant then knows the list is narrower than what it reads, where a filter
+ * left out would let it answer about a list nobody is looking at.
+ */
+const SEVERAL = 'several';
+const NOT_SHOWN = 'not-shown';
+/** Filters whose NAME the schema does not admit (a custom field's, `cf.<id>`), under one that it does. */
+const OTHER_FILTERS = 'otherFilters';
+
+/** A filter's value in the server's shape. A list page joins several with commas, which the schema has not. */
+function filterValue(key: string, value: string): string {
+    const values = key === 'q' ? [value] : value.split(',').filter(Boolean);
+    const joined = values.join(' ');
+    // A value with a space in it would read as two among several.
+    if (FILTER_VALUE_OK.test(joined) && (values.length <= 1 || !values.some((v) => v.includes(' ')))) return joined;
+    return values.length > 1 ? SEVERAL : NOT_SHOWN;
+}
 const MAX_SELECTED_IDS = 50;
 
 export function useAssistantPageContext(): {
@@ -142,8 +166,10 @@ export function useAssistantPageContext(): {
                     continue;
                 }
                 if (NOT_FILTERS.has(key)) continue;
+                if (value.trim() === '') continue;
+                const named = FILTER_KEY_OK.test(key);
                 if (Object.keys(filters).length >= MAX_FILTERS) break;
-                if (FILTER_KEY_OK.test(key) && FILTER_VALUE_OK.test(value)) filters[key] = value;
+                filters[named ? key : OTHER_FILTERS] = named ? filterValue(key, value) : SEVERAL;
             }
         }
         return { filters, ids };
