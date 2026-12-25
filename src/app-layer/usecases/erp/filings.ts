@@ -9,7 +9,7 @@
  * activated by ANOTHER person presenting it (role separation: usecase and
  * CHECK). It stores a vault REFERENCE to the signing secret, never the
  * secret, and is valid for at most 365 days (CHECK). Revocation is final.
- * Expiry is read from `validTo`, never swept, so an expired or revoked
+ * Expiry is read from `validTo` on НАП's own day, never swept, so an expired or revoked
  * authority blocks a handoff the moment it lapses.
  *
  * An OBLIGATION names the book, service, period, deadline and channel. The

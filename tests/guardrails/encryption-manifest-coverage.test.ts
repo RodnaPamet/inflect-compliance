@@ -139,6 +139,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpSalesDocument.noteReason':
         'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
         'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
+    'ErpBankStatement.contentHash':
+        'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
+        'unique per account, so the same statement again is recognised, and it must be plaintext.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',

@@ -39,14 +39,21 @@ interface Props {
      * control here, or passes `false` when it has nothing to offer.
      */
     hint?: string | false;
+    /**
+     * What the cap cut. `results` (the default) leads with "Showing the first N
+     * results", true of a list that stops at N rows. `limit` says only that a
+     * read stopped at N: right where N counts something the page does not list,
+     * such as the mappings behind a count.
+     */
+    lead?: 'results' | 'limit';
 }
 
-export function TruncationBanner({ truncated, cap = LIST_BACKFILL_CAP, hint }: Props) {
+export function TruncationBanner({ truncated, cap = LIST_BACKFILL_CAP, hint, lead = 'results' }: Props) {
     if (!truncated) return null;
-    return <TruncationBannerNotice cap={cap} hint={hint} />;
+    return <TruncationBannerNotice cap={cap} hint={hint} lead={lead} />;
 }
 
-function TruncationBannerNotice({ cap, hint }: { cap: number; hint?: string | false }) {
+function TruncationBannerNotice({ cap, hint, lead }: { cap: number; hint?: string | false; lead: 'results' | 'limit' }) {
     // The message formats the cap for the viewer's locale (`{cap, number}`:
     // "5,000" / "5000"), so the banner needs no `useFormatter` — page tests
     // that mock next-intl with `useTranslations` alone still render it.
@@ -61,7 +68,7 @@ function TruncationBannerNotice({ cap, hint }: { cap: number; hint?: string | fa
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-content-warning" aria-hidden="true" />
             <div>
                 <span className="font-medium">
-                    {t('showingFirst', { cap })}
+                    {lead === 'limit' ? t('limitReached', { cap }) : t('showingFirst', { cap })}
                 </span>
                 {hint !== false && (
                     <>

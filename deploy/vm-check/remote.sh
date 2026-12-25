@@ -84,6 +84,13 @@
 #                        those name a page on every passage, and how many are
 #                        not indexed at all; plus passages against vectors.
 #                        Counts only (document parsing, ragflow.md)
+#   evidence-gap-prevalence
+#                        how often the evidence-gap panel would have something
+#                        to say: tenants holding current evidence, their
+#                        controls that hold some, how many of those hold none
+#                        in 30 days or only evidence due for review by then,
+#                        and how many tenants have the panel on. One row of
+#                        counts (docs/reasoning/ROADMAP.md, F1)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -1234,6 +1241,44 @@ SELECT c."sourceModel" AS source,
   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "KnowledgeChunkEmbedding" v
     WHERE v."tenantId" = c."tenantId" AND v."chunkId" = c.id AND v."contentHash" = c."contentHash")) AS passages_with_a_vector
 FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
+SQL
+    ;;
+
+evidence-gap-prevalence)
+    # Does last-support loss happen on real tenants, and how often (reasoning
+    # roadmap, F1)? The rules are the projection's
+    # (src/app-layer/services/evidence-gap-projection.ts): evidence counts while
+    # it is approved, not archived, not deleted and not expired; the retention
+    # sweep archives it once its date has passed, and the stale-review sweep
+    # takes it out once its review date has. One row of counts over every
+    # tenant: no tenant, control, framework or evidence is named.
+    echo "## Controls that lose their last evidence in the next 30 days"
+    echo
+    echo "Losing: every item it rests on is archived or expires by then. Due for review: some item is only past its review date by then."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(DISTINCT "tenantId") AS tenants_assessed,
+  count(DISTINCT "tenantId") FILTER (WHERE lost) AS tenants_with_a_loss,
+  count(DISTINCT "tenantId") FILTER (WHERE lost_or_due AND NOT lost) AS tenants_with_a_review_due,
+  count(*) AS controls_with_evidence,
+  count(*) FILTER (WHERE lost) AS controls_losing_it,
+  count(*) FILTER (WHERE lost_or_due AND NOT lost) AS controls_due_for_review,
+  (SELECT count(*) FROM "TenantSecuritySettings" s JOIN "Tenant" t ON t.id = s."tenantId" AND t."deletedAt" IS NULL
+    WHERE s."evidenceGapPanelEnabled") AS tenants_with_the_panel_on
+FROM (
+  SELECT l."tenantId", l."controlId", bool_and(e.gone) AS lost, bool_and(e.gone OR e.due) AS lost_or_due
+  FROM "EvidenceControlLink" l
+  JOIN "Tenant" t ON t.id = l."tenantId" AND t."deletedAt" IS NULL
+  JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+  JOIN (
+    SELECT id, COALESCE("retentionUntil" < at.horizon, false) OR COALESCE("expiredAt" <= at.horizon, false) AS gone,
+      COALESCE("nextReviewDate" < at.horizon, false) AS due
+    FROM "Evidence", (SELECT now() AT TIME ZONE 'UTC' AS now, now() AT TIME ZONE 'UTC' + interval '30 days' AS horizon) at
+    WHERE status = 'APPROVED' AND NOT "isArchived" AND "deletedAt" IS NULL AND ("expiredAt" IS NULL OR at.now < "expiredAt")
+  ) e ON e.id = l."evidenceId"
+  GROUP BY l."tenantId", l."controlId"
+) supported;
 SQL
     ;;
 

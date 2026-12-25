@@ -9,10 +9,12 @@ import { KPIStat } from '@/components/ui/metric';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading, textLinkVariants } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { usePermissions } from '@/lib/tenant-context-provider';
+
+import { UnalignedMappingsNotice, type UnalignedMappingsView } from './UnalignedMappingsNotice';
 
 /**
  * The EVIDENCE-GAP panel on a framework's Coverage tab (F2, owner decisions
@@ -36,7 +38,12 @@ import { usePermissions } from '@/lib/tenant-context-provider';
  * carries the switch, and it is off by default, so a placeholder while loading,
  * or an error when the first request fails, would show most admins a feature
  * their workspace never turned on. Once there is an answer it stays on screen,
- * also when a later refresh fails.
+ * also when a later refresh fails, and it always says when it was worked out.
+ *
+ * The order is the server's: a requirement losing every control that evidences
+ * it before one another control still supports, linked before mapped, and the
+ * soonest lapse first. Each evidence item links to its own record, which asks
+ * for permission afresh.
  */
 
 type Cause = 'RETENTION_SWEEP' | 'EXPIRY' | 'REVIEW_DUE';
@@ -49,6 +56,8 @@ interface GapEvidence {
     expiredAt: string | null;
     nextReviewDate: string | null;
     cause: Cause;
+    /** Its review date passes before `cause` does. */
+    reviewFirst?: boolean;
 }
 
 interface GapControl {
@@ -65,6 +74,10 @@ interface GapRequirement {
     code: string;
     title: string | null;
     via: 'DIRECT' | 'INHERITED';
+    /** FULL: no other linked control holds evidence by the horizon. Never FULL through a mapping. */
+    impact: 'FULL' | 'PARTIAL';
+    stillSupportedBy: number;
+    othersDueForReview: number;
     controlIds: string[];
     witness: {
         controlId: string;
@@ -86,20 +99,27 @@ interface EnabledBase {
     horizon: string;
 }
 
+interface AssessedBase extends EnabledBase {
+    unalignedMappings?: UnalignedMappingsView;
+}
+
 export type EvidenceGapPayload =
     | { enabled: false }
     | (EnabledBase & { status: 'INCOMPLETE'; truncated: true; truncatedReads: string[]; cap: number })
-    | (EnabledBase & {
+    | (AssessedBase & {
           status: 'NOT_ASSESSED';
           truncated: false;
           reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (EnabledBase &
+    | (AssessedBase &
           GapClass & {
               status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
               truncated: false;
               reviewDue: GapClass;
           });
+
+/** These badges carry a phrase, wider in Bulgarian than a phone's card is on one line. */
+const WRAPPING_BADGE = 'whitespace-normal rounded-lg';
 
 export function EvidenceGapPanel({ tenantSlug, frameworkKey }: { tenantSlug: string; frameworkKey: string }) {
     const permissions = usePermissions();
@@ -136,7 +156,12 @@ function EvidenceGapPanelBody({
                 <div className="space-y-tight">
                     <Heading level={3}>{t('heading', { days: data.horizonDays })}</Heading>
                     <p className="text-sm text-content-muted">{t('description', { date: horizonDate })}</p>
+                    <p className="text-xs text-content-muted" data-testid="evidence-gap-assessed-on">
+                        {t('assessedOn', { when: formatDateTime(data.now) })}
+                    </p>
                 </div>
+
+                {data.status !== 'INCOMPLETE' && <UnalignedMappingsNotice unaligned={data.unalignedMappings} />}
 
                 {data.status === 'INCOMPLETE' && (
                     <div data-testid="evidence-gap-incomplete">
@@ -182,7 +207,7 @@ function EvidenceGapPanelBody({
                                         <div className="flex flex-wrap items-baseline gap-compact">
                                             <code className="font-mono text-xs text-content-subtle">{r.code}</code>
                                             {r.title && <span className="text-sm text-content-default">{tc(r.title)}</span>}
-                                            <StatusBadge variant="neutral" size="sm" icon={null}>
+                                            <StatusBadge variant="neutral" size="sm" icon={null} className={WRAPPING_BADGE}>
                                                 {r.via === 'DIRECT'
                                                     ? t('viaDirect')
                                                     : t('viaMapping', {
@@ -191,7 +216,22 @@ function EvidenceGapPanelBody({
                                                               : '',
                                                       })}
                                             </StatusBadge>
+                                            {r.impact === 'FULL' && (
+                                                <StatusBadge variant="warning" size="sm" icon={null} className={WRAPPING_BADGE}>
+                                                    {t('impactFull')}
+                                                </StatusBadge>
+                                            )}
                                         </div>
+                                        {r.stillSupportedBy > 0 && (
+                                            <p className="text-xs text-content-muted">
+                                                {t('stillSupported', { count: r.stillSupportedBy })}
+                                            </p>
+                                        )}
+                                        {r.othersDueForReview > 0 && (
+                                            <p className="text-xs text-content-muted">
+                                                {t('othersDueForReview', { count: r.othersDueForReview })}
+                                            </p>
+                                        )}
                                         {r.via === 'INHERITED' && r.witness.linkedRequirement && (
                                             <p className="text-xs text-content-muted">
                                                 {t('mappedFrom', {
@@ -271,10 +311,16 @@ function ControlEvidenceList({
 }) {
     const t = useTranslations('frameworks.detail.evidenceGap');
     const tc = useContentText();
+    // Soonest date first, the one the list is ordered by. The review date alone
+    // would offer a scan as the remedy for an item that is archived anyway.
     const causeText = (e: GapEvidence): string => {
-        if (e.cause === 'RETENTION_SWEEP') return t('causeRetention', { date: formatDate(e.retentionUntil) });
-        if (e.cause === 'REVIEW_DUE') return t('causeReview', { date: formatDate(e.nextReviewDate) });
-        return t('causeExpiry', { date: formatDate(e.expiredAt) });
+        const review = t('causeReview', { date: formatDate(e.nextReviewDate) });
+        if (e.cause === 'REVIEW_DUE') return review;
+        const gone =
+            e.cause === 'RETENTION_SWEEP'
+                ? t('causeRetention', { date: formatDate(e.retentionUntil) })
+                : t('causeExpiry', { date: formatDate(e.expiredAt) });
+        return e.reviewFirst ? `${review}; ${gone}` : gone;
     };
 
     return (
@@ -304,7 +350,12 @@ function ControlEvidenceList({
                     <ul className="space-y-tight pl-4 text-xs">
                         {c.evidence.map((e) => (
                             <li key={e.evidenceId} className="flex flex-wrap items-baseline gap-compact">
-                                <span className="min-w-0 max-w-full break-words text-content-default">{e.title ?? e.evidenceId}</span>
+                                <Link
+                                    href={`/t/${tenantSlug}/evidence?ev=${encodeURIComponent(e.evidenceId)}`}
+                                    className={cn(textLinkVariants({ tone: 'link' }), 'inline min-w-0 max-w-full break-words')}
+                                >
+                                    {e.title ?? e.evidenceId}
+                                </Link>
                                 <span className="text-content-muted">{causeText(e)}</span>
                             </li>
                         ))}
