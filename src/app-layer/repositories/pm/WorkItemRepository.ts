@@ -471,6 +471,7 @@ export const workItemGateSelect = {
     stateId: true,
     stateCategory: true,
     assigneeId: true,
+    delegateAgentId: true,
     cycleId: true,
     milestoneId: true,
     goalId: true,
@@ -535,6 +536,8 @@ export type WorkItemPatch = Partial<{
     /** A19a: its estimate, the column of its team's unit (`setWorkItemEstimate`). */
     estimatePoints: number | null;
     estimateMinutes: number | null;
+    /** 6.3a: the agent working on it (`delegate.ts`). Clearing the assignee clears it too, by a trigger. */
+    delegateAgentId: string | null;
 }>;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
