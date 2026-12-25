@@ -87,7 +87,7 @@ describeFn('the PM transition record and the analytics reads', () => {
             milestone: fc.constantFrom<string | null>('m1', null),
             deleted: fc.integer({ min: 0, max: 6 }).map((n) => n === 0),
             points: fc.option(fc.integer({ min: 0, max: 8 }), { nil: null }),
-            // An import's row (A39a; Islestone's decision 730): the item's arrival.
+            // An import's row (A39a; Islestone's decision 730): the item's arrival, where it is the item's first.
             arrival: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
         });
 
@@ -101,6 +101,10 @@ describeFn('the PM transition record and the analytics reads', () => {
             const projectOf = { a: w.projectId, b: w.otherProjectId, gone: deletedProjectId };
             const teamOf = { a: w.teamId, b: w.otherTeamId, gone: w.teamId };
             const prefix = `${w.suite}-r${round}-`;
+            // The database marks an arrival on the item's insert alone, so only the first row of an item can be one.
+            const firstOf = new Map<number, Row>();
+            const at = (r: Row) => BASE + r.hour * 3_600_000 + r.ms * 1_800_000;
+            for (const r of raw) if (!firstOf.has(r.item) || at(r) < at(firstOf.get(r.item)!)) firstOf.set(r.item, r);
             await prisma.workItemTransition.createMany({
                 data: raw.map((r) => ({
                     tenantId: w.tenantId,
@@ -113,8 +117,8 @@ describeFn('the PM transition record and the analytics reads', () => {
                     milestoneId: r.milestone,
                     deleted: r.deleted,
                     estimatePoints: r.points,
-                    importId: r.arrival ? `${w.suite}-import` : null,
-                    at: new Date(BASE + r.hour * 3_600_000 + r.ms * 1_800_000),
+                    importId: r.arrival && firstOf.get(r.item) === r ? `${w.suite}-import` : null,
+                    at: new Date(at(r)),
                 })),
             });
             await chainCategories(prefix);
