@@ -64,10 +64,12 @@ tax, audit or accounting advice, and nothing in the product may import or name t
   there can only leave out quotes of the same kind, so every other gap is still whole.
 - **Overdue follow-ups stay in the sales report.** `overdue_tasks` (Business P11) already counts them, with its own list. A
   second list on this sheet could disagree with it.
-- **Two released snapshot revisions are refused, not settled by taking the newer.** Which one was meant is a person's to say.
+- **Two released snapshot revisions are refused, not settled by taking the newer.** Which one was meant is a person's to
+  say. Two accepted revisions of one document are refused for the same reason.
 - **A count nobody made is UNKNOWN, and totals are absent, not zero, when nothing was counted.**
 - **Checked against ERP's issued-invoice answer (#6779).** An invoice ERP issued is linked like any other and reads "ERP" as
-  its issuer. One with other figures holds the entry, which the queue shows and the chain leaves out.
+  its issuer. On a queued entry, one with other figures holds it, which the queue shows and the chain leaves out. On an
+  entry already handed off or linked it waits in review, whatever its figures, and the chain lists it (`IN_REVIEW_OPEN`).
 
 - **The sheet's introduction is one sentence.** It listed every kind of gap, and the sheet keeps its header in view, so at
   360 px it covered half the screen. The groups below name each kind.

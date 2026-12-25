@@ -34,13 +34,14 @@
 
 - **Requirement coverage is link existence.** `DIRECT` when a non-deleted control links the requirement; inherited
   routes give `PARTIALLY_COVERED` (an INTERSECT-or-stronger mapping, capped below COVERED) or `REVIEW_NEEDED`
-  (RELATED only); otherwise `NOT_COVERED` (`src/app-layer/usecases/framework/inherited-coverage.ts:49-57,107-111`).
-  `coveragePercent` is mapped requirements over total (`src/app-layer/usecases/framework/coverage.ts:127`). Evidence
-  plays no part in either.
+  (RELATED only); otherwise `NOT_COVERED` (`classifyRequirement` in
+  `src/app-layer/usecases/framework/inherited-coverage.ts`). `coveragePercent` is mapped requirements over total
+  (`computeCoverage` in `src/app-layer/usecases/framework/coverage.ts`). Evidence plays no part in either.
 - **"Approved and current" evidence** is APPROVED, not archived, not deleted, `expiredAt` null or later than `now`
-  (`src/lib/compliance/coverage-evidence.ts:33-56`). `expiredAt` is written by the retention sweep
-  (`src/app-layer/jobs/retention.ts:38-78`); the future dates `retentionUntil` and `nextReviewDate` are not read by
-  this predicate. `evidenceFreshnessBucket` (`src/lib/evidence-review-currency.ts:105-133`) is a second definition.
+  (`isCoverageQualifyingEvidence` in `src/lib/compliance/coverage-evidence.ts`). `expiredAt` is written by the
+  retention sweep (`runEvidenceRetentionSweep` in `src/app-layer/jobs/retention.ts`); the future dates `retentionUntil`
+  and `nextReviewDate` are not read by this predicate. `evidenceFreshnessBucket`
+  (`src/lib/evidence-review-currency.ts`) is a second definition.
 - **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`, declared in
   `src/lib/mapping-edge-cap.ts` and applied in `src/app-layer/services/inherited-requirement-coverage.ts`), one past
   the cap, and reports `truncated`; the read orders by `id` explicitly and judges its temporal window at a `now` the
@@ -62,18 +63,19 @@
   (`tests/integration/inherited-coverage-edge-cap.test.ts`).
 - **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
   requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
+  when the workspace holds a control that one of those mappings starts from
   (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
   decision; the mapping reports, which count nothing, already join the two.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
-- **Not built.** SAF-T (P19, #6788, open), bank statements (P20, #6777, open), the audit snapshot receiver and a
-  released snapshot manifest. No generic feature-flag table. Built since this list was first written: the CRM
-  pilot (P13, #6758), ERP books, VAT and the monthly close (P14–P18), employment records (P22), payroll with the
-  figures declarations 1 and 6 are made from (P23, #6789; the product does not file them), and ERP's answer to
-  CRM about an issued invoice (#6779). An audit engagement exists too: it is `AuditCycle`
-  (`prisma/schema/audit-workflow.prisma`). See F3 to F5 below.
+- **Not built.** SAF-T (P19, #6788, open), the audit snapshot receiver and a released snapshot manifest. No generic
+  feature-flag table. Built since this list was first written: the CRM pilot (P13, #6758), ERP books, VAT and the
+  monthly close (P14–P18), bank statements and their matching (P20, #6777), employment records (P22), payroll with the
+  figures declarations 1 and 6 are made from (P23, #6789; the product does not file them), and ERP's answer to CRM about
+  an issued invoice (#6779). An audit engagement exists too: it is `AuditCycle` (`prisma/schema/audit-workflow.prisma`).
+  See F3 to F5 below.
 - **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
   (`src/app-layer/services/evidence-gap-projection.ts`) and the `reach` operation it is built on
   (`src/app-layer/services/reach.ts`) are read by `getFrameworkEvidenceGaps`
@@ -86,11 +88,13 @@
   second correction, 24 December 2026: retention is not the only sweep. The stale-review sweep takes an approved item
   out of coverage once its review date passes, so the projection carries those controls as a second class, `reviewDue`.
 - **What the panel lists, and in which order.** A requirement with a control of its own that keeps its evidence is not
-  listed as reached through a mapping; one whose own control loses evidence is, with how many others keep theirs or
-  only until a review. `impact` is FULL when no other linked control that holds evidence keeps it, and never for a
-  mapped requirement. FULL comes before PARTIAL, linked before mapped, the soonest lapse first, then the code. The
-  mapping named is the strongest that reaches the requirement, then the lowest id. Requirements of packs the workspace
-  did not choose are left out, as the coverage figure leaves them out.
+  listed as reached through a mapping; one whose own control loses evidence is, with how many others keep theirs or only
+  until a review. `impact` is FULL when no other linked control keeps its evidence and none rests on evidence due for
+  review by the horizon, and never for a mapped requirement. A requirement can be reached by a control linked to it and
+  by another through a mapping: each mapped control then says so beside its name. FULL comes before PARTIAL, linked
+  before mapped, the soonest lapse first, then the code. The mapping named is the strongest that reaches the
+  requirement, then the lowest id. Requirements of packs the workspace did not choose are left out, as the coverage
+  figure leaves them out.
 - **No source revision is carried, and here is why.** The original plan asked for one on each result, to be checked
   before use. Nothing here is stored: each request works the answer out from the rows as they stand, asks permission
   afresh, and carries the instant it was worked out (`now`), which the panel shows. The links open the control and the
@@ -105,13 +109,15 @@ Everything this roadmap shipped was reviewed on 24 December 2026, each finding c
 the code. The findings were fixed in three packages: F1 the framework comparison (#6769), F2 the evidence-gap panel
 (#6776), F3 the invoice evidence chain (#6781).
 
-**How it was reviewed, and how it was not.** The plan asks for an independent review of each phase before it passes. That
-did not happen: F0 to F5 and C4 were marked PASS, or built, by the agent that wrote them, and no pull request has a
+**How it was reviewed, and how it was not.** The plan asks for an independent review of each phase before it passes.
+That did not happen: F0 to F5 and C4 were marked PASS, or built, by the agent that wrote them, and no pull request has a
 review on GitHub. The one adversarial review came afterwards, by agents, over the whole programme in three repositories:
-138 findings raised, 127 confirmed. Each package since then has had an independent agent review before its merge, and what
-it raised was repaired first: two issues in F1, one in F2, one in F3, three in FC1, one in FC2. **No person has reviewed
-any of it.** The agents' records are not kept in this repository. On 25 December every row of the register was decided
-again: PASS now needs both the checks on a merged commit and a recorded review.
+138 findings raised, 127 confirmed. Each package since then has had an independent agent review before its merge, and
+what it raised was repaired first: two issues in F1, one in F2, one in F3, three in FC1, one in FC2. A final agent
+review of what is on main and in FC2, on 25 December, raised 13 more, repaired in FC2; the two that changed what a user
+sees are F2-11 and F2-12 below. **No person has reviewed any of it.** The agents' records are not kept in this
+repository. On 25 December every row of the register was decided again: PASS now needs both the checks on a merged
+commit and a recorded review.
 
 One row below is one defect; findings that described the same defect are merged. "Fixed"
 means the code changed and a test that failed before the change passes; for the two documentation rows, F2-9 and F3-5,
@@ -142,6 +148,8 @@ that the text was corrected. The gate rows are in
 | F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
 | F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
 | F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
+| F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. | Fixed: each control's own route is in the answer, and a mapped one says so | FC2 |
+| F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
 | F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
 | F3-2 | An entry whose invoice was refused or never sent, and never tried again, was no gap. | Fixed (owner decision: a gap after 14 days) | F3 |
 | F3-3 | A failed refresh kept the earlier verdict on screen with no error and no time. | Fixed | F3 |
@@ -300,15 +308,16 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 - **Offline half (built 25 December 2026, owner decision the same day), on fictional data only.** Two pure modules in
   `src/lib/audit-snapshot-offline/`. `validate.ts` says whether a review may stand on an evidence set: the engagement is
   under way, exactly one manifest is released, and its engagement, client, period, file hashes and totals agree. Every
-  reason it may not is named, from a closed list of fifteen. `difference.ts` compares the book with an independent
+  reason it may not is named, from a closed list of sixteen. `difference.ts` compares the book with an independent
   count: the units that differ at the book's unit cost, and separately what the line's value holds that units times
   cost does not explain. A line nobody counted is UNKNOWN, never zero. Each result carries the snapshot's, the count's,
   the working paper's and each document's revision.
   **It computes on made-up fixtures and is not tax, audit or accounting advice.** No page, route, job, permission or
   agent tool reaches it, which `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds.
 - **What F3.H asked, on the fixtures** (`tests/unit/audit-snapshot-offline.test.ts`): six units in the book at EUR 60
-  against five counted gives one unit and EUR 60, with the snapshot unchanged. A file replaced after approval, engagement
-  ids swapped, evidence withdrawn after review and two released revisions are each refused by name.
+  against five counted gives one unit and EUR 60, with the snapshot unchanged. A file replaced after approval,
+  engagement ids swapped, evidence withdrawn after review and two released revisions are each refused by name. So are
+  two accepted revisions of one document.
 - **Live half, still blocked.** The engagement exists: it is `AuditCycle`. What is missing is a released manifest and the
   receiver that would take one (Audit roadmap Phase 6, client data intake, `docs/infleqt-audit-roadmap.md`), and the
   stock count against the book (Phase 7). The cross-module snapshot contract exists only as prose
@@ -319,11 +328,12 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 
 #### F4 · ERP and Bulgarian filings — its trigger has fired, not re-planned yet
 
-- **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are several now. The ledger,
-  VAT and VIES returns, the monthly close, fixed assets, annual statements and employment records landed with Business
-  P14–P18 and P22, and payroll with P23 (#6789): it is calculated, approved and posted, and gives the figures
-  declarations 1 and 6 are made from. Filing them and paying salaries stay outside the product.
-- **Still missing.** SAF-T (P19, #6788, open) and bank statements (P20, #6777, open).
+- **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are several now. The
+  ledger, VAT and VIES returns, the monthly close, fixed assets, annual statements and employment records landed with
+  Business P14–P18 and P22, bank statements and their matching with P20 (#6777), and payroll with P23 (#6789): it is
+  calculated, approved and posted, and gives the figures declarations 1 and 6 are made from. Filing them and paying
+  salaries stay outside the product.
+- **Still missing.** SAF-T (P19, #6788, open).
 - **Next.** The trigger was the first ERP schema file with a ledger, so F4 is due a plan of its own, against those
   models. Nothing in F4 has been built or measured.
 
@@ -335,7 +345,9 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `src/app-layer/usecases/crm/invoice-*.ts`.
 - **Landed since the re-plan.** P13, the CRM pilot on external books (#6758). The ERP side of the status message
   (#6779): ERP answers CRM about an invoice it issued, the entry's issuer reads `ERP`, and its invoice is linked like any
-  other. An ERP invoice with other figures holds the entry (`ERP_FIGURES_DIFFER`), which the finance queue shows.
+  other. An ERP invoice with other figures holds an entry still queued (`ERP_FIGURES_DIFFER`), which the finance queue
+  shows. On an entry already handed off or linked, an ERP invoice waits in review whatever its figures, and the chain
+  lists it as `IN_REVIEW_OPEN`.
 - **First gate (built 18 December 2026, owner's go-ahead the same day).** A read-only "Evidence chain" sheet on the
   CRM finance page, for finance reviewers only (`crm.finance_review`, a person), with no switch. The rules are
   `src/lib/crm/invoice-evidence-chain.ts`; the reads `src/app-layer/usecases/crm/invoice-evidence-chain.ts`
@@ -490,7 +502,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Test search, export and agent tools as side doors to the evidence chain, as FC1 did for the panel | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
 | Accepted quotes that never reached finance (FC2) | A counts-only production check for the evidence chain and for cut reads | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
 | The offline half of F3 (FC2) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study; a finance reviewer for F5; an owner with an operator for F6 |
-| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | Prepare the F2 study: 20 made-up cases and a scoring sheet | **Other work:** F3 on Audit Phases 6 and 7; F4 on SAF-T (#6788) and bank statements (#6777), then a controller and a payroll reviewer; real refusals in F5 on a real accounting provider |
+| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | Prepare the F2 study: 20 made-up cases and a scoring sheet | **Other work:** F3 on Audit Phases 6 and 7; F4 on SAF-T (#6788), then a controller and a payroll reviewer; real refusals in F5 on a real accounting provider |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
 Inkquisitor's [DECISION.md](https://github.com/RodnaPamet/Inkquisitor/blob/main/docs/reasoning/DECISION.md).

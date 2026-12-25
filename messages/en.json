@@ -12050,6 +12050,7 @@
         "viaDirect": "Linked directly",
         "viaMapping": "Through a mapping ({strength})",
         "mappedFrom": "Reached from {framework} {code}",
+        "controlMappedFrom": "(through a mapping from {framework} {code}, {strength})",
         "impactFull": "No other linked control keeps evidence",
         "stillSupported": "Still supported by {count, plural, one {# other linked control that keeps its evidence} other {# other linked controls that keep their evidence}}.",
         "othersDueForReview": "{count, plural, one {# other linked control rests on evidence due for review by then.} other {# other linked controls rest on evidence due for review by then.}}",

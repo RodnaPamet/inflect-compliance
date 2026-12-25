@@ -11,8 +11,10 @@
  * finance queue is theirs and an entry is read by finance even after its
  * account was made private.
  *
- * EIGHTEEN READS, whatever the population, in three rounds, and four more for
- * the rows when it lists a gap:
+ * SIXTEEN READS, whatever the population, sent in two batches (ten for steps 1
+ * and 2, six for step 3), and five more for the rows when it lists a gap (step
+ * 4). A relation load inside one of them is not counted here; the chain suite
+ * holds that the statements do not grow with the population:
  *  1. the population COUNTED: the entries by status (one GROUP BY) and the
  *     accepted quotes with no entry (`openOfferWhere`), neither capped, and the
  *     workspace's order policy;
@@ -33,9 +35,9 @@
  *     own question (`exclusionOf`, then `orderExclusionOf`). The database walks
  *     past the accepted quotes that do have an entry to find them; they are not
  *     returned;
- *  3. the HANDED_OFF events of round 2's entries; the entries the attempts and
+ *  3. the HANDED_OFF events of step 2's entries; the entries the attempts and
  *     references name, by id, for display; the observations and facts of
- *     round 2's references; and the in-flight entries' accepted revisions
+ *     step 2's references; and the in-flight entries' accepted revisions
  *     (`revisionWithQuoteSelect`, lines included) and stored documents, by id,
  *     as a handoff's planning reads them. Each in-flight entry is then judged
  *     by the finance queue's own `reconcileWith`: pricing and document checks
@@ -177,7 +179,7 @@ const offerSelect = {
     salesOrders: { where: liveOrder, take: 1, select: { orderNumber: true, status: true } },
 } as const;
 
-/** The rows' own reads (round 4): what names each listed entry, and the last thing confirmed about it. */
+/** The rows' own reads (step 4): what names each listed entry, and the last thing confirmed about it. */
 async function describeEntries(db: PrismaTx, ctx: RequestContext, now: Date, caps: CrmEvidenceChainCaps, intentIds: string[]) {
     const [entries, links] = await Promise.all([
         db.crmInvoiceIntent.findMany({

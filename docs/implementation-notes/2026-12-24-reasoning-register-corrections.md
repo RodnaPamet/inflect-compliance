@@ -27,7 +27,7 @@ blocked by whom.
 
 | File | Role |
 |---|---|
-| `docs/reasoning/Review.csv` | 36 rows decided again, two added for the completion packages |
+| `docs/reasoning/Review.csv` | 36 rows decided again; two added for the completion packages and two for the defects the final review found |
 | `docs/reasoning/ROADMAP.md` | Standing first; the replaced requirements; sizes; the closing table |
 | `docs/reasoning/REVIEW.md` | Seven statements corrected in place, each listed at the end |
 | `CLAUDE.md` | The bounded read written down as one rule, beside `findMany` |
@@ -44,8 +44,10 @@ blocked by whom.
   the case or the screen is the owner's choice.
 - **Merged commits replace branch names.** Completion package FC2 merges in the same commit as the
   register, so its rows say so: a commit cannot name itself.
-- **No test reads the register.** This repository does not gate CI on prose (`CLAUDE.md`, "Never gate CI on prose"). Its
-  shape was checked once with a throwaway script: every row has every cell the decision needs, and every cited file
+- **No test judges what the register says.** This repository does not gate CI on prose (`CLAUDE.md`, "Never gate CI on
+  prose"). One guard does read the file, as it reads every table here: it looks for product files that name the offline
+  snapshot check, and it lets `docs/reasoning/` through, because the register cites those files. The register's shape was
+  checked once with a throwaway script: every row has every cell the decision needs, and every cited file
   exists.
 - **A cited commit is one GitHub answers for.** A merge commit is on main; a repair made before the merge is named by the
   commit its pull request holds. The first version of the F2 and F3 rows named four ids from before a rebase, which only

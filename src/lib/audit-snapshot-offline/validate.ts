@@ -68,7 +68,7 @@ export interface OfflineEvidenceSet {
     manifests: readonly OfflineManifest[];
     /** The files as they are now, by name. */
     files: Readonly<Record<string, string>>;
-    /** The documents the review's sample lines rest on. */
+    /** The documents the review's sample lines rest on. At most one revision of each may be accepted. */
     evidence: readonly OfflineEvidence[];
 }
 
@@ -108,6 +108,7 @@ export const OFFLINE_REFUSAL_CODES = [
     'NO_LINES',
     'TOTALS_DIFFER',
     'EVIDENCE_WITHDRAWN',
+    'TWO_EVIDENCE_REVISIONS',
 ] as const;
 export type OfflineRefusalCode = (typeof OFFLINE_REFUSAL_CODES)[number];
 
@@ -144,14 +145,18 @@ function readLines(files: readonly { name: string; content: string }[]) {
     const lines = new Map<string, OfflineBookLine>();
     const refusals: OfflineRefusal[] = [];
     for (const { name, content } of files) {
-        const [header, ...rows] = content.split('\n').map((r) => r.trim()).filter((r) => r !== '');
-        if (header !== OFFLINE_FILE_HEADER) {
-            refusals.push({ code: 'LINE_UNREADABLE', subject: `${name}:1` });
+        // Numbered before the blank lines go, so a refusal names the line a person sees in the file.
+        const [header, ...rows] = content
+            .split('\n')
+            .map((text, i) => ({ row: text.trim(), at: i + 1 }))
+            .filter(({ row }) => row !== '');
+        if (header?.row !== OFFLINE_FILE_HEADER) {
+            refusals.push({ code: 'LINE_UNREADABLE', subject: `${name}:${header?.at ?? 1}` });
             continue;
         }
-        rows.forEach((row, i) => {
+        rows.forEach(({ row, at }) => {
             const line = lineOf(row);
-            if (!line) refusals.push({ code: 'LINE_UNREADABLE', subject: `${name}:${i + 2}` });
+            if (!line) refusals.push({ code: 'LINE_UNREADABLE', subject: `${name}:${at}` });
             else if (lines.has(line.lineId)) refusals.push({ code: 'LINE_TWICE', subject: line.lineId });
             else lines.set(line.lineId, line);
         });
@@ -179,6 +184,13 @@ export function validateOfflineSnapshot(set: OfflineEvidenceSet): OfflineValidat
     }
     for (const e of set.evidence) {
         if (e.status === 'WITHDRAWN') refusals.push({ code: 'EVIDENCE_WITHDRAWN', subject: `${e.id}@${e.revision}` });
+    }
+    const accepted = Map.groupBy(set.evidence.filter((e) => e.status === 'ACCEPTED'), (e) => e.id);
+    for (const revisions of accepted.values()) {
+        // As with the snapshot itself: which one the review stood on is a person's to say.
+        if (revisions.length > 1) {
+            refusals.push({ code: 'TWO_EVIDENCE_REVISIONS', subject: revisions.map((e) => `${e.id}@${e.revision}`).join(', ') });
+        }
     }
     const released = set.manifests.filter((m) => m.status === 'RELEASED');
     if (released.length === 0) {

@@ -105,6 +105,21 @@ describe('the evidence set', () => {
             oneFile([OFFLINE_FILE_HEADER, 'L1,CHAIR,6.5,6000,36000', 'L2,DESK,2,1e3,30500', 'L3,LAMP,1,1,', ',LAMP,1,1,1', 'L5,,1,1,1', 'L6,LAMP,1'].join('\n'), { lines: 6, units: '0', valueCents: '0' }),
             ['LINE_UNREADABLE main.csv:2', 'LINE_UNREADABLE main.csv:3', 'LINE_UNREADABLE main.csv:4', 'LINE_UNREADABLE main.csv:5', 'LINE_UNREADABLE main.csv:6', 'LINE_UNREADABLE main.csv:7'],
         ],
+        [
+            'a line after a blank one, by its place in the file',
+            oneFile(`${OFFLINE_FILE_HEADER}\n\nL1,CHAIR,6,6000,36000\n\nbad\n`, { lines: 1, units: '6', valueCents: '36000' }),
+            ['LINE_UNREADABLE main.csv:5'],
+        ],
+        [
+            'a header that is wrong, after a blank line',
+            oneFile('\nid,units\nL1,6\n', { lines: 1, units: '6', valueCents: '0' }),
+            ['LINE_UNREADABLE main.csv:2'],
+        ],
+        [
+            'two accepted revisions of one document, whichever is listed last',
+            evidenceSet({ evidence: [{ id: 'count-sheet', revision: 2, status: 'ACCEPTED' }, { id: 'price-list', revision: 1, status: 'ACCEPTED' }, { id: 'count-sheet', revision: 1, status: 'ACCEPTED' }] }),
+            ['TWO_EVIDENCE_REVISIONS count-sheet@2, count-sheet@1'],
+        ],
         // ── The four of F3.H ────────────────────────────────────────────────
         [
             'one file replaced after approval',

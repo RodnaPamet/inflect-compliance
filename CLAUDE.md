@@ -6487,8 +6487,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
-  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
-  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
+  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
   missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
