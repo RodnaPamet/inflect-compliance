@@ -17,7 +17,7 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { BANK_REJECTION_CODES, BANK_UNMATCH_CODES } from '@/lib/erp/bank-matching';
+import { BANK_REJECTION_CODES, BANK_UNMATCH_CODES } from '@/lib/erp/bank-match-codes';
 import type { BankMatchAnswer } from '@/lib/erp/bank-match-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 

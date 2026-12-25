@@ -10,7 +10,7 @@
  * Client-safe: type imports only from the server.
  */
 import type { listErpBankMatches, ErpBankMatchView, ErpBankSuggestionView, listErpBankMovements } from '@/app-layer/usecases/erp/bank-matches';
-import type { BankTargetKind } from './bank-matching';
+import type { BankTargetKind } from './bank-match-codes';
 import { convertMinor, isRateText, minorAsText, parseAmountMinor, parseSignedMinor } from './ledger';
 import { ERP_LEDGER_PAGE_SIZE, type Wire } from './ledger-ui';
 

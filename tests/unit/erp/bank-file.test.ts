@@ -71,3 +71,45 @@ describe('a mapping is checked before it is kept', () => {
     ])('%s', (field, patch) => expect(mappingRefusal({ ...M, ...patch } as BankFileMapping)?.field).toBe(field));
     test('a whole mapping passes', () => expect(mappingRefusal(M)).toBeNull());
 });
+
+describe('what a bank writes in and around its lines', () => {
+    const N: BankFileMapping = { ...M, columns: { bookingDay: 'Date', valueDay: 'Value', amount: 'Amount', externalId: 'Id', narrative: 'Text', payer: 'Payer', currency: 'Ccy' } };
+    const wide = (...rows: string[]) => Buffer.from(['Date;Value;Amount;Id;Text;Payer;Ccy', ...rows].join('\n'), 'utf8');
+
+    test('a quoted text may hold a quote and a line break, and the next bad line keeps its own number', () => {
+        const row = '05.02.2026;07.02.2026;1,00;A;"Paid ""in full""\nthank you";Buyer;eur';
+        const r = readBankFile(wide(row), N, 'EUR');
+        expect(r.ok && r.entries).toMatchObject([{ bookingDay: '2026-02-05', valueDay: '2026-02-07', narrative: 'Paid "in full" thank you' }]);
+        expect(readBankFile(wide(row, 'x;;1,00;;;;'), N, 'EUR')).toMatchObject({ reason: 'ERP_BANK_FILE_LINE_INVALID', line: 4, column: 'bookingDay' });
+    });
+
+    test('a value day, a currency code, an id or a cell that does not read is refused by its column', () => {
+        const refused = (row: string) => readBankFile(wide(row), N, 'EUR');
+        expect(refused('05.02.2026;soon;1,00;;;;')).toMatchObject({ column: 'valueDay' });
+        expect(refused('05.02.2026;;1,00;;;;euro')).toMatchObject({ column: 'currency' });
+        expect(refused(`05.02.2026;;1,00;${'9'.repeat(121)};;;`)).toMatchObject({ column: 'externalId' });
+        expect(refused(`05.02.2026;;1,00;;${'x'.repeat(20_000)};;`)).toMatchObject({ column: 'narrative' });
+    });
+
+    test('a row shorter than its header leaves the missing cells empty', () => {
+        const r = readBankFile(wide('05.02.2026;;1,00'), N, 'EUR');
+        expect(r.ok && r.entries).toMatchObject([{ signedMinor: 100, externalId: null, narrative: null, payer: null }]);
+    });
+
+    test('text of the right encoding that holds a zero byte is no statement', () => {
+        expect(readBankFile(Buffer.from('Date;Amount\u0000\n', 'utf8'), N, 'EUR')).toMatchObject({ reason: 'ERP_BANK_FILE_NOT_TEXT' });
+    });
+
+    test('an amount that does not read is refused in every way of writing it', () => {
+        const dc: BankFileMapping = { ...M, amountStyle: 'DEBIT_CREDIT', columns: { bookingDay: 'd', debit: 'out', credit: 'in' } };
+        for (const cells of ['x;', ';x', ';-1,00', ';']) {
+            expect(readBankFile(Buffer.from(`d;out;in\n05.02.2026;${cells}\n`), dc, 'EUR')).toMatchObject({ reason: 'ERP_BANK_FILE_LINE_INVALID', column: 'debit' });
+        }
+        const ind: BankFileMapping = { ...M, amountStyle: 'INDICATOR', debitIndicator: 'D', columns: { bookingDay: 'd', amount: 'a', indicator: 'i' } };
+        for (const amount of ['x', '-1,00']) {
+            expect(readBankFile(Buffer.from(`d;a;i\n05.02.2026;${amount};D\n`), ind, 'EUR')).toMatchObject({ column: 'amount' });
+        }
+    });
+
+    test.each([['-0,00', ','], ['0,0', ','], ['-0', ',']] as const)('%s is zero', (text, sep) => expect(readBankAmount(text, sep)).toBe(0));
+});
