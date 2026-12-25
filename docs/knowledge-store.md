@@ -185,7 +185,32 @@ now or is due to read it again.
   know, which is also the first fill, the ones an older revision built, and
   passages whose record is gone.
 
-No search asks for a module's passages yet.
+**Search by meaning over them** (`src/app-layer/usecases/module-knowledge-search.ts`,
+`searchModuleKnowledge`) embeds a query and answers with the nearest records:
+
+- The module says which of its scopes the caller sees now and how similar a passage
+  must be. The sources the caller may not read (`mayRead`) are left out. Both only
+  narrow the search. What is shown is decided by `cite`, for every hit, on the
+  primary database.
+- **No stored text is shown.** The store says which passage is near, by its hash. The
+  passage is then cut from the record as it is now, and dropped when the record no
+  longer says it. So text that was removed is not shown while the index waits for its
+  next run.
+- A query is at most 500 characters, is given up after 1.5 seconds, and no transaction
+  is open meanwhile. A statement of the search may run for 1.5 seconds in the database
+  (`statementTimeoutMs`).
+- Every state in which it cannot search is a named answer (`answered: false`), never an
+  empty list. The log line has the reason, never the query.
+
+The PM module joins it with its search by words (`src/app-layer/usecases/pm/related.ts`)
+behind two routes, `GET /pm/search/related?q=` and `GET /pm/work-items/<id>/related`,
+limited together to 30 requests a minute for one person. The search page shows "Related
+by meaning" below its results, and an item at the end of its Links tab. With the switch
+closed neither asks for it. With no answer the search page stays as it was, and the item
+says so. How similar is similar enough is one number, `MIN_SIMILARITY`
+(`src/lib/pm/search/related.ts`): a cautious guess until an evaluation measures it.
+
+`scripts/pm-seed-scale/measure-knowledge.ts` measures recall and time on the scale seed.
 
 ### Rebuild and backfill
 

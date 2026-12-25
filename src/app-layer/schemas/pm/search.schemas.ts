@@ -14,3 +14,9 @@ export const PmSearchQuerySchema = z.object({
     q: z.string().max(1000).optional(),
     limit: z.coerce.number().int().min(1).max(MAX_PER_TYPE_LIMIT).optional(),
 });
+
+/** `/pm/search/related` (6.5c). `only=meaning` leaves out the word search, for a page that made it already. */
+export const PmRelatedQuerySchema = z.object({
+    q: z.string().max(1000).optional(),
+    only: z.literal('meaning').optional(),
+});

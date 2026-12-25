@@ -120,6 +120,21 @@ export class ProjectRepository {
         });
     }
 
+    /**
+     * The projects whose records a search offers the caller: live, visible and
+     * unarchived, by id, the newest first (6.5c). It narrows a search by meaning;
+     * what is shown is decided by `findSearchRows` of the items and pages.
+     */
+    static async searchableIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, take: number): Promise<string[]> {
+        const rows = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v)] },
+            orderBy: { id: 'desc' },
+            take,
+            select: { id: true },
+        });
+        return rows.map((r) => r.id);
+    }
+
     static async list(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, opts: { teamId?: string; includeArchived?: boolean } = {}) {
         const rows = await db.project.findMany({
             where: {

@@ -208,6 +208,15 @@ describe('a filtered search over the shared per-revision index still finds the t
         await createPgvectorStore().search(CTX, QUERY);
         expect([statements.some(indexScan), statements.some(exactScan)]).toEqual([true, false]);
     });
+
+    it('a search with a time of its own sets it first, in its own transaction, and one without sets none (6.5c)', async () => {
+        searchTx(1);
+        await createPgvectorStore().search(CTX, { ...QUERY, statementTimeoutMs: 1_500 });
+        const own = statements.filter((s) => !s.sql.includes('pg_extension'));
+        expect(own[0]!.sql).toContain("set_config('statement_timeout',");
+        expect(own[0]!.values).toEqual(['1500']);
+        expect(new Set(own.map((s) => s.txn)).size).toBe(1);
+    });
 });
 
 describe('whose rows a statement reads (Islestone module 6.5a)', () => {
