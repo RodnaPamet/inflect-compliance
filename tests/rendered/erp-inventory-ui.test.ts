@@ -7,8 +7,8 @@ import {
     blankStockLine, deviceInstant, inventoryPath, inventoryQueryOf, inventoryViewOf, isReversibleMovement, stockLineBody, stockRefusalKey,
     STOCK_REFUSALS, typedQuantity, type StockFormItem, type StockFormLine, type StockTracking,
 } from '@/lib/erp/inventory-ui';
-import en from '../../../messages/en.json';
-import bg from '../../../messages/bg.json';
+import en from '../../messages/en.json';
+import bg from '../../messages/bg.json';
 
 const reader = (values: Record<string, string>) => (key: string) => values[key] ?? null;
 

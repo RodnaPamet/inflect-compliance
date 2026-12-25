@@ -8,8 +8,8 @@ import * as match from '@/lib/erp/bill-match';
 import * as ui from '@/lib/erp/purchasing-ui';
 import * as purchasing from '@/lib/erp/purchasing';
 import { quantityOf } from '@/lib/erp/quantity';
-import en from '../../../messages/en.json';
-import bg from '../../../messages/bg.json';
+import en from '../../messages/en.json';
+import bg from '../../messages/bg.json';
 
 describe('the lists a browser cannot import', () => {
     it.each([
@@ -180,5 +180,84 @@ describe('a change to a rule or to terms', () => {
         expect(ui.supplierTermChange(term, { ...termForm, unitPrice: '4,75' })).toEqual({ ok: true, body: { expectedVersion: 2, unitPrice: '4.75' } });
         expect(ui.supplierTermChange(term, { ...termForm, leadTimeDays: '731' })).toEqual({ ok: false, missing: 'leadTime' });
         expect(ui.supplierTermBody({ ...termForm, itemId: null })).toEqual({ ok: false, missing: 'item' });
+    });
+});
+
+describe('what is shown', () => {
+    it('writes an amount and a price in their own currency, and keeps the text of one the browser does not know', () => {
+        expect(ui.unitPriceText('4.166667', 'EUR', 'en')).toBe('€4.166667');
+        expect(ui.unitPriceText('not a price', 'EUR', 'en')).toBe('not a price EUR');
+        expect(ui.unitPriceText('4.5', '??', 'en')).toBe('4.5 ??');
+        expect(ui.plainAmountText(1250, 'en')).toBe('12.50');
+        expect(ui.percentText(250, 'en')).toBe('2.5%');
+    });
+
+    it('writes a quantity with the reader\'s decimal mark, never rounded', () => {
+        expect(ui.quantityText('1234.000001', 'bg')).toBe('1234,000001');
+        expect(ui.quantityText('1234.000001', 'en')).toBe('1234.000001');
+        expect(ui.isPositiveQuantity('0')).toBe(false);
+        expect(ui.isPositiveQuantity('0.5')).toBe(true);
+        expect(ui.isPositiveQuantity('many')).toBe(false);
+        expect(ui.isLess('1', '1.000001')).toBe(true);
+    });
+
+    it('reads an active filter, a retired one, and neither', () => {
+        expect(ui.reorderRuleListPath({ use: 'active' })).toBe('/erp/purchasing/reorder-rules?active=true&limit=50');
+        expect([ui.activeOf('active'), ui.activeOf('retired'), ui.activeOf(null)]).toEqual(['true', 'false', undefined]);
+    });
+});
+
+describe('what a form still lacks', () => {
+    const order = { supplierId: 's', warehouseId: 'w', currency: 'EUR', expectedDay: '2027-01-10', lines: [{ itemId: 'i1', quantity: '1', unit: null, unitPrice: '2', vatRateBp: 2000 }] };
+
+    it('sends the item\'s own unit as none and the VAT rate that was chosen', () => {
+        expect(ui.purchaseOrderBody(order)).toMatchObject({ ok: true, body: { lines: [{ itemId: 'i1', quantity: '1', unitPrice: '2', vatRateBp: 2000 }] } });
+        expect(ui.purchaseOrderBody({ ...order, lines: [{ ...order.lines[0], itemId: null }] })).toEqual({ ok: false, missing: 'item', line: 1 });
+    });
+
+    it('refuses goods whose quantity does not read, and sends the lot and its expiry date', () => {
+        const goods = { orderLineId: 'l1', tracking: 'LOT', expiryTracked: true, quantity: '4', unitId: null, binId: 'b', lotCode: ' L1 ', expiryDay: '2027-05-01', serials: '' };
+        expect(ui.goodsBody('receive', { documentRef: '', lines: [{ ...goods, quantity: 'four' }] }, 'c')).toEqual({ ok: false, missing: 'quantity', line: 1 });
+        expect(ui.goodsBody('receive', { documentRef: '', lines: [goods] }, 'c')).toEqual({
+            ok: true, body: { lines: [{ orderLineId: 'l1', binId: 'b', quantity: '4', lotCode: 'L1', expiryDay: '2027-05-01' }], commandId: 'c' },
+        });
+    });
+
+    it('asks for the bill and the order before it compares them, and names the reviewer', () => {
+        const match = { billId: 'b', purchaseOrderId: 'o', expectedRevision: 2, reviewerUserId: 'u1', lines: [{ purchaseOrderLineId: 'l1', quantity: '1', net: '1' }] };
+        expect(ui.billMatchBody({ ...match, billId: null }, 'c')).toEqual({ ok: false, missing: 'bill' });
+        expect(ui.billMatchBody({ ...match, purchaseOrderId: null }, 'c')).toEqual({ ok: false, missing: 'order' });
+        expect(ui.billMatchBody(match, 'c')).toMatchObject({ ok: true, body: { reviewerUserId: 'u1' } });
+        expect(ui.matchFormNetMinor([{ purchaseOrderLineId: 'l1', quantity: '1', net: 'x' }])).toBeNull();
+        expect(ui.matchFormNetMinor([{ purchaseOrderLineId: 'l1', quantity: '', net: '' }])).toBe(0);
+    });
+
+    const rule = { itemId: 'i', warehouseId: 'w', supplierId: 's1', reorderPoint: '5', reorderQuantity: '20', active: true };
+    it.each([
+        ['item', { itemId: null }], ['warehouse', { warehouseId: null }], ['supplier', { supplierId: null }],
+        ['point', { reorderPoint: '-1' }], ['quantity', { reorderQuantity: '0' }],
+    ])('names a rule\'s missing %s', (missing, change) => {
+        expect(ui.reorderRuleBody({ ...rule, ...change })).toEqual({ ok: false, missing });
+    });
+
+    it('refuses a change to a rule that does not read', () => {
+        const saved = { supplierId: 's1', reorderPoint: '5', reorderQuantity: '20', active: true, version: 1 };
+        expect(ui.reorderRuleChange(saved, { ...rule, reorderPoint: 'x' })).toEqual({ ok: false, missing: 'point' });
+    });
+
+    const terms = { supplierId: 's', itemId: 'i', supplierSku: ' F-1 ', purchaseUnitId: 'u', minQuantity: '1', leadTimeDays: '3', unitPrice: '4,5', currency: 'eur', active: true };
+    it.each([
+        ['supplier', { supplierId: null }], ['unit', { purchaseUnitId: null }], ['price', { unitPrice: '' }],
+        ['currency', { currency: 'E1R' }], ['minimum', { minQuantity: '0' }], ['leadTime', { leadTimeDays: 'soon' }],
+    ])('names the terms\' missing %s', (missing, change) => {
+        expect(ui.supplierTermBody({ ...terms, ...change })).toEqual({ ok: false, missing });
+    });
+
+    it('sends new terms as the route takes them, and a price nobody could read as a change', () => {
+        expect(ui.supplierTermBody(terms)).toEqual({
+            ok: true, body: { supplierId: 's', itemId: 'i', supplierSku: 'F-1', purchaseUnitId: 'u', minQuantity: '1', leadTimeDays: 3, unitPrice: '4.5', currency: 'EUR' },
+        });
+        const hidden = { supplierSku: 'F-1', purchaseUnitId: 'u', minQuantity: '1', leadTimeDays: 3, unitPrice: null, currency: 'EUR', active: true, version: 7 };
+        expect(ui.supplierTermChange(hidden, terms)).toEqual({ ok: true, body: { expectedVersion: 7, unitPrice: '4.5' } });
     });
 });

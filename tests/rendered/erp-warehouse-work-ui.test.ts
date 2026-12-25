@@ -5,7 +5,7 @@
  */
 import type { StockFormItem, StockTracking } from '@/lib/erp/inventory-ui';
 import {
-    countedOf, entryBase, entryMissing, lineByCode, lineForItem, lotStanding, planPick, warehouseJobOf, withScan, withSerial, workBodyLines,
+    awaitedCode, countedOf, entryBase, entryMissing, entryUnit, heldByCode, lineByCode, lineForItem, lotStanding, planPick, warehouseJobOf, withScan, withSerial, workBodyLines,
     workUnitsOf, type HeldStock, type WorkEntry, type WorkLine, type WorkUnit,
 } from '@/lib/erp/warehouse-work-ui';
 
@@ -145,5 +145,61 @@ describe('a lot in the warehouse, units and jobs', () => {
         ] }).map((u) => u.unitId)).toEqual(['pcs', 'box']);
         expect(warehouseJobOf('pick')).toBe('pick');
         expect(warehouseJobOf('delete')).toBe('receive');
+    });
+});
+
+describe('a list that is half done', () => {
+    const lot = item('l', 'LOT');
+    const serial = item('s', 'SERIAL');
+    const scan = { item: lot, units: [PCS], unitId: 'pcs', line: null, binId: '', quantity: '1' };
+
+    it('keeps an amount as it is when the line was only tapped, and counts a blank one from nothing', () => {
+        const tapped = withScan([], { ...scan, quantity: '' }, 'k1');
+        expect(tapped[0]).toMatchObject({ quantity: '', fixed: false });
+        expect(withScan(tapped, { ...scan, quantity: '' }, 'k2')).toEqual(tapped);
+        expect(withScan(tapped, scan, 'k3')[0]).toMatchObject({ key: 'k1', quantity: '1' });
+    });
+
+    it('takes the lot the document names, and starts another entry for another lot', () => {
+        const first = withScan([], { ...scan, line: line('l1', 'l', '5', { lotCode: 'L1' }) }, 'k1');
+        expect(first[0]).toMatchObject({ lineId: 'l1', lotCode: 'L1', fixed: true });
+        expect(withScan(first, { ...scan, line: line('l1', 'l', '5'), lotCode: 'L2' }, 'k2').map((e) => e.lotCode)).toEqual(['L2', 'L1']);
+    });
+
+    it('waits for the lot or the serial number of what was scanned last, and for nothing else', () => {
+        const open = entry({ item: lot });
+        expect(awaitedCode([], null)).toBeNull();
+        expect(awaitedCode([open], null)).toEqual({ entry: open, what: 'lot' });
+        expect(awaitedCode([{ ...open, lotCode: 'L1' }], null)).toBeNull();
+        expect(awaitedCode([{ ...open, fixed: true }], null)).toBeNull();
+        expect(awaitedCode([entry({ item: item('x') })], null)).toBeNull();
+        const unit = entry({ item: serial, lineId: 'l1', quantity: '', serials: ['SN1'] });
+        expect(awaitedCode([unit], null)).toEqual({ entry: unit, what: 'serial' });
+        expect(awaitedCode([unit], [line('l1', 's', '2')])).toEqual({ entry: unit, what: 'serial' });
+        // The line is full: a stray code is unknown, never one more.
+        expect(awaitedCode([unit], [line('l1', 's', '1')])).toBeNull();
+    });
+
+    it('counts nothing for an entry that does not read', () => {
+        expect(entryBase(entry({ item: serial, quantity: '' }))).toBeNull();
+        expect(entryBase(entry({ item: item('x'), quantity: 'two' }))).toBeNull();
+        expect(countedOf([entry({ item: item('x'), lineId: 'l1', quantity: 'two' })], 'l1')).toBe('0');
+        expect(entryUnit(entry({ item: item('x'), unitId: 'gone' }))).toEqual(PCS);
+    });
+
+    it('finds held stock by its lot or serial number, the serial number first', () => {
+        const rows = [held('r1', 'l1', '4', { lotCode: 'A1' }), held('r2', 'l1', '1', { serialCode: 'A1' })];
+        expect(heldByCode(rows, 'a1')?.id).toBe('r2');
+        expect(heldByCode([rows[0]], 'a1')?.id).toBe('r1');
+        expect(heldByCode(rows, 'b9')).toBeNull();
+        expect(heldByCode(rows, ' ')).toBeNull();
+        expect(lineByCode([line('l1', 's', '1', { serialCode: 'SN1' })], 'sn1')?.id).toBe('l1');
+        expect(lineByCode([], '')).toBeNull();
+    });
+
+    it('asks for no stock for an entry that belongs to no line or does not read', () => {
+        const x = item('x');
+        expect(planPick([entry({ item: x }), entry({ item: x, lineId: 'l1', quantity: '' })], [held('r1', 'l1', '4')])).toEqual({ uses: [], shortages: [] });
+        expect(warehouseJobOf(null)).toBe('receive');
     });
 });
