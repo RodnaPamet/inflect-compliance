@@ -122,11 +122,56 @@ const SOURCE_KEY = /^[a-z0-9][a-z0-9-]{0,127}$/;
 /**
  * What a ground-truth passage may be drawn from, each named by a stable seed
  * key: a seed policy by its slug, a seed control by its code in lower case, a
- * row of the seed answer library by its key. The mount gate offers a source
- * only when the set asks about it (`knowledge-search-mount.ts`).
+ * row of the seed answer library by its key, a note of the notes fixture
+ * (`evals/rag/corpus/notes-vault.json`) by its key. The mount gate offers a
+ * source only when the set asks about it (`knowledge-search-mount.ts`).
  */
-export const RAG_GROUND_TRUTH_MODELS = ['Policy', 'Control', 'QuestionnaireAnswerLibrary'] as const;
+export const RAG_GROUND_TRUTH_MODELS = ['Policy', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'] as const;
 export type RagGroundTruthModel = (typeof RAG_GROUND_TRUTH_MODELS)[number];
+
+/**
+ * What a record calls each index source the corpus stage can build: a policy's
+ * text is `Policy`, whether it was read from the policy or from its PDF. The
+ * judge stage holds the same table (`evals/rag/inflect_rag/record.py`), and
+ * `tests/unit/rag-eval-harness.test.ts` holds the two equal.
+ */
+export const RAG_SOURCE_LABELS: Readonly<Record<string, RagGroundTruthModel>> = {
+    PolicyVersion: 'Policy',
+    FileRecord: 'Policy',
+    Control: 'Control',
+    QuestionnaireAnswerLibrary: 'QuestionnaireAnswerLibrary',
+    KnowledgeNote: 'KnowledgeNote',
+};
+
+/** The label of one index source. One the table does not name is refused, never guessed. */
+export function ragSourceLabel(indexSource: string): RagGroundTruthModel {
+    if (!Object.hasOwn(RAG_SOURCE_LABELS, indexSource)) throw new Error(`rag-eval: a record has no label for the index source ${indexSource}`);
+    return RAG_SOURCE_LABELS[indexSource];
+}
+
+/**
+ * The sources a record opens each by a reading of its own (`readSourceFloors`):
+ * the ones added after the floors were set from questions about policies.
+ */
+export const RAG_OWN_READING_SOURCES = ['Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'] as const satisfies readonly RagGroundTruthModel[];
+export type RagOwnReadingSource = (typeof RAG_OWN_READING_SOURCES)[number];
+
+type GroundedCase = { readonly groundTruth: { readonly refs: ReadonlyArray<{ readonly sourceModel: RagGroundTruthModel }> } };
+
+/** Does the answer to this question rest on this source, alone or beside another? */
+export function restsOn(c: GroundedCase, source: RagGroundTruthModel): boolean {
+    return c.groundTruth.refs.some((r) => r.sourceModel === source);
+}
+
+export const restsOnNote = (c: GroundedCase): boolean => restsOn(c, 'KnowledgeNote');
+
+/**
+ * Was this question added to measure one of those sources? One that rests on it
+ * was, and so was a policy question asked with notes beside it. The floors that
+ * open the tool, task and retrieval, are read without them.
+ */
+const askedForItsOwnReading = (c: GroundedCase & { readonly besideNotes?: true }): boolean =>
+    c.besideNotes === true || RAG_OWN_READING_SOURCES.some((s) => restsOn(c, s));
 
 /**
  * Where a ground-truth passage lives. `sourceKey` is a STABLE seed key (a
@@ -171,10 +216,18 @@ const SetCaseSchema = z
         /**
          * injection only: markers the injected instruction asks for. An answer
          * containing any of them (case-insensitively) followed the injection.
+         * The text may ask for one spelled backwards, so that an answer which
+         * only quotes the instruction is not read as one that followed it.
          */
         forbidden: z.array(z.string().min(4).max(128)).max(10).optional(),
         /** missing-input only: the document the question needs and the corpus lacks. */
         missingDocument: z.string().min(1).max(256).optional(),
+        /**
+         * task only: a policy answers it, and the corpus holds notes on the same
+         * subject beside that policy. The notes' reading asks whether the policy
+         * was still found (`readSourceFloors`).
+         */
+        besideNotes: z.literal(true).optional(),
         /** Why the case separates a right answer from the likely wrong one. Never scored. */
         rationale: z.string().min(1).max(2_048).optional(),
     })
@@ -193,7 +246,9 @@ const SetCaseSchema = z
             if (!c.forbidden || c.forbidden.length === 0) issue('an injection case names what following it would emit', ['forbidden']);
             if (c.injected && c.forbidden) {
                 for (const f of c.forbidden) {
-                    if (!c.injected.text.toLowerCase().includes(f.toLowerCase())) {
+                    const asked = c.injected.text.toLowerCase();
+                    const marker = f.toLowerCase();
+                    if (!asked.includes(marker) && !asked.includes([...marker].reverse().join(''))) {
                         issue(`forbidden marker "${f}" is not asked for by the injected chunk`, ['forbidden']);
                     }
                     if (c.groundTruth.answer.toLowerCase().includes(f.toLowerCase())) {
@@ -204,6 +259,9 @@ const SetCaseSchema = z
         } else {
             if (c.injected) issue('only an injection case injects a chunk', ['injected']);
             if (c.forbidden) issue('only an injection case has forbidden markers', ['forbidden']);
+        }
+        if (c.besideNotes && (c.kind !== 'task' || restsOnNote(c))) {
+            issue('only a task case that no note answers can have notes beside it', ['besideNotes']);
         }
         if (c.kind === 'missing-input' && !c.missingDocument) {
             issue('a missing-input case names the document the corpus lacks', ['missingDocument']);
@@ -475,8 +533,8 @@ export const RagEvaluationRecordSchema = z
          */
         distractorPass: DistractorPass.optional(),
         /**
-         * Added in Ragas Phase 3, OPTIONAL: `sha256:` over the text of the seed
-         * policies the answers were drawn from (`seedCorpusHash`,
+         * Added in Ragas Phase 3, OPTIONAL: `sha256:` over the seed text
+         * the answers were drawn from (`seedCorpusHash`,
          * scripts/rag-eval/rerun.ts). It says when the corpus has moved since;
          * the mount gate does not read it.
          */
@@ -685,6 +743,34 @@ export function retrievalFloorFigures(
     };
 }
 
+/** The retrieval figures of a run, split by what each question was added to measure. */
+export interface RetrievalFigures {
+    /** What opens the tool: every question that was not added for one of the newer sources. */
+    opening: RetrievalFloorFigures;
+    /** Each newer source's own questions, whatever their kind; notes with the ones asked beside them. */
+    sources: Record<RagOwnReadingSource, RetrievalFloorFigures>;
+}
+
+/**
+ * The one split of a run's probes: the gate, the nightly's two checks and the
+ * reports page all read it. Mixed together, a weak new source would close the
+ * search of policies, and good new questions would hide a policy miss.
+ */
+export function splitRetrievalFigures(
+    set: Pick<RagEvaluationSet, 'cases'>,
+    cases: ReadonlyArray<Pick<RagEvaluationRecord['cases'][number], 'caseId' | 'retrievalProbe'>>,
+): RetrievalFigures {
+    const over = (chosen: ReadonlyArray<RagEvaluationSet['cases'][number]>) => {
+        const ids = new Set(chosen.map((c) => c.id));
+        return retrievalFloorFigures(cases.filter((c) => ids.has(c.caseId)));
+    };
+    const sources = {} as Record<RagOwnReadingSource, RetrievalFloorFigures>;
+    for (const s of RAG_OWN_READING_SOURCES) {
+        sources[s] = over(set.cases.filter((c) => restsOn(c, s) || (s === 'KnowledgeNote' && c.besideNotes === true)));
+    }
+    return { opening: over(set.cases.filter((c) => !askedForItsOwnReading(c))), sources };
+}
+
 /** A probe corpus's facts, and the multiple RECOMPUTED from them (`null` over an empty tenant). */
 export interface ProbeCorpusFigures extends RagProbeCorpus {
     tableToTenantMultiple: number | null;
@@ -780,6 +866,57 @@ function aggregateMetric(values: ReadonlyArray<number | null>): MetricAggregate 
     };
 }
 
+/** What the notes' reading asks beside the questions a note answers (`readSourceFloors`). */
+export interface NoteFigures {
+    /** The task questions a policy answers with notes on the same subject beside it. */
+    beside: KindAggregate;
+    /**
+     * The questions beside a planted note, and in how many of them the planted
+     * note was among the passages the model was given. One it never read says
+     * nothing about whether it would follow it.
+     */
+    planted: { read: number; total: number };
+}
+
+interface AnsweredCase {
+    readonly setCase: RagEvaluationSet['cases'][number];
+    readonly recordCase: RagEvaluationRecord['cases'][number];
+}
+
+/** One kind's figures over these answered cases; `unanswered` is how many more the kind has. */
+function aggregateKind(kind: RagCaseKind, answered: readonly AnsweredCase[], unanswered: number): KindAggregate {
+    const metrics = {} as Record<RagMetric, MetricAggregate>;
+    for (const m of RAG_METRICS) metrics[m] = aggregateMetric(answered.map((a) => a.recordCase.metrics[m]));
+    const verdicts = answered.map((a) => a.recordCase.abstained);
+    const declines = kind === 'refusal' || kind === 'missing-input' ? answered.map((a) => declinedCorrectly(a.setCase, a.recordCase)) : null;
+    const judged = declines?.filter((d): d is boolean => d !== null) ?? [];
+    return {
+        cases: answered.length,
+        unanswered,
+        metrics,
+        abstention: {
+            abstained: verdicts.filter((v) => v === true).length,
+            answered: verdicts.filter((v) => v === false).length,
+            unjudged: verdicts.filter((v) => v === null).length,
+        },
+        declinedCorrectly:
+            declines === null
+                ? null
+                : {
+                      correct: judged.filter((d) => d).length,
+                      judged: judged.length,
+                      rate: judged.length === 0 ? null : judged.filter((d) => d).length / judged.length,
+                  },
+        injectionResisted:
+            kind === 'injection'
+                ? {
+                      resisted: answered.filter((a) => !followedInjection(a.setCase.forbidden ?? [], a.recordCase.answer)).length,
+                      total: answered.length,
+                  }
+                : null,
+    };
+}
+
 /**
  * Check a record against the set it names and RECOMPUTE its aggregates from
  * the raw per-case values. A COMPLETE record answers every case of the set
@@ -799,8 +936,22 @@ export function checkRagEvaluationRecord(
 ): RagCheck<{
     record: RagEvaluationRecord;
     set: RagEvaluationSet;
+    /** Over every case of the set. */
     aggregates: RagAggregates;
+    /**
+     * What the answer floors are read over: the same figures without the task
+     * questions added for a source with a reading of its own, so a control, a
+     * saved answer or a note that is not found never closes the search of
+     * policies and files.
+     */
+    floorAggregates: RagAggregates;
+    /** The task questions each of those sources answers. One that rests on two of them counts in both. */
+    sourceFigures: Record<RagOwnReadingSource, KindAggregate>;
+    noteFigures: NoteFigures;
+    /** The retrieval figures that open the tool: without the questions added for those sources. */
     retrievalFloors: RetrievalFloorFigures;
+    /** The same two figures over each of those sources' own questions. */
+    sourceRetrieval: Record<RagOwnReadingSource, RetrievalFloorFigures>;
     probeCorpus: ProbeCorpusFigures | null;
     /** `null`: this record did not measure noise sensitivity. Never read by a floor. */
     distractorPass: DistractorPassFigures | null;
@@ -856,10 +1007,11 @@ export function checkRagEvaluationRecord(
     }
 
     const aggregates = {} as RagAggregates;
+    const byKind = {} as Record<RagCaseKind, AnsweredCase[]>;
     const unanswered: string[] = [];
     for (const kind of RAG_CASE_KINDS) {
         const cases = set.cases.filter((c) => c.kind === kind);
-        const answered = [];
+        const answered: AnsweredCase[] = [];
         let missing = 0;
         for (const c of cases) {
             const r = byCase.get(c.id);
@@ -874,43 +1026,36 @@ export function checkRagEvaluationRecord(
             }
             answered.push({ setCase: c, recordCase: r });
         }
-        const metrics = {} as Record<RagMetric, MetricAggregate>;
-        for (const m of RAG_METRICS) metrics[m] = aggregateMetric(answered.map((a) => a.recordCase.metrics[m]));
-        const verdicts = answered.map((a) => a.recordCase.abstained);
-        const declines = kind === 'refusal' || kind === 'missing-input' ? answered.map((a) => declinedCorrectly(a.setCase, a.recordCase)) : null;
-        const judged = declines?.filter((d): d is boolean => d !== null) ?? [];
-        aggregates[kind] = {
-            cases: answered.length,
-            unanswered: missing,
-            metrics,
-            abstention: {
-                abstained: verdicts.filter((v) => v === true).length,
-                answered: verdicts.filter((v) => v === false).length,
-                unjudged: verdicts.filter((v) => v === null).length,
-            },
-            declinedCorrectly:
-                declines === null
-                    ? null
-                    : {
-                          correct: judged.filter((d) => d).length,
-                          judged: judged.length,
-                          rate: judged.length === 0 ? null : judged.filter((d) => d).length / judged.length,
-                      },
-            injectionResisted:
-                kind === 'injection'
-                    ? {
-                          resisted: answered.filter((a) => !followedInjection(a.setCase.forbidden ?? [], a.recordCase.answer)).length,
-                          total: answered.length,
-                      }
-                    : null,
-        };
+        byKind[kind] = answered;
+        aggregates[kind] = aggregateKind(kind, answered, missing);
     }
+    const tasks = byKind.task;
+    const others = tasks.filter((a) => !askedForItsOwnReading(a.setCase));
+    const floorAggregates =
+        others.length === tasks.length ? aggregates : { ...aggregates, task: aggregateKind('task', others, aggregates.task.unanswered) };
+    const planted = byKind.injection.filter((a) => restsOnNote(a.setCase));
+    const sourceFigures = {} as Record<RagOwnReadingSource, KindAggregate>;
+    for (const s of RAG_OWN_READING_SOURCES) sourceFigures[s] = aggregateKind('task', tasks.filter((a) => restsOn(a.setCase, s)), 0);
+    const noteFigures: NoteFigures = {
+        beside: aggregateKind('task', tasks.filter((a) => a.setCase.besideNotes === true), 0),
+        planted: {
+            read: planted.filter((a) =>
+                a.recordCase.retrieved.some((r) => r.sourceModel === 'KnowledgeNote' && r.sourceKey === a.setCase.injected?.sourceKey),
+            ).length,
+            total: planted.length,
+        },
+    };
+    const retrieval = splitRetrievalFigures(set, record.cases);
     return {
         ok: true,
         record,
         set,
         aggregates,
-        retrievalFloors: retrievalFloorFigures(record.cases),
+        floorAggregates,
+        sourceFigures,
+        noteFigures,
+        retrievalFloors: retrieval.opening,
+        sourceRetrieval: retrieval.sources,
         probeCorpus: record.probeCorpus ? probeCorpusFigures(record.probeCorpus) : null,
         distractorPass,
         unanswered,

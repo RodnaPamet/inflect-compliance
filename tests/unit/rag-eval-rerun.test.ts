@@ -19,7 +19,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import * as yaml from 'js-yaml';
 
-import { checkRagEvaluationSet, RagEvaluationRecordSchema, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, RagEvaluationRecordSchema, ragSetHash, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
     committedRecords,
     CORPUS_HASH_BEFORE_IT_WAS_STATED,
@@ -29,6 +29,7 @@ import {
     evaluationKey,
     recordEvaluationKey,
     seedCorpusHash,
+    SET_FILE,
     slugOf,
     type EvaluationSubject,
     type PastRun,
@@ -43,8 +44,7 @@ const json = (rel: string): unknown => JSON.parse(read(rel));
 
 const TEMPLATES_FILE = 'prisma/fixtures/policy-templates-imported.json';
 const CONTROLS_FILE = 'prisma/fixtures/internal-controls.json';
-const SET_FILE = 'evals/rag/sets/seed-corpus.json';
-const CORPUS_FILE = 'evals/rag/corpus/seed-corpus.json';
+const CORPUS_FILES = ['evals/rag/corpus/seed-corpus.json', 'evals/rag/corpus/notes-vault.json'];
 function loadSet(name: string): RagEvaluationSet {
     const c = checkRagEvaluationSet(json(`evals/rag/sets/${name}.json`));
     if (!c.ok) throw new Error(`${c.reason}: ${c.detail}`);
@@ -96,10 +96,10 @@ describe('1. the evaluation key', () => {
         expect(() => seedCorpusHash({ templates: fixture.templates.filter((t) => !used.has(slugOf(t.title))) }, SET, BESIDE)).toThrow(/no library template/);
     });
 
-    it('and over every control and saved answer beside them, asked about or not', () => {
+    it('and over every control, saved answer and note beside them, asked about or not', () => {
         const templates = json(TEMPLATES_FILE);
         const library = json(CONTROLS_FILE) as { controls: Array<{ code: string; objective: string }> };
-        const { controls, savedAnswers } = BESIDE.workspace;
+        const { controls, savedAnswers, notes } = BESIDE.workspace;
         const asked = new Set(SET.cases.flatMap((c) => c.groundTruth.refs.filter((r) => r.sourceModel === 'Control').map((r) => r.sourceKey)));
         const hash = (over: Partial<WorkspaceText>) => seedCorpusHash(templates, SET, { ...BESIDE, ...over });
         const reworded = (code: string) => ({
@@ -113,14 +113,21 @@ describe('1. the evaluation key', () => {
         expect(hash({ controlsRaw: reworded(unasked) })).not.toBe(before);
         expect(hash({ controlsRaw: reworded(unlisted.code) })).toBe(before);
         const answers = savedAnswers.map((a, i) => (i === savedAnswers.length - 1 ? { ...a, answer: `${a.answer} Reworded.` } : a));
-        expect(hash({ workspace: { controls, savedAnswers: answers } })).not.toBe(before);
+        expect(hash({ workspace: { controls, savedAnswers: answers, notes } })).not.toBe(before);
+        const [first, ...rest] = notes!.notes;
+        const withNotes = (list: typeof rest) => hash({ workspace: { controls, savedAnswers, notes: { ...notes!, notes: list } } });
+        expect(withNotes([{ ...first, text: `${first.text} Reworded.` }, ...rest])).not.toBe(before);
+        expect(withNotes(rest)).not.toBe(before);
         // The order they are listed in says nothing about what the corpus holds.
-        expect(hash({ workspace: { controls: [...controls].reverse(), savedAnswers: [...savedAnswers].reverse() } })).toBe(before);
-        expect(() => hash({ workspace: { controls: [...controls, 'ICN-999'], savedAnswers } })).toThrow(/no seed control has the code "ICN-999"/);
+        expect(hash({ workspace: { controls: [...controls].reverse(), savedAnswers: [...savedAnswers].reverse(), notes } })).toBe(before);
+        expect(() => hash({ workspace: { controls: [...controls, 'ICN-999'], savedAnswers, notes } })).toThrow(/no seed control has the code "ICN-999"/);
     });
 
     it('a set over policies alone hashes as it did before a set could ask about anything else', () => {
+        expect(workspaceSourcesFor(POLICIES_ONLY, REPO_ROOT)).toBeNull();
         expect(currentCorpusHash(POLICIES_ONLY)).toBe(CORPUS_HASH_BEFORE_IT_WAS_STATED);
+        // The labelled triples state the same hash (evals/rag/labels).
+        expect(currentCorpusHash(POLICIES_ONLY)).toBe((json('evals/rag/labels/seed-triples.json') as { corpusHash: string }).corpusHash);
     });
 
     it('a record that does not state its corpus is read as one over the text as it stood then', () => {
@@ -224,6 +231,7 @@ describe('3. the workflow', () => {
 
         it('this tree’s subject is the one the evaluation set and the seed policies give', () => {
             const s = currentSubject();
+            expect(s.setHash).toBe(ragSetHash(SET));
             expect(s.corpusHash).toBe(currentCorpusHash(SET));
             expect(s.retrieverRevision).toMatchObject({ embeddingModel: job.env.AI_EMBED_LOCAL_MODEL });
             // The reranker and the parser are terms of the revision here.
@@ -274,7 +282,16 @@ describe('3. the workflow', () => {
         expect([...reached].filter((rel) => !covered(rel) && !(rel in NOT_A_TERM)).sort()).toEqual([]);
         // No reason outlives its import.
         expect(Object.keys(NOT_A_TERM).filter((rel) => !reached.has(rel))).toEqual([]);
-        for (const data of [SET_FILE, CORPUS_FILE, TEMPLATES_FILE, CONTROLS_FILE, RERUN, '.github/workflows/rag-eval.yml']) expect([data, covered(data)]).toEqual([data, true]);
+        for (const data of [SET_FILE, ...CORPUS_FILES, TEMPLATES_FILE, CONTROLS_FILE, RERUN, '.github/workflows/rag-eval.yml']) expect([data, covered(data)]).toEqual([data, true]);
+    });
+
+    it('every step of the evaluation is given the set the key is computed from, on the runner and in the judge’s image', () => {
+        const script = evaluation.jobs['rag-eval'].steps.map((s) => s.run ?? '').join('\n');
+        const given = [...script.matchAll(/--set (\S+)/g)].map((m) => m[1]);
+        // corpus, probe, its check, answer twice, judge, noise, check twice.
+        expect(given).toHaveLength(9);
+        expect(new Set(given)).toEqual(new Set([SET_FILE, `/sets/${path.basename(SET_FILE)}`]));
+        expect(script.match(/evals\/rag\/sets:\/sets:ro/g)).toHaveLength(2);
     });
 
     it('names only files that exist, and none that every merge touches', () => {

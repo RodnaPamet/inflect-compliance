@@ -95,7 +95,9 @@ workspace has one such job at a time.
   database and no key can test a guess of both together. The digests on
   `KnowledgeNote` are keyed and allow no such test.
 - **No search returns a note today.** No committed record measured notes, and
-  starting an import is refused while that is so.
+  starting an import is refused while that is so. The weekly evaluation asks
+  about notes ([ragas.md](ai-architecture/ragas.md), "Controls, saved answers
+  and notes in the evaluation").
 
 ### Rebuild and backfill
 
@@ -117,6 +119,12 @@ it only plans. It prints tenant slugs, counts and codes, and it stops at 500 row
 of each source but notes per tenant per run, saying so (`truncated`). The production image
 carries it bundled: `node dist/knowledge-backfill.mjs --all [--totals]
 [--confirm]` in the `worker` container.
+
+**It has to be run once after the deploy that carries migration
+`20261224130000`.** A saved answer is now indexed as its question and its answer
+with no label before either, because the content guard reads a line that begins
+with "Answer:" as an order to the model. The migration removed the passages
+that held the old text, and this command queues the answers again.
 
 For the files it finds missing it also says how each one's last run ended
 (`unindexedFiles`, grouped, PDFs apart from other files), read from the queue:
@@ -179,4 +187,6 @@ vouch for the production revision, so on a deployment with both switches on and
 that revision the tool is `MOUNTED`. A record also says which sources its corpus
 held, and the gate opens a source only when the record measured it
 (`measuredSources`): controls, saved questionnaire answers and notes are
-indexed, and no search returns them while no record measured them.
+indexed, and no search returns them while no record measured them. Each of the
+three also needs its own reading met (`readSourceFloors`); missing it leaves
+that source closed and closes nothing else.

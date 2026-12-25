@@ -331,6 +331,14 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P20.1 — a statement line's texts are whatever the payer and the bank
+    // wrote: each through `plain` (sanitizePlainText) in the one writer,
+    // `recordStatementInTx`.
+    ErpBankStatementLine: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
+    // A movement's reference is copied from its first line's, already plain.
+    ErpBankMovement: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
+    // P20.2 — a person's note on a bank match, sanitised in `proposeErpBankMatch`.
+    ErpBankMatch: { usecases: ['src/app-layer/usecases/erp/bank-matches.ts'], sanitizer: 'sanitizePlainText' },
     // P22 — what HR typed: the name and numbers of a statutory record, the
     // salary, the refusal a protocol gave, and an absence's certificate and
     // note, each through sanitizePlainText before it is checked. A submission's
@@ -339,6 +347,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
     ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
     ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
+    // P23 — what a payroll specialist typed: a pay component's label, and the
+    // notes on a run.
+    ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -410,10 +422,23 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
         'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
         'restore validates it against the page schema again (Islestone module A27a).',
+    ErpBankFeedConnection:
+        'The token a bank feed\'s consent gave (Inflect Business P20.1b): an opaque provider credential no ' +
+        'person types and no screen shows, never free text.',
+    ErpBankAccount:
+        'An IBAN or local account number (Inflect Business P20.1), reduced to capitals and digits by ' +
+        'normaliseBankIdentifier in usecases/erp/bank-accounts.ts before it is stored, never free text.',
     ErpTaxPackageFile:
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
         'would change the bytes that were approved. It is served only as a file download, never as markup.',
+    ErpPayslip:
+        'frozenInput, payslipFigures and payslipDelta are the payroll engine\'s own input and output as JSON (Inflect ' +
+        'Business P23): minutes, amounts, dates and codes. The one typed text in them is a pay component\'s label, ' +
+        'already sanitised when the component was recorded, and changing it here would break the keyed hash beside it.',
+    ErpSalaryInstruction:
+        'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
+        'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

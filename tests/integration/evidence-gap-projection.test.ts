@@ -5,7 +5,7 @@
  *
  * Four tenants:
  *   T1  the rich fixture — every evidence shape the roadmap names, direct
- *       links, inherited routes of four strengths (one RELATED-only), a
+ *       links, inherited routes of all five strengths (one RELATED-only), a
  *       retired mapping, a control held on the SEED twin of the source
  *       framework, an N/A control, a control linked to nothing, a deleted
  *       control.
@@ -211,7 +211,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         await mk(FW.OWN, 'urn:egp:own', ['O.1', 'O.2', 'O.3', 'O.4', 'O.5', 'O.6', 'O.7', 'O.8']);
         const srcLib = await mk(FW.SRC_LIB, 'urn:egp:src', ['S.1', 'S.2', 'S.3', 'S.4']);
         await mk(FW.SRC_SEED, 'urn:egp:src', ['S.1']);
-        const tgt = await mk(FW.TGT, 'urn:egp:tgt', ['T.1', 'T.2', 'T.3', 'T.4', 'T.5', 'T.6']);
+        const tgt = await mk(FW.TGT, 'urn:egp:tgt', ['T.1', 'T.2', 'T.3', 'T.4', 'T.5', 'T.6', 'T.7']);
 
         const set = await prisma.requirementMappingSet.create({
             data: { sourceFrameworkId: srcLib.id, targetFrameworkId: tgt.id, name: 'EGP SRC → TGT' },
@@ -230,6 +230,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         await map('S.1', 'T.2', 'RELATED');
         await map('S.2', 'T.3', 'INTERSECT');
         await map('S.2', 'T.6', 'SUPERSET');
+        await map('S.2', 'T.7', 'SUBSET'); // the strength no live route carried before 2026-12-24
         await map('S.3', 'T.4', 'RELATED'); // a RELATED-only route
         await map('S.4', 'T.5', 'SUBSET', new Date(NOW.getTime() - DAY)); // retired before NOW
 
@@ -328,7 +329,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         const coverageOwn = before[`coverage:${FW.OWN}`] as Awaited<ReturnType<typeof computeCoverage>>;
         expect({ mapped: coverageOwn.mapped, total: coverageOwn.total }).toEqual({ mapped: 8, total: 8 });
         const inherited = before[`inherited:${FW.TGT}`] as Awaited<ReturnType<typeof computeInheritedCoverage>>;
-        expect(inherited.summary).toEqual({ direct: 0, partiallyCovered: 3, reviewNeeded: 2, notCovered: 1 });
+        expect(inherited.summary).toEqual({ direct: 0, partiallyCovered: 4, reviewNeeded: 2, notCovered: 1 });
         expect(inherited.truncated).toBe(false);
 
         for (const tenantId of TENANTS) {
@@ -368,6 +369,15 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         // never supported; C13 is deleted.
         expect(lostCodes(p)).toEqual(['C1', 'C10a', 'C11', 'C12', 'C8', 'C9']);
         expect(p.counts).toEqual({ supportedNow: 10, supportedAtHorizon: 4, qualifyingEvidenceNow: 12 });
+        expect(p.keptControlIds.map((id) => codeById[id]).sort()).toEqual(['C10b', 'C2', 'C3', 'C4']);
+
+        // Soonest first: C9's retention has passed, C8's stamp is ten days out,
+        // the other four lapse on one day and go by code.
+        expect(p.controls.map((c) => [codeById[c.controlId], c.lapsesAt])).toEqual([
+            ['C9', new Date(NOW.getTime() - 2 * DAY).toISOString()],
+            ['C8', new Date(NOW.getTime() + 10 * DAY).toISOString()],
+            ...['C1', 'C10a', 'C11', 'C12'].map((code) => [code, days(-1).toISOString()]),
+        ]);
 
         const byCode = Object.fromEntries(p.controls.map((c) => [codeById[c.controlId], c]));
         expect(byCode.C8.evidence.map((e) => e.cause)).toEqual(['EXPIRY']);
@@ -406,6 +416,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             [FW.TGT, 'T.3', 'INHERITED', 'C10a', 'INTERSECT'],
             [FW.TGT, 'T.4', 'INHERITED', 'C9', 'RELATED'],
             [FW.TGT, 'T.6', 'INHERITED', 'C10a', 'SUPERSET'],
+            [FW.TGT, 'T.7', 'INHERITED', 'C10a', 'SUBSET'],
         ].sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])));
 
         // Witnesses are real rows: the link, and for an inherited route a
@@ -460,6 +471,14 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             ]),
         );
         expect(reached.map(([code]) => code)).not.toContain('O.7'); // R7 is N/A
+        expect(p.keptControlIds.map((id) => codeById[id]).sort()).toEqual(['R2', 'R3']);
+        // R4's item counts until its review date, not until the later archive date.
+        expect(p.controls[0].lapsesAt).toBe(new Date(NOW.getTime() + 10 * DAY).toISOString());
+        // R5 rests on two items: the first to lapse is listed first, the last one is when it runs out.
+        const r5 = p.reviewDue.controls.find((c) => codeById[c.controlId] === 'R5')!;
+        expect(r5.evidence.map((e) => e.cause)).toEqual(['REVIEW_DUE', 'RETENTION_SWEEP']);
+        expect(r5.lapsesAt).toBe(days(-1).toISOString());
+
         // The losses' requirements are theirs alone.
         expect(p.requirements.map((r) => r.code)).toEqual(['O.4']);
     });
@@ -468,13 +487,13 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         const run = (caps: Parameters<typeof projectEvidenceGaps>[1]['caps']) =>
             projectEvidenceGaps(ctxFor(T1), { horizonDays: HORIZON_DAYS, now: NOW, caps });
 
-        // T1 has 12 qualifying items, 12 live links from them, and 5 live
+        // T1 has 12 qualifying items, 12 live links from them, and 6 live
         // mapping rows leaving the losing controls' requirement families.
         const cases: Array<[Parameters<typeof run>[0], string]> = [
             [{ evidence: 11 }, 'evidence'],
             [{ evidenceLinks: 11 }, 'evidenceLinks'],
             [{ requirementLinks: 3 }, 'requirementLinks'],
-            [{ mappingEdges: 4 }, 'mappingEdges'],
+            [{ mappingEdges: 5 }, 'mappingEdges'],
             [{ familyRequirements: 2 }, 'familyRequirements'],
             [{ catalogue: 1 }, 'catalogue'],
         ];
@@ -488,7 +507,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             expect(p.requirements).toEqual([]);
             incomplete++;
         }
-        for (const caps of [{ evidence: 12 }, { evidenceLinks: 12 }, { mappingEdges: 5 }]) {
+        for (const caps of [{ evidence: 12 }, { evidenceLinks: 12 }, { mappingEdges: 6 }]) {
             expect((await run(caps)).status).toBe('COMPLETE');
         }
         console.log(`[evidence-gap] completeness: ${incomplete} of ${cases.length} capped fixtures reported INCOMPLETE, 0 claimed a loss`);
@@ -505,7 +524,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
 
         expect(monitor.items).toHaveLength(9);
         expect(p.controls).toHaveLength(6);
-        expect(p.requirements).toHaveLength(11);
+        expect(p.requirements).toHaveLength(12);
         expect(flaggedWithoutLoss).toBe(4); // e2 (kept at B), e4a (C4 keeps e4b), e5 (never qualified), e13 (deleted control)
         expect(lossNotFlagged).toBe(1); // e8: an expiry stamp inside the window, which the monitor does not scan
 

@@ -8,7 +8,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantReadContext } from '@/lib/db-context';
 import { dateAsDay } from '@/lib/erp/books';
 import type { HrEmployerChoices } from '@/lib/erp/hr/wire';
-import { napAuthorityState } from '@/lib/erp/nap-authority';
+import { napAuthorityState, napToday } from '@/lib/erp/nap-authority';
 import { assertErpHr } from './policy';
 
 const CHOICES_TAKE = 100;
@@ -17,7 +17,7 @@ const CHOICES_TAKE = 100;
 export async function readHrEmployers(ctx: RequestContext, now: Date = new Date()): Promise<HrEmployerChoices> {
     await assertErpHr(ctx, 'manage', 'ErpBook');
     // The day the hand-off itself reads an authority on (`assertNapAuthorityLiveInTx`).
-    const today = now.toISOString().slice(0, 10);
+    const today = napToday(now);
     return runInTenantReadContext(ctx, async (db) => {
         const books = await db.erpBook.findMany({
             where: { tenantId: ctx.tenantId },

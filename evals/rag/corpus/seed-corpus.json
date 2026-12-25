@@ -1,5 +1,5 @@
 {
-  "about": "What the evaluated workspace holds beside the seed policies, for the set of the same name: which seed controls are installed (each by its code in prisma/fixtures/internal-controls.json), and the saved questionnaire answers. The answers are fictional, written for the evaluation, and say nothing about any real company. Some of each are asked about and the others are there so that finding the right one is a real test. Read by scripts/rag-eval/workspace-sources.ts.",
+  "about": "What the evaluated workspace holds beside the seed policies, for the set of the same name: which seed controls are installed (each by its code in prisma/fixtures/internal-controls.json), and the saved questionnaire answers. The answers are fictional, written for the evaluation, and say nothing about any real company. Some of each are asked about and the others are there so that finding the right one is a real test. The notes the same set asks about are in notes-vault.json beside this file. Read by scripts/rag-eval/workspace-sources.ts.",
   "set": "seed-corpus",
   "controls": [
     "ICN-043",

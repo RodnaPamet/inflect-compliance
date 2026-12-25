@@ -17,13 +17,14 @@
 import type { PermissionKey } from '@/lib/security/permission-key';
 
 import { CRM_AGENT_PROPOSALS } from './crm/agent-proposals';
+import { ERP_AGENT_PROPOSALS } from './erp/agent-proposals';
 import type { GrantedModuleId } from './gate';
 import { PM_AGENT_PROPOSALS } from './pm/agent-proposals';
 import type { ModuleProposalAction } from './agent-proposal-types';
 
 export const MODULE_PROPOSAL_ACTIONS: Readonly<Record<GrantedModuleId, readonly ModuleProposalAction[]>> = {
     CRM: CRM_AGENT_PROPOSALS,
-    ERP: [],
+    ERP: ERP_AGENT_PROPOSALS,
     PM: PM_AGENT_PROPOSALS,
 };
 
@@ -31,11 +32,13 @@ export const MODULE_PROPOSAL_ACTIONS: Readonly<Record<GrantedModuleId, readonly 
  * The key reading a module's proposals takes in the queue, beside what
  * `modulesReadableBy` asks. A proposal names the module's records, so whoever
  * may read none of those reads no proposal of them either. CRM's is asked by
- * `modulesReadableBy` itself; ERP proposes nothing.
+ * `modulesReadableBy` itself. ERP's proposals name open items and amounts of
+ * the books, so they are read by whoever may read the books; they store nothing
+ * a holder of that key may not read, so the restricted bank key is not asked.
  */
 export const MODULE_PROPOSALS_KEY: Readonly<Record<GrantedModuleId, PermissionKey | null>> = {
     CRM: null,
-    ERP: null,
+    ERP: 'erp_accounting.view',
     PM: 'pm_work_items.view',
 };
 

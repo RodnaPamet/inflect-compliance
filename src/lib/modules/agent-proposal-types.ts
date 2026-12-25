@@ -52,6 +52,22 @@ export interface ModuleProposalAction<Item = unknown, Stored extends Record<stri
      * the approver (the queue asks).
      */
     readonly permissionKey: PermissionKey;
+    /**
+     * Further keys the usecase asks beside `permissionKey` (ERP's restricted
+     * bank key), asked of the proposer and the approver in the same places.
+     */
+    readonly alsoRequires?: readonly PermissionKey[];
+    /**
+     * Set where the agent reads data the queue's readers may not: its
+     * rationale is free text written from that data, so it is dropped before
+     * anything is stored, and the tool does not offer the argument.
+     */
+    readonly withholdsRationale?: true;
+    /**
+     * Set where approving does less than a reviewer may expect: the review
+     * shows `agents.proposals.approvalNote.<MODULE>_<action>` above Approve.
+     */
+    readonly explainsApproval?: true;
     /** The module's READ scope an API key needs beside `mcp:propose`. */
     readonly resourceScope: { readonly resource: string; readonly action: 'read' };
     /** The human route the permission mirrors, for the audit trail. */

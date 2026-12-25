@@ -1,27 +1,30 @@
 /**
  * What the evaluated workspace holds BESIDE the seed policies (Ragas roadmap
- * 0.5, `docs/ai-architecture/ragas.md`): the seed controls the corpus stage
- * installs, and the saved questionnaire answers it writes, for a set that asks
- * about them.
+ * 0.5, `docs/ai-architecture/ragas.md`), for a set that asks about it: the seed
+ * controls the corpus stage installs, the saved questionnaire answers it
+ * writes, and the notes it stores in the notes vault.
  *
- * They are named in one reviewed file per set, `evals/rag/corpus/<set>.json`,
- * because the set names only what it asks ABOUT, and a corpus of nothing but
- * the asked-for texts would make finding the right one no test at all. A
- * control is named by its code, and its text is the seed fixture's; a saved
- * answer carries its own text, which is fictional and written for this.
+ * They are reviewed files, because the set names only what it asks ABOUT, and a
+ * corpus of nothing but the asked-for texts would make finding the right one no
+ * test at all. `evals/rag/corpus/<set>.json` names the controls by code, whose
+ * text is the seed fixture's, and carries the saved answers, which are fictional
+ * and written for this. `evals/rag/corpus/notes-vault.json` carries the notes of
+ * a made-up company.
  *
- * A set that rests on policies alone needs no such file: `null`, and its corpus
- * is built exactly as before. A set that names a control or a saved answer and
- * has no file, or names one the file does not list, is refused.
+ * A set that rests on policies alone needs neither: `null`, and its corpus is
+ * built exactly as before. A set that asks about a source no file holds is
+ * refused.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { z } from 'zod';
 
-import type { RagEvaluationSet, RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
+import { restsOnNote, type RagEvaluationSet, type RagGroundTruthModel } from '@/lib/ai/evals/rag-record';
 
 export const WORKSPACE_SOURCES_DIR = 'evals/rag/corpus';
+/** The made-up company's notes, which the corpus stage stores in the notes vault. */
+export const NOTES_FILE = `${WORKSPACE_SOURCES_DIR}/notes-vault.json`;
 
 const KEY = /^[a-z0-9][a-z0-9-]{0,127}$/;
 
@@ -47,7 +50,21 @@ const WorkspaceSourcesSchema = z
         once(w.savedAnswers.map((a) => a.question), 'saved questions', 'savedAnswers');
     });
 
-export type WorkspaceSources = Pick<z.infer<typeof WorkspaceSourcesSchema>, 'controls' | 'savedAnswers'>;
+/** Notes by a key of their own (`note-…`), which is what the set calls them. */
+const NotesFixture = z
+    .object({
+        folders: z.array(z.string()).min(1),
+        notes: z.array(z.object({ key: z.string().regex(/^note-[a-z0-9-]+$/), path: z.string(), text: z.string() }).strict()).min(1),
+    })
+    .strict();
+export type RagNotesFixture = z.infer<typeof NotesFixture>;
+
+type ListedSources = Pick<z.infer<typeof WorkspaceSourcesSchema>, 'controls' | 'savedAnswers'>;
+
+export interface WorkspaceSources extends ListedSources {
+    /** `null` for a set that asks about no note. */
+    readonly notes: RagNotesFixture | null;
+}
 
 /** The key a set names a control by: its code in lower case. */
 export const controlKey = (code: string): string => code.toLowerCase();
@@ -62,7 +79,7 @@ export function namesWorkspaceSources(set: RagEvaluationSet): boolean {
     return set.cases.some((c) => c.groundTruth.refs.some((r) => r.sourceModel !== 'Policy'));
 }
 
-export function parseWorkspaceSources(raw: unknown, set: RagEvaluationSet): WorkspaceSources {
+export function parseWorkspaceSources(raw: unknown, set: RagEvaluationSet): ListedSources {
     const parsed = WorkspaceSourcesSchema.safeParse(raw);
     if (!parsed.success) {
         throw new Error(`rag-eval corpus file: malformed: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
@@ -80,8 +97,19 @@ export function parseWorkspaceSources(raw: unknown, set: RagEvaluationSet): Work
     return { controls: w.controls, savedAnswers: w.savedAnswers };
 }
 
-/** The set's corpus file, or `null` for a set that rests on policies alone. */
+/** The notes this set is asked over, or `null` for a set with no question about a note. */
+export function notesFor(set: RagEvaluationSet, root: string): RagNotesFixture | null {
+    if (!set.cases.some(restsOnNote)) return null;
+    const fixture = NotesFixture.parse(JSON.parse(readFileSync(path.join(root, NOTES_FILE), 'utf-8')));
+    const held = new Set(fixture.notes.map((n) => n.key));
+    const missing = groundTruthKeys(set, 'KnowledgeNote').filter((k) => !held.has(k));
+    if (missing.length > 0) throw new Error(`rag-eval notes file: the set asks about the note(s) ${missing.join(', ')}, which it does not hold`);
+    return fixture;
+}
+
+/** The set's corpus files, or `null` for a set that rests on policies alone. */
 export function workspaceSourcesFor(set: RagEvaluationSet, root: string): WorkspaceSources | null {
     if (!namesWorkspaceSources(set)) return null;
-    return parseWorkspaceSources(JSON.parse(readFileSync(path.join(root, WORKSPACE_SOURCES_DIR, `${set.set}.json`), 'utf-8')), set);
+    const listed = parseWorkspaceSources(JSON.parse(readFileSync(path.join(root, WORKSPACE_SOURCES_DIR, `${set.set}.json`), 'utf-8')), set);
+    return { ...listed, notes: notesFor(set, root) };
 }

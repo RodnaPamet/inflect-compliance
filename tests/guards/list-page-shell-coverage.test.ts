@@ -60,6 +60,8 @@ const EXEMPTIONS: Record<string, string> = {
         'detail-page sub-table — column mapping sits between a drift notice, a value-map editor and a save action',
     // P22.3 — one month's hours, inside the month's own section of the attendance page.
     'erp/hr/attendance/MonthLinesTable.tsx': 'sub-table — a month\'s lines under its blockers and its approval',
+    // P23 — the people of one pay run, a tab of its detail page.
+    'erp/hr/payroll/[runId]/PeoplePanel.tsx': 'detail-page sub-table — one pay run\'s people, a tab under its totals',
     // #3672 — the same detail page, a second card. Four short sub-tables (the
     // passport's pinned tools, granted agents, pairings and parameter sets)
     // between its field grid and its findings list; none is a list page.
@@ -193,6 +195,9 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is the inner rows sub-table of one CRM import',
     'crm/imports/[importId]/ImportKeptPanel.tsx':
         'detail page — DataTable is the inner kept-records sub-table of one CRM import reversal',
+    // Inflect Business P20.3c — the tables of one ERP bank account.
+    'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
+        'detail page — each DataTable is an inner sub-table of one ERP bank account',
     // Inflect Business P15.3b — one ERP journal's lines; one account's ledger.
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one ERP journal',

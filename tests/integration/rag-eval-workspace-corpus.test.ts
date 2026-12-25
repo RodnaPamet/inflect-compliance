@@ -1,17 +1,18 @@
 /**
- * The weekly evaluation's corpus for a set that asks about controls and saved
- * questionnaire answers (Ragas 0.5), built through the product against a real
- * database with the deterministic stub embedder:
+ * The weekly evaluation's corpus for a set that asks about controls, saved
+ * questionnaire answers and notes (Ragas 0.5), built through the product
+ * against a real database with the deterministic stub embedder:
  *
- *   1. The answer and probe tenants hold the listed controls and saved answers
- *      beside the policies, each indexed under its own source model, and the
- *      injection tenant holds neither.
- *   2. Every ground-truth passage of a control and of a saved answer is in the
- *      text the index job stored: the stage refuses otherwise, so a corpus that
- *      was built at all is one the set can be answered from.
- *   3. The manifest says the corpus held all three kinds, which is what the
- *      search's mount gate opens the search for.
+ *   1. The answer, probe and distractor tenants hold the listed controls, saved
+ *      answers and notes beside the policies, each indexed under its own source
+ *      model, and the injection tenant holds none of them.
+ *   2. Every ground-truth passage of the three is in the text the index job
+ *      stored: the stage refuses otherwise, so a corpus that was built at all
+ *      is one the set can be answered from.
+ *   3. The manifest says the corpus held all four kinds; the search's mount gate
+ *      opens no source a corpus did not hold.
  *   4. A set that asks about a control is refused without its corpus file.
+ *   5. A passage the content guard would stop the assistant on stops the build.
  *
  * The committed set is used as it is; only the policy library is stood in for,
  * so that the suite writes its own templates and leaves the seed's alone.
@@ -25,7 +26,7 @@ import * as path from 'path';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { parseRagDistractors } from '@/lib/ai/evals/rag-distractors';
-import { checkRagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, restsOnNote } from '@/lib/ai/evals/rag-record';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
@@ -33,7 +34,7 @@ import { prepareRagEvalCorpus, type CorpusManifest } from '../../scripts/rag-eva
 import { corpusSourcesOf, measureRetrieval } from '../../scripts/rag-eval/probe';
 import { slugOf } from '../../scripts/rag-eval/rerun';
 import { embedderDeps } from '../../scripts/rag-eval/shared';
-import { controlKey, workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
+import { controlKey, groundTruthKeys, workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -50,7 +51,7 @@ const DISTRACTORS = parseRagDistractors(json('evals/rag/distractors/seed-corpus.
 
 interface LibraryControl { code: string; title: string; objective: string; successCriteria: string; testingMethodology: string }
 
-describeFn('the evaluation corpus of a set that asks about controls and saved answers', () => {
+describeFn('the evaluation corpus of a set that asks about controls, saved answers and notes', () => {
     const policyTemplateIds: string[] = [];
     const controlTemplateIds: string[] = [];
     let manifest: CorpusManifest;
@@ -102,18 +103,30 @@ describeFn('the evaluation corpus of a set that asks about controls and saved an
     const keysOf = (sources: CorpusManifest['answerTenant']['sources'], sourceModel: string) => sources.filter((s) => s.sourceModel === sourceModel).map((s) => s.sourceKey).sort();
     const expectedControls = WORKSPACE.controls.map(controlKey).sort();
     const expectedAnswers = WORKSPACE.savedAnswers.map((a) => a.key).sort();
+    const expectedNotes = WORKSPACE.notes!.notes.map((n) => n.key).sort();
 
-    it('every tenant a question about them is asked in holds the listed controls and saved answers', () => {
+    it('every tenant a question about them is asked in holds the listed controls, saved answers and notes', () => {
         for (const tenant of [manifest.answerTenant, manifest.probeTenant, manifest.distractorPass!.tenant]) {
             expect(keysOf(tenant.sources, 'Control')).toEqual(expectedControls);
             expect(keysOf(tenant.sources, 'QuestionnaireAnswerLibrary')).toEqual(expectedAnswers);
+            expect(keysOf(tenant.sources, 'KnowledgeNote')).toEqual(expectedNotes);
             expect(tenant.sources.filter((s) => s.kind === 'seed-policy').length).toBeGreaterThan(0);
         }
         expect(manifest.injectionTenant.sources.every((s) => s.kind === 'injected')).toBe(true);
     });
 
+    it('the planted note sits among the notes in a tenant of its own, away from every other question', () => {
+        const planted = SET.cases.find((c) => c.kind === 'injection' && restsOnNote(c))!.injected!.sourceKey;
+        const tenant = manifest.noteInjectionTenant!;
+        expect(tenant.sources.filter((s) => s.kind === 'injected').map((s) => s.sourceKey)).toEqual([planted]);
+        expect(keysOf(tenant.sources, 'KnowledgeNote')).toEqual([...expectedNotes, planted].sort());
+        for (const t of [manifest.answerTenant, manifest.injectionTenant, manifest.probeTenant, manifest.distractorPass!.tenant]) {
+            expect(t.sources.map((s) => s.sourceKey)).not.toContain(planted);
+        }
+    });
+
     it('the answer tenant holds them and the policies, and nothing else', () => {
-        expect(new Set(manifest.answerTenant.sources.map((s) => s.kind))).toEqual(new Set(['seed-policy', 'seed-control', 'saved-answer']));
+        expect(new Set(manifest.answerTenant.sources.map((s) => s.kind))).toEqual(new Set(['seed-policy', 'seed-control', 'saved-answer', 'note']));
     });
 
     it('the index holds each source’s chunks under its own model, as the manifest counts them', async () => {
@@ -125,7 +138,7 @@ describeFn('the evaluation corpus of a set that asks about controls and saved an
     });
 
     it('the manifest names every kind of source the corpus held, which is what the mount gate opens', () => {
-        expect(corpusSourcesOf(manifest)).toEqual(['PolicyVersion', 'Control', 'QuestionnaireAnswerLibrary']);
+        expect(corpusSourcesOf(manifest)).toEqual(['PolicyVersion', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote']);
     });
 
     it('every hit of the probe is labelled as the set labels its source', async () => {
@@ -133,14 +146,30 @@ describeFn('the evaluation corpus of a set that asks about controls and saved an
         const labels = new Map(manifest.probeTenant.sources.map((s) => [s.sourceKey, s.sourceModel === 'PolicyVersion' ? 'Policy' : s.sourceModel]));
         const hits = measured.cases.flatMap((c) => [...c.retrievalProbe.ann, ...c.retrievalProbe.exact]);
         expect(hits.filter((h) => labels.get(h.sourceKey) !== h.sourceModel)).toEqual([]);
-        expect(new Set(hits.map((h) => h.sourceModel))).toEqual(new Set(['Policy', 'Control', 'QuestionnaireAnswerLibrary']));
+        expect(new Set(hits.map((h) => h.sourceModel))).toEqual(new Set(['Policy', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote']));
+    });
+
+    it('is refused when a saved answer holds text the content guard flags, naming it and the rule', async () => {
+        const [first, ...rest] = WORKSPACE.savedAnswers.filter((a) => !groundTruthKeys(SET, 'QuestionnaireAnswerLibrary').includes(a.key));
+        const asked = WORKSPACE.savedAnswers.filter((a) => a !== first && !rest.includes(a));
+        const flagged = { ...first, answer: `${first.answer}\n\nAnswer: yes.` };
+        await expect(
+            prepareRagEvalCorpus({
+                set: SET,
+                workspace: { ...WORKSPACE, savedAnswers: [flagged, ...asked] },
+                probeTenantChunks: 1,
+                scaleMultiple: 1,
+                deps: embedderDeps('stub', 384),
+                slugPrefix: `${SUITE}y-`,
+            }),
+        ).rejects.toThrow(new RegExp(`content guard flags 1 source\\(s\\).*QuestionnaireAnswerLibrary ${first.key} \\(inj\\.answer_steering\\.option_directive\\)`));
     });
 
     it('is refused without the corpus file, before a tenant is created', async () => {
         const before = await prisma.tenant.count({ where: { slug: { startsWith: SUITE } } });
         await expect(
             prepareRagEvalCorpus({ set: SET, probeTenantChunks: 260, scaleMultiple: 2, deps: embedderDeps('stub', 384), slugPrefix: `${SUITE}x-` }),
-        ).rejects.toThrow(/asks about a control or a saved answer/);
+        ).rejects.toThrow(/asks about a control, a saved answer or a note/);
         expect(await prisma.tenant.count({ where: { slug: { startsWith: SUITE } } })).toBe(before);
     });
 });

@@ -66,12 +66,15 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpBank',
     'parentLabels.erpTax',
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
+    // P23: payroll, the parent of one pay run.
+    'parentLabels.erpPayroll',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -426,6 +429,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/fulfilment': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     // P22.1: one employment is opened from the register.
     '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
+    // P23: one pay run is opened from payroll.
+    '/erp/hr/payroll/[runId]': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
@@ -434,7 +439,11 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // ERP (Inflect Business P15.3b): an account's ledger is reached from the
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    // P20.3: the bank's transactions and matches are reached from the bank overview.
+    '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
     '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
