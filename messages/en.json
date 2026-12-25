@@ -38561,6 +38561,17 @@
           "notFound": "No work item has that key.",
           "keyPlaceholder": "ISL-123"
         },
+        "similar": {
+          "title": "Similar",
+          "note": "Work items and open requests that look like this one. Check before you merge.",
+          "arrived": "{count, plural, one {# similar work item or request, below the buttons} other {# similar work items or requests, below the buttons}}",
+          "request": "Request",
+          "words": "Words in both: {words}",
+          "near": "Close in meaning: {line}",
+          "nearTitle": "Its title is close in meaning.",
+          "merge": "Merge into this",
+          "mergeLabel": "Merge into this: {title}"
+        },
         "snooze": {
           "title": "Snooze the request",
           "description": "\"{title}\" comes back on the day you choose.",

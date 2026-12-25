@@ -1694,6 +1694,7 @@ api	pm/intake/requests/[requestId]/decline	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/merge	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/reopen	POST	REFUSE	REFUSE	REFUSE
+api	pm/intake/requests/[requestId]/similar	GET	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/[requestId]/snooze	POST	REFUSE	REFUSE	REFUSE
 api	pm/intake/requests/count	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	GET	REFUSE	REFUSE	REFUSE
