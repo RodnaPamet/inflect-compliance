@@ -12,6 +12,7 @@ import { WORK_ITEM_FILTER_KEYS } from '@/components/pm/work-items/filter-defs';
 import { ASSISTANT_SENTENCE_CODES } from '@/app-layer/ai/assistant/sentences';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES, MCP_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { MODULE_ASSISTANTS, moduleAssistantsFor, moduleStartersOn } from '@/lib/modules/assistant';
+import type { ModuleSeenRecord } from '@/lib/modules/assistant-types';
 import { holdsDottedKey } from '@/lib/modules/dotted-key';
 import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
 import { PM_ASSISTANT } from '@/lib/modules/pm/assistant';
@@ -42,6 +43,15 @@ describe('the names it uses are the module\'s own', () => {
         }
     });
 
+    it('the page of a record is a page of the module, by the reference its address takes', () => {
+        const at = { 'work-item': 'pm/work-items/[workItemKey]', project: 'pm/projects/[projectKey]' };
+        expect(Object.keys(PM_ASSISTANT.recordPages).sort()).toEqual(Object.keys(at).sort());
+        for (const [kind, page] of Object.entries(at)) {
+            expect(PM_MANIFEST.pages).toContain(page);
+            expect(`${PM_ASSISTANT.recordPages[kind]}/`).toBe(`/${page.replace(/\[\w+\]$/, '')}`);
+        }
+    });
+
     it('every tool its rules name is one of its tools', () => {
         const named = PM_ASSISTANT.guidance('m').join('\n').match(/\b(?:pm|list)_[a-z_]+\b/g) ?? [];
         expect(named.length).toBeGreaterThan(0);
@@ -52,6 +62,63 @@ describe('the names it uses are the module\'s own', () => {
         const owner = withModuleRoles(getPermissionsForRole('OWNER'), { PM: 'OWNER' });
         for (const key of [PM_ASSISTANT.permission, ...PM_ASSISTANT.starters.map((s) => s.permission)]) {
             expect({ key, held: holdsDottedKey(owner, key) }).toEqual({ key, held: true });
+        }
+    });
+});
+
+describe('the page of a list it read', () => {
+    const A = `c${'a'.repeat(24)}`;
+    const B = `c${'b'.repeat(24)}`;
+    const ENG = { kind: 'project', id: A, ref: 'ENG' };
+    const page = (args: Record<string, unknown>, seen: readonly ModuleSeenRecord[] = [ENG]): string | null => {
+        const at = PM_ASSISTANT.list.page(args, seen);
+        return at === null ? null : decodeURIComponent(at);
+    };
+
+    it('has the filters the tool was called with, under the page\'s names', () => {
+        expect(page({})).toBe('/pm/work-items');
+        expect(page({ statusCategory: 'STARTED, BACKLOG', priority: 'HIGH', limit: 5, cursor: 'x', includeArchived: false })).toBe(
+            '/pm/work-items?stateCategory=STARTED,BACKLOG&priority=HIGH',
+        );
+        expect(page({ projectId: `${A},${B}`, due: 'overdue' })).toBe(`/pm/work-items?projectId=${A},${B}&due=overdue`);
+        expect(page({ assigneeId: 'none', cycleId: `current,${B}`, waitingOnId: A })).toBe(`/pm/work-items?assigneeId=none&cycleId=current,${B}&waitingOnId=${A}`);
+    });
+
+    it('is the project\'s own for one status, which no other page can show', () => {
+        expect(page({ projectId: A, statusId: B, due: 'overdue' })).toBe(`/pm/projects/ENG?stateId=${B}&due=overdue`);
+        expect(page({ projectId: A, statusId: B }, [])).toBeNull();
+        expect(page({ projectId: `${A},${B}`, statusId: B })).toBeNull();
+        expect(page({ statusId: B })).toBeNull();
+    });
+
+    it.each([
+        ['its sub-items', { parentId: A }],
+        ['its creator', { createdById: A }],
+        ['its team', { teamId: A }],
+        ['archived projects too', { includeArchived: true }],
+        ['a window the page does not offer', { due: 'soon' }],
+        ['words, which are somebody\'s', { q: 'login' }],
+        ['no value, which the page would take for no filter', { projectId: ',' }],
+        ['a blank', { assigneeId: ' ' }],
+        ['a word the tool reads as an id', { assigneeId: 'none,' }],
+        ['the person asking, whom the address does not name', { waitingOnId: 'me' }],
+        ['a sentence where an id belongs', { projectId: 'the portal' }],
+        ['an argument nobody knows', { colour: 'red' }],
+        ['one that is no text', { projectId: 7 }],
+    ])('is none for %s', (_name, args) => {
+        expect(page({ priority: 'HIGH', ...args })).toBeNull();
+    });
+
+    it('is decided for every argument the tool takes, and filters by nothing the page does not', () => {
+        const list = PM_AGENT_TOOLS.find((t) => t.name === PM_ASSISTANT.list.tool)!;
+        const takes = Object.keys((list.inputSchema as { properties: Record<string, unknown> }).properties);
+        const some: Record<string, unknown> = { statusCategory: 'STARTED', priority: 'HIGH', due: 'overdue', includeArchived: true, limit: 5, cursor: 'x', q: 'login' };
+        const shown = takes.filter((name) => page({ ...(name === 'statusId' ? { projectId: A } : {}), [name]: some[name] ?? A }) !== null);
+        // A new argument belongs in one of the two: a filter of the page, or no page.
+        expect(takes.filter((name) => !shown.includes(name)).sort()).toEqual(['createdById', 'includeArchived', 'parentId', 'q', 'teamId']);
+        for (const name of shown.filter((n) => n !== 'limit' && n !== 'cursor')) {
+            const filter = Object.entries(PM_ASSISTANT.filterNames).find(([, tool]) => tool === name)?.[0] ?? name;
+            expect(WORK_ITEM_FILTER_KEYS as readonly string[]).toContain(filter);
         }
     });
 });
