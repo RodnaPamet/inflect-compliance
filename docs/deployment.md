@@ -567,6 +567,20 @@ try it without writing, run it, and undo it for 30 days.
 Closed again, an import that is running waits where it is until the switch is
 opened.
 
+### The PM module's texts in the knowledge store (`PM_KNOWLEDGE`)
+
+Open, the knowledge store may hold the module's work items, pages and comments as
+passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
+In this release nothing in the product fills it or searches it yet, so leave the
+switch unset until the release notes say that it does something.
+
+It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
+and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
+is missing. The texts are embedded inside the deployment and sent to nobody.
+
+Closed again, nothing more of the module's is read for the index or embedded. What it
+holds stays, is still moved and deleted with its records, and goes with the workspace.
+
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
 Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
