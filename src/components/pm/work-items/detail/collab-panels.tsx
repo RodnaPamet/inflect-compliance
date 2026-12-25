@@ -37,7 +37,7 @@ import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import { useDelegateWrites } from '../data/use-delegate';
-import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
+import { useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
 import { useRereadWhileChecking } from '../data/use-attachments';
 import { AddMemberPicker } from '../pickers';
@@ -45,16 +45,11 @@ import { WorkItemPicker } from '../WorkItemPicker';
 import { ARRIVAL_CLASS, useArrival } from './arrive';
 import { AskedLine, NewCommentText, type AskingItem } from './comment-asks-agent';
 import type { CommentDraftFilesState } from './comment-files';
+import { useWhoWrote } from './who-wrote';
 
 const CommentDraftFiles = dynamic(() => import('./comment-files').then((m) => m.CommentDraftFiles), { ssr: false });
 const CommentFiles = dynamic(() => import('./comment-files').then((m) => m.CommentFiles), { ssr: false });
 const LinkPagePicker = dynamic(() => import('./page-panels').then((m) => m.LinkPagePicker), { ssr: false });
-
-function useMemberName() {
-    const tName = useTranslations('modules.pm.workItems');
-    const { byId } = useMembers();
-    return (userId: string | null) => (userId ? (memberLabel(byId.get(userId)) ?? tName('detail.formerMember')) : tName('detail.system'));
-}
 
 /** Whether a draft holds anything to send. */
 const says = (doc: ItemTextDocument | null): doc is ItemTextDocument => doc !== null && itemTextHasContent(doc);
@@ -92,7 +87,7 @@ export function CommentsPanel({
 }) {
     const workItemId = item.id;
     const tComments = useTranslations('modules.pm.workItems');
-    const nameOf = useMemberName();
+    const nameOf = useWhoWrote();
     const { data, error, mutate } = useWorkItemComments(workItemId);
     const collab = useWorkItemCollab(workItemId);
     const { askedInComment } = useDelegateWrites(workItemId);
@@ -152,10 +147,11 @@ export function CommentsPanel({
                     // The row's pointer is the newer of the two while a mark or a clear is on its way.
                     const isAnswer = answer.commentId === c.id;
                     const may = isAnswer ? undefined : c.affordances;
+                    const author = nameOf(c.authorUserId, c.byAgent);
                     return (
                         <ShadedRow as="li" key={c.id} id={commentElementId(c.id)} className={`space-y-tight ${ARRIVAL_CLASS}`}>
                             <p className="text-xs text-content-muted">
-                                <span className="font-medium text-content-default">{nameOf(c.authorUserId)}</span> · {formatDateTime(c.createdAt)}
+                                <span className="font-medium text-content-default">{author}</span> · {formatDateTime(c.createdAt)}
                                 {c.editedAt && <> · {tComments('detail.edited')}</>}
                                 {isAnswer && <> · {tComments('answer.title')}</>}
                             </p>
@@ -184,7 +180,7 @@ export function CommentsPanel({
                                 <ItemRichText document={c.body} mentions={c.mentions} askedAgent={c.askedAgent} />
                             )}
                             {c.askedAgent && <AskedLine asked={c.askedAgent} onOpenSession={onOpenSession} />}
-                            {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={nameOf(c.authorUserId)} />}
+                            {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={author} />}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
                             {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (
                                 <div className="flex flex-wrap gap-tight">
@@ -193,7 +189,7 @@ export function CommentsPanel({
                                             variant="ghost"
                                             size="sm"
                                             text={tComments('answer.mark')}
-                                            aria-label={tComments('answer.markCommentBy', { name: nameOf(c.authorUserId) })}
+                                            aria-label={tComments('answer.markCommentBy', { name: author })}
                                             onClick={() => answer.onMark(c.id)}
                                         />
                                     )}
@@ -227,7 +223,7 @@ function AutomationActor({ automation }: { automation: ActivityAutomation }) {
 export function ActivityPanel({ workItemId }: { workItemId: string }) {
     const tActivity = useTranslations('modules.pm.workItems');
     const tAction = useTranslations('auditCodes.action');
-    const nameOf = useMemberName();
+    const nameOf = useWhoWrote();
     const config = useWorkConfig();
     const { data, error } = useWorkItemActivity(workItemId);
     const stateName = (id: unknown) => (typeof id === 'string' ? config.stateById.get(id)?.name : undefined);
@@ -249,7 +245,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                     }
                     return (
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
-                            {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId)}</span>} {phrase}
+                            {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId, e.byAgent)}</span>} {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
                             {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} askedAgent={e.comment.askedAgent} className="mt-1" />}
                         </li>
@@ -388,7 +384,7 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
 export function WatchersPanel({ workItemId, projectId, canEdit }: { workItemId: string; projectId: string; canEdit: boolean }) {
     const tWatchers = useTranslations('modules.pm.workItems');
     const me = useCurrentUserId();
-    const nameOf = useMemberName();
+    const nameOf = useWhoWrote();
     const { data } = useWorkItemWatchers(workItemId);
     const collab = useWorkItemCollab(workItemId);
     const { data: lists } = useUsableRecipientLists(canEdit ? projectId : null);

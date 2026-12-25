@@ -6682,6 +6682,42 @@ Plan (6.3f, budgets), written 2026-12-25:
 | 6.3f1 | The columns, the reservation, the refusals read and shown, what was used; no budget can be set |
 | 6.3f2 | Setting both budgets |
 
+As built (6.3e1, the assignee decides; and what a write nobody decided will be read as):
+
+- **On the item's page** what waits for a decision stands above what the agent wrote, whichever of
+  the sessions shown it is from, with what it would change, until when it can be decided and how
+  many approvals it has of how many. Approve is under the change it approves and never inside a
+  fold. Every entry that named a proposal says how that stands: it waits, who approved or rejected
+  it and when, nobody decided in time, held back. A page opens the twenty oldest and counts the rest.
+- **Who decides there:** the item's assignee of now, also about what an ended session left, and
+  whoever may open the review queue. Everybody else who sees the item reads it. A change is made as
+  the person who approved it, as in the queue.
+- **Two routes of the item's own**, `…/delegate/proposals/:id/approve` and `/reject`, where the plan
+  let the page ask the queue's: those ask for an administrator's key, which most assignees do not
+  hold. They call the queue's own use cases, so a second approver, a closed window, a quarantine,
+  the guard's second scan and the approver's keys are asked in one place. Who may only read the
+  workspace is told so and decides nothing, whatever their role in the module.
+- **What the page withholds**, since more people read it than the queue: the contents of a proposal
+  whose run read somebody's own data outside the module (the person it ran for sees them), of one
+  that seems to carry a secret, and of one about an item the reader does not see. Those, and one the
+  guard marked, are decided in the queue, and the page says so.
+- **The notice.** When an agent stops and proposals of the session wait, the item's assignee hears how many
+  in place of how it ended: one end, one bell. It is another sentence of `PM_DELEGATE_ENDED`, so an
+  older container shows it. Whoever else is told hears how it ended.
+- **A write nobody decided has a status of its own, `AUTOMATIC`**, and is no `ACCEPTED` without a
+  reviewer. Whatever counts, samples or paces what people approve filters on the statuses a person
+  sets, so it stays true with no change: the approval rate, the reviewers, the bias signals, the
+  circuit breaker, a run's resume. The row names whom it was made for (`automaticForUserId`). The
+  database refuses one that names a reviewer, was not clean, or needs two approvers, and keeps one
+  that made something as what it is.
+- **What reads it:** the queue, a run's steps, the item's page, the approval statistics
+  (`approvals.automatic`) and the AI features page's count each say that nobody reviewed it. The
+  sample audit draws none: it asks whether an approval means anything, and there was none.
+- **Who wrote it.** A comment, a marked answer and an Activity entry an agent made by itself name the agent
+  and the person whose rights it had. What a person approved stays that person's own act.
+- Nothing of this release writes such a row or turns anything on. An item page that is open while
+  somebody decides in the queue shows that at its next read.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
