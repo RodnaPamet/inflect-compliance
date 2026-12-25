@@ -109,6 +109,66 @@ export async function addImportedRelationInTx(db: PrismaTx, ctx: RequestContext,
     return { id: relation.id, existed: false };
 }
 
+/**
+ * The relation made and told of in a caller's transaction, which holds the
+ * graph lock and has read both items as the caller may use them: a person's own,
+ * and each link of an approved plan (7.1a). Every rule of a relation is asked
+ * here, but not the one that marking a duplicate cancels it.
+ */
+export async function relateWorkItemsInTx(db: PrismaTx, ctx: RequestContext, type: WorkItemRelationType, from: WorkItemGateRow, to: WorkItemGateRow) {
+    let fromId = from.id;
+    let toId = to.id;
+    if (type === 'RELATES' && !(fromId < toId)) [fromId, toId] = [toId, fromId];
+
+    if (await WorkItemRelationRepository.find(db, ctx, type, fromId, toId)) {
+        throw new ConflictError('These work items already have that relation.', { reason: 'RELATION_EXISTS' });
+    }
+    if (type === 'BLOCKS') {
+        if (await WorkItemRelationRepository.find(db, ctx, 'BLOCKS', toId, fromId)) {
+            throw new ConflictError('The other work item already blocks this one.', { reason: 'RELATION_EXISTS' });
+        }
+        if (await WorkItemRelationRepository.blocksPathExists(db, ctx, toId, fromId)) {
+            throw new ConflictError('That relation would create a dependency cycle.', { reason: 'RELATION_WOULD_CYCLE' });
+        }
+    }
+    if (type === 'DUPLICATES') {
+        if (await WorkItemRelationRepository.duplicateOf(db, ctx, fromId)) {
+            throw new ConflictError('This work item is already marked as a duplicate.', { reason: 'ALREADY_DUPLICATE' });
+        }
+        if (await WorkItemRelationRepository.duplicateOf(db, ctx, toId)) {
+            throw new ConflictError('The original is itself a duplicate; point at its original instead.', { reason: 'TARGET_IS_DUPLICATE' });
+        }
+        if (await WorkItemRelationRepository.isDuplicated(db, ctx, fromId)) {
+            throw new ConflictError('Other work items duplicate this one; it cannot become a duplicate.', { reason: 'DUPLICATE_CHAIN' });
+        }
+    }
+
+    const relation = await WorkItemRelationRepository.create(db, ctx, { type, fromId, toId });
+    for (const [self, other] of [
+        [from, to],
+        [to, from],
+    ] as const) {
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_RELATION_ADDED',
+            entityType: 'WorkItem',
+            entityId: self.id,
+            details: `Related ${keyOf(self)} and ${keyOf(other)} (${type})`,
+            detailsJson: {
+                category: 'relationship',
+                operation: 'linked',
+                sourceEntity: 'WorkItem',
+                sourceId: relation.fromId,
+                targetEntity: 'WorkItem',
+                targetId: relation.toId,
+                relation: type,
+            },
+            metadata: { relationId: relation.id, otherId: other.id },
+        });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_RELATION_ADDED', self, { relationType: type, otherItemId: other.id }, `${self.id}:relation:${relation.id}:added`);
+    }
+    return relation;
+}
+
 export async function addWorkItemRelation(ctx: RequestContext, workItemId: string, input: { type: WorkItemRelationType; toId: string }) {
     await assertCanEditWorkItems(ctx, workItemId);
     if (input.toId === workItemId) throw badRequest('A work item cannot be related to itself.', { reason: 'SELF_RELATION' });
@@ -121,57 +181,7 @@ export async function addWorkItemRelation(ctx: RequestContext, workItemId: strin
             const from = await loadWritableItem(db, ctx, v, workItemId);
             const to = await WorkItemRepository.findVisible(db, ctx, v, input.toId);
             if (!to) throw notFound('Related work item not found');
-
-            let fromId = from.id;
-            let toId = to.id;
-            if (input.type === 'RELATES' && !(fromId < toId)) [fromId, toId] = [toId, fromId];
-
-            if (await WorkItemRelationRepository.find(db, ctx, input.type, fromId, toId)) {
-                throw new ConflictError('These work items already have that relation.', { reason: 'RELATION_EXISTS' });
-            }
-            if (input.type === 'BLOCKS') {
-                if (await WorkItemRelationRepository.find(db, ctx, 'BLOCKS', toId, fromId)) {
-                    throw new ConflictError('The other work item already blocks this one.', { reason: 'RELATION_EXISTS' });
-                }
-                if (await WorkItemRelationRepository.blocksPathExists(db, ctx, toId, fromId)) {
-                    throw new ConflictError('That relation would create a dependency cycle.', { reason: 'RELATION_WOULD_CYCLE' });
-                }
-            }
-            if (input.type === 'DUPLICATES') {
-                if (await WorkItemRelationRepository.duplicateOf(db, ctx, fromId)) {
-                    throw new ConflictError('This work item is already marked as a duplicate.', { reason: 'ALREADY_DUPLICATE' });
-                }
-                if (await WorkItemRelationRepository.duplicateOf(db, ctx, toId)) {
-                    throw new ConflictError('The original is itself a duplicate; point at its original instead.', { reason: 'TARGET_IS_DUPLICATE' });
-                }
-                if (await WorkItemRelationRepository.isDuplicated(db, ctx, fromId)) {
-                    throw new ConflictError('Other work items duplicate this one; it cannot become a duplicate.', { reason: 'DUPLICATE_CHAIN' });
-                }
-            }
-
-            const relation = await WorkItemRelationRepository.create(db, ctx, { type: input.type, fromId, toId });
-            for (const [self, other] of [
-                [from, to],
-                [to, from],
-            ] as const) {
-                await logEvent(db, ctx, {
-                    action: 'WORK_ITEM_RELATION_ADDED',
-                    entityType: 'WorkItem',
-                    entityId: self.id,
-                    details: `Related ${keyOf(self)} and ${keyOf(other)} (${input.type})`,
-                    detailsJson: {
-                        category: 'relationship',
-                        operation: 'linked',
-                        sourceEntity: 'WorkItem',
-                        sourceId: relation.fromId,
-                        targetEntity: 'WorkItem',
-                        targetId: relation.toId,
-                        relation: input.type,
-                    },
-                    metadata: { relationId: relation.id, otherId: other.id },
-                });
-                recordWorkItemEvent(db, ctx, 'WORK_ITEM_RELATION_ADDED', self, { relationType: input.type, otherItemId: other.id }, `${self.id}:relation:${relation.id}:added`);
-            }
+            const relation = await relateWorkItemsInTx(db, ctx, input.type, from, to);
             if (input.type === 'DUPLICATES') await markDuplicateCancelled(db, ctx, v, from);
             return relation;
         }),

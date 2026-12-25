@@ -12,7 +12,8 @@
  * The names are copied into two leaves a client can read
  * (`MODULE_PROPOSAL_ACTION_ENTRIES` in `src/lib/agentic/module-proposal-catalogue.ts`
  * and `MCP_MODULE_PROPOSE_TOOL_NAMES` in `src/lib/mcp/tool-catalogue.ts`);
- * `tests/unit/module-agent-proposals.test.ts` holds both equal to this list.
+ * `tests/unit/module-agent-proposals.test.ts` holds both equal to this list, the
+ * tool names to the ones that are offered.
  */
 import type { PermissionKey } from '@/lib/security/permission-key';
 
@@ -51,6 +52,11 @@ export function moduleProposalActions(): readonly RegisteredProposalAction[] {
     return (Object.keys(MODULE_PROPOSAL_ACTIONS) as GrantedModuleId[])
         .sort()
         .flatMap((moduleId) => MODULE_PROPOSAL_ACTIONS[moduleId].map((a) => ({ ...a, module: moduleId })));
+}
+
+/** Whether this release lets an agent propose it, or only reads what a later one wrote. */
+export function isOfferedProposal(action: Pick<ModuleProposalAction, 'offered'>): boolean {
+    return action.offered !== false;
 }
 
 /** The action a stored row names, or `null` for one this build does not know. */
