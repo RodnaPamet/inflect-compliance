@@ -34,7 +34,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ErrorState } from '@/components/ui/error-state';
 import { apiRefusalMessage } from '@/lib/api-error';
-import type { AiToggleKey, AiToggleState } from '@/app-layer/usecases/ai-feature-toggles';
+import type { AiToggleKey, AiToggleState, AssistantSettings } from '@/app-layer/usecases/ai-feature-toggles';
 
 import { displayFor, type ToggleDisplay } from './ai-feature-display';
 import { ShadedRow } from '@/components/ui/shaded-row';
@@ -42,6 +42,8 @@ import { SettingRow } from '@/components/layout/SettingRow';
 
 interface TogglesResponse {
     toggles: AiToggleState[];
+    /** Absent from a server of the release before. */
+    assistant?: AssistantSettings;
 }
 
 /** The three feature rows, in the order an operator meets them in the product. */
@@ -50,8 +52,7 @@ const FEATURE_ORDER: readonly AiToggleKey[] = ['assistant', 'risk', 'questionnai
 export function AiFeaturesClient() {
     const t = useTranslations('admin');
     const { tenantSlug } = useTenantContext();
-    // A feature that works on GRC has no row where the workspace has no GRC.
-    const features = offeredValues(FEATURE_ORDER, LEGACY_AI_FEATURE_PAGE, useOffersPage());
+    const offersPage = useOffersPage();
     const [saving, setSaving] = useState<AiToggleKey | null>(null);
     // The refusal to show, or null. The server's own reason when it gave one
     // (a 403 naming the key, a 400 naming the field), else the fixed sentence.
@@ -95,6 +96,11 @@ export function AiFeaturesClient() {
     if (error) return <ErrorState title={t('aiFeatures.loadFailed')} onRetry={() => { void mutate(); }} />;
 
     const states = data?.toggles ?? [];
+    const assistant = data?.assistant;
+    // A feature that works on GRC has no row where the workspace has no GRC,
+    // but for the assistant where a held module brings it (6.4d).
+    const ofGrc = offeredValues(FEATURE_ORDER, LEGACY_AI_FEATURE_PAGE, offersPage);
+    const features = FEATURE_ORDER.filter((key) => ofGrc.includes(key) || (key === 'assistant' && assistant?.any));
     const byKey = (key: AiToggleKey): AiToggleState | undefined =>
         states.find((state) => state.key === key);
     const master = byKey('ai');
@@ -138,6 +144,18 @@ export function AiFeaturesClient() {
                         )
                     }
                 />
+
+                {/* More people than inflect's roles suggest share one number (6.4d). */}
+                {state.key === 'assistant' && assistant !== undefined && assistant.modules.length > 0 && (
+                    <p className="max-w-3xl text-sm text-content-muted" data-testid="ai-assistant-who">
+                        {t('aiFeatures.assistant.whoAndLimit', {
+                            modules: assistant.modules
+                                .map((held) => t(`moduleAgentUsage.module.${held}` as Parameters<typeof t>[0]))
+                                .join(', '),
+                            limit: assistant.dailyLimit,
+                        })}
+                    </p>
+                )}
 
                 {display.kind === 'off-by-platform' && (
                     <InlineNotice variant="info" title={t('aiFeatures.platformOffHeading')}>

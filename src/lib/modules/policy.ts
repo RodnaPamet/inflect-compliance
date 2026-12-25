@@ -96,6 +96,7 @@ export const EXPLICIT_API_ROOTS: readonly string[] = [
     'admin',
     'agent-proposals',
     'agent-runs',
+    'assistant',
     'audit-log',
     'automation',
     'billing',

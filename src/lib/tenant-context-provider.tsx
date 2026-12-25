@@ -3,6 +3,7 @@
 import { createContext, useContext, useCallback } from 'react';
 import type { Role } from '@prisma/client';
 import type { PermissionSet } from '@/lib/permissions';
+import type { AssistantAccess } from '@/lib/modules/assistant-access';
 import type { HeldModuleFlags } from '@/lib/modules/gate';
 
 // ─── Tenant context ───
@@ -67,6 +68,12 @@ export interface TenantContextValue {
      * `src/lib/edition/use-edition.ts`; the gates are on the server.
      */
     edition?: 'COMPLIANCE' | 'AUDIT';
+    /**
+     * What the assistant is for this person (Islestone module 6.4d), decided on
+     * the server by the function its routes ask. Absent or `null`: they do not
+     * have it, and nothing offers it to them.
+     */
+    assistant?: AssistantAccess | null;
 }
 
 const TenantContext = createContext<TenantContextValue | null>(null);
