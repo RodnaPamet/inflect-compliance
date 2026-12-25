@@ -9,7 +9,8 @@
  * may open agent runs to it, and says why one could not start or how it ended.
  *
  * An agent's words are shown as text, never as markup, and its name stands
- * beside each. What the reader may do is the server's answer (`affordances`).
+ * beside each. A person's words written in a comment (6.3d) lead back to it. What
+ * the reader may do is the server's answer (`affordances`).
  * An item no agent ever worked on shows nothing. `LazyDelegatePanel` in the
  * detail loads it apart from the page.
  */
@@ -17,11 +18,12 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { TextButton } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { mayReadAgentActivity } from '@/lib/permissions';
 import { delegateDoing, delegateTextMax } from '@/lib/pm/delegate/doing';
@@ -33,6 +35,7 @@ import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
 import { DelegateMark } from '../badges';
 import { useDelegateOptions, useDelegateWrites, useRereadWhileRunning, useWorkItemDelegate, type DelegateWriteResult } from '../data/use-delegate';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
+import { ARRIVAL_CLASS, useArrival } from './arrive';
 import { HandOverDialog } from './HandOverDialog';
 
 function useNames() {
@@ -44,8 +47,21 @@ function useNames() {
     };
 }
 
+/** That a person's words were written in a comment (6.3d), and the way back to it while it is there. */
+function FromComment({ entry: { commentId, commentDeleted }, onOpen }: { entry: DelegateEntryDto; onOpen?: (commentId: string) => void }) {
+    const tFrom = useTranslations('modules.pm.workItems.delegate');
+    if (!commentId) return null;
+    if (commentDeleted) return <span>{tFrom('inDeletedComment')}</span>;
+    return (
+        <>
+            <span>{tFrom('inComment')}</span>
+            {onOpen && <TextButton onClick={() => onOpen(commentId)}>{tFrom('openComment')}</TextButton>}
+        </>
+    );
+}
+
 /** One entry: who wrote it, what it is, when, and its text. */
-function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateSessionDto }) {
+function Entry({ entry, session, onOpenComment }: { entry: DelegateEntryDto; session: DelegateSessionDto; onOpenComment?: (commentId: string) => void }) {
     const tEntry = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
     const tenantHref = useTenantHref();
@@ -56,6 +72,7 @@ function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateS
                 <span className="font-medium text-content-default">{entry.seq === 1 && session.startedByRule ? tEntry('byRule') : entry.authorUserId ? names.person(entry.authorUserId) : names.agent(session)}</span>
                 {entry.kind !== 'PROMPT' && <span>{tEntry(`kind.${entry.kind}`)}</span>}
                 <span>{formatDateTime(entry.createdAt)}</span>
+                <FromComment entry={entry} onOpen={onOpenComment} />
             </p>
             <p className="wrap-anywhere whitespace-pre-wrap text-sm">{entry.text}</p>
             {entry.proposalId &&
@@ -70,7 +87,7 @@ function Entry({ entry, session }: { entry: DelegateEntryDto; session: DelegateS
     );
 }
 
-function Entries({ session }: { session: DelegateSessionDto }) {
+function Entries({ session, onOpenComment }: { session: DelegateSessionDto; onOpenComment?: (commentId: string) => void }) {
     const tEntries = useTranslations('modules.pm.workItems.delegate');
     const names = useNames();
     return (
@@ -79,7 +96,7 @@ function Entries({ session }: { session: DelegateSessionDto }) {
             {session.entries.length > 0 && (
                 <ol className="space-y-tight" aria-label={tEntries('entriesOf', { agent: names.agent(session) })}>
                     {session.entries.map((entry) => (
-                        <Entry key={entry.id} entry={entry} session={session} />
+                        <Entry key={entry.id} entry={entry} session={session} onOpenComment={onOpenComment} />
                     ))}
                 </ol>
             )}
@@ -133,7 +150,21 @@ function HandedOver({ session }: { session: DelegateSessionDto }) {
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
 const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
 
-export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
+/** An earlier session, on the page. */
+const sessionElementId = (sessionId: string) => `pm-delegate-session-${sessionId}`;
+
+export function DelegatePanel({
+    item,
+    arriveAt = null,
+    onArrived,
+    onOpenComment,
+}: {
+    item: WorkItemDetailData;
+    /** The session the person asked to see, from the comment that asked its agent (6.3d). */
+    arriveAt?: string | null;
+    onArrived?: () => void;
+    onOpenComment?: (commentId: string) => void;
+}) {
     const tPanel = useTranslations('modules.pm.workItems.delegate');
     const read = useWorkItemDelegate(item.id);
     useRereadWhileRunning(read);
@@ -144,6 +175,20 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
     const mayAssign = useWorkConfig().affordances.assign;
     const headingId = useId();
     const [handingOver, setHandingOver] = useState(false);
+    const panel = useRef<HTMLElement>(null);
+    // A session just begun may not be in the read the page had, so one that is not there waits for the read under way.
+    const settled = data && (!read.isValidating || data.sessions.some((s) => s.id === arriveAt)) ? data : null;
+    useArrival(
+        arriveAt,
+        settled,
+        (id) => {
+            const before = document.getElementById(sessionElementId(id));
+            if (!(before instanceof HTMLDetailsElement)) return panel.current;
+            before.open = true;
+            return before.querySelector('summary');
+        },
+        onArrived,
+    );
 
     const [latest, ...earlier] = data?.sessions ?? [];
     const mayHandOverAgain = latest !== undefined && latest.endedAt !== null && data?.affordances.delegate === true && data.delegate?.ready === true && !isClosedCategory(item.stateCategory);
@@ -163,7 +208,7 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
     };
 
     return (
-        <section aria-labelledby={headingId} className="space-y-default" data-testid="pm-delegate-panel">
+        <section ref={panel} aria-labelledby={headingId} className={`space-y-default ${ARRIVAL_CLASS}`} data-testid="pm-delegate-panel">
             <div className="space-y-tight">
                 <Heading level={3} as="h2" id={headingId}>
                     {tPanel('title')}
@@ -192,7 +237,7 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
                     </p>
                 )}
             </div>
-            <Entries session={latest} />
+            <Entries session={latest} onOpenComment={onOpenComment} />
             {live && affordances.steer && <MessageForm key={latest.id} asked={asks} session={latest} onSend={writes.send} />}
             <div className="flex flex-wrap gap-tight">
                 {live && affordances.steer && <Button id="pm-delegate-stop-btn" variant="secondary" size="sm" text={tPanel('stop')} onClick={() => void writes.stop()} />}
@@ -204,12 +249,12 @@ export function DelegatePanel({ item }: { item: WorkItemDetailData }) {
                 <div className="space-y-tight">
                     <Heading level={3}>{tPanel('earlierSessions')}</Heading>
                     {earlier.map((session) => (
-                        <details key={session.id} className="rounded-md border border-border-subtle p-2">
+                        <details key={session.id} id={sessionElementId(session.id)} className="rounded-md border border-border-subtle p-2">
                             <summary className="cursor-pointer text-sm">
                                 {names.agent(session)}: {endLine(session)}
                             </summary>
                             <div className="mt-2 space-y-tight">
-                                <Entries session={session} />
+                                <Entries session={session} onOpenComment={onOpenComment} />
                             </div>
                         </details>
                     ))}

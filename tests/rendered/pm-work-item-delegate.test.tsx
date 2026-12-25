@@ -53,7 +53,7 @@ const entry = (seq: number, kind: DelegateEntryDto['kind'], text: string, over: 
     kind,
     text,
     authorUserId: kind === 'PROMPT' ? 'u-bob' : null,
-    proposalId: null, commentId: null,
+    proposalId: null, commentId: null, commentDeleted: false,
     createdAt: new Date('2026-12-03T09:00:00.000Z'),
     ...over,
 });

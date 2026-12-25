@@ -302,6 +302,19 @@ describe("a rule's sheet", () => {
     });
 
     it.each([
+        ['en', 'Turn on', 'The rule is on. Its agent now works with your rights.'],
+        ['bg', 'Включване', 'Правилото е включено. Агентът му вече работи с вашите права.'],
+    ] as const)('says with whose rights the agent works from now on when somebody turns its rule on, in %s (6.3d)', async (locale, turnOn, said) => {
+        mockLocale = locale;
+        const off: AutomationRuleData = { ...HANDS, status: 'DISABLED' };
+        const { sent } = server({ 'GET /pm/automation-rules/rule-4': off, 'PATCH /pm/automation-rules/rule-4': HANDS });
+        show(sheet('rule-4', MANAGE));
+        fireEvent.click(await screen.findByRole('button', { name: turnOn }));
+        expect(await screen.findByText(said)).toBeInTheDocument();
+        expect(sent('PATCH').map((c) => c.body)).toEqual([{ status: 'ENABLED' }]);
+    });
+
+    it.each([
         ['en', 'Hand the item to the agent Helper', 'The agent works with the rights of Ada: whoever last saved the rule or turned it on.', 'This agent cannot take work now.', 'Hand the item to an agent that is no longer registered', /^The agent it hands work to is no longer registered, or the person/],
         ['bg', 'Възлагане на елемента на агента Helper', 'Агентът работи с правата на Ada: човека, който последен е запазил или включил правилото.', 'Този агент не може да поеме работа в момента.', 'Възлагане на елемента на агент, който вече не е регистриран', /^Агентът, на когото правилото възлага работа, вече не е регистриран/],
     ] as const)('says which agent gets the item, what it is asked and with whose rights it works, in %s (6.3d)', async (locale, hands, rights, notReady, nameless, gone) => {
@@ -436,10 +449,10 @@ describe("an execution's sheet", () => {
 });
 
 describe('templates and the builder', () => {
-    async function fromTemplate(name: string, channels = false): Promise<RuleDraft> {
+    async function fromTemplate(name: string, channels = false, agents = false, use = 'Use'): Promise<RuleDraft> {
         const onChoose = jest.fn();
-        const { unmount } = show(<TemplateLibrary channels={channels} onClose={jest.fn()} onChoose={onChoose} />);
-        fireEvent.click(await screen.findByRole('button', { name: `Use ${name}` }));
+        const { unmount } = show(<TemplateLibrary channels={channels} agents={agents} onClose={jest.fn()} onChoose={onChoose} />);
+        fireEvent.click(await screen.findByRole('button', { name: `${use} ${name}` }));
         unmount();
         return (onChoose.mock.calls as [[RuleDraft]])[0][0];
     }
@@ -548,13 +561,89 @@ describe('templates and the builder', () => {
         expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     });
 
-    it('does not offer handing work to an agent in this release (6.3d)', async () => {
-        server();
-        show(builder({ target: { mode: 'edit', rule: { ...RULE, triggerEvent: 'WORK_ITEM_CREATED' } }, heldKeys: [...MANAGE.heldKeys, 'pm_work_items.delegate'] }));
-        fireEvent.click(await screen.findByText('Notify'));
-        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
-        expect(offered).toContain('Call webhook');
-        expect(offered).not.toContain('Hand to an agent');
+    describe('handing the item to an agent (6.3d)', () => {
+        const HOLDS = [...MANAGE.heldKeys, 'pm_work_items.delegate'];
+        const agent = (id: string, name: string) => ({ id, name, ownerUserId: 'u-ada', runsHere: true });
+        const able = { 'GET /pm/delegates': { items: [agent('ag-1', 'Helper'), agent('ag-2', 'Scribe')] } };
+
+        it.each([
+            ['en', 'Notify', 'Hand to an agent', 'Choose an agent…', /^What the agent should do/, 'Save', 'The agent works with your rights, from the moment you save.', 'An item nobody is assigned to is skipped, and so is one that is closed or that an agent already works on.', /exactly as they stand.*Placeholders are not filled in here.*At most 2,000 characters\.$/, 'An agent to hand the item to.'],
+            ['bg', 'Уведомяване', 'Възлагане на агент', 'Избор на агент…', /^Какво да направи агентът/, 'Запазване', 'Агентът работи с вашите права от момента, в който запазите правилото.', 'Елемент без изпълнител се пропуска, както и елемент, който е приключен или по който вече работи агент.', /точно както е написан.*не се попълват автоматично.*Най-много 2000 знака\.$/, 'Агент, на когото да се възложи елементът.'],
+        ] as const)('offers the agents that can take work, says with whose rights one works and what is skipped, and saves, in %s', async (locale, notify, hand, pick, textLabel, save, rights, skips, hint, needed) => {
+            mockLocale = locale;
+            const { sent } = server({ ...able, 'PATCH /pm/automation-rules/rule-1': HANDS });
+            const { baseElement } = show(builder({ target: { mode: 'edit', rule: { ...RULE, triggerEvent: 'WORK_ITEM_CREATED' } }, heldKeys: HOLDS }));
+            fireEvent.click(await screen.findByText(notify));
+            fireEvent.click(await screen.findByRole('option', { name: hand }));
+            expect(await screen.findByText(rights)).toBeInTheDocument();
+            expect(screen.getByText(skips)).toBeInTheDocument();
+            expect(screen.getByText(needed)).toBeInTheDocument();
+            const text = screen.getByRole('textbox', { name: textLabel });
+            expect(text).toHaveAccessibleDescription(hint);
+            expect(text).toHaveAttribute('maxlength', '2000');
+            expect(await axe(baseElement)).toHaveNoViolations();
+            fireEvent.click(screen.getByText(pick));
+            fireEvent.click(await screen.findByRole('option', { name: 'Scribe' }));
+            expect(screen.queryByText(needed)).toBeNull();
+            expect(screen.getByRole('button', { name: save })).toBeDisabled();
+            fireEvent.change(text, { target: { value: ' Read {title} ' } });
+            fireEvent.click(screen.getByRole('button', { name: save }));
+            await waitFor(() => expect(sent('PATCH').map((c) => c.body)).toEqual([expect.objectContaining({ actionType: 'HAND_TO_AGENT', actionConfig: { agentId: 'ag-2', text: 'Read {title}' } })]));
+        });
+
+        it.each([
+            ['en', 'Old one (cannot take work now)', 'An agent that is no longer registered'],
+            ['bg', 'Old one (не може да поеме работа в момента)', 'Агент, който вече не е регистриран'],
+        ] as const)('shows the agent a saved rule names as what it is, also when it can take no work, in %s', async (locale, stopped, gone) => {
+            mockLocale = locale;
+            server(able);
+            const of = (saved: AutomationRuleData['agent']) => builder({ target: { mode: 'edit', rule: { ...HANDS, actionConfig: { agentId: saved!.id, text: 'Look' }, agent: saved } }, heldKeys: HOLDS });
+            for (const [saved, shown] of [
+                [{ id: 'ag-1', name: 'Helper', ready: true }, 'Helper'],
+                [{ id: 'ag-9', name: 'Old one', ready: false }, stopped],
+                [{ id: 'ag-8', name: null, ready: false }, gone],
+            ] as const) {
+                const { unmount } = show(of(saved));
+                expect(await screen.findByText(shown)).toBeInTheDocument();
+                unmount();
+            }
+        });
+
+        it('says to anybody who may not hand work over that it is not theirs to choose, and reads no agents for them', async () => {
+            const { calls } = server(able);
+            show(builder({ target: { mode: 'edit', rule: HANDS } }));
+            expect(await screen.findByText('Only someone who may hand work to agents can make a rule do it.')).toBeInTheDocument();
+            expect(screen.getByText('This rule needs permission to hand work to agents, which you do not have, so you cannot save it.')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+            expect(calls.filter((c) => c.path === '/pm/delegates')).toEqual([]);
+        });
+
+        it('keeps what was written when the server says the agent cannot take work', async () => {
+            const refuse = 'The agent this rule hands work to cannot take work now. Choose another one, or save the rule once it can.';
+            server({ ...able, 'PATCH /pm/automation-rules/rule-4': { refuse } });
+            show(builder({ target: { mode: 'edit', rule: HANDS }, heldKeys: HOLDS }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+            expect(await screen.findByText(refuse)).toBeInTheDocument();
+            expect(screen.getByRole('textbox', { name: /^What the agent should do/ })).toHaveValue('Read the item.\nSay what is missing.');
+        });
+
+        it.each([
+            ['en', 'Use', 'Agents', 'Hand items that are due soon to an agent', 'An agent to hand the item to.', 'Still needed'],
+            ['bg', 'Използване на', 'Агенти', 'Възлагане на агент при наближаващ срок', 'Агент, на когото да се възложи елементът.', 'Още е необходимо'],
+        ] as const)('has a template for whoever may hand work over, which leaves the agent to be chosen, in %s', async (locale, use, category, name, needs, still) => {
+            mockLocale = locale;
+            server(able);
+            const { unmount } = show(<TemplateLibrary channels={false} agents={false} onClose={jest.fn()} onChoose={jest.fn()} />);
+            expect(await screen.findAllByRole('listitem')).not.toHaveLength(0);
+            expect(screen.queryByRole('heading', { name: category })).toBeNull();
+            unmount();
+            const draft = await fromTemplate(locale === 'bg' ? `„${name}“` : name, false, true, use);
+            expect(draftToBody(draft, { includeProject: true })).toMatchObject({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -2 }, actionType: 'HAND_TO_AGENT' });
+            show(builder({ target: { mode: 'create', draft }, heldKeys: HOLDS }));
+            const needed = await screen.findByRole('list', { name: still });
+            expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual([needs]);
+            expect(screen.getByDisplayValue(draft.handToAgent.text)).toBeInTheDocument();
+        });
     });
 
     it('offers whoever manages webhooks those a rule may call, and says to anybody else that it is not theirs to choose', async () => {
@@ -599,7 +688,7 @@ describe('templates and the builder', () => {
 
     it('a template that posts to a channel is offered only where a rule may, and asks for the channel (A38e)', async () => {
         server({ 'GET /pm/chat/channels': { mayManage: true, channels: [] } });
-        const { unmount } = show(<TemplateLibrary channels={false} onClose={jest.fn()} onChoose={jest.fn()} />);
+        const { unmount } = show(<TemplateLibrary channels={false} agents={false} onClose={jest.fn()} onChoose={jest.fn()} />);
         expect(await screen.findByRole('heading', { name: 'Notices' })).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Slack channels' })).toBeNull();
         unmount();

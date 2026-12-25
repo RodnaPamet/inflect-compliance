@@ -100,7 +100,7 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
         setBusy(true);
         try {
             await writes.setStatus(rule, status);
-            toast.success(status === 'ENABLED' ? t('writes.turnedOn') : t('writes.turnedOff'));
+            toast.success(t(status === 'DISABLED' ? 'writes.turnedOff' : rule.actionType === 'HAND_TO_AGENT' ? 'writes.turnedOnAgent' : 'writes.turnedOn'));
         } catch (err) {
             toast.error(automationRefusal(err, t('writes.failed')));
         } finally {
