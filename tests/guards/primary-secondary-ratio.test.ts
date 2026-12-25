@@ -806,7 +806,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
-const MAX_PRIMARY_COUNT = 291;
+//
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 291 -> 310.
+// Nineteen primaries are earned. Seven are the one create of their page:
+// "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
+// "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
+// batch, an amount, a payee, a limit, a cash box, a voucher and a count; the
+// step dialog of a batch (red when the step cancels it), the one a payee, an
+// amount and a limit share, and a cash box's; a voucher's decision and a
+// count's review. Every step a sheet offers is secondary and opens its dialog;
+// a batch page's next step is the shared ActionCluster's, not counted here.
+const MAX_PRIMARY_COUNT = 310;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

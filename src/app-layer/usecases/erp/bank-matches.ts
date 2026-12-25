@@ -177,6 +177,13 @@ async function readKnownAccounts(db: PrismaTx, ctx: RequestContext, bookId: stri
 async function readMatchContext(db: PrismaTx, ctx: RequestContext, bookId: string, movements: readonly OpenMovement[], items: readonly OpenBankItem[]): Promise<Omit<MatchContext, 'bookCurrency'>> {
     const hashes = movements.map((m) => m.payerIdentifierHash).filter((v): v is string => v !== null);
     const opposite = [...new Set(movements.map((m) => -m.remainingMinor))].filter((v) => v !== 0);
+    // A salary or tax payment is booked to an account and names no party, so
+    // the bank sending it back is told by the payment the match settled.
+    const obligations = opposite.length === 0 ? [] : await db.erpPaymentInstruction.findMany({
+        where: { tenantId: ctx.tenantId, bookId, itemKind: 'OBLIGATION', lineState: 'SETTLED', settledMatchId: { not: null }, amountMinor: { in: opposite.map(Math.abs) } },
+        select: { settledMatchId: true }, orderBy: [{ settledAt: 'desc' }, { id: 'asc' }], take: 200,
+    });
+    const obligationMatchIds = [...new Set(obligations.map((o) => o.settledMatchId as string))];
     const [knownAccounts, own, others, paid] = await Promise.all([
         readKnownAccounts(db, ctx, bookId, hashes),
         db.erpBankAccount.findMany({ where: { tenantId: ctx.tenantId, bookId }, select: { bankIdentifierHash: true }, take: 200 }),
@@ -184,7 +191,10 @@ async function readMatchContext(db: PrismaTx, ctx: RequestContext, bookId: strin
             where: { tenantId: ctx.tenantId, bookId, signedMinor: { in: opposite }, duplicateOfMovementId: null }, select: movementSelect, orderBy: [{ bookingDay: 'desc' }, { id: 'asc' }], take: 500,
         }),
         opposite.length === 0 ? [] : db.erpBankMatch.findMany({
-            where: { tenantId: ctx.tenantId, bookId, matchStatus: 'APPROVED', movements: { some: { takenMinor: { in: opposite } } }, targets: { every: { targetKind: { in: ['OPEN_ITEM', 'ON_ACCOUNT'] } } } },
+            where: {
+                tenantId: ctx.tenantId, bookId, matchStatus: 'APPROVED', movements: { some: { takenMinor: { in: opposite } } },
+                OR: [{ targets: { every: { targetKind: { in: ['OPEN_ITEM', 'ON_ACCOUNT'] } } } }, { id: { in: obligationMatchIds }, targets: { every: { targetKind: 'OTHER' } } }],
+            },
             select: { id: true, targets: { select: { signedMinor: true }, take: ERP_MATCH_PARTS_MAX }, movements: { select: { takenMinor: true, rate: true, movement: { select: movementSelect } }, take: 2 } },
             orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 200,
         }),
@@ -551,6 +561,19 @@ async function readParty(db: PrismaTx, ctx: RequestContext, i: number, t: ErpBan
     return { customerId: t.customerId ?? null, supplierId: t.supplierId ?? null };
 }
 
+/**
+ * Whether a match is wholly a payment of ours that was not on an invoice: a
+ * salary or a tax its payment batch settled, booked to one account. Only such
+ * a match comes back without naming a customer or supplier.
+ */
+export async function paidObligation(db: PrismaTx, ctx: RequestContext, original: ErpBankMatchRow): Promise<boolean> {
+    if (new Set(original.targets.map((t) => t.accountId)).size !== 1 || original.targets.some((t) => t.targetKind !== 'OTHER')) return false;
+    const paid = await db.erpPaymentInstruction.aggregate({
+        where: { tenantId: ctx.tenantId, settledMatchId: original.id, lineState: 'SETTLED', itemKind: 'OBLIGATION' }, _sum: { amountMinor: true },
+    });
+    return paid._sum.amountMinor !== null && paid._sum.amountMinor === -original.bookMinor;
+}
+
 /** The approved match a returned payment reverses, or why it cannot be. */
 async function readReturned(db: PrismaTx, ctx: RequestContext, bookId: string, matchId: string | undefined, movement: { bankAccountId: string; takenMinor: number; signedMinor: number }) {
     const original = matchId && isErpRecordId(matchId) ? await db.erpBankMatch.findFirst({ where: { id: matchId, tenantId: ctx.tenantId, bookId }, select: matchSelect }) : null;
@@ -558,8 +581,9 @@ async function readReturned(db: PrismaTx, ctx: RequestContext, bookId: string, m
     if (original.matchStatus !== 'APPROVED') throw new ConflictError('Only an approved match is returned.', { reason: 'ERP_BANK_RETURN_STATE', status: original.matchStatus });
     const paid = original.movements;
     const parties = new Set(original.targets.map((t) => `${t.customerId ?? t.supplierId}|${t.accountId}`));
+    const obligation = original.targets[0].targetKind === 'OTHER' && await paidObligation(db, ctx, original);
     if (paid.length !== 1 || paid[0].rate !== '1' || paid[0].movement.bankAccountId !== movement.bankAccountId || paid[0].takenMinor !== -movement.takenMinor || movement.takenMinor !== movement.signedMinor
-        || parties.size !== 1 || original.targets.some((t) => (t.targetKind !== 'OPEN_ITEM' && t.targetKind !== 'ON_ACCOUNT') || Math.sign(t.signedMinor) !== Math.sign(paid[0].takenMinor))) {
+        || parties.size !== 1 || original.targets.some((t) => (!obligation && t.targetKind !== 'OPEN_ITEM' && t.targetKind !== 'ON_ACCOUNT') || Math.sign(t.signedMinor) !== Math.sign(paid[0].takenMinor))) {
         throw new ConflictError('That payment is not this one sent back whole. Match it to an open item or an account instead.', { reason: 'ERP_BANK_RETURN_NOT_WHOLE' });
     }
     return original;
