@@ -512,6 +512,7 @@
     "erp-documents.prisma": "ERP",
     "erp-hr.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
+    "erp-tax.prisma": "ERP",
     "erp.prisma": "ERP",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",
