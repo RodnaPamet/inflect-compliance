@@ -1,0 +1,17 @@
+{
+  "file": "BG_SAFT_Schema_V_1.0.3.xsd",
+  "title": "Annex 1 to order З-ЦУ-30-1797 of 13.10.2026 of the National Revenue Agency (НАП)",
+  "schemaVersion": "1.0.3",
+  "publishedSha256": "a152c5d02f359d7d1c132121d82db63492eed23cf0475b85f27069a2074d188f",
+  "bytes": 232985,
+  "officialSource": "https://nra.bg/wps/wcm/connect/nra.bg25863/a4acadab-e2d7-4031-8407-67328160fd95/SAFT_BG_Schema_V_1.0.3.rar?MOD=AJPERES",
+  "copiedFrom": "https://raw.githubusercontent.com/stefkostefko92-ux/Few-few/HEAD/fakturist/docs/saf-t/BG_SAFT_Schema_V_1.0.3.xsd",
+  "copiedOn": "2026-12-22",
+  "note": "nra.bg could not be reached from where this was built, so the bytes come from a copy. They are the official file because their SHA-256 equals the published one.",
+  "repairInMemory": {
+    "why": "One namespace declaration lost its closing quotation mark, so its name holds a space and strict readers refuse the schema. The stored bytes are never changed.",
+    "find": "xmlns:doc=\"urn:schemas-OECD:schema-extensions:documentation xml:lang=en\"",
+    "replace": "xmlns:doc=\"urn:schemas-OECD:schema-extensions:documentation\" xml:lang=\"en\"",
+    "occurrences": 1
+  }
+}

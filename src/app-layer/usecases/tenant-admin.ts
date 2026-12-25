@@ -639,7 +639,7 @@ export async function removeTenantMember(
 ) {
     assertCanManageMembers(ctx);
 
-    const removed = await runInTenantContext(ctx, async (db) => {
+    const { removed, left } = await runInTenantContext(ctx, async (db) => {
         // First, before the owner lock: the member may own an auditor agent.
         await lockAuditorIndependence(db, ctx);
         // Then before the membership is read and the owners counted (#5388).
@@ -688,7 +688,7 @@ export async function removeTenantMember(
 
         // Each module's rows naming the person are cleared, around the
         // membership's row lock, before the delete (P8; `member-removal-hooks.ts`).
-        await runMemberRemovalHooks(db, ctx, {
+        const left = await runMemberRemovalHooks(db, ctx, {
             tenantId: ctx.tenantId,
             userId: membership.userId,
             membershipId: membership.id,
@@ -724,10 +724,10 @@ export async function removeTenantMember(
         });
         await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 
-        return { id: membership.id, userId: membership.userId };
+        return { removed: { id: membership.id, userId: membership.userId }, left };
     });
     await announceAccessChange(ctx.tenantId, [removed.userId]);
-    await runAfterMemberRemoved(ctx, { tenantId: ctx.tenantId, userId: removed.userId, membershipId: removed.id });
+    await runAfterMemberRemoved(ctx, { tenantId: ctx.tenantId, userId: removed.userId, membershipId: removed.id }, left);
     return removed;
 }
 

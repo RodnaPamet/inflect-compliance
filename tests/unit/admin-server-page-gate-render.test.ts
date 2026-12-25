@@ -140,6 +140,7 @@ const reads = {
     agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
     getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
     getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
+    readNotesVault: jest.fn(async (): Promise<unknown> => ({ search: { searchable: false, why: 'NOTES_NOT_MEASURED' }, vault: null })),
 };
 
 jest.mock('@/app-layer/usecases/erp/correction-approval', () => ({ __esModule: true, getErpCorrectionApproval: () => reads.getErpCorrectionApproval() }));
@@ -275,6 +276,7 @@ jest.mock('@/app-layer/usecases/workspace-language', () => ({
     __esModule: true,
     getWorkspaceLanguage: async () => ({ defaultLocale: 'en' }),
 }));
+jest.mock('@/app-layer/usecases/notes-vault', () => ({ __esModule: true, readNotesVault: () => reads.readNotesVault() }));
 // The financial year end setting beside it (#6017) likewise.
 jest.mock('@/app-layer/usecases/financial-year-end', () => ({
     __esModule: true,
@@ -426,6 +428,7 @@ import DsarPage from '@/app/t/[tenantSlug]/(app)/admin/dsar-requests/page';
 import ExternalAuditorsPage from '@/app/t/[tenantSlug]/(app)/admin/external-auditors/page';
 import McpPage from '@/app/t/[tenantSlug]/(app)/admin/mcp/page';
 import PersonnelPage from '@/app/t/[tenantSlug]/(app)/admin/personnel/page';
+import NotesVaultPage from '@/app/t/[tenantSlug]/(app)/admin/notes-vault/page';
 import PrivacyPage from '@/app/t/[tenantSlug]/(app)/admin/privacy/page';
 import RbacPage from '@/app/t/[tenantSlug]/(app)/admin/rbac/page';
 import RiskMatrixPage from '@/app/t/[tenantSlug]/(app)/admin/risk-matrix/page';
@@ -492,6 +495,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/import/[importId]': PmImportPage,
     '/admin/pm/electrical-design': PmElectricalDesignSettingsPage,
     '/admin/pm/electrical-equipment': PmElectricalEquipmentSettingsPage,
+    '/admin/notes-vault': NotesVaultPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -1168,5 +1172,47 @@ describe('the admin index offers the Sandbox runtime page (#4813)', () => {
         const pill = byId(el, 'sandbox-runtime-pill-btn');
         expect(pill).not.toBeNull();
         expect(String(pill!.props.href)).toMatch(/\/admin\/sandbox-runtime$/);
+    });
+});
+
+describe('the notes vault, and the way to it', () => {
+    /** The ids of the landing page's buttons. */
+    const ids = (el: unknown): unknown[] => {
+        if (!el || typeof el !== 'object') return [];
+        if (Array.isArray(el)) return el.flatMap(ids);
+        const { props } = el as Element;
+        return props ? [props.id, ...ids(props.children)] : [];
+    };
+    const closed = { searchable: false, why: 'NOTES_NOT_MEASURED' };
+
+    test.each([
+        ['search does not cover notes and there is no vault', { search: closed, vault: null }, false],
+        ['search covers notes', { search: { searchable: true }, vault: null }, true],
+        ['there is a vault nobody can search', { search: closed, vault: { notes: 3 } }, true],
+    ])('%s: the button is offered = %s', async (_when, view, offered) => {
+        reads.readNotesVault.mockResolvedValueOnce(view);
+        expect(ids(await render('/admin', 'ADMIN')).includes('notes-vault-pill-btn')).toBe(offered);
+    });
+
+    test('an ADMIN gets the page with what the vault holds, dates as text', async () => {
+        const finishedAt = new Date('2026-12-20T10:00:00Z');
+        reads.readNotesVault.mockResolvedValueOnce({ search: closed, vault: { lastImport: { finishedAt, choice: null } } });
+        const el = await render('/admin/notes-vault', 'ADMIN');
+        expect(el.props.initial).toEqual({ search: closed, vault: { lastImport: { finishedAt: finishedAt.toISOString(), choice: null } } });
+    });
+
+    test('admin.view without admin.manage reads no vault, on the page or on the landing page', async () => {
+        const set = getPermissionsForRole('ADMIN');
+        const ctx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...set, admin: { ...set.admin, manage: false } },
+        });
+        const args = { params: Promise.resolve({ tenantSlug: 'acme' }), searchParams: Promise.resolve({}) };
+        currentCtx = ctx;
+        expectAdminForbidden(await (PAGES['/admin/notes-vault'] as PageFn)(args));
+        currentCtx = ctx;
+        expect(ids(await (PAGES['/admin'] as PageFn)(args))).not.toContain('notes-vault-pill-btn');
+        expect(reads.readNotesVault).not.toHaveBeenCalled();
     });
 });

@@ -148,6 +148,18 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpStatementSet: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpStatementSignature: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpPublicationPackage: 'tests/integration/erp-close-tables-isolation.test.ts',
+    // Inflect Business P19: the eleven tables of the tax filings, tested as P18's are.
+    ErpFilingScope: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingApproverSetting: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpCitYear: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpCitEntry: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftProfile: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftParty: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpSaftMapping: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingPacket: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingPacketPart: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingAttempt: 'tests/integration/erp-filing-tables-isolation.test.ts',
+    ErpFilingAttemptEvent: 'tests/integration/erp-filing-tables-isolation.test.ts',
     // Inflect Business P23 — payroll.
     ErpPayrollRuleReview: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayrollEmployerProfile: 'tests/integration/erp-payroll-schema.test.ts',

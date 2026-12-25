@@ -73,6 +73,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
+    'parentLabels.erpFilings',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
@@ -260,6 +261,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // admin console's AI section (U25), so Back returns there.
     '/admin/agent-builder': { href: '/admin/ai-features', labelKey: 'parentLabels.aiFeatures' },
     '/admin/modules': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/notes-vault': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/[connectionId]': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
@@ -458,6 +460,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
     '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
     '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
+    '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

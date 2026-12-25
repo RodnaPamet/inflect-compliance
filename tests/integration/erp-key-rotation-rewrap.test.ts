@@ -70,6 +70,14 @@ const SEED: Record<string, Record<string, string | object>> = {
     ErpTaxBridgeSignoff: {
         packageId: 'erp-rewrap-package', groupCode: 'UNEXPLAINED', differenceMinor: '1', signoffCode: 'OTHER', signedByUserId: 'erp-rewrap-user',
     },
+    ErpCitEntry: {
+        bookId: 'erp-rewrap-book', taxYear: '2026', entryKind: 'ADJUSTMENT', entryCode: '1500', amountMinor: '100', proofRef: 'erp-rewrap-proof',
+        entryStatus: 'REMOVED', statedByUserId: 'erp-rewrap-user', removedByUserId: 'erp-rewrap-user', removedAt: NOW,
+        commandId: 'erp-rewrap-cit', commandHash: HEX, version: '2',
+    },
+    ErpSaftProfile: { bookId: 'erp-rewrap-book', revision: '1', changedByUserId: 'erp-rewrap-user' },
+    ErpSaftParty: { bookId: 'erp-rewrap-book', partyKind: 'CUSTOMER', partyId: 'erp-rewrap-party', revision: '1', changedByUserId: 'erp-rewrap-user' },
+    ErpFilingPacketPart: { packetId: 'erp-rewrap-packet', partKind: 'SAFT_XML', partNo: '1', partSha256: HEX, byteLength: '10', recordCount: '1' },
     ErpBankAccount: {
         bookId: 'erp-rewrap-book', accountLabel: 'Rewrap', identifierKind: 'IBAN', bankIdentifierHash: HEX, bankIdentifierTail: '1234',
         currency: 'EUR', ledgerAccountId: 'erp-rewrap-ledger', accountStatus: 'CLOSED', closedAt: NOW, closedByUserId: 'erp-rewrap-user',

@@ -211,10 +211,10 @@ describe('inside a module, the rail replaces the product sections', () => {
     });
 
     it('keeps the product sections on a module path the workspace does not hold', () => {
-        mockPathname = '/t/acme/erp/accounting';
+        mockPathname = '/t/acme/erp/ledger';
         const { container } = mount({ crm: true });
         const links = allLinks(container);
-        expect(links).not.toContain('/t/acme/erp/accounting');
+        expect(links).not.toContain('/t/acme/erp/ledger');
         expect(links).toEqual(expect.arrayContaining(['/t/acme/controls', '/t/acme/risks']));
     });
 });
@@ -239,12 +239,12 @@ describe('a module remembers where the person left it', () => {
     });
 
     it('forgets everything kept for a module the workspace no longer holds', async () => {
-        window.sessionStorage.setItem(moduleLocationKey('acme', 'user-1', 'ERP'), '/t/acme/erp/accounting?accountClass=6');
+        window.sessionStorage.setItem(moduleLocationKey('acme', 'user-1', 'ERP'), '/t/acme/erp/ledger?currency=EUR');
         const recents = {
             version: 1,
             items: [
                 { type: 'control', id: 'c1', title: 'Access control', href: '/t/acme/controls/c1', iconKey: 'shield-check', lastVisitedAt: 2 },
-                { type: 'control', id: 'erp', title: 'Trial balance', href: '/t/acme/erp/accounting', iconKey: 'shield-check', lastVisitedAt: 1 },
+                { type: 'control', id: 'erp', title: 'Trial balance', href: '/t/acme/erp/ledger', iconKey: 'shield-check', lastVisitedAt: 1 },
             ],
         };
         window.localStorage.setItem(recentsStorageKey('acme', 'user-1'), JSON.stringify(recents));
