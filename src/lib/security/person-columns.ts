@@ -104,6 +104,10 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'paymentReference', 'originalLineText'],
     ErpBankMovement: ['paymentReference'],
     ErpBankAccount: ['bankIdentifier', 'bankIdentifierHash', 'bankIdentifierTail'],
+    // P22: why somebody is away is a fact about their health or family, and an
+    // identifier's hash equals the person's identifier to whoever holds the key.
+    ErpAbsence: ['absenceKind'],
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',

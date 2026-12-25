@@ -225,6 +225,8 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // `accounting_approve` and `filings_manage` are in no group, and their
     // usecases refuse a key whatever it holds.
     erp_accounting: { read: ['view'], write: ['records_manage'] },
+    // ERP's employment records (`erp_hr`, Inflect Business P22) are in no
+    // group at all: every one of their usecases is a person's act.
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant

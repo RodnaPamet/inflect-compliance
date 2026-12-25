@@ -98,6 +98,11 @@ const SOURCE_EXTENSIONS = /\.(?:d\.ts|tsx|ts|jsx|js|mjs|cjs|json|prisma)$/;
  */
 const SEAMS = [
     {
+        importer: 'src/app-layer/jobs/dsar-erasure',
+        target: 'src/lib/modules/{m}/erasure',
+        reason: "P22: a data subject's erasure restricts the records a module must keep by law, inside the erasure's own transaction, through the module's declared step. The dependency points from the erasure to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/registry',
         target: 'src/lib/modules/{m}/manifest',
         reason: 'P01.1: the registry imports one manifest per module; navigation, the gate and the switcher read modules only through it.',

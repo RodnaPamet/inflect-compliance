@@ -30,6 +30,8 @@ import { EvidenceUploadSection } from "@/components/evidence/EvidenceUploadSecti
 import { TERMINAL_TASK_STATUSES } from "@/app-layer/domain/task-status";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/lib/api-error";
+import { LEGACY_RECORD_PAGE, LEGACY_TASK_TYPE_PAGE, offeredValues } from "@/lib/modules/legacy-surfaces";
+import { useOffersPage } from "@/lib/modules/use-offered-pages";
 import type { ControlTask } from "./ControlTaskRows";
 import { useContentText } from "@/lib/content-i18n/use-content-text";
 
@@ -149,7 +151,13 @@ export function TaskEditPanel({
     const mayUploadEvidence = canWriteTier && canUploadEvidence;
     const SEVERITY_OPTIONS = useMemo(() => buildSeverityOptions(tTask), [tTask]);
     const PRIORITY_OPTIONS = useMemo(() => buildPriorityOptions(tTask), [tTask]);
-    const TYPE_OPTIONS = useMemo(() => buildTypeOptions(tTask), [tTask]);
+    // An EXPLICIT module workspace has no GRC task type and no evidence.
+    const offersPage = useOffersPage();
+    const TYPE_OPTIONS = useMemo(() => {
+        const options = buildTypeOptions(tTask);
+        const offered = offeredValues(options.map((o) => o.value), LEGACY_TASK_TYPE_PAGE, offersPage);
+        return options.filter((o) => offered.includes(o.value));
+    }, [tTask, offersPage]);
     const [tab, setTab] = useState<Tab>("details");
     const base = `/api/t/${tenantSlug}/tasks/${task.id}`;
 
@@ -566,7 +574,7 @@ export function TaskEditPanel({
                         The dropzone also needs `evidence.upload`; the URL link
                         follows the task's edit rights, and the attached list
                         shows to every reader. */}
-                    <EvidenceUploadSection
+                    {offersPage(LEGACY_RECORD_PAGE.EVIDENCE) && <EvidenceUploadSection
                         tenantSlug={tenantSlug}
                         linkField="taskId"
                         linkId={task.id}
@@ -575,7 +583,7 @@ export function TaskEditPanel({
                         compactDropzone
                         listEndpoint={`/tasks/${task.id}/evidence`}
                         urlLinkEndpoint={`/tasks/${task.id}/evidence`}
-                    />
+                    />}
                 </div>
             ) : (
                 <PanelActivityFeed tenantSlug={tenantSlug} endpoint={`/tasks/${task.id}/activity`} />

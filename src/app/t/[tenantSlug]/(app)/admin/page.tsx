@@ -10,6 +10,7 @@ import { Eyebrow } from '@/components/ui/typography';
 import { gateAdminPage } from './_lib/admin-page-gate';
 import { editionAdmitsTenantPath } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 import { getWorkspaceLanguage } from '@/app-layer/usecases/workspace-language';
 import { WorkspaceLanguageToggle } from './WorkspaceLanguageToggle';
 import { getFinancialYearEnd } from '@/app-layer/usecases/financial-year-end';
@@ -171,11 +172,17 @@ export default async function AdminPage({
 
     // The workspace's product edition (Infleqt Audit 0c): a destination the
     // edition does not list is not offered, and a group left empty is not drawn.
-    const edition = await readTenantEdition({ tenantId: gate.ctx.tenantId });
+    // An EXPLICIT module workspace is not offered the GRC sections either.
+    const [edition, policy] = await Promise.all([
+        readTenantEdition({ tenantId: gate.ctx.tenantId }),
+        readPolicyOf(gate.ctx),
+    ]);
     const editionSections = allSections
         .map((section) => ({
             ...section,
-            pills: section.pills.filter((pill) => editionAdmitsTenantPath(edition, tenantHref(pill.href))),
+            pills: section.pills.filter(
+                (pill) => editionAdmitsTenantPath(edition, tenantHref(pill.href)) && policyReachesPage(policy, pill.href),
+            ),
         }))
         .filter((section) => section.pills.length > 0);
 

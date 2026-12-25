@@ -73,11 +73,12 @@ describe('withHeldModules', () => {
         'erp.payroll_view',
         'erp.bank_view',
         'erp.treasury_view',
+        'erp.medical_view',
     ]);
 
     it('a workspace without ERP reads every ERP key false, an OWNER’s grant included', () => {
         const masked = withHeldModules(granted, []);
-        expect(masked.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false });
+        expect(masked.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false, medical_view: false });
         expect(withHeldModules(granted, ['CRM']).erp.payroll_view).toBe(false);
         expect(withHeldModules(granted, undefined).erp.payroll_view).toBe(false);
         expect(withHeldModules(granted, null).erp.payroll_view).toBe(false);
@@ -86,12 +87,12 @@ describe('withHeldModules', () => {
     it('a workspace holding every module keeps the grant exactly, and gets the same object back', () => {
         const kept = withHeldModules(granted, ['ERP', 'CRM']);
         expect(kept).toBe(granted);
-        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
     });
 
     it('holding ERP alone keeps ERP\'s keys and switches CRM\'s off', () => {
         const kept = withHeldModules(granted, ['ERP']);
-        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
         expect(Object.values(kept.crm).every((v) => v === false)).toBe(true);
         expect(Object.values(granted.crm).some((v) => v === true)).toBe(true);
     });
@@ -123,7 +124,7 @@ describe('withHeldModules', () => {
 
         it('keeps a person’s restricted reading key, never one the role did not grant', () => {
             const masked = withHeldModules(granted, ['ERP'], ['ERP']);
-            expect(masked.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+            expect(masked.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
             const owner = getPermissionsForRole('OWNER');
             expect(withHeldModules(owner, ['ERP'], ['ERP']).erp.payroll_view).toBe(false);
         });

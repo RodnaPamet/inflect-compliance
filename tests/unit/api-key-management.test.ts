@@ -431,6 +431,14 @@ describe('API Key Management — Revoke', () => {
  */
 const layeredModuleDomain = (domain: string): boolean => layerOfPermissionDomain(domain) !== null;
 
+/**
+ * Domains that are a person's alone: ERP's employment records (P22). No scope
+ * names one, and every HR route refuses a key, `*` included
+ * (`tests/integration/erp-hr-records.test.ts`).
+ */
+const PERSON_ONLY_DOMAINS: readonly string[] = ['erp_hr'];
+const personOnly = (domain: string): boolean => PERSON_ONLY_DOMAINS.includes(domain);
+
 const restrictedOnly = (domain: string): boolean => {
     const actions: readonly string[] | undefined =
         PERMISSION_SCHEMA[domain as keyof typeof PERMISSION_SCHEMA];
@@ -467,7 +475,7 @@ describe('API Key Scopes — every permission domain has a scope decision', () =
 
     it('every PermissionSet domain is reachable by a scoped key', () => {
         const unreachable = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !scopeResources.has(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain),
+            (domain) => !scopeResources.has(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain) && !personOnly(domain),
         );
         expect(unreachable).toEqual([]);
     });
@@ -488,6 +496,13 @@ describe('API Key Scopes — every permission domain has a scope decision', () =
             }
         }
         expect(reached).toEqual([]);
+    });
+
+    it('no scope names a person-only domain (P22)', () => {
+        for (const domain of PERSON_ONLY_DOMAINS) {
+            expect(Object.keys(PERMISSION_SCHEMA)).toContain(domain);
+            expect(scopeResources.has(domain)).toBe(false);
+        }
     });
 
     it('no scope names a restricted key, and none reaches one, `*` included (U20)', () => {
@@ -599,7 +614,7 @@ describe('API Key Scopes — every domain the auth layer accepts is offerable', 
         // are its own list, not one group a domain
         // (`key-picker-offers-every-mintable-scope` holds them offered).
         const missing = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !declared.includes(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain),
+            (domain) => !declared.includes(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain) && !personOnly(domain),
         );
         expect(missing).toEqual([]);
     });
