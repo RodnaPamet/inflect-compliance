@@ -26,6 +26,8 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
 
+import { markKnowledge, pageTexts } from './knowledge-marks';
+
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
 export interface StoredPageContent {
@@ -129,6 +131,8 @@ export class PageContentRepository {
             },
         });
         if (changed.count === 0) return false;
+        // Its text is the projection: a store that keeps the old one changed nothing to find.
+        if (write.projections) markKnowledge(db, ctx, { sources: pageTexts([pageId]) });
         if (!write.touchPage) return true;
         await db.page.updateMany({ where: { id: pageId, tenantId: ctx.tenantId }, data: { contentUpdatedAt: write.at } });
         return true;

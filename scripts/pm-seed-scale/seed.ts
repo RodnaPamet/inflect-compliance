@@ -22,8 +22,8 @@
  * the work items, `./work.ts`; A24 the pages, `./pages.ts`; A26a what they name,
  * `./references.ts`; A31b the files, `./attachments.ts`; A33b the checklists and their records, `./checklists.ts`;
  * A41a what grows by use: the reviews, the automation and webhook logs, the requests, the page
- * versions, weeks and notices, `./reviews.ts` to `./records.ts`; 6.3b the agents on items, `./delegates.ts`) and extends
- * `verifyShape` with them.
+ * versions, weeks and notices, `./reviews.ts` to `./records.ts`; 6.3b the agents on items, `./delegates.ts`;
+ * 6.5b2 what the knowledge index has, `./knowledge.ts`) and extends `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -42,6 +42,7 @@ import { ensureCommentEmail, verifyCommentEmail } from './comment-email';
 import { ensureDelegates, verifyDelegates } from './delegates';
 import { ensureImports, verifyImports } from './imports';
 import { ensureIntake, verifyIntake } from './intake';
+import { ensureKnowledge, verifyKnowledge } from './knowledge';
 import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
 import { ensureRecords, verifyRecords } from './records';
@@ -133,6 +134,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         problems.push(...(await verifyAutomations(tenant.id, slug, shapeItemCount(shape))));
         problems.push(...(await verifyIntake(tenant.id, slug, shapeItemCount(shape), shape.projects.length)));
         problems.push(...(await verifyRecords(tenant.id, slug, writerCount(shape))));
+        problems.push(...(await verifyKnowledge(tenant.id, slug)));
     }
     return problems;
 }
@@ -161,6 +163,7 @@ async function main(): Promise<void> {
             await ensureAutomations(tenantId, slug, shapeItemCount(shape), writers[0]!);
             await ensureIntake(tenantId, slug, writers);
             await ensureRecords(tenantId, writers);
+            await ensureKnowledge(tenantId);
         }
         await ensureOwnerSignsIn(shape.slug);
     }
