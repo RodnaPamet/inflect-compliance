@@ -86,8 +86,8 @@ stays isolated, and what each module may assume about the others.
   laid down (`withHeldModules`, applied by `resolveTenantContext` and an API
   key's context). So `requirePermission`, every usecase check and every page
   read a module key as false there, an OWNER's payroll grant included. Each
-  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, empty until a
-  module ships one) are joined to the tool registry only for a request holding
+  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, ERP's still
+  empty) are joined to the tool registry only for a request holding
   the module (`moduleReadToolsFor`), and each must name a key of its own
   module.
 - **A module's background work follows the module (P02.3).** A job named for

@@ -16,7 +16,9 @@
  *
  *   1. **A key alone.** A signed-in person is refused (403 `API_KEY_REQUIRED`):
  *      the pages have their own routes, and a browser's session must not be
- *      usable against an API meant for programs.
+ *      usable against an API meant for programs. So is an agent's key (403
+ *      `AGENT_USES_TOOLS`): it reads the module through its granted tools, which
+ *      its register entry, policy card and kill switch judge call by call.
  *   2. **The limits** (Islestone's decision 650): per key 120 reads or 60
  *      writes a minute, per workspace 1,200 a minute across its keys. The
  *      edge's meter (per key and per address) ran already. The shared mutation
@@ -118,6 +120,7 @@ async function refuseScope(ctx: RequestContext, scope: PmApiKeyScope, req: NextR
 async function admit(req: NextRequest, ctx: RequestContext, scope: V1Scope): Promise<Response | null> {
     const apiKeyId = ctx.apiKeyId;
     if (!apiKeyId) throw forbidden('This is the public API: call it with an API key.', { reason: 'API_KEY_REQUIRED' });
+    if (ctx.agentId) throw forbidden('An agent reads this module through its tools at /api/mcp, not through the public API.', { reason: 'AGENT_USES_TOOLS' });
     if (!isRateLimitBypassed()) {
         const write = !READ_METHODS.has(req.method);
         const perKey = enforceApiKeyRateLimit({
