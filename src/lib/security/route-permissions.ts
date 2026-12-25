@@ -442,6 +442,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read or set this tenant\'s monthly token budget for agentic runs. ' +
             'Inbound A2A refuses until it and the concurrency cap are both set.',
     },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/budget$`),
+        permission: 'admin.agent_registry',
+        note:
+            "Set one agent's own monthly token budget (Islestone module 6.3f), " +
+            "under the key of the workspace's.",
+    },
     // ── Agent RUNS and agent PROPOSALS (#3472, #3710) ───────────────
     //
     // Every route under `/agent-runs` and the four proposal routes behind the
