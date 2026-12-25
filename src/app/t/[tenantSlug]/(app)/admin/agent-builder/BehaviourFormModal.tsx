@@ -18,12 +18,14 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@/components/ui/typography';
 import { PROFILE_INSTRUCTIONS_MAX_CHARS } from '@/lib/agentic/agent-profile';
+import { DELEGATION_ITEM_TOOL, lacksItemTool, offeredTriggers } from '@/lib/agentic/delegation-trigger';
 import { ANNEX_III_AREAS, ART50_TRANSPARENCY_CASES, ART5_PROHIBITED_PRACTICES } from '@/lib/eu-ai-act/classification';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import {
@@ -71,6 +73,9 @@ export function BehaviourFormModal({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const errors = formErrors(form, mode);
+    // A held module offers its tools here, so the tools say whether work items can be handed over.
+    const holdsWorkItems = tools.some((tool) => tool.module === 'PM');
+    const triggerChoices = offeredTriggers(BUILDER_TRIGGERS, { holdsWorkItems, starting: initialForm.allowedTriggers });
     const shownError = (field: BuilderField) =>
         tried && errors[field] ? t(`agentBuilder.formError.${errors[field]}` as Parameters<typeof t>[0]) : undefined;
 
@@ -226,11 +231,12 @@ export function BehaviourFormModal({
                             <p className="text-sm text-content-muted">{t('agentBuilder.form.triggersHint')}</p>
                         </div>
                         <ul className="space-y-tight" id="agent-builder-trigger-list">
-                            {BUILDER_TRIGGERS.map((trigger) => (
+                            {triggerChoices.map((trigger) => (
                                 <li key={trigger}>
                                     <label className="flex items-center gap-tight text-sm text-content-default pointer-coarse:min-h-11">
                                         <Checkbox
                                             id={`agent-builder-trigger-${trigger}`}
+                                            aria-describedby={trigger === 'DELEGATION' ? 'agent-builder-trigger-DELEGATION-hint' : undefined}
                                             checked={form.allowedTriggers.includes(trigger)}
                                             disabled={busy}
                                             onCheckedChange={(next) =>
@@ -239,9 +245,19 @@ export function BehaviourFormModal({
                                         />
                                         {ta(`behaviour.trigger.${trigger}` as Parameters<typeof ta>[0])}
                                     </label>
+                                    {trigger === 'DELEGATION' && (
+                                        <p id="agent-builder-trigger-DELEGATION-hint" className="text-xs text-content-muted">
+                                            {ta('behaviour.editor.delegationHint')}
+                                        </p>
+                                    )}
                                 </li>
                             ))}
                         </ul>
+                        {holdsWorkItems && lacksItemTool(form.allowedTriggers, form.toolNames) && (
+                            <InlineNotice variant="warning" id="agent-builder-delegation-lacks-tool">
+                                {ta('behaviour.editor.delegationLacksTool', { tool: DELEGATION_ITEM_TOOL })}
+                            </InlineNotice>
+                        )}
                         {shownError('allowedTriggers') && (
                             <p className="text-sm text-content-error" role="alert" id="agent-builder-triggers-error">
                                 {shownError('allowedTriggers')}
