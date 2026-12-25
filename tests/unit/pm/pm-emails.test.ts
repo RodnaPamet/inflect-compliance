@@ -146,6 +146,21 @@ describe("the PM emails to members (A12e)", () => {
         await expect(buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', { ...done, failed: null }, 'en')).rejects.toThrow('needs failed');
     });
 
+    it("tell what became of an agent session in its bell's own words, the item apart, in both languages (6.3b)", async () => {
+        const told = { ...act, who: null, title: 'An agent has a question', message: 'The agent Helper asks something about a work item.' };
+        const en = await buildPmEmail('PM_DELEGATE_QUESTION', told, 'en');
+        expect(en.subject).toBe('An agent has a question: [WEB-1] Ship it (Bug)');
+        expect(en.bodyText).toBe('Hi Ana,\n\nThe agent Helper asks something about a work item.\n\n  [WEB-1] Ship it (Bug)\n\nOpen the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        const bg = await buildPmEmail('PM_DELEGATE_QUESTION', told, 'bg');
+        expect(bg.subject).toBe('Агент има въпрос: [WEB-1] Ship it (Bug)');
+        expect(bg.bodyText).toContain('Агентът Helper има въпрос по работен елемент.');
+        const started = { ...told, title: 'Your work item was handed to an agent', message: 'Someone handed a work item to an agent.' };
+        expect((await buildPmEmail('PM_DELEGATE_STARTED', started, 'bg')).bodyText).toContain('Някой възложи работен елемент на агент.');
+        const ended = { ...told, title: 'Agent session ended', message: 'Boris stopped the agent Helper from working on a work item.' };
+        expect((await buildPmEmail('PM_DELEGATE_ENDED', ended, 'bg')).bodyText).toContain('Boris спря работата на агента Helper по работен елемент.');
+        await expect(buildPmEmail('PM_DELEGATE_ENDED', act, 'en')).rejects.toThrow('needs title');
+    });
+
     it('list the items of one action in one email', async () => {
         const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
         const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');

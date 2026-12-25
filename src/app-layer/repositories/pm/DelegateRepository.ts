@@ -17,7 +17,7 @@ import type { DelegateEntryKind, DelegateInvocation, DelegateSessionStatus, Pris
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { LIVE_DELEGATE_STATUSES, type DelegateEndReason } from '@/lib/pm/delegate/types';
+import { LIVE_DELEGATE_STATUSES, type DelegateEndReason, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { itemPartNotices } from './work-item-notices';
@@ -58,6 +58,17 @@ export class DelegateRepository {
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
+    }
+
+    /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */
+    static async liveStatusOfItems(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]): Promise<Map<string, LiveDelegateStatus>> {
+        const rows = await db.delegateSession.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, status: LIVE },
+            // One live session per item, by the partial unique index.
+            take: workItemIds.length,
+            select: { workItemId: true, status: true },
+        });
+        return new Map(rows.map((r) => [r.workItemId, r.status as LiveDelegateStatus]));
     }
 
     /** The item's sessions, newest first. */

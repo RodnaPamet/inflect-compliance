@@ -72,6 +72,8 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         labelIds: item.labelIds,
         // The review at a glance (A13d): the column and the card read it.
         review: item.review ?? null,
+        // The agent (6.3b), only when the answer carried it.
+        ...(item.delegate !== undefined ? { delegate: item.delegate } : {}),
         // Only when the answer carried them (A5c): a row from a list across
         // projects has none, and must not clear a detail's values.
         ...(item.customFields ? { customFields: item.customFields } : {}),

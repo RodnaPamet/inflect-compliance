@@ -145,6 +145,23 @@ describe('what the module stores reads back', () => {
         PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: { label: LABEL },
         PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: { label: LABEL },
+        PM_DELEGATE_STARTED: { who: 'Ада Лъвлейс', label: LABEL, agent: 'Helper: "north"' },
+        PM_DELEGATE_STARTED_UNNAMED: { who: 'Ada', label: LABEL },
+        PM_DELEGATE_QUESTION: { agent: 'Помощник 2.0', label: LABEL },
+        PM_DELEGATE_QUESTION_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_FINISHED: { agent: 'Helper on call', label: LABEL },
+        PM_DELEGATE_ENDED_FINISHED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_FAILED: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_FAILED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_SILENT: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_SILENT_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_STOPPED: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_STOPPED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_STARTER: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_STARTER_UNNAMED: { label: LABEL },
+        // A title that says "on" itself, and a name that does.
+        PM_DELEGATE_ENDED_PERSON: { who: 'Ада Лъвлейс', agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
+        PM_DELEGATE_ENDED_PERSON_UNNAMED: { who: 'Ada', label: recordLabel('Turn on the lights', 'WEB-13') },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
