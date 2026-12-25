@@ -91,6 +91,16 @@ export async function updateRun(
  */
 export const OPERATOR_ABORT_MESSAGE = 'run_aborted_by_operator: an operator stopped this run.';
 
+/**
+ * What a module's own job writes when it stops a run nobody waits for any more
+ * (Islestone module 6.3c: the work item was closed while its agent worked).
+ *
+ * Apart from the operator's, because no person refused what the run decided:
+ * its model calls are stamped "no human review", as a finished run's are, and
+ * never REJECTED. A person's stop through a module writes the operator's.
+ */
+export const MODULE_STOP_MESSAGE = 'run_stopped_by_module: the record this run worked on no longer needs it.';
+
 /** The two columns a settlement reads back: the status and its reason. `null` when there is no row. */
 export async function readRunSettlementState(
     ctx: RequestContext,

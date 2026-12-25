@@ -2,7 +2,8 @@
 
 /**
  * Handing a work item to an agent (Islestone module 6.3b): what the person asks
- * of it, and what will follow, said before it does: an agent already at work on
+ * of it, and what will follow, said before it does: when the agent starts, at
+ * once here or when it next looks elsewhere (6.3c2); an agent already at work on
  * the item stops, and an item nobody is assigned to becomes the person's, since
  * a person always answers for the work.
  */
@@ -13,18 +14,21 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
-import { DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
+import { delegateTextMax } from '@/lib/pm/delegate/doing';
 
 import type { DelegateWriteResult } from '../data/use-delegate';
 
 export function HandOverDialog({
     agentName,
+    runsHere,
     stops,
     unassigned,
     onClose,
     onHandOver,
 }: {
     agentName: string;
+    /** Whether handing it the item starts it here; one that runs elsewhere looks for its work itself. */
+    runsHere: boolean;
     /** The agent at work on the item now, which this one replaces. */
     stops: string | null;
     unassigned: boolean;
@@ -46,6 +50,7 @@ export function HandOverDialog({
     };
 
     const title = tDialog('delegate.handOverTitle', { agent: agentName });
+    const max = delegateTextMax(runsHere);
     return (
         <Modal
             showModal
@@ -59,10 +64,11 @@ export function HandOverDialog({
             <Modal.Form onSubmit={submit}>
                 <Modal.Body>
                     <div className="space-y-default">
+                        <p className="text-sm">{tDialog(runsHere ? 'delegate.startsAtOnce' : 'delegate.picksUpLater', { agent: agentName })}</p>
                         {stops && <p className="text-sm text-content-warning">{tDialog('delegate.replaces', { agent: stops })}</p>}
                         {unassigned && <p className="text-sm">{tDialog('delegate.becomesAssignee')}</p>}
-                        <FormField label={tDialog('delegate.ask')} description={tDialog('delegate.askHint')}>
-                            <Textarea id="pm-hand-over-text" rows={5} maxLength={DELEGATE_LIMITS.entryText} value={text} onChange={(e) => setText(e.target.value)} />
+                        <FormField label={tDialog('delegate.ask')} description={`${tDialog('delegate.askHint')} ${tDialog('delegate.textMax', { max })}`}>
+                            <Textarea id="pm-hand-over-text" rows={5} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />
                         </FormField>
                         {error && (
                             <p role="alert" className="text-sm text-content-error">

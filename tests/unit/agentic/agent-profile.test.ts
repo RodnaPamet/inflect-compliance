@@ -163,22 +163,30 @@ describe('3. the run key and the flag', () => {
     it('round-trips a key and refuses every other form', () => {
         const key = profileRunKey('cmabc123', 7);
         expect(key).toBe('agent-profile:cmabc123@v7');
-        expect(parseProfileRunKey(key)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: false });
+        expect(parseProfileRunKey(key)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: false, delegation: false });
         // A Test run carries its suffix, and only this one (Step 2c).
         const testKey = profileRunKey('cmabc123', 7, { testRun: true });
         expect(testKey).toBe('agent-profile:cmabc123@v7:test-run');
-        expect(parseProfileRunKey(testKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: true, message: false });
+        expect(parseProfileRunKey(testKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: true, message: false, delegation: false });
         // A message run carries its own (Agent 365 Step 6b), and never both.
         const messageKey = profileRunKey('cmabc123', 7, { message: true });
         expect(messageKey).toBe('agent-profile:cmabc123@v7:message');
-        expect(parseProfileRunKey(messageKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: true });
+        expect(parseProfileRunKey(messageKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: true, delegation: false });
         expect(() => profileRunKey('cmabc123', 7, { testRun: true, message: true })).toThrow();
+        // And so does a module's delegation (Islestone module 6.3c).
+        const delegationKey = profileRunKey('cmabc123', 7, { delegation: true });
+        expect(delegationKey).toBe('agent-profile:cmabc123@v7:delegation');
+        expect(parseProfileRunKey(delegationKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: false, delegation: true });
+        expect(() => profileRunKey('cmabc123', 7, { testRun: true, delegation: true })).toThrow();
+        expect(() => profileRunKey('cmabc123', 7, { message: true, delegation: true })).toThrow();
         for (const bad of [
             'agent-profile:cmabc123@v7:test',
             'agent-profile:cmabc123@v7:test-run:test-run',
             'agent-profile:cmabc123@v7:message:test-run',
             'agent-profile:cmabc123@v7:test-run:message',
             'agent-profile:cmabc123@v7:MESSAGE',
+            'agent-profile:cmabc123@v7:delegation:message',
+            'agent-profile:cmabc123@v7:DELEGATION',
             'agent-profile:cmabc123@v7:TEST-RUN',
             'agent-profile:cmabc123',
             'agent-profile:cmabc123@v0',

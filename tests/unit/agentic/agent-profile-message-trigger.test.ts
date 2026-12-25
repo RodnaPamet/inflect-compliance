@@ -7,6 +7,10 @@
  * every reader the value and widened the database CHECK; 6b lets a version be
  * saved with it. The order mattered: a container on the build before 6a reads
  * an unknown trigger as an unreadable version and refuses to run it.
+ *
+ * DELEGATION, a module's request for a run (Islestone module 6.3c), took the
+ * same two steps: read in 6.3c1, saved since 6.3c2
+ * (`delegation-trigger.test.ts`).
  */
 import fs from 'fs';
 import path from 'path';

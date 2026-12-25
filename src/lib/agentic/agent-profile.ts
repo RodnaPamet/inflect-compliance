@@ -36,16 +36,18 @@ export type ProfileEffort = (typeof PROFILE_EFFORTS)[number];
 
 /**
  * What may start a run of the profile: the Ask page, an automation rule's
- * `INVOKE_AGENT`, the builder's Test run, or a member's message in Teams or
+ * `INVOKE_AGENT`, the builder's Test run, a member's message in Teams or
  * Outlook (`MESSAGE`, Agent 365 Step 6; owner decision 2026-12-13: one
- * trigger for both). Pinned by the CHECK `AgentProfileVersion_triggers_allowed`.
+ * trigger for both), or a module that hands the agent work about one of its
+ * records (`DELEGATION`, Islestone module 6.3c: a work item's delegate).
+ * Pinned by the CHECK `AgentProfileVersion_triggers_allowed`.
  * Each trigger site checks its own value against the version it starts (Step
  * 1b and Phase 2).
  *
  * Every READER takes this list; a version holding a value outside it compiles
  * to nothing. What a version may be SAVED with is `WRITABLE_PROFILE_TRIGGERS`.
  */
-export const PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as const;
+export const PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE', 'DELEGATION'] as const;
 export type ProfileTrigger = (typeof PROFILE_TRIGGERS)[number];
 
 /**
@@ -54,8 +56,10 @@ export type ProfileTrigger = (typeof PROFILE_TRIGGERS)[number];
  * writer can store it, so a container still running the build before cannot
  * meet a version it would refuse to compile. `MESSAGE` was read in 6a and is
  * written since 6b, which ships the messaging endpoint that starts such a run.
+ * `DELEGATION` was read in 6.3c1 of the Islestone module and is written since
+ * 6.3c2, which offers it where it can mean something (`./delegation-trigger.ts`).
  */
-export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as const satisfies readonly ProfileTrigger[];
+export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE', 'DELEGATION'] as const satisfies readonly ProfileTrigger[];
 export type WritableProfileTrigger = (typeof WRITABLE_PROFILE_TRIGGERS)[number];
 
 export const PROFILE_OUTPUT_KINDS = ['ANSWER_ONLY', 'ANSWER_AND_PROPOSALS'] as const;
@@ -135,16 +139,34 @@ export const PROFILE_MESSAGE_SUFFIX = ':message';
 /** The run input a message run carries: the person's message, as plain text. */
 export const PROFILE_MESSAGE_INPUT_KEY = 'message';
 
-const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run|:message)?$/;
+/**
+ * The suffix that marks a profile run a module asked for about one of its
+ * records (Islestone module 6.3c: a work item handed to its agent). As the
+ * message's: the key is where the run says so, the definition declares the
+ * task as its one input (`PROFILE_DELEGATION_INPUT_KEY`), and the worker
+ * rebuilds that same definition from the key. Admission accepts it only from
+ * `startModuleAgentRun` (`usecases/module-agent-runs.ts`), with the
+ * DELEGATION trigger.
+ */
+export const PROFILE_DELEGATION_SUFFIX = ':delegation';
+
+/** The run input a delegation run carries: what the module asks the agent, as plain text. */
+export const PROFILE_DELEGATION_INPUT_KEY = 'task';
+
+const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run|:message|:delegation)?$/;
 
 export function profileRunKey(
     profileId: string,
     version: number,
-    opts: { testRun?: boolean; message?: boolean } = {},
+    opts: { testRun?: boolean; message?: boolean; delegation?: boolean } = {},
 ): string {
-    if (opts.testRun && opts.message) throw new Error('A profile run is a Test run or a message run, never both.');
-    const suffix = opts.testRun ? PROFILE_TEST_RUN_SUFFIX : opts.message ? PROFILE_MESSAGE_SUFFIX : '';
-    return `${PROFILE_RUN_KEY_PREFIX}${profileId}@v${version}${suffix}`;
+    const suffixes = [
+        ...(opts.testRun ? [PROFILE_TEST_RUN_SUFFIX] : []),
+        ...(opts.message ? [PROFILE_MESSAGE_SUFFIX] : []),
+        ...(opts.delegation ? [PROFILE_DELEGATION_SUFFIX] : []),
+    ];
+    if (suffixes.length > 1) throw new Error('A profile run is a Test run, a message run or a delegation run, only ever one of them.');
+    return `${PROFILE_RUN_KEY_PREFIX}${profileId}@v${version}${suffixes[0] ?? ''}`;
 }
 
 /** Does this key ask for a profile, well-formed or not? */
@@ -159,7 +181,7 @@ export function isProfileRunKey(key: string): boolean {
  */
 export function parseProfileRunKey(
     key: string,
-): { profileId: string; version: number; testRun: boolean; message: boolean } | null {
+): { profileId: string; version: number; testRun: boolean; message: boolean; delegation: boolean } | null {
     const m = RUN_KEY.exec(key);
     if (!m) return null;
     return {
@@ -167,6 +189,7 @@ export function parseProfileRunKey(
         version: Number(m[2]),
         testRun: m[3] === PROFILE_TEST_RUN_SUFFIX,
         message: m[3] === PROFILE_MESSAGE_SUFFIX,
+        delegation: m[3] === PROFILE_DELEGATION_SUFFIX,
     };
 }
 
@@ -178,12 +201,19 @@ export function parseProfileRunKey(
  * The run lists and the run page name a run by its workflow definition, and a
  * profile key has none, so they used to print the raw key.
  */
-export function profileRunLabel(
-    workflowKey: string,
-): { key: 'runs.profileRun.run' | 'runs.profileRun.testRun' | 'runs.profileRun.message'; values: { version: number } } | null {
+export function profileRunLabel(workflowKey: string): {
+    key: 'runs.profileRun.run' | 'runs.profileRun.testRun' | 'runs.profileRun.message' | 'runs.profileRun.delegation';
+    values: { version: number };
+} | null {
     const parsed = parseProfileRunKey(workflowKey);
     if (!parsed) return null;
-    const key = parsed.testRun ? 'runs.profileRun.testRun' : parsed.message ? 'runs.profileRun.message' : 'runs.profileRun.run';
+    const key = parsed.testRun
+        ? 'runs.profileRun.testRun'
+        : parsed.message
+          ? 'runs.profileRun.message'
+          : parsed.delegation
+            ? 'runs.profileRun.delegation'
+            : 'runs.profileRun.run';
     return { key, values: { version: parsed.version } };
 }
 
