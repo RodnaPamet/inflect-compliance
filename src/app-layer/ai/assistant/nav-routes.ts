@@ -115,8 +115,8 @@ export function normaliseRoute(path: string): string | null {
  * product). The instruction that these are the ONLY nameable routes belongs
  * with the rest of the system prompt, not repeated here.
  */
-export function routeTableForPrompt(): string {
-    return ASSISTANT_NAV_ROUTES.join('\n');
+export function routeTableForPrompt(moduleRoutes: readonly string[] = []): string {
+    return [...ASSISTANT_NAV_ROUTES, ...moduleRoutes].join('\n');
 }
 
 /**
