@@ -25,14 +25,11 @@ import { searchModuleKnowledge, type ModulePassage, type ModuleSearchUnanswered 
 import { MIN_SIMILARITY } from '@/lib/pm/search/related';
 import { relatedToolSearchLimited } from '@/lib/pm/search/tool-limit';
 
-import { searchableProjects } from './related';
+import { ITEM_SOURCES, searchableProjects } from './related';
 
 /** Passages when the caller names no number, and the most it may ask for: each is up to 1,200 characters of a model's context. */
 export const PASSAGES_DEFAULT = 5;
 export const PASSAGES_MAX = 20;
-
-/** The sources on work items: all that a key, an agent or a run may be answered from. */
-const ITEM_SOURCES = ['WorkItem', 'WorkItemComment'];
 
 /** One passage and what it is of. The four names it shares with `search_knowledge`'s hit mean the same there. */
 export interface RelatedPassage {

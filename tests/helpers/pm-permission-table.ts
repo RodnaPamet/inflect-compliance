@@ -273,6 +273,7 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'POST intake/requests/[requestId]/merge',
         'POST intake/requests/[requestId]/move',
         'POST intake/requests/[requestId]/reopen',
+        'GET intake/requests/[requestId]/similar',
         'POST intake/requests/[requestId]/snooze',
     ],
     'pm_intake.view': [
