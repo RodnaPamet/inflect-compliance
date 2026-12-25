@@ -57,7 +57,11 @@ import {
     type RegisteredShortcut,
 } from '@/lib/hooks/use-keyboard-shortcut';
 
+import { useAssistantOpen } from '@/components/assistant/assistant-open-context';
+
+import { AskAssistantRow } from './AskAssistantRow';
 import { useCommandPalette } from './command-palette-provider';
+import type { ModuleSearchStatus } from './ModuleSearchResults';
 import {
     __SEARCH_TUNING__,
     tenantSlugFromPathname,
@@ -151,7 +155,7 @@ function renderShortcut(raw: string): ReactNode {
 
 /** The held modules' results (Islestone module A11c): loaded on the first search in a workspace that has one. */
 const ModuleSearchResults = dynamic(() => import('./ModuleSearchResults'), { ssr: false });
-const NO_MODULE_SEARCH = { loading: false, failed: false };
+const NO_MODULE_SEARCH: ModuleSearchStatus = { loading: false, failed: false, answeredFor: null };
 
 /**
  * Renders nothing until the provider says `isOpen`. Mounting as a
@@ -267,7 +271,7 @@ export function CommandPalette() {
     const entityMeta = useMemo(() => buildEntityMeta(t), [t]);
 
     const [query, setQuery] = useState('');
-    const { loading, results, disabled: searchDisabled, failed: searchFailed } = useEntitySearch(
+    const { loading, results, disabled: searchDisabled, failed: searchFailed, answeredFor } = useEntitySearch(
         query,
         tenantSlug,
     );
@@ -319,6 +323,16 @@ export function CommandPalette() {
     const [moduleSearch, setModuleSearch] = useState(NO_MODULE_SEARCH);
     const searchedModules = (scopeHere?.heldModules ?? []).filter((m) => MODULE_SEARCH_PROVIDERS[m] !== undefined);
     const asksModules = searchedModules.length > 0 && query.trim().length >= __SEARCH_TUNING__.MIN_QUERY_LENGTH && activeKinds.size === 0;
+    // What was typed, as a question to the assistant: see `AskAssistantRow` for
+    // why it waits for every search.
+    const { available: assistantAvailable, openWith: openAssistantWith } = useAssistantOpen();
+    const typed = query.trim();
+    const asksAssistant =
+        assistantAvailable &&
+        !searchDisabled &&
+        typed.length >= __SEARCH_TUNING__.MIN_QUERY_LENGTH &&
+        answeredFor === typed &&
+        (!asksModules || moduleSearch.answeredFor === typed);
     const showRecents = query.trim().length === 0 && scopeHere !== null && recents.length > 0;
     const recordVisit = useCallback(
         (item: Omit<RecentItem, 'lastVisitedAt'>) => {
@@ -415,6 +429,17 @@ export function CommandPalette() {
             setActiveKinds(new Set());
         }
     }, [isOpen]);
+
+    const emptyText =
+        loading || moduleSearch.loading
+            ? t('searching')
+            : searchDisabled
+              ? t('searchSignedOut')
+              : searchFailed || moduleSearch.failed
+                ? t('searchFailed')
+                : activeKinds.size > 0 && results.length > 0
+                  ? t('noMatchesInCategories')
+                  : t('noResults');
 
     return (
         <Dialog.Root open={isOpen} onOpenChange={(next) => !next && close()}>
@@ -564,15 +589,7 @@ export function CommandPalette() {
                                     'py-10 text-center text-sm text-content-muted',
                                 )}
                             >
-                                {loading || moduleSearch.loading
-                                    ? t('searching')
-                                    : searchDisabled
-                                      ? t('searchSignedOut')
-                                      : searchFailed || moduleSearch.failed
-                                        ? t('searchFailed')
-                                        : activeKinds.size > 0 && results.length > 0
-                                          ? t('noMatchesInCategories')
-                                          : t('noResults')}
+                                {emptyText}
                             </Command.Empty>
 
                             {/* Recents — visible only when the user
@@ -651,6 +668,14 @@ export function CommandPalette() {
                                     modules={searchedModules}
                                     onSelect={handleSelect}
                                     onStatus={setModuleSearch}
+                                />
+                            )}
+
+                            {asksAssistant && (
+                                <AskAssistantRow
+                                    question={typed}
+                                    nothingElse={emptyText}
+                                    onAsk={() => handleAction(() => openAssistantWith(typed))}
                                 />
                             )}
 
