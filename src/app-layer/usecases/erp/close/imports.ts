@@ -22,6 +22,7 @@ import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook }
 import { refreshCloseRunInTx } from './items';
 import { readConnectedBanksInTx } from './sources/bank';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
+import { monthHasPayRunInTx } from './sources/payroll';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -112,6 +113,15 @@ async function assertNotReconciled(
     }
 }
 
+/** A month with a pay run in ERP is read from its runs, so nobody states or approves a payroll balance beside them. */
+async function assertStatedOutside(
+    db: PrismaTx, ctx: RequestContext, bookId: string, periodCode: string, sourceCode: string, period: { startsOn: Date; endsOn: Date },
+): Promise<void> {
+    if (sourceCode === 'PAYROLL' && (await monthHasPayRunInTx(db, { tenantId: ctx.tenantId, bookId, periodCode, startsOn: period.startsOn, endsOn: period.endsOn }))) {
+        throw new ConflictError('ERP runs the payroll of this month, so its balance is read from the pay runs.', { reason: 'ERP_CLOSE_PAYROLL_IN_ERP' });
+    }
+}
+
 /** State the outside balances of a month. An earlier revision still waiting for review is replaced. */
 export async function importErpCloseBalances(ctx: RequestContext, input: CloseImportInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpCloseImport', input.bookId);
@@ -132,12 +142,13 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
             if (before.commandHash !== commandHash) commandReused();
             return { ...importView(before), replayed: true };
         }
-        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id, periodCode }, select: { status: true, endsOn: true, currency: true } });
+        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id, periodCode }, select: { status: true, startsOn: true, endsOn: true, currency: true } });
         if (!period) throw notFound('Period not found.');
         if (period.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
         if (input.asOfDay !== dateAsDay(period.endsOn)) {
             throw badRequest('The balances are read as of the last day of the month.', { reason: 'ERP_CLOSE_IMPORT_DAY', asOfDay: dateAsDay(period.endsOn) });
         }
+        await assertStatedOutside(db, ctx, book.id, periodCode, sourceCode, period);
         await assertAccountsOfSource(db, ctx, book.id, sourceCode, balances);
         if (sourceCode === 'BANK') await assertNotReconciled(db, ctx, book.id, period, balances);
         const last = await db.erpCloseImport.findFirst({
@@ -194,8 +205,9 @@ export async function decideErpCloseImport(
         if (row.version !== expectedVersion) throw erpStaleVersion('close import', importView(row));
         const approvedAlone = approve ? await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId) : false;
         if (approvedAlone === null) return { selfApproval: true as const };
-        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true } });
+        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true, startsOn: true, endsOn: true } });
         if (approve && period?.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
+        if (approve && period) await assertStatedOutside(db, ctx, bookId, row.periodCode, row.sourceCode, period);
         const now = new Date();
         if (approve) {
             const earlier = await db.erpCloseImport.findFirst({

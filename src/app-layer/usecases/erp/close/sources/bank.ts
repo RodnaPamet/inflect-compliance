@@ -120,7 +120,7 @@ async function ledgerByCurrencyInTx(db: PrismaTx, scope: CloseScope, accountIds:
 
 export async function readBankInTx(db: PrismaTx, scope: CloseScope): Promise<CloseSourceReading> {
     const { openingDay, banks: connected } = await readConnectedBanksInTx(db, scope);
-    const stated = await readExternalSourceInTx(db, scope, 'BANK', new Set(connected.map((b) => b.accountCode)));
+    const stated = await readExternalSourceInTx(db, scope, 'BANK', { readElsewhere: new Set(connected.map((b) => b.accountCode)) });
     if (connected.length === 0) return stated;
 
     const banks: Array<Awaited<ReturnType<typeof readOneBankInTx>>> = [];

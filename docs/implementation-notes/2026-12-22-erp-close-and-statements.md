@@ -34,12 +34,26 @@ estimates and disposals are proposed and approved as records of their own.
 
 **Closing.** Starting a close opens a task for each checklist line that
 applies. Closing entries (accruals, prepayments, exchange differences, the
-December transfer) are proposed by one person and posted by another. Bank,
-payroll and stock have no ERP source yet, so their balances are stated by one
-person and approved by another whenever their accounts hold anything. A freeze
+December transfer) are proposed by one person and posted by another. Bank and
+stock have no ERP source yet, so their balances are stated by one person and
+approved by another whenever their accounts hold anything. Payroll is read from
+the month's pay runs (P23, below), or stated the same way by a company that
+runs it elsewhere. A freeze
 stores the month's figures and names what does not agree; it stops no posting.
 The lock reads everything again and refuses if a figure moved, a line is
 unsigned or a source does not agree.
+
+**Payroll.** A month with a pay run in ERP is compared from its runs, regular
+and corrections, by accrual date. Each liability is set beside what the
+month's payroll journals moved on the accounts of the map the run was approved
+with. Nobody states its balance. A run still to be decided, an approved run
+whose journal is missing or waits as a draft, and a month with somebody
+employed and no approved regular run each hold the close. A correction that
+owes nothing has no journal and holds nothing. Where a run paid fewer than
+three people, the reading says only whether each liability matches: in what is
+signed, frozen or refused for everybody, on screen for everybody without the
+pay key. One such run hides the whole month's amounts, because the total less
+the other runs would show them.
 
 **Reopening.** Only the latest closed month opens again, on a request another
 person approves. VAT packages and statements made from it that nobody approved
@@ -202,7 +216,7 @@ The statements:
 - Statements under IFRS, consolidated statements, and the text of the notes,
   the activity report and the audit report, which are attached by reference.
 - Sending anything to the Registry Agency, or checking a signature.
-- Bank, payroll and stock as live sources of the close.
+- Bank and stock as live sources of the close.
 
 ## Risk assessment
 

@@ -153,7 +153,7 @@ export function closeItemStanding(item: CloseItemWire): CloseItemStanding {
  * already, so it tells nothing about the accounts beside it.
  */
 export function closeSourceStated(reading: Pick<CloseReadingWire, 'figures' | 'blockers'>): boolean {
-    const waits = reading.blockers.some((b) => b.code === 'IMPORT_MISSING' || b.code === 'IMPORT_NOT_REVIEWED');
+    const waits = reading.blockers.some((b) => ['IMPORT_MISSING', 'IMPORT_NOT_REVIEWED', 'PAYROLL_MISSING'].includes(b.code));
     return !waits || reading.figures.some((f) => f.figure !== 'BANK_STATEMENT_BALANCE' && f.sourceMinor !== '0');
 }
 
@@ -193,6 +193,7 @@ export const CLOSE_BLOCKERS = [
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
     'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED',
     'BANK_STATEMENT_MISSING', 'BANK_STATEMENT_GAP', 'BANK_LINES_UNDECIDED', 'BANK_TRANSACTIONS_OPEN', 'BANK_OTHER_CURRENCY',
+    'PAY_RUN_NOT_POSTED', 'PAY_RUN_NOT_APPROVED', 'PAYROLL_MISSING',
 ] as const;
 export type CloseBlockerCode = (typeof CLOSE_BLOCKERS)[number];
 export const closeBlockerKey = (code: string): CloseBlockerCode | 'generic' => CLOSE_BLOCKERS.find((c) => c === code) ?? 'generic';
@@ -221,7 +222,7 @@ export function groupBlockers(blockers: readonly CloseBlockerWire[]): CloseBlock
 }
 
 /** Where a person goes to clear a blocker: a tab of this page, or another one. */
-export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'vat' | 'assets' | 'bank' | 'bankMatches';
+export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'vat' | 'assets' | 'bank' | 'bankMatches' | 'payroll';
 export function closeBlockerPlace(code: string): CloseBlockerPlace | null {
     if (code.startsWith('IMPORT_') || code === 'ITEM_PENDING') return 'balances';
     if (['REVERSAL_DUE', 'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED'].includes(code)) return 'entries';
@@ -230,6 +231,7 @@ export function closeBlockerPlace(code: string): CloseBlockerPlace | null {
     if (code.startsWith('ASSET') || code.startsWith('DEPRECIATION_')) return 'assets';
     if (code === 'BANK_MATCH_NOT_APPROVED' || code === 'BANK_UNMATCH_NOT_APPROVED') return 'bankMatches';
     if (code.startsWith('BANK_') && code !== 'BANK_OTHER_CURRENCY') return 'bank';
+    if (code.startsWith('PAY_RUN_') || code.startsWith('PAYROLL_')) return 'payroll';
     return null;
 }
 
@@ -259,7 +261,11 @@ export const accountsReadFromBank = (reading: Pick<CloseReadingWire, 'figures' |
 ].sort();
 
 /** Every figure a line compares (`erp.close.figure.<code>`). */
-export const CLOSE_FIGURES = ['ACCOUNT_BALANCE', 'BANK_STATEMENT_BALANCE', 'DEBITS_AND_CREDITS', 'VAT_MOVEMENT', 'ASSET_COST', 'ASSET_ACCUMULATED'] as const;
+export const CLOSE_FIGURES = [
+    'ACCOUNT_BALANCE', 'BANK_STATEMENT_BALANCE', 'DEBITS_AND_CREDITS', 'VAT_MOVEMENT', 'ASSET_COST', 'ASSET_ACCUMULATED',
+    'PAYROLL_NET_PAY', 'PAYROLL_INCOME_TAX', 'PAYROLL_STATE_INSURANCE', 'PAYROLL_SUPPLEMENTARY_PENSION', 'PAYROLL_PROFESSIONAL_PENSION', 'PAYROLL_HEALTH_INSURANCE',
+    'PAYROLL_NET_DEDUCTIONS', 'PAYROLL_SEVERAL', 'PAYROLL_OTHER',
+] as const;
 export const closeFigureKey = (code: string) => CLOSE_FIGURES.find((c) => c === code) ?? 'generic';
 
 // ─── Closing entries ──────────────────────────────────────────────────────
@@ -336,7 +342,7 @@ export const CLOSE_REFUSALS = [
     'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_DISCARDED', 'ERP_CLOSE_ADJUSTMENT_AWAITS_JOURNAL', 'ERP_CLOSE_ACCOUNT_UNKNOWN', 'ERP_CLOSE_ACCOUNT_CONTROL',
     'ERP_CLOSE_ADJUSTMENT_UNBALANCED', 'ERP_CLOSE_ACCOUNT_LINE', 'ERP_CLOSE_RATE_MISSING', 'ERP_CLOSE_VALUATION_MISSING', 'ERP_CLOSE_RESULT_ACCOUNT',
     'ERP_CLOSE_NOTHING_TO_TRANSFER', 'ERP_CLOSE_TRANSFER_DIMENSION_MISSING', 'ERP_CLOSE_TRANSFER_DIMENSION_OFF', 'ERP_CLOSE_REVERSAL_DAY', 'ERP_CLOSE_REVERSAL_CURRENCY', 'ERP_CLOSE_RATE_INVALID', 'ERP_CLOSE_NOT_YEAR_END', 'ERP_REOPENING_WAITING',
-    'ERP_REOPENING_STATE', 'ERP_REOPENING_SELF_APPROVAL', 'ERP_REOPENING_NOT_REQUESTER', 'NO_ANSWER',
+    'ERP_REOPENING_STATE', 'ERP_REOPENING_SELF_APPROVAL', 'ERP_REOPENING_NOT_REQUESTER', 'ERP_CLOSE_PAYROLL_IN_ERP', 'NO_ANSWER',
 ] as const;
 export type CloseRefusal = (typeof CLOSE_REFUSALS)[number];
 export const closeRefusalKey = (reason: string | null | undefined): CloseRefusal | 'generic' => CLOSE_REFUSALS.find((r) => r === reason) ?? 'generic';

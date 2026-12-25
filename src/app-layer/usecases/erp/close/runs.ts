@@ -9,6 +9,7 @@ import { listModuleTasksInTx, moduleTasksChanged } from '@/app-layer/usecases/ta
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { closeItemsOf, isYearEndPeriod, type ErpCloseItemCode } from '@/lib/erp/close/codes';
+import { figureMatches } from '@/lib/erp/close/contract';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanPeriodCode, lockTaxBook, readTaxBook } from '../tax-support';
 import {
@@ -16,6 +17,7 @@ import {
 } from './items';
 import { readCloseScopeInTx } from './scope';
 import { frozenCloseOfInTx } from './snapshot';
+import { revealPayrollReadingInTx } from './sources/payroll';
 import { assertVersion, assertWorking, closeAudit, closeRunSelect, closeRunView, commandReused, lockWorkingRunInTx, readCloseRunInTx } from './support';
 
 /** Memberships confined to a namespace of their own do no accounting work. */
@@ -35,6 +37,8 @@ export async function closeRunDetailInTx(db: PrismaTx, ctx: RequestContext, book
     const working = run.closeStatus === 'OPEN' || run.closeStatus === 'PROVISIONAL';
     const readings = working ? await readCloseReadingsInTx(db, ctx.tenantId, bookId, run.periodCode) : null;
     const now = readings ? await frozenCloseOfInTx(db, readings.scope, readings.sources) : null;
+    const read = readings?.byCode.get('PAYROLL');
+    const payroll = readings && read ? await revealPayrollReadingInTx(db, ctx, readings.scope, read) : null;
     const tasks = new Map<string, { id: string; assigneeUserId: string | null }>();
     for (const item of items) { // guardrail-allow: n+1 — one task a line, at most twelve lines; the shared task engine is read through its own usecase.
         const [task] = await listModuleTasksInTx(db, ctx, 'ERP', { about: { entityType: 'CLOSE_ITEM', entityId: item.id } }, { take: 1 });
@@ -48,7 +52,7 @@ export async function closeRunDetailInTx(db: PrismaTx, ctx: RequestContext, book
         ...closeRunView(run),
         /** Whether the last freeze is still what the books and sources say. */
         frozenIsCurrent: run.frozenHash === null ? null : now === null || now.hash === run.frozenHash,
-        items: items.map((i) => ({ ...closeItemView(i, readings?.byCode.get(i.itemCode) ?? null), task: tasks.get(i.itemCode) ?? null })),
+        items: items.map((i) => ({ ...closeItemView(i, i.itemCode === 'PAYROLL' && payroll ? payroll : (readings?.byCode.get(i.itemCode) ?? null)), task: tasks.get(i.itemCode) ?? null })),
         snapshots,
     };
 }
@@ -170,7 +174,7 @@ export async function signErpCloseItem(ctx: RequestContext, bookId: string, runI
         if (!reading.applies) throw new ConflictError('The month holds nothing of this line, so there is nothing to sign.', { reason: 'ERP_CLOSE_ITEM_NOT_APPLICABLE' });
         if (!reading.agrees) {
             throw new ConflictError('This line does not agree with the ledger yet.', {
-                reason: 'ERP_CLOSE_SOURCE_UNRESOLVED', itemCode, blockers: reading.blockers, figures: reading.figures.filter((f) => f.differenceMinor !== '0'),
+                reason: 'ERP_CLOSE_SOURCE_UNRESOLVED', itemCode, blockers: reading.blockers, figures: reading.figures.filter((f) => !figureMatches(f)),
             });
         }
         const now = new Date();

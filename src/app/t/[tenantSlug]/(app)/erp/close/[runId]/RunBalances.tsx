@@ -4,8 +4,8 @@
  * The balances ERP does not keep itself (Inflect Business P18): the bank's,
  * the payroll's and the store's, each stated from its own system as of the
  * last day of the month, and compared with the ledger only once a second
- * person approved it. Bank accounts whose statements are in ERP are named here
- * and read from them.
+ * person approved it. Bank accounts whose statements are in ERP, and the
+ * payroll of a month ERP pays, are read from ERP, so nobody states them.
  */
 import Link from 'next/link';
 import { useState } from 'react';
@@ -40,12 +40,12 @@ import { DecisionModal, type CloseDecisionStep } from '../DecisionModal';
 import { ImportModal } from './ImportModal';
 import type { ClosePersonName } from '../use-people';
 
-function ImportCard({ row, rights, open, nameOf, onStep }: { row: CloseImportRow; rights: CloseRights; open: boolean; nameOf: ClosePersonName; onStep: (step: CloseDecisionStep) => void }) {
+function ImportCard({ row, rights, open, fromPayRuns, nameOf, onStep }: { row: CloseImportRow; rights: CloseRights; open: boolean; fromPayRuns: boolean; nameOf: ClosePersonName; onStep: (step: CloseDecisionStep) => void }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const waiting = open && row.importStatus === 'PENDING_REVIEW';
     const own = row.preparedByUserId === rights.userId;
-    const steps: CloseDecisionStep[] = waiting && rights.approve && (!own || rights.onePersonAllowed) ? ['approve', 'reject'] : [];
+    const steps: CloseDecisionStep[] = waiting && rights.approve && (!own || rights.onePersonAllowed) ? (fromPayRuns ? ['reject'] : ['approve', 'reject']) : [];
     return (
         <ShadedRow as="li" className="space-y-compact text-sm" data-testid={`erp-close-import-${row.id}`}>
             <div className="flex flex-wrap items-center gap-compact">
@@ -126,11 +126,13 @@ export function RunBalances({
                     fromBank.length === 0 ||
                     (reading?.blockers ?? []).some((b) => b.code.startsWith('IMPORT_')) ||
                     live.some((r) => r.balances.some((b) => !fromBank.includes(b.accountCode)));
+                // A month with a pay run in ERP is read from its runs; a balance entered before that no longer counts.
+                const fromPayRuns = reading?.readFrom === 'PAY_RUNS';
                 return (
                     <Card key={source} className="space-y-default" data-testid={`erp-close-balances-${source}`}>
                         <div className="flex flex-wrap items-center justify-between gap-compact">
                             <Heading level={2}>{t(`erp.close.item.${source}`)}</Heading>
-                            {open && rights.prepare && askable && (
+                            {open && rights.prepare && askable && !fromPayRuns && (
                                 <Button variant="secondary" size="sm" onClick={() => setStating(source)} id={`erp-close-import-new-${source}`}>
                                     {t(live.length > 0 ? 'erp.close.balances.stateAgain' : 'erp.close.balances.state')}
                                 </Button>
@@ -144,7 +146,8 @@ export function RunBalances({
                                 </Link>
                             </p>
                         )}
-                        {live.length === 0 && !askable ? null : live.length === 0 ? (
+                        {fromPayRuns && <p className="text-sm text-content-default">{t('erp.close.balances.fromPayRuns')}</p>}
+                        {live.length === 0 && (!askable || fromPayRuns) ? null : live.length === 0 ? (
                             <InlineEmptyState
                                 title={t('erp.close.balances.noBalances')}
                                 description={t(applies ? 'erp.close.balances.noBalancesDesc' : 'erp.close.balances.notNeeded')}
@@ -152,7 +155,7 @@ export function RunBalances({
                         ) : (
                             <ul className="space-y-compact">
                                 {live.map((row) => (
-                                    <ImportCard key={row.id} row={row} rights={rights} open={open} nameOf={nameOf} onStep={(step) => setDeciding({ row, step })} />
+                                    <ImportCard key={row.id} row={row} rights={rights} open={open} fromPayRuns={fromPayRuns} nameOf={nameOf} onStep={(step) => setDeciding({ row, step })} />
                                 ))}
                             </ul>
                         )}

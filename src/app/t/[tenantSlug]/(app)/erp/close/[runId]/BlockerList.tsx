@@ -55,6 +55,7 @@ export function BlockerList({
         assets: `${base}/assets?${book}`,
         bank: `${base}/bank?${book}`,
         bankMatches: `${base}/bank/matches?${book}`,
+        payroll: `${base}/hr/payroll?${book}&period=${periodCode}`,
     };
     return (
         <ul className="space-y-compact text-sm">
