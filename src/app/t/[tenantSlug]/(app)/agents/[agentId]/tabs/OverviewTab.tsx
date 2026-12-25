@@ -27,7 +27,7 @@ import type { StoredAiRiskTier } from '@/lib/eu-ai-act/classification';
 
 import { AutonomyScale } from '../AutonomyScale';
 import { AgentTokensCard, type AgentMonthlyTokens } from './AgentTokensCard';
-import type { RegistryWritableTabProps } from './types';
+import type { OverviewTabProps } from './types';
 
 /**
  * `GET /admin/agents/:agentId`, as it arrives over JSON — every `Date` column
@@ -182,7 +182,8 @@ export function OverviewTab({
     refreshToken,
     onChanged,
     canManageRegistry,
-}: RegistryWritableTabProps) {
+    canSetBudget = false,
+}: OverviewTabProps) {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -558,7 +559,18 @@ export function OverviewTab({
                 </dl>
             </Card>
 
-            {agent.monthlyTokens && <AgentTokensCard tokens={agent.monthlyTokens} />}
+            {agent.monthlyTokens && (
+                <AgentTokensCard
+                    agentId={agentId}
+                    tokens={agent.monthlyTokens}
+                    // A retired agent starts no more runs, and the server refuses it a budget.
+                    canSetBudget={canSetBudget && agent.status !== 'RETIRED'}
+                    onSaved={() => {
+                        void mutate();
+                        onChanged?.();
+                    }}
+                />
+            )}
 
             <Card as="section" className="space-y-default">
                 <Heading level={2}>{t('agentDetail.overview.availabilityHeading')}</Heading>
