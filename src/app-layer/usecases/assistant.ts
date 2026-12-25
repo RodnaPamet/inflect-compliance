@@ -56,6 +56,7 @@ import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { hasReadPersonalData } from '@/lib/mcp/personal-reads';
 import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
+import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
 import {
     runAssistantLoop,
     haltLimit,
@@ -1009,6 +1010,7 @@ async function answerFromToolLoop(
         })),
         tools: set.tools,
         guardTripped: set.reviewRequired,
+        stopped: () => assistantStopped(ctx),
         signal: observe.signal,
         // LIVE, per dispatch (#3886). These used to be replayed from
         // `result.calls` AFTER the loop returned: the events arrived in the
@@ -1090,7 +1092,8 @@ async function answerFromToolLoop(
         moduleReads: NO_ACCOUNT.has(result.outcome) ? [] : set.moduleReads(),
     };
     if (result.text.trim() === '') return { answer: null, by: { ...by, moduleReads: [] } };
-    return { answer: { kind: 'answer', message: result.text }, by };
+    // Stopped before the first call: the record of the turn names no model, since none was asked.
+    return { answer: { kind: 'answer', message: result.text }, by: result.iterations === 0 ? DETERMINISTIC : by };
 }
 
 /**
