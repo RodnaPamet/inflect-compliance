@@ -62,6 +62,9 @@ export interface DefinitionInput {
     frequency: StatusReportFrequencyName;
     sections: StatusReportSectionKey[];
     ownerUserId: string | null;
+    /** Sent only where the deployment sends reports (7.4c); left out, both stay as they are. */
+    recipientListId?: string | null;
+    autoDraft?: boolean;
 }
 
 export function useDefinitionWrites(projectId: string) {

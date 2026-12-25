@@ -3,9 +3,11 @@
 /**
  * One status report (Islestone module 7.4b). A filed one is read: its sections as
  * they were filed, when its figures were read, its hash, its PDF, and the revision
- * it replaced or was replaced by. A draft, for whoever the server says may write
- * (`canWrite`), is written: a text in each section over the figures, saved when the
- * person says so, the figures read again on demand, then filed or discarded.
+ * it replaced or was replaced by, and to how many people it was sent (7.4c). A draft,
+ * for whoever the server says may write (`canWrite`), is written: a text in each
+ * section over the figures, saved when the person says so, the figures read again on
+ * demand, then filed or discarded. Before it is filed the person reads how many people
+ * will be told; who they are, or who read a report, is said nowhere.
  *
  * A save names the version the first unsaved change was made on, so what somebody
  * else saved meanwhile is a conflict the person decides, never overwritten unseen.
@@ -24,7 +26,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChangesWarning, useUnsavedNavigationGuard } from '@/lib/hooks/use-unsaved-changes-warning';
-import { STATUS_REPORT_TEXT_MAX, statusReportPath, statusReportsPath, type StatusReportData, type StatusReportSectionKey } from '@/lib/pm/status/report-types';
+import { STATUS_REPORT_TEXT_MAX, statusReportPath, statusReportsPath, type StatusReportData, type StatusReportSectionKey, type StatusReportSent, type StatusReportWillSend } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateRange, formatDateTime } from '@inflect/ui/lib/format-date';
 
@@ -36,6 +38,24 @@ import { useStatusReport } from './use-status-reports';
 interface Edits {
     version: number;
     texts: Partial<Record<StatusReportSectionKey, string>>;
+}
+
+/** What became of a filed report's sending. */
+function SentText({ sent }: { sent: StatusReportSent }) {
+    const t = useTranslations('modules.pm.statusReports');
+    const list = sent.listName;
+    if (sent.state === 'SENT' && sent.at) return t(sent.people ? 'report.sentTo' : 'report.sentToNobody', { count: sent.people ?? 0, list, when: formatDateTime(sent.at) });
+    return t(sent.state === 'WAITING' ? 'report.sendWaiting' : 'report.sendMissed', { list });
+}
+
+/** Whom filing the draft tells, in the sentence the person reads before they file it. */
+function useWillSendText(will: StatusReportWillSend | null): string {
+    const t = useTranslations('modules.pm.statusReports');
+    if (!will) return t('draft.sendsToNobody');
+    const list = will.list.name;
+    if (!will.sending) return t('draft.sendsOff', { list });
+    if (will.list.archived) return t('draft.sendsArchived', { list });
+    return [t(will.people > 0 ? 'draft.sends' : 'draft.sendsToNoneOf', { count: will.people, list }), ...(will.leftOut > 0 ? [t('draft.sendsLeftOut', { count: will.leftOut })] : [])].join(' ');
 }
 
 function About({ report: r, canWrite, children }: { report: StatusReportData; canWrite: boolean; children?: ReactNode }) {
@@ -67,7 +87,15 @@ function About({ report: r, canWrite, children }: { report: StatusReportData; ca
                 <dt className="text-content-muted">{t('report.figuresRead')}</dt>
                 <dd>{formatDateTime(r.factsReadAt)}</dd>
                 <dt className="text-content-muted">{t(r.filedAt ? 'report.filed' : 'report.drafted')}</dt>
-                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : byOn(r.createdBy, r.createdAt)}</dd>
+                <dd className="wrap-anywhere">{r.filedAt ? byOn(r.filedBy, r.filedAt) : r.startedByItself ? t('report.startedByItself', { when: formatDateTime(r.createdAt) }) : byOn(r.createdBy, r.createdAt)}</dd>
+                {r.sent && (
+                    <>
+                        <dt className="text-content-muted">{t('report.sent')}</dt>
+                        <dd className="wrap-anywhere" data-testid="pm-status-report-sent">
+                            <SentText sent={r.sent} />
+                        </dd>
+                    </>
+                )}
                 {r.contentHash && (
                     <>
                         <dt className="text-content-muted">{t('report.contentHash')}</dt>
@@ -103,6 +131,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
     const dirty = changed.length > 0;
     useUnsavedChangesWarning(dirty);
     useUnsavedNavigationGuard(dirty, t('draft.leave'));
+    const willSendText = useWillSendText(report?.willSend ?? null);
 
     if (!report) {
         return (
@@ -170,6 +199,11 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
             setEdits(null);
             router.push(list);
         }, t('draft.discarded'));
+    /** Asked for a filing: how many people it tells is read again, since the list may have changed since the page was opened. */
+    const askToFile = () => {
+        setAsking('file');
+        void writes.reload().catch(() => undefined);
+    };
     const correct = () => run(async () => router.push(tenantHref(statusReportPath(report.projectKey, (await writes.correct()).id))));
 
     const editor = (key: StatusReportSectionKey, title: string) => (
@@ -235,7 +269,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                         )}
                         <div className="flex flex-wrap items-center gap-tight">
                             <Button variant="primary" text={t('draft.save')} loading={busy === 'save'} disabled={!dirty || busy !== null} onClick={() => void save()} />
-                            <Button variant="secondary" text={t('draft.file')} disabled={report.figuresOutOfDate || busy !== null} onClick={() => setAsking('file')} />
+                            <Button variant="secondary" text={t('draft.file')} disabled={report.figuresOutOfDate || busy !== null} onClick={askToFile} />
                             {dirty && !conflict && (
                                 <span role="status" className="text-xs text-content-muted">
                                     {t('draft.unsaved')}
@@ -250,7 +284,7 @@ export function StatusReportView({ reportId, project, canWrite, back }: { report
                 setShowModal={() => setAsking(null)}
                 tone="warning"
                 title={t('draft.fileTitle')}
-                description={t('draft.fileDescription')}
+                description={`${t('draft.fileDescription')} ${willSendText}`}
                 confirmLabel={t('draft.fileConfirm')}
                 onConfirm={async () => void (await run(async () => writes.file(await saveTexts()), t('draft.filed')))}
             />

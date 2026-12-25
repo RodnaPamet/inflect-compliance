@@ -16,6 +16,10 @@
  * a job is refused whatever keys it holds: a report tells what people wrote about
  * their project, and is filed in a person's name. The project's visibility is
  * asked by the usecases (`visibleProjects`).
+ *
+ * The schedule has one door of its own (7.4c), {@link assertScheduledDraft}: it
+ * starts a draft for the person a definition names, with that person's own rights,
+ * and opens nothing else.
  */
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
@@ -30,8 +34,10 @@ const READ_KEYS: readonly PmKey[] = [
     ['pm_analytics', 'view'],
 ];
 
-/** Whether a module role with these keys writes status reports: who may be named to. */
-export const writesStatusReports = (p: PmPermissionSet) => p.pm_projects.view && p.pm_work_items.view && p.pm_analytics.view && p.pm_projects.edit;
+/** Whether a module role with these keys reads status reports: whom a filed one may be sent to (7.4c). */
+export const readsStatusReports = (p: PmPermissionSet) => p.pm_projects.view && p.pm_work_items.view && p.pm_analytics.view;
+/** Whether it writes them: who may be named to. */
+export const writesStatusReports = (p: PmPermissionSet) => readsStatusReports(p) && p.pm_projects.edit;
 
 export const mayReadStatusReports = (ctx: StatusReportViewer) => READ_KEYS.every((key) => holdsPmKey(ctx, ...key));
 export const mayWriteStatusReports = (ctx: StatusReportViewer) => ctx.appPermissions !== undefined && writesStatusReports(ctx.appPermissions);
@@ -45,4 +51,17 @@ export async function assertCanReadStatusReports(ctx: RequestContext, id = '-'):
 export async function assertCanWriteStatusReports(ctx: RequestContext, id = '-'): Promise<void> {
     await assertCanReadStatusReports(ctx, id);
     await assertPm(ctx, ['pm_projects', 'edit'], 'StatusReport', id);
+}
+
+/**
+ * The schedule's door (7.4c): the job `pm-status-report-draft` with the rights of
+ * the person a definition names to write its reports, who must write reports
+ * themselves. It is asked by the scheduled draft alone
+ * (`usecases/pm/status-report-schedule.ts`); every other act above refuses the same
+ * context, since a job is no person.
+ */
+export async function assertScheduledDraft(ctx: RequestContext, id: string): Promise<void> {
+    if (ctx.actorType !== 'JOB' || ctx.apiKeyId || ctx.agentId) await refusePm(ctx, 'StatusReport', id, 'NOT_THE_SCHEDULE', 'Only the schedule starts a draft this way.');
+    // guardrail-allow: n+1 — four fixed keys; a held one costs no query.
+    for (const key of [...READ_KEYS, ['pm_projects', 'edit'] as PmKey]) await assertPm(ctx, key, 'StatusReport', id);
 }

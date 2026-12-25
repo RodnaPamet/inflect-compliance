@@ -13,9 +13,10 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import { PmNotificationPreferenceRepository } from '@/app-layer/repositories/pm/PmNotificationPreferenceRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
+import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
-import { PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, type PreferenceChoice, type PreferenceType, type PreferencesData } from '@/lib/modules/pm/notification-preferences';
+import { PREFERENCE_TYPES, choiceRefusal, emailChoicesFor, resolveDelivery, switchOfType, type PreferenceChoice, type PreferenceType, type PreferencesData } from '@/lib/modules/pm/notification-preferences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
 import { assertPm } from './policy';
@@ -23,11 +24,17 @@ import { assertPm } from './policy';
 /** One type to change: a choice, or back to the type's default. */
 export type PreferenceChange = ({ type: PreferenceType } & PreferenceChoice) | { type: PreferenceType; reset: true };
 
+/** Whether this deployment writes the type at all (7.4c): a type whose switch is closed is neither shown nor chosen about, so no row names it. */
+function isSent(type: PreferenceType): boolean {
+    const waitsOn = switchOfType(type);
+    return waitsOn === null || env[waitsOn] === '1';
+}
+
 async function read(db: PrismaTx, ctx: RequestContext): Promise<PreferencesData> {
     const ceiling = await readPreferenceCeiling(db, ctx.tenantId);
     const stored = new Map((await PmNotificationPreferenceRepository.listFor(db, ctx.tenantId, [ctx.userId])).map((r) => [r.type as PreferenceType, r]));
     return {
-        rows: PREFERENCE_TYPES.map((type) => {
+        rows: PREFERENCE_TYPES.filter(isSent).map((type) => {
             const r = resolveDelivery(type, stored.get(type) ?? null, ceiling);
             return {
                 type,
@@ -55,6 +62,7 @@ export async function updateMyPmNotificationPreferences(ctx: RequestContext, cha
     if (!isPersonContext(ctx)) throw forbidden('Notification preferences are changed by the person themselves, not by an API key or an agent.', { reason: 'NOT_A_PERSON' });
     if (new Set(changes.map((c) => c.type)).size !== changes.length) throw badRequest('Name each kind of notification once.', { reason: 'DUPLICATE_TYPE' });
     for (const change of changes) {
+        if (!isSent(change.type)) throw badRequest('This kind of notification is not sent here.', { reason: 'TYPE_NOT_SENT', type: change.type });
         const refusal = 'reset' in change ? null : choiceRefusal(change.type, change);
         if (refusal === 'EMAIL_NOT_OFFERED') throw badRequest('This kind of notification is not emailed.', { reason: refusal, type: change.type });
         if (refusal === 'IMMEDIATE_NOT_OFFERED') throw badRequest('This kind of notification is not emailed at once.', { reason: refusal, type: change.type });
