@@ -271,6 +271,10 @@ const FOREIGN_APP_LAYER = {
             reason: "6.5b2: the module's own jobs and purges index, move and delete its passages in the Platform's knowledge store. The module names a source and an id; how a text is cut, embedded and kept is the Platform's, and the module touches no table of the store.",
         },
         {
+            path: 'src/app-layer/usecases/module-knowledge-search',
+            reason: "6.5c: the module's search by meaning over those passages. The module says which of its projects the caller sees; the Platform embeds the query, searches, and shows only what the module's own declaration cites for the caller now.",
+        },
+        {
             path: 'src/app-layer/ai/guard/egress-scanner',
             reason: "6.3a: what an agent writes on a work item is read by everybody who sees the item, so a secret in it is refused with the egress scanner's own rules (pure pattern scan, no model call), as CRM's rule templates are.",
         },
