@@ -183,6 +183,11 @@ const SEAMS = [
         reason: "Islestone 6.4b (U25): below an answer the one assistant shows the records it names, and only the module knows how one is drawn and read. The registry loads each module's component as a chunk of its own, by `import()`, when there is a record to draw; it is handed ids, keys and addresses. The dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerSuggestions',
+        reason: "Islestone 6.4c (U25): what the one assistant proposed about a module's records is read and decided below the answer, by the person who asked. Only the module knows which of its items it is about and who may decide; the registry loads its component as a chunk of its own, by `import()`, and hands it ids. The dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/knowledge-sources',
         target: 'src/lib/modules/{m}/knowledge-sources',
         reason: "Islestone 6.5b1: the platform's knowledge store files a module's passages beside GRC's, and learns from the module's declaration what a record says now and whether this caller may see it. The registry imports each module's declaration; the dependency points from the platform to the module, never back.",
@@ -255,7 +260,7 @@ const FOREIGN_APP_LAYER = {
         },
         {
             path: 'src/app-layer/usecases/module-agent-proposals',
-            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page. This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
+            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page, and what the assistant proposed is shown and decided where the person asked (6.4c). This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
         },
         {
             path: 'src/app-layer/usecases/module-agent-runs',

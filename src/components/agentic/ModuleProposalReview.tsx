@@ -44,6 +44,13 @@ function refusalKeyOf(error: unknown) {
     return error instanceof ApiClientError ? proposalRefusalKey({ error: { details: error.details as { reason?: unknown } | undefined } }) : null;
 }
 
+/** What a module's proposal is, in the queue's own words: "Work item change". */
+export function useModuleProposalKind({ sourceModule, moduleAction }: Pick<ModuleProposalView, 'sourceModule' | 'moduleAction'>): string {
+    const t = useTranslations('agents');
+    const key = proposalKindLabelKey('MODULE', { sourceModule, moduleAction });
+    return key ? t(key) : moduleAction;
+}
+
 export function ModuleProposalReview({
     proposal,
     review,
@@ -68,8 +75,7 @@ export function ModuleProposalReview({
     const t = useTranslations('agents');
     const [deciding, setDeciding] = useState<ModuleProposalDecision | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const kindKey = proposalKindLabelKey('MODULE', proposal);
-    const kind = kindKey ? t(kindKey) : proposal.moduleAction;
+    const kind = useModuleProposalKind(proposal);
     const decide = async (decision: ModuleProposalDecision) => {
         setDeciding(decision);
         setError(null);

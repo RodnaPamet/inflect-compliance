@@ -227,6 +227,30 @@ describe('the records an answer names', () => {
         expect((await streamed()).map((e) => e.type)).not.toContain('records');
     });
 
+    it('every proposal of a turn is on the answer and in its event, each with its own verdict (6.4c)', async () => {
+        const mixed: ProposalOutcome[] = [
+            { tool: 'pm_propose_work_item', kind: 'MODULE', queued: ['p1', 'p2'], quarantined: ['q1'], titles: ['a', 'b', 'c'] },
+            { tool: 'propose_risks', kind: 'RISK', queued: ['p3'], quarantined: [], titles: ['d'] },
+            { tool: 'pm_propose_comment', kind: 'unknown', queued: [], quarantined: [], titles: ['e'], unreadable: true },
+        ];
+        const proposals = [
+            { id: 'p1', kind: 'MODULE', status: 'PENDING', module: 'PM' },
+            { id: 'p2', kind: 'MODULE', status: 'PENDING', module: 'PM' },
+            { id: 'q1', kind: 'MODULE', status: 'QUARANTINED', module: 'PM' },
+            // The compliance register's own, which the review queue decides.
+            { id: 'p3', kind: 'RISK', status: 'PENDING' },
+        ];
+        turn({ proposals: mixed });
+        // The single fields stay for a caller from before the list.
+        expect(await askAssistant(planner, { question: 'q' })).toMatchObject({ kind: 'proposal', proposalId: 'p1', proposalKind: 'MODULE', proposals });
+        const said = (await streamed()).find((e) => e.type === 'answer');
+        expect(said).toMatchObject({ proposal: { id: 'p1', kind: 'MODULE' }, proposals });
+
+        turn({ answer: 'Nothing to propose.' });
+        expect(await askAssistant(planner, { question: 'q' })).not.toHaveProperty('proposals');
+        expect((await streamed()).find((e) => e.type === 'answer')).not.toHaveProperty('proposals');
+    });
+
     // The sentence is the server's own in each, and what was read is not what it speaks of.
     const outcome: ProposalOutcome = { tool: 'pm_propose_work_item', kind: 'MODULE', queued: [], quarantined: [], titles: ['ENG-12 again'] };
     it.each<[string, Parameters<typeof turn>[0]]>([

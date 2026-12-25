@@ -205,10 +205,20 @@ function proposedWhat(outcomes: readonly ProposalOutcome[]): ProposedWhat {
     return known.size === 1 ? [...known.values()][0]! : { noun: 'item', named: { kind: 'unknown' } };
 }
 
+/** Every proposal of the turn, each with its own verdict: the array the funnel put its id in, as for the sentence above. */
+function answerProposals(outcomes: readonly ProposalOutcome[]): AnswerProposal[] {
+    return outcomes.flatMap((o) => {
+        const owner = o.kind === 'MODULE' ? moduleProposalActionOfTool(o.tool)?.module : undefined;
+        const as = (status: string) => (id: string) => ({ id, kind: o.kind, status, ...(owner === undefined ? {} : { module: owner }) });
+        return [...o.queued.map(as('PENDING')), ...o.quarantined.map(as('QUARANTINED'))];
+    });
+}
+
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import { checkGuidanceRoutes, GUIDANCE_ROUTE_REFUSAL, pathTokensIn } from '@/app-layer/ai/assistant/guidance';
 import { assistantModuleScope, NO_MODULE_SCOPE, type AssistantModuleScope } from '@/app-layer/ai/assistant/module-scope';
 import { recordsNamedIn, type AnswerRecords, type ModuleReads } from '@/app-layer/ai/assistant/records';
+import type { AnswerProposal } from '@/app-layer/ai/assistant/stream-events';
 import { routeTableForPrompt } from '@/app-layer/ai/assistant/nav-routes';
 
 export const AskAssistantSchema = z.object({
@@ -252,6 +262,12 @@ export interface AssistantAnswer {
      * from prose is how that goes wrong, so the status travels as data.
      */
     proposalStatus?: string;
+    /**
+     * Every proposal the turn made, queued or withheld, each with its own status
+     * (Islestone module 6.4c). The three fields above name the first one queued,
+     * and stay for a caller from before this one.
+     */
+    proposals?: AnswerProposal[];
     /**
      * The server's seal on `message` for this asker (#5054). A client sends it
      * back with the answer as history, so the server's own words are not
@@ -852,7 +868,8 @@ async function answerFromToolLoop(
         },
     };
 
-    const inv = await resolveMcpInvocation(ctx);
+    // What it proposes names the person who asked, so they can be shown it where they asked (6.4c).
+    const inv = await resolveMcpInvocation(ctx, { askedInAssistant: true });
     // `readOnly: false` (#3882). The propose surface is offered to the MODEL
     // now, not merely to the adapter — the keyword intents that used to own
     // proposing are gone, so this is the only path to a proposal.
@@ -970,6 +987,7 @@ async function answerFromToolLoop(
         const queuedId = proposals.flatMap((o) => o.queued)[0];
         const kindOf = proposals.find((o) => o.queued.length > 0)?.kind;
         const said = proposalOutcomeMessage(proposals);
+        const made = answerProposals(proposals);
         return {
             answer: {
                 // `proposal` only when something is actually AWAITING REVIEW.
@@ -986,6 +1004,7 @@ async function answerFromToolLoop(
                     : queuedId === undefined
                       ? {}
                       : { proposalStatus: 'PENDING' }),
+                ...(made.length === 0 ? {} : { proposals: made }),
             },
             by: {
                 provider:
@@ -1116,6 +1135,7 @@ export async function streamAssistant(
                       },
                   }
                 : {}),
+            ...(answer.proposals === undefined ? {} : { proposals: answer.proposals }),
         });
         if (answer.records !== undefined) opts.emit({ type: 'records', records: answer.records });
         opts.emit({ type: 'done', truncatedAny: false });
