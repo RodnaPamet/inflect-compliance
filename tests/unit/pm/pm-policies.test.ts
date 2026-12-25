@@ -109,7 +109,9 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
+    'status-report.ts readsStatusReports',
     'status-report.ts writesStatusReports',
+    'status-report.ts assertScheduledDraft',
     'time.ts assertCanDecideTime',
     'workload.ts mayReadTimeOffType',
     'workload.ts assertCanWriteTimeOff',
@@ -196,7 +198,8 @@ describe("the PM module's checklists (A33)", () => {
 
 describe("the PM module's status reports (7.4b)", () => {
     const reports = jest.requireActual('@/app-layer/policies/pm/status-report') as typeof import('@/app-layer/policies/pm/status-report');
-    const { assertCanReadStatusReports, assertCanWriteStatusReports, writesStatusReports } = reports;
+    const { assertCanReadStatusReports, assertCanWriteStatusReports, assertScheduledDraft, readsStatusReports, writesStatusReports } = reports;
+    const refusalOf = async (asked: Promise<void>) => asked.then(() => 'passed', (err: { details?: { reason?: string }; status?: number }) => err.details?.reason ?? err.status);
 
     it('whoever may see the Status page and edit the project writes them; each of the four keys counts', () => {
         expect(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'].map((r) => writesStatusReports(ctxOf(r).appPermissions))).toEqual([true, true, true, false, false]);
@@ -212,6 +215,27 @@ describe("the PM module's status reports (7.4b)", () => {
         const asked = [{ apiKeyId: 'k' }, { agentId: 'a' }, { actorType: 'JOB' as const }].flatMap((who) => [assertCanReadStatusReports, assertCanWriteStatusReports].map((ask) => ask({ ...ctxOf('OWNER'), ...who })));
         const refused = (await Promise.allSettled(asked)).map((r) => (r.status === 'rejected' ? r.reason.details?.reason : 'passed'));
         expect(refused).toEqual(Array.from({ length: 6 }, () => 'NOT_A_PERSON'));
+    });
+
+    it('whoever may see the Status page is sent one, a Guest never (7.4c)', () => {
+        expect(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'].map((r) => readsStatusReports(ctxOf(r).appPermissions))).toEqual([true, true, true, true, false]);
+    });
+
+    it("the schedule's door opens for a job with a writer's rights, and for nobody else (7.4c)", async () => {
+        const JOB = { actorType: 'JOB' as const };
+        const asked = [
+            { ...ctxOf('OWNER'), ...JOB },
+            { ...ctxOf('MEMBER'), ...JOB },
+            { ...ctxOf('VIEWER'), ...JOB },
+            { ...ctxOf('GUEST'), ...JOB },
+            ctxOf('OWNER'),
+            { ...ctxOf('OWNER'), apiKeyId: 'k' },
+            { ...ctxOf('OWNER'), ...JOB, apiKeyId: 'k' },
+            { ...ctxOf('OWNER'), ...JOB, agentId: 'a' },
+        ].map((ctx) => refusalOf(assertScheduledDraft(ctx, 'definition-1')));
+        const refused = await Promise.all(asked);
+        expect([refused.slice(0, 2), refused.slice(4)]).toEqual([['passed', 'passed'], ['NOT_THE_SCHEDULE', 'NOT_THE_SCHEDULE', 'NOT_THE_SCHEDULE', 'NOT_THE_SCHEDULE']]);
+        expect(refused.slice(2, 4)).not.toContain('passed');
     });
 });
 

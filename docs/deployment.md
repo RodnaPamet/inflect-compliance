@@ -605,6 +605,40 @@ brings itself up to date. An image from before this release does not mark: after
 one with the index open, set every row due again once the newer image is back:
 `UPDATE pm."KnowledgeSource" SET "dueAt" = now(), "changes" = "changes" + 1`.
 
+### Sending status reports (`PM_STATUS_REPORT_SENDING`)
+
+Open, a project's status report that names a recipient list is sent to that list when a
+person files it: a notification and an email with a link, never the report's text or its
+PDF. And the draft of each period starts by itself, where the report asks for it, on the
+morning after the period ended; the person named to write it is told. Nothing is ever
+filed but by a person. One switch opens both.
+
+1. **Every container first.** Wait until the release that brings this section, or a later
+   one, runs as `app`, `worker`, `a2a-grpc` and `collab`. Open, it stores two
+   notification types (`PM_STATUS_REPORT_DRAFTED`, `PM_STATUS_REPORT_FILED`) that an
+   earlier release cannot read: a person who has one could not open their notifications
+   in a container that still runs it.
+2. Email must work, and `APP_URL` must be set: without it an email has no link.
+3. Set `PM_STATUS_REPORT_SENDING=1` and recreate `app` and `worker`.
+4. In a project: Status, Status reports, edit a report, choose who it is sent to and
+   whether each period's draft starts by itself.
+
+Closed again, nothing is drafted or sent, an email still in the queue does not leave, and
+the pages say so. A report filed while it is closed is not sent later. One that was filed
+while it was open and not sent yet goes out if the switch is opened again within a week.
+
+**To go back to a release before this one** after it was open: close it, recreate `app`
+and `worker`, and delete the rows of the two types before the older image starts:
+
+```sql
+DELETE FROM "Notification" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+DELETE FROM "NotificationOutbox" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+DELETE FROM pm."PmNotificationPreference" WHERE "type" IN ('PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED');
+UPDATE "TenantNotificationSettings"
+   SET "mutedInAppTypes" = array_remove(array_remove("mutedInAppTypes", 'PM_STATUS_REPORT_DRAFTED'), 'PM_STATUS_REPORT_FILED')
+ WHERE "mutedInAppTypes" && ARRAY['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']::"NotificationType"[];
+```
+
 ### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
 
 Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud

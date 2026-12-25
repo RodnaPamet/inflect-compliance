@@ -40,3 +40,13 @@ export function nextReportPeriod(frequency: StatusReportFrequencyName, today: st
     const from = addDays(lastTo, 1);
     return { from, to: endOf(frequency, from) };
 }
+
+/**
+ * The period whose draft starts by itself now (7.4c): the next one, once its last
+ * day is over, or null. It is one period however long nobody reported, since the
+ * next one after a long pause is the last whole one.
+ */
+export function dueReportPeriod(frequency: StatusReportFrequencyName, today: string, lastTo: string | null): StatusReportPeriod | null {
+    const next = nextReportPeriod(frequency, today, lastTo);
+    return next.to < today ? next : null;
+}

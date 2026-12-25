@@ -269,6 +269,8 @@ describe('owners', () => {
             'jobs.pm-page-sortkey-rebalance',
             'jobs.pm-page-version-compaction',
             'jobs.pm-search-index-rebuild',
+            'jobs.pm-status-report-draft',
+            'jobs.pm-status-report-send',
             'jobs.pm-timesheet-reminder',
             'jobs.pm-webhook-delivery',
             'jobs.pm-webhook-purge',
