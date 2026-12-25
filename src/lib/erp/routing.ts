@@ -132,6 +132,16 @@ export function correctsExternalDocument(input: { readonly issuer: ErpIssuerCode
     return corrected?.issuer === 'EXTERNAL_HANDOFF' && (corrected.status === 'EXTERNAL_CONFIRMED' || corrected.status === 'REVIEWED');
 }
 
+/**
+ * Whether a settled source may still take its document's reference: the
+ * external issuer's, held and then confirmed by a reviewer, with none yet.
+ * It is externally confirmed already for every rule that asks
+ * (`correctsExternalDocument`), with or without the reference.
+ */
+export function takesReferenceAfterReview(b: EarlierRevision & { readonly externalDocumentRef: string | null }): boolean {
+    return b.issuer === 'EXTERNAL_HANDOFF' && b.status === 'REVIEWED' && b.reviewCode === 'CONFIRMED' && b.externalDocumentRef === null;
+}
+
 export type HoldCode = 'LATE_PRIOR_PERIOD' | 'CROSSES_CUTOVER' | 'EXTERNAL_RESULT_UNRESOLVED';
 
 /**

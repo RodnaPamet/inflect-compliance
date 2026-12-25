@@ -92,15 +92,19 @@ export const CRM_INVOICE_REFERENCE_FROM: readonly CrmInvoiceIntentStatus[] = ['H
 /** Why an intent is held for review. A CHECK holds the same list; a new code widens it in a migration. */
 export const CRM_INVOICE_INTENT_HOLD_REASONS = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 export type CrmInvoiceIntentHoldReason = (typeof CRM_INVOICE_INTENT_HOLD_REASONS)[number];
+/** The hold CRM records itself when ERP issued the invoice with other figures (`invoice-issued.ts`); nobody chooses it. */
+export const CRM_INVOICE_ERP_HOLD_REASON = 'ERP_FIGURES_DIFFER';
+export type CrmInvoiceIntentRecordedHoldReason = CrmInvoiceIntentHoldReason | typeof CRM_INVOICE_ERP_HOLD_REASON;
 export const CRM_INVOICE_INTENT_STATUSES = ['QUEUED', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
 /** An order reference given with an offer (P07.1): up to 100 printable characters. */
 export const CRM_INVOICE_INTENT_ORDER_REFERENCE_MAX = 100;
 /**
  * The route an intent is issued through once finance takes it: MANUAL by a
  * handoff (P07.1), CONNECTION by a first issue attempt through an accounting
- * connection (P07.3a). Fixed once set.
+ * connection (P07.3a), ERP when ERP answered the request with the invoice it
+ * issued (`invoice-issued.ts`). Fixed once set.
  */
-export const CRM_INVOICE_ISSUERS = ['MANUAL', 'CONNECTION'] as const;
+export const CRM_INVOICE_ISSUERS = ['MANUAL', 'CONNECTION', 'ERP'] as const;
 /** How many issue attempts an intent's detail lists (P07.3a). */
 export const CRM_INVOICE_ATTEMPTS_SHOWN = 50;
 export type CrmInvoiceIssuer = (typeof CRM_INVOICE_ISSUERS)[number];
@@ -156,7 +160,7 @@ export interface CrmInvoiceIntentView {
     acceptanceDecisionId: string;
     documents: CrmInvoiceIntentDocument[];
     status: CrmInvoiceIntentStatus;
-    holdReasonCode: CrmInvoiceIntentHoldReason | null;
+    holdReasonCode: CrmInvoiceIntentRecordedHoldReason | null;
     /** The order reference given with the offer (P07.1), or null. */
     orderReference: string | null;
     /** The route it is issued through, fixed once finance takes it (P07.1), or null while queued or held. */
@@ -205,8 +209,8 @@ export type CrmInvoiceLinkStateValue = 'EFFECTIVE' | 'IN_REVIEW' | 'DISMISSED' |
 export interface CrmInvoiceLinkView {
     id: string;
     intentId: string;
-    /** MANUAL: finance typed it (P07.1). PROVIDER: an issue attempt made it (P07.3a). */
-    linkSource: 'MANUAL' | 'PROVIDER';
+    /** MANUAL: finance typed it (P07.1). PROVIDER: an issue attempt made it (P07.3a). ERP: ERP told CRM it issued it. */
+    linkSource: 'MANUAL' | 'PROVIDER' | 'ERP';
     /** The accounting connection, attempt and book's invoice id of a PROVIDER link. */
     connectionId: string | null;
     attemptId: string | null;
@@ -215,7 +219,7 @@ export interface CrmInvoiceLinkView {
     externalReference: string;
     sourceTimestamp: Date;
     state: CrmInvoiceLinkStateValue;
-    reviewReasonCode: 'REFERENCE_DIFFERS' | 'REFERENCE_ON_ANOTHER_INTENT' | null;
+    reviewReasonCode: 'REFERENCE_DIFFERS' | 'REFERENCE_ON_ANOTHER_INTENT' | 'ISSUED_BY_ERP' | null;
     conflictingIntentId: string | null;
     note: string | null;
     recordedByUserId: string;
@@ -254,6 +258,8 @@ export interface CrmInvoiceAttemptView {
     resolutionReasonCode: string | null;
     note: string | null;
     bookCheckedAt: Date | null;
+    /** When a restore lost the attempt and finance recorded it again from the book, and CRM read the invoice there; else null. */
+    recoveredFromBookAt: Date | null;
 }
 
 /** The handoff that took an intent (P07.1). */
@@ -481,10 +487,16 @@ export const eventSelect = {
 
 export type EventRow = Prisma.CrmInvoiceIntentEventGetPayload<{ select: typeof eventSelect }>;
 
-function holdReasonOf(value: string | null): CrmInvoiceIntentHoldReason | null {
+/** A reason a person may choose. */
+function chosenHoldReasonOf(value: string | null): CrmInvoiceIntentHoldReason | null {
     return value !== null && (CRM_INVOICE_INTENT_HOLD_REASONS as readonly string[]).includes(value)
         ? (value as CrmInvoiceIntentHoldReason)
         : null;
+}
+
+/** A stored reason, CRM's own included. */
+function holdReasonOf(value: string | null): CrmInvoiceIntentRecordedHoldReason | null {
+    return value === CRM_INVOICE_ERP_HOLD_REASON ? value : chosenHoldReasonOf(value);
 }
 
 function documentsOf(json: Prisma.JsonValue): CrmInvoiceIntentDocument[] {
@@ -585,7 +597,7 @@ export function toLinkView(row: LinkRow): CrmInvoiceLinkView {
     return {
         id: row.id,
         intentId: row.intentId,
-        linkSource: row.linkSource === 'PROVIDER' ? 'PROVIDER' : 'MANUAL',
+        linkSource: row.linkSource === 'PROVIDER' || row.linkSource === 'ERP' ? row.linkSource : 'MANUAL',
         connectionId: row.connectionId,
         attemptId: row.attemptId,
         providerInvoiceId: row.providerInvoiceId,
@@ -594,6 +606,7 @@ export function toLinkView(row: LinkRow): CrmInvoiceLinkView {
         sourceTimestamp: row.sourceTimestamp,
         state: row.state,
         reviewReasonCode: row.reviewReasonCode === 'REFERENCE_DIFFERS' || row.reviewReasonCode === 'REFERENCE_ON_ANOTHER_INTENT'
+            || row.reviewReasonCode === 'ISSUED_BY_ERP'
             ? row.reviewReasonCode
             : null,
         conflictingIntentId: row.conflictingIntentId,
@@ -634,6 +647,7 @@ export const attemptSelect = {
     bookCheckedAt: true,
     resolveCommandId: true,
     resolveCommandFingerprint: true,
+    recoveredFromBookAt: true,
 } as const;
 
 export type AttemptRow = Prisma.CrmInvoiceAttemptGetPayload<{ select: typeof attemptSelect }>;
@@ -663,6 +677,7 @@ export function toAttemptView(row: AttemptRow, now: Date = new Date()): CrmInvoi
         resolutionReasonCode: row.resolutionReasonCode,
         note: row.attemptNote,
         bookCheckedAt: row.bookCheckedAt,
+        recoveredFromBookAt: row.recoveredFromBookAt,
     };
 }
 
@@ -1151,8 +1166,8 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 hold: mayHold(ctx, intent, deal),
                 release: intent.status === 'HELD' && finance,
                 openQuote: deal !== null,
-                // A connection's intent takes its invoice from its attempts, never a typed reference.
-                recordReference: finance && intent.issuer !== 'CONNECTION' && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
+                // A connection's intent takes its invoice from its attempts and ERP's from ERP, never a typed reference.
+                recordReference: finance && intent.issuer !== 'CONNECTION' && intent.issuer !== 'ERP' && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
                 decideReview: finance && intent.status === 'IN_REVIEW',
                 issue: finance && reconciliation.state === 'RECONCILED' && mayStartIssue(intent, attempts),
                 reconcile: finance && attempts.some((a) => a.effectiveState === 'UNKNOWN'),
@@ -1241,7 +1256,7 @@ function parseStep(kind: 'HELD' | 'RELEASED', input: { reasonCode?: string; note
     const note = quoteText(input.note, CRM_INVOICE_INTENT_NOTE_MAX, 'note');
     let reasonCode: CrmInvoiceIntentHoldReason | null = null;
     if (kind === 'HELD') {
-        reasonCode = holdReasonOf(input.reasonCode ?? null);
+        reasonCode = chosenHoldReasonOf(input.reasonCode ?? null);
         if (!reasonCode) {
             throw badRequest('Choose why it is held.', { reason: 'CRM_INVOICE_INTENT_HOLD_REASON', field: 'reasonCode' });
         }
