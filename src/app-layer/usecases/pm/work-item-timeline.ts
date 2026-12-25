@@ -154,3 +154,13 @@ export async function getWorkItemTimeline(ctx: RequestContext, query: TimelineQu
         };
     });
 }
+
+/** A project's whole timeline, its archived items with it (they still block): what its Status page (7.4a) and "Why late" (7.5a) reason over. The refusal's details, not a refusal, when it holds more than one shows. */
+export async function getProjectTimeline(ctx: RequestContext, projectId: string): Promise<{ timeline: TimelineData } | { tooLarge: TimelineTooLargeDetails }> {
+    try {
+        return { timeline: await getWorkItemTimeline(ctx, { projectId, includeArchived: true }) };
+    } catch (err) {
+        if (err instanceof AppError && err.code === TIMELINE_TOO_LARGE) return { tooLarge: err.details as TimelineTooLargeDetails };
+        throw err;
+    }
+}
