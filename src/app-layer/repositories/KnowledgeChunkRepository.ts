@@ -20,6 +20,7 @@
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { RequestContext } from '../types';
 
 /** A chunk as the indexer wants it to be. */
@@ -131,22 +132,23 @@ export class KnowledgeChunkRepository {
         return { kept: keptIndexes.size, written: fresh.length, deleted: stale.length };
     }
 
-    /** How many chunks the tenant holds, every source. */
-    static async countForTenant(db: PrismaTx, ctx: RequestContext): Promise<number> {
-        return db.knowledgeChunk.count({ where: { tenantId: ctx.tenantId } });
+    /** How many chunks the tenant holds of `module`'s sources, or, for null, of every source of no module. */
+    static async countForTenant(db: PrismaTx, ctx: RequestContext, module: GrantedModuleId | null): Promise<number> {
+        return db.knowledgeChunk.count({ where: { tenantId: ctx.tenantId, sourceModule: module } });
     }
 
     /**
-     * One page of the tenant's chunks, every source, in id order after
-     * `afterId` — what the rebuild reads, text decrypted.
+     * One page of the tenant's chunks of `module`'s sources (null = of every
+     * source of no module), in id order after `afterId` — what the rebuild
+     * reads, text decrypted.
      */
     static async listForTenant(
         db: PrismaTx,
         ctx: RequestContext,
-        page: { afterId?: string; take: number },
+        page: { module: GrantedModuleId | null; afterId?: string; take: number },
     ): Promise<Array<StoredChunk & { sourceModel: string; sourceId: string }>> {
         return db.knowledgeChunk.findMany({
-            where: { tenantId: ctx.tenantId, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
+            where: { tenantId: ctx.tenantId, sourceModule: page.module, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
             select: {
                 id: true,
                 sourceModel: true,
