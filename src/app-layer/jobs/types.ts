@@ -1067,6 +1067,8 @@ export interface JobPayloadMap {
     'pm-comment-email-fetch': { tenantId: string; inboundId: string };
     /** Islestone module A38a: queue again a workspace's pending emailed replies whose job was lost. */
     'pm-comment-email-sweep': { tenantId: string };
+    /** Islestone module 6.3a: end a workspace's agent sessions whose agent fell silent, is stopped or no longer active. */
+    'pm-delegate-session-sweep': { tenantId: string };
     /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
     'pm-comment-email-purge': { tenantId: string };
     /** Islestone module A38b: Slack stopped a workspace's connection, as of a moment. */
@@ -2443,6 +2445,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-comment-email-sweep': {
         // Retried: it only queues what is still pending, under one id per reply and attempt.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-delegate-session-sweep': {
+        // Retried: a session ends once, by a claim, and an ended one is not read again.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

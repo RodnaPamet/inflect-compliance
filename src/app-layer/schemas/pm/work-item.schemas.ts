@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { badRequest } from '@/lib/errors/types';
+import { DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
 import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
@@ -97,6 +98,10 @@ export const UpdateWorkItemSchema = z
 
 export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
+/** Hand the item to an agent, with what is asked of it (6.3a). */
+export const DelegateWorkItemSchema = z.object({ agentId: Id, text: z.string().max(DELEGATE_LIMITS.entryText).nullish() }).strict();
+/** A person's word to the agent at work on the item. */
+export const PromptDelegateSchema = z.object({ text: z.string().min(1).max(DELEGATE_LIMITS.entryText) }).strict();
 /** The person an open item waits on, or nobody (A10a). */
 export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
 /** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */

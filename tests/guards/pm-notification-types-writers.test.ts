@@ -54,10 +54,10 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 /**
  * The bell types nothing writes yet, so they have no sentence. A type lands a release
  * before its writer (A31): a running version that does not know a value cannot read
- * a row that holds it, and a bell is read by every part of the product. None since
- * the checklists' two were written (A33d, A33e).
+ * a row that holds it, and a bell is read by every part of the product. Now the
+ * three of an agent session on a work item (6.3a), which 6.3b writes.
  */
-const AWAITING: readonly string[] = [];
+const AWAITING: readonly string[] = ['PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED'];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -71,9 +71,9 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(34);
+        expect(bells.length).toBe(37);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
-        expect(emails.length).toBe(17);
+        expect(emails.length).toBe(20);
         expect(sources.length).toBeGreaterThan(3000);
     });
 

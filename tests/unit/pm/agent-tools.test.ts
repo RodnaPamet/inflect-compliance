@@ -13,6 +13,11 @@ jest.mock('@/app-layer/usecases/pm/agent-reads', () => ({
     getAgentWorkItem: (...a: unknown[]) => calls.item!(...a),
     listAgentWorkItemComments: (...a: unknown[]) => calls.comments!(...a),
 }));
+jest.mock('@/app-layer/usecases/pm/delegated-work', () => ({
+    listDelegatedWork: (...a: unknown[]) => calls.held!(...a),
+    getDelegatedWork: (...a: unknown[]) => calls.session!(...a),
+    reportDelegatedWork: (...a: unknown[]) => calls.report!(...a),
+}));
 jest.mock('@/app-layer/usecases/pm/project', () => ({ listProjects: (...a: unknown[]) => calls.projects!(...a) }));
 jest.mock('@/app-layer/usecases/pm/milestone', () => ({ listMilestones: (...a: unknown[]) => calls.milestones!(...a) }));
 jest.mock('@/app-layer/usecases/pm/cycle', () => ({ listCycles: (...a: unknown[]) => calls.cycles!(...a) }));
@@ -20,8 +25,9 @@ jest.mock('@/app-layer/usecases/pm/search', () => ({ searchWorkspace: (...a: unk
 jest.mock('@/app-layer/usecases/pm/work-item', () => ({ listWorkItems: (...a: unknown[]) => calls.items!(...a) }));
 
 import { agentMayHoldModuleScope } from '@/lib/auth/api-key-modules';
-import { MCP_MODULE_READ_TOOL_NAMES, MCP_TOOL_KEY_SCOPE, mcpToolCapabilityClass, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_READ_TOOL_NAMES, MCP_OWN_RECORD_TOOL_NAMES, MCP_TOOL_KEY_SCOPE, mcpToolCapabilityClass, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
+import { DELEGATE_KEY_SCOPE, DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
 import { PM_API_KEY_SCOPES, PM_API_KEY_SCOPE_KEYS, isPmApiKeyScope } from '@/lib/modules/pm/contract/api-keys';
 
 import { makeRequestContext } from '../../helpers/make-context';
@@ -34,6 +40,8 @@ const LEAST: Record<string, Record<string, unknown>> = {
     pm_search: { query: 'ledger' },
     pm_get_work_item: { workItem: 'ENG-12' },
     pm_list_work_item_comments: { workItem: 'ENG-12' },
+    pm_get_delegated_work: { sessionId: 's1' },
+    pm_report_delegated_work: { sessionId: 's1', kind: 'THOUGHT', text: 'Reading the drawings.' },
 };
 const EACH = PM_AGENT_TOOLS.map((t) => [t.name, t] as const);
 
@@ -45,6 +53,9 @@ beforeEach(() => {
     mocked('milestones');
     mocked('cycles');
     mocked('search', { hits: [] });
+    mocked('held', { items: [], hidden: 0 });
+    mocked('session', { sessionId: 's1' });
+    mocked('report', { seq: 1 });
     mocked('items', { items: [], pageInfo: { hasNextPage: true, nextCursor: 'bjE' } });
 });
 
@@ -114,5 +125,24 @@ describe('the PM module’s agent tools', () => {
         expect(calls.item).toHaveBeenCalledWith(ctx, 'ENG-12');
         await tool('pm_list_work_item_comments').run(ctx, { workItem: 'ENG-12', limit: 2, cursor: '6e31' });
         expect(calls.comments).toHaveBeenCalledWith(ctx, 'ENG-12', { limit: 2, cursor: 'bjE' });
+    });
+
+    it('the three an agent works its own session with say so, and one of them that it writes (6.3a)', async () => {
+        expect(PM_AGENT_TOOLS.filter((t) => t.ownRecord).map((t) => t.name)).toEqual([...MCP_OWN_RECORD_TOOL_NAMES]);
+        expect([...DELEGATE_TOOL_NAMES]).toEqual([...MCP_OWN_RECORD_TOOL_NAMES]);
+        expect(DELEGATE_TOOL_NAMES.map((n) => MCP_TOOL_KEY_SCOPE[n])).toEqual(DELEGATE_TOOL_NAMES.map(() => DELEGATE_KEY_SCOPE));
+        expect(DELEGATE_TOOL_NAMES.map((n) => tool(n).ownRecord)).toEqual(['READS', 'WRITES', 'WRITES']);
+
+        await tool('pm_list_delegated_work').run(ctx, {});
+        expect(calls.held).toHaveBeenCalledWith(ctx);
+        await tool('pm_get_delegated_work').run(ctx, { sessionId: 's1' });
+        expect(calls.session).toHaveBeenCalledWith(ctx, 's1');
+        await tool('pm_report_delegated_work').run(ctx, { sessionId: 's1', kind: 'ACTION', text: 'Proposed a date.', proposalId: 'p1' });
+        expect(calls.report).toHaveBeenCalledWith(ctx, { sessionId: 's1', kind: 'ACTION', text: 'Proposed a date.', proposalId: 'p1' });
+
+        const takes = (args: Record<string, unknown>) => tool('pm_report_delegated_work').argsSchema.safeParse({ sessionId: 's1', kind: 'THOUGHT', text: 'x', ...args }).success;
+        expect(takes({})).toBe(true);
+        // A PROMPT is a person's, and an entry holds what a person can read.
+        for (const args of [{ kind: 'PROMPT' }, { text: '' }, { text: 'x'.repeat(8001) }]) expect(takes(args)).toBe(false);
     });
 });

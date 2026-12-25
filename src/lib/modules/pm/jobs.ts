@@ -137,6 +137,13 @@ export async function runPmCommentEmailSweep(payload: { tenantId: string }): Pro
     return sweepCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-sweep' }));
 }
 
+/** Every quarter of an hour, end one workspace's agent sessions whose agent fell silent, is stopped or no longer active (`pm-delegate-session-sweep`, 6.3a). */
+export async function runPmDelegateSessionSweep(payload: { tenantId: string }): Promise<{ checked: number; ended: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepDelegateSessions } = await import('@/app-layer/usecases/pm/delegated-work');
+    return sweepDelegateSessions(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-delegate-session-sweep' }));
+}
+
 /** Purge one workspace's emailed replies past 30 days and its expired reply addresses (`pm-comment-email-purge`, A38a). */
 export async function runPmCommentEmailPurge(payload: { tenantId: string }): Promise<{ replies: number; addresses: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
