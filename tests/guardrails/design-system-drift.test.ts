@@ -28,6 +28,8 @@ const MIGRATED_PAGES = [
     // the two assertions below actually RUN against it, rather than counted
     // as debt it never incurred.
     'admin/modules/page.tsx',
+    'admin/notes-vault/NotesVaultClient.tsx',
+    'admin/notes-vault/page.tsx',
     // The PM module's home (Islestone; module map, F1). Token-clean from the
     // start: DashboardLayout and the semantic content tokens only. Promoted on
     // landing rather than parked in the unmigrated tally.

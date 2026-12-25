@@ -49,6 +49,7 @@ page	admin/mcp/agent-receipts	-	ADMIT	ADMIT	REFUSE
 page	admin/mcp/quarantine	-	ADMIT	ADMIT	REFUSE
 page	admin/members	-	ADMIT	ADMIT	ADMIT
 page	admin/modules	-	ADMIT	ADMIT	REFUSE
+page	admin/notes-vault	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
@@ -648,6 +649,12 @@ api	admin/members/[membershipId]/module-roles	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/batches	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/cancel	POST	ADMIT	ADMIT	REFUSE
+api	admin/notes-vault/import/finish	POST	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	GET	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	POST	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys/[keyId]	DELETE	ADMIT	ADMIT	REFUSE

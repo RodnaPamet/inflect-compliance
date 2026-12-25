@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users, UserCog, CloudCog, Plug, Palette, Grid3x3, Gauge, Bell, ScrollText, Globe, Laptop, GraduationCap, ClipboardList, ClipboardCheck, Lock, Columns3 } from 'lucide-react';
+import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users, UserCog, CloudCog, Plug, Palette, Grid3x3, Gauge, Bell, ScrollText, Globe, Laptop, GraduationCap, ClipboardList, ClipboardCheck, Lock, Columns3, NotebookText } from 'lucide-react';
 import { Cube, Robot, UserFocus } from '@inflect/ui/components/ui/icons/glyphs';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -14,6 +14,7 @@ import { policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surf
 import { getWorkspaceLanguage } from '@/app-layer/usecases/workspace-language';
 import { WorkspaceLanguageToggle } from './WorkspaceLanguageToggle';
 import { getFinancialYearEnd } from '@/app-layer/usecases/financial-year-end';
+import { readNotesVault } from '@/app-layer/usecases/notes-vault';
 import { FinancialYearEndSetting } from './FinancialYearEndSetting';
 import { moduleAdminSections } from '@/lib/modules/admin-sections';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
@@ -29,10 +30,10 @@ export const dynamic = 'force-dynamic';
  * Notifications. Policy templates were unused chrome and were
  * dropped entirely.
  *
- * Reads one tenant setting, the workspace default language, and only for a
- * holder of `admin.manage`. Gated here on `admin.view` like every
- * admin server page (`./_lib/admin-page-requirements.ts`): the client admin
- * layout cannot keep a server page's props out of the payload, so a read added
+ * Reads the workspace default language, the financial year end and whether there
+ * is a notes vault, and only for a holder of `admin.manage`.
+ * Gated here on `admin.view` like every admin server page
+ * (`./_lib/admin-page-requirements.ts`): the client admin layout cannot keep a server page's props out of the payload, so a read added
  * to this page later must already be behind a server gate.
  */
 export default async function AdminPage({
@@ -55,6 +56,12 @@ export default async function AdminPage({
     const financialYearEnd = gate.ctx.appPermissions?.admin?.manage
         ? await getFinancialYearEnd(gate.ctx)
         : null;
+    // The notes vault: offered once search covers notes, and as long as there
+    // is a vault to look after.
+    const notesVault = gate.ctx.appPermissions?.admin?.manage
+        ? await readNotesVault(gate.ctx)
+        : null;
+    const offersNotesVault = notesVault !== null && (notesVault.search.searchable || notesVault.vault !== null);
 
     const tenantHref = (path: string) => `/t/${tenantSlug}${path}`;
 
@@ -112,6 +119,9 @@ export default async function AdminPage({
                 // role that can change them, and the agent-engines section is
                 // readable by every admin, with its control for owners only.
                 { href: '/admin/ai-features', id: 'ai-features-pill-btn', icon: <Sparkles className={iconCls} />, label: t('nav.aiFeatures') },
+                ...(offersNotesVault
+                    ? [{ href: '/admin/notes-vault', id: 'notes-vault-pill-btn', icon: <NotebookText className={iconCls} />, label: t('nav.notesVault') }]
+                    : []),
             ],
         },
         {
