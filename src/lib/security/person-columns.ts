@@ -98,6 +98,10 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ERP's counterparties (P14.1): a sole trader's legal name is a person's name.
     ErpCustomer: ['legalName', 'legalNameKey'],
     ErpSupplier: ['legalName', 'legalNameKey'],
+    // P22: why somebody is away is a fact about their health or family, and an
+    // identifier's hash equals the person's identifier to whoever holds the key.
+    ErpAbsence: ['absenceKind'],
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',
@@ -116,9 +120,6 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // identifiers, a contact person's name and a billing address. Frozen
     // with the revision, so named, never valued, in the audit diff.
     CrmQuoteRevision: ['buyerJson'],
-    // P17 — the counterparty of a document as it stood at the supply: a sole
-    // trader is named for a person. Named, never valued, in the audit diff.
-    ErpTaxEntry: ['counterpartyJson'],
     // P06.2 — the person who signed or confirmed a customer's acceptance,
     // as the seller recorded them. Named, never valued, in the audit diff.
     CrmQuoteDecision: ['signatoryName'],

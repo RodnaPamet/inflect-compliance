@@ -827,12 +827,6 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
-    // P17 — the filer and submitter НАП's files name (a personal number and an
-    // address among them), the exact file bytes, and a person's own words on a
-    // difference between the VAT accounts and the return.
-    ErpTaxFilerProfile: ['taxFilerJson'],
-    ErpTaxPackageFile: ['taxFileBase64'],
-    ErpTaxBridgeSignoff: ['signoffNote'],
     // P06.2 — a quote decision's free text: the approver's or seller's note,
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
@@ -880,6 +874,16 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+
+    // ERP's employment records (Inflect Business P22; U03, U20). The columns
+    // are named apart from every other model's, because a manifest field NAME
+    // is encrypted on models outside this manifest too. The identifier has a
+    // keyed hash beside it (`personalIdentifierHash`); a payload and a
+    // contract version carry a keyed digest of the whole record.
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'bankIban'],
+    ErpEmploymentContractVersion: ['baseSalary'],
+    ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
+    ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

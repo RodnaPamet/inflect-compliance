@@ -153,6 +153,19 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpJournalLine',
     'ErpSourceEvent',
     'ErpOpenItem',
+    // P22 (U21): employment, attendance and leave are payroll records, kept
+    // fifty years. Their only foreign keys are to the Tenant tombstone, the
+    // retained book and НАП authority, and each other; people are plain ids.
+    'ErpAbsence',
+    'ErpEmployeeStatutoryRecord',
+    'ErpEmployment',
+    'ErpEmploymentContractVersion',
+    'ErpEmploymentEvent',
+    'ErpEmploymentSubmission',
+    'ErpLeaveEntry',
+    'ErpShift',
+    'ErpTimeMonthApproval',
+    'ErpTimeMonthLine',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an
@@ -177,41 +190,6 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // open items it reads; a due reminder is operational and purged.
     'ErpAllocation',
     'ErpOpenItemDispute',
-    // P17: a VAT or VIES package, its files and НАП's answers are the record
-    // of what was filed; the decisions, reviews and sign-offs are its support.
-    'ErpTaxRulesetReview',
-    'ErpTaxApproverSetting',
-    'ErpTaxCoefficient',
-    'ErpTaxEntry',
-    'ErpTaxFilerProfile',
-    'ErpTaxPackage',
-    'ErpTaxPackageFile',
-    'ErpTaxPackageEvent',
-    'ErpTaxBridgeSignoff',
-    // P18: the fixed-asset register and its depreciation, the month closes and
-    // reopenings, and the annual statements with what was signed and prepared
-    // for publication. Each references only this tombstone and one another.
-    'ErpAssetClass',
-    'FixedAsset',
-    'FixedAssetComponent',
-    'FixedAssetSchedule',
-    'FixedAssetAllocation',
-    'FixedAssetEvent',
-    'ErpDepreciationRun',
-    'ErpDepreciationLine',
-    'ErpCloseApproverSetting',
-    'ErpCloseRun',
-    'ErpCloseSnapshot',
-    'ErpCloseItem',
-    'ErpCloseImport',
-    'ErpCloseAdjustment',
-    'ErpPeriodReopening',
-    'ErpReportingProfile',
-    'ErpStatementMapping',
-    'ErpStatementComparative',
-    'ErpStatementSet',
-    'ErpStatementSignature',
-    'ErpPublicationPackage',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

@@ -16,11 +16,10 @@
 import { createHash, randomUUID } from 'crypto';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
-import { lockPeriodForTest } from '../helpers/erp-close';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import type { RequestContext } from '@/app-layer/types';
 import {
-    createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod,
+    closeErpFiscalPeriod, createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod,
 } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { addErpTaxRegistration, createErpCustomer, createErpSupplier, updateErpCustomer, updateErpSupplier } from '@/app-layer/usecases/erp/master-records';
@@ -377,7 +376,7 @@ describe('issuing an invoice', () => {
         const id = await newBook();
         const january = await openErpFiscalPeriod(clerk, id, { periodCode: '2026-01' });
         const early = await bind(id, '2026-01-20');
-        await lockPeriodForTest(prisma, january.id, owner.userId);
+        await closeErpFiscalPeriod(owner, january.id, { expectedVersion: 1 });
         // Routed before the close: the period itself refuses.
         expect(await refusalOf(issueErpSalesInvoice(clerk, invoiceOf(early.id, customerId, { issueDay: '2026-01-20' })))).toBe('ERP_PERIOD_CLOSED');
 

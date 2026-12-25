@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/filter/filter-definitions';
 import type { FilterOption } from '@/components/ui/filter/types';
 import { taskSeverityLabels } from '@/lib/task-status-badge';
+import { LEGACY_RECORD_PAGE, LEGACY_TASK_SOURCE_PAGE, LEGACY_TASK_TYPE_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
 import { AlertCircle, CircleDot, Clock, Flag, Inbox, Layers, UserCheck, UserCircle2 } from 'lucide-react';
 
 /** Surface-namespace resolver (`useTranslations('tasks')`). */
@@ -303,7 +304,17 @@ export function buildTaskFilters(
     currentUserId?: string | null,
     /** Catalogue content lookup (`useContentText()`), for the control names. */
     tc?: (text: string) => string,
+    /**
+     * Whether the workspace is offered a page (`useOffersPage()`). In an
+     * EXPLICIT module workspace the GRC types and sources, and the linked
+     * control, are not things a task here can have.
+     */
+    offers: (page: string) => boolean = () => true,
 ) {
+    const offeredOptions = (options: FilterOption[] | null | undefined, pages: Readonly<Record<string, string>>) => {
+        const kept = new Set(offeredValues((options ?? []).map((o) => String(o.value)), pages, offers));
+        return (options ?? []).filter((o) => kept.has(String(o.value)));
+    };
     const assigneeOpts = assigneeOptionsFromTasks(tasks);
     const controlOpts = controlOptionsFromTasks(tasks, tc);
     // "Me" — the card is already labelled "Awaiting review", so the chip
@@ -312,7 +323,10 @@ export function buildTaskFilters(
     const reviewOpts: FilterOption[] = currentUserId
         ? [{ value: currentUserId, label: t('list.awaitingMyReviewOption') }]
         : [];
-    return buildTaskFilterDefs(t, tGroup).filters.map((f) => {
+    const defs = buildTaskFilterDefs(t, tGroup).filters;
+    return defs.filter((f) => f.key !== 'controlId' || offers(LEGACY_RECORD_PAGE.CONTROL)).map((f) => {
+        if (f.key === 'type') return { ...f, options: offeredOptions(f.options, LEGACY_TASK_TYPE_PAGE) };
+        if (f.key === 'source') return { ...f, options: offeredOptions(f.options, LEGACY_TASK_SOURCE_PAGE) };
         if (f.key === 'assigneeUserId') return { ...f, options: assigneeOpts };
         if (f.key === 'controlId') return { ...f, options: controlOpts };
         if (f.key === AWAITING_REVIEW_FILTER_KEY) return { ...f, options: reviewOpts };

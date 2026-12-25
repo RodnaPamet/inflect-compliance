@@ -151,18 +151,12 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP journal' }),
     [`${T}/erp/ledger/accounts/[accountId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP account ledger' }),
-    [`${T}/erp/tax/packages/[packageId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP tax package' }),
-    [`${T}/erp/assets/[assetId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP fixed asset' }),
-    [`${T}/erp/close/[runId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP close run' }),
-    [`${T}/erp/financial-statements/[setId]`]: async () =>
-        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP statement set' }),
     [`${T}/crm/marketing/lists/[listId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing list' }),
     [`${T}/crm/marketing/campaigns/[campaignId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing campaign' }),
+    [`${T}/erp/hr/[employmentId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP employment' }),
     // A customer's booking link (P08.3d): its token is stored hashed, and a
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>

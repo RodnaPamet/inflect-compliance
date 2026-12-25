@@ -26,6 +26,8 @@ import { useTranslations } from 'next-intl';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantContext } from '@/lib/tenant-context-provider';
+import { LEGACY_AI_FEATURE_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { Heading } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -48,6 +50,8 @@ const FEATURE_ORDER: readonly AiToggleKey[] = ['assistant', 'risk', 'questionnai
 export function AiFeaturesClient() {
     const t = useTranslations('admin');
     const { tenantSlug } = useTenantContext();
+    // A feature that works on GRC has no row where the workspace has no GRC.
+    const features = offeredValues(FEATURE_ORDER, LEGACY_AI_FEATURE_PAGE, useOffersPage());
     const [saving, setSaving] = useState<AiToggleKey | null>(null);
     // The refusal to show, or null. The server's own reason when it gave one
     // (a 403 naming the key, a 400 naming the field), else the fixed sentence.
@@ -159,7 +163,7 @@ export function AiFeaturesClient() {
 
             {master && row(master, 'ai-toggle-master')}
 
-            {FEATURE_ORDER.map((key) => {
+            {features.map((key) => {
                 const state = byKey(key);
                 return state ? row(state, `ai-toggle-${key}`) : null;
             })}

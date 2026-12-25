@@ -55,6 +55,7 @@ import { InfleqtAuditMark } from './InfleqtAuditMark';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
 import { useHeldModules } from '@/components/modules/use-held-modules';
 import { moduleOfPathname } from '@/lib/modules/gate';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 
 /**
  * The module switcher and a module's rail (Inflect Business P01.2), loaded
@@ -253,6 +254,8 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
     // The product this workspace's organization runs. The name is the same
     // in every language, so it is not a message key.
     const edition = useEdition();
+    // The tour walks the GRC pages, so an EXPLICIT module workspace has none.
+    const offersCompliance = useOffersCompliance();
     const appName = edition === 'AUDIT' ? brandNameFor(edition) : tc('appName');
     const tn = useTranslations('nav');
     // The role under the user's name, by its label as the workspace switcher
@@ -368,7 +371,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                 this button is for the "I want to see it again"
                 case. Sits above the search bar so the role row
                 in the user block below is the literal last line. */}
-            {!collapsed && (
+            {!collapsed && offersCompliance && (
                 <div className="mx-2">
                     <StartTourButton onStart={onNavClick} />
                 </div>

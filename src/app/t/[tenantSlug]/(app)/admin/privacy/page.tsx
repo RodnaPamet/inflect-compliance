@@ -16,6 +16,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { policyReachesPage, readPolicyOf } from '@/lib/server/module-policy-surface.server';
 import { gateAdminPage } from '../_lib/admin-page-gate';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +54,8 @@ export default async function AdminPrivacyPage({
     const gate = await gateAdminPage('/admin/privacy', params);
     if (!gate.allowed) return gate.forbidden;
     const { ctx, tenantSlug } = gate;
-    const posture = await getPrivacyPosture(ctx);
+    // An EXPLICIT module workspace has no evidence or vendor page to link to.
+    const [posture, policy] = await Promise.all([getPrivacyPosture(ctx), readPolicyOf(ctx)]);
     const t = await getTranslations('admin');
 
     const tenantHref = (path: string) => `/t/${tenantSlug}${path}`;
@@ -158,9 +160,9 @@ export default async function AdminPrivacyPage({
                         ? t('privacy.retention.configurableNote')
                         : t('privacy.retention.platformDefaultNote')}
                 </p>
-                <Link href={tenantHref('/evidence')} className="text-sm text-content-accent hover:underline" id="privacy-evidence-link">
+                {policyReachesPage(policy, '/evidence') && <Link href={tenantHref('/evidence')} className="text-sm text-content-accent hover:underline" id="privacy-evidence-link">
                     {t('privacy.retention.evidenceLink')}
-                </Link>
+                </Link>}
             </Card>
 
             {/* ── Sub-processors ── */}
@@ -180,9 +182,9 @@ export default async function AdminPrivacyPage({
                     </div>
                 </dl>
                 <p className="text-xs text-content-muted">{t('privacy.subProcessors.note')}</p>
-                <Link href={tenantHref('/vendors')} className="text-sm text-content-accent hover:underline" id="privacy-vendors-link">
+                {policyReachesPage(policy, '/vendors') && <Link href={tenantHref('/vendors')} className="text-sm text-content-accent hover:underline" id="privacy-vendors-link">
                     {t('privacy.subProcessors.vendorsLink')}
-                </Link>
+                </Link>}
             </Card>
 
             {/* ── Audit streaming ── */}

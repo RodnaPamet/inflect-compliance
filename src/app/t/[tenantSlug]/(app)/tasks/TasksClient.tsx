@@ -13,6 +13,7 @@ import { Plus, Trash } from '@inflect/ui/components/ui/icons/glyphs';
 import { ViewsMenu } from '@/components/ui/views-menu';
 import { NewTaskModal } from './NewTaskModal';
 import { AsidePanel } from '@/components/ui/aside-panel';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { TaskEditPanel } from '@/components/controls-shared/TaskEditPanel';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { useSWRConfig } from 'swr';
@@ -499,6 +500,7 @@ function TasksPageInner({
         loadMore: loadMoreTasks,
     } = useThresholdLoadMore(sortedTasks);
     const tGroup = useTranslations('common.filterGroups');
+    const offersPage = useOffersPage();
     const tc = useContentText();
     const builtFilters = useMemo(
         () =>
@@ -509,8 +511,9 @@ function TasksPageInner({
                 // B2-4 — the awaiting-review facet's only option is you.
                 currentUserId,
                 tc,
+                offersPage,
             ),
-        [tasks, t, tGroup, currentUserId, tc],
+        [tasks, t, tGroup, currentUserId, tc, offersPage],
     );
     // The options are built from the tasks loaded, which the filters narrow.
     const liveFilters = useRetainedFilterOptions(builtFilters, TASK_ROW_DERIVED_FILTER_KEYS);

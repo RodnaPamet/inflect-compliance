@@ -66,11 +66,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
-    'parentLabels.erpTax',
-    'parentLabels.erpAssets',
-    'parentLabels.erpClose',
-    'parentLabels.erpFinancialStatements',
     'parentLabels.crmMarketing',
+    'parentLabels.erpEmployment',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -420,6 +417,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/finance/accounting': { href: '/crm/finance', labelKey: 'parentLabels.crmFinance' },
     // P10.3b: fulfilment is reached from the CRM home.
     '/crm/fulfilment': { href: '/crm', labelKey: 'parentLabels.crmHome' },
+    // P22.1: one employment is opened from the register.
+    '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
@@ -429,10 +428,6 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
-    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
-    '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
-    '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
-    '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

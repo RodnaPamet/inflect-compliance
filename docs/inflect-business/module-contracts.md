@@ -463,10 +463,7 @@ reversal does and does not license is in
   module adds its own task, to-do, follow-up, checklist-item or approval-step
   model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
   checklist (P18), payment approvals (P21), employment steps (P22), stock
-  counts (P25) and the cutover checklist (P27) are all tasks. In P18 the work
-  of each checklist line is a task linked to it (`CLOSE_ITEM`); the line itself
-  (`ErpCloseItem`) is not one: it keeps the reading that was signed and who
-  signed it, with no assignee and no due date.
+  counts (P25) and the cutover checklist (P27) are all tasks.
 - **One module runs a separate engine, by decision.** The Islestone module
   keeps Islestone's work-item engine (`WorkItem`, its projects, workflow
   states, relations, cycles, milestones, reviews and the transition record).
@@ -604,8 +601,9 @@ Owner decision U20, 2026-12-13: an OWNER or ADMIN does not see payroll, bank
 or treasury data by default; a person needs the matching key, granted
 explicitly, with an audit row.
 
-- **No role holds them.** `erp.payroll_view`, `erp.bank_view` and
-  `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+- **No role holds them.** `erp.payroll_view`, `erp.bank_view`,
+  `erp.treasury_view` and `erp.medical_view` (medical details of an absence,
+  P22) (`RESTRICTED_PERMISSION_KEYS` in
   `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
   stated explicitly. A custom role cannot carry them: saving one that sets a
   restricted key is refused, and the parser never reads one from a stored

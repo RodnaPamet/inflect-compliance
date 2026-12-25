@@ -27,10 +27,9 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
-import { lockPeriodForTest } from '../helpers/erp-close';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import type { RequestContext } from '@/app-layer/types';
-import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, getErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
+import { closeErpFiscalPeriod, createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, getErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/routing';
 import { addErpTaxRegistration, createErpCustomer, createErpSupplier } from '@/app-layer/usecases/erp/master-records';
@@ -506,7 +505,7 @@ describe('periods, misreads and corrections', () => {
         const posted = await postErpSalesDocument(clerk, inv.id, { ...SALES, expectedVersion: inv.version });
         for (const code of ['2026-01', '2026-02']) {
             const p = (await getErpBook(owner, cross)).periods.find((x) => x.periodCode === code)!;
-            await lockPeriodForTest(prisma, p.id, owner.userId as string);
+            await closeErpFiscalPeriod(owner, p.id, { expectedVersion: p.version });
         }
         const closedTb = await getErpTrialBalance(owner, cross, { from: '2026-02', to: '2026-02' });
 
@@ -578,8 +577,7 @@ describe('boundaries', () => {
         expect((await call(remindersRoute.POST, 'POST', on(`/erp/books/${bookId}/due-reminders`), w.T1, { asOfDay: '2026-05-02' }, { bookId })).reason).toBe('ERP_PERSON_REQUIRED');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, routedSourceId: s.id } })).toBe(0);
 
-        // ERP off: the routes are not there, the usecases refuse, and ERP declares no job or search,
-        // and one export: the fixed-asset register's own rows (P18), which hold none of these documents.
+        // ERP off: the routes are not there, the usecases refuse, and ERP declares no job, search or export.
         const off = (url: string) => `/api/t/${w.T3}${url}`;
         expect((await call(salesRoute.GET, 'GET', off('/erp/sales-documents'), w.T3)).status).toBe(404);
         expect((await call(billsRoute.GET, 'GET', off('/erp/supplier-bills'), w.T3)).status).toBe(404);
@@ -589,7 +587,7 @@ describe('boundaries', () => {
         expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         expect(ERP_MANIFEST.jobs).toEqual([]);
         expect(ERP_MANIFEST.search).toEqual([]);
-        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual(['erp/books/[bookId]/assets/export']);
+        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([]);
         // Another workspace sees nothing of these books.
         const owner2 = await w.ctxOf(w.T2, 'owner2');
         expect(await reasonOf(getErpAging(owner2, bookId, { counterparty: 'CUSTOMER' }))).toBe('status-404');

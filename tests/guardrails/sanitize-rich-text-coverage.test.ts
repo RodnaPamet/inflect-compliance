@@ -301,11 +301,6 @@ const RICH_TEXT_COVERAGE: Readonly<
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
-    // P17 — the filer's names and addresses are one-line text, each through
-    // sanitizePlainText in cleanLine; the numbers beside them are digits only.
-    ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
-    // P17 — why the ledger and the return differ, in the signer's own words.
-    ErpTaxBridgeSignoff: { usecases: ['src/app-layer/usecases/erp/tax-packages.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
@@ -331,6 +326,14 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P22 — what HR typed: the name and numbers of a statutory record, the
+    // salary, the refusal a protocol gave, and an absence's certificate and
+    // note, each through sanitizePlainText before it is checked. A submission's
+    // register payload is built from those stored values.
+    ErpEmployeeStatutoryRecord: { usecases: ['src/app-layer/usecases/erp/hr/statutory.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
+    ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -397,10 +400,6 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
         'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
         'restore validates it against the page schema again (Islestone module A27a).',
-    ErpTaxPackageFile:
-        'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
-        'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
-        'would change the bytes that were approved. It is served only as a file download, never as markup.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

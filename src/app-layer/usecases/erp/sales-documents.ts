@@ -61,7 +61,6 @@ import {
 } from '@/lib/erp/sales';
 import { readPolicyInForceInTx } from './books';
 import { cleanLines } from './routing';
-import { reportedInFrozenPackageInTx } from './tax-support';
 import {
     assertErp,
     assertErpCommandId,
@@ -534,10 +533,6 @@ export async function voidErpSalesDocument(
         });
         if (period?.status !== 'OPEN') {
             throw new ConflictError('A document of a closed period is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
-        }
-        const reported = await reportedInFrozenPackageInTx(db, ctx.tenantId, fresh.bookId, 'SALES_DOCUMENT', fresh.id);
-        if (reported) {
-            throw new ConflictError('A VAT return reports this document. Correct it by a note.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
         const moved = await db.erpSalesDocument.updateMany({
             where: { id: fresh.id, tenantId: ctx.tenantId, status: 'ISSUED', version: fresh.version },

@@ -513,40 +513,33 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
-    'src/app-layer/usecases/erp/assets/depreciation.ts': {
+    'src/app-layer/usecases/erp/hr/absences.ts': {
         sites: 1,
-        codes: ['ERP_DEPRECIATION_POSTED', 'ERP_DEPRECIATION_DISCARDED'],
-        why: 'the one run writer’s parameter: a month’s depreciation posted or discarded (P18.1)',
+        codes: ['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_DECIDED', 'ERP_HR_ABSENCE_CANCELLED'],
+        why: 'logAbsence takes its caller’s literal code (Inflect Business P22.3)',
     },
-    'src/app-layer/usecases/erp/assets/events.ts': {
+    'src/app-layer/usecases/erp/hr/employments.ts': {
         sites: 1,
-        codes: ['ERP_ASSET_CHANGE_APPROVED', 'ERP_ASSET_CHANGE_REJECTED', 'ERP_ASSET_CHANGE_WITHDRAWN'],
-        why: 'the one change writer’s parameter: a change approved, rejected or withdrawn (P18.1)',
+        codes: [
+            'ERP_EMPLOYMENT_CANCELLED', 'ERP_EMPLOYMENT_STARTED', 'ERP_EMPLOYMENT_TERMINATION_RECORDED',
+            'ERP_EMPLOYMENT_ENDED', 'ERP_EMPLOYMENT_ACCOUNT_LINKED', 'ERP_EMPLOYMENT_RESTRICTED',
+        ],
+        why: 'the one writer of an employment’s changes takes each change’s code (P22.1)',
     },
-    'src/app-layer/usecases/erp/statements/comparatives.ts': {
+    'src/app-layer/usecases/erp/hr/steps.ts': {
         sites: 1,
-        codes: ['ERP_STATEMENT_COMPARATIVE_APPROVED', 'ERP_STATEMENT_COMPARATIVE_REJECTED'],
-        why: 'ERP_STATEMENT_COMPARATIVE_<status>, the decision’s two outcomes (P18.3)',
+        codes: ['ERP_HR_STEP_COMPLETED', 'ERP_HR_STEP_CANCELLED', 'ERP_HR_STEP_RESCHEDULED'],
+        why: 'a step’s change names what happened to it (P22.2)',
     },
-    'src/app-layer/usecases/erp/statements/profiles.ts': {
+    'src/app-layer/usecases/erp/hr/submissions.ts': {
         sites: 1,
-        codes: ['ERP_REPORTING_PROFILE_APPROVED', 'ERP_REPORTING_PROFILE_REJECTED'],
-        why: 'ERP_REPORTING_PROFILE_<status>, the decision’s two outcomes (P18.3)',
-    },
-    'src/app-layer/usecases/erp/statements/publication.ts': {
-        sites: 1,
-        codes: ['ERP_PUBLICATION_PACKAGE_FILED', 'ERP_PUBLICATION_PACKAGE_WITHDRAWN'],
-        why: 'ERP_PUBLICATION_PACKAGE_<to>, a package filed or withdrawn (P18.3)',
-    },
-    'src/app-layer/usecases/erp/statements/sets.ts': {
-        sites: 1,
-        codes: ['ERP_STATEMENTS_RETURNED', 'ERP_STATEMENTS_WITHDRAWN'],
-        why: 'the one closing step’s parameter: a set returned or withdrawn (P18.3)',
-    },
-    'src/app-layer/usecases/erp/tax-packages.ts': {
-        sites: 1,
-        codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
-        why: 'the one step writer’s parameter: a return sent for approval or approved (P17)',
+        codes: [
+            'ERP_REGISTER_RECORD_PREPARED', 'ERP_REGISTER_RECORD_APPROVED', 'ERP_REGISTER_RECORD_VALIDATED',
+            'ERP_REGISTER_RECORD_READY', 'ERP_REGISTER_RECORD_RECEIVED', 'ERP_REGISTER_RECORD_AWAITING_EVIDENCE',
+            'ERP_REGISTER_RECORD_UNKNOWN', 'ERP_REGISTER_RECORD_ACCEPTED', 'ERP_REGISTER_RECORD_REJECTED',
+            'ERP_REGISTER_RECORD_CANCELLED', 'ERP_REGISTER_RECORD_COPY_GIVEN',
+        ],
+        why: 'a register record’s step names the status it reached (P22.2)',
     },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,
