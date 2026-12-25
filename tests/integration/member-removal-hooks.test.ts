@@ -21,7 +21,7 @@ jest.mock('@/app-layer/usecases/member-removal-hooks', () => {
         ...actual,
         runMemberRemovalHooks: (db: unknown, ctx: unknown, member: unknown) =>
             actual.runMemberRemovalHooks(db, ctx, member, probe.hook ? [probe.hook] : []),
-        runAfterMemberRemoved: (ctx: unknown, member: unknown) => actual.runAfterMemberRemoved(ctx, member, probe.hook ? [probe.hook] : []),
+        runAfterMemberRemoved: (ctx: unknown, member: unknown, left: unknown) => actual.runAfterMemberRemoved(ctx, member, left, probe.hook ? [probe.hook] : []),
     };
 });
 

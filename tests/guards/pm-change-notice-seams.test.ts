@@ -93,12 +93,6 @@ const EXEMPT: Record<string, string> = {
         'the nightly purge of pages deleted more than 30 days ago (A24): no live view shows them, and the Deleted list reads its tree again on its next notice or focus',
     'src/app-layer/repositories/pm/PageContentRepository.ts#store':
         "a page's content and `contentUpdatedAt` (A25): the editor's own document carries the change to everyone in it, and the `page` kind names deletes, moves and scope changes only",
-    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearPersonValues':
-        "a member's removal clearing the person values naming them (A5a), in Platform's transaction, which binds no PM collector; as for `unassignAll`, the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
-    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearWaitingOnAll':
-        "a member's removal clearing the items that wait on them (A10a), in the same transaction and for the same reason as `unassignAll`",
-    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#unassignAll':
-        "a member's removal, in Platform's transaction, which binds no PM collector; the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
 };
 
 type Fn = ts.FunctionLikeDeclaration;

@@ -643,7 +643,13 @@ As built (P8):
   `removeTenantMember` runs, after its guards: every hook's
   `beforeMembershipLock`, the membership row `FOR UPDATE`, every hook's
   `afterMembershipLock`, then the delete, all in its transaction; a hook that
-  throws rolls the removal back. A hook runs whether or not the workspace still
+  throws rolls the removal back. Each pass may answer work for after the commit,
+  which `runAfterMemberRemoved` runs once the removal stands: PM's passes run
+  in `runPmPartOfTransaction` (`src/lib/pm/db-context.ts`), which binds the
+  module's collector to Platform's transaction for that part. So a review the
+  removal completes is recorded for the automation rules, its people are rung
+  and open pages are told, as in the module's own transactions (issue 6792:
+  before this, such a removal was refused). A hook runs whether or not the workspace still
   holds its module. Islestone's deactivation clears nothing, so a deactivation
   has no hook point for a module's own tables. The person's module role is a
   Platform row and ends with the membership (section 5, "Writers").

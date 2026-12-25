@@ -8,7 +8,10 @@
  *   - a change is recorded with its event in one transaction, or neither is;
  *     only where a rule that is On listens, the workspace's or the project's;
  *   - each event's key and payload: the version the change left the item at,
- *     ids and names only, and the actor.
+ *     ids and names only, and the actor;
+ *   - a member's removal, in Platform's own transaction, that completes a
+ *     review: the event, the bells and the change notices come with it, and
+ *     none of them when the removal rolls back.
  *
  * No rule can be made through the app yet, so each is a row here. Nothing
  * handles what is queued: the engine's own suite does (A35b).
@@ -28,10 +31,12 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, deleteWorkItem, restoreWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { bulkAssignWorkItems, bulkDeleteWorkItems, bulkSetWorkItemDueDate, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
+import { getWorkItemReview, respondToReviewStep, sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 import { moveWorkItemToProject, reparentWorkItem } from '@/app-layer/usecases/pm/work-item-moves';
 import { addWorkItemRelation, removeWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { createWorkflowState, deleteWorkflowState, listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
+import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { runInTenantContext } from '@/lib/db-context';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
@@ -41,6 +46,15 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
 
 jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: async () => ({ id: 'queued' }) }));
+/** Every change notice published, oldest first. */
+const mockNotices: Array<Record<string, unknown>> = [];
+jest.mock('@/lib/pm/live/publish', () => ({
+    ...jest.requireActual('@/lib/pm/live/publish'),
+    publishChangeNotices: async (_tenantId: string, notices: Array<Record<string, unknown>>) => {
+        mockNotices.push(...notices);
+        return true;
+    },
+}));
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
@@ -282,6 +296,102 @@ describeFn('the automation outbox', () => {
             expect(rows[2]!.dataJson).toEqual({ projectId, kind: 'TEXT', parentId: null, fromProjectId: null });
             expect(rows[3]).toMatchObject({ entityType: 'Page', entityId: page.id, stableKey: `${comment.id}:added` });
             expect(rows[4]!.stableKey).toBe(`${page.id}:deleted:${deletionId}`);
+        });
+    });
+
+    describe("a member's removal", () => {
+        type Step = { name: string; memberIds: string[] };
+        let seq = 0;
+
+        /** A member who may review, and leaves. */
+        async function leaver() {
+            seq += 1;
+            const key = `leaver${seq}`;
+            const email = `pm-ae-${key}-${SUITE}@example.com`;
+            users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } })).id;
+            const membership = await prisma.tenantMembership.create({ data: { tenantId: A, userId: users[key]!, role: 'EDITOR' } });
+            await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users[key]!, module: 'PM', role: 'MEMBER' } });
+            return { userId: users[key]!, membershipId: membership.id };
+        }
+        const live = async (id: string) => (await getWorkItemReview(as('owner'), id)).rounds[0]!;
+        /** An item of the owner's, sent for review through these steps, the first signed off by `mate`. */
+        async function reviewed(...steps: Step[]) {
+            const { id } = await item('Reviewed', { assigneeId: users.owner });
+            await setWorkItemReviewSteps(as('owner'), id, { steps: steps.map((s) => ({ mode: 'ALL' as const, dueInWorkingDays: 2, recipientListIds: [], ...s })) });
+            await sendWorkItemReview(as('owner'), id);
+            await respondToReviewStep(as('mate'), id, (await live(id)).steps[0]!.id, { outcome: 'SIGNED_OFF' });
+            return id;
+        }
+        /** Forget what the setup said and rang, so what follows is the removal's alone. */
+        async function forget() {
+            await prisma.automationEvent.deleteMany({ where: { tenantId: A } });
+            await prisma.notification.deleteMany({ where: { tenantId: A } });
+            mockNotices.length = 0;
+        }
+        const rung = async () =>
+            (await prisma.notification.findMany({ where: { tenantId: A }, orderBy: [{ type: 'asc' }, { userId: 'asc' }] })).map((n) => [Object.keys(users).find((k) => users[k] === n.userId), n.type]);
+        /** Removed by an admin who is not one of the item's people. */
+        const remove = (membershipId: string, heldModules: GrantedModuleId[] = ['PM']) => removeTenantMember(as('remover', A, heldModules), { membershipId });
+
+        beforeAll(async () => {
+            const email = `pm-ae-remover-${SUITE}@example.com`;
+            users.remover = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } })).id;
+            await prisma.tenantMembership.create({ data: { tenantId: A, userId: users.remover, role: 'OWNER' } });
+            await listen('REVIEW_ROUND_COMPLETED');
+        });
+
+        it('that leaves a round with everyone signed off completes it: the rules hear, its owner is rung and open pages are told', async () => {
+            const gone = await leaver();
+            const id = await reviewed({ name: 'Peers', memberIds: [users.mate!, gone.userId] });
+            const round = await live(id);
+            expect(round.status).toBe('OPEN');
+            await forget();
+            await remove(gone.membershipId);
+            expect((await live(id)).status).toBe('COMPLETED');
+            const heard = await events();
+            expect(heard.map((e) => [e.event, e.entityId, e.stableKey, e.actorUserId])).toEqual([['REVIEW_ROUND_COMPLETED', round.id, `${round.id}:COMPLETED`, users.remover]]);
+            expect(heard[0]!.dataJson).toEqual({ projectId, workItemId: id, roundNumber: 1 });
+            expect(await rung()).toEqual([['owner', 'PM_WORK_ITEM_REVIEW_COMPLETED']]);
+            expect(mockNotices).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'workItemPart', id, part: 'review' }), { kind: 'access', userId: gone.userId }]));
+        });
+
+        it('that completes a step opens the next, whose reviewers are asked; the items they had are read again', async () => {
+            const gone = await leaver();
+            const id = await reviewed({ name: 'Peers', memberIds: [users.mate!, gone.userId] }, { name: 'Lead', memberIds: [users.mate!] });
+            const theirs = await item('Theirs', { assigneeId: gone.userId });
+            await forget();
+            await remove(gone.membershipId);
+            const round = await live(id);
+            expect([round.status, ...round.steps.map((s) => s.status)]).toEqual(['OPEN', 'COMPLETED', 'OPEN']);
+            expect(await events()).toEqual([]);
+            expect(await rung()).toEqual([['mate', 'PM_WORK_ITEM_REVIEW_REQUESTED']]);
+            expect(mockNotices).toContainEqual({ kind: 'workItem', op: 'upsert', id: theirs.id, projectId, version: 2 });
+        });
+
+        it('that rolls back leaves the round as it was, with no event, no bell and no notice', async () => {
+            const gone = await leaver();
+            const id = await reviewed({ name: 'Peers', memberIds: [users.mate!, gone.userId] });
+            // A row outside the module that still names them refuses the delete, after both passes.
+            const table = `"public"."pm_ae_keeps_${SUITE}"`;
+            await prisma.$executeRawUnsafe(`CREATE TABLE ${table} ("membershipId" TEXT REFERENCES "public"."TenantMembership"("id"))`);
+            try {
+                await prisma.$executeRawUnsafe(`INSERT INTO ${table} VALUES ($1)`, gone.membershipId);
+                await forget();
+                await expect(remove(gone.membershipId)).rejects.toThrow();
+            } finally {
+                await prisma.$executeRawUnsafe(`DROP TABLE ${table}`);
+            }
+            expect((await live(id)).status).toBe('OPEN');
+            expect([await events(), await rung(), mockNotices]).toEqual([[], [], []]);
+        });
+
+        it('from a workspace that no longer holds the module still completes the round, and tells nobody', async () => {
+            const gone = await leaver();
+            const id = await reviewed({ name: 'Peers', memberIds: [users.mate!, gone.userId] });
+            await forget();
+            await remove(gone.membershipId, []);
+            expect((await live(id)).status).toBe('COMPLETED');
+            expect([await events(), await rung()]).toEqual([[], []]);
         });
     });
 
