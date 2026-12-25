@@ -17,7 +17,7 @@ import type { DelegateEntryKind, DelegateInvocation, DelegateSessionStatus, Pris
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { LIVE_DELEGATE_STATUSES, type DelegateEndReason } from '@/lib/pm/delegate/types';
+import { LIVE_DELEGATE_STATUSES, type DelegateEndReason, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import { itemPartNotices } from './work-item-notices';
@@ -43,6 +43,7 @@ const entrySelect = { id: true, sessionId: true, seq: true, kind: true, authorUs
 
 export type DelegateEntryRow = Prisma.DelegateEntryGetPayload<{ select: typeof entrySelect }>;
 
+/** Live, for a write that claims a session. A read of many says `endedAt: null`, which is the same and which the partial index `DelegateSession_live_agent` serves. */
 const LIVE = { in: [...LIVE_DELEGATE_STATUSES] as DelegateSessionStatus[] };
 
 /** How a session ends. */
@@ -57,6 +58,17 @@ export class DelegateRepository {
     /** The item's live session, or null. */
     static async liveOfItem(db: PrismaTx, ctx: RequestContext, workItemId: string): Promise<DelegateSessionRow | null> {
         return db.delegateSession.findFirst({ where: { tenantId: ctx.tenantId, workItemId, status: LIVE }, select: sessionSelect });
+    }
+
+    /** Where the live session of each of these items stands (a page of a list, 6.3b); an item without one is absent. */
+    static async liveStatusOfItems(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]): Promise<Map<string, LiveDelegateStatus>> {
+        const rows = await db.delegateSession.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, status: LIVE },
+            // One live session per item, by the partial unique index.
+            take: workItemIds.length,
+            select: { workItemId: true, status: true },
+        });
+        return new Map(rows.map((r) => [r.workItemId, r.status as LiveDelegateStatus]));
     }
 
     /** The item's sessions, newest first. */
@@ -77,7 +89,7 @@ export class DelegateRepository {
     /** What the agent holds now, the longest held first. */
     static async liveOfAgent(db: PrismaTx, ctx: RequestContext, agentId: string, take: number): Promise<DelegateSessionRow[]> {
         return db.delegateSession.findMany({
-            where: { tenantId: ctx.tenantId, agentId, status: LIVE },
+            where: { tenantId: ctx.tenantId, agentId, endedAt: null },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
             select: sessionSelect,
@@ -87,7 +99,7 @@ export class DelegateRepository {
     /** A page of the workspace's live sessions, by id, for the job. */
     static async livePage(db: PrismaTx, ctx: RequestContext, page: { afterId: string | null; take: number }): Promise<DelegateSessionRow[]> {
         return db.delegateSession.findMany({
-            where: { tenantId: ctx.tenantId, status: LIVE, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
+            where: { tenantId: ctx.tenantId, endedAt: null, ...(page.afterId ? { id: { gt: page.afterId } } : {}) },
             orderBy: { id: 'asc' },
             take: page.take,
             select: sessionSelect,

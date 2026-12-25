@@ -31,6 +31,7 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { readModuleAgents } from '@/app-layer/usecases/module-agents';
 import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate, removeDelegate, stopDelegate } from '@/app-layer/usecases/pm/delegate';
 import { reportDelegatedWork, sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -41,7 +42,7 @@ import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { listReadToolDescriptors, runReadTool } from '@/lib/mcp/tools/registry';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { DELEGATE_TOOL_NAMES } from '@/lib/pm/delegate/types';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -300,6 +301,18 @@ describeFn('an agent as a work item’s delegate', () => {
         expect(await prisma.workItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ assigneeId: null, delegateAgentId: null });
     });
 
+    it('reads an agent’s name and standing by its id, and none that left the register', async () => {
+        const read = () => runInPmReadContext(olive(), async (db) => Object.fromEntries([...(await readModuleAgents(db, olive(), [agents.helper!, agents.second!, agents.theirs!, 'nobody'])).values()].map((a) => [a.id, a.standing])));
+        expect(await read()).toEqual({ [agents.helper!]: 'READY', [agents.second!]: 'READY' });
+        const kill = await prisma.agentKillSwitch.create({ data: { tenantId: A, agentId: agents.helper, reason: 'Drill', engagedByUserId: users.olive! } });
+        await prisma.registeredAgent.update({ where: { id: agents.second }, data: { status: 'SUSPENDED' } });
+        expect(await read()).toEqual({ [agents.helper!]: 'STOPPED', [agents.second!]: 'NOT_ACTIVE' });
+        await prisma.agentKillSwitch.delete({ where: { id: kill.id } });
+        await prisma.registeredAgent.update({ where: { id: agents.second }, data: { status: 'ACTIVE', deletedAt: new Date() } });
+        expect(await read()).toEqual({ [agents.helper!]: 'READY' });
+        await prisma.registeredAgent.update({ where: { id: agents.second }, data: { deletedAt: null } });
+    });
+
     it('is a signed-in person’s to do, on an open item, once per agent, at the version they read', async () => {
         const item = await newItem('Whose hands');
         await expect(delegateWorkItem(vera(), item.id, { agentId: agents.helper! })).rejects.toMatchObject({ status: 403 });
@@ -330,7 +343,11 @@ describeFn('an agent as a work item’s delegate', () => {
         expect(stopped.sessions[0]).toMatchObject({ id: sessionId, status: 'COMPLETE', endReason: 'ENDED_BY_PERSON', endedByUserId: users.max });
         await expect(stopDelegate(max(), item.id)).rejects.toMatchObject(reason('DELEGATE_NOT_WORKING'));
 
-        const first = (await delegateWorkItem(olive(), item.id, { agentId: agents.helper! })).sessions[0]!.id;
+        // The same agent again leaves the item as it is, and still asks for the version the person read.
+        const { version: now } = await getWorkItem(olive(), item.id);
+        await expect(delegateWorkItem(olive(), item.id, { agentId: agents.helper! }, now - 1)).rejects.toMatchObject({ status: 409 });
+        const first = (await delegateWorkItem(olive(), item.id, { agentId: agents.helper! }, now)).sessions[0]!.id;
+        expect((await getWorkItem(olive(), item.id)).version).toBe(now);
         const other = await delegateWorkItem(olive(), item.id, { agentId: agents.second! });
         expect(other.delegate).toMatchObject({ id: agents.second });
         expect(other.sessions.map((s) => [s.status, s.endReason])).toEqual([['PENDING', null], ['COMPLETE', 'DELEGATE_CHANGED'], ['COMPLETE', 'ENDED_BY_PERSON']]);

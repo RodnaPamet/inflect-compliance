@@ -49,6 +49,7 @@ import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemType
 import {
     LIST_ORDERS,
     listSortSpec,
+    QUESTION_SORT,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
     reviewersOfFilter,
@@ -75,11 +76,12 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { normaliseSearchQuery } from '@/lib/pm/search/query';
+import type { DelegateGlance } from '@/lib/pm/delegate/types';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
 import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
-import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
+import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, QUESTION_ORDER, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
@@ -112,7 +114,8 @@ import {
     preconditionRequired,
     throwWriteConflict,
     toWorkItemDto,
-    withAttachmentCounts,
+    toWorkItemListDtos,
+    withDelegates,
     type WorkItemDto,
 } from './work-item-shared';
 
@@ -243,7 +246,7 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds' | 'fullTextMatchIds' | 'titleSubstringMatchIds'> {
     limit?: number;
     cursor?: string;
-    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    /** A named sort (`LIST_SORTS`), `cf:<fieldId>` (A5b), or `asked` with `agentAsks` (6.3b). */
     order?: string;
     dir?: SortDirection;
     /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
@@ -395,13 +398,15 @@ export async function resolveListFiltersInTx(
 /**
  * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
  * over the item's own columns, or `cf:<fieldId>`, a custom field's value
- * (empty values last). `cf.<fieldId>` conditions filter by a field.
+ * (empty values last). `cf.<fieldId>` conditions filter by a field. My Work's
+ * "An agent asks you" reads `agentAsks` in its own order, `asked` (6.3b).
  */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
     const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, ...filters } = query;
     const sortFieldId = fieldIdOfOrder(order);
-    if (!sortFieldId && !isListSort(order)) {
+    const byQuestion = order === QUESTION_ORDER && filters.agentAsks !== undefined;
+    if (!sortFieldId && !byQuestion && !isListSort(order)) {
         throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
     }
     await assertMayFilterByGoals(ctx, filters);
@@ -421,7 +426,15 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
             if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
             const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
             return {
-                items: await withAttachmentCounts(db, ctx, page.rows.slice(0, limit).map(toWorkItemDto)),
+                items: await toWorkItemListDtos(db, ctx, page.rows.slice(0, limit)),
+                pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+                contentMatchesBounded,
+            };
+        }
+        if (byQuestion) {
+            const page = await WorkItemRepository.listByQuestion(db, ctx, v, listFilters, { limit, cursor: sortCursorOf(rawCursor, QUESTION_SORT), keyHit });
+            return {
+                items: await toWorkItemListDtos(db, ctx, page.rows.slice(0, limit)),
                 pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
                 contentMatchesBounded,
             };
@@ -431,7 +444,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
         const cursor = sortCursorOf(rawCursor, sort);
         const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
         const page = computeSortPage(rows, limit, sort);
-        return { items: await withAttachmentCounts(db, ctx, page.items.map(toWorkItemDto)), pageInfo: page.pageInfo, contentMatchesBounded };
+        return { items: await toWorkItemListDtos(db, ctx, page.items), pageInfo: page.pageInfo, contentMatchesBounded };
     });
 }
 
@@ -461,7 +474,7 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
     const descriptionMentions = item.description ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: null }))] : [];
     const answerMentions = answer ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: answer.id }))] : [];
     return {
-        ...toWorkItemDto(item),
+        ...(await withDelegates(db, ctx, [item]))[0]!,
         // The item-text document: the stored one while its projection is the stored text.
         description: itemTextFromStored(item.description, item.descriptionJson, descriptionMentions),
         descriptionMentions,
@@ -519,8 +532,8 @@ export async function getWorkItemByKey(ctx: RequestContext, rawKey: string) {
         if (!id) throw notFound('Work item not found');
         const item = await WorkItemRepository.getById(db, ctx, v, id);
         if (!item) throw notFound('Work item not found');
-        const dto = toWorkItemDto(item);
-        return { item: dto, canonicalKey: dto.key, redirected };
+        const [dto] = await withDelegates(db, ctx, [item]);
+        return { item: dto!, canonicalKey: dto!.key, redirected };
     });
 }
 
@@ -564,7 +577,7 @@ export interface CreateWorkItemInput {
 }
 
 /** A create's result: the item, and what a template held that the project no longer takes (A7c1). */
-export type CreatedWorkItemDto = WorkItemDto & { templateSkipped?: string[] };
+export type CreatedWorkItemDto = WorkItemDto & { delegate: DelegateGlance | null; templateSkipped?: string[] };
 
 /** A create with a parent, or from a template (whose sub-items are parent links), takes the graph lock. */
 function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId' | 'templateId'>): boolean {
@@ -959,8 +972,10 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // What a template or a source brought that was left out, for the maker to read.
     const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
     const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
-    if (customFieldIds.length === 0) return { ...toWorkItemDto(withLabels), ...skipped };
-    return { ...toWorkItemDto(withLabels), customFields: (await readWorkItem(db, ctx, v, row.id)).customFields, ...skipped };
+    // A new item has no agent yet: handing one over is its own act (6.3a).
+    const made = { ...toWorkItemDto(withLabels), delegate: null, ...skipped };
+    if (customFieldIds.length === 0) return made;
+    return { ...made, customFields: (await readWorkItem(db, ctx, v, row.id)).customFields };
 }
 
 /**
@@ -1567,6 +1582,6 @@ export async function listSubItems(ctx: RequestContext, id: string, page: { limi
         if (!(await WorkItemRepository.findVisible(db, ctx, v, id))) throw notFound('Work item not found');
         const rows = await WorkItemRepository.listSubItems(db, ctx, v, id, { limit, cursor });
         const out = computeKeysetPage(rows, limit, LIST_ORDERS.manual);
-        return { items: out.items.map(toWorkItemDto), pageInfo: out.pageInfo };
+        return { items: await withDelegates(db, ctx, out.items), pageInfo: out.pageInfo };
     });
 }

@@ -17,7 +17,8 @@
  *     the three session tools and holding a key that reads work items.
  *
  * What a person writes to an agent, and what it writes back, is in the session
- * alone, encrypted: an audit entry carries ids and closed codes.
+ * alone, encrypted: an audit entry carries ids and closed codes, and a bell
+ * (`./bells.ts`) that there is something to read, never what.
  */
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { logEvent } from '@/app-layer/events/audit';
@@ -43,6 +44,7 @@ import {
 } from '@/lib/pm/delegate/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { ringDelegateEnded, ringDelegateStarted } from './bells';
 import { refusePm } from './policy';
 import { assignLockedItem } from './work-item';
 import { keyOf, loadVisibleItem, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -158,6 +160,9 @@ export async function delegateWorkItem(ctx: RequestContext, workItemId: string, 
         if (item.delegateAgentId !== agent.id) {
             const count = await WorkItemRepository.updateVersioned(db, ctx, v, workItemId, checked, { delegateAgentId: agent.id });
             if (count === 0) await throwWriteConflict(db, ctx, v, workItemId);
+        } else if (checked !== undefined && item.version !== checked) {
+            // The same agent again changes nothing on the item, so no write asks for the version. The row is held.
+            await throwWriteConflict(db, ctx, v, workItemId);
         }
         const session = await DelegateRepository.start(db, ctx, { workItemId, agentId: agent.id, invocation: 'DELEGATION' });
         if (text) await DelegateRepository.addEntry(db, ctx, session, { kind: 'PROMPT', text, authorUserId: ctx.userId });
@@ -169,6 +174,7 @@ export async function delegateWorkItem(ctx: RequestContext, workItemId: string, 
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['delegateAgentId'] },
             metadata: { delegateAgentId: agent.id, fromDelegateAgentId: item.delegateAgentId, delegateSessionId: session.id },
         });
+        ringDelegateStarted(db, ctx, session);
         return readDelegate(db, ctx, await loadWritableItem(db, ctx, v, workItemId));
     });
 }
@@ -221,6 +227,7 @@ export async function stopDelegate(ctx: RequestContext, workItemId: string): Pro
         if (!live) throw nothingLive();
         if (!(await DelegateRepository.end(db, ctx, live, { status: 'COMPLETE', endReason: 'ENDED_BY_PERSON', endedByUserId: ctx.userId }, new Date()))) throw nothingLive();
         await auditEnded(db, ctx, item, live, ['delegateSession']);
+        ringDelegateEnded(db, ctx, live, 'ENDED_BY_PERSON');
         return readDelegate(db, ctx, item);
     });
 }
@@ -237,7 +244,9 @@ export async function removeDelegate(ctx: RequestContext, workItemId: string, ex
         if (item.delegateAgentId === null) return readDelegate(db, ctx, item);
         // Ended as this person's act first: the item's trigger knows no person.
         const live = await DelegateRepository.liveOfItem(db, ctx, workItemId);
-        if (live) await DelegateRepository.end(db, ctx, live, { status: 'COMPLETE', endReason: 'ENDED_BY_PERSON', endedByUserId: ctx.userId }, new Date());
+        if (live && (await DelegateRepository.end(db, ctx, live, { status: 'COMPLETE', endReason: 'ENDED_BY_PERSON', endedByUserId: ctx.userId }, new Date()))) {
+            ringDelegateEnded(db, ctx, live, 'ENDED_BY_PERSON');
+        }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, workItemId, expectedVersion, { delegateAgentId: null });
         if (count === 0) await throwWriteConflict(db, ctx, v, workItemId);
         await auditEnded(db, ctx, item, live, ['delegateAgentId']);

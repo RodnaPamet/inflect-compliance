@@ -73,7 +73,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'list: project, by key', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_number_key'], maxBuffers: 1000, maxBuffers100k: 2100 },
     { name: 'list: workspace, two filters, by due date', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_dueDate_id_idx'], maxBuffers: 2600, maxBuffers100k: 2600 },
     { name: 'list: project, custom-field filter', methods: ['WorkItemRepository.list'], indexes: ['CustomFieldValue_tenantId_fieldId_optionId_idx'], maxBuffers: 2100, maxBuffers100k: 7400 },
-    { name: 'list: project, sorted by a custom field', methods: ['WorkItemRepository.listByCustomField'], indexes: ['CustomFieldValue_tenantId_fieldId_optionId_idx'], maxBuffers: 5500, maxBuffers100k: 25000 },
+    { name: 'list: project, sorted by a custom field', methods: ['WorkItemRepository.listByCustomField', 'WorkItemRepository._rowsInOrder'], indexes: ['CustomFieldValue_tenantId_fieldId_optionId_idx'], maxBuffers: 5500, maxBuffers100k: 25000 },
     { name: 'list: project, second page (keyset)', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1500, maxBuffers100k: 1500 },
     { name: 'list: workspace, manual order', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_sortKey_id_idx'], maxBuffers: 850, maxBuffers100k: 950 },
     { name: 'list: project, label filter', methods: ['WorkItemRepository.list'], indexes: ['WorkItemLabel_tenantId_labelId_workItemId_idx'], maxBuffers: 1100, maxBuffers100k: 2800 },
@@ -131,6 +131,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // A10a: the "Waiting on" filter naming a person, Islestone's budgets for the same read
     // (its "my work: waiting on me", whose `me` section arrives with its area).
     { name: 'list: workspace, waiting on a person', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
+    // 6.3b: the "Delegate" filter naming an agent, and its options, which read an entry for each item handed over.
+    // Measured at 10k: 216, 94 and, below, 341. The 100k budgets are estimates.
+    { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated'], maxBuffers: 450, maxBuffers100k: 550 },
+    { name: 'list: the agents in use', methods: ['WorkItemRepository.delegateIdsInUse'], indexes: ['WorkItem_delegated'], maxBuffers: 200, maxBuffers100k: 2000 },
+    // 6.3b: the waiting sessions, the oldest question first, then their items' rows by id.
+    { name: 'my work: an agent asks you', methods: ['WorkItemRepository._rowsInOrder'], indexes: ['DelegateSession_awaiting', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 700, maxBuffers100k: 4500 },
+    // 6.3a: what an agent's tool lists and what the job walks, both by the partial index of the live sessions.
+    { name: 'agent: the sessions it holds', methods: ['DelegateRepository.liveOfAgent'], indexes: ['DelegateSession_live_agent'], maxBuffers: 100, maxBuffers100k: 700 },
+    { name: 'job: the live agent sessions', methods: ['DelegateRepository.livePage'], indexes: ['DelegateSession_live_agent'], maxBuffers: 100, maxBuffers100k: 700 },
     // A7c2: "Save as template" reads a project's open top-level items (Islestone's budgets).
     { name: 'templates: open items of a project', methods: ['WorkItemRepository.openItemsForTemplate'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3400 },
     // ── The timeline (A15): Islestone's entry of its 3.1b and its budgets; its relation reads and the walk of

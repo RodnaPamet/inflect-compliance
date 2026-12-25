@@ -7,7 +7,8 @@
  * you were mentioned on a page (A26a), somebody commented on an item you watch
  * (A38a), a checklist section is ready for your sign-off (A33d), a checklist record
  * was completed (A33e; `./record-email.ts`), an automation
- * rule told you something (A35c), and the daily digest.
+ * rule told you something (A35c), an agent was handed your item, asks something
+ * about it or stopped working on it (6.3b), and the daily digest.
  *
  * They name an item's key, title and type, a page's title, a checklist record and
  * its section, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
@@ -66,7 +67,7 @@ function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | und
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED', 'PM_CHECKLIST_RECORD_COMPLETED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED', 'PM_CHECKLIST_RECORD_COMPLETED', 'PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -115,6 +116,13 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
             const pdf = t('recordCompleted.pdf.unavailable');
             return act(t('recordCompleted.subject', { label }), t('recordCompleted.heading'), greeting, t('recordCompleted.line', counts), [label], href, t('signOff.open'), { text: pdf, html: paragraph(pdf), reply: null });
         }
+        case 'PM_DELEGATE_STARTED':
+        case 'PM_DELEGATE_QUESTION':
+        case 'PM_DELEGATE_ENDED': {
+            // The bell's own words, so the two never say different things.
+            const said = (await bellWords(locale))({ type, title: field(fields, 'title'), message: field(fields, 'message') });
+            return act(`${said.title}: ${label}`, said.title, greeting, said.message, [label], href, t('openItem'));
+        }
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':
         case 'PM_WORK_ITEM_REVIEW_RETURNED': {
             const copy = type === 'PM_WORK_ITEM_REVIEW_REQUESTED' ? 'reviewRequested' : 'reviewReturned';
@@ -131,21 +139,24 @@ const GROUP_KEYS: Readonly<Record<DueGroup, string>> = { OVERDUE: 'digest.overdu
 /** A date-only due date in words; never shifted by a zone. */
 const dateText = (locale: Locale, ymd: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`));
 
+/** A stored bell in the workspace's language; one nobody can read back stays as stored. */
+async function bellWords(locale: Locale): Promise<(stored: { type: string; title: string; message: string }) => { title: string; message: string }> {
+    const [titles, bodies] = [await workspaceTranslator(locale, 'notificationTitles'), await workspaceTranslator(locale, 'notificationBodies')];
+    return (stored) => PM_NOTIFICATION_SENTENCES.localize(stored, titles, bodies, (ymd) => dateText(locale, ymd)) ?? stored;
+}
+
 /** The daily digest: the items due, then the day's unread bells, each in the workspace's language. */
 async function digest(fields: ModuleEmailFields, greeting: string, t: WorkspaceTranslator, locale: Locale): Promise<ModuleEmailContent> {
     const due = lines(fields, 'due');
     const moreDue = Number(text(fields, 'moreDue') ?? 0);
     const bells = lines(fields, 'bells');
     const moreBells = Number(text(fields, 'moreBells') ?? 0);
-    const [titles, bodies] = [await workspaceTranslator(locale, 'notificationTitles'), await workspaceTranslator(locale, 'notificationBodies')];
+    const words = await bellWords(locale);
     const dueText = (l: ModuleEmailLine) => {
         const params = { key: l.key ?? '', title: l.title ?? '', date: dateText(locale, l.dueDate ?? '') };
         return l.waitingOnYou ? t('digest.dueLineWaiting', params) : t('digest.dueLine', params);
     };
-    const bellText = (l: ModuleEmailLine) => {
-        const stored = { type: l.type ?? '', title: l.title ?? '', message: l.message ?? '' };
-        return PM_NOTIFICATION_SENTENCES.localize(stored, titles, bodies, (ymd) => dateText(locale, ymd)) ?? stored;
-    };
+    const bellText = (l: ModuleEmailLine) => words({ type: l.type ?? '', title: l.title ?? '', message: l.message ?? '' });
     const dueTotal = due.length + moreDue;
     const bellTotal = bells.length + moreBells;
     const parts = [...(dueTotal > 0 ? [t('digest.subjectDue', { count: dueTotal })] : []), ...(bellTotal > 0 ? [t('digest.subjectBells', { count: bellTotal })] : [])].join(', ');

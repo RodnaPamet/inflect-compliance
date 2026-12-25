@@ -10,11 +10,10 @@
  * is nobody's "me".
  */
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
-import { useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
-import { buildWorkItemFilterDefs } from '@/components/pm/work-items/filter-defs';
+import { useWorkItemFilterDefs } from '@/components/pm/work-items/use-work-item-filter-context';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -29,10 +28,7 @@ export function conditionsOfState(state: Readonly<Record<string, readonly string
 
 export function ConditionsFields({ initial, onChange }: { initial: Record<string, string[]>; onChange: (conditions: Record<string, string[]>) => void }) {
     const t = useTranslations('modules.pm.automations.builder');
-    const tDefs = useTranslations('modules.pm.workItems');
-    const config = useWorkConfig();
-    const { members } = useMembers();
-    const defs = useMemo(() => buildWorkItemFilterDefs(config, members, EVERY_PROJECT, (k, v) => tDefs(k, v)), [config, members, tDefs]);
+    const defs = useWorkItemFilterDefs(EVERY_PROJECT);
     const ctx = useFilterContext(defs.filters, defs.filterKeys, { syncUrl: false, initialState: initial });
     return (
         <section aria-labelledby="pm-automation-if" className="space-y-default">

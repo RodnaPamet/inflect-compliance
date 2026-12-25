@@ -87,9 +87,12 @@ ALTER TABLE "pm"."DelegateEntry" ADD CONSTRAINT "DelegateEntry_sessionId_tenantI
 -- The checkout: at most one live session per item.
 CREATE UNIQUE INDEX "DelegateSession_live_item" ON "pm"."DelegateSession"("tenantId", "workItemId")
     WHERE "status" IN ('PENDING', 'ACTIVE', 'AWAITING_INPUT');
--- What an agent holds, and the job's walk of a workspace's live sessions.
+-- What an agent holds, and the job's walk of a workspace's live sessions. The
+-- predicate names the end's time, which says the same (`DelegateSession_ended`
+-- below): Prisma binds an enum as a cast of a text parameter, from which the
+-- planner cannot prove a predicate on the status.
 CREATE INDEX "DelegateSession_live_agent" ON "pm"."DelegateSession"("tenantId", "agentId", "id")
-    WHERE "status" IN ('PENDING', 'ACTIVE', 'AWAITING_INPUT');
+    WHERE "endedAt" IS NULL;
 
 -- ─── 4) CHECKs ────────────────────────────────────────────────────
 ALTER TABLE "pm"."DelegateSession" ADD CONSTRAINT "DelegateSession_ended"
