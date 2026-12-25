@@ -12,7 +12,7 @@
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
-import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_PERSON_TOOLS, MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import {
@@ -181,11 +181,12 @@ describe('a module agent tool is gated by a key of its own module', () => {
     });
 
     it.each(GRANTED_MODULES)('every %s tool names a key of its own module', (id) => {
-        expect(MODULE_READ_TOOLS[id].filter((t) => !toolGatedByOwnModule(t, id)).map((t) => t.name)).toEqual([]);
+        const tools = [...MODULE_READ_TOOLS[id], ...(MODULE_PERSON_TOOLS[id] ?? [])];
+        expect(tools.filter((t) => !toolGatedByOwnModule(t, id)).map((t) => t.name)).toEqual([]);
     });
 
     it('no module tool takes the name of a built-in tool or another module’s', () => {
-        const names = [...READ_TOOLS, ...PROPOSE_TOOLS, ...GRANTED_MODULES.flatMap((id) => MODULE_READ_TOOLS[id])].map(
+        const names = [...READ_TOOLS, ...PROPOSE_TOOLS, ...GRANTED_MODULES.flatMap((id) => [...MODULE_READ_TOOLS[id], ...(MODULE_PERSON_TOOLS[id] ?? [])])].map(
             (t) => t.name,
         );
         expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);

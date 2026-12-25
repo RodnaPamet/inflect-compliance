@@ -48,10 +48,10 @@ export type CalloutToneLabel = 'info' | 'success' | 'warning' | 'danger';
 
 /** What the caller resolved for the references, under the reader's visibility. */
 export interface PageReferenceResolver {
-    /** A work item's key and link, or `null` when the reader cannot see it. */
-    item(id: string): { key: string; href: string } | null;
-    /** A page's current title and link, or `null`. */
-    page(id: string): { title: string; href: string } | null;
+    /** A work item's key and link (`null` for the key alone), or `null` when the reader cannot see it. */
+    item(id: string): { key: string; href: string | null } | null;
+    /** A page's current title and link (`null` for the title alone), or `null`. */
+    page(id: string): { title: string; href: string | null } | null;
     /** A person's current name, or `null`. */
     person(id: string): string | null;
 }
@@ -125,7 +125,22 @@ class Writer {
         private readonly refs: PageReferenceResolver,
         private readonly labels: PageTextLabels,
         private readonly doc: PageJsonNode,
+        /** For a model (`pageToReadingText`): the words as written, with no escapes, marks or addresses. */
+        private readonly asWritten = false,
     ) {}
+
+    private words(text: string): string {
+        return this.asWritten ? text : escapeMarkdownText(text);
+    }
+
+    private bold(text: string): string {
+        return this.asWritten ? text : `**${text}**`;
+    }
+
+    /** A reference: its text, linked where it has an address. */
+    private linked(text: string, href: string | null): string {
+        return href === null || this.asWritten ? this.words(text) : `[${escapeMarkdownText(text)}](${markdownHref(href) ?? ''})`;
+    }
 
     inline(nodes: readonly PageJsonNode[] | undefined): string {
         const list = nodes ?? [];
@@ -140,14 +155,14 @@ class Writer {
                     text += list[i]!.text ?? '';
                 }
                 out += this.marked(text, node.marks ?? []);
-            } else if (node.type === 'hardBreak') out += '\\\n';
+            } else if (node.type === 'hardBreak') out += this.asWritten ? '\n' : '\\\n';
             else out += this.reference(node);
         }
         return out;
     }
 
     private marked(text: string, marks: NonNullable<PageJsonNode['marks']>): string {
-        if (text.length === 0) return '';
+        if (text.length === 0 || this.asWritten) return text;
         const types = new Set(marks.map((m) => m.type));
         let out: string;
         if (types.has('code')) {
@@ -173,15 +188,15 @@ class Writer {
         const id = typeof node.attrs?.id === 'string' ? node.attrs.id : null;
         if (node.type === 'personMention') {
             const name = id ? this.refs.person(id) : null;
-            return `@${escapeMarkdownText(name ?? this.labels.unknownPerson)}`;
+            return `@${this.words(name ?? this.labels.unknownPerson)}`;
         }
         if (node.type === 'workItemMention' || node.type === 'workItemEmbed') {
             const item = id ? this.refs.item(id) : null;
-            return item ? `[${escapeMarkdownText(item.key)}](${markdownHref(item.href) ?? ''})` : escapeMarkdownText(this.labels.noAccess);
+            return item ? this.linked(item.key, item.href) : this.words(this.labels.noAccess);
         }
         if (node.type === 'pageLink') {
             const page = id ? this.refs.page(id) : null;
-            return page ? `[${escapeMarkdownText(page.title)}](${markdownHref(page.href) ?? ''})` : escapeMarkdownText(this.labels.noAccess);
+            return page ? this.linked(page.title, page.href) : this.words(this.labels.noAccess);
         }
         return '';
     }
@@ -192,7 +207,7 @@ class Writer {
         switch (node.type) {
             case 'paragraph': {
                 const text = this.inline(node.content);
-                return text.length === 0 ? [] : text.split('\n').map(escapeLineStart);
+                return text.length === 0 ? [] : this.asWritten ? text.split('\n') : text.split('\n').map(escapeLineStart);
             }
             case 'heading': {
                 const level = Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 6);
@@ -203,13 +218,13 @@ class Writer {
             case 'callout': {
                 const tone = (['info', 'success', 'warning', 'danger'] as const).find((t) => t === node.attrs?.tone) ?? 'info';
                 const body = this.blocks(node.content, depth).map((l) => (l.length > 0 ? `> ${l}` : '>'));
-                return [`> **${escapeMarkdownText(this.labels.tones[tone])}**`, ...(body.length > 0 ? ['>', ...body] : [])];
+                return [`> ${this.bold(this.words(this.labels.tones[tone]))}`, ...(body.length > 0 ? ['>', ...body] : [])];
             }
             case 'details': {
                 const summary = (node.content ?? []).find((c) => c.type === 'detailsSummary');
                 const content = (node.content ?? []).find((c) => c.type === 'detailsContent');
                 const title = summary ? this.inline(summary.content).replace(/\n/g, ' ') : '';
-                return [...(title.length > 0 ? [`**${title}**`] : []), ...(content ? (title.length > 0 ? ['', ...this.blocks(content.content, depth)] : this.blocks(content.content, depth)) : [])];
+                return [...(title.length > 0 ? [this.bold(title)] : []), ...(content ? (title.length > 0 ? ['', ...this.blocks(content.content, depth)] : this.blocks(content.content, depth)) : [])];
             }
             case 'detailsContent':
                 return this.blocks(node.content, depth);
@@ -239,12 +254,12 @@ class Writer {
             case 'tableOfContents': {
                 const entries = headingsOf(this.doc).filter((h) => h.text.length > 0);
                 const top = Math.min(...entries.map((h) => h.level));
-                return entries.map((h) => `${'  '.repeat(h.level - top)}- ${escapeMarkdownText(h.text)}`);
+                return entries.map((h) => `${'  '.repeat(h.level - top)}- ${this.words(h.text)}`);
             }
             case 'workItemEmbed':
                 return [this.reference(node)];
             case 'image':
-                return [escapeMarkdownText(`[${this.labels.image}]`)];
+                return [this.words(`[${this.labels.image}]`)];
             default:
                 // An unknown block (never in a validated projection): its text, escaped.
                 return node.content ? this.blocks(node.content, depth) : [];
@@ -287,17 +302,37 @@ class Writer {
  * string.
  */
 export function pageToMarkdown(doc: PageJsonNode, refs: PageReferenceResolver, labels: PageTextLabels, title?: string): string {
-    const writer = new Writer(refs, labels, doc);
+    const lines = linesOf(new Writer(refs, labels, doc), doc);
+    if (lines.length === 0 && title === undefined) return '';
+    const head = title !== undefined ? [`# ${escapeMarkdownText(title)}`, ...(lines.length > 0 ? [''] : [])] : [];
+    return `${[...head, ...lines].join('\n')}\n`;
+}
+
+/**
+ * A page as a model reads it (6.4e): headings, lists, quotes, code and tables as
+ * above, and every word as it was written.
+ *
+ *   - **No escapes**, because the guard on the way to a model knows a secret and a
+ *     forged turn by their characters, and `sk\_live\_…` is neither to it.
+ *   - **No marks**, for the same reason: one bold letter would hide the word it is in.
+ *   - **A link is its words.** A work item's text gives no address either, and the
+ *     id in an ordinary share link reads as a secret, which would end the turn.
+ *
+ * Ends with one newline; an empty page is the empty string.
+ */
+export function pageToReadingText(doc: PageJsonNode, refs: PageReferenceResolver, labels: PageTextLabels): string {
+    const lines = linesOf(new Writer(refs, labels, doc, true), doc);
+    return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
+}
+
+/** A document's lines without the blank ones at either end (an empty paragraph). */
+function linesOf(writer: Writer, doc: PageJsonNode): string[] {
     const written = writer.blocks(doc.content, 0);
-    // Blank lines at either end (an empty paragraph) are dropped.
     let start = 0;
     let end = written.length;
     while (start < end && written[start]!.trim() === '') start++;
     while (end > start && written[end - 1]!.trim() === '') end--;
-    const lines = written.slice(start, end);
-    if (lines.length === 0 && title === undefined) return '';
-    const head = title !== undefined ? [`# ${escapeMarkdownText(title)}`, ...(lines.length > 0 ? [''] : [])] : [];
-    return `${[...head, ...lines].join('\n')}\n`;
+    return written.slice(start, end);
 }
 
 /** The reference ids a document names, by kind (what a caller resolves before writing it). */

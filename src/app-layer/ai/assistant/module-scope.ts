@@ -31,10 +31,12 @@ export interface AssistantModuleScope {
     readonly modules: readonly HeldModuleAssistant[];
     /** The modules' rail entries this person may open, as paths: nameable beside the product's own. */
     readonly routes: readonly string[];
+    /** What the person may do: a module's rules leave out what stands behind a key they lack. */
+    readonly holds: (permission: string) => boolean;
     readonly tenantSlug: string | undefined;
 }
 
-export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], tenantSlug: undefined };
+export const NO_MODULE_SCOPE: AssistantModuleScope = { compliance: true, modules: [], routes: [], holds: () => false, tenantSlug: undefined };
 
 export function assistantModuleScope(
     ctx: Pick<RequestContext, 'appPermissions' | 'tenantSlug'>,
@@ -48,7 +50,7 @@ export function assistantModuleScope(
         .flatMap(({ module }) => moduleRail(module))
         .filter((entry) => entry.permission === undefined || holds(entry.permission))
         .map((entry) => `/${entry.href}`);
-    return { compliance, modules, routes, tenantSlug: ctx.tenantSlug };
+    return { compliance, modules, routes, holds, tenantSlug: ctx.tenantSlug };
 }
 
 /** Where in a module a person stands, in references alone. */
