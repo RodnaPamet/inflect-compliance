@@ -40,9 +40,16 @@
  *   ANTHROPIC_LOG            → `logLevel` is pinned to 'warn'; at 'debug' the
  *                              SDK logs requests, which carry tenant content.
  *                              Its logger is ours, and drops the arguments
- *   ANTHROPIC_OPEN_TELEMETRY_* → tracing is pinned to `metadata_only`, so no
- *                              span carries message content; no trace context
- *                              is sent to Anthropic
+ *   ANTHROPIC_OPEN_TELEMETRY_* → the SDK's own spans are pinned OFF for every
+ *                              client that sends Messages calls: the engines
+ *                              open one span per call themselves
+ *                              (`gen-ai-spans.ts`), and the SDK's would count
+ *                              each call twice and carry each tool's
+ *                              description, which a connected server or a
+ *                              workspace writes. A Managed Agents session's
+ *                              client keeps them, for its HTTP calls, pinned
+ *                              to `metadata_only`: no span carries message
+ *                              content. No trace context is sent to Anthropic
  *   ANTHROPIC_WEBHOOK_SIGNING_KEY → `webhookKey` is null; a run verifies no
  *                              webhooks
  *   ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and the credential chain → never
@@ -289,7 +296,7 @@ export function clientForRun(
         webhookKey: null,
         logLevel: 'warn',
         logger: sdkLogger,
-        openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
+        openTelemetry: { propagation: false, traces: { enabled: false, contentMode: 'metadata_only' } },
         middleware: [messagesOnlyFor(opts, sent)],
     });
     LAST_REQUEST.set(client, sent);
@@ -732,7 +739,12 @@ export function managedAgentsClientFor(input: {
         webhookKey: null,
         logLevel: 'warn',
         logger: sdkLogger,
-        openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
+        openTelemetry: {
+            propagation: false,
+            // The two memory calls are Messages calls, and `remember.ts` opens
+            // their spans; a session's own calls are spanned nowhere else.
+            traces: { enabled: input.rememberModel === undefined, contentMode: 'metadata_only' },
+        },
         middleware: [
             managedAgentsOnlyFor({
                 runId: input.runId,

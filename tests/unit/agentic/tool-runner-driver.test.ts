@@ -22,7 +22,9 @@
  * faked at `runReadTool`, keeping step 0 of `authorizeToolCall`.
  */
 import type { ConformanceObservation, ConformanceRun, ScriptedTurn } from '../../helpers/driver-conformance';
+import { SpansInMemory } from '../../helpers/spans-in-memory';
 import { strictMock } from '../../helpers/strict-mock';
+import { SpanStatusCode } from '@opentelemetry/api';
 
 // ─── Shared state for the fakes ─────────────────────────────────────
 
@@ -388,6 +390,7 @@ import { SKILL_CATALOGUE_CLOSE, SKILL_CATALOGUE_OPEN } from '@/lib/agentic/tool-
 import { createHash } from 'crypto';
 import { rememberAfterRun, type RememberResult, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
 import { passDeadline } from '@/lib/agentic/tool-runner/pass-deadline';
+import { runReadTool } from '@/lib/mcp/tools/registry';
 import { COMPACTION_INSTRUCTION, COMPACTION_SUMMARY_MAX_TOKENS } from '@/lib/agentic/tool-runner/params';
 import { RUN_STATE_CLOSE, RUN_STATE_OPEN, RUN_SUMMARY_OPEN, runSummaryOf, runSummaryText } from '@/lib/agentic/tool-runner/compaction';
 
@@ -417,6 +420,14 @@ const wire = {
 
 const originalFetch = global.fetch;
 
+/**
+ * The spans of every run below (6.6d), and the requests they are checked
+ * against after each test: one `chat` span for each call that left, whatever
+ * the case was about, and no span left open.
+ */
+const traced = new SpansInMemory();
+let requestsSent = 0;
+
 function fauxResponse(turn: FauxTurn | undefined, n: number): { content: unknown[]; stop_reason: string; usage?: unknown } {
     if (turn === undefined) return { content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' };
     if ('raw' in turn) return turn.raw;
@@ -430,8 +441,11 @@ function fauxResponse(turn: FauxTurn | undefined, n: number): { content: unknown
 }
 
 beforeEach(() => {
+    traced.start();
+    requestsSent = 0;
     global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (init?.signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
+        requestsSent += 1;
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         const n = wire.bodies.length;
         wire.bodies.push(body);
@@ -462,6 +476,9 @@ beforeEach(() => {
 
 afterEach(() => {
     global.fetch = originalFetch;
+    const seen = { calls: traced.of('chat').length, leftOpen: traced.leftOpen() };
+    traced.stop();
+    expect(seen).toEqual({ calls: requestsSent, leftOpen: [] });
 });
 
 const DEFINITION = {
@@ -1940,6 +1957,126 @@ describe('agent memory, Step 6: the remember pass on this engine', () => {
         over.done();
         await new Promise((resolve) => setTimeout(resolve, 40));
         expect(over.signal.aborted).toBe(false);
+    });
+});
+
+// ─── The spans of a run (6.6d) ──────────────────────────────────────
+
+describe('6.6d: a run on this engine is one trace, which holds none of its words', () => {
+    const MODEL = 'claude-sonnet-5-5';
+    const WORD = 'Velmora';
+    /** A run whose every text holds the word: what the model asks with, what the tool answers, what it says. */
+    const wordy = { name: 'list_risks', result: `{"risks":[{"id":"r1","title":"${WORD} leaves in June"}]}` };
+    const asks = { toolCalls: [{ name: 'list_risks', args: { query: `${WORD} contract` } }] };
+
+    it('its calls are the spans under it, in order, with the run, the agent, the model and the tokens', async () => {
+        await drive({ tools: [wordy], turns: [] }, [asks, { text: `${WORD} leaves in June.` }]);
+        const [first] = wire.bodies;
+        expect(first.model).toBe(MODEL);
+        expect(traced.shape()).toEqual([['invoke_agent', [`chat ${MODEL}`, 'execute_tool list_risks', `chat ${MODEL}`]]]);
+
+        const [agent] = traced.of('invoke_agent');
+        const runId = agent.attributes['gen_ai.conversation.id'];
+        expect(runId).toMatch(/^run-/);
+        expect(agent.attributes).toEqual({
+            'gen_ai.operation.name': 'invoke_agent',
+            'gen_ai.provider.name': 'anthropic',
+            'gen_ai.agent.id': 'agent-conformance',
+            'gen_ai.conversation.id': runId,
+        });
+        expect(traced.of('chat').map((s) => s.attributes)).toEqual(
+            Array(2).fill({
+                'gen_ai.operation.name': 'chat',
+                'gen_ai.provider.name': 'anthropic',
+                'gen_ai.request.model': MODEL,
+                'gen_ai.conversation.id': runId,
+                'gen_ai.usage.input_tokens': 10,
+                'gen_ai.usage.output_tokens': 5,
+            }),
+        );
+        expect(traced.of('execute_tool').map((s) => s.attributes)).toEqual([
+            { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'list_risks', 'gen_ai.conversation.id': runId },
+        ]);
+        expect(traced.all().map((s) => s.status.code)).toEqual(Array(4).fill(SpanStatusCode.OK));
+
+        // The word went to the model and came back from it, and is in no span.
+        expect(JSON.stringify(wire.bodies)).toContain(WORD);
+        expect(traced.said()).not.toContain(WORD);
+        // Nor is what a tool says it does, which the SDK's own spans carried.
+        expect(traced.said()).not.toContain('The list_risks tool.');
+    });
+
+    it('a call the provider refuses says the error\'s class and nothing of what it said, and so does no other span', async () => {
+        wire.providerError = {
+            status: 400,
+            body: { type: 'error', error: { type: 'invalid_request_error', message: `messages: ${WORD} is too long` } },
+        };
+        try {
+            await drive({ tools: [LIST_RISKS], turns: [] });
+        } finally {
+            wire.providerError = null;
+        }
+        const [[agent], [call]] = [traced.of('invoke_agent'), traced.of('chat')];
+        expect(call.attributes['error.type']).toBe('BadRequestError');
+        expect(call.status).toEqual({ code: SpanStatusCode.ERROR });
+        // The run settled FAILED and threw nothing, so there is no class to name.
+        expect(agent.attributes['error.type']).toBe('_OTHER');
+        expect(agent.status).toEqual({ code: SpanStatusCode.ERROR });
+        expect(recordedSettlement()?.reason).toContain(WORD);
+        expect(traced.said()).not.toContain(WORD);
+    });
+
+    it('a run stopped by the kill switch ends its span as stopped, not as failed', async () => {
+        await drive({ tools: [LIST_RISKS], turns: [], killAfterModelCalls: 1 }, [asks, { text: 'never' }]);
+        expect(recordedSettlement()?.status).toBe('ABORTED');
+        // The call was made and answered; the tool it asked for never ran.
+        expect(traced.shape()).toEqual([['invoke_agent', [`chat ${MODEL}`]]]);
+        expect(traced.of('invoke_agent')[0].status).toEqual({ code: SpanStatusCode.UNSET });
+        expect(traced.of('invoke_agent')[0].attributes).not.toHaveProperty('error.type');
+    });
+
+    it('a sub-agent works in a span of its own under the call that sent it, and its name is in none', async () => {
+        const def = profileDef([sub('risk_reader', ['list_risks'])], ['list_risks', 'list_controls']);
+        reset({ tools: [wordy, LIST_CONTROLS] }, [delegate('risk_reader', `Ask about ${WORD}.`), call('list_risks'), { text: WORD }, { text: 'done' }]);
+        await runToolRunnerDriver(context(), 'run-sub', def, 0, Date.now());
+        const chat = `chat ${MODEL}`;
+        expect(traced.shape()).toEqual([
+            [
+                'invoke_agent',
+                [chat, ['execute_tool delegate', [['invoke_agent', [chat, 'execute_tool list_risks', chat]]]], chat],
+            ],
+        ]);
+        const [run, child] = traced.of('invoke_agent');
+        expect(run.attributes['gen_ai.agent.id']).toBe('agent-conformance');
+        // It works for the same run, and is no registered agent.
+        expect(child.attributes).toEqual({
+            'gen_ai.operation.name': 'invoke_agent',
+            'gen_ai.provider.name': 'anthropic',
+            'gen_ai.conversation.id': 'run-sub',
+        });
+        expect(traced.said()).not.toContain('risk_reader');
+        expect(traced.said()).not.toContain(WORD);
+    });
+
+    it.each([
+        // It asks for a tool and names none: the runner has nothing to answer and sends no more.
+        ['tool_use', 1],
+        // It paused: the same conversation is sent again.
+        ['pause_turn', 2],
+    ])('a reply that ends with %s makes as many model spans as there were requests', async (stopReason, requests) => {
+        await drive({ tools: [LIST_RISKS], turns: [] }, [{ raw: { content: [{ type: 'text', text: 'Still reading.' }], stop_reason: stopReason } }]);
+        expect(requestsSent).toBe(requests);
+        expect(traced.of('chat').map((s) => s.status.code)).toEqual(Array(requests).fill(SpanStatusCode.OK));
+    });
+
+    it('a tool that fails says its error\'s class, and the run goes on', async () => {
+        jest.mocked(runReadTool).mockRejectedValueOnce(new RangeError(`no row for ${WORD}`));
+        await drive({ tools: [LIST_RISKS], turns: [] }, [asks, { text: 'done' }]);
+        const [tool] = traced.of('execute_tool');
+        expect(tool.status).toEqual({ code: SpanStatusCode.ERROR });
+        expect(tool.attributes['error.type']).toBe('RangeError');
+        expect(recordedSettlement()?.status).toBe('COMPLETED');
+        expect(traced.said()).not.toContain(WORD);
     });
 });
 

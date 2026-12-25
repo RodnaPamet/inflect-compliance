@@ -58,6 +58,7 @@ import {
 import { readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { parseProfileRunKey, remembers } from '@/lib/agentic/agent-profile';
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
+import { inSpan, startModelCallSpan } from '@/lib/agentic/gen-ai-spans';
 import { AGENT_MEMORY_REMEMBER_ACTIVE } from '@/lib/agentic/memory/remember-brake';
 import {
     REMEMBER_MAX_TOKENS,
@@ -475,7 +476,11 @@ async function call(
     rt.markActivity();
     let reply: BetaMessage;
     try {
-        reply = (await rt.client.beta.messages.create(request, { signal: rt.signal })) as BetaMessage;
+        reply = (await inSpan(
+            startModelCallSpan({ runId: rt.runId, provider: 'anthropic', model: request.model }),
+            () => rt.client.beta.messages.create(request, { signal: rt.signal }),
+            { tokens: (message) => tokensOf(message as BetaMessage), stopped: () => rt.stopped() },
+        )) as BetaMessage;
     } catch {
         if (rt.stopped()) return { kind: 'STOPPED' };
         pending.push({ purpose, seq, status: 'FAILED', tokens: 0, input: { decisionDigest, ...inputFacts }, output: { failed: 'ERROR' } });
