@@ -48,12 +48,13 @@ import {
     NAP_ACTIVATION_CODE_TTL_MS,
     NAP_AUTHORITY_MAX_DAYS,
     napAuthorityState,
+    napToday,
     type ErpFilingServiceCode,
 } from '@/lib/erp/nap-authority';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
-import { lockTaxBook, sofiaDay } from './tax-support';
+import { lockTaxBook } from './tax-support';
 
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 // Latin or Cyrillic letters: a portal reference may carry either.
@@ -85,7 +86,7 @@ type FilingRow = Prisma.ErpFilingObligationGetPayload<{ select: typeof filingSel
 function authorityView(a: AuthorityRow, now: Date, viewerUserId?: string) {
     const validFrom = dateAsDay(a.validFrom);
     const validTo = dateAsDay(a.validTo);
-    const today = sofiaDay(now);
+    const today = napToday(now);
     const state = napAuthorityState({ status: a.status, validFrom, validTo }, today);
     return {
         ...a,
@@ -158,7 +159,7 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
     if (span > NAP_AUTHORITY_MAX_DAYS) {
         throw badRequest('An authority is valid for at most 365 days.', { reason: 'ERP_NAP_AUTHORITY_TOO_LONG', maxDays: NAP_AUTHORITY_MAX_DAYS });
     }
-    if (input.validTo < sofiaDay(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
+    if (input.validTo < napToday(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
 
     const code = `nac_${randomBytes(24).toString('base64url')}`;
     return runInTenantContext(ctx, async (db) => {
@@ -309,7 +310,7 @@ export async function assertNapAuthorityLiveInTx(
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-nap-authority:${authorityId}`);
     const a = await db.erpNapAuthority.findFirst({ where: { id: authorityId, tenantId }, select: authoritySelect });
     if (!a) throw notFound('Authority not found.');
-    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, sofiaDay(now));
+    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, napToday(now));
     if (state !== 'ACTIVE') {
         throw new ConflictError('This authority cannot be used now.', { reason: `ERP_NAP_AUTHORITY_${state}` });
     }

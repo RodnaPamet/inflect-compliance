@@ -14482,7 +14482,11 @@
         "EVIDENCE": "Evidence file"
       },
       "moduleAction": {
-        "CRM_task": "CRM follow-up task"
+        "CRM_task": "CRM follow-up task",
+        "PM_work_item": "New work item",
+        "PM_work_item_change": "Work item change",
+        "PM_assignment": "Work item assignment",
+        "PM_comment": "Work item comment"
       },
       "field": {
         "title": "Title",
@@ -14548,6 +14552,16 @@
         "account": "Account",
         "deal": "Deal",
         "due": "Due",
+        "workItem": "Work item",
+        "project": "Project",
+        "priority": "Priority",
+        "assignee": "Assignee",
+        "parent": "Parent",
+        "labels": "Labels",
+        "startDate": "Start date",
+        "cycle": "Cycle",
+        "milestone": "Milestone",
+        "comment": "Comment",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -14596,7 +14610,7 @@
         "moduleNotHeld": "This workspace does not offer that module to you, so you cannot decide this proposal.",
         "moduleNotEditable": "A module proposal is approved exactly as proposed. To change it, reject it and ask again.",
         "moduleUnreadable": "This proposal can no longer be read, so it cannot be approved. Reject it.",
-        "moduleNeedsKey": "Approving this proposal creates the record as you, so it needs the permission that record asks for. Somebody who has it can approve this one.",
+        "moduleNeedsKey": "Approving this proposal makes the change as you, so it needs the permission that change asks for. Somebody who has it can approve this one.",
         "evidenceNotAvailable": "This release shows evidence-file requests but cannot approve them yet.",
         "evidenceNotEditable": "An evidence file is approved exactly as asked for. To change it, reject it and ask again.",
         "evidenceUnreadable": "This release cannot read that evidence-file request. Reject it.",
@@ -16845,6 +16859,16 @@
       "salesBrief": {
         "title": "Sales brief",
         "description": "A short brief of the sales figures for a period, each explained by the records behind it."
+      }
+    },
+    "PM": {
+      "projectStatus": {
+        "title": "Project status",
+        "description": "A short report on one project: what is done, what is late and which milestone comes next."
+      },
+      "overdueReview": {
+        "title": "Overdue work",
+        "description": "Lists the overdue work items by person and says what holds up the worst of them."
       }
     }
   },
@@ -22280,12 +22304,15 @@
       "CRM_INVOICE_ISSUE_ATTEMPT_SETTLED": "CRM invoice issue attempt settled without an invoice",
       "CRM_INVOICE_ATTEMPT_UNRESOLVED": "CRM invoice issue attempt left unresolved",
       "CRM_INVOICE_ATTEMPT_RECONCILED": "CRM invoice issue attempt reconciled",
+      "CRM_INVOICE_ATTEMPT_RECOVERED": "Lost CRM invoice issue attempt recorded again from the accounting book",
       "CRM_INVOICE_BALANCE_RECORDED": "CRM invoice balance recorded",
       "CRM_INVOICE_BALANCE_CORRECTED": "CRM invoice balance check corrected",
       "CRM_INVOICE_BALANCE_UNREADABLE": "CRM invoice balance could not be read",
       "CRM_INVOICE_BALANCE_MISMATCH": "CRM invoice balance answered another amount",
       "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
       "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
+      "CRM_INVOICE_ERP_ISSUED_NOT_APPLIED": "ERP issued an invoice that the CRM entry could not take",
+      "CRM_INVOICE_ERP_VOID_NOT_APPLIED": "ERP voided an invoice that waits in review in CRM",
       "CRM_CHANNEL_CONNECTION_CREATED": "CRM mailbox or calendar connected",
       "CRM_CHANNEL_CONNECTION_UPDATED": "CRM mailbox or calendar connection changed",
       "CRM_CHANNEL_CONNECTION_REVOKED": "CRM mailbox or calendar connection revoked",
@@ -23443,6 +23470,7 @@
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
+      "pm_proposal_result": "What an approved proposal made",
       "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
@@ -27483,7 +27511,8 @@
             "BUYER_DETAILS": "Buyer details",
             "DUPLICATE": "Duplicate",
             "CUSTOMER_CHANGE": "Customer’s change",
-            "OTHER": "Other reason"
+            "OTHER": "Other reason",
+            "ERP_FIGURES_DIFFER": "ERP issued other figures"
           },
           "offerHint": "Hand the accepted revision and its stored PDF to finance for invoicing.",
           "offer": "Offer to finance",
@@ -27567,15 +27596,19 @@
           "BUYER_DETAILS": "Buyer details",
           "DUPLICATE": "Duplicate",
           "CUSTOMER_CHANGE": "Customer change",
-          "OTHER": "Another reason"
+          "OTHER": "Another reason",
+          "ERP_FIGURES_DIFFER": "ERP issued other figures"
         },
+        "automatic": "Inflect (automatic)",
         "reviewReason": {
           "REFERENCE_DIFFERS": "A different number from the invoice attached",
-          "REFERENCE_ON_ANOTHER_INTENT": "The number is already on another entry"
+          "REFERENCE_ON_ANOTHER_INTENT": "The number is already on another entry",
+          "ISSUED_BY_ERP": "ERP issued an invoice for this request"
         },
         "decisionReason": {
           "PRIOR_REFERENCE_WRONG": "The earlier number was wrong",
           "DISTINCT_INVOICES": "Different invoices from different issuers",
+          "ERP_INVOICE_STANDS": "ERP’s invoice is the one",
           "ENTERED_IN_ERROR": "Entered in error",
           "DUPLICATE": "A duplicate",
           "OTHER": "Other"
@@ -27776,7 +27809,8 @@
           "title": "Invoice",
           "issuer": {
             "MANUAL": "By hand, in your own invoicing system",
-            "CONNECTION": "Through an accounting connection"
+            "CONNECTION": "Through an accounting connection",
+            "ERP": "By ERP, in this workspace"
           },
           "issuerOpen": "Not chosen yet: it is fixed when the quote is handed off",
           "handedOff": "In {reference}, {when}",
@@ -27967,6 +28001,7 @@
             "RESOLVED_NOT_ISSUED": "Reconciled: not issued"
           },
           "sentBy": "Sent {when} by {who}",
+          "recoveredBy": "Recorded again from the book {when} by {who}",
           "tagHint": "The tag this attempt carried, which the book keeps with the invoice",
           "outcome": {
             "NOT_REACHABLE": "Inflect could not reach the book.",
@@ -27984,7 +28019,8 @@
             "UNVERIFIED": "The invoice the book named could not be read back.",
             "AMOUNT_MISMATCH": "The invoice the book named reads back with other amounts.",
             "NO_ANSWER": "The attempt was never answered.",
-            "INVOICE_ALREADY_LINKED": "The invoice the book named is already attached to another entry."
+            "INVOICE_ALREADY_LINKED": "The invoice the book named is already attached to another entry.",
+            "RECOVERED_FROM_BOOK": "A database restore lost this attempt. It was recorded again from the invoice the book holds."
           },
           "invoice": "Invoice {number} · book id {id}",
           "invoiceNoNumber": "Invoice with book id {id}",
@@ -28231,6 +28267,36 @@
             "creditNote": "Credit note {reference}",
             "truncated": "Only the latest entries are shown."
           }
+        },
+        "recovery": {
+          "noticeTitle": "The accounting books hold {count, plural, one {# invoice} other {# invoices}} the restored database does not know",
+          "notice": "CRM stays held after the restore until each one is recorded on its entry.",
+          "action": "Record lost invoice",
+          "title": "Record a lost invoice",
+          "description": "The book holds an invoice Inflect issued before the database was restored. Choose the entry it belongs to: Inflect reads the invoice in the book again and records the attempt. Nothing is sent to the book.",
+          "invoice": "Invoice in the book",
+          "invoiceOption": "{number} · book id {id} · {figures} · {book}",
+          "noFigures": "no readable amount",
+          "tag": "Attempt tag:",
+          "entry": "Entry it belongs to",
+          "entryHint": "Entries with the same currency and gross. Check the buyer and the accepted quote before you choose.",
+          "entryOption": "{reference} revision {revision} · {buyer}",
+          "entrySameCustomer": "{entry} · same customer in the book",
+          "entryMissing": "No entry that can take this invoice has its currency and gross.",
+          "blocked": {
+            "HELD": "{entry} has the same figures but is held: release it first.",
+            "ATTEMPT_OPEN": "{entry} has the same figures but an attempt with an unknown outcome: reconcile it first."
+          },
+          "incomplete": "A book could not be read in full, or holds more than one list shows, so an invoice or an entry may be missing here.",
+          "need": {
+            "invoice": "Choose the invoice in the book.",
+            "entry": "Choose the entry it belongs to."
+          },
+          "stale": "Someone changed this entry meanwhile. The list has been reloaded: check it and record the invoice again.",
+          "failed": "The invoice could not be recorded. Try again.",
+          "unanswered": "No answer reached this page. Record again to read what was recorded: the same invoice is never recorded twice.",
+          "sendAgain": "Record again",
+          "confirm": "Record invoice"
         }
       },
       "bookings": {

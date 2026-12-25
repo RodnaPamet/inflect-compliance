@@ -680,6 +680,13 @@ END;
 $$;
 CREATE TRIGGER erp_filing_attempt_guard BEFORE INSERT OR UPDATE ON "ErpFilingAttempt" FOR EACH ROW EXECUTE FUNCTION erp_filing_attempt_guard();
 
+-- НАП's own day, for every guard that reads an authority. 20261225130000
+-- defines it too, word for word, so the two may be applied in either order.
+CREATE OR REPLACE FUNCTION erp_nap_today() RETURNS date
+LANGUAGE sql STABLE AS $$
+    SELECT (now() AT TIME ZONE 'Europe/Sofia')::date;
+$$;
+
 -- ─── The register follows the attempts ─────────────────────────────────────
 -- The register's guard of P14 and P17, whole, with two changes: a corporate
 -- tax or SAF-T filing marked "not required" may be opened again, and an
@@ -718,7 +725,7 @@ BEGIN
           FROM "ErpNapAuthority" WHERE "id" = NEW."authorityId" AND "tenantId" = NEW."tenantId";
         SELECT "taxpayerId" INTO book_taxpayer FROM "ErpBook" WHERE "id" = NEW."bookId";
         IF NOT FOUND OR a."status" IS DISTINCT FROM 'ACTIVE'
-           OR (now() AT TIME ZONE 'Europe/Sofia')::date < a."validFrom" OR (now() AT TIME ZONE 'Europe/Sofia')::date > a."validTo"
+           OR erp_nap_today() < a."validFrom" OR erp_nap_today() > a."validTo"
            OR NOT (NEW."service" = ANY (a."services"))
            OR a."taxpayerId" IS DISTINCT FROM book_taxpayer THEN
             RAISE EXCEPTION 'ERP_NAP_AUTHORITY_NOT_LIVE: a handoff needs an active authority for this service and taxpayer';
