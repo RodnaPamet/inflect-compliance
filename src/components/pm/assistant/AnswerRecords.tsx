@@ -1,18 +1,18 @@
 'use client';
 
 /**
- * The work items and projects an answer of the assistant names (Islestone
- * module 6.4b), each as the reader may see it now. The assistant sends ids and
- * keys alone; the title, the state, the assignee and the due date come from
- * the module's own reads, made as the reader (`GET /pm/work-items/refs`,
- * `GET /pm/projects`). One that is gone, and one the reader may no longer see,
- * say the same.
+ * The work items, projects and written pages an answer of the assistant names
+ * (Islestone module 6.4b; pages 6.4e), each as the reader may see it now. The
+ * assistant sends ids and keys alone; the title, the state, the assignee and
+ * the due date come from the module's own reads, made as the reader
+ * (`GET /pm/work-items/refs`, `GET /pm/projects`, `GET /pm/pages/refs`). One
+ * that is gone, and one the reader may no longer see, say the same.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
 
 import { AnswerLink, type LinkedRecord, type ModuleRecordsProps } from '@/components/assistant/answer-links';
-import { useWorkItemRefs } from '@/components/pm/pages/editor/use-page-references';
+import { usePageRefs, useWorkItemRefs } from '@/components/pm/pages/editor/use-page-references';
 import { ReviewBadge, StateBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { TEXT_LINK_HIT_AREA } from '@/components/ui/text-link';
@@ -26,10 +26,12 @@ const ROW_LINK = `block ${TEXT_LINK_HIT_AREA}`;
 export function AnswerRecords({ records, onFollow }: ModuleRecordsProps) {
     const items = useMemo(() => records.filter((r) => r.kind === 'work-item'), [records]);
     const projects = records.filter((r) => r.kind === 'project');
+    const pages = useMemo(() => records.filter((r) => r.kind === 'page'), [records]);
     return (
         <>
             {items.length > 0 && <Items records={items} onFollow={onFollow} />}
             {projects.length > 0 && <Projects records={projects} onFollow={onFollow} />}
+            {pages.length > 0 && <Pages records={pages} onFollow={onFollow} />}
         </>
     );
 }
@@ -42,12 +44,12 @@ function Records({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-/** A record with nothing of it to show: its key, which the answer names too, and why. */
+/** A record with nothing of it to show: its key, which the answer names too, and why. A page has no key, and its reference is an id. */
 function KeyOnly({ record, access }: { record: LinkedRecord; access: 'loading' | 'none' }) {
     const tWhy = useTranslations('modules.pm.pages.editor.refs');
     return (
         <li className="px-3 py-2 text-content-muted" data-access={access}>
-            <span className="font-mono text-xs">{record.ref}</span> {access === 'none' ? tWhy('noAccess') : tWhy('loading')}
+            {record.kind !== 'page' && <span className="font-mono text-xs">{record.ref}</span>} {access === 'none' ? tWhy('noAccess') : tWhy('loading')}
         </li>
     );
 }
@@ -98,6 +100,26 @@ function Projects({ records, onFollow }: ModuleRecordsProps) {
                     <li key={record.id} className="px-3 py-3" data-access="read">
                         <AnswerLink href={record.href} onFollow={onFollow} className={ROW_LINK}>
                             {project.name}
+                        </AnswerLink>
+                    </li>
+                );
+            })}
+        </Records>
+    );
+}
+
+function Pages({ records, onFollow }: ModuleRecordsProps) {
+    const tPages = useTranslations('modules.pm.assistant.records');
+    const refs = usePageRefs(useMemo(() => records.map((r) => r.id), [records]));
+    return (
+        <Records label={tPages('pages')}>
+            {records.map((record) => {
+                const page = refs.get(record.id);
+                if (page?.access !== 'read') return <KeyOnly key={record.id} record={record} access={page ? 'none' : 'loading'} />;
+                return (
+                    <li key={record.id} className="px-3 py-3" data-access="read">
+                        <AnswerLink href={record.href} onFollow={onFollow} className={ROW_LINK}>
+                            {page.title}
                         </AnswerLink>
                     </li>
                 );
