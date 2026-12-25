@@ -9,8 +9,8 @@
  * marked answer (A10c) is locked until it is cleared, and "Mark as answer" is
  * offered where the server says so.
  * A comment is written in the item-text editor, loaded when the person starts
- * writing, and shown with its mentions (A12d) and the agent it asked (6.3d); in
- * the Activity a person's mention is a name, never a chip, and what an
+ * writing, and shown with its mentions (A12d) and the agent it asked (6.3d;
+ * `./comment-asks-agent.tsx`), whose session it leads to; in the Activity a person's mention is a name, never a chip, and what an
  * automation rule did names the rule (A35e). Files are attached while a comment
  * is written, and shown under it (A31c; `comment-files.tsx`, loaded only where
  * the deployment opened attachments).
@@ -19,7 +19,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -29,17 +29,21 @@ import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
+import { agentIdsOf } from '@/lib/pm/mention-token';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import type { ActivityAutomation, RelationRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
+import { useDelegateWrites } from '../data/use-delegate';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
 import { useRereadWhileChecking } from '../data/use-attachments';
 import { AddMemberPicker } from '../pickers';
 import { WorkItemPicker } from '../WorkItemPicker';
+import { ARRIVAL_CLASS, useArrival } from './arrive';
+import { AskedLine, NewCommentText, type AskingItem } from './comment-asks-agent';
 import type { CommentDraftFilesState } from './comment-files';
 
 const CommentDraftFiles = dynamic(() => import('./comment-files').then((m) => m.CommentDraftFiles), { ssr: false });
@@ -63,22 +67,38 @@ export interface CommentsAnswerProps {
     onMark: (commentId: string) => void;
 }
 
+/** A comment of the item, on the page. */
+const commentElementId = (commentId: string) => `pm-comment-${commentId}`;
+
 export function CommentsPanel({
-    workItemId,
+    item,
     canComment,
     answer,
     onWriting,
+    arriveAt = null,
+    onArrived,
+    onOpenSession,
 }: {
-    workItemId: string;
+    item: AskingItem;
     canComment: boolean;
     answer: CommentsAnswerProps;
     /** Whether the person has a comment begun, or one open for editing: "Here now" says it, never the text (A28c). */
     onWriting?: (writing: boolean) => void;
+    /** The comment the person asked to see, from the agent session it was written to (6.3d). */
+    arriveAt?: string | null;
+    onArrived?: () => void;
+    /** Show the agent session a comment asked. */
+    onOpenSession?: (sessionId: string) => void;
 }) {
+    const workItemId = item.id;
     const tComments = useTranslations('modules.pm.workItems');
     const nameOf = useMemberName();
     const { data, error, mutate } = useWorkItemComments(workItemId);
     const collab = useWorkItemCollab(workItemId);
+    const { askedInComment } = useDelegateWrites(workItemId);
+    const section = useRef<HTMLElement>(null);
+    // One that is not among those shown leads to the comments themselves.
+    useArrival(arriveAt, data, (id) => document.getElementById(commentElementId(id)) ?? section.current, onArrived);
     const files = useWorkConfig().affordances.files === true;
     useRereadWhileChecking(data?.items.some((c) => c.attachments?.some((a) => a.state === 'checking')) === true, mutate);
     const [writing, setWriting] = useState(false);
@@ -94,26 +114,20 @@ export function CommentsPanel({
         return () => onWriting?.(false);
     }, [onWriting, begun]);
     const post = async () => {
-        if (!says(draft) || draftFiles.busy || !(await collab.addComment(draft, draftFiles.uploadIds))) return;
+        if (!says(draft) || draftFiles.busy) return;
+        const posted = await collab.addComment(draft, draftFiles.uploadIds);
+        // Refused too: another agent may have been put to work meanwhile, and the box says so.
+        if (agentIdsOf(draft).length > 0) void askedInComment();
+        if (!posted) return;
         setDraft(null);
         setWriting(false);
     };
     const saveEdit = async () => {
         if (editing && says(editing.text) && (await collab.editComment(editing.id, editing.text))) setEditing(null);
     };
-    const editor = (
-        <ItemTextBox
-            id={`comment-input-${workItemId}`}
-            initial={null}
-            onChange={setDraft}
-            onSubmit={() => void post()}
-            label={tComments('detail.commentPlaceholder')}
-            placeholder={tComments('detail.commentPlaceholder')}
-            autoFocus
-        />
-    );
+    const editor = <NewCommentText item={item} draft={draft} onChange={setDraft} onSubmit={() => void post()} />;
     return (
-        <section aria-labelledby={`comments-${workItemId}`} className="space-y-default">
+        <section ref={section} aria-labelledby={`comments-${workItemId}`} className={`space-y-default ${ARRIVAL_CLASS}`}>
             <Heading level={3} as="h2" id={`comments-${workItemId}`}>
                 {tComments('detail.comments')}
             </Heading>
@@ -139,7 +153,7 @@ export function CommentsPanel({
                     const isAnswer = answer.commentId === c.id;
                     const may = isAnswer ? undefined : c.affordances;
                     return (
-                        <ShadedRow as="li" key={c.id} className="space-y-tight">
+                        <ShadedRow as="li" key={c.id} id={commentElementId(c.id)} className={`space-y-tight ${ARRIVAL_CLASS}`}>
                             <p className="text-xs text-content-muted">
                                 <span className="font-medium text-content-default">{nameOf(c.authorUserId)}</span> · {formatDateTime(c.createdAt)}
                                 {c.editedAt && <> · {tComments('detail.edited')}</>}
@@ -169,6 +183,7 @@ export function CommentsPanel({
                             ) : (
                                 <ItemRichText document={c.body} mentions={c.mentions} askedAgent={c.askedAgent} />
                             )}
+                            {c.askedAgent && <AskedLine asked={c.askedAgent} onOpenSession={onOpenSession} />}
                             {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={nameOf(c.authorUserId)} />}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
                             {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (

@@ -32,6 +32,7 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanDelegateWorkItems, assertCanReadWorkItems, mayCommentOnWorkItems, mayDelegateWorkItems } from '@/app-layer/policies/pm/work-item';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { DelegateRepository, type DelegateEntryRow, type DelegateSessionRow } from '@/app-layer/repositories/pm/DelegateRepository';
+import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { readModuleAgentRuns } from '@/app-layer/usecases/module-agent-runs';
@@ -61,8 +62,22 @@ function maySteer(ctx: RequestContext, item: Pick<WorkItemGateRow, 'assigneeId'>
     return mayDelegateWorkItems(ctx) || (item.assigneeId === ctx.userId && mayCommentOnWorkItems(ctx));
 }
 
-function toEntryDto(e: DelegateEntryRow): DelegateEntryDto {
-    return { id: e.id, seq: e.seq, kind: e.kind, authorUserId: e.authorUserId, text: e.entryText, proposalId: e.proposalId, commentId: e.commentId, createdAt: e.createdAt };
+/** The entries the page shows of an item's sessions, by session; one written in a comment says whether that is still there. */
+async function entriesShown(db: PrismaTx, ctx: RequestContext, workItemId: string, sessions: readonly DelegateSessionRow[]): Promise<ReadonlyMap<string, DelegateEntryDto[]>> {
+    const entries = await DelegateRepository.entriesOf(db, ctx, sessions, DELEGATE_LIMITS.entriesShown);
+    const comments = await CommentRepository.liveIds(db, ctx, workItemId, [...entries.values()].flat().flatMap((e) => e.commentId ?? []));
+    const toDto = (e: DelegateEntryRow): DelegateEntryDto => ({
+        id: e.id,
+        seq: e.seq,
+        kind: e.kind,
+        authorUserId: e.authorUserId,
+        text: e.entryText,
+        proposalId: e.proposalId,
+        commentId: e.commentId,
+        commentDeleted: e.commentId !== null && !comments.has(e.commentId),
+        createdAt: e.createdAt,
+    });
+    return new Map([...entries].map(([sessionId, rows]) => [sessionId, rows.map(toDto)]));
 }
 
 /** A run that has not ended, for the page: its id only for whoever may open agent runs (`/agents/runs`). */
@@ -78,7 +93,7 @@ interface NamedBySessions {
     runs: ReadonlyMap<string, ModuleRunStanding>;
 }
 
-function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rules, runs }: NamedBySessions, entries: readonly DelegateEntryRow[]): DelegateSessionDto {
+function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rules, runs }: NamedBySessions, entries: DelegateEntryDto[]): DelegateSessionDto {
     return {
         id: s.id,
         agent: { id: s.agentId, name: agents.get(s.agentId)?.name ?? null },
@@ -91,7 +106,7 @@ function toSessionDto(ctx: RequestContext, s: DelegateSessionRow, { agents, rule
         endedAt: s.endedAt,
         endReason: s.endReason as DelegateEndReason | null,
         endedByUserId: s.endedByUserId,
-        entries: entries.map(toEntryDto),
+        entries,
         earlierEntries: Math.max(0, s.lastSeq - entries.length),
         runsHere: s.runsHere,
         run: s.endedAt === null && s.runRequestId ? toRunDto(ctx, runs.get(s.runRequestId)) : null,
@@ -104,7 +119,7 @@ async function readDelegate(db: PrismaTx, ctx: RequestContext, item: Pick<WorkIt
     const sessions = await DelegateRepository.listOfItem(db, ctx, item.id, DELEGATE_LIMITS.sessionsShown);
     const waitedOn = sessions.flatMap((s) => (s.endedAt === null && s.runRequestId ? [s.runRequestId] : []));
     const [entries, agents, runs, rules] = await Promise.all([
-        DelegateRepository.entriesOf(db, ctx, sessions, DELEGATE_LIMITS.entriesShown),
+        entriesShown(db, ctx, item.id, sessions),
         readModuleAgents(db, ctx, [...sessions.map((s) => s.agentId), ...(item.delegateAgentId ? [item.delegateAgentId] : [])]),
         waitedOn.length > 0 ? readModuleAgentRuns(db, ctx, waitedOn) : new Map<string, ModuleRunStanding>(),
         AutomationRuleRepository.namesByIds(db, ctx, sessions.flatMap((s) => s.startedByRuleId ?? [])),

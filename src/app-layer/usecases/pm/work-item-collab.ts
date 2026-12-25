@@ -137,11 +137,9 @@ function cleanBody(ctx: RequestContext, body: ItemTextInput, agents: AgentAllowa
 const writesByHand = (ctx: RequestContext): boolean => isPersonContext(ctx) && ctx.pmVia === undefined && !isTenantSystemUserId(ctx.userId);
 
 /** The agent a new comment asks, or null; refused where it names several, or its author may not hand work over. */
-async function agentAskedBy(ctx: RequestContext, workItemId: string, text: ItemText, open: boolean): Promise<string | null> {
+async function agentAskedBy(ctx: RequestContext, workItemId: string, text: ItemText): Promise<string | null> {
     const [agentId, another] = text.agentIds;
     if (agentId === undefined) return null;
-    // A container of the release before this one does not know the node, so nothing stores it yet (decisions 812 and 842).
-    if (!open) throw badRequest('Asking an agent in a comment is not open yet. Take the agent out of your comment.', { reason: 'AGENT_MENTION_NOT_OPEN' });
     if (!mayDelegateWorkItems(ctx)) return refusePm(ctx, 'WorkItem', workItemId, 'PM_WORK_ITEMS_DELEGATE_REQUIRED', 'You may not hand work to agents. Take the agent out of your comment.');
     if (another !== undefined) throw badRequest('A comment asks one agent. Keep one and take the others out.', { reason: 'ONE_AGENT_A_COMMENT' });
     return agentId;
@@ -201,19 +199,17 @@ export async function addImportedCommentInTx(
 /**
  * A person's new comment. `inTx` runs last in its transaction (A38a: an emailed
  * reply is settled with the comment it became, or neither is written).
- * `asksAgents`: the comment may ask the agent it names. No route says so in this
- * release.
  */
 export async function addComment(
     ctx: RequestContext,
     workItemId: string,
     input: { body: ItemTextInput; uploadIds?: readonly string[] },
-    { inTx, asksAgents = false }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void>; asksAgents?: boolean } = {},
+    { inTx }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
 ) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     // An agent is picked, never spelled: its token in a plain string stays text.
     const text = cleanBody(ctx, input.body, () => typeof input.body !== 'string' && writesByHand(ctx));
-    const agentId = await agentAskedBy(ctx, workItemId, text, asksAgents);
+    const agentId = await agentAskedBy(ctx, workItemId, text);
     const { created, mentions, attachments, ask } = await runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         if (agentId) {
