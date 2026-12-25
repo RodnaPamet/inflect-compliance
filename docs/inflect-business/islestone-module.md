@@ -5451,7 +5451,8 @@ requests; c, webhooks, which need A35's events):
   beside the creator's module role and the projects
   (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
   whatever asks for a caller's visibility honours the limit; a key's context
-  without a limit entry sees no project. A key bound to an agent holds nothing.
+  without a limit entry sees no project. A key bound to an agent held nothing
+  until 6.2a gave it the read keys alone.
 - **One door**: a key reaches `pm/v1` and is refused at every other path of the
   module, `*` included (`api-key-path-scope.ts`). Lists, search, analytics,
   exports, live streams and a person's own things therefore refuse a key without
@@ -6243,7 +6244,7 @@ What this repository already holds for each, from the research:
 | 5.5b Jira | — | Finished in Islestone (decision 801), ported in A39 |
 | 5.5c Linear | — | Built in A40 (A40a, A40b) on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
-| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`; D13 offers module read tools only, so a propose tool for a module (a proposed work-item change) is a Platform change to D13's seam. The tools themselves are new. |
+| 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`. **The read tools are built (6.2a, below).** Proposals are next: a module's propose tool exists since CRM's `crm_propose_task`, so a proposed work item takes that seam. |
 | 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
 | 6.4 Assistant | Medium | This repository's assistant surface, given the module's tools and context. |
 | 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (decision 831). |
@@ -6256,6 +6257,31 @@ What this repository already holds for each, from the research:
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
 | 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
+
+As built (6.2a, the read tools; Islestone's ADR 0003 section 4: an agent's authority only
+narrows), 2026-12-25:
+
+- **Eight tools** at `/api/mcp`, in agent runs and in the assistant, offered where the
+  workspace holds the module: `pm_get_setup` (what the ids mean, and today's date),
+  `pm_list_projects`, `pm_list_milestones`, `pm_list_cycles`, `pm_search`,
+  `pm_list_work_items`, `pm_get_work_item` (with its sub-items and relations) and
+  `pm_list_work_item_comments`. Each is a read the public API or a page makes, in the public
+  API's shapes, with text as plain text only. Members carry no address.
+- **What an agent sees** is what the person it acts for sees, narrowed by its key's scopes and
+  projects and by its own grants, policy card and kill switch.
+- **An agent's key may hold `pm:read` and `pm_work_items:read`** and none that writes. A row
+  that names one anyway gives it nothing: an agent keeps a scope's `view` keys alone
+  (`src/lib/auth/api-key-modules.ts`). The public API refuses an agent's key
+  (`AGENT_USES_TOOLS`), because there its grants and its card would judge nothing.
+- **A run the worker executes** carries the person's module role, or the key's scopes and
+  projects, as the request that started it did (`rebuildRunContext`). It now names its
+  workspace's slug too: every module's data gate asks for it, and without it CRM's own tools
+  found nothing in such a run. A rule's run still holds no module.
+- **Two starting points** in the agent builder: "Project status" and "Overdue work". They
+  answer and change nothing.
+- **Not built yet:** pages, dashboards and analytics as tools. No scope of the closed list
+  (Islestone's decision 647) reads them, so a new one is the owner's choice. Proposals follow
+  as 6.2b.
 
 ### Retirement of Islestone
 

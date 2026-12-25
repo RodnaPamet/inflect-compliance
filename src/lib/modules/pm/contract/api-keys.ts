@@ -4,7 +4,10 @@
  * 648; the module map's decisions 823 and 824).
  *
  * The keys are the Platform's (`TenantApiKey`, `iflk_`). A key reaches the
- * module at ONE place, the public API under `pm/v1`, and only with a scope of
+ * module's paths at ONE place, the public API under `pm/v1`, and an agent's key
+ * not even there: it reads through the agent tools at `/api/mcp`
+ * (`../agent-tools.ts`), with the two scopes that read
+ * (`agentMayHoldModuleScope`). Either way it needs a scope of
  * the module's own closed list: there is no `pm:*`, and `*` (every Platform
  * domain) carries none of them, so no key issued before this module existed
  * gained anything the day it arrived.

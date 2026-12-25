@@ -61,6 +61,8 @@ import { WorkflowRunStatus } from '@prisma/client';
 import { runInTenantContext, runInGlobalContext } from '@/lib/db/rls-middleware';
 import { initiatorAuthority } from '@/app-layer/context-system';
 import { keyAuthorityFromScopes } from '@/lib/auth/api-key-auth';
+import { resolveApiKeyModuleAuthority } from '@/lib/auth/api-key-modules';
+import type { PermissionSet } from '@/lib/permissions';
 import {
     intersectPermissionSets,
     intersectPermissions,
@@ -2454,6 +2456,9 @@ export async function rebuildRunContext(row: {
                 role: true,
                 customRole: { select: { baseRole: true, permissionsJson: true } },
                 restrictedAccess: true,
+                // The member's role in a role-layered module (PM's, owner
+                // decision 802): its keys and its project visibility come from it.
+                moduleRoles: { select: { module: true, role: true } },
                 tenant: { select: { slug: true, organizationId: true } },
             },
         }),
@@ -2532,6 +2537,25 @@ export async function rebuildRunContext(row: {
     }
 
     const member = initiatorAuthority(membership, heldModules);
+    // What the key holds in a role-layered module, and the module's own limit on
+    // it (PM's projects), read as a request with the key reads them: its scopes
+    // alone say neither, and a run must not see a project its key may not.
+    const inModules = apiKeyScopes
+        ? await resolveApiKeyModuleAuthority(
+              {
+                  requestId: `agent-run-${row.id}`,
+                  userId: row.startedByUserId,
+                  tenantId: row.tenantId,
+                  role: member.role,
+                  permissions: member.permissions,
+                  appPermissions: member.appPermissions,
+                  apiKeyId: row.triggeredViaKeyId as string,
+                  heldModules,
+                  ...(row.agentId ? { agentId: row.agentId } : {}),
+              },
+              apiKeyScopes,
+          )
+        : null;
     // key now ∧ the principal's membership now — the conjunction
     // `resolveKeyInitiatorContext` applies to a job a key queued, applied here
     // to a run a key started. Never more than either term.
@@ -2539,7 +2563,12 @@ export async function rebuildRunContext(row: {
         ? {
               role: lowerRole(member.role, keyAuthority.role),
               permissions: intersectPermissions(member.permissions, keyAuthority.permissions),
-              appPermissions: intersectPermissionSets(member.appPermissions, keyAuthority.appPermissions),
+              appPermissions: intersectPermissionSets(member.appPermissions, {
+                  ...keyAuthority.appPermissions,
+                  ...inModules?.domains,
+              } as PermissionSet),
+              moduleRoles: inModules?.moduleRoles,
+              apiKeyModuleLimits: inModules?.limits,
           }
         : member;
 
@@ -2551,6 +2580,10 @@ export async function rebuildRunContext(row: {
         requestId: `agent-run-${row.id}`,
         userId: row.startedByUserId,
         tenantId: row.tenantId,
+        // As a request's context names it. Every module's data gate asks the
+        // release flag by the slug first (`assertTenantHoldsModule`), so without
+        // it a module's tools found nothing in a run a worker executes.
+        ...(membership.tenant ? { tenantSlug: membership.tenant.slug } : {}),
         // The principal's authority exactly as a request resolves it, custom
         // role and coarse flags included (`initiatorAuthority`, #4362) —
         // intersected with the key's when a key started the run (#4386).
