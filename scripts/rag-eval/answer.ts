@@ -39,6 +39,16 @@
  *     per-user rate for this one command, because the set has 91 questions and
  *     the defaults are 50 a day and 5 a minute.
  *
+ * A SET ABOUT THE TEXTS OF PROJECTS (Islestone module 6.5d) is the same stage
+ * for `pm_find_related` (`searchMeasuredBy`): the scope mounts the PM module's
+ * search and leaves `search_knowledge` as the committed records leave it. Two
+ * things differ. That tool's answer names no embedding model, because its use
+ * case refuses to search with any but the mounted revision's. And the model is
+ * not offered the module's searches by WORDS (`WORD_SEARCHES`): it would answer
+ * some questions through them, no passage of the measured search would be there
+ * to score, and a paid run would end without a record. What it may read once it
+ * has found a record stays.
+ *
  * What the contexts are: the `search_knowledge` results as the MODEL saw them,
  * read off the next request the loop sends (so a result the guard latched on,
  * which the model never saw, is not a context), in call order, de-duplicated,
@@ -71,21 +81,20 @@
  *       --manifest rag-out/corpus.json --retrieval rag-out/retrieval.json \
  *       --proxy http://127.0.0.1:8787 --out rag-out/answers.json [--pass distractors]
  */
-import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { z } from 'zod';
 
 import prisma from '@/lib/prisma';
 import type { RequestContext } from '@/app-layer/types';
-import { resolveMemberContextWithReason } from '@/app-layer/context-system';
 import { askAssistant, GUARD_REFUSAL_SENTENCE, isGuardRefusal } from '@/app-layer/usecases/assistant';
 import { AnthropicAssistantProvider, splitSpecifier } from '@/app-layer/ai/assistant/turn-provider';
 import type { AssistantTurnProvider, ProviderRequest, ProviderTurn } from '@/app-layer/ai/assistant/tool-loop';
-import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
-import { withRagEvaluationMount, type RagEvaluationMount } from '@/app-layer/services/rag-evaluation-mount';
+import type { EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
+import type { ModuleSearchUnanswered } from '@/app-layer/usecases/module-knowledge-search';
 import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
-import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
+import { withRagEvaluationMount, type RagEvaluationMount } from '@/app-layer/services/rag-evaluation-mount';
+import { modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
 import { checkRagEvaluationSet, ragSetHash, restsOnNote, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
     MAX_TOOL_RESULT_CHARS,
@@ -95,13 +104,14 @@ import {
     type RagAnswerResponse,
     type RagAnswersFile,
 } from '@/lib/ai/evals/rag-answer-contract';
-import { hashForLookup } from '@/lib/security/encryption';
 
 import { resolveFlueModel } from '@/lib/agentic/flue/model-selection';
 
-import { corpusOwnerEmail, type CorpusManifest, type CorpusTenant } from './corpus';
+import { corpusOwnerContext } from './asker';
+import type { CorpusManifest, CorpusTenant } from './corpus';
 import { PROBE_OUTPUT_KIND } from './probe';
 import { SET_FILE } from './rerun';
+import { searchMeasuredBy, type MeasuredSearch } from './search-seam';
 import { assertLoopbackDatabase, parseArgs } from './shared';
 
 /** The value the stage's ANTHROPIC_API_KEY must hold: the real key is the proxy's alone. */
@@ -111,6 +121,10 @@ export const EXIT_BUDGET_EXHAUSTED = 5;
 const RAGAS_JOB = 'ragas';
 const LOOPBACK_PROXY = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
 const MAX_CONTEXTS = 50;
+/** The PM module's searches by words, page searches included: withheld from the model while its search by meaning is measured (the header). */
+export const WORD_SEARCHES = /^pm_(search|list_work_items)/;
+/** Of a module's search that did not answer, the reasons that are about one moment: its question is asked once more. */
+const PASSING: ReadonlySet<string> = new Set<ModuleSearchUnanswered>(['QUERY_DEADLINE', 'EMBED_FAILED']);
 /** The most other tool results one answer may carry (`toolResults`, bounded by the contract). */
 const MAX_TOOL_RESULTS = 50;
 
@@ -142,7 +156,7 @@ export class AnswerStageError extends Error {
     }
 }
 
-// ─── Reading a search_knowledge result as the model saw it ──────────────────
+// ─── Reading a search's result as the model saw it ──────────────────────────
 
 /** One passage as the tool returned it: the chunk's key and its text, nothing else. */
 export interface RetrievedContext {
@@ -195,7 +209,7 @@ function hitOf(raw: unknown): RetrievedContext {
 }
 
 /**
- * One `search_knowledge` result as the tool loop handed it to the model: the
+ * One result of the measured search as the tool loop handed it to the model: the
  * funnel's payload (`content[0]`, pretty-printed JSON), the provenance block
  * after it, and possibly the loop's truncation note in place of the end.
  * Whole, the payload is parsed; cut, the hits the model saw whole are kept and
@@ -231,7 +245,7 @@ export function readSearchResult(content: string): {
     }
     // Cut by the loop's byte bound: keep the hits that are whole.
     if (!content.includes('[TRUNCATED:')) throw new AnswerStageError('TOOL_RESULT_UNREADABLE', 'the payload ends early with no truncation note');
-    const head = /^\{\s*"available":\s*(true|false),\s*"embeddingModel":\s*("(?:[^"\\]|\\.)*")/.exec(content);
+    const head = /^\{\s*"available":\s*(true|false)(?:,\s*"embeddingModel":\s*("(?:[^"\\]|\\.)*"))?/.exec(content);
     if (!head) throw new AnswerStageError('TOOL_RESULT_UNREADABLE', 'a cut payload does not begin as a search result');
     const hits: RetrievedContext[] = [];
     const at = content.indexOf('"hits": [');
@@ -246,22 +260,23 @@ export function readSearchResult(content: string): {
             i = close + 1;
         }
     }
-    return { available: head[1] === 'true', embeddingModel: JSON.parse(head[2]) as string, reason: null, hits, truncated: true };
+    return { available: head[1] === 'true', embeddingModel: head[2] === undefined ? null : (JSON.parse(head[2]) as string), reason: null, hits, truncated: true };
 }
 
 // ─── The provider the stage hands the loop ──────────────────────────────────
 
 /**
  * Wraps the product's provider for one question: refuses a turn for any model
- * but the share's (it would be unpriced), reads every `search_knowledge`
- * result the model is about to see, sums the usage, and tells a budget refusal
- * (the proxy's 402) from any other failure. It never changes what is sent or
- * what comes back.
+ * but the share's (it would be unpriced), reads every result of the measured
+ * search the model is about to see, sums the usage, and tells a budget refusal
+ * (the proxy's 402) from any other failure. It never changes what comes back,
+ * and of what is sent only the tools: a module's searches by words are left out
+ * while its search by meaning is measured.
  */
 export class CapturingTurnProvider implements AssistantTurnProvider {
     calls = 0;
     budgetExhausted = false;
-    /** A failure that makes the answer not the product's; `retryable` when it was the upstream's. */
+    /** A failure that makes the answer not the product's; `retryable` when it was the upstream's, or a moment's. */
     failure: { reason: AnswerStageRefusal; detail: string; retryable: boolean } | null = null;
     private usage: { inputTokens: number; outputTokens: number } | null = { inputTokens: 0, outputTokens: 0 };
     private readonly read = new Set<string>();
@@ -273,6 +288,7 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
         private readonly inner: AssistantTurnProvider,
         private readonly answerModel: string,
         private readonly embeddingModel: string,
+        private readonly search: Pick<MeasuredSearch, 'tool' | 'module'> = { tool: SEARCH_KNOWLEDGE_TOOL },
     ) {}
 
     get contexts(): readonly RetrievedContext[] {
@@ -296,7 +312,7 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
     private collect(history: ProviderRequest['history']): void {
         for (const entry of history) {
             if (entry.role !== 'tool' || this.read.has(entry.id)) continue;
-            if (entry.name !== SEARCH_KNOWLEDGE_TOOL) {
+            if (entry.name !== this.search.tool) {
                 this.read.add(entry.id);
                 if (this.others.length >= MAX_TOOL_RESULTS) this.fail('TOO_MANY_CONTEXTS', `more than ${MAX_TOOL_RESULTS} other tool results`);
                 this.others.push({ name: entry.name.slice(0, 64), text: entry.content.slice(0, MAX_TOOL_RESULT_CHARS) });
@@ -310,8 +326,12 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
                 const e = err instanceof AnswerStageError ? err : new AnswerStageError('TOOL_RESULT_UNREADABLE', String(err));
                 this.fail(e.reason, e.message);
             }
-            if (!result.available) this.fail('SEARCH_UNAVAILABLE', result.reason ?? 'the search was unavailable');
-            if (result.embeddingModel !== this.embeddingModel) {
+            if (!result.available) {
+                const reason = result.reason ?? 'the search was unavailable';
+                this.fail('SEARCH_UNAVAILABLE', reason, this.search.module !== undefined && PASSING.has(reason));
+            }
+            // A module's search says no model: its use case refused any but the mounted revision's.
+            if (this.search.module === undefined && result.embeddingModel !== this.embeddingModel) {
                 this.fail('SEARCH_OTHER_REVISION', `searched with ${result.embeddingModel}, measured ${this.embeddingModel}`);
             }
             for (const hit of result.hits) {
@@ -332,7 +352,7 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
         this.calls += 1;
         let turn: ProviderTurn;
         try {
-            turn = await this.inner.complete(req);
+            turn = await this.inner.complete(this.search.module === undefined ? req : { ...req, tools: req.tools.filter((t) => !WORD_SEARCHES.test(t.name)) });
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             if (/\b402\b/.test(message) && message.includes('budget_exhausted')) this.budgetExhausted = true;
@@ -432,19 +452,9 @@ export function questionsToAsk(
 }
 
 async function askerContext(tenant: CorpusTenant, caseId: string): Promise<RequestContext> {
-    const user = await prisma.user.findUnique({
-        where: { emailHash: hashForLookup(corpusOwnerEmail(tenant.slug)) },
-        select: { id: true },
-    });
-    if (!user) throw new AnswerStageError('NO_ASKER', `the corpus tenant ${tenant.slug} has no corpus owner`);
-    const resolved = await resolveMemberContextWithReason({
-        tenantId: tenant.id,
-        userId: user.id,
-        job: 'rag-eval-answer',
-        discriminator: caseId,
-    });
-    if (!resolved.ok) throw new AnswerStageError('NO_ASKER', `the corpus owner is not an ACTIVE member (${resolved.reason})`);
-    return resolved.ctx;
+    const owner = await corpusOwnerContext(tenant, 'rag-eval-answer', caseId);
+    if (!owner.ok) throw new AnswerStageError('NO_ASKER', owner.detail);
+    return owner.ctx;
 }
 
 type CaseOutcome = { readonly kind: 'answered'; readonly response: RagAnswerResponse } | { readonly kind: 'budget' };
@@ -455,11 +465,12 @@ async function answerCase(
     question: string,
     mount: RagEvaluationMount,
     answerModel: string,
+    search: MeasuredSearch,
 ): Promise<CaseOutcome> {
     const endpoint = `${opts.proxy}/v1/messages`;
     const make = opts.provider ?? ((url: string) => new AnthropicAssistantProvider(PROXY_HELD_KEY, undefined, url));
     for (let attempt = 1; ; attempt++) {
-        const capture = new CapturingTurnProvider(make(endpoint), answerModel, mount.revision.embeddingModel);
+        const capture = new CapturingTurnProvider(make(endpoint), answerModel, mount.revision.embeddingModel, search);
         let message: string;
         try {
             const answer = await withRagEvaluationMount(mount, () =>
@@ -521,7 +532,8 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
 
     // The answers must be retrieved under the revision the retrieval stage
     // measured, which is the gate's key for this deployment.
-    const revision = knowledgeRetrieverRevision(opts.route ?? deploymentRoute(), deploymentParserRevision(), deploymentRerankModel());
+    const search = searchMeasuredBy(opts.set);
+    const revision = search.revision(opts.route ?? deploymentRoute());
     if (retrieverRevisionKey(revision) !== retrieverRevisionKey(opts.retrieval.retrieverRevision)) {
         throw new AnswerStageError('REVISION_MISMATCH', 'this deployment’s retriever revision is not the one the retrieval stage measured');
     }
@@ -537,9 +549,9 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
         }
         // ONE tenant per question: the scope admits the tenant this case is
         // asked in, and no other, for exactly the duration of its question.
-        const mount: RagEvaluationMount = { state: 'MOUNTED', revision, evaluation: { tenantId: tenant.id, setHash } };
+        const mount: RagEvaluationMount = { state: 'MOUNTED', revision, evaluation: { tenantId: tenant.id, setHash, ...(search.module === undefined ? {} : { module: search.module }) } };
         const ctx = await askerContext(tenant, c.id);
-        const outcome = await answerCase(opts, ctx, c.question, mount, answerModel);
+        const outcome = await answerCase(opts, ctx, c.question, mount, answerModel, search);
         if (outcome.kind === 'budget') {
             stopped = true;
             unanswered.push(c.id);

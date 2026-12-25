@@ -33,7 +33,8 @@
  *                whatever became of it. Nobody is asked twice to pay for one
  *                key: whoever started a run that failed knows it failed
  *   DAY_SPENT    it is Sunday (the weekly run's day, whose shared cap garak
- *                draws on too), or a Ragas run was already started today (UTC).
+ *                draws on too), or a Ragas run was already started today (UTC),
+ *                other than one that asked no paid model.
  *                At most one share a day; the next weekly run measures it
  *   STALE        none of these: a measurement is due
  *
@@ -157,6 +158,9 @@ export interface PastRun {
     readonly createdAt: string;
 }
 
+/** How rag-eval.yml titles a run that asked no paid model (`measure: projects`, Islestone module 6.5d): it spent no share. */
+const FREE_RUN = ' projects';
+
 export type RerunDecision = 'CURRENT' | 'ALREADY_RUN' | 'DAY_SPENT' | 'STALE';
 
 export function decideRerun(input: {
@@ -168,7 +172,8 @@ export function decideRerun(input: {
     if (input.records.some((r) => r.status === 'COMPLETE' && recordEvaluationKey(r) === input.key)) return 'CURRENT';
     if (input.runs.some((r) => r.displayTitle.split(/\s+/).includes(input.key))) return 'ALREADY_RUN';
     const today = input.now.toISOString().slice(0, 10);
-    if (input.now.getUTCDay() === 0 || input.runs.some((r) => r.createdAt.slice(0, 10) === today)) return 'DAY_SPENT';
+    const spent = input.runs.filter((r) => !r.displayTitle.endsWith(FREE_RUN));
+    if (input.now.getUTCDay() === 0 || spent.some((r) => r.createdAt.slice(0, 10) === today)) return 'DAY_SPENT';
     return 'STALE';
 }
 

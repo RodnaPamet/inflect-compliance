@@ -384,6 +384,15 @@ describe('the agent sheet', () => {
         expect(document.getElementById('agent-builder-sheet-notice')!.textContent).toBe(B.sheet.switchedOn.replace('{name}', 'Weekly pipeline'));
     });
 
+    it('opens a new version without the tools that are offered no more, and says which', async () => {
+        openSheet({ agent: agent(), profile: profile([version({ toolNames: ['crm_gone', TOOLS[0]!.name] })]) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        expect(document.getElementById('agent-builder-tools-left-out')!.textContent).toBe(B.form.toolsLeftOut.replace('{tools}', 'crm_gone'));
+        expect(document.getElementById(`agent-builder-tool-${TOOLS[0]!.name}`)!.getAttribute('aria-checked')).toBe('true');
+    });
+
     it('starts a Test run and shows its status and error', async () => {
         mockSwrStore.set(runPath('run-1'), { id: 'run-1', status: 'FAILED', errorMessage: 'The model refused.' });
         openSheet({ agent: agent({ status: 'ACTIVE', nextStep: 'ON' }), profile: profile([version()]) });

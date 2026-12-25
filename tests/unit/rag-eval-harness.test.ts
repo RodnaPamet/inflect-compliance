@@ -49,7 +49,7 @@ import {
 import type { CorpusManifest } from '../../scripts/rag-eval/corpus';
 import { SET_FILE, slugOf } from '../../scripts/rag-eval/rerun';
 import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
-import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
+import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, NOT_ASKED, type PrintedVerdict } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -149,6 +149,14 @@ describe('the night is held to its floors (Ragas 2.3)', () => {
         expect(holdFloors(null, rec).reasons).toEqual(['retrieval stage: no verdict was written']);
         expect(holdFloors(probe, null).reasons).toEqual(['record: no verdict was written']);
         expect(holdFloors(null, null).held).toBe(false);
+    });
+
+    it('a run asked for no answers (Islestone 6.5d) is held to the retrieval floors, and a missing record is still a failure', () => {
+        expect(holdFloors(probe, NOT_ASKED)).toEqual({ held: true, reasons: [] });
+        expect(holdFloors(null, NOT_ASKED).reasons).toEqual(['retrieval stage: no verdict was written']);
+        const slow = { ...retrieval, p95LatencyMs: { value: 400, floor: 300, meets: false } };
+        expect(holdFloors({ ok: true, retrieval: slow }, NOT_ASKED).reasons).toEqual(['retrieval stage: p95 latency is 400.0 ms, the ceiling (D-L4-9) is 300 ms']);
+        expect(holdFloors(probe, null).held).toBe(false);
     });
 
     it('a retrieval miss, and a figure that was not measured, are each not held', () => {
