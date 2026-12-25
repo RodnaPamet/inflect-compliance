@@ -6581,6 +6581,16 @@ As built (7.5a, why something is late, and "what if"), 2026-12-25:
   `"state":` for a piece of its own envelope and ends the run; this one says `lateness`.
 - No table, index, migration or permission key was added.
 
+As built (7.7, a guide for an agent of your own), 2026-12-25:
+
+- `docs/pm-external-agents.md` tells whoever connects an agent that runs elsewhere, such as a coding
+  agent, how to register it, which three tools and scopes it needs, and how it takes an item, reports,
+  asks and hands a pull request back. The API consumer guide links to it.
+- **What it says is missing.** The agent register is Compliance's, so a workspace that holds only this
+  module cannot connect an outside agent yet. An agent is not told what became of its proposal.
+- **Left out.** MCP Apps, the interactive board inside another assistant (plan 7, question 6; the
+  recommended answer).
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
