@@ -18,6 +18,8 @@ import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { INHERITED_REACH_CUT_CAP, type InheritedReportCut } from '@/lib/inherited-reach-bounds';
 import { INHERITED_PANEL_CUT_HINT } from '@/lib/inherited-reach-cut-hints';
 
+import { UnalignedMappingsNotice, type UnalignedMappingsView } from './UnalignedMappingsNotice';
+
 /**
  * "Coverage from your other frameworks" — the framework Coverage tab's second
  * half, reading `computeInheritedCoverage` (usecases/framework/inherited-coverage.ts).
@@ -37,6 +39,10 @@ import { INHERITED_PANEL_CUT_HINT } from '@/lib/inherited-reach-cut-hints';
  * Frameworks list does. A report that says it was cut but names no cause (a
  * response from before `truncatedBy` existed) keeps the plain lower-bound
  * notice, which claims no limit it cannot know.
+ *
+ * Mappings written against other requirement codes than this framework's, or
+ * than those a tenant's controls hang off, are not followed; the panel names
+ * them (`UnalignedMappingsNotice`) rather than read as "nothing reaches it".
  */
 
 type MappingStrength = 'EQUAL' | 'SUPERSET' | 'SUBSET' | 'INTERSECT' | 'RELATED';
@@ -77,6 +83,8 @@ export interface InheritedCoveragePayload {
      * wire: an older response carries only `truncated`.
      */
     truncatedBy?: readonly InheritedReportCut[];
+    /** Mappings not followed here. Optional on the wire: an older response has none. */
+    unalignedMappings?: UnalignedMappingsView;
 }
 
 const STATUS_VARIANT: Record<string, StatusBadgeVariant> = {
@@ -142,6 +150,7 @@ export function InheritedCoveragePanel({
                               <TruncationBanner
                                   truncated
                                   cap={INHERITED_REACH_CUT_CAP[cut]}
+                                  lead="limit"
                                   hint={t(INHERITED_PANEL_CUT_HINT[cut])}
                               />
                           </div>
@@ -152,12 +161,16 @@ export function InheritedCoveragePanel({
                           </InlineNotice>
                       )}
 
+                <UnalignedMappingsNotice unaligned={data.unalignedMappings} />
+
                 {open.length === 0 ? (
                     // Two different absences: nothing reached at all, and
                     // everything reached already has its own control.
                     data.requirements.length > 0 ? (
                         <InlineEmptyState title={t('detail.inherited.allDirect')} />
-                    ) : (
+                    ) : data.unalignedMappings?.thisFramework || (data.unalignedMappings?.sources.length ?? 0) > 0 ? null : (
+                        // "No other framework reaches this one" would be false
+                        // beside a notice naming mappings that were not followed.
                         <InlineEmptyState
                             title={t('detail.inherited.emptyTitle')}
                             description={t('detail.inherited.emptyDescription')}

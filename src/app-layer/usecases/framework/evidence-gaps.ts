@@ -24,6 +24,18 @@
  *     the losses, and "no evidence gap" needs both to be empty (2026-12-24);
  *   - a control marked not applicable is left out, per framework (2026-12-24).
  *
+ * WHAT IS LISTED, AND IN WHICH ORDER.
+ *   - A requirement with an applicable control of its own that KEEPS its
+ *     evidence is not listed as reached through a mapping, as the inherited
+ *     panel beside this one leaves it out. It is listed when one of its own
+ *     controls loses evidence, with how many others keep theirs.
+ *   - `impact` is FULL only when every control linked to the requirement that
+ *     holds evidence now loses it. A mapped requirement is never FULL: a mapping
+ *     says two obligations overlap, not that this one rested on that control.
+ *   - FULL before PARTIAL, linked before mapped, the soonest lapse, then code.
+ *   - Requirements of packs the workspace did not choose are left out, as
+ *     `computeCoverage` leaves them out (`pack-scope.ts`).
+ *
  * ONE ROW PER OBLIGATION. A framework can exist twice in the catalogue, and a
  * tenant's links hang off one row while the mappings land on the other. Every
  * requirement is re-pointed at the REQUESTED framework's own row through
@@ -40,10 +52,12 @@
  *   - `NOT_ASSESSED` — the tenant holds no current evidence at all, or no
  *                      applicable control linked to this framework does: "no
  *                      gap" would be a statement about nothing;
- *   - `NO_GAPS`      — controls on this framework hold current evidence, and
- *                      none of them (nor any control reaching this framework
- *                      through a mapping) loses its last item by the horizon or
- *                      depends on one due for review by then;
+ *   - `NO_GAPS`      — applicable controls linked to this framework's
+ *                      requirements IN SCOPE hold current evidence, and none of
+ *                      them loses its last item by the horizon or depends on one
+ *                      due for review by then, nor does any control a mapping
+ *                      brings to such a requirement with no kept control. It says
+ *                      nothing of a control linked only to a pack not chosen;
  *   - `GAPS`         — controls lose their last item; with witnesses. Some may
  *                      be due for review too, listed apart;
  *   - `REVIEW_DUE`   — no control loses its last item, but some rest on items
@@ -52,6 +66,7 @@
 import { forbidden, notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
+import { recordEvidenceGapReport, type EvidenceGapReportOutcome } from '@/lib/observability/metrics';
 import {
     EvidenceGapRepository,
     type FrameworkLinkRow,
@@ -72,6 +87,9 @@ import {
     type RequirementRoute,
     type RequirementWitness,
 } from '../../services/evidence-gap-projection';
+import { findUnalignedMappings, type UnalignedMappings } from '../../services/unaligned-mappings';
+import { MAPPING_STRENGTH_RANK } from '../../domain/requirement-mapping.types';
+import { partitionByScope, resolveRequirementScope } from './pack-scope';
 import type { RequestContext } from '../../types';
 
 /** The owner's horizon (2026-12-18). */
@@ -86,6 +104,8 @@ export interface EvidenceGapControlView {
     readonly code: string | null;
     readonly name: string;
     readonly supportNow: number;
+    /** When the last of its evidence stops counting. */
+    readonly lapsesAt: string;
     readonly evidence: readonly EvidenceGapEvidenceView[];
 }
 
@@ -96,6 +116,12 @@ export interface EvidenceGapRequirementView {
     readonly title: string | null;
     readonly section: string | null;
     readonly via: 'DIRECT' | 'INHERITED';
+    /** FULL when no other control linked to it holds evidence by the horizon; never FULL through a mapping. */
+    readonly impact: 'FULL' | 'PARTIAL';
+    /** Other applicable controls linked to it that keep their evidence. */
+    readonly stillSupportedBy: number;
+    /** Other applicable controls linked to it that rest on evidence due for review by the horizon. */
+    readonly othersDueForReview: number;
     readonly controlIds: readonly string[];
     readonly witness: RequirementWitness & {
         /** Present on an inherited route: where the control's own link lands. */
@@ -117,6 +143,11 @@ interface EnabledBase {
     readonly horizon: string;
 }
 
+interface AssessedBase extends EnabledBase {
+    /** Mappings that are not followed here, because they use other requirement codes. */
+    readonly unalignedMappings: UnalignedMappings;
+}
+
 export type FrameworkEvidenceGaps =
     | { readonly enabled: false }
     | (EnabledBase & {
@@ -126,12 +157,12 @@ export type FrameworkEvidenceGaps =
           /** The limit of the first read that was cut, for the banner. */
           readonly cap: number;
       })
-    | (EnabledBase & {
+    | (AssessedBase & {
           readonly status: 'NOT_ASSESSED';
           readonly truncated: false;
           readonly reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (EnabledBase &
+    | (AssessedBase &
           EvidenceGapClassView & {
               readonly status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
               readonly truncated: false;
@@ -158,11 +189,11 @@ function assertCanSeeEvidenceGaps(ctx: RequestContext): void {
  * links here are. The second is the readiness report's rule, and it is what
  * keeps such a control from coming back through another framework's mapping.
  */
-function scopedOutOf(links: readonly FrameworkLinkRow[], aliases: FamilyRequirementAliases) {
+function scopedOutOf(ownLinks: readonly FrameworkLinkRow[]) {
     const pairs = new Set<string>();
     const linkedHere = new Set<string>();
     const applicableHere = new Set<string>();
-    for (const link of collapseLinksToOwnRequirements(links, aliases)) {
+    for (const link of ownLinks) {
         linkedHere.add(link.control.id);
         if (isApplicable(link)) applicableHere.add(link.control.id);
         else pairs.add(`${link.requirementId} ${link.control.id}`);
@@ -178,30 +209,55 @@ function isApplicable(link: FrameworkLinkRow): boolean {
 
 type Candidate = RequirementRoute & { readonly onOwnRow: boolean };
 
-/** A control's own link before a mapping, then this framework's own row before its twin's. */
+/**
+ * A control's own link before a mapping; then, between two links, this
+ * framework's own row before its twin's, and between two mappings the stronger,
+ * then the lower id.
+ */
 function outranks(candidate: Candidate, held: Candidate): boolean {
     if (candidate.via !== held.via) return candidate.via === 'DIRECT';
-    return candidate.onOwnRow && !held.onOwnRow;
+    if (!candidate.mapping || !held.mapping) return candidate.onOwnRow && !held.onOwnRow;
+    const byStrength = MAPPING_STRENGTH_RANK[candidate.mapping.strength] - MAPPING_STRENGTH_RANK[held.mapping.strength];
+    return byStrength !== 0 ? byStrength > 0 : candidate.mapping.id < held.mapping.id;
 }
 
 interface OwnImpact {
     readonly own: FrameworkRequirementRow;
     readonly routes: readonly Candidate[];
+    readonly via: 'DIRECT' | 'INHERITED';
+    readonly impact: 'FULL' | 'PARTIAL';
+    readonly stillSupportedBy: number;
+    readonly othersDueForReview: number;
+}
+
+/** What this framework's own links say about the controls holding evidence now. */
+interface OwnFramework {
+    readonly requirements: ReadonlyMap<string, FrameworkRequirementRow>;
+    readonly aliases: FamilyRequirementAliases;
+    readonly scopedOut: (ownRequirementId: string, controlId: string) => boolean;
+    /** Own requirement → the applicable controls linked to it that hold evidence now. */
+    readonly evidencedControls: ReadonlyMap<string, ReadonlySet<string>>;
+    readonly kept: ReadonlySet<string>;
+    readonly dueForReview: ReadonlySet<string>;
 }
 
 /** One class of the tenant-wide projection, collapsed onto this framework's own requirements. */
 function narrowToFramework(
     part: EvidenceGapClass,
-    own: ReadonlyMap<string, FrameworkRequirementRow>,
-    aliases: FamilyRequirementAliases,
-    scopedOut: (ownRequirementId: string, controlId: string) => boolean,
+    framework: OwnFramework,
 ): { controls: EvidenceGapClass['controls']; impacts: OwnImpact[] } {
+    const { requirements, aliases, scopedOut, evidencedControls, kept, dueForReview } = framework;
+    const count = (ids: ReadonlySet<string>, ownId: string, except: ReadonlyMap<string, unknown>) =>
+        [...(evidencedControls.get(ownId) ?? [])].filter((id) => ids.has(id) && !except.has(id)).length;
+
     const byOwn = new Map<string, Map<string, Candidate>>();
     for (const requirement of part.requirements) {
         const ownId = aliases.toOwnRequirementId.get(requirement.requirementId);
-        if (!ownId) continue; // another framework, or an obligation only the twin declares
+        if (!ownId) continue; // another framework, a pack not chosen, or an obligation only the twin declares
+        const hasKeptControl = count(kept, ownId, new Map()) > 0;
         for (const route of requirement.routes) {
             if (scopedOut(ownId, route.controlId)) continue;
+            if (route.via === 'INHERITED' && hasKeptControl) continue;
             const candidate = { ...route, onOwnRow: requirement.requirementId === ownId };
             const routes = byOwn.get(ownId) ?? new Map<string, Candidate>();
             const held = routes.get(route.controlId);
@@ -209,17 +265,70 @@ function narrowToFramework(
             byOwn.set(ownId, routes);
         }
     }
+
+    const lapsesAt = new Map(part.controls.map((c) => [c.controlId, c.lapsesAt]));
+    const firstLapse = (impact: OwnImpact) =>
+        impact.routes.map((r) => lapsesAt.get(r.controlId) ?? '').reduce((a, b) => (b < a ? b : a));
     const impacts = [...byOwn.entries()]
-        .map(([ownId, routes]) => ({ own: own.get(ownId)!, routes: [...routes.values()] }))
-        .sort((a, b) => a.own.code.localeCompare(b.own.code) || (a.own.id < b.own.id ? -1 : 1));
+        .map(([ownId, routes]): OwnImpact => {
+            const via = [...routes.values()].some((r) => r.via === 'DIRECT') ? 'DIRECT' : 'INHERITED';
+            const stillSupportedBy = count(kept, ownId, routes);
+            const othersDueForReview = count(dueForReview, ownId, routes);
+            return {
+                own: requirements.get(ownId)!,
+                routes: [...routes.values()],
+                via,
+                impact: via === 'DIRECT' && stillSupportedBy + othersDueForReview === 0 ? 'FULL' : 'PARTIAL',
+                stillSupportedBy,
+                othersDueForReview,
+            };
+        })
+        .sort(
+            (a, b) =>
+                Number(b.impact === 'FULL') - Number(a.impact === 'FULL') ||
+                Number(b.via === 'DIRECT') - Number(a.via === 'DIRECT') ||
+                compareText(firstLapse(a), firstLapse(b)) ||
+                a.own.code.localeCompare(b.own.code) ||
+                compareText(a.own.id, b.own.id),
+        );
     const reaching = new Set(impacts.flatMap((i) => i.routes.map((r) => r.controlId)));
     return { controls: part.controls.filter((c) => reaching.has(c.controlId)), impacts };
 }
 
+function compareText(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** What one call that threw is counted as. */
+function outcomeOfError(error: unknown): EvidenceGapReportOutcome {
+    const status = (error as { status?: unknown } | null | undefined)?.status;
+    return status === 403 ? 'REFUSED' : status === 404 ? 'NOT_FOUND' : 'ERROR';
+}
+
+/** The answer, counted by outcome and timed. */
 export async function getFrameworkEvidenceGaps(
     ctx: RequestContext,
     frameworkKey: string,
     options: FrameworkEvidenceGapsOptions = {},
+): Promise<FrameworkEvidenceGaps> {
+    const startedAt = performance.now();
+    let outcome: EvidenceGapReportOutcome = 'ERROR';
+    try {
+        const answer = await assessFramework(ctx, frameworkKey, options);
+        outcome = answer.enabled ? answer.status : 'OFF';
+        return answer;
+    } catch (error) {
+        outcome = outcomeOfError(error);
+        throw error;
+    } finally {
+        recordEvidenceGapReport({ outcome, durationMs: performance.now() - startedAt });
+    }
+}
+
+async function assessFramework(
+    ctx: RequestContext,
+    frameworkKey: string,
+    options: FrameworkEvidenceGapsOptions,
 ): Promise<FrameworkEvidenceGaps> {
     assertCanSeeEvidenceGaps(ctx);
     const now = options.now ?? new Date();
@@ -241,20 +350,24 @@ export async function getFrameworkEvidenceGaps(
         if (catalogue.length > caps.catalogue) return cut('catalogue');
         if (!target) throw notFound('Framework not found');
 
-        const requirements = await EvidenceGapRepository.listFrameworkRequirements(
+        const declared = await EvidenceGapRepository.listFrameworkRequirements(
             db,
             ctx,
             target.id,
             caps.familyRequirements + 1,
         );
-        if (requirements.length > caps.familyRequirements) return cut('familyRequirements');
+        if (declared.length > caps.familyRequirements) return cut('familyRequirements');
+        const scope = await resolveRequirementScope(db, ctx.tenantId, target.id);
+        const requirements = partitionByScope(scope, declared).inScope;
         const aliases = await resolveFamilyRequirementAliases(db, target, requirements);
 
-        const evidenced = await EvidenceGapRepository.listFrameworkLinks(
+        // Every control in either class holds evidence now, so this one read
+        // answers for them and for the controls that keep theirs.
+        const evidenced = await EvidenceGapRepository.listEvidencedLinks(
             db,
             ctx,
             aliases.lookupIds,
-            { withCurrentEvidence: now },
+            now,
             caps.requirementLinks + 1,
         );
         if (evidenced.length > caps.requirementLinks) return cut('requirementLinks');
@@ -262,9 +375,10 @@ export async function getFrameworkEvidenceGaps(
             enabled: true as const,
             target,
             cut: null,
-            own: new Map(requirements.map((r) => [r.id, r])),
+            requirements: new Map(requirements.map((r) => [r.id, r])),
             aliases,
-            hasCurrentEvidence: collapseLinksToOwnRequirements(evidenced, aliases).some(isApplicable),
+            ownLinks: collapseLinksToOwnRequirements(evidenced, aliases),
+            unalignedMappings: await findUnalignedMappings(db, ctx, target, requirements, aliases.lookupIds, now),
         };
     });
     if (!setup.enabled) return { enabled: false };
@@ -290,7 +404,8 @@ export async function getFrameworkEvidenceGaps(
         return { ...base, status: 'INCOMPLETE', truncated: true, truncatedReads, cap };
     };
     if (setup.cut) return incomplete([setup.cut]);
-    const { own, aliases } = setup;
+    const { requirements, aliases, ownLinks } = setup;
+    const assessed: AssessedBase = { ...base, unalignedMappings: setup.unalignedMappings };
 
     // ── 2. The tenant-wide projection (asserts evidence + framework reads). ──
     const projection = await projectEvidenceGaps(ctx, {
@@ -300,27 +415,35 @@ export async function getFrameworkEvidenceGaps(
     });
     if (projection.status === 'INCOMPLETE') return incomplete(projection.truncatedReads);
     if (projection.status === 'NOT_ASSESSED') {
-        return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_QUALIFYING_EVIDENCE' };
+        return { ...assessed, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_QUALIFYING_EVIDENCE' };
     }
 
     // ── 3. Narrow to this framework's own requirements, less what it scopes out. ──
-    const controlIds = [...projection.controls, ...projection.reviewDue.controls].map((c) => c.controlId);
-    const links = controlIds.length
-        ? await runInTenantContext(ctx, (db) =>
-              EvidenceGapRepository.listFrameworkLinks(db, ctx, aliases.lookupIds, { controlIds }, caps.requirementLinks + 1),
-          )
-        : [];
-    if (links.length > caps.requirementLinks) return incomplete(['requirementLinks']);
-    const scopedOut = scopedOutOf(links, aliases);
-    const losses = narrowToFramework(projection, own, aliases, scopedOut);
-    const reviewDue = narrowToFramework(projection.reviewDue, own, aliases, scopedOut);
+    const applicableLinks = ownLinks.filter(isApplicable);
+    const evidencedControls = new Map<string, Set<string>>();
+    for (const link of applicableLinks) {
+        evidencedControls.set(
+            link.requirementId,
+            (evidencedControls.get(link.requirementId) ?? new Set<string>()).add(link.control.id),
+        );
+    }
+    const framework: OwnFramework = {
+        requirements,
+        aliases,
+        scopedOut: scopedOutOf(ownLinks),
+        evidencedControls,
+        kept: new Set(projection.keptControlIds),
+        dueForReview: new Set(projection.reviewDue.controls.map((c) => c.controlId)),
+    };
+    const losses = narrowToFramework(projection, framework);
+    const reviewDue = narrowToFramework(projection.reviewDue, framework);
 
     if (losses.impacts.length === 0 && reviewDue.impacts.length === 0) {
-        if (!setup.hasCurrentEvidence) {
-            return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK' };
+        if (applicableLinks.length === 0) {
+            return { ...assessed, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK' };
         }
         const none = { controls: [], requirements: [] };
-        return { ...base, status: 'NO_GAPS', truncated: false, ...none, reviewDue: none };
+        return { ...assessed, status: 'NO_GAPS', truncated: false, ...none, reviewDue: none };
     }
 
     // ── 4. Evidence titles, bounded by the ids already in hand. ──
@@ -342,10 +465,11 @@ export async function getFrameworkEvidenceGaps(
             code: c.code,
             name: c.name,
             supportNow: c.supportNow,
+            lapsesAt: c.lapsesAt,
             evidence: c.evidence.map((e) => ({ ...e, title: evidenceTitle.get(e.evidenceId) ?? null })),
         })),
-        requirements: part.impacts.map(({ own: requirement, routes }) => {
-            const { via, onOwnRow: _onOwnRow, ...witness } = routes.reduce((a, b) => (outranks(b, a) ? b : a));
+        requirements: part.impacts.map(({ own: requirement, routes, via, ...impact }) => {
+            const { via: _via, onOwnRow: _onOwnRow, ...witness } = routes.reduce((a, b) => (outranks(b, a) ? b : a));
             const linked = via === 'INHERITED' ? projected.get(witness.linkedRequirementId) : undefined;
             return {
                 requirementId: requirement.id,
@@ -354,6 +478,7 @@ export async function getFrameworkEvidenceGaps(
                 title: requirement.title,
                 section: requirement.section,
                 via,
+                ...impact,
                 controlIds: routes.map((r) => r.controlId).sort(),
                 witness: linked
                     ? { ...witness, linkedRequirement: { frameworkKey: linked.frameworkKey, code: linked.code } }
@@ -363,7 +488,7 @@ export async function getFrameworkEvidenceGaps(
     });
 
     return {
-        ...base,
+        ...assessed,
         status: losses.impacts.length > 0 ? 'GAPS' : 'REVIEW_DUE',
         truncated: false,
         ...view(losses),

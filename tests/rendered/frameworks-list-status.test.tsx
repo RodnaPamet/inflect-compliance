@@ -480,7 +480,9 @@ describe('a cut inherited-reach read (#6381 follow-up)', () => {
         const banners = screen.getAllByTestId('list-truncation-banner');
         expect(banners).toHaveLength(1);
         const banner = within(screen.getByTestId(`inherited-cut-${cut}`)).getByTestId('list-truncation-banner');
-        expect(banner.textContent).toContain(`Showing the first ${cap} results.`);
+        expect(banner.textContent).toContain(`Reading stopped at its limit of ${cap}.`);
+        // Every framework is listed: it is a count that was cut, not the list.
+        expect(banner.textContent).not.toMatch(/Showing the first/);
         expect(banner.textContent).toContain(en.frameworks.list.inheritedTruncatedBy[cut]);
         for (const other of ['MAPPING_EDGES', 'REQUIREMENTS', 'CANDIDATE_FRAMEWORKS'].filter((c) => c !== cut)) {
             expect(screen.queryByTestId(`inherited-cut-${other}`)).toBeNull();
