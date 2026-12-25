@@ -64,7 +64,7 @@ export const PROPOSE_RESULT_FIELDS = [
 type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] };
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
-import { MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
+import { isOfferedProposal, MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
 import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
@@ -274,6 +274,11 @@ export const PROPOSE_TOOLS: McpProposeTool[] = [
     },
 ];
 
+/** The tools of a module's offered proposal actions: one this release only reads makes no tool, here or anywhere. */
+function proposeToolsOf(moduleId: GrantedModuleId): readonly McpProposeTool[] {
+    return MODULE_PROPOSAL_ACTIONS[moduleId].filter(isOfferedProposal).map((a) => moduleProposeTool(moduleId, a));
+}
+
 /** A module proposal action, as the propose tool that queues it. */
 function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): McpProposeTool {
     return {
@@ -289,14 +294,14 @@ function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): 
 
 /**
  * Each module's propose tools (Inflect Business P11.3c3; U25), one per
- * proposal action the module declares (`src/lib/modules/agent-proposals.ts`).
+ * proposal action the module offers (`src/lib/modules/agent-proposals.ts`).
  * Kept apart from `PROPOSE_TOOLS`, which is the legacy product's set, as the
  * module read tools are kept apart from `READ_TOOLS`.
  */
 export const MODULE_PROPOSE_TOOLS: Readonly<Record<GrantedModuleId, readonly McpProposeTool[]>> = {
-    CRM: MODULE_PROPOSAL_ACTIONS.CRM.map((a) => moduleProposeTool('CRM', a)),
-    ERP: MODULE_PROPOSAL_ACTIONS.ERP.map((a) => moduleProposeTool('ERP', a)),
-    PM: MODULE_PROPOSAL_ACTIONS.PM.map((a) => moduleProposeTool('PM', a)),
+    CRM: proposeToolsOf('CRM'),
+    ERP: proposeToolsOf('ERP'),
+    PM: proposeToolsOf('PM'),
 };
 
 /**

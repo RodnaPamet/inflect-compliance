@@ -178,6 +178,8 @@ model Project {
   automationRules     PmAutomationRule[]
   /// A37c: the project's webhooks.
   webhooks            Webhook[]
+  /// 7.1a: the approved plans that made items in it.
+  planResults         PmPlanResult[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
@@ -409,6 +411,8 @@ model WorkItem {
   automationCreated AutomationCreatedWorkItem[]
   /// 6.2b: the approved agent proposals that made it or a comment on it.
   pmProposalResults PmProposalResult[]
+  /// 7.1a: the approved plan that made it, when one did.
+  planRecord        PmPlanResultRecord?
   /// 6.3a: every engagement of an agent on it.
   delegateSessions  DelegateSession[]
   /// 6.5b1: what search by meaning has of its text and its comments'.
