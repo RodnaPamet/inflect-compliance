@@ -14534,6 +14534,7 @@
         "PM_work_item_change": "Work item change",
         "PM_assignment": "Work item assignment",
         "PM_comment": "Work item comment",
+        "PM_plan": "Project plan",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
@@ -14619,6 +14620,16 @@
         "cycle": "Cycle",
         "milestone": "Milestone",
         "comment": "Comment",
+        "finishDate": "Finish date",
+        "wishedStart": "Start asked for",
+        "wishedFinish": "Finish asked for",
+        "milestones": "Milestones",
+        "items": "Work items",
+        "estimateUnit": "Estimates in",
+        "assumptions": "Taken for granted",
+        "openQuestions": "Open questions",
+        "reliedOn": "Existing work it relies on",
+        "warnings": "Finishing after a due date",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -22644,6 +22655,7 @@
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
+      "PROJECT_PLAN_APPLIED": "Approved plan made in a project",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -23673,6 +23685,8 @@
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
       "pm_proposal_result": "What an approved proposal made",
+      "pm_plan_result": "What an approved plan made",
+      "pm_plan_result_record": "Work item or milestone of an approved plan",
       "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
@@ -37582,6 +37596,33 @@
           "saved": "Milestone saved.",
           "created": "Milestone created."
         }
+      },
+      "planProposal": {
+        "label": "Proposed plan",
+        "inProject": "For the project {project}.",
+        "wishedStart": "It was asked to start on {date}.",
+        "wishedFinish": "It was asked to finish by {date}.",
+        "figures": {
+          "items": "Work items",
+          "milestones": "Milestones",
+          "estimate": "Estimate",
+          "starts": "Starts",
+          "finishes": "Finishes"
+        },
+        "warnings": {
+          "AFTER_WISHED_FINISH": "Items that finish after {date}, the day that was asked for: {items}.",
+          "AFTER_PROJECT_DUE": "Items that finish after the project’s due date, {date}: {items}.",
+          "AFTER_MILESTONE_DUE": "Items that finish after the milestone “{milestone}” is due, {date}: {items}."
+        },
+        "openQuestions": "Open questions",
+        "assumptions": "Taken for granted",
+        "reliedOn": "Existing work it relies on",
+        "milestoneDue": "Due {date}",
+        "alreadyThere": "Already in the project",
+        "withoutMilestone": "Without a milestone",
+        "days": "{days, plural, one {# working day} other {# working days}}",
+        "after": "After: {items}",
+        "approving": "Approving makes all of it at once, in your name, assigned to nobody. To change anything, reject the plan and ask for a new one."
       },
       "checklists": {
         "title": "Checklists",
