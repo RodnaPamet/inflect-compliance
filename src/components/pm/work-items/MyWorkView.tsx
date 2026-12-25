@@ -3,8 +3,13 @@
 /**
  * My Work, the PM module's home (Islestone module A3d; Islestone's
  * `MyWorkView.tsx`, same licensor). Six sections over the shared list query,
- * one filter toolbar for all of them, the create dialog and the detail sheet.
+ * and a seventh above them while an agent waits for the person's answer; one
+ * filter toolbar for all of them, the create dialog and the detail sheet.
  *
+ *   -. An agent asks you — `agentAsks=me` (6.3b; the server reads the caller:
+ *                        items whose agent waits for an answer, assigned to
+ *                        them or handed over by them), the oldest question
+ *                        first; not shown while it holds nothing
  *   0. To review       — `reviewerId=me` (A13d; the server reads the caller:
  *                        items whose open review step still asks them, not
  *                        yet answered)
@@ -39,6 +44,7 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { FilterProvider } from '@/components/ui/filter';
 import { DataTable } from '@/components/ui/table';
+import { QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import type { WorkItemListFilters } from './data/list-filters';
@@ -55,11 +61,12 @@ const MyWorkloadLine = dynamic(() => import('../workload/MyWorkloadLine').then((
 /** Rows per page in each section. */
 export const MY_WORK_PAGE_SIZE = 25;
 
-export type MyWorkSectionId = 'toReview' | 'assigned' | 'waitingOn' | 'created' | 'watching' | 'dueSoon';
+export type MyWorkSectionId = 'agentAsks' | 'toReview' | 'assigned' | 'waitingOn' | 'created' | 'watching' | 'dueSoon';
 
 /** Each section's fixed filters for the person `userId`. */
 export function myWorkSectionFilters(userId: string): Record<MyWorkSectionId, WorkItemListFilters> {
     return {
+        agentAsks: { agentAsks: 'me', order: QUESTION_ORDER },
         toReview: { reviewerId: 'me' },
         assigned: { assigneeId: userId },
         waitingOn: { waitingOnId: 'me' },
@@ -69,8 +76,8 @@ export function myWorkSectionFilters(userId: string): Record<MyWorkSectionId, Wo
     };
 }
 
-/** "To review" first: the person's move on someone else's work. */
-const SECTION_ORDER: readonly MyWorkSectionId[] = ['toReview', 'assigned', 'waitingOn', 'created', 'watching', 'dueSoon'];
+/** An agent that stands still until it is answered, then "To review": the person's move on someone else's work. */
+const SECTION_ORDER: readonly MyWorkSectionId[] = ['agentAsks', 'toReview', 'assigned', 'waitingOn', 'created', 'watching', 'dueSoon'];
 
 /** The filter scope: My Work fixes the person, so no assignee facet. */
 const FILTER_SCOPE = { fixedAssignee: true } as const;
@@ -160,12 +167,14 @@ function MyWorkBody({ userId, title, description, showWorkload, settingsHref, fi
 function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: WorkItemListFilters; onOpen: (row: WorkItemRow) => void }) {
     const tSection = useTranslations('modules.pm.workItems');
     const headingId = useId();
-    // Every section shows where an item's review stands (A13d).
-    const columns = useWorkItemColumns({ review: true });
+    // Every section shows where an item's review stands (A13d); an agent's question also names the agent.
+    const columns = useWorkItemColumns({ review: true, delegate: id === 'agentAsks' });
     const list = useWorkItemList(filters, { limit: MY_WORK_PAGE_SIZE });
     const count = list.items.length;
     const days = { days: DUE_SOON_DAYS };
     const sectionTitle = tSection(`myWork.sections.${id}.title`);
+    // Most people have no agent: this section is there only while one asks (6.3b).
+    if (id === 'agentAsks' && count === 0 && !list.error) return null;
 
     return (
         <section aria-labelledby={headingId} className="space-y-tight" data-testid={`pm-my-work-${id}`}>
@@ -180,6 +189,7 @@ function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: 
                     </span>
                 )}
             </div>
+            {id === 'agentAsks' && <p className="text-xs text-content-muted">{tSection('myWork.sections.agentAsks.description')}</p>}
             {id === 'toReview' && <p className="text-xs text-content-muted">{tSection('myWork.sections.toReview.description')}</p>}
             {id === 'dueSoon' && <p className="text-xs text-content-muted">{tSection('myWork.sections.dueSoon.description', days)}</p>}
             {list.contentMatchesBounded && <RecentMatchesNote />}

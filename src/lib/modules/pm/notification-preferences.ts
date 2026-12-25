@@ -68,7 +68,9 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * import that ended (734). A comment on a watched item is off until they turn
  * it on, in the bell and by email (its owner decision 714): a watched item's own
  * bell says so already. An emailed reply that was not posted is told in the bell
- * alone (757), so that no auto-responder can loop with it.
+ * alone (757), so that no auto-responder can loop with it. Of an agent session on
+ * a work item (6.3b), its question is mailed at once, since the agent waits for the
+ * answer; its end is in the digest, and its start in the bell only.
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -81,6 +83,9 @@ export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_WATCH_UPDATE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_COMMENTED: { default: { inApp: false, email: 'OFF' }, immediate: true, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
+    PM_DELEGATE_STARTED: { default: { inApp: true, email: 'OFF' }, immediate: true, digest: 'bells', about: 'workItem' },
+    PM_DELEGATE_QUESTION: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
+    PM_DELEGATE_ENDED: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: 'workItem' },
     PM_PAGE_MENTIONED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'page' },
     PM_PAGE_COMMENTED: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'page' },
     PM_INTAKE_REQUEST_RECEIVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
