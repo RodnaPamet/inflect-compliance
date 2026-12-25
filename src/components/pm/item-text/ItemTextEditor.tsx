@@ -8,21 +8,23 @@
  *
  * It holds the item-text set and nothing else (`itemTextSchemaExtensions`),
  * with Tiptap's own undo; `@` picks a person (`./person-suggestion.ts`);
- * `Mod-Enter` submits. Its value is the editor's JSON document, which the
- * server validates and sanitises. The caller gives a new `key` to start it
- * over.
+ * `Mod-Enter` submits. An agent stands only in the text the caller lets hold it
+ * (`agents`, 6.3d): one pasted into any other is left out, as the server would.
+ * Its value is the editor's JSON document, which the server validates and
+ * sanitises. The caller gives a new `key` to start it over.
  *
  * Loaded when a person starts writing (`./ItemTextBox.tsx`), never with a view.
  */
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, useEditorState, type Editor, type NodeViewProps } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
+import { Fragment as PMFragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { Bold, Code, Heading1, Heading2, Heading3, Italic, Link as LinkIcon, List, ListOrdered, Quote, SeparatorHorizontal, SquareCode, Strikethrough } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Card } from '@/components/ui/card';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
-import { itemTextSchemaExtensions, PersonMention } from '@/lib/pm/item-text-schema';
+import { AgentMention, itemTextSchemaExtensions, PersonMention } from '@/lib/pm/item-text-schema';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
 
 import { ITEM_TEXT_CLASS, PERSON_CHIP_CLASS } from './item-text-styles';
@@ -39,39 +41,59 @@ export interface ItemTextEditorProps {
     onSubmit?: () => void;
     /** The people `@` may name; none where a text mentions nobody. */
     people: readonly PersonOption[];
+    /** The agents this text may hold (6.3d): of a comment being edited, the one it asked. */
+    agents?: readonly PersonOption[];
     /** The text box's accessible name. */
     label: string;
     placeholder?: string;
     autoFocus?: boolean;
 }
 
-const NamesContext = createContext<ReadonlyMap<string, string>>(new Map());
+const NamesContext = createContext<{ people: ReadonlyMap<string, string>; agents: ReadonlyMap<string, string> }>({ people: new Map(), agents: new Map() });
+const NO_AGENTS: readonly PersonOption[] = [];
+const namesOf = (options: readonly PersonOption[]) => new Map(options.map((o) => [o.id, o.label]));
 
-/** A person in the text being written, by the name they have now. */
-function DraftPerson({ node }: NodeViewProps) {
-    const tPerson = useTranslations('modules.pm.itemText');
-    const names = useContext(NamesContext);
-    const name = typeof node.attrs.id === 'string' ? names.get(node.attrs.id) : undefined;
+/** A person, or an agent, in the text being written, by the name they have now. */
+function DraftMention({ node }: NodeViewProps) {
+    const tMention = useTranslations('modules.pm.itemText');
+    const { people, agents } = useContext(NamesContext);
+    const isAgent = node.type.name === AgentMention.name;
+    const name = typeof node.attrs.id === 'string' ? (isAgent ? agents : people).get(node.attrs.id) : undefined;
     return (
         <NodeViewWrapper as="span" className={PERSON_CHIP_CLASS}>
-            @{name ?? tPerson('unknownPerson')}
+            @{name ?? tMention(isAgent ? 'unknownAgent' : 'unknownPerson')}
         </NodeViewWrapper>
     );
 }
 
-export function ItemTextEditor({ id, initial, onChange, onSubmit, people, label, placeholder = '', autoFocus = false }: ItemTextEditorProps) {
+const DRAFTED = [PersonMention, AgentMention].map((mention) => mention.extend({ addNodeView: () => ReactNodeViewRenderer(DraftMention) }));
+
+/** What was pasted or dropped, without the agents the text may not hold. */
+function withoutAgents(slice: Slice, keeps: (agentId: string) => boolean): Slice {
+    const kept = (content: PMFragment): PMFragment => {
+        const out: PMNode[] = [];
+        content.forEach((node) => {
+            if (node.type.name !== AgentMention.name) out.push(node.isLeaf ? node : node.copy(kept(node.content)));
+            else if (keeps(String(node.attrs.id))) out.push(node);
+        });
+        return PMFragment.fromArray(out);
+    };
+    return new Slice(kept(slice.content), slice.openStart, slice.openEnd);
+}
+
+export function ItemTextEditor({ id, initial, onChange, onSubmit, people, agents = NO_AGENTS, label, placeholder = '', autoFocus = false }: ItemTextEditorProps) {
     const listId = useId();
     const [pick, setPick] = useState<PersonPickState | null>(null);
     // The extensions are built once per editor; what they call changes, so they read the latest.
-    const latest = useRef({ people, onChange, onSubmit });
+    const latest = useRef({ people, agents, onChange, onSubmit });
     useEffect(() => {
-        latest.current = { people, onChange, onSubmit };
+        latest.current = { people, agents, onChange, onSubmit };
     });
-    const names = useMemo(() => new Map(people.map((p) => [p.id, p.label])), [people]);
+    const names = useMemo(() => ({ people: namesOf(people), agents: namesOf(agents) }), [people, agents]);
 
     const editor = useEditor({
         extensions: [
-            ...itemTextSchemaExtensions({ undo: true }).map((ext) => (ext.name === PersonMention.name ? PersonMention.extend({ addNodeView: () => ReactNodeViewRenderer(DraftPerson) }) : ext)),
+            ...itemTextSchemaExtensions({ undo: true }).map((ext) => DRAFTED.find((d) => d.name === ext.name) ?? ext),
             Placeholder.configure({ placeholder }),
             // The refs are read when a person types, never while rendering.
             // eslint-disable-next-line react-hooks/refs
@@ -86,6 +108,7 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, label,
         autofocus: autoFocus ? 'end' : false,
         onUpdate: ({ editor: e }) => latest.current.onChange(e.getJSON() as ItemTextDocument),
         editorProps: {
+            transformPasted: (slice) => withoutAgents(slice, (agentId) => latest.current.agents.some((a) => a.id === agentId)),
             // `Mod-Enter`, once however long it is held.
             handleKeyDown: (_view, event) => {
                 if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return false;
