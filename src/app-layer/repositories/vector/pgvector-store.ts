@@ -269,6 +269,29 @@ function toMatches(rows: readonly SearchRow[]): VectorMatch[] {
     }));
 }
 
+/**
+ * Give the vectors of these chunks the module and the scope the chunks have
+ * now, in the caller's transaction; answers how many changed. For the one
+ * change that leaves a chunk's text alone: its record moved to another scope of
+ * its module (Islestone module 6.5b1). The caller changed the chunks before
+ * this statement and holds them `FOR UPDATE`.
+ *
+ * Every index on the table is written again for each row, the HNSW graph
+ * included, about 4 ms a vector where it was measured, so the caller bounds how
+ * many it brings (`services/knowledge-index.ts`).
+ */
+export async function pgvectorVectorsFollowChunks(tx: PrismaTx, ctx: RequestContext, chunkIds: readonly string[]): Promise<number> {
+    if (chunkIds.length === 0) return 0;
+    return tx.$executeRaw(Prisma.sql`
+        UPDATE ${TABLE} e SET "sourceModule" = c."sourceModule", "moduleScopeId" = c."moduleScopeId"
+        FROM ${CHUNKS} c
+        WHERE e."tenantId" = ${ctx.tenantId}
+          AND c."tenantId" = ${ctx.tenantId}
+          AND c."id" = ANY(${[...chunkIds]}::text[])
+          AND e."chunkId" = c."id"
+          AND e."moduleScopeId" IS DISTINCT FROM c."moduleScopeId"`);
+}
+
 export function createPgvectorStore(): VectorStoreBackend {
     let installed = false;
 
@@ -342,7 +365,10 @@ export function createPgvectorStore(): VectorStoreBackend {
 
         // Each record's chunk, in this tenant, with whose it is and the hash of
         // the vector it already has for this model (if any). Narrowed by source
-        // id and model first; the exact key is matched in memory.
+        // id and model first; the exact key is matched in memory. The chunk is
+        // held until the commit: a module's record can move to another scope,
+        // which changes the chunk and then the vectors it finds, and a vector
+        // written here from the scope as it was before would not be among them.
         const sourceIds = [...new Set(records.map((r) => r.sourceId))];
         const sourceModels = [...new Set(records.map((r) => r.sourceModel))];
         const chunks = await tx.$queryRaw<
@@ -364,7 +390,9 @@ export function createPgvectorStore(): VectorStoreBackend {
               ON e."tenantId" = c."tenantId" AND e."chunkId" = c."id" AND e."embeddingModel" = ${embeddingRevision}
             WHERE c."tenantId" = ${ctx.tenantId}
               AND c."sourceId" = ANY(${sourceIds}::text[])
-              AND c."sourceModel" = ANY(${sourceModels}::text[])`);
+              AND c."sourceModel" = ANY(${sourceModels}::text[])
+            ORDER BY c."id"
+            FOR KEY SHARE OF c`);
         const byKey = new Map(chunks.map((c) => [chunkKeyOf({ ...c, chunkIndex: Number(c.chunkIndex) }), c]));
         const resolved = records.map((r) => {
             const chunk = byKey.get(chunkKeyOf(r));

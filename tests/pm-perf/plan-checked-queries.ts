@@ -624,6 +624,11 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
+    'KnowledgeTextRepository.workItems': 'Not a list read: the items an index run names, by primary key (6.5b1).',
+    'KnowledgeTextRepository.pages': 'Not a list read: the pages an index run names, by primary key (6.5b1).',
+    'KnowledgeTextRepository.itemComments': 'Not a list read: the comments an index run names, by primary key, each with its item (6.5b1).',
+    'KnowledgeTextRepository.pageComments': 'Not a list read: the comments an index run names, by primary key, each with its page (6.5b1).',
+    'KnowledgeTextRepository.commentRecords': 'Not a list read: which record each named comment is on, by primary key (6.5b1).',
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
     'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',

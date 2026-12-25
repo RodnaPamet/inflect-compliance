@@ -23189,6 +23189,7 @@
       "knowledge_chunk": "Фрагмент от базата знания",
       "knowledge_chunk_embedding": "Вектор на фрагмент от базата знания",
       "knowledge_note": "Бележка от хранилището",
+      "knowledge_source": "Източник в базата знания",
       "knowledge_vault": "Хранилище за бележки",
       "kri_reading": "Отчитане на KRI",
       "legacy_access_snapshot": "Моментна снимка на наследен достъп",
