@@ -7,12 +7,14 @@
  * person asks to see it.
  */
 import { useState } from 'react';
+import { useLocale } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { cardVariants } from '@/components/ui/card';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import type { EmploymentDetail, HrAccess, PayView, StatutoryView } from '@/lib/erp/hr/wire';
+import { ledgerAmountText } from '@/lib/erp/ledger-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -22,12 +24,14 @@ import { employmentPath } from '../hr-ui';
 import { EMPTY_STATUTORY, statutoryOf } from '../statutory-draft';
 import { StatutoryFields } from '../StatutoryFields';
 import { useHrSend, useHrT } from '../use-hr-ui';
+import { PayrollDetailsSection } from './PayrollDetailsSection';
 
 export function PayPanel({ detail, access, onReread }: { detail: EmploymentDetail; access: HrAccess; onReread: () => void }) {
     return (
         <div className="space-y-section" id="erp-hr-pay">
             {/* Keyed by the version, so a changed contract's pay is read again. */}
             <PayVersions key={detail.version} employmentId={detail.id} />
+            <PayrollDetailsSection employmentId={detail.id} />
             <StatutorySection detail={detail} access={access} onReread={onReread} />
         </div>
     );
@@ -35,6 +39,7 @@ export function PayPanel({ detail, access, onReread }: { detail: EmploymentDetai
 
 function PayVersions({ employmentId }: { employmentId: string }) {
     const t = useHrT();
+    const locale = useLocale();
     const pay = useTenantSWR<PayView>(`${employmentPath(employmentId)}/pay`);
     return (
         <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="erp-hr-pay-heading">
@@ -56,9 +61,7 @@ function PayVersions({ employmentId }: { employmentId: string }) {
                                     </StatusBadge>
                                 )}
                             </span>
-                            <span className="tabular-nums text-content-emphasis">
-                                {p.baseSalary} {p.currency}
-                            </span>
+                            <span className="tabular-nums text-content-emphasis">{ledgerAmountText(p.baseSalary, p.currency, locale)}</span>
                         </li>
                     ))}
                 </ul>
