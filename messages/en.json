@@ -21162,6 +21162,7 @@
     "errorTitle": "Something went wrong",
     "retry": "Try again",
     "openPage": "Open {page}",
+    "openList": "Open this list",
     "proposalQueued": "Queued for approval",
     "proposalQueuedDescription": "Nothing has changed yet. A person reviews this before it takes effect.",
     "proposalQuarantined": "Not queued",
@@ -33573,6 +33574,10 @@
           "pm_propose_work_item_change": "Proposing a change to a work item",
           "pm_propose_assignment": "Proposing an assignee",
           "pm_propose_comment": "Proposing a comment"
+        },
+        "records": {
+          "items": "Work items in this answer",
+          "projects": "Projects in this answer"
         }
       },
       "home": {
