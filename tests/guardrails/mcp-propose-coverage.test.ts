@@ -7,6 +7,12 @@
  * human approves it before the real create-usecase runs. A hallucinating or
  * prompt-injected agent therefore cannot create a live compliance record.
  *
+ * ONE EXCEPTION, of Islestone's alone (module 6.3e): on the work item its
+ * assignee handed to it, an agent's proposal may be made at once, where the
+ * workspace's Owner turned that on for this agent and this tool and the approval
+ * ladder asks nobody. It is no compliance record, and it is a proposal first. The
+ * last block below holds the exception to one door and to that module.
+ *
  * This guard locks:
  *   - propose tools NEVER import an entity create/update/delete usecase — they
  *     only call `createAgentProposal` (the queue);
@@ -22,7 +28,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { VALID_SCOPES } from '@/lib/auth/api-key-auth';
+import { MODULE_PROPOSAL_ACTIONS, moduleProposalActions } from '@/lib/modules/agent-proposals';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
+import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { readPrismaSchema } from '../helpers/prisma-schema';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
@@ -74,6 +82,32 @@ describe('MCP propose — the propose-not-commit lock', () => {
         expect(approveBlock).toMatch(/actorType:\s*['"]USER['"]/);
         expect(approveBlock).toMatch(/AGENT_PROPOSAL_APPROVED/);
         expect(approveBlock).toMatch(/proposedByApiKeyId/);
+    });
+});
+
+describe('the one exception: an Islestone change made at once (module 6.3e)', () => {
+    const automatic = read('src/app-layer/usecases/agent-proposal-automatic.ts');
+
+    it('has one caller, the propose tools, and there only behind a module action that allows it', () => {
+        const callers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((f) => repoRelative(f)).filter((f) => /\bmakeProposalAutomatically\(/.test(read(f)));
+        expect(callers.sort()).toEqual(['src/app-layer/usecases/agent-proposal-automatic.ts', 'src/lib/mcp/tools/propose-tools.ts']);
+        const body = functionBodyOf(proposeTools, 'runProposeToolAskingUser');
+        // The proposal is written first; what may be made at once is asked of the row.
+        expect(body.indexOf('createAgentProposal(')).toBeLessThan(body.indexOf('makeProposalAutomatically('));
+        expect(body).toMatch(/tool\.moduleAction\?\.automatic && \(await makeProposalAutomatically\(/);
+    });
+
+    it('is no compliance record’s: only a module’s proposal, and only the module Islestone’s', () => {
+        expect(functionBodyOf(automatic, 'attempt')).toMatch(/row\.kind !== 'MODULE'/);
+        for (const mutator of ['createRisk', 'createControl', 'createPolicy', 'createFinding']) expect(automatic).not.toContain(mutator);
+        expect(moduleProposalActions().filter((a) => a.automatic).map((a) => a.module)).toEqual(MODULE_PROPOSAL_ACTIONS.PM.map(() => 'PM'));
+    });
+
+    it('asks the ladder and claims no human: no signature, no reviewer, its own audit action', () => {
+        const attempt = functionBodyOf(automatic, 'attempt');
+        expect(attempt).toMatch(/\.rung !== 'AUTO_APPROVAL'/);
+        expect(automatic).not.toMatch(/agentProposalApproval|approveAgentProposal|reviewedByUserId|actorType: 'USER'/);
+        expect(attempt).toMatch(/AGENT_PROPOSAL_AUTOMATIC/);
     });
 });
 

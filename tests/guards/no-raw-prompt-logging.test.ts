@@ -194,6 +194,10 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     'src/app-layer/usecases/agent-memory.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-oversight-settings.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-policy-card.ts — identifier bound elsewhere',
+    // What an agent makes by itself (Islestone module 6.3e): the proposal's id,
+    // the agent's, the made record's and the decision that let it. The payload
+    // reaches no sink.
+    'src/app-layer/usecases/agent-proposal-automatic.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposal-sample-audit.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposals.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-registry.ts — identifier bound elsewhere',
@@ -220,6 +224,8 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // server and tool references and counts. The report it ingests carries no
     // text of a tool definition, and no model is called.
     'src/app-layer/usecases/agent-rule-scans.ts — identifier bound elsewhere',
+    // The Owner's switch for one tool: the agent's id, the tool's name, on or off.
+    'src/app-layer/usecases/agent-tool-automatic.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-tool-exposure.ts — identifier bound elsewhere',
     // The execution walk moved out of `workflow-runs.ts` into the static
     // driver, and its log sinks went with it. Both files appear because both
@@ -1033,7 +1039,13 @@ const SINK_FLOOR = 30;
 // write's run id, card version, written and duplicate counts, memory ids,
 // superseded ids and keyed digests, hoisted to consts so no helper call
 // sits in a sink. The memory text reaches no sink.
-const MEASURED_HOLES = 299;
+// 299 -> 315 on 2026-12-25 (Islestone module 6.3e). Sixteen holes, all
+// `identifier bound elsewhere`, in the audit row and the log lines of
+// `usecases/agent-proposal-automatic.ts` (the proposal's id, the agent's and
+// the made record's) and the audit row of `usecases/agent-tool-automatic.ts`
+// (the agent's id, the tool's name, on or off). The payload of a proposal
+// reaches no sink.
+const MEASURED_HOLES = 315;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

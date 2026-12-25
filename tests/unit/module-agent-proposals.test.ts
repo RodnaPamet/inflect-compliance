@@ -102,7 +102,7 @@ describe('the module propose tools', () => {
             expect(tool.kind).toBe('MODULE');
             expect(tool.authorize).toEqual({ keys: moduleProposalKeys(a), basis: 'principal', mirrors: a.mirrors });
             expect(tool.resourceScope).toEqual(a.resourceScope);
-            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun });
+            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun, automatic: a.module === 'PM' });
         }
     });
 
@@ -269,5 +269,36 @@ describe('PM’s proposal actions', () => {
             const shape = (a.storedSchema as unknown as { shape: Record<string, unknown> }).shape;
             expect(Object.keys(shape).filter((key) => !names.includes(key))).toEqual([]);
         }
+    });
+
+    it('each may be made at once, and only PM’s: another module’s always wait for a person', () => {
+        expect(moduleProposalActions().filter((a) => a.automatic).map((a) => a.toolName)).toEqual(MODULE_PROPOSAL_ACTIONS.PM.map((a) => a.toolName));
+    });
+
+    it('ask for the same thing again where they would leave the same behind, whatever its names read now', () => {
+        const repeats = (action: string, stored: Record<string, unknown>, earlier: Record<string, unknown>) => of(action).automatic!.repeats(stored, earlier);
+        const [renamed, other] = [{ ...workItem, title: 'Renamed' }, { ...workItem, id: 'w2' }];
+
+        const comment = { workItem, comment: 'Seen' };
+        expect(repeats('comment', comment, { ...comment, workItem: renamed })).toBe(true);
+        expect(repeats('comment', comment, { ...comment, workItem: other })).toBe(false);
+        expect(repeats('comment', comment, { ...comment, comment: 'Seen.' })).toBe(false);
+
+        // By what the item would read, not by what it read before; and clearing one date is not clearing the other.
+        const due = { workItem, dueDate: { from: '2027-02-01', to: null } };
+        expect(repeats('work_item_change', due, { workItem: renamed, dueDate: { from: '2027-03-01', to: null } })).toBe(true);
+        expect(repeats('work_item_change', due, { workItem, startDate: { from: '2027-02-01', to: null } })).toBe(false);
+        expect(repeats('work_item_change', due, { ...due, title: { from: 'Draft', to: 'New' } })).toBe(false);
+        const status = (id: string, name: string) => ({ workItem, status: { from: { id: 's0', name: 'To do' }, to: { id, name } } });
+        expect(repeats('work_item_change', status('s1', 'Doing'), status('s1', 'In progress'))).toBe(true);
+        expect(repeats('work_item_change', status('s1', 'Doing'), status('s2', 'Doing'))).toBe(false);
+
+        const to = (person: { id: string; name: string } | null) => ({ workItem, assignee: { from: null, to: person } });
+        expect(repeats('assignment', to({ id: 'u1', name: 'Nora' }), to({ id: 'u1', name: 'Nora K.' }))).toBe(true);
+        expect(repeats('assignment', to({ id: 'u1', name: 'Nora' }), to(null))).toBe(false);
+
+        const item = { project: { id: 'p1', name: 'Site' }, type: { id: 't1', name: 'Task' }, title: 'Call', description: null, status: null, priority: 'NONE', assignee: null, parent: workItem, labels: [], startDate: null, dueDate: null, cycle: null, milestone: null };
+        expect(repeats('work_item', item, { ...item, project: { id: 'p1', name: 'Renamed' }, parent: renamed })).toBe(true);
+        for (const over of [{ title: 'Call them' }, { parent: other }, { dueDate: '2027-02-01' }, { startDate: '2027-02-01' }, { labels: [{ id: 'l1', name: 'x' }] }]) expect(repeats('work_item', item, { ...item, ...over })).toBe(false);
     });
 });

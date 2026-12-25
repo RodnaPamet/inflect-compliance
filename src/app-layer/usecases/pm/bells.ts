@@ -61,7 +61,7 @@ import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositorie
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
-import { readModuleAgents } from '@/app-layer/usecases/module-agents';
+import { readModuleAgentNames, readModuleAgents } from '@/app-layer/usecases/module-agents';
 import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
@@ -300,6 +300,13 @@ export function ringWatchers(
     gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}), ...(skip?.length ? { skip } : {}) });
 }
 
+/** Who did it, as a bell and its mail name them: the person, and before them the agent that did it for them by itself (6.3e). */
+async function whoDidIt(db: PrismaTx, ctx: RequestContext, person: string | null): Promise<string | null> {
+    if (ctx.pmVia?.via !== 'agent-automatic') return person;
+    const agent = (await readModuleAgentNames(db, ctx, [ctx.pmVia.agentId])).get(ctx.pmVia.agentId);
+    return agent && person ? `${agent} (${person})` : (agent ?? person);
+}
+
 async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItemEvent[]): Promise<void> {
     await runInPmContext(ctx, async (db) => {
         const ids = [...new Set(events.map((e) => e.workItemId))];
@@ -324,7 +331,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const comments = await commentsToTell(db, ctx, events.filter((e) => items.has(e.workItemId)), reachable, watchersOf);
         const mailedWatchers = [...comments.values()].flatMap((c) => c.mailed);
         const contacts = named.length + comments.size > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ...mailedWatchers, ctx.userId]) : new Map();
-        const by: string | null = contacts.get(ctx.userId)?.name ?? null;
+        const by = await whoDidIt(db, ctx, contacts.get(ctx.userId)?.name ?? null);
         const agents = await readModuleAgents(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' ? [e.session.agentId] : [])));
         const waiting = await waitingProposalsBySession(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.type === 'PM_DELEGATE_ENDED' ? [e.session.id] : [])));
         const rules = await AutomationRuleRepository.namesByIds(db, ctx, events.flatMap((e) => (e.kind === 'PM_DELEGATE' && e.sentence === 'PM_DELEGATE_STARTED_RULE' ? (e.session.startedByRuleId ?? []) : [])));
