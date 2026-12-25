@@ -6636,6 +6636,48 @@ As built (7.2a, similar requests), 2026-12-25:
 - One query is new and plan-checked ("intake: what is like a request"). No table, index, migration or
   permission key was added.
 
+As built (7.4b, a project's status reports), 2026-12-25:
+
+- **What it is.** A project's Status page leads to its status reports. A **definition** says what the
+  project reports on: a name, how often (every week, every two weeks, every month), the sections and
+  who writes it. A **draft** is one period of a definition: its sections with the figures of the Status
+  page over that period, and room for a person's text in each. **Filed**, it is read-only for
+  everybody. It opens as a page and as a PDF in English or Bulgarian.
+- **Where.** `usecases/pm/status-report-definition.ts`, `status-report.ts` and `status-report-pdf.ts`;
+  the content in `domain/pm/status/report-content.ts`; the words, for the page and the PDF alike, in
+  `lib/pm/status/report-document.ts`; the tables in `pm-status-reports.prisma`; the routes under
+  `/pm/projects/:id/status-report-definitions`, `/pm/projects/:id/status-reports` and
+  `/pm/status-reports/:id`; the pages under `/pm/projects/:key/status/reports`.
+- **The figures are a copy** of `getProjectStatusFacts`, never of `notForReports`: `reportFactsOf` lets
+  only the fields it names through, so a field added to the Status page reaches no report by itself
+  and no person can stand in one. They change only when somebody reads them again, and the report says
+  when they were read. A draft is filed with figures read the same day (409 `REPORT_FIGURES_OLD`).
+- **What is only known of now** (open, blocked, started long ago, critical blockers) is left out, and
+  said to be unknown, when the figures are read more than 7 days after the period's end
+  (`STATUS_REPORT_NOW_DAYS`). Where the Status page says "now", a report names the day.
+- **Filing** stamps who, when and a SHA-256 of all it says. From then on the trigger
+  `status_report_frozen` refuses every change and deletion, for `app_user` and the login role alike.
+  What passes: the key rotations' re-wrap (never as `app_user`), a purged project's cascade and the
+  purge of a deleted workspace.
+- **A correction** is the next `revision` of the same definition and period. It starts with the filed
+  one's texts and figures, which may be filed as they are or read again. Filed, it replaces the one
+  before; both are read, each naming the other. One unique key on definition, period and revision,
+  with the trigger, gives the rest: one open draft per period, and one replacement per report.
+- **Who.** Reading asks what the Status page asks; writing also `pm_projects.edit`; no permission key is
+  new. Both are for the signed-in person: an API key, an agent, a run and a job are refused. The owner's
+  question 2 of phase 7 stands on its recommended answer in `policies/pm/status-report.ts` alone. The
+  writer of a definition is a pointer, not a permission; their removal takes the name off.
+- **At rest.** Texts and figures are encrypted (`contentJson`, `factsJson`; the figures hold titles). The
+  audit trail has ids, dates, counts and the hash. Nothing indexes a report, and a page somebody has
+  open does not follow another person's change by itself.
+- **For 7.4c**: the recipient list comes as a nullable column on the definition; there is none yet.
+  The PDF is drawn when asked for, from the frozen copy; keeping it as a file needs a new
+  attachment source, whose readers ship a release before it. **For 7.4d**: a section is an object in
+  `contentJson` and keeps the fields a release does not know, so "drafted by the assistant" can be
+  added without rewriting a row.
+- **For 8.4** (guests): a report names the blockers that whoever read its figures could see, also those
+  of other projects. Whoever may see one project only must not be shown a report as it is.
+
 As built (6.3b, the delegate where people work):
 
 - **On the item's page.** "Delegate" stands beside the assignee: whoever may hand work over picks
