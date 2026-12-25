@@ -14535,6 +14535,12 @@
       "approvalNote": {
         "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it."
       },
+      "priority": {
+        "URGENT": "Urgent",
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low"
+      },
       "field": {
         "title": "Title",
         "description": "Description",
