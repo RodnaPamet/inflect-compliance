@@ -8149,6 +8149,15 @@ plus an in-memory map, or (for an intentional bounded-loop
 idempotency check) add `// guardrail-allow: n+1` or a
 `KNOWN_N_PLUS_ONE` entry with a reason.
 
+**A `take:` whose cut nobody reports is a wrong answer.** The bounded
+read is one rule: ask for one past the cap; order by something that
+says which rows a cut drops, ending in a unique column; when it cuts,
+name the read and its limit, and never show, count or conclude from
+the result as if it were whole (a loss, "none" and "not reached" are
+conclusions); and check the order in the SQL Prisma sends, not in the
+source. `usecases/framework/inherited-coverage.ts` (`truncated`,
+`truncatedBy`) is the worked example.
+
 All exempt/baseline maps carry a written reason per entry and a
 "no stale entries" test — when a real index lands or an N+1 is
 fixed, delete the entry in the same diff.

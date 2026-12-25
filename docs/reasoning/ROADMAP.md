@@ -2,9 +2,35 @@
 
 > **Status: living design** — reviewed adversarially on 13 December 2026 against `b004f9de7f` (the plan was written
 > against `49bfc63303`; no cited coverage, evidence or mapping code moved between the two). Supersedes the unreviewed
-> "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect". Gate results: [Review.csv](Review.csv).
+> "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect".
+> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026.
 
 ## Current state (true today)
+
+### Is the plan complete? No (25 December 2026)
+
+| Phase | Where it stands |
+|---|---|
+| F0, fixtures | Built. A person still has to read the expected results. |
+| F1, the projection | Built, found wrong on 24 December, repaired. It agrees with both real sweeps. |
+| F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. |
+| F3, audit | The half that needs no client data is built on made-up fixtures, and nothing in the product reaches it. The rest is blocked. |
+| F4, ERP and Bulgarian filings | Not started. What it reads has mostly landed, so it can be planned now. |
+| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases fails as written, and the owner decides it. |
+| F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
+| C4, say when a read was cut | Built. Three of its five gates had been passed wrongly; all three are repaired. |
+
+- **What a user could have been told wrongly.** One rule of this plan is that missing evidence reads as unknown. It was
+  broken at least three times on main: a comparison from ISO 27001 said nothing was reached (F1-1); the panel could say
+  "No evidence gap" when a review date was about to take the last evidence away (F2-1); and the evidence chain could
+  say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
+- **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
+  this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
+- **What is waiting to merge.** Two completion packages: FC1 (#6794, open) and FC2 (no pull request yet). This page
+  describes the code with both in it. [Review.csv](Review.csv) says of each row whether it is merged.
+- The last table on this page says what is done, what can be done now and what waits for whom.
+
+### What the code does
 
 - **Requirement coverage is link existence.** `DIRECT` when a non-deleted control links the requirement; inherited
   routes give `PARTIALLY_COVERED` (an INTERSECT-or-stronger mapping, capped below COVERED) or `REVIEW_NEEDED`
@@ -42,9 +68,10 @@
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
-- **Not built.** Payroll calculation with declarations D1 and D6, SAF-T, bank statements, the audit snapshot receiver
-  and a released snapshot manifest. No generic feature-flag table. Built since this list was first written: the CRM
-  pilot (P13, #6758), ERP books, VAT and the monthly close (P14–P18), employment records (P22), and ERP's answer to
+- **Not built.** SAF-T (P19, #6788, open), bank statements (P20, #6777, open), the audit snapshot receiver and a
+  released snapshot manifest. No generic feature-flag table. Built since this list was first written: the CRM
+  pilot (P13, #6758), ERP books, VAT and the monthly close (P14–P18), employment records (P22), payroll with the
+  figures declarations 1 and 6 are made from (P23, #6789; the product does not file them), and ERP's answer to
   CRM about an issued invoice (#6779). An audit engagement exists too: it is `AuditCycle`
   (`prisma/schema/audit-workflow.prisma`). See F3 to F5 below.
 - **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
@@ -75,8 +102,18 @@
 ## Review and hardening (24 December 2026)
 
 Everything this roadmap shipped was reviewed on 24 December 2026, each finding checked by a second reviewer against
-the code. The findings were fixed in three packages: F1 the framework comparison, F2 the evidence-gap panel, F3 the
-invoice evidence chain. One row below is one defect; findings that described the same defect are merged. "Fixed"
+the code. The findings were fixed in three packages: F1 the framework comparison (#6769), F2 the evidence-gap panel
+(#6776), F3 the invoice evidence chain (#6781).
+
+**How it was reviewed, and how it was not.** The plan asks for an independent review of each phase before it passes. That
+did not happen: F0 to F5 and C4 were marked PASS, or built, by the agent that wrote them, and no pull request has a
+review on GitHub. The one adversarial review came afterwards, by agents, over the whole programme in three repositories:
+138 findings raised, 127 confirmed. Each package since then has had an independent agent review before its merge, and what
+it raised was repaired first: two issues in F1, one in F2, one in F3, three in FC1, one in FC2. **No person has reviewed
+any of it.** The agents' records are not kept in this repository. On 25 December every row of the register was decided
+again: PASS now needs both the checks on a merged commit and a recorded review.
+
+One row below is one defect; findings that described the same defect are merged. "Fixed"
 means the code changed and a test that failed before the change passes; for the two documentation rows, F2-9 and F3-5,
 that the text was corrected. The gate rows are in
 [Review.csv](Review.csv), and the reasons are in the package's note:
@@ -157,7 +194,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *The 60 development and 120 held-out review questions of the original plan are dropped.* No such set was ever
   written. A question answered by hand tests one author's reading of the rule; the sweeps and the readiness report
   are the rule. The seeded tenants above take their place, with a held-out range of their own. This was a decision
-  of the engineering side; the owner has not been asked to accept it.
+  of the engineering side; the owner has not been asked to accept it ("What was replaced", below).
 - *`reach` against a plain semi-join:* the SQL statement gives the same classes and the same requirements. On cost it
   is ahead: one read a tenant against about four, and 428 rows against 1,829 over the 60 tenants. (An earlier count
   took in every framework in the test database, which varies with what other suites leave there. The projection does read the whole framework
@@ -233,6 +270,26 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone.
 
+### What was replaced, and who agreed
+
+The plan of 13 December is not the plan as first written, and it changed again while it was built. **"Not asked" means
+the owner has not agreed, and may still say no.**
+
+| What the plan asked for | What replaced it | Why | Did the owner agree? |
+|---|---|---|---|
+| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Not asked |
+| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Not asked |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked. Keeping history needs a schema change, which is the owner's |
+| A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
+| PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
+| A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
+| Sellers see a permitted status in the evidence chain | Finance reviewers only | Stricter than the plan | Yes, 18 December 2026 |
+| A switch to hide the evidence chain | CRM's own flag, grant and opt-out | It belongs to the CRM module | Yes, 18 December 2026 |
+| New reports start switched off | The two mapping reports went live for everyone who can read frameworks | The owner chose to expose both | Yes, 18 December 2026. The wrong comparison could therefore not be turned off without a release |
+| A user test before release | The panel is off by default, with its study parked; the evidence chain is on wherever CRM is | None recorded | Not asked |
+
+**A rule from this, for the next report:** it starts switched off, unless the owner says otherwise and the row says so.
+
 ### F3–F6 re-plan (18 December 2026)
 
 Re-planned per phase against `origin/main` on 18 December 2026. The single "blocked" line this replaces held all four
@@ -264,8 +321,9 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
 
 - **Correction, 25 December 2026.** This section said there was no `erp*.prisma` file. There are eight now. The ledger,
   VAT and VIES returns, the monthly close, fixed assets, annual statements and employment records landed with Business
-  P14–P18 and P22.
-- **Still missing.** Payroll calculation with declarations D1 and D6, SAF-T, and bank statements.
+  P14–P18 and P22, and payroll with P23 (#6789): it is calculated, approved and posted, and gives the figures
+  declarations 1 and 6 are made from. Filing them and paying salaries stay outside the product.
+- **Still missing.** SAF-T (P19, #6788, open) and bank statements (P20, #6777, open).
 - **Next.** The trigger was the first ERP schema file with a ledger, so F4 is due a plan of its own, against those
   models. Nothing in F4 has been built or measured.
 
@@ -321,7 +379,8 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   (`overdue_tasks`, Business P11).
 - **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
 
-**F5.H, case by case (25 December 2026).** Reviewer: unreviewed, run by an agent on local services. Rollback: revert the
+**F5.H, case by case (25 December 2026).** Run by an agent on local services; an independent agent reviewed the package
+and raised one issue, repaired before the merge. No person has reviewed it. Rollback: revert the
 commit; no schema, permission or audit change. A workspace can also switch CRM off, which was rehearsed (F6 below).
 
 | Case | Verdict | Evidence |
@@ -381,7 +440,8 @@ come from the synthetic book. The person test below has not been run.
   | 240 records, seed 90210 | 143 entries, 42 quotes | 127 | 41, and 41 at half the size | 90 ms | 0 |
 
   With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
-- **Missing.** Real customers' data has not been measured. F3's live half and F4 have nothing to release.
+- **Missing.** Real customers' data has not been measured, and no workspace is recorded as a pilot for
+  either slice. F3's live half and F4 have nothing to release.
 - **Next.** Which workspaces get the CRM pilot is the owner's decision.
 
 #### Person tests — prepared, BLOCKED
@@ -406,3 +466,31 @@ until one has. **Status of both: BLOCKED (no participant).**
   1. The owner: "What happened to your records?" and later "Is anything missing?"
   2. The operator: "Which work has to be done again by hand?" They should name what was stopped with the module.
   It passes when both answers are right without help.
+
+#### Rough sizes
+
+An engineer's guess, to compare pieces with each other. S is one pull request, M two or three, L more than three.
+
+| Piece | Size |
+|---|---|
+| F2, the reviewer study: the material is S; the study itself is three people's time | S |
+| F3, the live half, once Audit Phase 6 exists | L |
+| F4, the plan | S |
+| F4, the work | Not sized until the plan exists |
+| F5, what is left: the owner's answer about sellers, a help guide, the person test | S |
+| F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
+
+### Where it stands (25 December 2026)
+
+| Done | Can be done now, by anybody on the code | Blocked, and by whom |
+|---|---|---|
+| The framework comparison, repaired (F1, #6769) | Merge FC1 (#6794) and FC2 | **The owner:** accept or refuse the replacements marked "Not asked" above |
+| The evidence-gap panel, repaired (F2, #6776), off by default | Write the plan for F4 | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
+| The invoice evidence chain, repaired (F3, #6781) | A help guide for the evidence chain; there is none | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, pending merge) | Test search, export and agent tools as side doors to the evidence chain, as FC1 did for the panel | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
+| Accepted quotes that never reached finance (FC2, pending merge) | A counts-only production check for the evidence chain and for cut reads | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
+| The offline half of F3 (FC2, pending merge) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study; a finance reviewer for F5; an owner with an operator for F6 |
+| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2, pending merge) | Prepare the F2 study: 20 made-up cases and a scoring sheet | **Other work:** F3 on Audit Phases 6 and 7; F4 on SAF-T (#6788) and bank statements (#6777), then a controller and a payroll reviewer; real refusals in F5 on a real accounting provider |
+
+The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
+Inkquisitor's [DECISION.md](https://github.com/RodnaPamet/Inkquisitor/blob/main/docs/reasoning/DECISION.md).
