@@ -670,6 +670,7 @@ model Tenant {
   // 6.2b: what approving an agent's proposal made.
   pmProposalResults         PmProposalResult[]
   pmDelegateSessions        DelegateSession[]
+  pmKnowledgeSources        KnowledgeSource[]
   pmDelegateEntries         DelegateEntry[]
   pmAutomationSettings      TenantAutomationSettings?
   pmAutomationUsage         TenantAutomationUsage[]

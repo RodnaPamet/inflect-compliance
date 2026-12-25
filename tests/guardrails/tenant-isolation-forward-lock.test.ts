@@ -548,6 +548,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM 6.2b — what approving an agent's proposal made.
     PmProposalResult: 'tests/integration/pm-agent-proposals.test.ts',
+    // PM 6.5b1 — what the knowledge index has of each text.
+    KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
