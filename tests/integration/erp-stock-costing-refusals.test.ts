@@ -129,7 +129,7 @@ describe('a costing policy', () => {
         const closed = await rejectErpCostPolicy(c.controller, p.id, { expectedVersion: p.version, closedCode: 'WRONG_METHOD' });
         expect(closed).toMatchObject({ policyStatus: 'REJECTED', closedCode: 'WRONG_METHOD', replayed: false });
         expect(await rejectErpCostPolicy(c.controller, p.id, { expectedVersion: p.version, closedCode: 'WRONG_METHOD' })).toMatchObject({ replayed: true });
-        expect(await reasonOf(approveErpCostPolicy(c.controller, p.id, { ...seen(p), expectedVersion: closed.version }))).toBe('ERP_COST_DECIDED');
+        expect(await reasonOf(approveErpCostPolicy(c.controller, p.id, { ...seen(p), expectedVersion: p.version + 1 }))).toBe('ERP_COST_DECIDED');
     });
 
     it('does not come in behind a later one, or move the accounts of valued stock', async () => {
