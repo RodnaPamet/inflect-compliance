@@ -182,6 +182,9 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/hr/payroll',
     '/erp/hr/payroll/own',
     '/erp/hr/team',
+    // P21: the payment batches and the cash forecast of a book, rail destinations.
+    '/erp/payments',
+    '/erp/cash',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -444,6 +447,15 @@ export const SUBPAGES: readonly string[] = [
     '/erp/filings/saft',
     // P19: the year's corporate tax opens from the filing register's own tabs.
     '/erp/filings/corporate-tax',
+    // P21: a batch opens from the payment list, the payees, amounts and limits
+    // beside it; the boxes, vouchers and counts open from the cash forecast.
+    '/erp/payments/[batchId]',
+    '/erp/payments/amounts',
+    '/erp/payments/limits',
+    '/erp/payments/payees',
+    '/erp/cash/boxes',
+    '/erp/cash/counts',
+    '/erp/cash/vouchers',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's

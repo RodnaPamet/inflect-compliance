@@ -87,6 +87,7 @@ export const PART_SECTIONS: Readonly<Record<WorkItemPart, readonly string[]>> = 
     fields: ['', '/activity'],
     subItems: ['', '/activity'],
     attachments: ['/attachments', '/comments', '/activity'],
+    delegate: ['/delegate', '', '/activity'],
 };
 
 interface PendingRow {

@@ -840,7 +840,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 //
 // 2026-12-25 (291 -> 315): P25's twenty-four primaries, listed above, joined with
 // P17 to P20, P23 and CRM's lost invoice recovery.
-const MAX_PRIMARY_COUNT = 315;
+//
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 315 -> 334.
+// Nineteen primaries are earned. Seven are the one create of their page:
+// "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
+// "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
+// batch, an amount, a payee, a limit, a cash box, a voucher and a count; the
+// step dialog of a batch (red when the step cancels it), the one a payee, an
+// amount and a limit share, and a cash box's; a voucher's decision and a
+// count's review. Every step a sheet offers is secondary and opens its dialog;
+// a batch page's next step is the shared ActionCluster's, not counted here.
+const MAX_PRIMARY_COUNT = 334;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

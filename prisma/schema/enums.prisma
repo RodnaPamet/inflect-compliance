@@ -1077,6 +1077,11 @@ enum NotificationType {
   PM_CHAT_CONNECTION_STOPPED
   // A38e: a Slack channel takes no more posts from rules. Bell only.
   PM_CHAT_CHANNEL_REMOVED
+  // 6.3: somebody else put an agent on the person's item, an agent asks them, and
+  // an agent session ended. Readers first; 6.3b writes them.
+  PM_DELEGATE_STARTED
+  PM_DELEGATE_QUESTION
+  PM_DELEGATE_ENDED
 
   @@schema("public")
 }
@@ -1186,6 +1191,10 @@ enum EmailNotificationType {
   PM_AUTOMATION_NOTICE
   // A38a: a comment on a watched item, with its text.
   PM_WORK_ITEM_COMMENTED
+  // 6.3: the same three as the bell's. Readers first; 6.3b writes them.
+  PM_DELEGATE_STARTED
+  PM_DELEGATE_QUESTION
+  PM_DELEGATE_ENDED
 
   @@schema("public")
 }

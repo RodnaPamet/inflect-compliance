@@ -141,6 +141,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpSalesDocument.noteReason':
         'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
         'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
+    'ErpPaymentBatch.contentHash':
+        'The hex SHA-256 of a payment batch\'s canonical content as submitted (Inflect Business P21.2), never the ' +
+        'content: an identifier. Plaintext because the batch trigger compares it with each approval\'s own by ' +
+        'equality, and release recomputes it to prove that what leaves is what was approved.',
+    'ErpPaymentApproval.contentHash':
+        'The batch\'s content hash a decision was taken against (Inflect Business P21.2): an identifier, never the ' +
+        'content. Plaintext because the approval trigger compares it with the batch\'s own hash by equality.',
+    'ErpPaymentDispatch.contentHash':
+        'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
+        'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
+        'file is made again only while the batch still hashes to it.',
     'ErpBillOrderStatement.reasonCode':
         'A closed code (SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED, OTHER), held by a CHECK, saying why a ' +
         'supplier bill is not for goods on an order (Inflect Business P25.3f); never free text: the words of ' +
@@ -435,6 +446,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
     'WorkItemReviewer.withdrawnReason':
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
+    'DelegateSession.endReason':
+        "PM 6.3a, why an agent session on a work item ended (FINISHED, ENDED_BY_PERSON, SILENT and more): a CHECKed code, never anybody's words; those are DelegateEntry.entryText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
     'InboundCommentEmail.commentId':

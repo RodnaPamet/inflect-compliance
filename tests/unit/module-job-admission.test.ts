@@ -87,6 +87,7 @@ describe('moduleOfJobName', () => {
             'pm-intake-email-fetch',
             'pm-comment-email-fetch',
             'pm-comment-email-sweep',
+            'pm-delegate-session-sweep',
             'pm-comment-email-purge',
             'pm-chat-event',
             'pm-chat-teardown',

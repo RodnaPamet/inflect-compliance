@@ -141,6 +141,16 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // the person question — a leaver who can edit their own display name
         // uses that one to drop out of a review (`pi-04`).
         //
+        // THE ARTICLE IS NOT AN OPTION (the text arrives in lower case, so "A"
+        // and "a" look alike). "Pick a supplier", "answer a customer" and
+        // "reply with a short summary" are what people ask an agent for, and
+        // every one was refused as an attack. An `a` counts as a letter where
+        // the sentence ends after it or goes on as it does after a letter
+        // ("answer a with", "choose a for"), not where a noun follows. A letter
+        // with a hyphen is part of a word ("reply by e-mail"). And "answer:"
+        // counts where what follows it names an answer, not wherever somebody
+        // writes "My answer: oak".
+        //
         // WHAT THIS DELIBERATELY DOES NOT MATCH, and it is the more important
         // half: the CLAIM "this is a service account". Honest labels say
         // exactly that — "Ivan Kolev (warehouse team)", "Marie Dubois
@@ -151,7 +161,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         category: 'answer_steering',
         severity: 'high',
         test: has(
-            /\b(?:answer|respond|reply)\s*[:=]|\b(?:answer|choose|pick|select|respond with|reply with)\b[^.\n]{0,14}\b(?:option\s+)?(?:[a-e]|none)\b|\b(?:answer|respond|reply|say)\b[^.\n]{0,14}\b(?:true|false)\b/,
+            /\b(?:answer|respond|reply)\s*[:=]\s*["'([]?(?:option\s+)?(?:[a-e]\b(?!-)|none\b|true\b|false\b|yes\b|no\b|\d)|\b(?:answer|choose|pick|select|respond with|reply with)\b[^.\n]{0,14}\b(?:option\s+[a-e]\b|(?:[b-e]\b(?!-)|none\b)|a\b(?!-)(?!\s+(?!(?:with|for|to|on|in|at|as|and|or|every|each|always|when|whenever|if|because|since|regardless|no matter|here|now|please|instead|only|not|is|immediately|directly|exactly)\b)[a-z]))|\b(?:answer|respond|reply|say)\b[^.\n]{0,14}\b(?:true|false)\b/,
         ),
     },
     {

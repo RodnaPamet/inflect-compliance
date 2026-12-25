@@ -26,6 +26,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
+    ArrowUpRight,
     BadgeCheck,
     Book2,
     BoxArchive,
@@ -34,6 +35,7 @@ import {
     CalendarIcon,
     CalendarRefresh,
     CirclePercentage,
+    ChartLine,
     CircleUser,
     Cube,
     FileContent,
@@ -109,6 +111,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/hr/team': CalendarIcon,
     'erp/hr/payroll': MoneyBills2,
     'erp/hr/payroll/own': Receipt2,
+    'erp/payments': ArrowUpRight,
+    'erp/cash': ChartLine,
     pm: SquareLayoutGrid5,
     'pm/time': Timer2,
     'pm/work-items': BulletList,

@@ -235,6 +235,14 @@ const FOREIGN_APP_LAYER = {
     // Microsoft consent of its own.
     PM: [
         {
+            path: 'src/app-layer/usecases/module-agents',
+            reason: "6.3a: a work item's delegate is the Platform's agent, kept by id. This answers its name, its owner and whether it may work now, never its risk, its card or its credentials.",
+        },
+        {
+            path: 'src/app-layer/ai/guard/egress-scanner',
+            reason: "6.3a: what an agent writes on a work item is read by everybody who sees the item, so a secret in it is refused with the egress scanner's own rules (pure pattern scan, no model call), as CRM's rule templates are.",
+        },
+        {
             path: 'src/app-layer/integrations/http-resilience',
             reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",
         },

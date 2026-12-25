@@ -118,6 +118,30 @@ const SEED: Record<string, Record<string, string | object>> = {
         runId: 'erp-rewrap-run', employmentId: 'erp-rewrap-employment', instructionKey: 'payroll:erp-rewrap-run:erp-rewrap-employment:1',
         payOn: '2027-01-05', instructionStatus: 'WITHDRAWN', withdrawalCode: 'WRONG_ACCOUNT', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW,
     },
+    ErpPayee: {
+        bookId: 'erp-rewrap-book', payeeKind: 'OTHER', payeeAccountHash: HEX, payeeAccountTail: '1234', payeeBic: 'BNBGBGSF',
+        payeeStatus: 'REJECTED', payeeRejectCode: 'OTHER', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW,
+        createdByUserId: 'erp-rewrap-user', commandId: 'erp-rewrap-payee', commandHash: HEX,
+    },
+    ErpPaymentObligation: {
+        bookId: 'erp-rewrap-book', obligationKind: 'TAX', obligationSource: 'STATED', sourceKey: 'erp-rewrap', payeeId: 'erp-rewrap-payee',
+        ledgerAccountId: 'erp-rewrap-account', amountMinor: '100', currency: 'EUR', dueDay: '2026-12-31', obligationStatus: 'REJECTED',
+        createdByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, commandId: 'erp-rewrap-amount', commandHash: HEX,
+    },
+    ErpPaymentInstruction: {
+        bookId: 'erp-rewrap-book', batchId: 'erp-rewrap-batch', position: '1', itemKind: 'OBLIGATION', obligationId: 'erp-rewrap-amount',
+        payeeId: 'erp-rewrap-payee', amountMinor: '100', currency: 'EUR', endToEndRef: 'ERP-REWRAP-1', lineState: 'WITHDRAWN',
+    },
+    ErpCashVoucher: {
+        bookId: 'erp-rewrap-book', cashBoxId: 'erp-rewrap-box', voucherNumber: '1', voucherKind: 'PAYMENT', amountMinor: '100', currency: 'EUR',
+        voucherDay: '2026-12-01', counterAccountId: 'erp-rewrap-account', voucherStatus: 'REJECTED', voucherRejectCode: 'OTHER',
+        createdByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, commandId: 'erp-rewrap-voucher', commandHash: HEX,
+    },
+    ErpCashCount: {
+        bookId: 'erp-rewrap-book', cashBoxId: 'erp-rewrap-box', countDay: '2026-12-01', denominationsJson: {}, countedMinor: '100', expectedMinor: '100',
+        varianceMinor: '0', currency: 'EUR', countedByUserId: 'erp-rewrap-user', countStatus: 'ACCEPTED', reviewedByUserId: 'erp-rewrap-approver',
+        reviewedAt: NOW, commandId: 'erp-rewrap-count', commandHash: HEX,
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)

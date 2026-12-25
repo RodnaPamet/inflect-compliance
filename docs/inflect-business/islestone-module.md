@@ -6285,6 +6285,10 @@ narrows), 2026-12-25:
   found nothing in such a run. A rule's run still holds no module.
 - **Two starting points** in the agent builder: "Project status" and "Overdue work". They
   answer and change nothing.
+- **A list's cursor is written in hex for a tool** (`src/lib/pm/tool-cursor.ts`; issue #6805,
+  mended after the release). As the lists write it, it mixes upper case, lower case and digits,
+  which the guard on the way to a model takes for a secret: every answer with a further page
+  stopped the assistant and the run.
 - **Not built yet:** pages, dashboards and analytics as tools. No scope of the closed list
   (Islestone's decision 647) reads them, so a new one is the owner's choice.
 
@@ -6323,6 +6327,93 @@ As built (6.2b, proposals; Islestone's ADR 0003 sections 4 and 8, decision 77), 
   edit by an agent (decision 397). A stale proposal is made again by the agent, not refreshed
   by its reviewer. The item's Activity shows what was approved as the approver's own act; its
   audit entry names the proposal.
+
+Plan (6.3, agents as delegates; Islestone's ADR 0003), written 2026-12-25:
+
+A person stays an item's assignee and answers for the work. An agent may be its **delegate**
+beside them: a person hands it the item, it works in an **agent session** whose entries the
+item shows, it asks and is answered there, and every change it wants is a proposal (6.2b).
+
+What this repository changes in the ADR:
+
+- **The agent is the Platform's.** `Agent` is `RegisteredAgent`: its owner, status, ownership
+  transfer, retirement, grants, policy card and kill switch exist and are not built again. The
+  register stays GRC's (decision 831), so the module keeps an agent's id without a key, as it
+  keeps a proposal's, and reads its name and whether it may work through one Platform read.
+  An agent's row is never deleted, so the id does not dangle.
+- **Names.** `DelegateSession` and `DelegateEntry`, in `pm-agents.prisma`: a module's model may
+  not be called an agent's session (`module-agent-engine`). On screen: "Delegate", "Agent
+  session".
+- **The database ends a session, not each caller.** Eleven paths close, delete or reassign an
+  item. A trigger on `WorkItem` ends the live session with its reason and, where nobody is
+  assigned any longer, clears the delegate. So unassigning a delegated item is not refused
+  (the ADR's `DELEGATE_NEEDS_ASSIGNEE`): it stops the agent, which is what nobody being
+  accountable means.
+- **A proposal does not hold a session.** Runs here end once they have proposed, and the queue
+  outlives them. A session waits only for the answer to a question; its entries name what it
+  proposed.
+- **A kill ends sessions within a quarter of an hour, by the job, not inside the kill.** The agent is
+  refused at once by the kill itself. A platform-wide stop must not wait on, or fail for, a
+  module's rows in every workspace.
+- **An agent outside may take a day to pick work up.** The ADR's ten minutes fit an agent that
+  runs here. One with a key of its own looks when it looks: nothing calls it.
+
+| Part | Contents |
+|---|---|
+| 6.3a | The delegate column, sessions and entries; delegating, answering, ending; the agent's three tools; the job; the notification kinds (readers first) |
+| 6.3b | The item's page (delegate, session, answer), lists' "Delegate" column and filter, My Work, the notices |
+| 6.3c | Agents that run here: delegating starts a run with the item as its task (a new profile trigger), an answer starts the next; the run's end and its text come back to the session; its reads narrowed to the item's project |
+| 6.3d | Being asked by a mention in a comment, by an automation rule's action (Islestone's 5.1 left it to this phase) and by a schedule |
+| 6.3e | Rungs: `AUTOMATIC` for one agent and one tool, only in a session the assignee started (decisions 9 and 10 of the ADR); proposals sent to the assignee |
+| 6.3f | A budget per agent and per project with a hard stop, reserved before the run |
+
+The owner's choices, each asked by itself; what is recommended is built meanwhile:
+
+1. **Who may delegate.** A key of its own, `pm_work_items.delegate`, held by whoever may
+   assign (recommended); or anyone who may edit the item.
+2. **What an agent may read in a session it runs here.** The item's project and the projects
+   open to the whole workspace (recommended), since everyone who sees the item reads the
+   session; or all that the person who delegated may see. An agent with a key of its own reads
+   what that key's projects allow either way.
+3. **How long an agent may stay silent.** Ten minutes to start and thirty between signs of life
+   for one that runs here, a day to pick work up for one outside (recommended); or other
+   bounds. A question waits without an end.
+4. **What a budget counts.** Tokens, as the workspace's own budget here does (recommended: one
+   unit on one page; the ADR recommended money, before this repository's budget was known); or
+   money, from a price list pinned to the run.
+
+As built (6.3a, a delegate and its agent sessions):
+
+- **On the item.** `WorkItem.delegateAgentId`, beside an assignee or not at all: a CHECK holds
+  it, and taking the assignee away takes the agent off in the same statement. Handing over an
+  item nobody is assigned to makes the person its assignee. A new key,
+  `pm_work_items.delegate`, for Owner, Admin and Member; the item's assignee may answer and stop
+  an agent whoever put it there. Only a signed-in person does any of this.
+- **Whom.** An agent that could work now: active, not stopped by a kill switch or its breaker,
+  granted the three session tools and holding a live key that reads work items. The module asks
+  one Platform read for an agent's name, owner and standing (`usecases/module-agents.ts`), and
+  for nothing else of it.
+- **A session** starts waiting for its agent, works, waits for an answer, and ends once with a
+  closed reason. A partial unique index is the checkout: one live session per item. An ended
+  session never changes and an entry is written once (triggers; `app_user` holds no DELETE on
+  either and no UPDATE on entries). It goes with its item's purge.
+- **The agent's three tools** (`pm_list_delegated_work`, `pm_get_delegated_work`,
+  `pm_report_delegated_work`) are a new kind of module tool, one that works on the calling
+  agent's own record (`McpReadTool.ownRecord`): on the read surface, asking no scope that
+  writes, telling the client that it is not read-only where it writes. They are offered to an
+  agent calling with its own key and never inside a run, whose engine may repeat a read; so the
+  agent builder does not offer them either. Reading a session picks it up and is the sign of
+  life; a report needs it read first, so whether its starter may still hand work over is asked
+  before anything is written.
+- **Its words are untrusted**: plain text, 8,000 characters, 500 entries, refused with a secret
+  or a credential in them (at the MCP door by the workspace's guard, and here whatever that is
+  set to), encrypted, and in no audit entry.
+- **What ends a session by itself.** The item: another assignee, another agent, closed, deleted.
+  The job `pm-delegate-session-sweep`, each quarter of an hour: not picked up in a day, silent
+  for thirty minutes, its agent stopped or no longer active, its starter gone or no longer
+  allowed. Removing a member ends the sessions they started at once.
+- **Not here yet**: the item's page, lists, My Work and the notices (6.3b). Their three
+  notification types ship here unwritten, a release before their writer (decisions 812, 842).
 
 ### Retirement of Islestone
 
