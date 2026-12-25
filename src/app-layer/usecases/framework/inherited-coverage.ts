@@ -42,6 +42,7 @@ import {
     loadInheritedCoverage,
     type InheritedCoverage,
 } from '../../services/inherited-requirement-coverage';
+import { findUnalignedMappings, type UnalignedMappings } from '../../services/unaligned-mappings';
 import {
     INHERITED_REACH_CANDIDATE_CAP,
     INHERITED_REQUIREMENT_CAP,
@@ -105,6 +106,13 @@ export interface InheritedCoverageReport {
      * mapping-edge read, or both. Empty exactly when nothing was.
      */
     readonly truncatedBy: readonly InheritedReportCut[];
+    /**
+     * Mappings this report does not follow, because they are written against
+     * other requirement codes. The panel names them: a report that is silent
+     * about them reads as "nothing reaches it". Absent when only the figures
+     * were asked for.
+     */
+    readonly unalignedMappings?: UnalignedMappings;
 }
 
 const byStrengthThenSource = (a: InheritedCoverage, b: InheritedCoverage) =>
@@ -132,7 +140,7 @@ function classifyRequirement(
 export async function computeInheritedCoverage(
     ctx: RequestContext,
     frameworkKey: string,
-    opts: { now?: Date } = {},
+    opts: { now?: Date; /** For the list's hint, which shows no names. */ figuresOnly?: boolean } = {},
 ): Promise<InheritedCoverageReport> {
     const now = opts.now ?? new Date();
     assertCanViewFrameworks(ctx);
@@ -179,6 +187,10 @@ export async function computeInheritedCoverage(
                 now,
             ),
         ]);
+
+        const unalignedMappings = opts.figuresOnly
+            ? undefined
+            : await findUnalignedMappings(db, ctx, fw, requirements, aliases.lookupIds, now);
 
         const summary = { direct: 0, partiallyCovered: 0, reviewNeeded: 0, notCovered: 0 };
         const reachedBySource = new Map<string, { key: string; name: string; codes: Set<string> }>();
@@ -231,6 +243,7 @@ export async function computeInheritedCoverage(
                 ...(inherited.truncated ? (['MAPPING_EDGES'] as const) : []),
                 ...(requirementsTruncated ? (['REQUIREMENTS'] as const) : []),
             ],
+            unalignedMappings,
         };
     });
 }
@@ -333,7 +346,7 @@ export async function summariseInheritedReach(
 
     const chosen = candidates.slice(0, INHERITED_REACH_CANDIDATE_CAP);
     const settled = await Promise.allSettled(
-        chosen.map((key) => computeInheritedCoverage(ctx, key, { now })),
+        chosen.map((key) => computeInheritedCoverage(ctx, key, { now, figuresOnly: true })),
     );
 
     const reach: Record<string, number> = {};

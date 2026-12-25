@@ -436,6 +436,7 @@ export function CoverageTab({ tenantSlug, agentId, refreshToken }: AgentTabProps
             <TruncationBanner
                 truncated={data.truncated === true}
                 cap={MAPPING_EDGE_CAP}
+                lead="limit"
                 hint={t('agentDetail.coverage.inheritedTruncated')}
             />
 
