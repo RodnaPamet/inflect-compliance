@@ -589,14 +589,16 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
 | The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements marked "Not asked" above |
-| The evidence-gap panel, repaired (F2, #6776), off by default | Test search, export and agent tools as side doors to the evidence chain, as FC1 did for the panel | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
-| The invoice evidence chain, repaired (F3, #6781) | A counts-only production check for the evidence chain and for cut reads | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** approve the production run that counts evidence gaps (`evidence-gap-prevalence`) |
+| The evidence-gap panel, repaired (F2, #6776), off by default | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
+| The invoice evidence chain, repaired (F3, #6781) | — | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **The owner:** approve the two production runs that count gaps, `evidence-gap-prevalence` and `evidence-chain-prevalence` |
 | Accepted quotes that never reached finance (FC2) | — | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
 | The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on Audit Phases 6 and 7; real refusals in F5 on a real accounting provider |
 | The plan for F4, written; nothing of it is built | — | — |
 | A help guide for the evidence chain | — | — |
+| The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, held to the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
 | The F2 study kit, prepared; no person has done the study | — | — |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
