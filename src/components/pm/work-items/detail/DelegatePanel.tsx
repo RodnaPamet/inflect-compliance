@@ -223,6 +223,12 @@ function HandedOver({ session }: { session: DelegateSessionDto }) {
     return <p className="text-xs text-content-muted">{!rule ? tHanded('handedOver', by) : rule.name ? tHanded('handedOverByRule', { rule: rule.name, ...by }) : tHanded('handedOverByARule', by)}</p>;
 }
 
+/** What the session's runs here have used of the budgets that count them (6.3f); of an agent that runs elsewhere nothing is known. */
+function TokensUsed({ session }: { session: DelegateSessionDto }) {
+    const tTokens = useTranslations('modules.pm.workItems.delegate');
+    return session.tokensUsed ? <p className="text-xs text-content-muted">{tTokens('tokensUsed', { tokens: session.tokensUsed })}</p> : null;
+}
+
 /** What a run's state means for whoever reads it, where the badge's word is not enough. */
 const NOTED = ['WAITING_FOR_APPROVAL', 'PAUSED', 'BUSY'] as const;
 
@@ -296,6 +302,7 @@ export function DelegatePanel({
                     <DelegateMark delegate={{ agentId: latest.agent.id, name: latest.agent.name, status: live ? (latest.status as LiveDelegateStatus) : null }} doing={doing} />
                 </div>
                 <HandedOver session={latest} />
+                <TokensUsed session={latest} />
                 {!live && <p className="text-sm text-content-muted">{endLine(latest)}</p>}
                 {!live && delegate && !delegate.ready && <p className="text-sm text-content-muted">{tPanel('notReady')}</p>}
                 {asks && (
@@ -334,6 +341,7 @@ export function DelegatePanel({
                                 {names.agent(session)}: {endLine(session)}
                             </summary>
                             <div className="mt-2 space-y-tight">
+                                <TokensUsed session={session} />
                                 <Entries session={session} proposals={proposals} onOpenComment={onOpenComment} />
                             </div>
                         </details>
