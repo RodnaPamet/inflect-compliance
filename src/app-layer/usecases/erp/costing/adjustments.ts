@@ -288,8 +288,8 @@ async function assertAllowed(db: PrismaTx, ctx: RequestContext, bookId: string, 
 /** What is still booked as received and not billed, per order line, or per pool for goods that came on no order. */
 async function openReceived(db: PrismaTx, tenantId: string, bookId: string, targets: readonly Target[]): Promise<number[]> {
     const rows = await db.$queryRawUnsafe<{ id: string; minor: string }[]>(
-        `SELECT COALESCE(e."purchaseOrderLineId", e."poolId") AS "id", (-SUM(l."amountMinor"))::text AS "minor" FROM "ErpValueEntry" e
-           JOIN "ErpValueEntryLine" l ON l."tenantId" = e."tenantId" AND l."entryId" = e."id" AND l."accountRole" = 'RECEIVED'
+        `SELECT COALESCE(e."purchaseOrderLineId", e."poolId") AS "id",
+                (-SUM((SELECT COALESCE(SUM(l."amountMinor"), 0) FROM "ErpValueEntryLine" l WHERE l."tenantId" = e."tenantId" AND l."entryId" = e."id" AND l."accountRole" = 'RECEIVED')))::text AS "minor" FROM "ErpValueEntry" e
           WHERE e."tenantId" = $1 AND e."bookId" = $2 AND (e."purchaseOrderLineId" = ANY($3::text[]) OR e."purchaseOrderLineId" IS NULL AND e."poolId" = ANY($3::text[])) GROUP BY 1`,
         tenantId, bookId, targets.map((t) => t.id),
     );

@@ -48,7 +48,8 @@ export async function readOrderLinesToSettle(db: PrismaTx, tenantId: string, boo
            JOIN "ErpItem" i ON i."tenantId" = $1 AND i."id" = pl."itemId" AND i."itemKind" = 'GOODS'
           WHERE line."id" > $3 AND (line."foreign" OR line."open" OR line."firstDay" < w."openingDay"
              OR line."netMinor" - round(pl."netMinor" * line."quantity" / pl."baseQuantity") <> COALESCE((
-                SELECT -SUM(l."amountMinor") FROM "ErpValueEntry" v JOIN "ErpValueEntryLine" l ON l."tenantId" = v."tenantId" AND l."entryId" = v."id" AND l."accountRole" = 'RECEIVED'
+                SELECT -SUM((SELECT COALESCE(SUM(l."amountMinor"), 0) FROM "ErpValueEntryLine" l WHERE l."tenantId" = v."tenantId" AND l."entryId" = v."id" AND l."accountRole" = 'RECEIVED'))
+                  FROM "ErpValueEntry" v
                  WHERE v."tenantId" = $1 AND v."purchaseOrderLineId" = line."id" AND v."effect" = 'BILL_VARIANCE'), 0))
           ORDER BY line."id" LIMIT $4`,
         tenantId, bookId, after, limit,
@@ -91,7 +92,7 @@ async function readOrderLines(db: PrismaTx, tenantId: string, bookId: string, id
                   FROM "ErpValueEntry" e LEFT JOIN "ErpValueEntry" was ON was."tenantId" = e."tenantId" AND was."id" = e."undoesEntryId"
                  WHERE e."tenantId" = $1 AND e."purchaseOrderLineId" = pl."id" AND (e."effect" = 'RECEIPT' OR e."effect" = 'UNDO' AND was."effect" = 'RECEIPT')) v ON true
            LEFT JOIN LATERAL (
-                SELECT -SUM(l."amountMinor") AS "minor" FROM "ErpValueEntry" e JOIN "ErpValueEntryLine" l ON l."tenantId" = e."tenantId" AND l."entryId" = e."id" AND l."accountRole" = 'RECEIVED'
+                SELECT -SUM((SELECT COALESCE(SUM(l."amountMinor"), 0) FROM "ErpValueEntryLine" l WHERE l."tenantId" = e."tenantId" AND l."entryId" = e."id" AND l."accountRole" = 'RECEIVED')) AS "minor" FROM "ErpValueEntry" e
                  WHERE e."tenantId" = $1 AND e."purchaseOrderLineId" = pl."id" AND e."effect" = 'BILL_VARIANCE') d ON true
           WHERE pl."tenantId" = $1 AND pl."id" = ANY($3::text[]) ORDER BY pl."id"`,
         tenantId, bookId, ids,

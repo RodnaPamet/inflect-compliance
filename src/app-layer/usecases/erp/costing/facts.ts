@@ -171,6 +171,11 @@ async function loadWaitingSources(db: PrismaTx, tenantId: string, bookId: string
     return found;
 }
 
+/*
+ * The reads below look each row up by its own id (`LATERAL … OFFSET 0`) where a plain join would do. A run reads
+ * what was written moments ago, and the planner still takes such rows for almost nothing: a plain join may then
+ * read the whole workspace again for every row, and never finish a page.
+ */
 async function loadOrders(db: PrismaTx, tenantId: string, sources: readonly string[]): Promise<Map<string, OrderLineFact>> {
     const found = new Map<string, OrderLineFact>();
     if (sources.length === 0) return found;
@@ -181,14 +186,14 @@ async function loadOrders(db: PrismaTx, tenantId: string, sources: readonly stri
     const ids = lines.map((l) => l.id);
     for (const l of lines) found.set(l.id, { currency: l.order.currency, netMinor: l.netMinor, baseQuantity: quantityOf(l.baseQuantity), journal: [], accruedQuantity: ZERO, accruedMinor: 0 });
     const journal = await db.$queryRawUnsafe<{ source: string; movementNumber: number; lineNo: number; quantity: string }[]>(
-        `SELECT x."source", m."movementNumber", x."lineNo", x."onHandDelta"::text AS "quantity" FROM (
+        `SELECT x."source", (SELECT m."movementNumber" FROM "ErpStockMovement" m WHERE m."tenantId" = $1 AND m."id" = x."movementId") AS "movementNumber", x."lineNo", x."onHandDelta"::text AS "quantity" FROM (
             SELECT l."sourceLineId" AS "source", l."movementId", l."lineNo", l."onHandDelta" FROM "ErpStockMovementLine" l
              WHERE l."tenantId" = $1 AND l."sourceLineId" = ANY($2::text[])
             UNION ALL
             SELECT o."sourceLineId", u."movementId", u."lineNo", u."onHandDelta" FROM "ErpStockMovementLine" o
-              JOIN "ErpStockMovementLine" u ON u."tenantId" = o."tenantId" AND u."reversesLineId" = o."id" AND u."sourceLineId" IS NULL
+              JOIN LATERAL (SELECT * FROM "ErpStockMovementLine" b WHERE b."tenantId" = o."tenantId" AND b."reversesLineId" = o."id" AND b."sourceLineId" IS NULL OFFSET 0) u ON true
              WHERE o."tenantId" = $1 AND o."sourceLineId" = ANY($2::text[])
-         ) x JOIN "ErpStockMovement" m ON m."tenantId" = $1 AND m."id" = x."movementId"
+         ) x
          WHERE x."onHandDelta" <> 0`,
         tenantId, ids,
     );
@@ -264,9 +269,9 @@ export async function readNextStockLines(
     const rows = await db.$queryRawUnsafe<RawLine[]>(
         `SELECT ${LINE_COLUMNS}, c."quantity"::text AS "quantity", to_char(m."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE $3, 'YYYY-MM-DD') AS "occurredDay"
            FROM "ErpStockMovement" m
-           JOIN "ErpStockMovementLine" l ON l."tenantId" = m."tenantId" AND l."movementId" = m."id"
-           JOIN "ErpCostEvent" c ON c."tenantId" = l."tenantId" AND c."movementLineId" = l."id"
-           LEFT JOIN "ErpStockMovementLine" r ON r."tenantId" = l."tenantId" AND r."id" = l."reversesLineId"
+           JOIN LATERAL (SELECT * FROM "ErpStockMovementLine" a WHERE a."tenantId" = m."tenantId" AND a."movementId" = m."id" OFFSET 0) l ON true
+           JOIN LATERAL (SELECT * FROM "ErpCostEvent" b WHERE b."tenantId" = l."tenantId" AND b."movementLineId" = l."id" OFFSET 0) c ON true
+           LEFT JOIN LATERAL (SELECT * FROM "ErpStockMovementLine" d WHERE d."tenantId" = l."tenantId" AND d."id" = l."reversesLineId" OFFSET 0) r ON true
           WHERE m."tenantId" = $1 AND m."id" = ANY($2::text[]) ORDER BY m."movementNumber", l."lineNo"`,
         tenantId, taken.map((m) => m.id), book.timeZone,
     );
@@ -316,6 +321,9 @@ async function inChunks<T>(rows: readonly T[], write: (chunk: T[]) => Promise<un
 
 /** Store what a run decided, in the order the database checks it in. */
 export async function storeValuing(db: PrismaTx, tenantId: string, bookId: string, valuing: StockValuing): Promise<void> {
+    // A connection keeps the plans it made while these tables were small: the checks behind each row (a foreign
+    // key, a trigger) then read every entry of the workspace instead of one, and a long month never ends.
+    await db.$executeRawUnsafe('DISCARD PLANS');
     await inChunks(valuing.newPools, (chunk) => db.erpValuePool.createMany({
         data: chunk.map((p) => ({ id: p.id, tenantId, bookId, warehouseId: p.warehouseId, itemId: p.itemId, policyId: p.policyId, costMethod: p.method })),
     }));

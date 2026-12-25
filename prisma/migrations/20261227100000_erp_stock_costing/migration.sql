@@ -970,10 +970,14 @@ BEGIN
     IF NEW."entryCount" <> (SELECT COUNT(*) FROM "ErpValueEntry" e WHERE e."tenantId" = NEW."tenantId" AND e."batchId" = NEW."id") THEN
         RAISE EXCEPTION 'ERP_COST_BATCH: a batch counts its entries';
     END IF;
+    -- The batch's entries are read first, then each one's own lines. All of it was written a moment ago, so the planner
+    -- still takes it for almost nothing, and a plain join may read the whole workspace again for every entry.
     IF NEW."totalsJson" IS DISTINCT FROM COALESCE((
+        WITH mine AS MATERIALIZED (SELECT e."id" FROM "ErpValueEntry" e WHERE e."tenantId" = NEW."tenantId" AND e."batchId" = NEW."id")
         SELECT jsonb_agg(jsonb_build_object('accountCode', t.code, 'amountMinor', t.amount) ORDER BY t.code COLLATE "C") FROM (
-            SELECT l."accountCode" AS code, SUM(l."amountMinor") AS amount FROM "ErpValueEntry" e JOIN "ErpValueEntryLine" l ON l."tenantId" = e."tenantId" AND l."entryId" = e."id"
-             WHERE e."tenantId" = NEW."tenantId" AND e."batchId" = NEW."id" GROUP BY l."accountCode" HAVING SUM(l."amountMinor") <> 0) t), '[]'::jsonb) THEN
+            SELECT l."accountCode" AS code, SUM(l."amountMinor") AS amount FROM mine CROSS JOIN LATERAL (
+                SELECT x."accountCode", x."amountMinor" FROM "ErpValueEntryLine" x WHERE x."tenantId" = NEW."tenantId" AND x."entryId" = mine."id" OFFSET 0) l
+             GROUP BY l."accountCode" HAVING SUM(l."amountMinor") <> 0) t), '[]'::jsonb) THEN
         RAISE EXCEPTION 'ERP_COST_BATCH: a batch is the sum of its entries';
     END IF;
     RETURN NULL;

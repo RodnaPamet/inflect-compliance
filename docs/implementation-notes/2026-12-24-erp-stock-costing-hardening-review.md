@@ -61,6 +61,22 @@ That is the exporter alone. The queries that read the rows, the inserts of the
 parts and sending to S3 were not measured, and nobody on the receiving side has
 read a set. **No scale is claimed.**
 
+Valuing was measured on 2026-12-25, on generated movements of 20 items, half
+receipts and half sales, in a new database:
+
+| Movements | Average cost | Oldest first |
+| --- | --- | --- |
+| 3,000 | 7 s | 11 s |
+| 12,000 | 32 s | 46 s |
+
+Before that day a page grew slower with every page, and one read could run for
+minutes. A run reads and checks rows it wrote moments ago, and Postgres still
+plans for an almost empty table: it read the whole workspace again for every
+row. `storeValuing` now discards the connection's old plans, and the reads and
+the batch trigger that meet such rows look each one up by its own id. Keep that
+form when changing them; a plain join is faster only once the table has been
+analysed.
+
 ### Mutation checks
 
 Each rule was broken on purpose, alone, and the named suite failed.
