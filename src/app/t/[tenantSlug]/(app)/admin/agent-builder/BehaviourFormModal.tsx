@@ -191,6 +191,11 @@ export function BehaviourFormModal({
                             </Heading>
                             <p className="text-sm text-content-muted">{t('agentBuilder.form.toolsHint')}</p>
                         </div>
+                        {form.toolsLeftOut.length > 0 && (
+                            <InlineNotice variant="warning" id="agent-builder-tools-left-out">
+                                {t('agentBuilder.form.toolsLeftOut', { tools: form.toolsLeftOut.join(', ') })}
+                            </InlineNotice>
+                        )}
                         <ul className="space-y-tight" id="agent-builder-tool-list">
                             {tools.map((tool) => (
                                 <li key={tool.name}>

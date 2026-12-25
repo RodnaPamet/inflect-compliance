@@ -15,6 +15,11 @@
  * they leave out the questions added for controls, saved answers and notes,
  * which have readings of their own (`readSourceFloors`) in the run's summary.
  *
+ * They are the figures of `search_knowledge` alone. A record with a similarity
+ * floor is of a module's own search (`moduleRetrieverRevision`): other texts,
+ * other questions and another gate, so it is counted and not shown. Were it
+ * the newest, it would leave every run of `search_knowledge` without a trend.
+ *
  * It does NOT hold a record to today's price table or budget share, as the
  * gate does: those say whether a record may vouch now, not what it measured.
  *
@@ -171,6 +176,7 @@ export function readRagHistory(root?: string): RagHistoryView {
 
     const runs: Run[] = [];
     const unreadable: { file: string; reason: string }[] = [];
+    let moduleRuns = 0;
     for (const { file, raw } of readJsonFiles(recordsDir)) {
         if (raw === undefined) {
             unreadable.push({ file, reason: 'NOT_JSON' });
@@ -183,8 +189,9 @@ export function readRagHistory(root?: string): RagHistoryView {
             continue;
         }
         const check = checkRagEvaluationRecord(raw, set);
-        if (check.ok) runs.push({ ...check, file });
-        else unreadable.push({ file, reason: check.reason });
+        if (!check.ok) unreadable.push({ file, reason: check.reason });
+        else if (check.record.retrieverRevision.minSimilarity !== undefined) moduleRuns += 1;
+        else runs.push({ ...check, file });
     }
 
     runs.sort((a, b) => Date.parse(b.record.ranAt) - Date.parse(a.record.ranAt) || a.file.localeCompare(b.file));
@@ -211,6 +218,7 @@ export function readRagHistory(root?: string): RagHistoryView {
             }),
         ),
         olderRuns: runs.length - shown.length,
+        moduleRuns,
         unreadable,
         figures: FIGURES.map((figure) => {
             const readings = read.map(({ run, figures }) => ({ file: run.file, ...figures[figure.id] }));

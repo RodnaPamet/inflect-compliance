@@ -250,7 +250,7 @@ export function BuilderAgentSheet({
                                     disabled={busy !== null}
                                     onClick={() => {
                                         setNotice(null);
-                                        setRevising(newest ? formFromVersion(newest) : emptyForm());
+                                        setRevising(newest ? formFromVersion(newest, tools) : emptyForm());
                                     }}
                                     id="agent-builder-revise"
                                 >
