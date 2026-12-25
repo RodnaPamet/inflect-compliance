@@ -14537,10 +14537,12 @@
         "PM_assignment": "Work item assignment",
         "PM_comment": "Work item comment",
         "PM_plan": "Project plan",
+        "PM_answer": "Answer to a question",
         "ERP_bank_match": "Bank match"
       },
       "approvalNote": {
-        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it."
+        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it.",
+        "PM_answer": "Approving posts this text as your comment, with what it rests on under it. It does not mark the comment as the answer: a person does that."
       },
       "priority": {
         "URGENT": "Urgent",
@@ -14632,6 +14634,8 @@
         "openQuestions": "Open questions",
         "reliedOn": "Existing work it relies on",
         "warnings": "Finishing after a due date",
+        "draft": "Drafted answer",
+        "sources": "What it rests on",
         "runId": "Run",
         "artefactId": "Code file",
         "fileName": "File name",
@@ -35971,6 +35975,10 @@
           "locked": "This is the answer. Clear the answer to edit or delete it.",
           "mark": "Mark as answer",
           "markCommentBy": "Mark as answer: the comment by {name}",
+          "drafted": "Drafted by {agent}, approved by the author",
+          "draftedByAgent": "Drafted by an agent, approved by the author",
+          "restsOn": "What it rests on",
+          "unseen": "{count, plural, one {# source you cannot see} other {# sources you cannot see}}",
           "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
           "doneState": "Done state"
         },
@@ -37648,6 +37656,24 @@
         "days": "{days, plural, one {# working day} other {# working days}}",
         "after": "After: {items}",
         "approving": "Approving makes all of it at once, in your name, assigned to nobody. To change anything, reject the plan and ask for a new one."
+      },
+      "answerProposal": {
+        "label": "Drafted answer",
+        "question": "Question",
+        "text": "Answer",
+        "restsOn": "What it rests on",
+        "page": "Page",
+        "quoted": "“{line}”",
+        "fromComment": "From a comment",
+        "unseen": "The agent used {count, plural, one {# source} other {# sources}} that you cannot see. Before you approve, ask somebody who can.",
+        "unseenSource": "A source you cannot see, or one that is gone.",
+        "changed": "What this answer rests on changed since it was proposed, so it can no longer be approved. Reject it and ask again.",
+        "changedSource": "Changed since, or gone.",
+        "standing": {
+          "CLOSED": "The question was closed after this was proposed.",
+          "ANSWERED": "After this was proposed, a person marked a comment as the answer.",
+          "UNSEEN": "The question is gone, or you cannot see it, so you cannot approve this."
+        }
       },
       "checklists": {
         "title": "Checklists",
