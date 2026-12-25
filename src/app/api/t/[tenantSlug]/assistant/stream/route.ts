@@ -26,13 +26,19 @@
  * concerns live in the same 128 lines there, and only the transport half is the
  * reference.
  *
- * Gated on `controls.view`, matching `/assistant/ask` exactly. Match or
- * tighten, never loosen: a streaming surface easier to reach than the POST it
- * mirrors would be a privilege escalation introduced by a transport change.
+ * Gated on the same keys as `/assistant/ask` exactly, and then on the one
+ * function that says who has the assistant (`requireAssistantAccess`, Islestone
+ * module 6.4d). Match or tighten, never loosen: a streaming surface easier to
+ * reach than the POST it mirrors would be a privilege escalation introduced by
+ * a transport change. That function is asked HERE as well as in the turn, so
+ * that a person without the assistant is refused as a request, before a slot
+ * is taken, and not by a sentence in a stream.
  *
  * A turn outlives the check that admitted it, so `guardStream` asks again
  * before an event is sent once the last answer is a few seconds old. Access
  * withdrawn mid-turn cuts the turn with a reason, and aborts the model call.
+ * What is asked is whether the person still has ALL the turn began with, since
+ * an Editor made a Viewer may still have an assistant of a narrower kind.
  */
 import { NextRequest } from 'next/server';
 
@@ -45,6 +51,8 @@ import { sseComment, sseData, type AssistantStreamEvent } from '@/app-layer/ai/a
 import type { SaidSentence } from '@/app-layer/ai/assistant/sentences';
 import { acquireStreamSlot } from '@/app-layer/ai/assistant/stream-capacity';
 import { guardStream } from '@/lib/http/stream-guard';
+import { coversAccess } from '@/lib/modules/assistant-access';
+import { assistantAccessOf, requireAssistantAccess } from '@/lib/server/assistant-access.server';
 
 // Same two declarations the notifications stream carries, for the same reasons.
 export const runtime = 'nodejs';
@@ -65,9 +73,10 @@ const ACCESS_UNCONFIRMED: SaidSentence = {
 const encoder = new TextEncoder();
 
 export const POST = withApiErrorHandling(
-    requirePermission<{ tenantSlug: string }>('controls.view', async (req, _a, ctx) => {
+    requirePermission<{ tenantSlug: string }>({ keys: ['controls.view', 'pm.view'], mode: 'any' }, async (req, _a, ctx) => {
+        const opened = await requireAssistantAccess(ctx);
         const body = await parseJsonBody(req as NextRequest, AskAssistantSchema);
-        const stillAllowed = await streamAuthority(ctx, req, (current) => current.appPermissions.controls.view);
+        const stillAllowed = await streamAuthority(ctx, req, async (current) => coversAccess(await assistantAccessOf(current), opened));
 
         // CAPACITY BEFORE ANY WORK. A refusal must not first spend a model call,
         // and it must name the binding term — one tenant being noisy and the

@@ -2340,6 +2340,7 @@
   "The asset's figures moved since this was proposed. Reject it and propose it again.": "Стойностите на актива са променени след предложението. Отхвърлете го и го предложете отново.",
   "The assignee must be an active member of this workspace with a role in projects.": "Изпълнителят трябва да е активен член на това работно пространство с роля в проектите.",
   "The assignee must be an active member with a role in projects.": "Изпълнителят трябва да е активен член с роля в проектите.",
+  "The assistant is for people whose role may make changes in this workspace": "Асистентът е за хора, чиято роля позволява промени в това работно пространство",
   "The audit firm decides who this evidence request is sent to.": "Одиторската фирма решава към кого е отправена тази заявка за доказателства.",
   "The balances are read as of the last day of the month.": "Салдата се отнасят за последния ден на месеца.",
   "The bank account is not a valid IBAN.": "Банковата сметка не е валиден IBAN.",

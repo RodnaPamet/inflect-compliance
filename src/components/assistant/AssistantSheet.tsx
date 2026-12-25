@@ -44,7 +44,8 @@ import { Sheet } from '@/components/ui/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { useEnterSubmit } from '@/components/ui/hooks';
-import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useMayOpenProposalQueue } from '@/components/agentic/use-proposal-queue-href';
+import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { isKnownAssistantRoute } from '@/app-layer/ai/assistant/nav-routes';
 import { pathTokensIn } from '@/app-layer/ai/assistant/guidance';
@@ -82,6 +83,10 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
     const t = useTranslations('assistant');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // What the assistant is for this person (Islestone module 6.4d): it says no
+    // more of itself than it will do, and offers no page it may not name.
+    const { assistant } = useTenantContext();
+    const description = t(assistant?.proposes ? 'description' : 'descriptionAnswersOnly');
     const pageContext = useAssistantPageContext();
     const { turns, busy, ask, cancel, reset } = useAssistantStream(apiUrl('assistant/stream'));
     const [question, setQuestion] = useState('');
@@ -220,19 +225,25 @@ export function AssistantSheet({ open, onClose, titleId }: AssistantSheetProps) 
             // Escape and click-outside are Vaul's, which is one of the reasons
             // not to hand-roll this (#3839).
             title={t('title')}
-            description={t('description')}
+            description={description}
             data-testid="assistant-sheet"
         >
             <Sheet.Header>
                 <Sheet.Title id={titleId}>{t('title')}</Sheet.Title>
-                <Sheet.Description>{t('description')}</Sheet.Description>
+                <Sheet.Description>{description}</Sheet.Description>
             </Sheet.Header>
 
             <Sheet.Body>
                 {turns.length === 0 ? (
                     <EmptyState
                         title={t('emptyTitle')}
-                        description={t('emptyDescription')}
+                        description={t(
+                            assistant?.compliance
+                                ? 'emptyDescription'
+                                : assistant?.proposes
+                                  ? 'emptyDescriptionModule'
+                                  : 'emptyDescriptionAnswersOnly',
+                        )}
                         data-testid="assistant-empty"
                     >
                         <AssistantStarters
@@ -383,27 +394,35 @@ function proposalsOnScreen(proposals: AssistantTurnState['proposals']) {
     };
 }
 
-/** That something waits in the review queue, and the way there. */
-function QueuedProposal({ href }: { href: string }) {
+/**
+ * That something waits in the review queue, and the way there for a person
+ * whom its page admits. Anybody else was sent to a page that refused them, and
+ * is told who decides instead (Islestone module 6.4d).
+ */
+function QueuedProposal() {
     const t = useTranslations('assistant');
+    const tenantHref = useTenantHref();
+    const mayOpen = useMayOpenProposalQueue();
     return (
         <div
             className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-subtle p-3"
             data-testid="assistant-proposal-queued"
         >
             <p className="text-sm font-medium text-content-emphasis">{t('proposalQueued')}</p>
-            <p className="text-xs text-content-muted">{t('proposalQueuedDescription')}</p>
+            <p className="text-xs text-content-muted">{t(mayOpen ? 'proposalQueuedDescription' : 'proposalQueuedElsewhere')}</p>
             {/* A PRODUCT-authored link, not one derived from model text, so it
                 does not go through the nav route table, which exists to
                 constrain what the MODEL may name. `/agents/proposals` is the
                 real queue; `/agent-proposals` is a redirect shim. */}
-            <a
-                href={href}
-                className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-            >
-                {t('openReviewQueue')}
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
-            </a>
+            {mayOpen ? (
+                <a
+                    href={tenantHref('/agents/proposals')}
+                    className="inline-flex items-center gap-1 text-xs text-content-default underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                >
+                    {t('openReviewQueue')}
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </a>
+            ) : null}
         </div>
     );
 }
@@ -421,6 +440,7 @@ function AssistantTurnView({
 }) {
     const t = useTranslations('assistant');
     const words = useAssistantWords();
+    const { assistant } = useTenantContext();
     const state = turn.state;
     // Empty for a turn that stopped before it said anything: the line below
     // says why.
@@ -527,9 +547,9 @@ function AssistantTurnView({
                         review queue, and so is a module's where its card cannot
                         be had: the same note stands in its place. */}
                     {proposed.cards.map(({ module, ids, Card }) => (
-                        <Card key={module} ids={ids} onFollow={onFollow} fallback={<QueuedProposal href={tenantHref('/agents/proposals')} />} />
+                        <Card key={module} ids={ids} onFollow={onFollow} fallback={<QueuedProposal />} />
                     ))}
-                    {proposed.queued ? <QueuedProposal href={tenantHref('/agents/proposals')} /> : null}
+                    {proposed.queued ? <QueuedProposal /> : null}
                     {proposed.withheld ? (
                         <div
                             className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-muted p-3"
@@ -557,7 +577,7 @@ function AssistantTurnView({
                         An anchor the user activates. Built with `tenantHref`
                         so the slug is never hand-assembled. */}
                     <AssistantDeepLinks
-                        answer={state.answer}
+                        answer={assistant?.compliance ? state.answer : null}
                         pages={state.pages}
                         lists={state.records.flatMap((r) => r.list ?? [])}
                         tenantHref={tenantHref}
@@ -615,7 +635,9 @@ function AssistantTurnView({
  * than trusting a separate list, so a link can only ever point at something
  * the sentence beside it actually mentions. The held modules' pages come with
  * the answer instead, picked from the same text by the server: which pages a
- * module has is in its manifest, which this chunk does not carry.
+ * module has is in its manifest, which this chunk does not carry. `answer` is
+ * `null` for a person whose assistant is about a module alone (6.4d): a path of
+ * the product in it is then a quotation, and never a link.
  *
  * `lists` are pages of a held module with the filters of the list the answer
  * was read from. Plain addresses like the others, and for one more reason: a
@@ -630,7 +652,7 @@ function AssistantDeepLinks({
     label,
     listLabel,
 }: {
-    answer: string;
+    answer: string | null;
     pages: readonly string[];
     lists: readonly string[];
     tenantHref: (path: string) => string;
@@ -639,7 +661,7 @@ function AssistantDeepLinks({
 }) {
     const links = [
         ...lists.map((path) => ({ path, text: listLabel })),
-        ...[...extractLinkableRoutes(answer), ...pages].map((path) => ({ path, text: label(path) })),
+        ...[...(answer === null ? [] : extractLinkableRoutes(answer)), ...pages].map((path) => ({ path, text: label(path) })),
     ];
     if (links.length === 0) return null;
 
