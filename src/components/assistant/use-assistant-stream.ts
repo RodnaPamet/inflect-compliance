@@ -14,6 +14,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 
+import { knownSentence, type AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 import type { AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
 
@@ -31,10 +32,18 @@ export interface AssistantTurnState {
      * history without being re-scanned as the person's own text. Never shown.
      */
     answerSeal: string | null;
+    /** What the sheet words `answer` from, when the server composed it (Islestone module 6.4a). `null` shows the text. */
+    answerSentence: AssistantSentence | null;
+    /** The held modules' pages `answer` names, as the server said them. */
+    pages: readonly string[];
     /** A refusal and its reason (#3849). Distinct from an error. */
     refusal: string | null;
+    /** The same for `refusal`, or for `error` where the server refused before a stream began. */
+    refusalSentence: AssistantSentence | null;
     /** A bound was hit and the turn stopped early. */
     halt: string | null;
+    /** Which bound, and the number `halt` names. */
+    haltedBy: { outcome: string; limit: number | null } | null;
     /**
      * Any tool result was truncated (#3850). Surfaced separately from the
      * per-call flag so the answer can be labelled even when the user has not
@@ -81,8 +90,12 @@ const IDLE: AssistantTurnState = {
     calls: [],
     answer: null,
     answerSeal: null,
+    answerSentence: null,
+    pages: [],
     refusal: null,
+    refusalSentence: null,
     halt: null,
+    haltedBy: null,
     truncatedAny: false,
     error: null,
     connectionClosed: false,
@@ -159,13 +172,21 @@ export function applyAssistantEvent(
                 phase: 'answering',
                 answer: event.text,
                 answerSeal: typeof event.seal === 'string' ? event.seal : null,
+                answerSentence: knownSentence(event.sentence),
+                pages: event.pages ?? [],
                 callingTool: null,
                 proposal: event.proposal ?? null,
             };
         case 'refusal':
-            return { ...state, phase: 'answering', refusal: event.reason, callingTool: null };
+            return {
+                ...state,
+                phase: 'answering',
+                refusal: event.reason,
+                refusalSentence: knownSentence(event.sentence),
+                callingTool: null,
+            };
         case 'halt':
-            return { ...state, halt: event.notice };
+            return { ...state, halt: event.notice, haltedBy: { outcome: event.outcome, limit: event.limit ?? null } };
         case 'done':
             return {
                 ...state,
@@ -285,16 +306,19 @@ export function useAssistantStream(streamUrl: string) {
                 // and it has a reason worth showing rather than a generic
                 // failure — being told to try again shortly is actionable.
                 let reason: string | null = null;
+                let sentence: AssistantSentence | null = null;
                 try {
                     const body: unknown = await res.json();
                     const maybe = (body as { error?: { message?: unknown } } | null)?.error?.message;
                     if (typeof maybe === 'string') reason = maybe;
+                    sentence = knownSentence({ code: (body as { reason?: unknown } | null)?.reason });
                 } catch {
                     reason = null;
                 }
                 setState((s) => ({
                     ...s,
                     phase: 'done',
+                    refusalSentence: sentence,
                     error: reason ?? `The assistant is unavailable (${res.status}).`,
                 }));
                 return;
