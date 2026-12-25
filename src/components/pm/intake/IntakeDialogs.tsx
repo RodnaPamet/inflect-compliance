@@ -28,7 +28,7 @@ import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
-import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow } from '@/lib/pm/intake/types';
+import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow, type SimilarToRequest } from '@/lib/pm/intake/types';
 import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
@@ -268,13 +268,22 @@ function DeclineDialog({ request, open, onOpenChange, onDone, mayBlockSender }: 
     );
 }
 
-function MergeDialog({ request, open, onOpenChange, onDone, openRequests }: DialogProps & { openRequests: IntakeRequestRow[] }) {
+interface MergeProps {
+    openRequests: IntakeRequestRow[];
+    /** Chosen already, from what looks like the request (7.2a); the person can still choose another. */
+    mergeInto?: SimilarToRequest | null;
+}
+
+function MergeDialog({ request, open, onOpenChange, onDone, openRequests, mergeInto }: DialogProps & MergeProps) {
     const tMerge = useTranslations('modules.pm.intake.merge');
     const { send } = useIntakeApi();
     const apiUrl = useTenantApiUrl();
-    const [key, setKey] = useState('');
-    const [targetRequestId, setTargetRequestId] = useState<string | null>(null);
-    const requestOptions = openRequests.filter((r) => r.id !== request.id).map((r) => ({ value: r.id, label: r.title }));
+    const chosen = mergeInto?.type === 'request' ? mergeInto : null;
+    const [key, setKey] = useState(mergeInto?.type === 'workItem' ? mergeInto.key : '');
+    const [targetRequestId, setTargetRequestId] = useState<string | null>(chosen?.id ?? null);
+    // The list holds the page's requests; the chosen one may be snoozed, of another project or further down.
+    const listed = chosen && !openRequests.some((r) => r.id === chosen.id) ? [chosen, ...openRequests] : openRequests;
+    const requestOptions = listed.filter((r) => r.id !== request.id).map((r) => ({ value: r.id, label: r.title }));
     return (
         <SettingsFormModal
             open={open}
@@ -395,16 +404,17 @@ function MoveDialog({ request, open, onOpenChange, onDone }: DialogProps) {
 export function IntakeDialog({
     kind,
     openRequests,
+    mergeInto,
     mayBlockSender,
     ...props
-}: DialogProps & { kind: IntakeDialogKind; openRequests: IntakeRequestRow[]; mayBlockSender: boolean }) {
+}: DialogProps & MergeProps & { kind: IntakeDialogKind; mayBlockSender: boolean }) {
     switch (kind) {
         case 'accept':
             return <AcceptDialog {...props} />;
         case 'decline':
             return <DeclineDialog {...props} mayBlockSender={mayBlockSender} />;
         case 'merge':
-            return <MergeDialog {...props} openRequests={openRequests} />;
+            return <MergeDialog {...props} openRequests={openRequests} mergeInto={mergeInto} />;
         case 'snooze':
             return <SnoozeDialog {...props} />;
         case 'move':
