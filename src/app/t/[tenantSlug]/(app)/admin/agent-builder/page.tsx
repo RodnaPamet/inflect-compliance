@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
@@ -5,6 +6,7 @@ import { getAgentBuilder } from '@/app-layer/usecases/agent-builder';
 import { agentProfilesOn } from '@/app-layer/usecases/agent-profiles';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Heading } from '@/components/ui/typography';
 import { gateAdminPage } from '../_lib/admin-page-gate';
 import { AgentBuilderClient } from './AgentBuilderClient';
@@ -32,6 +34,7 @@ export default async function AgentBuilderPage({ params }: { params: Promise<{ t
     if (!(await agentProfilesOn(ctx.tenantSlug))) notFound();
     const builder = await getAgentBuilder(ctx);
     const t = await getTranslations('admin');
+    const tAgents = await getTranslations('agents');
 
     return (
         <div className="space-y-section animate-fadeIn" id="admin-agent-builder-page">
@@ -47,6 +50,17 @@ export default async function AgentBuilderPage({ params }: { params: Promise<{ t
                 <BackAffordance />
                 <Heading level={1}>{t('agentBuilder.heading')}</Heading>
                 <p className="text-sm text-content-muted max-w-2xl">{t('agentBuilder.intro')}</p>
+                {/* The way to what the agents did and what waits for a person:
+                    a workspace without compliance has no agent register to
+                    lead there. Both pages take `admin.view`, asked above. */}
+                <div className="flex flex-wrap gap-tight">
+                    <Link href={`/t/${tenantSlug}/agents/proposals`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                        {tAgents('proposals.title')}
+                    </Link>
+                    <Link href={`/t/${tenantSlug}/agents/runs`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                        {tAgents('runs.title')}
+                    </Link>
+                </div>
             </div>
             <AgentBuilderClient
                 initial={{
