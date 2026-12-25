@@ -34,7 +34,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
-import { ERP_PACKET_SERVICES, type ErpPacketService } from '@/lib/erp/filing/contract';
+import { ERP_PACKET_SERVICES, isFilingPeriodFor, type ErpPacketService } from '@/lib/erp/filing/contract';
 import {
     daysBetween,
     ERP_FILING_SERVICES,
@@ -42,7 +42,6 @@ import {
     type NapAuthorityServiceCode,
     expiryRemindersDue,
     filingChannelAllowed,
-    isFilingPeriodFor,
     isVaultReference,
     looksLikeSecret,
     NAP_ACTIVATION_CODE_TTL_MS,

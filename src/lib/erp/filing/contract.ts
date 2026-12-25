@@ -7,6 +7,7 @@
  * services with separate channels, so nothing here speaks for them.
  */
 import { addCalendarDays } from '@/lib/working-days';
+import type { ErpFilingServiceCode } from '../nap-authority';
 
 export const ERP_PACKET_SERVICES = ['CIT_ANNUAL_RETURN', 'SAF_T'] as const;
 export type ErpPacketService = (typeof ERP_PACKET_SERVICES)[number];
@@ -77,6 +78,17 @@ export function datasetKindOf(service: ErpPacketService, label: unknown): ErpDat
     if (more !== undefined || to === undefined) return null;
     const valid = (() => { try { return isDay(from) && isDay(to) && from <= to && filingYearKnown(to); } catch { return false; } })();
     return valid ? 'ON_DEMAND' : null;
+}
+
+/**
+ * A filing period label: `YYYY-MM` for a monthly service and `YYYY` for an
+ * annual one. A SAF-T file is monthly, annual (assets) or for a range of days
+ * asked for (stock), `YYYY-MM-DD..YYYY-MM-DD`.
+ */
+export function isFilingPeriodFor(service: ErpFilingServiceCode, label: unknown): label is string {
+    if (typeof label !== 'string') return false;
+    if (service === 'CIT_ANNUAL_RETURN' || service === 'SAF_T') return datasetKindOf(service, label) !== null;
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(label);
 }
 
 /** The first and last day of a period label. */
