@@ -220,7 +220,7 @@ function runners(s, w, api, slug) {
         'search-files': get(`/search/files?q=${encodeURIComponent(FILE_QUERY)}&limit=20`, answered('the file search')),
         detail: get(`/work-items/${w.items[10].id}`, (b) => (b?.id === w.items[10].id ? null : 'the detail answered another item')),
         'detail-sheet': () => together([`/work-items/${w.items[10].id}`, `/work-items/${w.items[10].id}/comments`, `/work-items/${w.items[10].id}/activity`, `/work-items?parentId=${w.items[10].id}&order=manual&limit=100`, `/projects/${p}/custom-fields`].map(api)),
-        'my-work': page('', ['reviewerId=me', 'assigneeId=me', 'waitingOnId=me', 'createdById=me', 'watching=me', 'assigneeId=me&due=soon'].map((q) => `/work-items?${q.replace('Id=me', `Id=${q.startsWith('assignee') || q.startsWith('created') ? s.userId : 'me'}`)}&stateCategory=${OPEN}&limit=50`)),
+        'my-work': page('', ['agentAsks=me&order=asked', 'reviewerId=me', 'assigneeId=me', 'waitingOnId=me', 'createdById=me', 'watching=me', 'assigneeId=me&due=soon'].map((q) => `/work-items?${q.replace('Id=me', `Id=${q.startsWith('assignee') || q.startsWith('created') ? s.userId : 'me'}`)}&stateCategory=${OPEN}&limit=50`)),
         timeline: get(`/work-items/timeline?projectId=${w.big.id}&stateCategory=${OPEN}`, some('rows', 'the timeline')),
         calendar: get(`/work-items/calendar?projectId=${w.big.id}&from=${day(Date.now() - 14 * DAY_MS)}&to=${day(Date.now() + 27 * DAY_MS)}`, some('items', 'the calendar')),
         roadmap: get('/roadmap', some('projects', 'the roadmap')),

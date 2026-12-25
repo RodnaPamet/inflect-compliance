@@ -27,7 +27,7 @@ describe('the PM notification preferences', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all but a comment on a watched item, email at once for what is asked of a person, daily for due, reviews due, watched, page comments and notices of rules, none for intake or a completed review or a week to approve', () => {
+    it('default to the bell for all but a comment on a watched item, email at once for what is asked of a person, daily for due, reviews due, watched, page comments, an agent session ended and notices of rules, none for an agent put on an item, intake or a completed review or a week to approve', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
         expect(Object.values(defaults).every((d) => d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
         // Opt-in (A38a; Islestone's decision 714): the watched item's own bell says so already.
@@ -43,6 +43,9 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
             PM_WORK_ITEM_COMMENTED: 'OFF',
             PM_WORK_ITEM_DUE: 'DAILY',
+            PM_DELEGATE_STARTED: 'OFF',
+            PM_DELEGATE_QUESTION: 'IMMEDIATE',
+            PM_DELEGATE_ENDED: 'DAILY',
             PM_PAGE_MENTIONED: 'IMMEDIATE',
             PM_PAGE_COMMENTED: 'DAILY',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
@@ -75,6 +78,7 @@ describe('the PM notification preferences', () => {
         expect(PREFERENCE_TYPES.filter((t) => PREFERENCE_RULES[t].immediate).sort()).toEqual(allowed.sort());
         expect(emailChoicesFor('PM_WORK_ITEM_ASSIGNED')).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
         expect(emailChoicesFor('PM_WORK_ITEM_DUE')).toEqual(['OFF', 'DAILY']);
+        for (const type of ['PM_DELEGATE_STARTED', 'PM_DELEGATE_QUESTION', 'PM_DELEGATE_ENDED'] as const) expect(emailChoicesFor(type)).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
     });
 
     it('offer no daily digest for the types the CHECK keeps out of it, whose email carries a file, and no other (A33e)', () => {
@@ -158,6 +162,9 @@ describe("a bell's key", () => {
         expect(about('PM_CHAT_CHANNEL_REMOVED', bellKeys.chatChannelStopped('t', 'channel-1', new Date(0), 'u'))).toEqual({ about: 'chatConnection', id: 'channel-1' });
         expect(about('PM_WORK_ITEM_COMMENTED', bellKeys.commented('t', 'item-1', 'comment-1', 'u'))).toEqual({ about: 'workItem', id: 'item-1' });
         expect(about('PM_EMAIL_COMMENT_NOT_POSTED', bellKeys.commentNotPosted('t', 'reply-1', 'u'))).toEqual({ about: 'ownReply', id: 'reply-1' });
+        // An agent session (6.3b): its id, and a question's number, after the item's.
+        for (const type of ['PM_DELEGATE_STARTED', 'PM_DELEGATE_ENDED'] as const) expect(about(type, bellKeys.delegate('t', type, 'item-1', 'session-1', 'u'))).toEqual(item);
+        expect(about('PM_DELEGATE_QUESTION', bellKeys.delegate('t', 'PM_DELEGATE_QUESTION', 'item-1', 'session-1:4', 'u'))).toEqual(item);
         // A page's file (A32a).
         expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
