@@ -571,12 +571,17 @@ opened.
 
 Open, the knowledge store may hold the module's work items, pages and comments as
 passages ([`docs/knowledge-store.md`](knowledge-store.md), "A module's sources").
-In this release nothing searches them yet, so an open switch only spends the
-embedding service's time. Leave it unset until the release notes say what it is for.
+The search page then shows what is related in meaning below what it found by words,
+and a work item shows the same at the end of its Links tab. How similar a text must be is
+a guess (`MIN_SIMILARITY` in `src/lib/pm/search/related.ts`) that nobody measured on real
+texts, so leave the switch unset until the release notes give the measured number.
 
 It also needs the store and the embedding service: `VECTOR_STORE_BACKEND=pgvector`
 and the `AI_EMBED_LOCAL_*` values. Without them a run indexes nothing and says which
-is missing. The texts are embedded inside the deployment and sent to nobody.
+is missing, and a search answers with what its words find. The texts and what people
+search for are embedded inside the deployment and sent to nobody. A search waits at most
+1.5 seconds for its query's vector; `module_knowledge.search_unanswered` in the log of
+`app` says why one was not answered, without the query.
 
 To open it, set `PM_KNOWLEDGE=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`,
 since each of them writes the module's texts. The next night finds everything written
