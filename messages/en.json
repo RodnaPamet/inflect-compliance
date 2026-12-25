@@ -39519,6 +39519,137 @@
           }
         }
       },
+      "projectStatus": {
+        "title": "Status",
+        "open": "Status",
+        "loadingAria": "Loading the project's status",
+        "description": "{project}: what happened in the period, what is blocked and what puts it at risk.",
+        "archived": "This project is archived.",
+        "period": {
+          "label": "Period",
+          "weeks": "{weeks, plural, one {# week} other {# weeks}}",
+          "dates": "Dates",
+          "tooLong": "Choose at most {max, number} days."
+        },
+        "frame": "{period}, days in {zone}. What is open or blocked, and the risks, are as of today, {today}.",
+        "loading": "Working out the status…",
+        "failed": "The status could not be loaded.",
+        "tooLarge": "More than {limit, number} changes have to be followed for this period. Choose a shorter one.",
+        "quiet": {
+          "title": "Nothing to report",
+          "description": "The project has no open items, and nothing changed in this period."
+        },
+        "listsHeading": "Items",
+        "more": "{count, plural, one {# more item} other {# more items}}",
+        "figures": {
+          "openNow": "Open now",
+          "done": "Done",
+          "added": "Added",
+          "left": "Moved out",
+          "slipped": "Slipped",
+          "blocked": "Blocked now"
+        },
+        "signals": {
+          "title": "Risks",
+          "state": {
+            "raised": "At risk",
+            "clear": "All right",
+            "unknown": "Not known"
+          },
+          "longStarted": {
+            "title": "Started for too long",
+            "raised": "These items are in progress for longer than 85% of the team's own items took: {limit, plural, one {# working day} other {# working days}}, from {measured, number} items done in the last {weeks, number} weeks.",
+            "clear": "No started item is older than {limit, plural, one {# working day} other {# working days}}, in which the team finishes 85% of its items ({measured, number} done in the last {weeks, number} weeks).",
+            "unknown": "The team has too little history to tell what is too long: {measured, plural, one {# item} other {# items}} done with a known start in the last {weeks, number} weeks, and it takes {needed, number}.",
+            "started": "Started {date}, {days, plural, one {# working day} other {# working days}} ago"
+          },
+          "criticalBlockers": {
+            "title": "Blockers on the critical path",
+            "raised": "Other items on the critical path wait for these. A day lost on one of them is a day later for the project.",
+            "clear": "No open item holds up another on the critical path.",
+            "unknown": {
+              "NO_DATES": "No open item has dates, so there is no critical path.",
+              "TOO_LARGE": "The project has more items than its timeline can hold, so there is no critical path.",
+              "CYCLE": "Some items block each other in a loop, so there is no critical path."
+            },
+            "late": "{days, plural, one {# working day} other {# working days}} late",
+            "holdsUp": "Holds up:",
+            "holdsUpNamed": "What {key} holds up",
+            "moreHeldUp": "{count, plural, one {# more item} other {# more items}}"
+          },
+          "scopeGrowth": {
+            "title": "Scope growth",
+            "raised": "More work came in than was finished in the period: {added, number} added, {done, number} done, {left, number} moved out.",
+            "clear": "No more work came in than was finished in the period: {added, number} added, {done, number} done, {left, number} moved out."
+          },
+          "overCapacity": {
+            "title": "People over capacity",
+            "raised": "{count, plural, one {# person with work on this project is} other {# people with work on this project are}} over capacity in some week, over all their projects.",
+            "clear": "Nobody with work on this project is over capacity.",
+            "unknown": "There is too much work to read the workload at once. Narrow it on the Workload page.",
+            "unnamed": "Unnamed",
+            "week": "Week of {date}: {hours} over",
+            "morePeople": "{count, plural, one {# more person} other {# more people}}",
+            "open": "Open the workload",
+            "private": "Shown only to people who may see workload. It is never part of a status report."
+          }
+        },
+        "done": {
+          "title": "Done",
+          "empty": "Nothing was finished in the period."
+        },
+        "added": {
+          "title": "Added",
+          "empty": "Nothing was added in the period.",
+          "count": {
+            "CREATED": "{count, number} created",
+            "IMPORTED": "{count, number} imported",
+            "MOVED_IN": "{count, number} moved in",
+            "BACK": "{count, number} taken up again"
+          },
+          "on": {
+            "CREATED": "Created {date}",
+            "IMPORTED": "Imported {date}",
+            "MOVED_IN": "Moved in {date}",
+            "BACK": "Taken up again {date}"
+          }
+        },
+        "left": {
+          "title": "Moved out",
+          "empty": "Nothing left the project in the period.",
+          "count": {
+            "MOVED": "{count, number} to another project",
+            "CANCELLED": "{count, number} cancelled",
+            "DELETED": "{count, number} deleted"
+          },
+          "on": {
+            "MOVED": "To another project {date}",
+            "CANCELLED": "Cancelled {date}"
+          }
+        },
+        "slipped": {
+          "title": "Slipped",
+          "empty": "No due date moved later in the period.",
+          "recordedSince": "Changes of due dates are recorded from {date} on; earlier ones in this period are not known.",
+          "nothingRecorded": "Changes of due dates were not recorded yet in this period, so it is not known what slipped.",
+          "moved": "{from} to {to}, {days, plural, one {# working day} other {# working days}} later",
+          "movedDaysOff": "{from} to {to}, over days off only",
+          "undated": "{count, plural, one {# item lost its due date:} other {# items lost their due date:}}",
+          "undatedList": "Items that lost their due date",
+          "wasDue": "Was due {date}",
+          "earlier": "{count, plural, one {# item} other {# items}} moved to an earlier date."
+        },
+        "blocked": {
+          "title": "Blocked now",
+          "empty": "No open item is blocked.",
+          "ofOpen": "Of {open, plural, one {# open item} other {# open items}}.",
+          "due": "Due {date}",
+          "by": "Blocked by:",
+          "byNamed": "What blocks {key}",
+          "moreBlockers": "{count, plural, one {# more item} other {# more items}}",
+          "hiddenBlockers": "{count, plural, one {# item} other {# items}} in projects you do not see"
+        }
+      },
       "calendarSync": {
         "member": {
           "heading": "Calendar sync",
