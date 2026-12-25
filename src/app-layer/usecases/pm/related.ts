@@ -46,11 +46,14 @@ export function searchableProjects(ctx: RequestContext): Promise<string[]> {
     return runInPmReadContext(ctx, async (db) => ProjectRepository.searchableIds(db, ctx, await visibleProjects(ctx, db), MAX_MODULE_SCOPES));
 }
 
+/** The sources on work items, the item itself and its comments: all a key, an agent or an intake request is answered from. */
+export const ITEM_SOURCES: readonly string[] = ['WorkItem', 'WorkItemComment'];
+
 /** The records near `query` in meaning, or null where that was not searched: closed, or no answer. */
 async function nearInMeaning(
     ctx: RequestContext,
     query: string,
-    of: Pick<ModuleSearchInput, 'limit' | 'except'>,
+    of: Pick<ModuleSearchInput, 'limit' | 'except' | 'only'> & { unscoped?: false },
     deps?: KnowledgeIndexDeps,
 ): Promise<SearchHit[] | null> {
     if (!isPmKnowledgeOpen()) return null;
@@ -103,3 +106,7 @@ export async function findRelatedToWorkItem(ctx: RequestContext, id: string, dep
     const near = await nearInMeaning(ctx, text, { limit: RELATED_SHOWN, except: { source: 'WorkItem', id } }, deps);
     return { hits: joinRelated([], near ?? [], RELATED_SHOWN), meta: { byMeaning: near !== null } };
 }
+
+/** The work items near `query` in meaning, no page among them; null where that was not searched. For a caller who may read work items. */
+export const workItemsNearInMeaning = (ctx: RequestContext, query: string, limit: number, deps?: KnowledgeIndexDeps): Promise<SearchHit[] | null> =>
+    nearInMeaning(ctx, query, { limit, only: ITEM_SOURCES, unscoped: false }, deps);
